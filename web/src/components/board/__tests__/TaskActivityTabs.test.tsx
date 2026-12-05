@@ -46,6 +46,12 @@ describe("TaskActivityTabs",()=>{
 
   it("shows related reviews plans workflows and artifact filenames",async()=>{render(<MemoryRouter><TaskActivityTabs taskId="T-1" notes={[]}/></MemoryRouter>);await screen.findByRole("tab",{name:"Reviews (1)"});fireEvent.click(screen.getByRole("tab",{name:"Reviews (1)"}));expect(screen.getByRole("link",{name:/Implementation/}).getAttribute("href")).toBe("/review/rt-1");fireEvent.click(screen.getByRole("tab",{name:"Plans (1)"}));expect(screen.getByRole("link",{name:/Build it/}).getAttribute("href")).toBe("/plans/pl-1");fireEvent.click(screen.getByRole("tab",{name:"Workflows (1)"}));expect(screen.getByRole("link",{name:"Triage"}).getAttribute("href")).toBe("/workflows/runs/wr-1");expect(screen.getByRole("button",{name:"task-triage.md"})).toBeTruthy();expect(screen.getByRole("button",{name:"legacy-report"})).toBeTruthy()})
 
+  it("names a plan's kind in sentence case",async()=>{
+    render(<MemoryRouter><TaskActivityTabs taskId="T-1" notes={[]}/></MemoryRouter>)
+    fireEvent.click(await screen.findByRole("tab",{name:"Plans (1)"}))
+    expect(screen.getByRole("link",{name:/Build it/}).querySelector("[data-plan-kind]")?.textContent).toBe("Plan")
+  })
+
   it("downloads an artifact with its original basename",async()=>{
     let downloadedName=""
     vi.spyOn(HTMLAnchorElement.prototype,"click").mockImplementation(function(this:HTMLAnchorElement){downloadedName=this.download})

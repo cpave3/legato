@@ -43,7 +43,7 @@ function columnRule(name: string): string {
     case "away":
       return "border-lw-accent-ring"
     default:
-      return "border-[var(--theme-border,#4a4955)]"
+      return "border-lw-line-strong"
   }
 }
 
@@ -114,13 +114,13 @@ export function BoardColumn({
         onClick={onExpand}
         {...handlers}
         className={cn(
-          "flex w-10 shrink-0 flex-col items-center gap-2.5 border-t-2 pt-2.5 font-lw text-[11px] text-lw-faint transition-colors hover:text-lw-text-2",
+          "flex w-10 shrink-0 flex-col items-center gap-2.5 border-t-2 pt-2.5 font-lw text-xs text-lw-faint transition-colors hover:text-lw-text-2",
           columnRule(name),
           dragOver && "bg-lw-selected text-lw-text",
         )}
       >
         <span className="font-lw-mono">{cards.length}</span>
-        <span className="uppercase tracking-[2px] [writing-mode:vertical-rl]">{name}</span>
+        <span className="[writing-mode:vertical-rl]">{name}</span>
       </button>
     )
   }
@@ -139,7 +139,7 @@ export function BoardColumn({
         data-active={isActive || undefined}
         className={cn("flex items-center justify-between border-b-2 px-1 pb-1.5 pt-0.5", columnRule(name))}
       >
-        <span className={cn("text-xs font-semibold uppercase tracking-[1px]", isActive ? "text-lw-text" : "text-lw-text-2")}>{name}</span>
+        <span className={cn("text-xs font-semibold", isActive ? "text-lw-text" : "text-lw-text-2")}>{name}</span>
         <span className="font-lw-mono text-xs text-lw-text-2">{cards.length}</span>
       </div>
       <div data-board-column-cards className="board-column-scrollbar flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-x-hidden overflow-y-auto pb-2 pt-1">

@@ -60,7 +60,7 @@ export function AwayLane({ workers, cards, selectedIndex, isActive, highlightedT
   return (
     <section aria-label={awayLaneName} {...handlers} className={cn("flex h-full min-h-0 min-w-[300px] flex-1 basis-0 flex-col gap-2 rounded-lg font-lw transition-colors", dragOver && "bg-lw-accent-soft ring-1 ring-inset ring-lw-accent-ring")}>
       <div data-column-header data-active={isActive || undefined} className="flex items-center justify-between border-b-2 border-lw-accent-ring px-1 pb-1.5 pt-0.5">
-        <span className={cn("text-xs font-semibold uppercase tracking-[1px]", isActive ? "text-lw-text" : "text-lw-text-2")}>{awayLaneName}</span>
+        <span className={cn("text-xs font-semibold", isActive ? "text-lw-text" : "text-lw-text-2")}>{awayLaneName}</span>
         <span className="font-lw-mono text-xs text-lw-text-2">{cards.length}</span>
       </div>
       <div className="board-column-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-2">

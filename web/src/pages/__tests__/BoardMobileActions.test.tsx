@@ -45,7 +45,7 @@ describe("Board on a phone", () => {
     fireEvent.contextMenu(pressed, { clientX: 40, clientY: 60 })
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }))
     expect(screen.getByRole("heading", { name: "Delete TASK-2" })).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+    fireEvent.click(screen.getByRole("button", { name: "Delete card" }))
     await waitFor(() => {
       const deletes = mockFetch.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === "DELETE")
       expect(deletes.map(([url]) => String(url))).toEqual(["/api/tasks/TASK-2"])
@@ -70,7 +70,7 @@ describe("Board on a phone", () => {
   it("starts a new task in the column being viewed", () => {
     const board = mobileBoard()
     fireEvent.click(within(board).getByRole("tab", { name: /^Doing/ }))
-    fireEvent.click(screen.getByRole("button", { name: "New card" }))
+    fireEvent.click(within(screen.getByTestId("board-header-mobile")).getByRole("button", { name: "New card" }))
     expect((screen.getByLabelText("Column") as HTMLSelectElement).value).toBe("Doing")
   })
 
@@ -78,7 +78,7 @@ describe("Board on a phone", () => {
     // codeeval-ignore lost-errors/empty-handler: without storage the board opens on its first column, which the test then shows
     try { localStorage.setItem("legato.mobile-board.column", "Done") } catch { /* not available */ }
     mobileBoard()
-    fireEvent.click(screen.getByRole("button", { name: "New card" }))
+    fireEvent.click(within(screen.getByTestId("board-header-mobile")).getByRole("button", { name: "New card" }))
     expect((screen.getByLabelText("Column") as HTMLSelectElement).value).toBe("Done")
   })
 })

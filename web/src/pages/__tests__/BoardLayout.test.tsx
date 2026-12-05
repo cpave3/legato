@@ -90,9 +90,22 @@ describe("Board layout", () => {
     expect(await screen.findByRole("dialog", { name: "Open task agent" })).toBeTruthy()
   })
 
-  it.each(["board-header-mobile", "board-header"])("opens keyboard help from %s", (header) => {
+  it("opens keyboard help from the desktop header", () => {
     renderBoard()
-    fireEvent.click(within(screen.getByTestId(header)).getByRole("button", { name: "Keyboard shortcuts" }))
+    fireEvent.click(within(desktopHeader()).getByRole("button", { name: "Keyboard shortcuts" }))
+    expect(screen.getByRole("heading", { name: /Keyboard/ })).toBeTruthy()
+  })
+
+  it("keeps Import and keyboard help under More actions on a phone", () => {
+    renderBoard()
+    const header = screen.getByTestId("board-header-mobile")
+    expect(within(header).queryByRole("button", { name: "Keyboard shortcuts" })).toBeNull()
+    expect(within(header).queryByRole("button", { name: "Import ticket" })).toBeNull()
+    fireEvent.click(within(header).getByRole("button", { name: "More actions" }))
+    const menu = screen.getByRole("menu")
+    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Import ticket", "Keyboard shortcuts"])
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Keyboard shortcuts" }))
+    expect(screen.queryByRole("menu")).toBeNull()
     expect(screen.getByRole("heading", { name: /Keyboard/ })).toBeTruthy()
   })
 
@@ -131,10 +144,19 @@ describe("Board layout", () => {
     expect(screen.getByRole("dialog", { name: "CMA selector view" })).toBeTruthy()
   })
 
-  it("counts the cards and those with live agents", () => {
+  it("counts the cards it shows beside the page title", () => {
     renderBoard()
-    expect(within(desktopHeader()).getByRole("heading", { name: "Board" })).toBeTruthy()
-    expect(within(desktopHeader()).getByText("3 cards · 1 with live agents")).toBeTruthy()
+    const heading = within(desktopHeader()).getByRole("heading", { level: 1, name: "Board" })
+    expect(heading.nextElementSibling?.textContent).toBe("3")
+    fireEvent.change(within(desktopHeader()).getByRole("textbox", { name: "Filter cards" }), { target: { value: "registry" } })
+    expect(heading.nextElementSibling?.textContent).toBe("1")
+  })
+
+  it("names the new-card action in words, with no glyph", () => {
+    renderBoard()
+    for (const header of [desktopHeader(), screen.getByTestId("board-header-mobile")]) {
+      expect(within(header).getByRole("button", { name: "New card" }).textContent).toBe("New card")
+    }
   })
 
   it("filters the cards by title or key as the person types", () => {

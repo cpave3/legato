@@ -19,7 +19,7 @@ const subscribeViewport = (notify: () => void) => {
 }
 const compactViewport = () => window.innerWidth < 640
 
-const itemClass = "flex min-h-10 w-full items-center gap-3 rounded px-3 text-left text-sm text-zinc-200 hover:bg-zinc-800 focus:bg-zinc-800 focus:outline-none"
+const itemClass = "flex min-h-10 w-full items-center gap-3 rounded-md px-3 text-left text-sm text-lw-text hover:bg-lw-raised focus:bg-lw-raised focus:outline-none"
 
 const actionIcons: Record<CardContextAction, ReactNode> = {
   open: <ExternalLink size={16} />,
@@ -45,9 +45,9 @@ function MenuFlyout({ label, title, triggerRef, root, compact, position, onBack,
 }) {
   const flyoutRef = useRef<HTMLDivElement>(null)
   useMenuLayer({ open: true, onClose: onCloseAll, containerRef: flyoutRef, outsideRef: root, triggerRef, placement: "side", position: compact ? position : undefined })
-  return <div ref={flyoutRef} role="menu" aria-label={label} onPointerDown={event => event.stopPropagation()} className="fixed w-70 overflow-y-auto rounded-lg border border-zinc-700 bg-zinc-900 p-1 shadow-2xl" onKeyDownCapture={event => { if (event.key === "ArrowLeft" || event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onBack() } }}>
-    {compact && <button type="button" role="menuitem" onClick={onBack} className="min-h-10 w-full rounded px-3 text-left text-sm text-zinc-200 hover:bg-zinc-800">Back</button>}
-    <p className="border-b border-zinc-800 px-3 py-2 text-xs font-medium uppercase tracking-wide text-zinc-500">{title}</p>
+  return <div ref={flyoutRef} role="menu" aria-label={label} onPointerDown={event => event.stopPropagation()} className="fixed w-70 overflow-y-auto rounded-lg border border-lw-line-strong bg-lw-surface p-1 shadow-[var(--shadow-lw-overlay)]" onKeyDownCapture={event => { if (event.key === "ArrowLeft" || event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onBack() } }}>
+    {compact && <button type="button" role="menuitem" onClick={onBack} className="min-h-10 w-full rounded-md px-3 text-left text-sm text-lw-text hover:bg-lw-raised">Back</button>}
+    <p className="border-b border-lw-line px-3 py-2 text-xs font-medium text-lw-text-2">{title}</p>
     {children}
   </div>
 }
@@ -102,7 +102,7 @@ function ReviewSection({ reviewPasses, reviewStack, reviewUnavailable, reviewLoo
   if (!onReviewPasses) return null
   if (reviewUnavailable) {
     if (reviewPasses.length === 0) return null
-    return <p className="flex items-start gap-3 px-3 py-2 text-xs text-zinc-500"><Repeat size={16} className="shrink-0" /><span>{reviewUnavailable}</span></p>
+    return <p className="flex items-start gap-3 px-3 py-2 text-xs text-lw-text-2"><Repeat size={16} className="shrink-0" /><span>{reviewUnavailable}</span></p>
   }
   return <>
     {reviewMenuItems(reviewPasses, reviewLoops, reviewStack).map(item => <button key={`review-${item.key}`} type="button" role="menuitem" onClick={() => pick(() => runReviewItem(item, onReviewPasses, onOpenReviewLoop))} className={itemClass}><Repeat size={16} /><span>{item.label}</span></button>)}
@@ -133,19 +133,19 @@ function MacroSection({ macros, suggested, onMacro, macroPRs, onPRMacro, onManag
   const taskMacros = Boolean(onMacro) && macrosFor(macros, "task").length > 0
   if (!taskMacros && prs.length === 0) return null
   return <>
-    <p className="mt-1 border-t border-zinc-800 px-3 pb-1 pt-2 text-xs font-medium uppercase tracking-wide text-zinc-500">Macros</p>
+    <p className="mt-1 border-t border-lw-line px-3 pb-1 pt-2 text-xs font-medium text-lw-text-2">Macros</p>
     {onMacro && <CardMacros macros={macros} target="task" suggested={suggested?.task} onPick={macro => pick(() => onMacro(macro))} />}
-    {prs.map(pr => <button key={prKey(pr)} type="button" role="menuitem" aria-label={`Macros for #${pr.pr_number}`} {...trigger(prKey(pr))} className={itemClass}><Play size={16} className="shrink-0" /><span className="min-w-0 truncate"><span className="font-lw-mono">#{pr.pr_number}</span> <span className="text-[11px] text-lw-text-2">{pr.repo}</span></span><ChevronRight className="ml-auto shrink-0" size={15} /></button>)}
-    {onManageMacros && <button type="button" role="menuitem" onClick={() => pick(onManageMacros)} className="flex min-h-10 w-full items-center rounded px-3 text-left text-sm text-lw-link hover:bg-zinc-800 focus:bg-zinc-800 focus:outline-none">Manage macros</button>}
+    {prs.map(pr => <button key={prKey(pr)} type="button" role="menuitem" aria-label={`Macros for #${pr.pr_number}`} {...trigger(prKey(pr))} className={itemClass}><Play size={16} className="shrink-0" /><span className="min-w-0 truncate"><span className="font-lw-mono">#{pr.pr_number}</span> <span className="text-xs text-lw-text-2">{pr.repo}</span></span><ChevronRight className="ml-auto shrink-0" size={15} /></button>)}
+    {onManageMacros && <button type="button" role="menuitem" onClick={() => pick(onManageMacros)} className="flex min-h-10 w-full items-center rounded-md px-3 text-left text-sm text-lw-link hover:bg-lw-raised focus:bg-lw-raised focus:outline-none">Manage macros</button>}
   </>
 }
 
 function WorkflowList({ workflows, loading, warning, onPick }: { workflows: CardWorkflowOption[]; loading: boolean; warning: string; onPick: (workflow: CardWorkflowOption) => void }) {
   return <>
     {loading && <LoadingState size="inline" label="Loading workflows…" className="px-3 py-2" />}
-    {!loading && workflows.length === 0 && <p className="px-3 py-2 text-sm text-zinc-500">No eligible workflows</p>}
-    {workflows.map(workflow => <button key={workflow.definition.name} type="button" role="menuitem" onClick={() => onPick(workflow)} className="flex min-h-10 w-full items-center rounded px-3 text-left text-sm text-zinc-200 hover:bg-zinc-800 focus:bg-zinc-800 focus:outline-none"><span className="truncate">{workflow.definition.title}</span></button>)}
-    {warning && <p className="border-t border-zinc-800 px-3 py-2 text-xs text-amber-300">{warning}</p>}
+    {!loading && workflows.length === 0 && <p className="px-3 py-2 text-sm text-lw-text-2">No eligible workflows</p>}
+    {workflows.map(workflow => <button key={workflow.definition.name} type="button" role="menuitem" onClick={() => onPick(workflow)} className="flex min-h-10 w-full items-center rounded-md px-3 text-left text-sm text-lw-text hover:bg-lw-raised focus:bg-lw-raised focus:outline-none"><span className="truncate">{workflow.definition.title}</span></button>)}
+    {warning && <p className="border-t border-lw-line px-3 py-2 text-xs text-lw-needs">{warning}</p>}
   </>
 }
 
@@ -229,19 +229,19 @@ export function CardContextMenu({
   const openPR = prsWithMacros(macros, macroPRs, onPRMacro).find(pr => prKey(pr) === flyout)
   const flyoutProps = { triggerRef: flyoutTriggerRef, root, compact, position, onBack: closeFlyout, onCloseAll: closeAll }
   return createPortal(<div ref={root} className="fixed inset-0 z-40" onPointerDown={onClose} data-testid="card-context-backdrop">
-    <div ref={menuRef} role="menu" aria-label={`Actions for ${card.title}`} onPointerDown={event => event.stopPropagation()} className="fixed w-60 rounded-lg border border-zinc-700 bg-zinc-900 p-1 shadow-2xl" style={{ visibility: compact && flyout ? "hidden" : undefined }}>
-      <p className="truncate border-b border-zinc-800 px-3 py-2 text-xs text-zinc-500">{card.id} · {card.title}</p>
-      {cardActionItems(card, canHandOff).map(item => <button key={item.action} type="button" role="menuitem" onClick={() => pick(() => onAction(item.action))} className={`flex min-h-10 w-full items-center gap-3 rounded px-3 text-left text-sm hover:bg-zinc-800 focus:bg-zinc-800 focus:outline-none ${item.action === "delete" ? "text-red-300" : "text-zinc-200"}`}>{actionIcons[item.action]}<span>{item.label}</span></button>)}
+    <div ref={menuRef} role="menu" aria-label={`Actions for ${card.title}`} onPointerDown={event => event.stopPropagation()} className="fixed w-60 rounded-lg border border-lw-line-strong bg-lw-surface p-1 shadow-[var(--shadow-lw-overlay)]" style={{ visibility: compact && flyout ? "hidden" : undefined }}>
+      <p className="flex min-w-0 gap-2 border-b border-lw-line px-3 py-2 text-xs text-lw-text-2"><span className="shrink-0 font-lw-mono">{card.id}</span><span className="truncate">{card.title}</span></p>
+      {cardActionItems(card, canHandOff).map(item => <button key={item.action} type="button" role="menuitem" onClick={() => pick(() => onAction(item.action))} className={`flex min-h-10 w-full items-center gap-3 rounded-md px-3 text-left text-sm hover:bg-lw-raised focus:bg-lw-raised focus:outline-none ${item.action === "delete" ? "text-lw-danger" : "text-lw-text"}`}>{actionIcons[item.action]}<span>{item.label}</span></button>)}
       {!card.away && <>
         <ReviewSection reviewPasses={reviewPasses} reviewStack={reviewStack} reviewUnavailable={reviewUnavailable} reviewLoops={reviewLoops} onReviewPasses={onReviewPasses} onOpenReviewLoop={onOpenReviewLoop} pick={pick} />
         <MacroSection macros={macros} suggested={suggested} onMacro={onMacro} macroPRs={macroPRs} onPRMacro={onPRMacro} onManageMacros={onManageMacros} trigger={flyoutTrigger} pick={pick} />
-        <button type="button" role="menuitem" {...flyoutTrigger("workflows")} className="mt-1 flex min-h-10 w-full items-center gap-3 border-t border-zinc-800 px-3 pt-1 text-left text-sm text-zinc-200 hover:bg-zinc-800 focus:bg-zinc-800 focus:outline-none"><Workflow size={16} /><span>Workflows</span><ChevronRight className="ml-auto" size={15} /></button>
+        <button type="button" role="menuitem" {...flyoutTrigger("workflows")} className="mt-1 flex min-h-10 w-full items-center gap-3 border-t border-lw-line px-3 pt-1 text-left text-sm text-lw-text hover:bg-lw-raised focus:bg-lw-raised focus:outline-none"><Workflow size={16} /><span>Workflows</span><ChevronRight className="ml-auto" size={15} /></button>
       </>}
     </div>
     {flyout === "workflows" && <MenuFlyout key="workflows" label={`Workflows for ${card.title}`} title="Workflows" {...flyoutProps}>
       <WorkflowList workflows={workflows} loading={workflowLoading} warning={workflowWarning} onPick={workflow => pick(() => onWorkflow?.(workflow))} />
     </MenuFlyout>}
-    {openPR && onPRMacro && <MenuFlyout key={flyout} label={`Macros for #${openPR.pr_number}`} title={`Macros · #${openPR.pr_number}`} {...flyoutProps}>
+    {openPR && onPRMacro && <MenuFlyout key={flyout} label={`Macros for #${openPR.pr_number}`} title={`Macros for #${openPR.pr_number}`} {...flyoutProps}>
       <CardMacros macros={macros} target="pr" suggested={suggested?.[prIsMine(openPR) ? "my_pr" : "others_pr"]} onPick={macro => pick(() => onPRMacro(openPR, macro))} />
     </MenuFlyout>}
   </div>, document.body)

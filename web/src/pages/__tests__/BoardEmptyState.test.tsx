@@ -33,18 +33,13 @@ function renderBoard() {
 }
 
 describe("an empty board", () => {
-  it("offers a new task", async () => {
+  it("names the state and offers one action, a new card", async () => {
     renderBoard()
-    const empty = screen.getByRole("region", { name: "No tasks yet" })
-    fireEvent.click(within(empty).getByRole("button", { name: "New task" }))
-    expect(await screen.findByText("New Task")).toBeTruthy()
-  })
-
-  it("offers an import", async () => {
-    renderBoard()
-    const empty = screen.getByRole("region", { name: "No tasks yet" })
-    fireEvent.click(within(empty).getByRole("button", { name: "Import" }))
-    expect(await screen.findByText("Import ticket")).toBeTruthy()
+    const empty = screen.getByRole("region", { name: "No cards yet" })
+    expect(within(empty).getByRole("heading", { name: "No cards yet" })).toBeTruthy()
+    expect(within(empty).getAllByRole("button").map((button) => button.textContent)).toEqual(["New card"])
+    fireEvent.click(within(empty).getByRole("button", { name: "New card" }))
+    expect(await screen.findByRole("dialog", { name: "New card" })).toBeTruthy()
   })
 
   it("is not a board whose tasks a search filters out", () => {
@@ -54,6 +49,6 @@ describe("an empty board", () => {
     }]
     renderBoard()
     fireEvent.change(screen.getAllByLabelText("Filter cards")[0], { target: { value: "zzz-no-match" } })
-    expect(screen.queryByRole("region", { name: "No tasks yet" })).toBeNull()
+    expect(screen.queryByRole("region", { name: "No cards yet" })).toBeNull()
   })
 })

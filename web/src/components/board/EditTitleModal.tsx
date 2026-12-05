@@ -29,18 +29,18 @@ export function EditTitleModal({ open, currentTitle, onClose, onSave, loading = 
   return (
     <Dialog open={open} onClose={onClose} dismissible={!loading}>
       <DialogPanel className="max-w-sm">
-        <DialogHeader><DialogTitle>Edit Title</DialogTitle><DialogClose disabled={loading} /></DialogHeader>
+        <DialogHeader><DialogTitle>Edit title</DialogTitle><DialogClose disabled={loading} /></DialogHeader>
         <form onSubmit={handleSubmit}>
           <DialogBody className="space-y-3">
             <div className="space-y-1.5">
-              <label htmlFor="edit-task-title" className="text-xs font-medium text-zinc-400">Title</label>
+              <label htmlFor="edit-task-title" className="text-xs font-medium text-lw-text-2">Title</label>
               <input
                 id="edit-task-title"
                 ref={inputRef}
                 type="text"
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
-                className="w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 outline-none focus:border-indigo-500"
+                className="min-h-11 w-full rounded-md border border-lw-line-strong bg-lw-ground px-3 text-sm text-lw-text outline-none focus:border-lw-accent focus:ring-1 focus:ring-lw-accent"
               />
             </div>
           </DialogBody>

@@ -61,7 +61,7 @@ export function CreateTaskModal({ open, columns, currentColumn, workspaces, base
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!title.trim()) {
-      setError("Title is required")
+      setError("Enter a title for the card.")
       return
     }
     onSubmit({
@@ -76,7 +76,7 @@ export function CreateTaskModal({ open, columns, currentColumn, workspaces, base
   return (
     <Dialog open={open} onClose={onClose} dismissible={!loading}>
       <DialogPanel className="max-h-[calc(100dvh-2rem)] max-w-2xl">
-        <DialogHeader><DialogTitle>New Task</DialogTitle><DialogClose disabled={loading} /></DialogHeader>
+        <DialogHeader><DialogTitle>New card</DialogTitle><DialogClose disabled={loading} /></DialogHeader>
         <form onSubmit={handleSubmit}>
           <DialogBody className="max-h-[calc(100dvh-9rem)] overflow-y-auto">
             {error && <InlineNotice variant="error" className="mb-4 text-xs">{error}</InlineNotice>}
@@ -84,23 +84,23 @@ export function CreateTaskModal({ open, columns, currentColumn, workspaces, base
               <fieldset className="min-w-0 space-y-4">
                 <legend className="sr-only">Task details</legend>
                 <div className="space-y-1.5">
-                  <label htmlFor="create-title" className="text-xs font-medium text-zinc-300">Title <span className="text-red-400">*</span></label>
+                  <label htmlFor="create-title" className="text-xs font-medium text-lw-text">Title <span aria-hidden="true" className="text-lw-error">*</span></label>
                   <input
                     id="create-title"
                     ref={inputRef}
                     type="text"
                     value={title}
                     onChange={(event) => setTitle(event.target.value)}
-                    placeholder="What needs to be done?"
-                    className="min-h-11 w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 text-sm text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-indigo-500"
+                    placeholder="Fix the login redirect"
+                    className="min-h-11 w-full rounded-md border border-lw-line-strong bg-lw-ground px-3 text-sm text-lw-text outline-none placeholder:text-lw-text-2 focus:border-lw-accent focus:ring-1 focus:ring-lw-accent"
                     required
                   />
                 </div>
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-3">
-                    <label htmlFor="create-desc" className="text-xs font-medium text-zinc-300">Description</label>
+                    <label htmlFor="create-desc" className="text-xs font-medium text-lw-text">Description</label>
                     <div className="flex items-center gap-2">
-                      <span className="text-[10px] text-zinc-600">Markdown supported</span>
+                      <span className="text-xs text-lw-text-2">Markdown supported</span>
                       {voiceEnabled && <VoiceRecorder baseUrl={baseUrl} transcriptionOnly onTranscription={insertTranscription} />}
                     </div>
                   </div>
@@ -113,26 +113,26 @@ export function CreateTaskModal({ open, columns, currentColumn, workspaces, base
                     onBlur={rememberSelection}
                     rows={10}
                     placeholder="Add context, constraints, and acceptance criteria…"
-                    className="block min-h-56 w-full resize-y rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-sm leading-6 text-zinc-200 outline-none placeholder:text-zinc-600 focus:border-indigo-500"
+                    className="block min-h-56 w-full resize-y rounded-md border border-lw-line-strong bg-lw-ground px-3 py-2 font-lw-mono text-sm leading-6 text-lw-text outline-none placeholder:text-lw-text-2 focus:border-lw-accent focus:ring-1 focus:ring-lw-accent"
                   />
                 </div>
               </fieldset>
 
-              <fieldset className="space-y-4 rounded-lg border border-zinc-800 bg-zinc-950/40 p-4 md:self-start">
+              <fieldset className="space-y-4 rounded-lg border border-lw-line bg-lw-ground p-4 md:self-start">
                 <legend className="sr-only">Placement</legend>
-                <h3 className="text-xs font-semibold text-zinc-300">Placement</h3>
-                <label className="block text-xs font-medium text-zinc-400">Column
-                  <select aria-label="Column" value={column} onChange={(event) => setColumn(event.target.value)} className="mt-1 min-h-11 w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 text-sm text-zinc-200 outline-none focus:border-indigo-500">
+                <h3 className="text-xs font-semibold text-lw-text">Placement</h3>
+                <label className="block text-xs font-medium text-lw-text-2">Column
+                  <select aria-label="Column" value={column} onChange={(event) => setColumn(event.target.value)} className="mt-1 min-h-11 w-full rounded-md border border-lw-line-strong bg-lw-ground px-3 text-sm text-lw-text outline-none focus:border-lw-accent focus:ring-1 focus:ring-lw-accent">
                     {columns.map((value) => <option key={value} value={value}>{value}</option>)}
                   </select>
                 </label>
-                <label className="block text-xs font-medium text-zinc-400">Priority
-                  <select aria-label="Priority" value={priority} onChange={(event) => setPriority(event.target.value)} className="mt-1 min-h-11 w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 text-sm text-zinc-200 outline-none focus:border-indigo-500">
+                <label className="block text-xs font-medium text-lw-text-2">Priority
+                  <select aria-label="Priority" value={priority} onChange={(event) => setPriority(event.target.value)} className="mt-1 min-h-11 w-full rounded-md border border-lw-line-strong bg-lw-ground px-3 text-sm text-lw-text outline-none focus:border-lw-accent focus:ring-1 focus:ring-lw-accent">
                     {priorities.map((option) => <option key={option.value || "none"} value={option.value}>{option.label}</option>)}
                   </select>
                 </label>
-                {workspaces.length > 0 && <label className="block text-xs font-medium text-zinc-400">Workspace
-                  <select aria-label="Workspace" value={workspaceId ?? ""} onChange={(event) => setWorkspaceId(event.target.value ? Number(event.target.value) : null)} className="mt-1 min-h-11 w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 text-sm text-zinc-200 outline-none focus:border-indigo-500">
+                {workspaces.length > 0 && <label className="block text-xs font-medium text-lw-text-2">Workspace
+                  <select aria-label="Workspace" value={workspaceId ?? ""} onChange={(event) => setWorkspaceId(event.target.value ? Number(event.target.value) : null)} className="mt-1 min-h-11 w-full rounded-md border border-lw-line-strong bg-lw-ground px-3 text-sm text-lw-text outline-none focus:border-lw-accent focus:ring-1 focus:ring-lw-accent">
                     <option value="">No workspace</option>
                     {workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}
                   </select>
@@ -142,7 +142,7 @@ export function CreateTaskModal({ open, columns, currentColumn, workspaces, base
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="outline" size="sm" disabled={loading} onClick={onClose}>Cancel</Button>
-            <Button type="submit" size="sm" disabled={loading}>{loading ? "Creating…" : "Create"}</Button>
+            <Button type="submit" size="sm" disabled={loading}>{loading ? "Creating…" : "Create card"}</Button>
           </DialogFooter>
         </form>
       </DialogPanel>

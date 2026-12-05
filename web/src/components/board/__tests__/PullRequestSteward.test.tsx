@@ -23,22 +23,22 @@ describe("the steward on a card's pull requests", () => {
 
   it("says stewarding on a pull request the steward watches", () => {
     render(<CardPullRequests card={card([pr(42, { steward: "stewarding" })])} />)
-    const chip = within(screen.getByLabelText("Pull request #42")).getByText("stewarding")
+    const chip = within(screen.getByLabelText("Pull request #42")).getByText("Stewarding")
     expect(chip.getAttribute("title")).toContain("Legato's steward")
   })
 
   it("says held when the operator stopped it watching", () => {
     render(<CardPullRequests card={card([pr(42, { steward: "held" })])} />)
-    expect(within(screen.getByLabelText("Pull request #42")).getByText("held")).toBeTruthy()
+    expect(within(screen.getByLabelText("Pull request #42")).getByText("Held")).toBeTruthy()
   })
 
   it("says nothing without a steward", () => {
     render(<CardPullRequests card={card([pr(42)])} />)
-    expect(screen.getByLabelText("Pull request #42").textContent).not.toMatch(/stewarding|held/)
+    expect(screen.getByLabelText("Pull request #42").textContent).not.toMatch(/stewarding|held/i)
   })
 
   it("puts a stack's steward beside its title", () => {
     render(<CardPullRequests card={card([pr(41, { steward: "held" }), pr(42, { base: "branch-41", steward: "held" })])} />)
-    expect(within(screen.getByTestId("pr-stack")).getByText("held")).toBeTruthy()
+    expect(within(screen.getByTestId("pr-stack")).getByText("Held")).toBeTruthy()
   })
 })

@@ -22,6 +22,9 @@ import { useShowEmpty } from "../components/board/useShowEmpty"
 import { useTaskDetail } from "../components/board/useTaskDetail"
 import { useMediaQuery } from "../hooks/useMediaQuery"
 import { useSettings } from "../hooks/useSettings"
+import { AlertCircle, Columns3, Plus, SquareKanban } from "lucide-react"
+import { Button } from "../components/ui/Button"
+import { EmptyState } from "../components/ui/EmptyState"
 import { LoadingState } from "../components/ui/LoadingState"
 import { AwayRowActions } from "../components/board/AwayActions"
 import { withAwayLane } from "../lib/away"
@@ -49,13 +52,6 @@ function filterColumns(columns: BoardColumn[], query: string): BoardColumn[] {
     ...column,
     cards: column.cards.filter((card) => card.title.toLowerCase().includes(needle) || card.id.toLowerCase().includes(needle)),
   }))
-}
-
-function cardCountLabel(cards: BoardCard[], shown: BoardCard[]): string {
-  const live = cards.filter((card) => card.agent_active).length
-  const count = shown.length === cards.length ? `${cards.length}` : `${shown.length} of ${cards.length}`
-  const total = `${count} ${cards.length === 1 ? "card" : "cards"}`
-  return live > 0 ? `${total} · ${live} with live agents` : total
 }
 
 // What the screen reader is told of the cursor.
@@ -113,41 +109,37 @@ function BoardNotice({ loading, error, hasColumns, hasCards, onRetry, onOpen }: 
     <>
       {loading && <LoadingState label="Loading the board…" />}
       {error && (
-        <div role="alert" className="flex h-full flex-col items-center justify-center gap-3">
-          <p className="text-sm text-lw-error">{error}</p>
-          <button type="button" onClick={onRetry} className="min-h-11 rounded-md border border-lw-line-strong bg-lw-raised px-4 text-lw-text">Retry</button>
+        <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+          <p className="m-0 max-w-[65ch] text-sm text-lw-error">{error}</p>
+          <Button variant="outline" onClick={onRetry}>Retry</Button>
         </div>
       )}
-      {!loading && !error && (
-        <div className="flex h-full items-center justify-center">
-          <p className="text-sm text-lw-faint">No columns available</p>
-        </div>
-      )}
+      {!loading && !error && <EmptyState icon={Columns3} title="No columns" fact="The board has no columns to show." />}
     </>
   )
 }
 
+// A board with columns and no cards. Import stays in the header.
 function NoTasks({ onOpen }: { onOpen: (overlay: Overlay) => void }) {
   return (
-    <section aria-label="No tasks yet" className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center">
-      <p className="text-base text-lw-text">No tasks yet</p>
-      <p className="max-w-sm text-sm text-lw-text-2">Make a task and start an agent on it, or bring one in from your ticket tracker.</p>
-      <div className="flex gap-2">
-        <button type="button" onClick={() => onOpen({ kind: "create" })}
-          className="min-h-11 rounded-md bg-lw-accent px-4 text-sm font-medium text-[var(--theme-canvas,#fff)] md:min-h-9">New task</button>
-        <button type="button" onClick={() => onOpen({ kind: "import" })}
-          className="min-h-11 rounded-md border border-lw-line-strong bg-lw-raised px-4 text-sm text-lw-text md:min-h-9">Import</button>
-      </div>
+    <section aria-label="No cards yet" className="h-full">
+      <EmptyState
+        icon={SquareKanban}
+        title="No cards yet"
+        fact="Make a card and start an agent on it, or import one from your ticket tracker."
+        action={<Button variant="outline" onClick={() => onOpen({ kind: "create" })}><Plus size={16} aria-hidden="true" />New card</Button>}
+      />
     </section>
   )
 }
 
 function SyncFailure({ failure, onDismiss }: { failure: string; onDismiss: () => void }) {
   return (
-    <div data-testid="sync-failure" role="status" className="flex flex-wrap items-center gap-2 border-b border-lw-danger-line bg-lw-error-soft px-4 py-2 text-sm text-lw-text md:px-5 md:text-xs">
-      <span className="min-w-0 flex-1 text-lw-danger">{failure}</span>
+    <div data-testid="sync-failure" role="status" className="flex flex-wrap items-center gap-2 border-b border-lw-error/40 bg-lw-error-soft px-4 py-2 text-sm text-lw-error sm:px-6">
+      <AlertCircle size={16} aria-hidden="true" className="shrink-0" />
+      <span className="min-w-0 flex-1">{failure}</span>
       <AskReeve brief={reeveBrief({ what: "a provider sync that failed", error: failure })} />
-      <button type="button" onClick={onDismiss} className="min-h-11 rounded-lg px-2 text-lw-text-2 hover:bg-lw-raised md:min-h-8">Dismiss</button>
+      <Button variant="ghost" size="sm" onClick={onDismiss} className="max-md:min-h-11">Dismiss</Button>
     </div>
   )
 }
@@ -264,7 +256,7 @@ export function BoardPage() {
   }
 
   const showWorkspace = workspaceFilter === "all"
-  const header = { query, onQuery: handleQuery, workspaces, workspace: workspaceFilter, onWorkspace: handleWorkspace, onOpen: setOverlay }
+  const header = { count: shownCards.length, query, onQuery: handleQuery, workspaces, workspace: workspaceFilter, onWorkspace: handleWorkspace, onOpen: setOverlay }
 
   return (
     <div
@@ -276,7 +268,7 @@ export function BoardPage() {
         {cursorLabel(currentCard, activeColumn)}
       </div>
       <MobileBoardHeader {...header} />
-      <BoardHeader {...header} countLabel={cardCountLabel(allCards, shownCards)} syncing={providerSync.syncing} onSync={providerSync.sync} />
+      <BoardHeader {...header} syncing={providerSync.syncing} onSync={providerSync.sync} />
 
       {providerSync.failure && <SyncFailure failure={providerSync.failure} onDismiss={providerSync.dismissFailure} />}
 
@@ -339,9 +331,9 @@ export function BoardPage() {
           <SelectedCardAgent card={startable} read={panelDetail} />
         </div>
       )}
-      <footer data-testid="board-keys" className="hidden gap-[18px] border-t border-[var(--theme-border,#222228)] px-5 py-1.5 text-xs text-lw-faint md:flex">
+      <footer data-testid="board-keys" className="hidden gap-4 border-t border-lw-line px-6 py-1.5 text-xs text-lw-text-2 md:flex">
         {boardKeys(showEmpty, startable !== null).map(([key, label]) => (
-          <span key={key}><span className="text-[var(--theme-muted,#b4b3bd)]">{key}</span> {label}</span>
+          <span key={key}><kbd className="font-lw-mono text-lw-text">{key}</kbd> {label}</span>
         ))}
       </footer>
 
