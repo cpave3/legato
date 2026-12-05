@@ -59,7 +59,7 @@ export function WorktreeModal({ open, taskId, defaultPrimaryDir, repositories, o
       <DialogHeader><DialogTitle>Create worktree</DialogTitle><DialogClose disabled={busy} /></DialogHeader>
       <form onSubmit={(event) => void submit(event)}>
         <DialogBody className="space-y-4">
-          <p className="m-0 text-sm text-lw-text-2">Create a Yggdrasil worktree and associate it with {taskId}.</p>
+          <p className="text-sm text-lw-text-2">Create a Yggdrasil worktree and associate it with {taskId}.</p>
           <RepositoryPresetSelect repositories={repositories} value={repositoryPreset} onChange={(name, repository) => {
             setRepositoryPreset(name)
             if (repository) {

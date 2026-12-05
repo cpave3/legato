@@ -45,7 +45,7 @@ function MenuFlyout({ label, title, triggerRef, root, compact, position, onBack,
 }) {
   const flyoutRef = useRef<HTMLDivElement>(null)
   useMenuLayer({ open: true, onClose: onCloseAll, containerRef: flyoutRef, outsideRef: root, triggerRef, placement: "side", position: compact ? position : undefined })
-  return <div ref={flyoutRef} role="menu" aria-label={label} onPointerDown={event => event.stopPropagation()} className="fixed w-70 overflow-y-auto rounded-lg border border-lw-line-strong bg-lw-surface p-1 shadow-lw-overlay" onKeyDownCapture={event => { if (event.key === "ArrowLeft" || event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onBack() } }}>
+  return <div ref={flyoutRef} role="menu" aria-label={label} onPointerDown={event => event.stopPropagation()} className="fixed w-70 overflow-y-auto rounded-lg border border-lw-line-strong bg-lw-surface p-1 shadow-[var(--shadow-lw-overlay)]" onKeyDownCapture={event => { if (event.key === "ArrowLeft" || event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onBack() } }}>
     {compact && <button type="button" role="menuitem" onClick={onBack} className="min-h-10 w-full rounded-md px-3 text-left text-sm text-lw-text hover:bg-lw-raised">Back</button>}
     <p className="border-b border-lw-line px-3 py-2 text-xs font-medium text-lw-text-2">{title}</p>
     {children}
@@ -229,7 +229,7 @@ export function CardContextMenu({
   const openPR = prsWithMacros(macros, macroPRs, onPRMacro).find(pr => prKey(pr) === flyout)
   const flyoutProps = { triggerRef: flyoutTriggerRef, root, compact, position, onBack: closeFlyout, onCloseAll: closeAll }
   return createPortal(<div ref={root} className="fixed inset-0 z-40" onPointerDown={onClose} data-testid="card-context-backdrop">
-    <div ref={menuRef} role="menu" aria-label={`Actions for ${card.title}`} onPointerDown={event => event.stopPropagation()} className="fixed w-60 rounded-lg border border-lw-line-strong bg-lw-surface p-1 shadow-lw-overlay" style={{ visibility: compact && flyout ? "hidden" : undefined }}>
+    <div ref={menuRef} role="menu" aria-label={`Actions for ${card.title}`} onPointerDown={event => event.stopPropagation()} className="fixed w-60 rounded-lg border border-lw-line-strong bg-lw-surface p-1 shadow-[var(--shadow-lw-overlay)]" style={{ visibility: compact && flyout ? "hidden" : undefined }}>
       <p className="flex min-w-0 gap-2 border-b border-lw-line px-3 py-2 text-xs text-lw-text-2"><span className="shrink-0 font-lw-mono">{card.id}</span><span className="truncate">{card.title}</span></p>
       {cardActionItems(card, canHandOff).map(item => <button key={item.action} type="button" role="menuitem" onClick={() => pick(() => onAction(item.action))} className={`flex min-h-10 w-full items-center gap-3 rounded-md px-3 text-left text-sm hover:bg-lw-raised focus:bg-lw-raised focus:outline-none ${item.action === "delete" ? "text-lw-danger" : "text-lw-text"}`}>{actionIcons[item.action]}<span>{item.label}</span></button>)}
       {!card.away && <>

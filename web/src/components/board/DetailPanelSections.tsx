@@ -17,7 +17,7 @@ import { TaskAgentAction } from "./TaskAgentAction"
 
 export type AgentActionProps = ComponentProps<typeof TaskAgentAction>
 
-export const sectionHeadingClass = "m-0 text-xs font-medium text-lw-text-2"
+export const sectionHeadingClass = "text-xs font-medium text-lw-text-2"
 const sidebarButtonClass = "w-full justify-start"
 const dangerButtonClass = `${sidebarButtonClass} text-lw-danger hover:text-lw-danger`
 

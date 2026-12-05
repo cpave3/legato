@@ -74,7 +74,7 @@ export function DetailPanel({
         role="dialog"
         aria-modal="true"
         aria-labelledby="task-detail-title"
-        className="flex h-[calc(100dvh-env(safe-area-inset-top))] w-full max-w-5xl flex-col overflow-hidden rounded-t-xl border border-lw-line bg-lw-surface font-lw shadow-lw-overlay md:h-[min(52rem,calc(100dvh-3rem))] md:rounded-xl"
+        className="flex h-[calc(100dvh-env(safe-area-inset-top))] w-full max-w-5xl flex-col overflow-hidden rounded-t-xl border border-lw-line bg-lw-surface font-lw shadow-[var(--shadow-lw-overlay)] md:h-[min(52rem,calc(100dvh-3rem))] md:rounded-xl"
         onClick={(event) => event.stopPropagation()}
         onKeyDown={keepNestedEscape}
       >

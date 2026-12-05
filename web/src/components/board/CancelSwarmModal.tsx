@@ -68,7 +68,7 @@ export function CancelSwarmModal({ taskId, taskTitle, isOpen, onClose, onConfirm
         </DialogHeader>
         <DialogBody className="space-y-3">
           {error && <InlineNotice variant="error">{error}</InlineNotice>}
-          <p className="m-0 text-sm text-lw-text-2">
+          <p className="text-sm text-lw-text-2">
             Stops the conductor and every live worker, deletes the sub-tasks and clears the swarm from this card.
           </p>
           <KeyHints hints={[["y", "cancel swarm"], ["n", "keep it"], ["Esc", "close"]]} />

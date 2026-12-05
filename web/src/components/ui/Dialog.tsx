@@ -64,7 +64,7 @@ export function DialogPanel({ className, ...props }: HTMLAttributes<HTMLDivEleme
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      className={cn("flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col overflow-hidden rounded-xl border border-lw-line bg-lw-surface font-lw text-lw-text shadow-lw-overlay", className)}
+      className={cn("flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col overflow-hidden rounded-xl border border-lw-line bg-lw-surface font-lw text-lw-text shadow-[var(--shadow-lw-overlay)]", className)}
       {...props}
     />
   )

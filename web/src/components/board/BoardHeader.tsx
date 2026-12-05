@@ -75,7 +75,7 @@ function MoreActions({ onOpen }: { onOpen: (overlay: Overlay) => void }) {
         <MoreHorizontal size={18} aria-hidden="true" />
       </Button></span>
       {open && createPortal(
-        <div ref={menu} role="menu" aria-label="More actions" className="z-40 w-56 rounded-lg border border-lw-line-strong bg-lw-surface p-1 font-lw shadow-lw-overlay">
+        <div ref={menu} role="menu" aria-label="More actions" className="z-40 w-56 rounded-lg border border-lw-line-strong bg-lw-surface p-1 font-lw shadow-[var(--shadow-lw-overlay)]">
           <button type="button" role="menuitem" title="Import ticket (i)" onClick={() => pick({ kind: "import" })} className={menuItem}>
             <Download size={16} aria-hidden="true" className="text-lw-text-2" />Import ticket
           </button>

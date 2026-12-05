@@ -109,11 +109,11 @@ export function MoveTaskModal({
         </DialogHeader>
         {taskTitle && <div className="border-b border-lw-line px-5 py-2 text-sm text-lw-text-2">{taskTitle}</div>}
         <DialogBody className="max-h-[70vh] space-y-4 overflow-y-auto px-5 py-3">
-          <section className="space-y-1">
+          <section className="flex flex-col gap-1">
             <SectionLabel as="h3">Column</SectionLabel>
             {columns.map((column) => destinationButton(column, column === currentColumn, () => onMoveColumn(column), shortcutFor(column)))}
           </section>
-          <section className="space-y-1">
+          <section className="flex flex-col gap-1">
             <SectionLabel as="h3">Workspace</SectionLabel>
             {destinationButton("Unassigned", currentWorkspaceId === null, () => onMoveWorkspace(null))}
             {workspaces.map((workspace) => destinationButton(workspace.name, workspace.id === currentWorkspaceId, () => onMoveWorkspace(workspace.id)))}

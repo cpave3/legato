@@ -41,7 +41,7 @@ export function ArchiveDoneModal({ open, count, onClose, onConfirm, loading = fa
           <DialogClose aria-label="Close" />
         </DialogHeader>
         <DialogBody className="space-y-3">
-          <p className="m-0 text-sm text-lw-text-2">Archived cards leave the board and can be restored later.</p>
+          <p className="text-sm text-lw-text-2">Archived cards leave the board and can be restored later.</p>
           <KeyHints hints={[["y", "confirm"], ["n", "cancel"], ["Esc", "close"]]} />
         </DialogBody>
         <DialogFooter>

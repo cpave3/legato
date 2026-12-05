@@ -115,7 +115,7 @@ export function LinkPRModal({ open, taskId, onClose, onLinked }: LinkPRModalProp
                 />
               </div>
               {phase === "loading" ? (
-                <p role="status" className="m-0 text-sm text-lw-text-2">Fetching the pull request…</p>
+                <p role="status" className="text-sm text-lw-text-2">Fetching the pull request…</p>
               ) : (
                 <KeyHints hints={[["Tab", "next field"], ["Enter", "fetch"], ["Esc", "close"]]} />
               )}
@@ -133,7 +133,7 @@ export function LinkPRModal({ open, taskId, onClose, onLinked }: LinkPRModalProp
               {preview.comment_count > 0 && (
                 <div className="text-sm text-lw-text-2">{preview.comment_count} comments</div>
               )}
-              <p className="m-0 text-sm text-lw-text">Link it to card {taskId}?</p>
+              <p className="text-sm text-lw-text">Link it to card {taskId}?</p>
               <KeyHints hints={[["y", "link"], ["n", "back"]]} />
             </>
           )}

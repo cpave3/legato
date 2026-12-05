@@ -37,10 +37,10 @@ export function DeleteTaskModal({ open, taskId, taskTitle, isRemote, onClose, on
       <DialogPanel className="max-w-sm">
         <DialogHeader><DialogTitle>Delete {taskId}</DialogTitle><DialogClose disabled={loading} /></DialogHeader>
         <DialogBody className="space-y-3">
-          <p className="m-0 text-sm text-lw-text">{taskTitle}</p>
+          <p className="text-sm text-lw-text">{taskTitle}</p>
           {isRemote
             ? <InlineNotice variant="warning">This will remove the local reference only. The remote task will not be affected.</InlineNotice>
-            : <p className="m-0 text-sm text-lw-text-2">The card is deleted from Legato. This can't be undone.</p>}
+            : <p className="text-sm text-lw-text-2">The card is deleted from Legato. This can't be undone.</p>}
           <KeyHints hints={[["y", "confirm"], ["n", "cancel"], ["Esc", "close"]]} />
         </DialogBody>
         <DialogFooter>
