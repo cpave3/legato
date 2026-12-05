@@ -1,16 +1,8 @@
 import type { ReactNode } from "react"
 import { Link } from "react-router-dom"
 import type { PlanGate } from "../../lib/plan"
-import { ago } from "../../lib/workflowView"
 
 // What the Plans and Designs lists draw alike.
-
-// updatedText says when a row last changed, from ago's "now" or "5m".
-export function updatedText(updatedAt: string) {
-  const since = updatedAt ? ago(updatedAt) : ""
-  if (!since) return ""
-  return since === "now" ? "Updated just now" : `Updated ${since} ago`
-}
 
 // GateFrame is the band under a row where a workflow gate waits on it: what
 // it asks, the run, and its choices when they can be made here.

@@ -5,6 +5,7 @@ import type { PlanComment } from "../../lib/plan"
 import { submitOnModEnter } from "../design/commentHelpers"
 import { Button } from "../ui/Button"
 import { Chip } from "../ui/Chip"
+import { sentence } from "./documentWords"
 import { fieldClass } from "./fields"
 import { findingOpen, resolutionLabel } from "./planParts"
 
@@ -49,10 +50,6 @@ export function EditableComment({ comment, onSave }: { comment: PlanComment; onS
     <p>{comment.body}</p>
     <div className="mt-1 flex items-center justify-between"><Chip>{comment.submitted_at ? "Submitted" : "Draft"}</Chip>{onSave && <button type="button" aria-label="Edit comment" onClick={() => setEditing(true)} className="min-h-6 rounded-md px-1 text-xs text-lw-text-2 hover:text-lw-link">Edit</button>}</div>
   </div>
-}
-
-function sentence(word: string) {
-  return word.charAt(0).toUpperCase() + word.slice(1)
 }
 
 // CriticFinding is a critic's finding (LEG-766): read-only, styled apart
