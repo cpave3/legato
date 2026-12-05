@@ -155,7 +155,7 @@ function CardSourceLine({ card }: { card: BoardCardType }) {
   const agentTime = card.agent_active ? "" : formatDuration(card.working_seconds + card.waiting_seconds + card.error_seconds)
   const from = card.handoff_from ? `${card.handoff_from.main} · ${card.handoff_from.main_task_id}` : undefined
   return (
-    <div data-testid="card-source" className="flex items-center justify-between gap-2 pr-10 font-lw-mono md:pr-8 text-[11px] leading-4 text-lw-faint">
+    <div data-testid="card-source" className="flex items-center justify-between gap-2 pr-10 font-lw-mono md:pr-8 text-xs leading-4 text-lw-faint">
       <span className="truncate" title={from}>{cardSource(card)}</span>
       <span className="flex shrink-0 items-center gap-2">
         {card.has_warning && <span className="inline-flex items-center gap-1 font-lw text-lw-error"><AlertTriangle size={12} aria-hidden="true" />Sync failed</span>}

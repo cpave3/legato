@@ -1,8 +1,10 @@
-import { Dialog, DialogPanel, DialogHeader, DialogTitle, DialogBody, DialogFooter } from "../ui/Dialog"
+import { Dialog, DialogPanel, DialogHeader, DialogTitle, DialogBody, DialogFooter, DialogClose } from "../ui/Dialog"
 import { useEffect, useMemo } from "react"
 import { cn } from "../../lib/utils"
 import type { Workspace } from "../../lib/board-types"
-import { X } from "lucide-react"
+import { Chip } from "../ui/Chip"
+import { SectionLabel } from "../ui/SectionLabel"
+import { KeyHints } from "./KeyHints"
 
 interface MoveTaskModalProps {
   open: boolean
@@ -79,18 +81,18 @@ export function MoveTaskModal({
   const destinationButton = (label: string, current: boolean, onClick: () => void, shortcut = "") => (
     <div key={label} className="flex items-center gap-2">
       {current ? (
-        <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-500">current</span>
+        <Chip className="min-w-6 justify-center">Current</Chip>
       ) : shortcut ? (
-        <kbd className="min-w-[1.5rem] rounded bg-zinc-800 px-1.5 py-0.5 text-center text-[10px] font-bold text-[var(--theme-focus,#AFA9EC)]">{shortcut}</kbd>
+        <kbd className="min-w-6 rounded-sm bg-lw-raised px-1.5 py-0.5 text-center font-lw-mono text-xs text-lw-text">{shortcut}</kbd>
       ) : (
-        <span className="min-w-[1.5rem]" />
+        <span className="min-w-6" />
       )}
       <button
         disabled={current || loading}
         onClick={onClick}
         className={cn(
-          "flex-1 rounded px-2 py-1 text-left text-xs transition-colors",
-          current ? "cursor-not-allowed text-zinc-600" : "text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100",
+          "min-h-9 flex-1 rounded-md px-2 text-left text-sm transition-colors",
+          current ? "cursor-not-allowed text-lw-text-2" : "text-lw-text hover:bg-lw-raised",
         )}
       >
         {label}{current && <span className="sr-only"> current</span>}
@@ -100,26 +102,24 @@ export function MoveTaskModal({
 
   return (
     <Dialog open={open} onClose={onClose} dismissible={!loading}>
-      <DialogPanel className="w-full max-w-sm rounded-lg border border-zinc-700 bg-zinc-900 shadow-2xl">
-        <DialogHeader className="flex items-center justify-between border-b border-zinc-800 px-5 py-3">
-          <DialogTitle className="text-sm font-semibold text-zinc-200">Move {taskId}</DialogTitle>
-          <button aria-label="Close" disabled={loading} onClick={onClose} className="rounded p-1 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200 disabled:cursor-not-allowed">
-            <X size={16} />
-          </button>
+      <DialogPanel className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Move {taskId}</DialogTitle>
+          <DialogClose aria-label="Close" disabled={loading} />
         </DialogHeader>
-        {taskTitle && <div className="border-b border-zinc-800 px-5 py-2 text-xs text-zinc-500">{taskTitle}</div>}
+        {taskTitle && <div className="border-b border-lw-line px-5 py-2 text-sm text-lw-text-2">{taskTitle}</div>}
         <DialogBody className="max-h-[70vh] space-y-4 overflow-y-auto px-5 py-3">
           <section className="space-y-1">
-            <h3 className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Column</h3>
+            <SectionLabel as="h3">Column</SectionLabel>
             {columns.map((column) => destinationButton(column, column === currentColumn, () => onMoveColumn(column), shortcutFor(column)))}
           </section>
           <section className="space-y-1">
-            <h3 className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Workspace</h3>
+            <SectionLabel as="h3">Workspace</SectionLabel>
             {destinationButton("Unassigned", currentWorkspaceId === null, () => onMoveWorkspace(null))}
             {workspaces.map((workspace) => destinationButton(workspace.name, workspace.id === currentWorkspaceId, () => onMoveWorkspace(workspace.id)))}
           </section>
         </DialogBody>
-        <DialogFooter className="border-t border-zinc-800 px-5 py-2 text-[10px] text-zinc-600">Press column key to move · esc cancel</DialogFooter>
+        <DialogFooter className="justify-start py-2"><KeyHints hints={[["key", "move to that column"], ["Esc", "close"]]} /></DialogFooter>
       </DialogPanel>
     </Dialog>
   )

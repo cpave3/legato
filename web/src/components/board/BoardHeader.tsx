@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { CircleHelp, Download, MoreHorizontal, Plus, RefreshCw, Search } from "lucide-react"
 import type { Workspace } from "../../lib/board-types"
@@ -57,8 +57,11 @@ const menuItem = "flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-l
 // keyboard reference.
 function MoreActions({ onOpen }: { onOpen: (overlay: Overlay) => void }) {
   const [open, setOpen] = useState(false)
-  const trigger = useRef<HTMLButtonElement>(null)
+  // The shared Button takes no ref; the menu finds its trigger in this box.
+  const box = useRef<HTMLSpanElement>(null)
+  const trigger = useRef<HTMLButtonElement | null>(null)
   const menu = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => { trigger.current = box.current?.querySelector("button") ?? null })
   const close = () => setOpen(false)
   const { restoreFocus } = useMenuLayer({ open, onOpen: () => setOpen(true), onClose: close, containerRef: menu, triggerRef: trigger, align: "right" })
   const pick = (overlay: Overlay) => {
@@ -68,11 +71,11 @@ function MoreActions({ onOpen }: { onOpen: (overlay: Overlay) => void }) {
   }
   return (
     <>
-      <Button ref={trigger} variant="outline" size="icon" aria-label="More actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+      <span ref={box} className="contents"><Button variant="outline" size="icon" aria-label="More actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
         <MoreHorizontal size={18} aria-hidden="true" />
-      </Button>
+      </Button></span>
       {open && createPortal(
-        <div ref={menu} role="menu" aria-label="More actions" className="z-40 w-56 rounded-lg border border-lw-line-strong bg-lw-surface p-1 font-lw shadow-[var(--shadow-lw-overlay)]">
+        <div ref={menu} role="menu" aria-label="More actions" className="z-40 w-56 rounded-lg border border-lw-line-strong bg-lw-surface p-1 font-lw shadow-lw-overlay">
           <button type="button" role="menuitem" title="Import ticket (i)" onClick={() => pick({ kind: "import" })} className={menuItem}>
             <Download size={16} aria-hidden="true" className="text-lw-text-2" />Import ticket
           </button>

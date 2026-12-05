@@ -74,7 +74,7 @@ export function DetailPanel({
         role="dialog"
         aria-modal="true"
         aria-labelledby="task-detail-title"
-        className="flex h-[calc(100dvh-env(safe-area-inset-top))] w-full max-w-5xl flex-col overflow-hidden rounded-t-xl border border-zinc-700 bg-zinc-900 shadow-2xl md:h-[min(52rem,calc(100dvh-3rem))] md:rounded-xl"
+        className="flex h-[calc(100dvh-env(safe-area-inset-top))] w-full max-w-5xl flex-col overflow-hidden rounded-t-xl border border-lw-line-strong bg-lw-surface shadow-lw-overlay md:h-[min(52rem,calc(100dvh-3rem))] md:rounded-xl"
         onClick={(event) => event.stopPropagation()}
         onKeyDown={keepNestedEscape}
       >
@@ -82,40 +82,40 @@ export function DetailPanel({
         {/* Under the header: where an away task is, else the agent action on
             a phone, before the content. */}
         {away ? (
-          <div data-task-away className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-zinc-800 bg-zinc-950/40 px-5 py-3 text-xs text-zinc-400 md:px-6">
-            <span className="font-medium text-zinc-200">Away on {away.worker}</span>
+          <div data-task-away className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-lw-line bg-lw-ground px-5 py-3 text-xs text-lw-text-2 md:px-6">
+            <span className="font-medium text-lw-text">Away on {away.worker}</span>
             <span>{awayLook(away).label}</span>
             <span>{purposeLabel(away.purpose)} · from {kindLabel(away.kind).toLowerCase()} <span className="font-mono">{away.branch}</span></span>
             {away.agent_kind && <span>{agentKindLabel(away.agent_kind)}{away.account && ` · ${accountLabel(away.account, away.account_label)}`}</span>}
             <span>Changes come from {away.worker} when the task comes back.</span>
-            {away.url && <a href={away.url} target="_blank" rel="noreferrer" className="text-indigo-400 hover:underline">Open on {away.worker}</a>}
-            {workerHistoryURL(away) && <a href={workerHistoryURL(away)} target="_blank" rel="noreferrer" className="text-indigo-400 hover:underline">Session history on {away.worker}</a>}
+            {away.url && <a href={away.url} target="_blank" rel="noreferrer" className="text-lw-link hover:underline">Open on {away.worker}</a>}
+            {workerHistoryURL(away) && <a href={workerHistoryURL(away)} target="_blank" rel="noreferrer" className="text-lw-link hover:underline">Session history on {away.worker}</a>}
           </div>
         ) : (
-          <div data-task-agent-action="mobile" className="shrink-0 border-b border-zinc-800 px-5 py-3 md:px-6 lg:hidden">
+          <div data-task-agent-action="mobile" className="shrink-0 border-b border-lw-line px-5 py-3 md:px-6 lg:hidden">
             <TaskAgentAction {...agentActionProps}/>
           </div>
         )}
 
-        <WorkStrip work={card.work} away={away ?? undefined} className="shrink-0 border-b border-zinc-800 px-5 py-2.5 md:px-6" />
+        <WorkStrip work={card.work} away={away ?? undefined} className="shrink-0 border-b border-lw-line px-5 py-2.5 md:px-6" />
         <div data-task-detail-layout className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_18rem] lg:overflow-hidden">
           <main aria-label="Task content" className="px-5 py-5 md:px-6 lg:min-h-0 lg:overflow-y-auto">
             <section aria-labelledby="task-description-heading">
               <div className="flex items-center justify-between gap-3">
-                <h3 id="task-description-heading" className="text-sm font-semibold text-zinc-200">Description{away && <span className="ml-2 text-xs font-normal text-zinc-500">read-only while away</span>}</h3>
+                <h3 id="task-description-heading" className="text-sm font-semibold text-lw-text">Description{away && <span className="ml-2 text-xs font-normal text-lw-text-2">read-only while away</span>}</h3>
                 {!away && <Button variant="ghost" size="sm" title="Shortcut: e" onClick={onEditDescription}>{isLocal ? "Edit" : "Edit Legato details"}</Button>}
               </div>
               <DescriptionBody card={card} />
             </section>
-            <div className="mt-6 border-t border-zinc-800 pt-5">
+            <div className="mt-6 border-t border-lw-line pt-5">
               <TaskActivityTabs taskId={card.id} notes={card.notes ?? []}/>
             </div>
           </main>
 
-          <aside aria-label="Task properties and actions" className="border-t border-zinc-800 bg-zinc-950/35 px-5 py-5 lg:min-h-0 lg:overflow-y-auto lg:border-l lg:border-t-0">
+          <aside aria-label="Task properties and actions" className="border-t border-lw-line bg-lw-ground px-5 py-5 lg:min-h-0 lg:overflow-y-auto lg:border-l lg:border-t-0">
             <PropertiesSection card={card} pullRequests={pullRequests} />
 
-            <div data-task-actions className="mt-6 space-y-5 border-t border-zinc-800 pt-5">
+            <div data-task-actions className="mt-6 space-y-5 border-t border-lw-line pt-5">
               {!away && <WorkAndEditSections card={card} agentActionProps={agentActionProps} worktreesEnabled={worktreesEnabled} onCreateWorktree={onCreateWorktree} onMove={onMove} onEditTitle={onEditTitle} onEditDescription={onEditDescription} />}
               <MoreActionsSection card={card} away={Boolean(away)} hasPullRequests={pullRequests.length > 0} onLinkPR={onLinkPR} onRefreshPR={onRefreshPR} onRediscoverPR={onRediscoverPR} onCopyDescription={onCopyDescription} onCopyFull={onCopyFull} onOpenURL={onOpenURL} onCancelSwarm={onCancelSwarm} onDelete={onDelete} />
             </div>

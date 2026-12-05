@@ -22,6 +22,6 @@ function DesignRow({ design, origin }: { design: DesignListItem; origin: string 
 
 // A task's designs, in its detail panel's Designs tab.
 export function TaskDesigns({ list }: { list: DesignList }) {
-  if (list.designs.length === 0) return <p className="py-4 text-center text-xs text-zinc-600">No designs</p>
+  if (list.designs.length === 0) return <p className="py-4 text-center text-xs text-lw-text-2">No designs</p>
   return <div className="space-y-2">{list.designs.map(design => <DesignRow key={design.design_id} design={design} origin={list.content_origin} />)}</div>
 }

@@ -45,7 +45,7 @@ describe("Board on a phone", () => {
     fireEvent.contextMenu(pressed, { clientX: 40, clientY: 60 })
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }))
     expect(screen.getByRole("heading", { name: "Delete TASK-2" })).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+    fireEvent.click(screen.getByRole("button", { name: "Delete card" }))
     await waitFor(() => {
       const deletes = mockFetch.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === "DELETE")
       expect(deletes.map(([url]) => String(url))).toEqual(["/api/tasks/TASK-2"])

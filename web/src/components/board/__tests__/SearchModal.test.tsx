@@ -24,7 +24,7 @@ describe("SearchModal", () => {
 
     render(<SearchModal open={true} onClose={() => {}} onSelect={() => {}} />)
 
-    const input = screen.getByPlaceholderText("Search...")
+    const input = screen.getByPlaceholderText("Title or key")
     fireEvent.change(input, { target: { value: "first" } })
 
     await vi.waitFor(() => expect(screen.getByText(/First result/)).toBeTruthy(), { timeout: 2000 })

@@ -16,14 +16,14 @@ import { TaskAgentAction } from "./TaskAgentAction"
 
 export type AgentActionProps = ComponentProps<typeof TaskAgentAction>
 
-export const sectionHeadingClass = "text-[10px] font-semibold uppercase tracking-wider text-zinc-500"
+export const sectionHeadingClass = "text-xs font-semibold text-lw-text-2"
 const sidebarButtonClass = "w-full justify-start"
 const dangerButtonClass = `${sidebarButtonClass} text-red-400 hover:text-red-300`
 
 function Property({ label, children, wide = false }: { label: string; children: ReactNode; wide?: boolean }) {
   return <div className={wide ? "sm:col-span-2 lg:col-span-1" : ""}>
-    <dt className="text-[10px] font-medium uppercase tracking-wide text-zinc-600">{label}</dt>
-    <dd className="mt-0.5 break-words text-xs text-zinc-300">{children}</dd>
+    <dt className="text-xs font-medium text-lw-text-2">{label}</dt>
+    <dd className="mt-0.5 break-words text-xs text-lw-text">{children}</dd>
   </div>
 }
 
@@ -46,20 +46,20 @@ function RemoteProperties({ provider, meta }: { provider: string; meta: Record<s
     <MetaProperty label="Blocked by" value={meta.blocked_by} />
     <MetaProperty label="Labels" value={meta.labels} />
     <MetaProperty label="Resolution" value={meta.resolution} wide />
-    {meta.url && <Property label="Provider" wide><a href={meta.url} target="_blank" rel="noreferrer" className="text-indigo-400 hover:underline">{provider ? `Open in ${providerLabel(provider)}` : "Open issue"}</a></Property>}
+    {meta.url && <Property label="Provider" wide><a href={meta.url} target="_blank" rel="noreferrer" className="text-lw-link hover:underline">{provider ? `Open in ${providerLabel(provider)}` : "Open issue"}</a></Property>}
   </>
 }
 
 export function DetailHeader({ card, onClose }: { card: CardDetail; onClose: () => void }) {
   return (
-    <header className="flex shrink-0 items-start justify-between gap-4 border-b border-zinc-800 px-5 py-4 md:px-6">
+    <header className="flex shrink-0 items-start justify-between gap-4 border-b border-lw-line px-5 py-4 md:px-6">
       <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-lw-text-2">
           <span className="font-mono">{card.id}</span>
-          {card.status && <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] text-zinc-400">{card.status}</span>}
-          {card.priority && <span className="rounded-full border border-zinc-700 px-2 py-0.5 text-[10px] text-zinc-400">{card.priority} priority</span>}
+          {card.status && <span className="rounded-full bg-lw-raised px-2 py-0.5 text-xs text-lw-text-2">{card.status}</span>}
+          {card.priority && <span className="rounded-full border border-lw-line-strong px-2 py-0.5 text-xs text-lw-text-2">{card.priority} priority</span>}
         </div>
-        <h2 id="task-detail-title" className="mt-1.5 text-lg font-semibold leading-snug text-zinc-100">{card.title}</h2>
+        <h2 id="task-detail-title" className="mt-1.5 text-lg font-semibold leading-snug text-lw-text">{card.title}</h2>
       </div>
       <Button variant="ghost" size="icon-sm" aria-label="Close task details" onClick={onClose}><X size={16} /></Button>
     </header>
@@ -67,15 +67,15 @@ export function DetailHeader({ card, onClose }: { card: CardDetail; onClose: () 
 }
 
 function DescriptionSection({ kind, title, markdown, emptyLabel }: { kind: "remote" | "local"; title: string; markdown: string; emptyLabel: string }) {
-  return <details open data-description-section={kind} className="group rounded-lg border border-zinc-800 bg-zinc-950/30">
-    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-semibold text-zinc-200 marker:hidden">
-      <ChevronRight size={16} className="shrink-0 text-zinc-500 transition-transform group-open:rotate-90" />
+  return <details open data-description-section={kind} className="group rounded-lg border border-lw-line bg-lw-ground">
+    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-semibold text-lw-text marker:hidden">
+      <ChevronRight size={16} className="shrink-0 text-lw-text-2 transition-transform group-open:rotate-90" />
       {title}
     </summary>
-    <div className="border-t border-zinc-800 px-4 py-3">
+    <div className="border-t border-lw-line px-4 py-3">
       {markdown
-        ? <div className="text-zinc-400"><MarkdownBody body={markdown} renderMermaid /></div>
-        : <p className="text-sm italic text-zinc-600">{emptyLabel}</p>}
+        ? <div className="text-lw-text-2"><MarkdownBody body={markdown} renderMermaid /></div>
+        : <p className="text-sm italic text-lw-text-2">{emptyLabel}</p>}
     </div>
   </details>
 }
@@ -97,14 +97,14 @@ export function DescriptionBody({ card }: { card: CardDetail }) {
       <DescriptionSection kind="local" title="Legato details" markdown={card.local_description_md} emptyLabel="No Legato details" />
     </div>
   }
-  if (!card.description_md) return <p className="mt-3 text-sm italic text-zinc-600">No description</p>
-  return <pre className="mt-3 whitespace-pre-wrap font-sans text-sm leading-6 text-zinc-400">{card.description_md}</pre>
+  if (!card.description_md) return <p className="mt-3 text-sm italic text-lw-text-2">No description</p>
+  return <pre className="mt-3 whitespace-pre-wrap font-sans text-sm leading-6 text-lw-text-2">{card.description_md}</pre>
 }
 
 // Where a pull request stands, and its comments.
 function PullRequestBadges({ pr }: { pr: PRMetaView }) {
   return (
-    <div className="mt-1 flex flex-wrap gap-x-2 text-[11px]">
+    <div className="mt-1 flex flex-wrap gap-x-2 text-xs">
       <PullState status={pullStatus(pr)} />
       {pr.comment_count > 0 && <span>{pr.comment_count} comments</span>}
     </div>
@@ -117,8 +117,8 @@ function PullRequestList({ pullRequests }: { pullRequests: PRMetaView[] }) {
     <Property label={several ? "Pull requests" : "Pull request"} wide>
       <ul aria-label="Pull requests" className="m-0 flex list-none flex-col gap-2 p-0">
         {pullRequests.map(pr => <li key={`${pr.repo}#${pr.pr_number}`}>
-          <a href={pr.pr_url} target="_blank" rel="noreferrer" className="text-indigo-400 hover:underline">#{pr.pr_number}</a>
-          {several && pr.branch && <span className="ml-2 font-mono text-[10px] text-zinc-500">{pr.branch}</span>}
+          <a href={pr.pr_url} target="_blank" rel="noreferrer" className="text-lw-link hover:underline">#{pr.pr_number}</a>
+          {several && pr.branch && <span className="ml-2 font-mono text-xs text-lw-text-2">{pr.branch}</span>}
           <PullRequestBadges pr={pr} />
         </li>)}
       </ul>

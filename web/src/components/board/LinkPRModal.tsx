@@ -1,10 +1,12 @@
-import { Dialog, DialogPanel, DialogHeader, DialogTitle, DialogBody, DialogFooter } from "../ui/Dialog"
+import { Dialog, DialogPanel, DialogHeader, DialogTitle, DialogBody, DialogFooter, DialogClose } from "../ui/Dialog"
+import { Button } from "../ui/Button"
+import { InlineNotice } from "../ui/InlineNotice"
+import { KeyHints } from "./KeyHints"
 import { useState, useEffect, useRef } from "react"
 import { useServer } from "../../hooks/useServer"
 import { detectRepo, prPreview, linkPR } from "../../lib/board"
 import type { PRPreviewResponse } from "../../lib/board-types"
 
-import { X } from "lucide-react"
 
 interface LinkPRModalProps {
   open: boolean
@@ -54,7 +56,7 @@ export function LinkPRModal({ open, taskId, onClose, onLinked }: LinkPRModalProp
       setPhase("confirm")
     } catch (e) {
       setPhase("input")
-      setError(e instanceof Error ? e.message : "Failed to fetch PR")
+      setError(e instanceof Error ? e.message : "Could not fetch the pull request")
     }
   }
 
@@ -78,21 +80,17 @@ export function LinkPRModal({ open, taskId, onClose, onLinked }: LinkPRModalProp
 
   return (
     <Dialog open={open} onClose={onClose}>
-      <DialogPanel className="w-full max-w-sm rounded-lg border border-zinc-700 bg-zinc-900 shadow-2xl">
-        <DialogHeader className="flex items-center justify-between border-b border-zinc-800 px-5 py-3">
-          <DialogTitle className="text-sm font-semibold text-zinc-200">Link PR</DialogTitle>
-          <button aria-label="Close" onClick={onClose} className="rounded p-1 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200">
-            <X size={16} />
-          </button>
+      <DialogPanel className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Link PR</DialogTitle>
+          <DialogClose aria-label="Close" />
         </DialogHeader>
-        <DialogBody className="px-5 py-4 space-y-3">
-          {error && (
-            <div role="alert" className="rounded border border-red-800 bg-red-950/50 px-3 py-2 text-xs text-red-300">{error}</div>
-          )}
+        <DialogBody className="space-y-3">
+          {error && <InlineNotice variant="error">{error}</InlineNotice>}
           {(phase === "input" || phase === "loading") && (
             <>
               <div className="space-y-1.5">
-                <label htmlFor="link-repo" className="text-xs font-medium text-zinc-400">Repo (owner/repo)</label>
+                <label htmlFor="link-repo" className="text-xs font-medium text-lw-text-2">Repository</label>
                 <input
                   id="link-repo"
                   ref={repoRef}
@@ -100,65 +98,57 @@ export function LinkPRModal({ open, taskId, onClose, onLinked }: LinkPRModalProp
                   type="text"
                   value={repo}
                   onChange={(e) => setRepo(e.target.value)}
-                  className="w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 outline-none focus:border-indigo-500"
+                  placeholder="acme/app"
+                  className="min-h-11 w-full rounded-md border border-lw-line-strong bg-lw-ground px-3 text-sm text-lw-text outline-none focus:border-lw-accent focus:ring-1 focus:ring-lw-accent"
                 />
               </div>
               <div className="space-y-1.5">
-                <label htmlFor="link-pr" className="text-xs font-medium text-zinc-400">PR #</label>
+                <label htmlFor="link-pr" className="text-xs font-medium text-lw-text-2">PR #</label>
                 <input
                   id="link-pr"
                   type="text"
                   value={prNumber}
                   onChange={(e) => setPrNumber(e.target.value.replace(/\D/g, ""))}
-                  className="w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 outline-none focus:border-indigo-500"
+                  inputMode="numeric"
+                  placeholder="128"
+                  className="min-h-11 w-full rounded-md border border-lw-line-strong bg-lw-ground px-3 text-sm text-lw-text outline-none focus:border-lw-accent focus:ring-1 focus:ring-lw-accent"
                 />
               </div>
               {phase === "loading" ? (
-                <div className="text-xs text-zinc-500">Fetching PR details...</div>
+                <p role="status" className="m-0 text-sm text-lw-text-2">Fetching the pull request…</p>
               ) : (
-                <div className="text-[10px] text-zinc-600">tab: switch · enter: fetch · esc: cancel</div>
+                <KeyHints hints={[["Tab", "next field"], ["Enter", "fetch"], ["Esc", "close"]]} />
               )}
             </>
           )}
           {phase === "confirm" && preview && (
             <>
-              <div className="text-sm font-semibold text-zinc-200">
+              <div className="text-sm font-semibold text-lw-text">
                 #{preview.number}
               </div>
-              <div className="text-xs text-zinc-400">
-                State: <span className="text-zinc-300">{preview.state}</span>
+              <div className="text-sm text-lw-text-2">
+                State: <span className="text-lw-text">{preview.state}</span>
                 {preview.is_draft && " (draft)"}
               </div>
               {preview.comment_count > 0 && (
-                <div className="text-xs text-zinc-500">{preview.comment_count} comments</div>
+                <div className="text-sm text-lw-text-2">{preview.comment_count} comments</div>
               )}
-              <div className="text-[10px] text-zinc-600">Link to task {taskId}?</div>
-              <div className="text-[10px] text-zinc-600">y: confirm · n: cancel</div>
+              <p className="m-0 text-sm text-lw-text">Link it to card {taskId}?</p>
+              <KeyHints hints={[["y", "link"], ["n", "back"]]} />
             </>
           )}
         </DialogBody>
-        <DialogFooter className="flex items-center justify-end gap-2 border-t border-zinc-800 px-5 py-3">
+        <DialogFooter>
           {phase === "input" && (
             <>
-              <button onClick={onClose} className="rounded border border-zinc-700 px-3 py-1.5 text-xs text-zinc-400 hover:bg-zinc-800">
-                Cancel
-              </button>
-              <button
-                onClick={handleFetch}
-                className="rounded bg-indigo-600 px-3 py-1.5 text-xs text-white hover:bg-indigo-500"
-              >
-                Fetch
-              </button>
+              <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
+              <Button size="sm" onClick={handleFetch}>Fetch</Button>
             </>
           )}
           {phase === "confirm" && (
             <>
-              <button onClick={() => setPhase("input")} className="rounded border border-zinc-700 px-3 py-1.5 text-xs text-zinc-400 hover:bg-zinc-800">
-                Back
-              </button>
-              <button disabled={linking} onClick={handleConfirm} className="rounded bg-indigo-600 px-3 py-1.5 text-xs text-white hover:bg-indigo-500 disabled:cursor-wait disabled:opacity-50">
-                {linking ? "Linking…" : "Link"}
-              </button>
+              <Button variant="outline" size="sm" onClick={() => setPhase("input")}>Back</Button>
+              <Button size="sm" disabled={linking} onClick={handleConfirm}>{linking ? "Linking…" : "Link PR"}</Button>
             </>
           )}
         </DialogFooter>

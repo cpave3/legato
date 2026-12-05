@@ -1,6 +1,7 @@
-import { Dialog, DialogPanel, DialogHeader, DialogTitle, DialogBody, DialogFooter } from "../ui/Dialog"
+import { Dialog, DialogPanel, DialogHeader, DialogTitle, DialogBody, DialogFooter, DialogClose } from "../ui/Dialog"
 
-import { X } from "lucide-react"
+import { SectionLabel } from "../ui/SectionLabel"
+import { KeyHints } from "./KeyHints"
 
 interface HelpModalProps {
   open: boolean
@@ -41,7 +42,7 @@ const sections = [
     ],
   },
   {
-    title: "Detail View",
+    title: "Detail view",
     items: [
       { key: "t", desc: "Edit title" },
       { key: "e", desc: "Edit description" },
@@ -60,31 +61,29 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
 
   return (
     <Dialog open={open} onClose={onClose}>
-      <DialogPanel className="w-full max-w-xl rounded-lg border border-zinc-700 bg-zinc-900 shadow-2xl">
-        <DialogHeader className="flex items-center justify-between border-b border-zinc-800 px-5 py-3">
-          <DialogTitle className="text-sm font-semibold text-zinc-200">Keyboard Reference</DialogTitle>
-          <button aria-label="Close" onClick={onClose} className="rounded p-1 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200">
-            <X size={16} />
-          </button>
+      <DialogPanel className="max-w-xl">
+        <DialogHeader>
+          <DialogTitle>Keyboard shortcuts</DialogTitle>
+          <DialogClose aria-label="Close" />
         </DialogHeader>
-        <DialogBody className="space-y-0 grid grid-cols-1 sm:grid-cols-2 gap-4 px-5 py-4">
+        <DialogBody className="grid grid-cols-1 gap-4 space-y-0 sm:grid-cols-2">
           {sections.map((sec) => (
             <div key={sec.title}>
-              <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--theme-focus,#AFA9EC)]">{sec.title}</h3>
+              <SectionLabel as="h3" className="mb-2">{sec.title}</SectionLabel>
               <div className="space-y-1">
                 {sec.items.map((item) => (
                   <div key={item.key} className="flex items-center gap-2 text-xs">
-                    <kbd className="min-w-[3rem] rounded bg-zinc-800 px-1.5 py-0.5 text-center text-[10px] font-bold text-[var(--theme-focus,#AFA9EC)]">
+                    <kbd className="min-w-12 rounded-sm bg-lw-raised px-1.5 py-0.5 text-center font-lw-mono text-xs text-lw-text">
                       {item.key}
                     </kbd>
-                    <span className="text-zinc-400">{item.desc}</span>
+                    <span className="text-lw-text-2">{item.desc}</span>
                   </div>
                 ))}
               </div>
             </div>
           ))}
         </DialogBody>
-        <DialogFooter className="border-t border-zinc-800 px-5 py-2 text-[10px] text-zinc-600">Press ? or esc to close</DialogFooter>
+        <DialogFooter className="justify-start py-2"><KeyHints hints={[["?", "close"], ["Esc", "close"]]} /></DialogFooter>
       </DialogPanel>
     </Dialog>
   )

@@ -46,7 +46,7 @@ describe("CreateTaskModal", () => {
     expect(description.selectionEnd).toBe(20)
     expect(onSubmit).not.toHaveBeenCalled()
 
-    fireEvent.click(screen.getByRole("button", { name: "Create" }))
+    fireEvent.click(screen.getByRole("button", { name: "Create card" }))
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ description: "Before dictated text after" }))
   })
 

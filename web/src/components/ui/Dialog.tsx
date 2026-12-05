@@ -64,19 +64,19 @@ export function DialogPanel({ className, ...props }: HTMLAttributes<HTMLDivEleme
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      className={cn("flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col overflow-hidden rounded-lg border border-zinc-700 bg-zinc-900 shadow-2xl", className)}
+      className={cn("flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col overflow-hidden rounded-xl border border-lw-line bg-lw-surface font-lw text-lw-text shadow-lw-overlay", className)}
       {...props}
     />
   )
 }
 
 export function DialogHeader({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("flex shrink-0 items-center justify-between gap-4 border-b border-zinc-800 px-5 py-3", className)} {...props} />
+  return <div className={cn("flex shrink-0 items-center justify-between gap-4 border-b border-lw-line px-5 py-3", className)} {...props} />
 }
 
 export function DialogTitle({ className, ...props }: HTMLAttributes<HTMLHeadingElement>) {
   const { titleId } = useDialogContext()
-  return <h2 id={titleId} className={cn("text-sm font-semibold text-zinc-200", className)} {...props} />
+  return <h2 id={titleId} className={cn("text-sm font-semibold text-lw-text", className)} {...props} />
 }
 
 export function DialogClose({ className, ...props }: Omit<React.ComponentProps<typeof Button>, "children">) {
@@ -101,5 +101,5 @@ export function DialogBody({ className, ...props }: HTMLAttributes<HTMLDivElemen
 }
 
 export function DialogFooter({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-zinc-800 px-5 py-3", className)} {...props} />
+  return <div className={cn("flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-lw-line px-5 py-3", className)} {...props} />
 }

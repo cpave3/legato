@@ -81,8 +81,8 @@ export function AwayRowActions({ baseUrl, card, onNotice, recall = true }: { bas
         <DialogPanel className="max-w-sm">
           <DialogHeader><DialogTitle>Recall {card.id}?</DialogTitle><DialogClose disabled={busy} /></DialogHeader>
           <DialogBody className="space-y-2">
-            <p className="text-xs text-zinc-400">{card.title}</p>
-            <p className="text-sm text-zinc-300">Its agent on {away.worker} may still be working. Recalling stops it and brings back what there is so far: its notes, branches and edits.</p>
+            <p className="text-xs text-lw-text-2">{card.title}</p>
+            <p className="text-sm text-lw-text">Its agent on {away.worker} may still be working. Recalling stops it and brings back what there is so far: its notes, branches and edits.</p>
           </DialogBody>
           <DialogFooter>
             <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(null)}>Cancel</Button>
@@ -94,7 +94,7 @@ export function AwayRowActions({ baseUrl, card, onNotice, recall = true }: { bas
         <DialogPanel className="max-w-md">
           <DialogHeader><DialogTitle>Message {card.id}'s agent</DialogTitle><DialogClose disabled={busy} /></DialogHeader>
           <DialogBody className="space-y-2">
-            <p className="text-xs text-zinc-400">It reaches the agent on {away.worker} as a message from you, marked [legato main].</p>
+            <p className="text-xs text-lw-text-2">It reaches the agent on {away.worker} as a message from you, marked [legato main].</p>
             <textarea aria-label="Message" value={message} onChange={(e) => setMessage(e.target.value)} rows={4} className="w-full rounded-md border border-lw-line bg-lw-raised p-2 text-sm text-lw-text" />
           </DialogBody>
           <DialogFooter>
@@ -107,8 +107,8 @@ export function AwayRowActions({ baseUrl, card, onNotice, recall = true }: { bas
         <DialogPanel className="max-w-sm">
           <DialogHeader><DialogTitle>Take back {card.id}?</DialogTitle><DialogClose disabled={busy} /></DialogHeader>
           <DialogBody className="space-y-2">
-            <p className="text-xs text-zinc-400">{card.title}</p>
-            <p className="text-sm text-zinc-300">
+            <p className="text-xs text-lw-text-2">{card.title}</p>
+            <p className="text-sm text-lw-text">
               {takeBackReason(away.view, away.worker, away.lost)} Taking it back ends its away state here without its results: the notes,
               branches and edits made on {away.worker} stay there. {away.worker} is told to stop its agent and archive its card when it can be reached.
             </p>
@@ -148,8 +148,8 @@ export function RecallDialog({ baseUrl, card, onClose, onNotice }: { baseUrl: st
       <DialogPanel className="max-w-sm">
         <DialogHeader><DialogTitle>Recall {card.id}?</DialogTitle><DialogClose disabled={busy} /></DialogHeader>
         <DialogBody className="space-y-2">
-          <p className="text-xs text-zinc-400">{card.title}</p>
-          <p className="text-sm text-zinc-300">Its agent on {card.away?.worker} may still be working. Recalling stops it and brings back what there is so far: its notes, branches and edits.</p>
+          <p className="text-xs text-lw-text-2">{card.title}</p>
+          <p className="text-sm text-lw-text">Its agent on {card.away?.worker} may still be working. Recalling stops it and brings back what there is so far: its notes, branches and edits.</p>
           {error && <p role="alert" className="text-xs text-lw-error">{error}</p>}
         </DialogBody>
         <DialogFooter>
@@ -254,7 +254,7 @@ export function WorkerGroupMenu({ baseUrl, worker, cards, onNotice }: { baseUrl:
         <MoreHorizontal size={14} />
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-full z-30 mt-1 min-w-[180px] rounded-md border border-lw-line-strong bg-lw-surface py-1 shadow-xl">
+        <div role="menu" className="absolute right-0 top-full z-30 mt-1 min-w-[180px] rounded-md border border-lw-line-strong bg-lw-surface py-1 shadow-lw-overlay">
           {worker.address && <a role="menuitem" href={worker.address} target="_blank" rel="noreferrer" onClick={() => setOpen(false)} className={item + " text-lw-text hover:bg-lw-raised"}>Open on worker</a>}
           <button type="button" role="menuitem" onClick={() => { setOpen(false); setRemoving(true) }} className={item + " text-lw-error hover:bg-lw-error-soft"}>Remove…</button>
         </div>
@@ -264,7 +264,7 @@ export function WorkerGroupMenu({ baseUrl, worker, cards, onNotice }: { baseUrl:
         <DialogPanel className="max-w-sm">
           <DialogHeader><DialogTitle>Remove {worker.name}?</DialogTitle><DialogClose disabled={busy} /></DialogHeader>
           <DialogBody className="space-y-2">
-            <p className="text-sm text-zinc-300">{removeWarning(worker.name, held)}</p>
+            <p className="text-sm text-lw-text">{removeWarning(worker.name, held)}</p>
           </DialogBody>
           <DialogFooter>
             <Button variant="ghost" size="sm" disabled={busy} onClick={() => setRemoving(false)}>Cancel</Button>

@@ -1,11 +1,12 @@
-import { Dialog, DialogPanel, DialogHeader, DialogBody } from "../ui/Dialog"
+import { Dialog, DialogPanel, DialogHeader, DialogBody, DialogClose } from "../ui/Dialog"
 import { cn } from "../../lib/utils"
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react"
 import { useServer } from "../../hooks/useServer"
 import { searchTasks } from "../../lib/board"
 import type { BoardCard } from "../../lib/board-types"
 
-import { X, Search as SearchIcon } from "lucide-react"
+import { Search as SearchIcon } from "lucide-react"
+import { LoadingState } from "../ui/LoadingState"
 
 interface SearchModalProps {
   open: boolean
@@ -93,10 +94,10 @@ export function SearchModal({ open, onClose, onSelect }: SearchModalProps) {
 
   return (
     <Dialog open={open} onClose={onClose}>
-      <DialogPanel aria-label="Search tasks" aria-labelledby={undefined} className="w-full max-w-lg rounded-lg border border-zinc-700 bg-zinc-900 shadow-2xl">
-        <DialogHeader className="flex items-center gap-2 border-b border-zinc-800 px-4 py-2">
-          <SearchIcon size={14} className="text-zinc-500" />
-          <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-zinc-400">Search tasks
+      <DialogPanel aria-label="Search cards" aria-labelledby={undefined} className="max-w-lg">
+        <DialogHeader className="justify-start gap-2 px-4 py-2">
+          <SearchIcon size={16} aria-hidden="true" className="shrink-0 text-lw-text-2" />
+          <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-lw-text-2">Search cards
           <input
             ref={inputRef}
             data-autofocus
@@ -104,36 +105,34 @@ export function SearchModal({ open, onClose, onSelect }: SearchModalProps) {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search..."
-            className="min-w-0 flex-1 bg-transparent text-sm text-zinc-200 outline-none placeholder:text-zinc-600"
+            placeholder="Title or key"
+            className="min-h-9 min-w-0 flex-1 bg-transparent text-sm text-lw-text outline-none placeholder:text-lw-text-2"
           />
           </label>
-          <button aria-label="Close" onClick={onClose} className="rounded p-1 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200">
-            <X size={14} />
-          </button>
+          <DialogClose aria-label="Close" />
         </DialogHeader>
-        <DialogBody className="space-y-0 max-h-80 overflow-y-auto px-2 py-2">
+        <DialogBody className="max-h-80 space-y-0 p-2">
           {loading && (
-            <div className="px-3 py-6 text-center text-xs text-zinc-500">Searching...</div>
+            <LoadingState size="inline" label="Searching…" className="px-3 py-6" />
           )}
           {!loading && query.trim() && results.length === 0 && (
-            <div className="px-3 py-6 text-center text-xs text-zinc-500">No results</div>
+            <p className="m-0 px-3 py-6 text-center text-sm text-lw-text-2">No cards match “{query.trim()}”</p>
           )}
           {!loading && results.map((card, i) => (
             <div
               key={card.id}
               onClick={() => onSelect(card)}
               className={cn(
-                "cursor-pointer rounded px-3 py-2 text-sm transition-colors",
+                "cursor-pointer rounded-md px-3 py-2 text-sm transition-colors",
                 i === cursor
-                  ? "bg-zinc-800 text-zinc-200"
-                  : "text-zinc-400 hover:bg-zinc-900/60 hover:text-zinc-300"
+                  ? "bg-lw-selected text-lw-text"
+                  : "text-lw-text hover:bg-lw-raised"
               )}
             >
               <div className="flex items-center gap-2">
-                <span className="font-mono text-[10px] text-zinc-600">{card.id}</span>
+                <span className="font-lw-mono text-xs text-lw-text-2">{card.id}</span>
                 <span className="truncate">{card.title}</span>
-                <span className="ml-auto text-[10px] text-zinc-600">{card.workspace_name || ""}</span>
+                <span className="ml-auto text-xs text-lw-text-2">{card.workspace_name || ""}</span>
               </div>
             </div>
           ))}

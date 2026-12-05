@@ -52,14 +52,14 @@ export function WorktreeModal({ open, taskId, defaultPrimaryDir, repositories, o
     }
   }
 
-  const inputClassName = "mt-1 min-h-11 w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 outline-none focus:border-indigo-500"
+  const inputClassName = "mt-1 min-h-11 w-full rounded-md border border-lw-line-strong bg-lw-ground px-3 text-sm text-lw-text outline-none focus:border-lw-accent focus:ring-1 focus:ring-lw-accent"
 
   return <Dialog open={open} onClose={onClose} dismissible={!busy}>
     <DialogPanel>
       <DialogHeader><DialogTitle>Create worktree</DialogTitle><DialogClose disabled={busy} /></DialogHeader>
       <form onSubmit={(event) => void submit(event)}>
         <DialogBody className="space-y-4">
-          <p className="text-xs text-zinc-500">Create a Yggdrasil worktree and associate it with {taskId}.</p>
+          <p className="m-0 text-sm text-lw-text-2">Create a Yggdrasil worktree and associate it with {taskId}.</p>
           <RepositoryPresetSelect repositories={repositories} value={repositoryPreset} onChange={(name, repository) => {
             setRepositoryPreset(name)
             if (repository) {
@@ -67,13 +67,13 @@ export function WorktreeModal({ open, taskId, defaultPrimaryDir, repositories, o
               setBaseBranch(repository.base_branch || "main")
             }
           }} />
-          <label className="block text-xs text-zinc-400">Primary directory
+          <label className="block text-xs text-lw-text-2">Primary directory
             <input aria-label="Primary directory" required value={primaryDir} onChange={event => { setPrimaryDir(event.target.value); setRepositoryPreset("") }} className={inputClassName} />
           </label>
-          <label className="block text-xs text-zinc-400">Branch
+          <label className="block text-xs text-lw-text-2">Branch
             <input aria-label="Branch" required value={branch} onChange={event => setBranch(event.target.value)} className={inputClassName} />
           </label>
-          <label className="block text-xs text-zinc-400">Base branch
+          <label className="block text-xs text-lw-text-2">Base branch
             <input aria-label="Base branch" required value={baseBranch} onChange={event => setBaseBranch(event.target.value)} className={inputClassName} />
           </label>
           {error && <InlineNotice variant="error" className="whitespace-pre-wrap text-xs">{error}</InlineNotice>}

@@ -165,8 +165,8 @@ describe("Moving the cursor", () => {
 
 describe("Keys that open dialogs", () => {
   it.each([
-    ["n", /new task|create/i], ["m", "Move T-1"], ["M", "Move T-1"], ["d", "Delete T-1"], ["p", "Link PR"], ["t", /title/i],
-    ["X", /Archive/], ["A", "Archived tasks"], ["/", "Search tasks"], ["i", /Import/], ["?", /Keyboard|shortcuts|keys|Help/i],
+    ["n", "New card"], ["m", "Move T-1"], ["M", "Move T-1"], ["d", "Delete T-1"], ["p", "Link PR"], ["t", /title/i],
+    ["X", /Archive/], ["A", "Archived cards"], ["/", "Search cards"], ["i", /Import/], ["?", /Keyboard|shortcuts|keys|Help/i],
   ] as [string, string | RegExp][])("opens with %s, and Escape closes it", async (key, name) => {
     renderBoard()
     press(key)
@@ -372,7 +372,7 @@ describe("Buttons in a task's details", () => {
     await openDetails()
     fireEvent.click(screen.getByRole("button", { name: "Link pull request" }))
     const dialog = screen.getByRole("dialog", { name: "Link PR" })
-    await waitFor(() => expect((within(dialog).getByLabelText("Repo (owner/repo)") as HTMLInputElement).value).toBe("acme/app"))
+    await waitFor(() => expect((within(dialog).getByLabelText("Repository") as HTMLInputElement).value).toBe("acme/app"))
     const preview = mockFetch.getMockImplementation()!
     mockFetch.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => String(input).includes("pr-preview")
       ? new Response(JSON.stringify({ number: 7, state: "OPEN", is_draft: false, title: "x", check_status: "", review_decision: "", comment_count: 0 }))
@@ -462,7 +462,7 @@ describe("Changing tasks", () => {
   it("deletes the task whose details are open, and closes them", async () => {
     await openDetails()
     press("D")
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+    fireEvent.click(screen.getByRole("button", { name: "Delete card" }))
     await waitFor(() => expect(addToast).toHaveBeenCalledWith("Task deleted", "success"))
     expect(sent("DELETE")).toEqual([["/api/tasks/T-1", undefined]])
     await closed()
@@ -472,7 +472,7 @@ describe("Changing tasks", () => {
     answers["DELETE /api/tasks/T-1"] = refused("its main holds it")
     renderBoard()
     press("d")
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+    fireEvent.click(screen.getByRole("button", { name: "Delete card" }))
     await waitFor(() => expect(addToast).toHaveBeenCalledWith("its main holds it", "error"))
     expect(screen.getByRole("heading", { name: "Delete T-1" })).toBeTruthy()
   })

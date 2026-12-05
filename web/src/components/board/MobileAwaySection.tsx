@@ -56,7 +56,7 @@ export function MobileAwaySection({ workers, cards, highlightedTaskId, onRowClic
 
   return (
     <section aria-label="Away on workers" className="flex max-h-[50vh] shrink-0 flex-col gap-1.5 overflow-y-auto px-4 pb-2.5">
-      <h2 className="m-0 px-1 text-xs font-semibold uppercase tracking-[1px] text-lw-accent-text">{awayLaneName}</h2>
+      <h2 className="m-0 px-1 text-xs font-semibold text-lw-accent-text">{awayLaneName}</h2>
       {groups.map(({ worker, cards: groupCards }) => {
         const expanded = open.has(worker.instance_id)
         return (

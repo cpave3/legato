@@ -1,6 +1,8 @@
-import { Dialog, DialogPanel, DialogHeader, DialogTitle, DialogBody, DialogFooter } from "../ui/Dialog"
+import { Dialog, DialogPanel, DialogHeader, DialogTitle, DialogBody, DialogFooter, DialogClose } from "../ui/Dialog"
 import { useCallback, useEffect, useState } from "react"
-import { X } from "lucide-react"
+import { Button } from "../ui/Button"
+import { InlineNotice } from "../ui/InlineNotice"
+import { KeyHints } from "./KeyHints"
 import { useServer } from "../../hooks/useServer"
 import { cancelSwarm } from "../../lib/swarm"
 
@@ -32,7 +34,7 @@ export function CancelSwarmModal({ taskId, taskTitle, isOpen, onClose, onConfirm
       await cancelSwarm(baseUrl, taskId)
       onConfirm()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to cancel swarm")
+      setError(e instanceof Error ? e.message : "Could not cancel the swarm")
     } finally {
       setLoading(false)
     }
@@ -59,39 +61,21 @@ export function CancelSwarmModal({ taskId, taskTitle, isOpen, onClose, onConfirm
 
   return (
     <Dialog open={isOpen} onClose={onClose}>
-      <DialogPanel className="w-full max-w-sm rounded-lg border border-zinc-700 bg-zinc-900 shadow-2xl">
-        <DialogHeader className="flex items-center justify-between border-b border-zinc-800 px-5 py-3">
-          <DialogTitle className="text-sm font-semibold text-zinc-200">Cancel swarm for {taskTitle}?</DialogTitle>
-          <button aria-label="Close" onClick={onClose} className="rounded p-1 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200">
-            <X size={16} />
-          </button>
+      <DialogPanel className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Cancel swarm for {taskTitle}?</DialogTitle>
+          <DialogClose aria-label="Close" />
         </DialogHeader>
-        <DialogBody className="px-5 py-4">
-          {error && (
-            <div role="alert" className="mb-3 rounded border border-red-800 bg-red-950/50 px-3 py-2 text-xs text-red-300">
-              {error}
-            </div>
-          )}
-          <p className="text-xs text-zinc-400">
-            Kills the conductor + all live workers, deletes all sub-tasks, and clears the swarm state on this card.
+        <DialogBody className="space-y-3">
+          {error && <InlineNotice variant="error">{error}</InlineNotice>}
+          <p className="m-0 text-sm text-lw-text-2">
+            Stops the conductor and every live worker, deletes the sub-tasks and clears the swarm from this card.
           </p>
-          <div className="mt-3 text-[10px] text-zinc-600">y = confirm · n/esc = cancel</div>
+          <KeyHints hints={[["y", "cancel swarm"], ["n", "keep it"], ["Esc", "close"]]} />
         </DialogBody>
-        <DialogFooter className="flex items-center justify-end gap-2 border-t border-zinc-800 px-5 py-3">
-          <button
-            onClick={onClose}
-            disabled={loading}
-            className="rounded border border-zinc-700 px-3 py-1.5 text-xs text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200 disabled:opacity-40"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={handleConfirm}
-            disabled={loading}
-            className="rounded bg-red-600 px-3 py-1.5 text-xs text-white transition-colors hover:bg-red-500 disabled:opacity-40"
-          >
-            {loading ? "Cancelling..." : "Confirm"}
-          </button>
+        <DialogFooter>
+          <Button variant="outline" size="sm" onClick={onClose} disabled={loading}>Keep swarm</Button>
+          <Button variant="danger-outline" size="sm" onClick={handleConfirm} disabled={loading}>{loading ? "Cancelling…" : "Cancel swarm"}</Button>
         </DialogFooter>
       </DialogPanel>
     </Dialog>
