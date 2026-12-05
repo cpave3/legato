@@ -113,7 +113,7 @@ export function CreateTaskModal({ open, columns, currentColumn, workspaces, base
                     onBlur={rememberSelection}
                     rows={10}
                     placeholder="Add context, constraints, and acceptance criteria…"
-                    className="block min-h-56 w-full resize-y rounded-md border border-lw-line-strong bg-lw-ground px-3 py-2 font-mono text-sm leading-6 text-lw-text outline-none placeholder:text-lw-text-2 focus:border-lw-accent focus:ring-1 focus:ring-lw-accent"
+                    className="block min-h-56 w-full resize-y rounded-md border border-lw-line-strong bg-lw-ground px-3 py-2 font-lw-mono text-sm leading-6 text-lw-text outline-none placeholder:text-lw-text-2 focus:border-lw-accent focus:ring-1 focus:ring-lw-accent"
                   />
                 </div>
               </fieldset>

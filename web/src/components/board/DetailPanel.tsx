@@ -74,7 +74,7 @@ export function DetailPanel({
         role="dialog"
         aria-modal="true"
         aria-labelledby="task-detail-title"
-        className="flex h-[calc(100dvh-env(safe-area-inset-top))] w-full max-w-5xl flex-col overflow-hidden rounded-t-xl border border-lw-line-strong bg-lw-surface shadow-lw-overlay md:h-[min(52rem,calc(100dvh-3rem))] md:rounded-xl"
+        className="flex h-[calc(100dvh-env(safe-area-inset-top))] w-full max-w-5xl flex-col overflow-hidden rounded-t-xl border border-lw-line bg-lw-surface font-lw shadow-lw-overlay md:h-[min(52rem,calc(100dvh-3rem))] md:rounded-xl"
         onClick={(event) => event.stopPropagation()}
         onKeyDown={keepNestedEscape}
       >
@@ -85,7 +85,7 @@ export function DetailPanel({
           <div data-task-away className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-lw-line bg-lw-ground px-5 py-3 text-xs text-lw-text-2 md:px-6">
             <span className="font-medium text-lw-text">Away on {away.worker}</span>
             <span>{awayLook(away).label}</span>
-            <span>{purposeLabel(away.purpose)} · from {kindLabel(away.kind).toLowerCase()} <span className="font-mono">{away.branch}</span></span>
+            <span>{purposeLabel(away.purpose)} · from {kindLabel(away.kind).toLowerCase()} <span className="font-lw-mono">{away.branch}</span></span>
             {away.agent_kind && <span>{agentKindLabel(away.agent_kind)}{away.account && ` · ${accountLabel(away.account, away.account_label)}`}</span>}
             <span>Changes come from {away.worker} when the task comes back.</span>
             {away.url && <a href={away.url} target="_blank" rel="noreferrer" className="text-lw-link hover:underline">Open on {away.worker}</a>}

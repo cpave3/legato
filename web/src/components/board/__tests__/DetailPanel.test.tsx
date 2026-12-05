@@ -102,7 +102,7 @@ describe("DetailPanel", () => {
     for (const action of Array.from(actions?.querySelectorAll("button") ?? [])) {
       expect(action.className).toContain("w-full")
     }
-    expect(screen.getByRole("button", { name: "Delete task" }).className).toContain("text-red")
+    expect(screen.getByRole("button", { name: "Delete task" }).className).toContain("text-lw-danger")
   })
 
   it("offers creation only when enabled and displays an existing worktree", () => {
@@ -262,7 +262,7 @@ describe("DetailPanel", () => {
   it("renders title", () => {
     render(<DetailPanel card={makeCard()} onClose={() => {}} onEditTitle={() => {}} onEditDescription={() => {}} onMove={() => {}} onDelete={() => {}} onLinkPR={() => {}} onCopyDescription={() => {}} onCopyFull={() => {}} onOpenURL={() => {}} onCancelSwarm={() => {}} />)
     expect(screen.getByText("Test title")).toBeTruthy()
-    expect(screen.getByRole("link", { name: "Open in Mission Control" }).getAttribute("href")).toBe(`/mission/${makeCard().id}`)
+    expect(screen.getByRole("link", { name: "Open in Mission" }).getAttribute("href")).toBe(`/mission/${makeCard().id}`)
   })
 
   it("shows edit buttons for local task", () => {

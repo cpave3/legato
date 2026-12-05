@@ -22,7 +22,7 @@ describe("TaskStacks",()=>{
     const items=screen.getAllByRole("listitem")
     expect(items.map(item=>item.textContent)).toEqual([expect.stringContaining("legato/t1-a"),expect.stringContaining("legato/t1-b")])
     expect(items[1].getAttribute("aria-level")).toBe("2")
-    expect(screen.getAllByText("pushed")).toHaveLength(2)
+    expect(screen.getAllByText("Pushed")).toHaveLength(2)
     expect(screen.getByText("st graph import ~/Downloads/t1-widget-stack.json")).toBeTruthy()
 
     fireEvent.click(screen.getByRole("button",{name:/Download/}))
@@ -35,7 +35,7 @@ describe("TaskStacks",()=>{
       branches:[pushed.branches[0],{...pushed.branches[1],state:"unpushed"}]}
     render(<TaskStacks taskId="t1" stacks={[unpushed]}/>)
 
-    expect(screen.getByText("unpushed")).toBeTruthy()
+    expect(screen.getByText("Not pushed")).toBeTruthy()
     expect(screen.getByText(/not pushed: legato\/t1-b/)).toBeTruthy()
     expect(screen.queryByRole("button",{name:/Download/})).toBeNull()
     expect(screen.queryByText(/st graph import/)).toBeNull()

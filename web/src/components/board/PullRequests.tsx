@@ -4,6 +4,7 @@ import type { BoardCard as BoardCardType, PRMetaView } from "../../lib/board-typ
 import { prStatus, prToneClass } from "../../lib/prStatus"
 import { prRange, stackSummary, type SegmentKind, type StackSummary } from "../../lib/stackSummary"
 import { cn } from "../../lib/utils"
+import { Chip } from "../ui/Chip"
 import { Mark } from "../PullRequestMarks"
 import { AsOf } from "../PullState"
 
@@ -22,7 +23,7 @@ function PRNumber({ pr }: { pr: PRMetaView }) {
 function StewardChip({ steward }: { steward?: PRMetaView["steward"] }) {
   if (!steward) return null
   const title = steward === "held" ? "Legato's steward is held: it sends nothing and reviews nothing until Watch again" : "Legato's steward looks after it until it merges"
-  return <span title={title} data-steward={steward} className={cn("rounded border px-1 text-xs leading-4", steward === "held" ? "border-lw-needs/40 text-lw-needs" : "border-lw-live/40 text-lw-live")}>{steward}</span>
+  return <Chip tone={steward === "held" ? "needs" : "live"} className="py-0 leading-4"><span title={title} data-steward={steward}>{steward === "held" ? "Held" : "Stewarding"}</span></Chip>
 }
 
 // One pull request in one line: its number, the word for its state and a

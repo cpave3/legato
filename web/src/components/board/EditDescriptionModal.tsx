@@ -52,7 +52,7 @@ export function EditDescriptionModal({ open, currentDescription, baseUrl, voiceE
               onChange={(event) => setDescription(event.target.value)}
               onSelect={rememberSelection}
               onBlur={rememberSelection}
-              className="block min-h-64 w-full resize-y rounded-md border border-lw-line-strong bg-lw-ground px-3 py-2 font-mono text-sm leading-6 text-lw-text outline-none focus:border-lw-accent focus:ring-1 focus:ring-lw-accent"
+              className="block min-h-64 w-full resize-y rounded-md border border-lw-line-strong bg-lw-ground px-3 py-2 font-lw-mono text-sm leading-6 text-lw-text outline-none focus:border-lw-accent focus:ring-1 focus:ring-lw-accent"
             />
           </DialogBody>
           <DialogFooter>

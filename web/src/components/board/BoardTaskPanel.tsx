@@ -16,6 +16,8 @@ import { AwayPullRequests } from "./AwayPullRequests"
 import { cn } from "../../lib/utils"
 import { accountLabel, agentKindLabel } from "../../lib/agentKind"
 import { useReeveName } from "../../lib/reeveName"
+import { Button } from "../ui/Button"
+import { SectionLabel } from "../ui/SectionLabel"
 
 interface BoardTaskPanelProps {
   card: BoardCard
@@ -34,12 +36,12 @@ interface BoardTaskPanelProps {
 
 function Property({ label, children }: { label: string; children: ReactNode }) {
   return <>
-    <dt className="text-lw-faint">{label}</dt>
+    <dt className="text-lw-text-2">{label}</dt>
     <dd className="m-0 min-w-0 break-words">{children}</dd>
   </>
 }
 
-const secondaryButton = "h-8 flex-1 basis-0 truncate rounded-md border border-lw-line-strong bg-lw-raised px-2 text-[13px] text-lw-text hover:bg-lw-selected"
+const secondaryButton = "min-w-0 flex-1 basis-0 truncate px-2"
 
 // The selected card beside the board, as the TUI's task panel: where it
 // stands, the start of its description, and what can be done with it.
@@ -49,7 +51,7 @@ function AwayProperties({ card, actions }: { card: BoardCard; actions?: ReactNod
   const away = card.away!
   const look = awayLook(away)
   return (
-    <section aria-label="Away" className="flex flex-col gap-2.5 border-b border-lw-line px-[18px] py-3.5">
+    <section aria-label="Away" className="flex flex-col gap-2.5 border-b border-lw-line px-4 py-3.5">
       <div className={cn("flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs", look.tint, look.tone)}>
         <span aria-hidden="true">{look.glyph}</span><span className="min-w-0 truncate">{look.label}</span>
       </div>
@@ -64,12 +66,12 @@ function AwayProperties({ card, actions }: { card: BoardCard; actions?: ReactNod
         <Property label="Handed off"><time dateTime={away.handed_off_at} className="text-lw-text-2">{awayTime(away.handed_off_at)}</time></Property>
       </dl>
       <div className="flex flex-col gap-1.5">
-        <p className="m-0 text-xs font-semibold text-lw-faint">Pull requests</p>
+        <SectionLabel as="p">Pull requests</SectionLabel>
         <AwayPullRequests prs={card.pull_requests ?? []} branches={away.branches ?? []} />
       </div>
       {away.review?.links && away.review.links.length > 0 && (
         <div className="flex flex-col gap-1">
-          <p className="m-0 text-xs font-semibold text-lw-faint">Legato's reviews</p>
+          <SectionLabel as="p">Legato's reviews</SectionLabel>
           {away.review.links.map((link) => <a key={link.pr} href={link.url} target="_blank" rel="noreferrer" className="w-fit text-[13px] text-lw-link hover:underline">Review of #{link.pr}</a>)}
         </div>
       )}
@@ -113,7 +115,7 @@ function AgentProperties({ card }: { card: BoardCard }) {
 function TaskProperties({ card, column, ready }: { card: BoardCard; column: string; ready: CardDetail | null }) {
   const here = !card.away
   return (
-    <dl className="m-0 grid grid-cols-[96px_minmax(0,1fr)] gap-y-2 border-b border-lw-line px-[18px] py-3.5">
+    <dl className="m-0 grid grid-cols-[96px_minmax(0,1fr)] gap-y-2 border-b border-lw-line px-4 py-3.5">
       {here && <Property label="Column">{column}</Property>}
       {card.priority && <Property label="Priority"><span className={priorityTone(card.priority)}>{card.priority}</span></Property>}
       {card.issue_type && <Property label="Type">{card.issue_type}</Property>}
@@ -129,10 +131,10 @@ function TaskProperties({ card, column, ready }: { card: BoardCard; column: stri
 // request's, else none.
 function OpenPageButton({ card, ready, onOpenURL }: { card: BoardCard; ready: CardDetail | null; onOpenURL: (url: string) => void }) {
   const providerURL = ready?.remote_meta?.url || ""
-  if (providerURL) return <button type="button" onClick={() => onOpenURL(providerURL)} className={secondaryButton}>Open in {providerLabel(card.provider) || "browser"}</button>
+  if (providerURL) return <Button variant="outline" size="sm" onClick={() => onOpenURL(providerURL)} className={secondaryButton}>Open in {providerLabel(card.provider) || "browser"}</Button>
   const prURL = card.pull_requests?.[0]?.pr_url || ready?.pr_meta?.pr_url || ""
   if (!prURL) return null
-  return <button type="button" onClick={() => onOpenURL(prURL)} className={secondaryButton}>Open PR</button>
+  return <Button variant="outline" size="sm" onClick={() => onOpenURL(prURL)} className={secondaryButton}>Open PR</Button>
 }
 
 // Under the description: the agent action, or for an away task where its
@@ -140,7 +142,7 @@ function OpenPageButton({ card, ready, onOpenURL }: { card: BoardCard; ready: Ca
 function PanelActions({ card, ready, onOpenDetails, onMove, onOpenURL, onHandOff }: Pick<BoardTaskPanelProps, "card" | "onOpenDetails" | "onMove" | "onOpenURL" | "onHandOff"> & { ready: CardDetail | null }) {
   const here = !card.away
   return (
-    <div className="flex flex-col gap-2 border-t border-lw-line px-[18px] py-3.5">
+    <div className="flex flex-col gap-2 border-t border-lw-line px-4 py-3.5">
       {card.away
         ? <p className="m-0 text-xs text-lw-text-2">Changes come from {card.away.worker} when the task comes back. Talk to its agent there.</p>
         : <TaskAgentAction
@@ -150,12 +152,12 @@ function PanelActions({ card, ready, onOpenDetails, onMove, onOpenURL, onHandOff
           resumableAgentKinds={ready?.resumable_agent_kinds}
         />}
       <div className="flex gap-2">
-        <button type="button" onClick={onOpenDetails} className={secondaryButton}>Open details</button>
-        {here && <button type="button" onClick={onMove} className={secondaryButton}>Move</button>}
-        {here && onHandOff && <button type="button" onClick={onHandOff} className={secondaryButton}>Hand off…</button>}
+        <Button variant="outline" size="sm" onClick={onOpenDetails} className={secondaryButton}>Open details</Button>
+        {here && <Button variant="outline" size="sm" onClick={onMove} className={secondaryButton}>Move</Button>}
+        {here && onHandOff && <Button variant="outline" size="sm" onClick={onHandOff} className={secondaryButton}>Hand off…</Button>}
         <OpenPageButton card={card} ready={ready} onOpenURL={onOpenURL} />
       </div>
-      <Link to={missionPath(card.id)} className="w-fit text-[13px] text-lw-link underline-offset-2 hover:underline">Open in Mission Control</Link>
+      <Link to={missionPath(card.id)} className="w-fit text-[13px] text-lw-link underline-offset-2 hover:underline">Open in Mission</Link>
     </div>
   )
 }
@@ -166,24 +168,24 @@ export function BoardTaskPanel({ card, column, detail, onClose, onOpenDetails, o
 
   return (
     <aside aria-label="Selected task" className="flex w-[360px] shrink-0 flex-col border-l border-lw-line bg-lw-surface font-lw">
-      <div className="flex flex-col gap-1.5 border-b border-lw-line px-[18px] py-4">
-        <div className="flex items-center justify-between font-lw-mono text-xs text-lw-faint">
+      <div className="flex flex-col gap-1.5 border-b border-lw-line px-4 py-4">
+        <div className="flex items-center justify-between font-lw-mono text-xs text-lw-text-2">
           <span className="truncate">{cardSource(card)}</span>
-          <button type="button" aria-label="Close task panel" onClick={onClose} className="-mr-1.5 flex h-7 w-7 items-center justify-center rounded-md text-lw-text-2 hover:bg-lw-raised hover:text-lw-text"><X size={15} /></button>
+          <Button variant="ghost" size="icon-sm" aria-label="Close task panel" onClick={onClose} className="-mr-2"><X size={16} aria-hidden="true" /></Button>
         </div>
-        <h2 className="m-0 text-base font-semibold leading-[22px]">{card.title}</h2>
+        <h2 className="m-0 text-base font-semibold leading-6">{card.title}</h2>
       </div>
 
-      <WorkStrip work={card.work} away={card.away} className="border-b border-lw-line px-[18px] py-2.5" />
+      <WorkStrip work={card.work} away={card.away} className="border-b border-lw-line px-4 py-2.5" />
       {card.away && <AwayProperties card={card} actions={awayActions} />}
       <TaskProperties card={card} column={column} ready={ready} />
-      <div className="min-h-0 flex-1 overflow-y-auto px-[18px] py-3.5 text-lw-text-2">
-        {card.away && <p className="m-0 mb-2 text-xs font-semibold text-lw-faint">Description · read-only while away</p>}
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3.5 text-lw-text-2">
+        {card.away && <SectionLabel as="p" className="mb-2">Description, read-only while away</SectionLabel>}
         {!ready
-          ? <p className="m-0 text-lw-faint">Reading the task…</p>
+          ? <p className="m-0 text-lw-text-2">Reading the task…</p>
           : ready.description_md
             ? <MarkdownBody body={ready.description_md} />
-            : <p className="m-0 italic text-lw-faint">No description</p>}
+            : <p className="m-0 text-lw-text-2">No description</p>}
       </div>
       <PanelActions card={card} ready={ready} onOpenDetails={onOpenDetails} onMove={onMove} onOpenURL={onOpenURL} onHandOff={onHandOff} />
     </aside>
