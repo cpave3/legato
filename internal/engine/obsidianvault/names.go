@@ -3,6 +3,8 @@ package obsidianvault
 import (
 	"fmt"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 )
@@ -57,4 +59,60 @@ func pagePath(path string) ([]string, error) {
 // hasMDExt says whether a name ends in ".md", in any case.
 func hasMDExt(name string) bool {
 	return len(name) >= 3 && strings.EqualFold(name[len(name)-3:], ".md")
+}
+
+// Longest names a create writes.
+const (
+	maxNameRunes   = 120 // a page's name, without ".md", after NFC
+	maxSegmentSize = 255 // bytes in any segment, the page's with ".md"
+)
+
+// checkNewName applies the name rules to a name Legato is about to write:
+// a page's final segment (with its ".md") when page is true, else a folder.
+func checkNewName(seg string, page bool) error {
+	name := seg
+	if page {
+		name = seg[:len(seg)-3]
+	}
+	if bad := badChars(name); bad != "" {
+		return &NameError{Rule: RuleInvalidPath, Detail: fmt.Sprintf("%q contains %s", name, bad)}
+	}
+	if r, _ := utf8.DecodeRuneInString(name); unicode.IsSpace(r) {
+		return &NameError{Rule: RuleInvalidPath, Detail: fmt.Sprintf("%q starts with a space", name)}
+	}
+	if r, _ := utf8.DecodeLastRuneInString(name); unicode.IsSpace(r) {
+		return &NameError{Rule: RuleInvalidPath, Detail: fmt.Sprintf("%q ends with a space", name)}
+	}
+	if strings.HasSuffix(name, ".") {
+		return &NameError{Rule: RuleInvalidPath, Detail: fmt.Sprintf("%q ends with a dot", name)}
+	}
+	if n := utf8.RuneCountInString(name); page && n > maxNameRunes {
+		return &NameError{Rule: RuleNameTooLong, Detail: fmt.Sprintf("%q is %d characters, over %d", name, n, maxNameRunes)}
+	}
+	if len(seg) > maxSegmentSize {
+		return &NameError{Rule: RuleNameTooLong, Detail: fmt.Sprintf("%q is %d bytes, over %d", seg, len(seg), maxSegmentSize)}
+	}
+	return nil
+}
+
+// badChars lists the characters of a name that no new name may hold, each
+// once: / \ : * ? " < > | and the control characters.
+func badChars(name string) string {
+	var bad []string
+	seen := map[rune]bool{}
+	for _, r := range name {
+		if seen[r] {
+			continue
+		}
+		switch {
+		case strings.ContainsRune(`/\:*?"<>|`, r):
+			bad = append(bad, fmt.Sprintf("%q", string(r)))
+		case r < 0x20 || r == 0x7f:
+			bad = append(bad, fmt.Sprintf("%U", r))
+		default:
+			continue
+		}
+		seen[r] = true
+	}
+	return strings.Join(bad, " ")
 }

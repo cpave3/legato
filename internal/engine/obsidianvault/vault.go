@@ -36,7 +36,8 @@ type Vault struct {
 	folder string
 	opts   Options
 
-	afterRead func() // tests only: runs between reading and the second stat
+	afterRead func()                                          // tests only: runs between reading and the second stat
+	link      func(r *os.Root, oldname, newname string) error // os.Root.Link, unless a test has no hard links
 }
 
 // Health is whether the root can be used now, and if not, why.
@@ -48,7 +49,7 @@ type Health struct {
 // New names a root, folder inside vaultPath ("" for the vault itself). It
 // does no I/O: Health and every operation look at the disk when called.
 func New(vaultPath, folder string, opts Options) *Vault {
-	return &Vault{vault: vaultPath, folder: folder, opts: opts}
+	return &Vault{vault: vaultPath, folder: folder, opts: opts, link: (*os.Root).Link}
 }
 
 // Health checks, in order: the vault is a folder, the vault path is
