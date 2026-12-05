@@ -1,7 +1,7 @@
 import { ReeveStatus } from "./ReeveEntry"
 import { parseReeveMessage, reeveBrief } from "../lib/reeve"
 import { useState, useCallback, useMemo, memo, Fragment, type ReactNode } from "react"
-import { ArrowDown, Bell, Bot, Info, ShieldAlert, Terminal } from "lucide-react"
+import { ArrowDown, Bell, Bot, Crown, Info, ShieldAlert, Terminal } from "lucide-react"
 import type { SandboxSwitch } from "../lib/agentReload"
 import { useWebSocket } from "../hooks/useWebSocket"
 import { useServer } from "../hooks/useServer"
@@ -26,7 +26,7 @@ import { currentStep } from "../lib/composer"
 import { useTurnClock } from "../hooks/useTurnClock"
 import { usePageInView } from "../hooks/usePageInView"
 import { legatoUICall, forOperatorCall, speakFailed, speakText } from "../lib/agentUi"
-import { SaidBubble, reeveCallout } from "./SaidBubble"
+import { SaidBubble } from "./SaidBubble"
 import { usePastedImages } from "../hooks/usePastedImages"
 import { nativeToolName } from "../lib/agentKind"
 import { toolDisplayName } from "../lib/mcpToolName"
@@ -63,6 +63,7 @@ import { useNativeAgentFeed } from "./useNativeAgentFeed"
 import { useSubagentTiles, type FeedTiles } from "./useSubagentTiles"
 import { NativeComposer } from "./NativeComposer"
 import { hookRunLine, placeHookRuns, type AgentManagedHookRun } from "../lib/agentManagedHooks"
+import { sentenceCase } from "../lib/sentenceCase"
 import { useAgentManagedHooks } from "../hooks/useAgentManagedHooks"
 
 function permissionFindingLabel(finding: NonNullable<NativePermissionItem["policyAnalysis"]>["findings"][number]): string {
@@ -70,12 +71,65 @@ function permissionFindingLabel(finding: NonNullable<NativePermissionItem["polic
     : finding.kind === "path" ? `${finding.operation} path`
     : finding.kind === "analyzer_error" ? "analyzer error"
     : finding.kind
-  return label.charAt(0).toUpperCase() + label.slice(1)
+  return sentenceCase(label)
 }
 
 // The native panel serves Chimera sessions and, through Legato's bridges,
 // Claude Code and Codex sessions. This is the name its wording uses for each.
 const agentToolName = nativeToolName
+
+type PermissionResolve = (requestId: string, decision: "allow" | "deny", feedback?: string, option?: string) => void
+
+// PermissionFindings lists what the policy found in a request, if anything.
+function PermissionFindings({ findings }: { findings: NonNullable<NativePermissionItem["policyAnalysis"]>["findings"] }) {
+  if (findings.length === 0) return null
+  return (
+    <div className="mt-2 space-y-1" aria-label="Policy findings">
+      {findings.map((finding, index) => (
+        <div key={`${finding.stageId}-${finding.kind}-${index}`} className="flex min-w-0 flex-wrap gap-x-2 rounded-md border border-lw-line bg-lw-surface px-2 py-1 text-xs">
+          <span className="font-medium text-lw-needs">{permissionFindingLabel(finding)}</span>
+          <span className="min-w-0 break-words text-lw-text">{finding.message}</span>
+          {finding.kind === "path" && <span className="w-full break-all font-lw-mono text-lw-text-2">{finding.resolvedPath || finding.path}</span>}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// PermissionVerdict is an open request's verdict bar, and the denial's
+// feedback once asked for.
+function PermissionVerdict({ permission, agentKind, onResolve }: { permission: NativePermissionItem; agentKind?: string; onResolve: PermissionResolve }) {
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const [feedback, setFeedback] = useState("")
+  const submitting = permission.status === "submitting"
+  const isPlan = Boolean(permission.plan)
+  return (
+    <div className="mt-3 space-y-2">
+      <div className="flex flex-wrap gap-2">
+        {/* The verdict bar (DESIGN.md § Components): the first way to
+            allow is the primary action, a denial is danger-outline. */}
+        {permission.options?.length ? permission.options.map((option, index) => (
+          <Button key={option.id} size="sm" variant={index === 0 ? "primary" : "outline"} disabled={submitting} className="text-left" onClick={() => onResolve(permission.requestId, "allow", undefined, option.id)}>{option.label}</Button>
+        )) : (
+          <Button size="sm" disabled={submitting} onClick={() => onResolve(permission.requestId, "allow")}>Allow</Button>
+        )}
+        <Button size="sm" variant="danger-outline" disabled={submitting} onClick={() => onResolve(permission.requestId, "deny")}>{isPlan ? "Reject" : "Deny"}</Button>
+        <Button size="sm" variant="outline" disabled={submitting} onClick={() => setFeedbackOpen(true)}>{isPlan ? "Request changes" : "Deny with feedback"}</Button>
+        {submitting && <span role="status" className="self-center text-xs text-lw-text-2">Submitting…</span>}
+      </div>
+      {feedbackOpen && (
+        <div className="space-y-2">
+          <label className="block text-xs text-lw-text" htmlFor={`permission-feedback-${permission.requestId}`}>Feedback for {agentToolName(agentKind)}</label>
+          <textarea id={`permission-feedback-${permission.requestId}`} value={feedback} disabled={submitting} onChange={(event) => setFeedback(event.target.value)} className="min-h-20 w-full resize-y rounded-md border border-lw-line-strong bg-lw-ground p-2 text-sm text-lw-text focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[var(--theme-focus,var(--color-lw-accent))]" />
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="danger-outline" disabled={submitting || !feedback.trim()} onClick={() => onResolve(permission.requestId, "deny", feedback.trim())}>Send denial</Button>
+            <Button size="sm" variant="ghost" disabled={submitting} onClick={() => { setFeedbackOpen(false); setFeedback("") }}>Cancel</Button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
 
 function PermissionCard({
   permission,
@@ -84,10 +138,8 @@ function PermissionCard({
 }: {
   permission: NativePermissionItem
   agentKind?: string
-  onResolve: (requestId: string, decision: "allow" | "deny", feedback?: string, option?: string) => void
+  onResolve: PermissionResolve
 }) {
-  const [feedbackOpen, setFeedbackOpen] = useState(false)
-  const [feedback, setFeedback] = useState("")
   const pending = permission.status === "pending"
   const submitting = permission.status === "submitting"
   const isPlan = Boolean(permission.plan)
@@ -112,44 +164,9 @@ function PermissionCard({
       ) : (
         <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md bg-lw-ground p-2 font-lw-mono text-xs text-lw-text">{permission.command}</pre>
       )}
-      {permission.policyAnalysis?.findings.length ? (
-        <div className="mt-2 space-y-1" aria-label="Policy findings">
-          {permission.policyAnalysis.findings.map((finding, index) => (
-            <div key={`${finding.stageId}-${finding.kind}-${index}`} className="flex min-w-0 flex-wrap gap-x-2 rounded-md border border-lw-line bg-lw-surface px-2 py-1 text-xs">
-              <span className="font-medium text-lw-needs">{permissionFindingLabel(finding)}</span>
-              <span className="min-w-0 break-words text-lw-text">{finding.message}</span>
-              {finding.kind === "path" && <span className="w-full break-all font-lw-mono text-lw-text-2">{finding.resolvedPath || finding.path}</span>}
-            </div>
-          ))}
-        </div>
-      ) : null}
+      <PermissionFindings findings={permission.policyAnalysis?.findings ?? []} />
       {permission.error && <p role="alert" className="mt-2 text-xs text-lw-error">{permission.error}</p>}
-      {(pending || submitting) && (
-        <div className="mt-3 space-y-2">
-          <div className="flex flex-wrap gap-2">
-            {/* The verdict bar (DESIGN.md § Components): the first way to
-                allow is the primary action, a denial is danger-outline. */}
-            {permission.options?.length ? permission.options.map((option, index) => (
-              <Button key={option.id} size="sm" variant={index === 0 ? "primary" : "outline"} disabled={submitting} className="text-left" onClick={() => onResolve(permission.requestId, "allow", undefined, option.id)}>{option.label}</Button>
-            )) : (
-              <Button size="sm" disabled={submitting} onClick={() => onResolve(permission.requestId, "allow")}>Allow</Button>
-            )}
-            <Button size="sm" variant="danger-outline" disabled={submitting} onClick={() => onResolve(permission.requestId, "deny")}>{isPlan ? "Reject" : "Deny"}</Button>
-            <Button size="sm" variant="outline" disabled={submitting} onClick={() => setFeedbackOpen(true)}>{isPlan ? "Request changes" : "Deny with feedback"}</Button>
-            {submitting && <span role="status" className="self-center text-xs text-lw-text-2">Submitting…</span>}
-          </div>
-          {feedbackOpen && (
-            <div className="space-y-2">
-              <label className="block text-xs text-lw-text" htmlFor={`permission-feedback-${permission.requestId}`}>Feedback for {agentToolName(agentKind)}</label>
-              <textarea id={`permission-feedback-${permission.requestId}`} value={feedback} disabled={submitting} onChange={(event) => setFeedback(event.target.value)} className="min-h-20 w-full resize-y rounded-md border border-lw-line-strong bg-lw-ground p-2 text-sm text-lw-text focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[var(--theme-focus,var(--color-lw-accent))]" />
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="danger-outline" disabled={submitting || !feedback.trim()} onClick={() => onResolve(permission.requestId, "deny", feedback.trim())}>Send denial</Button>
-                <Button size="sm" variant="ghost" disabled={submitting} onClick={() => { setFeedbackOpen(false); setFeedback("") }}>Cancel</Button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+      {(pending || submitting) && <PermissionVerdict permission={permission} agentKind={agentKind} onResolve={onResolve} />}
     </section>
   )
 }
@@ -575,17 +592,17 @@ function actionRow({ item, agentKind, onPermission, onQuestion, ...row }: FeedRo
 // apart from what the person typed.
 function UserMessage({ text }: { text: string }) {
   const peerReeve = parseReeveMessage(text)
-  // Another instance's Reeve wrote this: its own block, in the Reeve's
-  // violet.
+  // Another instance's Reeve wrote this: its own block, marked with the
+  // Reeve's crown and the instance.
   if (peerReeve) {
     return (
       <div className="flex justify-end px-4 py-2">
         <div
           aria-label={`Message from the Reeve on ${peerReeve.instance}`}
-          className={`max-w-[75%] rounded-lg px-3 py-2 text-sm text-lw-text whitespace-pre-wrap break-words ${reeveCallout}`}
+          className="max-w-[75%] rounded-lg border border-lw-line-strong bg-lw-surface px-3 py-2 text-sm text-lw-text whitespace-pre-wrap break-words"
         >
-          <div className="mb-1 flex flex-wrap items-center gap-x-2 text-xs font-medium text-[var(--theme-keyword,#c4b5fd)]">
-            <span>From the Reeve on {peerReeve.instance}</span>
+          <div className="mb-1 flex flex-wrap items-center gap-x-2 text-xs font-medium text-lw-text-2">
+            <span className="flex items-center gap-1.5"><Crown aria-hidden="true" size={12} className="shrink-0" />From the Reeve on {peerReeve.instance}</span>
             <span className="text-lw-text-2">{peerReeve.role}</span>
           </div>
           <div>{peerReeve.body}</div>

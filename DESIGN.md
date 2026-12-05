@@ -236,7 +236,7 @@ Colour carries function: where to read, what is interactive, what is selected an
 - **divider / boundary**: quiet structural separation versus the edge that makes a control findable. Different roles; never swap them.
 
 ### Operational states
-running, needs-attention, complete, error and idle each have an ink and a wash. A state is always the wash, an icon and a text label, never hue alone. The meaning of each state holds across themes. Server tints (`TintBand`) identify a Legato and never mean status. The Reeve's violet (`--theme-keyword`) identifies the Reeve the same way: its ink, and on what it says a tint edged 1px all round (`reeveCallout`), never a side stripe. **danger** is the ink of destructive actions; it is not the error state.
+running, needs-attention, complete, error and idle each have an ink and a wash. A state is always the wash, an icon and a text label, never hue alone. The meaning of each state holds across themes. Server tints (`TintBand`) identify a Legato and never mean status. The Reeve's violet (`--theme-keyword`) marks the Reeve's own entry (decision 7's wash); what the Reeve says in a conversation (a said line, another instance's Reeve message, a peer approval) sits on a neutral surface with its crown icon and a label, never a violet tint or a side stripe. **danger** is the ink of destructive actions; it is not the error state.
 
 ## Typography
 

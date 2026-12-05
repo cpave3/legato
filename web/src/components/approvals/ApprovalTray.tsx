@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import { ExternalLink } from "lucide-react"
+import { Crown, ExternalLink } from "lucide-react"
 import { createPortal } from "react-dom"
 import { useModalLayer } from "../ui/useModalLayer"
 import { useApprovals } from "../../hooks/useApprovals"
@@ -13,7 +13,6 @@ import { setFocusMode, useFocusMode, useFocusStart } from "../../lib/focusMode"
 import { ApprovalDetails, ApprovalHeader, QuestionsBody, SignedChoices, SourceBody } from "./ApprovalCardParts"
 import { choiceSize, choiceTone } from "./choiceStyles"
 import { useApprovalDecision, useDenyNote, useScrollIntoViewWhen } from "./useApprovalCard"
-import { reeveCallout } from "../SaidBubble"
 
 // Shows something while open, and for a moment after, so it can fade in and
 // out: mounted while it is on screen at all, visible while it is meant to be.
@@ -97,10 +96,10 @@ export function FocusButton({ className = "" }: { className?: string }) {
 export function PeerApprovalCard({ approval }: { approval: PeerApproval }) {
   const link = "inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-sm md:min-h-0 md:py-1 md:text-xs"
   return (
-    <article data-testid={`peer-approval-${approval.id}`} className={`rounded-lg p-3 ${reeveCallout}`}>
+    <article data-testid={`peer-approval-${approval.id}`} className="rounded-lg border border-lw-line-strong bg-lw-surface p-3">
       <div className="flex items-center gap-2 text-xs text-lw-text-2">
         <span className="rounded-full border border-lw-line-strong px-2 py-0.5 text-lw-text">{approval.instance}</span>
-        <span>Reeve change set</span>
+        <span className="flex items-center gap-1.5"><Crown aria-hidden="true" size={12} className="shrink-0" />Reeve change set</span>
       </div>
       <h3 className="mt-1 text-sm font-medium text-lw-text">{approval.title}</h3>
       {approval.summary && <p className="text-xs text-lw-text-2">{approval.summary}</p>}

@@ -6,6 +6,7 @@ import { DisclosureIcon } from "./ui/DisclosureIcon"
 import { isImagePath } from "../lib/agentImage"
 import { mcpToolName } from "../lib/mcpToolName"
 import type { NativeToolItem as ToolCallItem } from "../lib/nativeAgentSync"
+import { sentenceCase } from "../lib/sentenceCase"
 import { bashView, editView, patchLineClass, patchLines, patchView, readView, toolCallParts, writeView } from "../lib/toolCallView"
 
 // What every kind of tool call card is given: the call, whether it shares a
@@ -16,11 +17,6 @@ interface ToolCardProps {
   grouped: boolean
   expanded: boolean
   onToggle: () => void
-}
-
-// "add" → "Add": a change's kind in sentence case.
-function sentenceCase(word: string): string {
-  return word.charAt(0).toUpperCase() + word.slice(1)
 }
 
 // One tool call in the conversation, drawn by the card for its kind of tool.
