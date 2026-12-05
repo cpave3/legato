@@ -5,7 +5,7 @@ import type { DesignPageItem } from "../../lib/design"
 import { DesignsPage } from "../DesignsPage"
 
 const refresh = vi.fn()
-afterEach(() => { cleanup(); vi.clearAllMocks() })
+afterEach(() => { cleanup(); vi.clearAllMocks(); shown = designs })
 
 const item = (over: Partial<DesignPageItem>): DesignPageItem => ({
   design_id: "dz-1", task_id: "t-1", task_key: "LEG-1", task_title: "Task", name: "d", title: "Design", summary: "", status: "proposed",
@@ -19,7 +19,8 @@ const designs: DesignPageItem[] = [
   item({ design_id: "dz-old", title: "Old board", status: "rejected", task_key: "LEG-500", task_title: "Board", task_archived: true, group: "older" }),
 ]
 
-vi.mock("../../hooks/useDesign", () => ({ useDesigns: () => ({ data: { designs, content_origin: "https://legato.local:3081" }, loading: false, error: null, refresh }) }))
+let shown: DesignPageItem[] = designs
+vi.mock("../../hooks/useDesign", () => ({ useDesigns: () => ({ data: { designs: shown, content_origin: "https://legato.local:3081" }, loading: false, error: null, refresh }) }))
 
 const show = () => render(<MemoryRouter><DesignsPage /></MemoryRouter>)
 const section = (name: string) => screen.getByRole("region", { name })
@@ -30,13 +31,13 @@ describe("DesignsPage", () => {
     show()
     const waiting = section("Waiting for you")
     expect(within(waiting).getByRole("link", { name: /Sidebar/ }).getAttribute("href")).toBe("/designs/dz-sidebar")
-    expect(within(waiting).getByText("rev 2")).toBeTruthy()
+    expect(within(waiting).getByText("Revision 2")).toBeTruthy()
     expect(within(waiting).getByText("Approve the design?")).toBeTruthy()
     expect(within(waiting).getByRole("link", { name: "Open run" }).getAttribute("href")).toBe("/workflows/runs/wr-1")
     const recent = section("Recently updated")
     expect(within(recent).getByRole("link", { name: /Review brief/ }).getAttribute("href")).toBe("/designs/dz-b9fbef757202e122")
-    expect(within(recent).getByText("approved")).toBeTruthy()
-    expect(within(section("Older")).getByText("archived")).toBeTruthy()
+    expect(within(recent).getByText("Approved")).toBeTruthy()
+    expect(within(section("Older")).getByText("Archived")).toBeTruthy()
     expect(titles()).toEqual(["Sidebar", "Checkout", "Review brief", "Old board"])
   })
 
@@ -60,9 +61,17 @@ describe("DesignsPage", () => {
     expect(within(section("Recently updated")).getByText("No design matches.")).toBeTruthy()
   })
 
-  it("refreshes designs through a named control", () => {
+  it("starts with the page header: the Designs h1 and a labelled Refresh", () => {
     show()
-    fireEvent.click(screen.getByRole("button", { name: "Refresh designs" }))
+    expect(screen.getAllByRole("heading", { level: 1 }).map(h => h.textContent)).toEqual(["Designs"])
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }))
     expect(refresh).toHaveBeenCalledOnce()
+  })
+
+  it("says so when there are no designs at all", () => {
+    shown = []
+    show()
+    expect(screen.getByRole("heading", { name: "No designs yet" })).toBeTruthy()
+    expect(screen.queryByRole("searchbox")).toBeNull()
   })
 })

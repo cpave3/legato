@@ -1,12 +1,18 @@
-import { ArrowRight, RefreshCw } from "lucide-react"
+import { Archive, ArrowRight, Frame } from "lucide-react"
 import { useState } from "react"
 import { Link } from "react-router-dom"
 import { DesignStatusBadge } from "../components/design/DesignStatusBadge"
+import { statusLabel } from "../components/plan/DocumentChips"
+import { selectClass } from "../components/plan/fields"
+import { GateFrame, updatedText } from "../components/plan/listParts"
+import { PageHeader } from "../components/shell/PageHeader"
+import { Chip } from "../components/ui/Chip"
+import { EmptyState } from "../components/ui/EmptyState"
+import { InlineNotice } from "../components/ui/InlineNotice"
 import { LoadingState } from "../components/ui/LoadingState"
 import { useDesigns } from "../hooks/useDesign"
 import type { DesignPageItem, DesignStatus } from "../lib/design"
 import { missionPath } from "../lib/mission"
-import { ago } from "../lib/workflowView"
 
 const STATUSES: DesignStatus[] = ["proposed", "changes_requested", "approved", "rejected", "completed"]
 const GROUPS: { group: DesignPageItem["group"]; name: string; empty: string }[] = [
@@ -27,30 +33,32 @@ function matches(design: DesignPageItem, search: string): boolean {
 // Done and archived tasks included. A search and a status filter narrow
 // every group.
 export function DesignsPage() {
-  const { data, loading, error, refresh } = useDesigns()
+  const { data, loading, error, refresh, updatedAt, refreshing } = useDesigns()
   const [search, setSearch] = useState("")
   const [status, setStatus] = useState("")
   const query = search.trim().toLowerCase()
   const filtering = query !== "" || status !== ""
-  const shown = (data?.designs ?? []).filter(design => matches(design, query) && (!status || design.status === status))
-  const select = "min-h-11 rounded border border-zinc-700 bg-zinc-950 px-2 text-sm text-zinc-200"
-  return <div className="flex h-full flex-col overflow-hidden bg-[var(--theme-canvas,#0a0a0f)] text-zinc-200">
-    <header className="flex items-center justify-between border-b border-zinc-800 px-4 py-3 md:px-6 md:py-4"><h1 className="text-lg font-semibold">Designs</h1><button aria-label="Refresh designs" onClick={() => void refresh()} className="flex size-11 items-center justify-center rounded text-zinc-500 hover:bg-zinc-900"><RefreshCw size={16} /></button></header>
-    <div className="flex-1 overflow-y-auto p-3 md:p-6">
+  const all = data?.designs ?? []
+  const shown = all.filter(design => matches(design, query) && (!status || design.status === status))
+  return <div className="flex h-full flex-col overflow-hidden bg-lw-ground font-lw text-lw-text">
+    <PageHeader title="Designs" updatedAt={updatedAt || undefined} onRefresh={() => void refresh()} refreshing={refreshing && !!data} />
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 sm:px-6">
       {loading && !data && <LoadingState label="Loading designs…" />}
-      {error && <div role="alert" className="rounded border border-red-900 bg-red-950/40 p-3 text-sm text-red-300">{error}</div>}
-      {data && <div className="mx-auto grid max-w-4xl gap-6">
-        <div className="flex flex-wrap gap-3">
-          <input type="search" aria-label="Search designs" placeholder="Search by title or task" value={search} onChange={event => setSearch(event.target.value)}
-            className="min-h-11 min-w-0 basis-full rounded border border-zinc-700 bg-zinc-950 px-3 text-sm sm:basis-0 sm:flex-1 text-zinc-200 placeholder:text-zinc-600" />
-          <label className="flex items-center gap-2 text-xs text-zinc-500">Status<select className={select} value={status} onChange={event => setStatus(event.target.value)}><option value="">Any</option>{STATUSES.map(s => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}</select></label>
+      {error && <InlineNotice variant="error" className="mb-4">Could not load designs: {error}</InlineNotice>}
+      {data && all.length === 0 && <EmptyState icon={Frame} title="No designs yet" fact="A design shows here when an agent submits one." />}
+      {data && all.length > 0 && <div className="grid gap-8">
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="flex min-w-0 basis-full flex-col gap-1 text-xs font-medium text-lw-text-2 sm:basis-0 sm:flex-1">Search
+            <input type="search" aria-label="Search designs" placeholder="Title or task, such as LEG-778" value={search} onChange={event => setSearch(event.target.value)}
+              className="min-h-11 rounded-md border border-lw-line-strong bg-lw-ground px-3 text-sm font-normal text-lw-text placeholder:text-lw-faint" /></label>
+          <label className="flex flex-col gap-1 text-xs font-medium text-lw-text-2">Status<select className={selectClass} value={status} onChange={event => setStatus(event.target.value)}><option value="">Any</option>{STATUSES.map(s => <option key={s} value={s}>{statusLabel(s)}</option>)}</select></label>
         </div>
         {GROUPS.map(({ group, name, empty }) => {
           const rows = shown.filter(design => design.group === group)
           return <section key={group} aria-label={name} className="grid gap-3">
-            <h2 className="text-sm font-semibold text-zinc-400">{name}</h2>
+            <h2 className="m-0 text-base font-semibold">{name}</h2>
             {rows.length === 0
-              ? <p className="text-sm text-zinc-500">{filtering ? "No design matches." : empty}</p>
+              ? <p className="m-0 text-sm text-lw-text-2">{filtering ? "No design matches." : empty}</p>
               : rows.map(design => <DesignRow key={design.design_id} design={design} origin={data.content_origin} />)}
           </section>
         })}
@@ -62,34 +70,31 @@ export function DesignsPage() {
 // DesignRow is one design: a link to it with its first frame's thumbnail,
 // a link to its task, and the gate that waits on it, if any.
 function DesignRow({ design, origin }: { design: DesignPageItem; origin: string }) {
-  const updated = design.updated_at ? ago(design.updated_at) : ""
+  const updated = updatedText(design.updated_at)
   // The thumbnail comes from the content origin, like the frames.
   const thumbnail = design.thumbnail_url && origin ? origin + design.thumbnail_url : ""
-  return <div className="rounded border border-zinc-800 bg-zinc-950">
-    <Link to={`/designs/${encodeURIComponent(design.design_id)}`} className="group flex items-start gap-3 p-4 hover:bg-zinc-900">
+  return <div className="overflow-hidden rounded-lg border border-lw-line bg-lw-surface">
+    <Link to={`/designs/${encodeURIComponent(design.design_id)}`} className="group flex items-start gap-3 p-4 hover:bg-lw-raised">
       {thumbnail
-        ? <img src={thumbnail} alt="" referrerPolicy="no-referrer" loading="lazy" className="h-14 w-20 shrink-0 rounded border border-zinc-800 bg-zinc-900 object-cover object-top" />
-        : <span aria-hidden="true" className="h-14 w-20 shrink-0 rounded border border-zinc-800 bg-zinc-900" />}
+        ? <img src={thumbnail} alt="" referrerPolicy="no-referrer" loading="lazy" className="h-14 w-20 shrink-0 rounded-md border border-lw-line bg-lw-raised object-cover object-top" />
+        : <span aria-hidden="true" className="h-14 w-20 shrink-0 rounded-md border border-lw-line bg-lw-raised" />}
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-lw-text-2">
           <DesignStatusBadge status={design.status} />
-          <span className="text-xs text-zinc-600">rev {design.revision}</span>
-          {updated && <span className="text-xs text-zinc-600">{updated === "now" ? "updated just now" : `updated ${updated} ago`}</span>}
+          <span>Revision {design.revision}</span>
+          {updated && <span>{updated}</span>}
         </div>
-        <h3 className="mt-1 break-words font-semibold text-zinc-100">{design.title || design.name}</h3>
-        {design.summary && <p className="mt-1 line-clamp-2 text-sm text-zinc-400">{design.summary}</p>}
+        <h3 className="m-0 mt-2 break-words text-sm font-semibold text-lw-text">{design.title || design.name}</h3>
+        {design.summary && <p className="m-0 mt-1 line-clamp-2 text-sm text-lw-text-2">{design.summary}</p>}
       </div>
-      <ArrowRight size={16} className="mt-1 shrink-0" />
+      <ArrowRight size={16} aria-hidden="true" className="mt-1 shrink-0 text-lw-text-2" />
     </Link>
-    <div className="flex flex-wrap items-center gap-2 border-t border-zinc-800 px-4 py-2 text-xs text-zinc-500">
-      <Link to={missionPath(design.task_id)} className="min-w-0 break-words hover:text-zinc-200">
-        <span className="font-mono">{design.task_key}</span>{design.task_title && <>{" "}<span className="text-zinc-400">{design.task_title}</span></>}
+    <div className="flex flex-wrap items-center gap-2 border-t border-lw-line px-4 py-2 text-xs text-lw-text-2">
+      <Link to={missionPath(design.task_id)} className="min-w-0 break-words hover:text-lw-link">
+        <span className="font-lw-mono">{design.task_key}</span>{design.task_title && <>{" "}<span className="text-lw-text">{design.task_title}</span></>}
       </Link>
-      {design.task_archived && <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] uppercase text-zinc-400">archived</span>}
+      {design.task_archived && <Chip icon={Archive}>Archived</Chip>}
     </div>
-    {design.gate && <div className="border-t border-zinc-800 px-4 py-3 text-sm">
-      <p className="break-words text-zinc-200">{design.gate.title}</p>
-      <p className="text-xs text-zinc-500">{design.gate.run_title} · <Link className="text-indigo-300 underline" to={`/workflows/runs/${encodeURIComponent(design.gate.run_id)}`}>Open run</Link></p>
-    </div>}
+    {design.gate && <GateFrame gate={design.gate} />}
   </div>
 }
