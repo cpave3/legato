@@ -7,6 +7,7 @@ import { UntiedLane } from "../components/mission/UntiedLane"
 import { ink, panel, type Tone } from "../components/mission/look"
 import { KeepPlace, RowsSkeleton } from "../components/mission/parts"
 import { useAnswered, type Retry } from "../hooks/useAnswered"
+import { PageHeader } from "../components/shell/PageHeader"
 import { Button } from "../components/ui/Button"
 import { useNavigationSummary } from "../hooks/useNavigationSummary"
 import { useNow } from "../hooks/useNow"
@@ -85,18 +86,19 @@ function Frame({ meta, children }: { meta: React.ReactNode; children: React.Reac
   const { data: summary } = useNavigationSummary()
   const waiting = (summary?.rail ?? 0) + (summary?.peer_approvals ?? 0)
   return (
-    <KeepPlace className="@container min-h-0 flex-1 overflow-y-auto font-lw text-sm text-lw-text">
-      <div className="flex flex-col gap-[18px] px-4 py-4 sm:px-7 sm:py-5">
-        <header className="flex flex-wrap items-center gap-x-[18px] gap-y-2">
-          <h1 className="m-0 text-xl font-semibold">Mission Control</h1>
-          <Button variant="outline" className="ml-auto md:hidden" aria-label={`Attention: ${waiting}`} onClick={openNeedsYou}>
-            <Bell size={18} aria-hidden="true" />{waiting > 0 && <span aria-hidden="true" className="font-lw-mono text-lw-needs">{waiting}</span>}
-          </Button>
-          <div className="flex w-full flex-wrap items-center gap-x-[18px] gap-y-1 text-xs text-lw-text-2 md:ml-auto md:w-auto">{meta}</div>
-        </header>
-        {children}
-      </div>
-    </KeepPlace>
+    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-lw-ground font-lw text-lw-text">
+      <PageHeader width="full" title="Mission" actions={<>
+        <div className="flex flex-wrap items-center gap-x-[18px] gap-y-1 text-xs text-lw-text-2">{meta}</div>
+        <Button variant="outline" className="md:hidden" aria-label={`Attention: ${waiting}`} onClick={openNeedsYou}>
+          <Bell size={18} aria-hidden="true" />{waiting > 0 && <span aria-hidden="true" className="font-lw-mono text-lw-needs">{waiting}</span>}
+        </Button>
+      </>} />
+      <KeepPlace className="@container min-h-0 flex-1 overflow-y-auto text-sm">
+        <div className="flex flex-col gap-[18px] px-4 py-4 sm:px-6 sm:py-5">
+          {children}
+        </div>
+      </KeepPlace>
+    </div>
   )
 }
 

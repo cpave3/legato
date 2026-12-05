@@ -38,13 +38,13 @@ LEG-854 put every page of the web UI on one design system: tokens, type, colours
 | Workflows (`/workflows`) | See runs that need you; find or start a workflow | List (Runs, the Workflows list); workspace (Map) | The Runs and Workflows tabs adopt the list parts. The Map view is a canvas and keeps `CanvasHeader`. |
 | Workflow (`/workflows/:name`) | See a workflow's graph and run it | Workspace (canvas) | Its own thing: the graph is the page. |
 | Workflow editor (`/workflows/new`, `/:name/edit`) | Write a workflow | Workspace (editor) | Its own thing. |
-| Workflow run (`/workflows/runs/:id`) | Follow a run, act on a step | Detail | Adopts `PageHeader` and `ItemHeading` on the reading column; its graph view stays a canvas. |
+| Workflow run (`/workflows/runs/:id`) | Follow a run, act on a step | Detail | Should adopt `PageHeader` (h1 Workflows) and `ItemHeading` on the reading column; its graph view stays a canvas. Not moved in LEG-869: its list view and its canvas share one header whose h1 is the run's title, and changing that is a change of its own. |
 | Macros (`/macros`) | Find, write and edit macros | List | Adopts the list parts; the "what a macro is" note moves under the header as a fact line. |
 | Learning (`/learning`) | Find and curate learnings | List | Adopts the list parts and lw roles. |
 | Learning detail (`/learning/:id`) | Curate one learning | Detail | Adopts `DetailPage` and `ItemHeading`. |
 | Shipping (`/shipping`) | See which loops wait for you and why the rest are not ready | Overview | Adopts `PageFrame` on the list column: its sections are rows of loops, so it reads like a list with a summary strip. |
 | Mission (`/mission`) | See every work item by what it waits for | Overview | Adopts `PageHeader` (h1 "Mission"), keeps its lanes on the full width: its lanes are a board-like composition the column would cramp. |
-| Mission item (`/mission/:id`) | Everything about one work item | Detail | Adopts `PageHeader` and `ItemHeading` on the list column (it holds panels and tables, not one document). |
+| Mission item (`/mission/:id`) | Everything about one work item | Detail | Adopts `PageHeader` (h1 Mission, a back link to All work) on the list column (it holds panels and tables, not one document); its own head, now an h2, keeps the item's key, title and state. |
 | Reports, Time (`/reports`) | How time was spent in a period | Overview | Adopts `PageFrame` on the wide column, h1 "Reports" with the Time and Usage tabs. |
 | Reports, Usage (`/reports/usage`) | Tokens and cost by group | Overview | Same frame as Time, so switching tabs does not move the page. |
 | Audit (`/audit`) | Who used which credential, and the standing grants | Overview (a log) | Adopts `PageFrame` on the wide column; its log is a table and needs the width. |

@@ -1,4 +1,6 @@
 import { AUDIT_EVENTS, type AuditFilter } from "../../lib/audit"
+import { FilterBar, FilterSelect } from "../shell/FilterBar"
+import { fieldFocus } from "../ui/fieldFocus"
 
 type FilterKey = "credential" | "event" | "task"
 
@@ -8,31 +10,20 @@ type FilterKey = "credential" | "event" | "task"
 export function AuditFilters({ filter, credentials, onChange }: { filter: AuditFilter; credentials: string[]; onChange: (key: FilterKey, value: string) => void }) {
   const setTask = (value: string) => onChange("task", value.trim())
   return (
-    <div className="flex flex-wrap gap-2 px-4 py-3 sm:px-6">
-      <Select label="Credential" value={filter.credential ?? ""} onChange={(value) => onChange("credential", value)} options={credentials} all="All credentials" />
-      <Select label="Event" value={filter.event ?? ""} onChange={(value) => onChange("event", value)} options={[...AUDIT_EVENTS]} all="All events" />
-      <input
-        aria-label="Agent's task ID"
-        placeholder="Agent's task ID"
-        defaultValue=""
-        onKeyDown={(event) => { if (event.key === "Enter") setTask(event.currentTarget.value) }}
-        onBlur={(event) => setTask(event.target.value)}
-        className="h-9 w-44 rounded-md border border-lw-line-strong bg-lw-ground px-3 font-lw-mono text-sm text-lw-text outline-none placeholder:font-lw placeholder:text-lw-faint"
-      />
-    </div>
+    <FilterBar label="Filter the log">
+      <FilterSelect label="Credential" value={filter.credential ?? ""} onChange={(value) => onChange("credential", value)} options={credentials.map(option => ({ value: option, label: option }))} />
+      <FilterSelect label="Event" value={filter.event ?? ""} onChange={(value) => onChange("event", value)} options={AUDIT_EVENTS.map(option => ({ value: option, label: option }))} />
+      <label className="flex flex-col gap-1 text-xs font-medium text-lw-text-2">Agent's task
+        <input
+          aria-label="Agent's task ID"
+          placeholder="LEG-778"
+          defaultValue=""
+          onKeyDown={(event) => { if (event.key === "Enter") setTask(event.currentTarget.value) }}
+          onBlur={(event) => setTask(event.target.value)}
+          className={`min-h-11 w-44 rounded-md border border-lw-line-strong bg-lw-ground px-3 font-lw-mono text-sm font-normal text-lw-text placeholder:font-lw placeholder:text-lw-faint sm:min-h-9 ${fieldFocus}`}
+        />
+      </label>
+    </FilterBar>
   )
 }
 
-function Select({ label, value, onChange, options, all }: { label: string; value: string; onChange: (value: string) => void; options: string[]; all: string }) {
-  return (
-    <select
-      aria-label={label}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      className="h-9 rounded-md border border-lw-line-strong bg-lw-ground px-2 text-sm text-lw-text"
-    >
-      <option value="">{all}</option>
-      {options.map((option) => <option key={option} value={option}>{option}</option>)}
-    </select>
-  )
-}

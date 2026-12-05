@@ -20,6 +20,8 @@ import { ActsProvider } from "../components/mission/act/ActsProvider"
 import { ActSaid, DecisionAction } from "../components/mission/act/DecisionAction"
 import { Stopped } from "../components/mission/Notices"
 import { Chip, KeepPlace, More } from "../components/mission/parts"
+import { PageColumn } from "../components/shell/PageFrame"
+import { PageHeader } from "../components/shell/PageHeader"
 import { useFold } from "../components/mission/look"
 import { ChooseCard } from "../components/mission/UntiedLane"
 import { HistoryList, HistoryToggle, PassTrack, ReadyPath, Stack, StatusChip, WhyLine } from "../components/shipping/ShippingParts"
@@ -67,21 +69,18 @@ export function ShippingPage() {
   const work = useWorkNow(now, "The states below are", loops.some(loop => loop.work || loop.untied))
   const updated = updatedWords(shipping.updatedAt, now)
   const row = (loop: ShippingLoop, look: "card" | "grouped") => <LoopRow key={loop.loop_id} loop={loop} look={look} now={now} reload={shipping.reload} work={work} />
-  return <main className="flex min-h-0 flex-1 flex-col font-lw text-lw-text"><KeepPlace className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 sm:px-6 md:py-6">
-    <div className="mx-auto w-full min-w-0 max-w-5xl">
-      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h1 className="text-xl font-semibold">Shipping</h1>
-        <div className="flex items-center gap-3">
-          <span aria-live="polite" className="text-xs text-lw-text-2" title={shipping.githubReadAt ? `GitHub read ${new Date(shipping.githubReadAt).toLocaleTimeString()}` : undefined}>
-            {shipping.refreshing ? "Reading GitHub…" : updated}
-          </span>
-          <Button variant="outline" size="sm" disabled={shipping.refreshing} aria-busy={shipping.refreshing} onClick={() => { void shipping.refresh() }}>
-            <RefreshCw size={14} aria-hidden="true" className={cn(shipping.refreshing && "animate-spin")} />
-            {shipping.refreshing ? "Refreshing" : "Refresh"}
-          </Button>
-        </div>
-      </header>
-      {shipping.refreshErrors.length > 0 && <div role="alert" className="mt-3 rounded-md border border-lw-needs bg-lw-needs-soft px-3 py-2 text-sm text-lw-text">
+  return <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-lw-ground font-lw text-lw-text">
+    <PageHeader width="list" title="Shipping" actions={<>
+      <span aria-live="polite" className="text-xs text-lw-text-2" title={shipping.githubReadAt ? `GitHub read ${new Date(shipping.githubReadAt).toLocaleTimeString()}` : undefined}>
+        {shipping.refreshing ? "Reading GitHub…" : updated}
+      </span>
+      <Button variant="outline" size="sm" disabled={shipping.refreshing} aria-busy={shipping.refreshing} onClick={() => { void shipping.refresh() }}>
+        <RefreshCw size={14} aria-hidden="true" className={cn(shipping.refreshing && "animate-spin motion-reduce:animate-none")} />
+        {shipping.refreshing ? "Refreshing" : "Refresh"}
+      </Button>
+    </>} />
+    <KeepPlace className="min-h-0 flex-1 overflow-y-auto"><PageColumn width="list" className="py-4 md:py-6">
+      {shipping.refreshErrors.length > 0 && <div role="alert" className="mb-3 rounded-md border border-lw-needs bg-lw-needs-soft px-3 py-2 text-sm text-lw-text">
         {shipping.refreshErrors.map((error, i) => <p key={i} className="m-0">{refreshErrorWords(error, now)}</p>)}
       </div>}
       {shipping.loading && <LoadingState label="Loading review loops…" size="inline" className="mt-6" />}
@@ -103,8 +102,8 @@ export function ShippingPage() {
         </Section>}
       </ActsProvider>
       {sections.ended.length > 0 && <Section id="ended" count={sections.ended.length} title={sections.ended.every(loop => loop.outcome === "merged") ? "Merged in the last 7 days" : undefined}><Ended loops={sections.ended} now={now} /></Section>}
-    </div>
-  </KeepPlace></main>
+  </PageColumn></KeepPlace>
+  </div>
 }
 
 // Strip is a count per section, each a jump to it.
@@ -112,7 +111,7 @@ function Strip({ sections }: { sections: Record<ShippingSection, ShippingLoop[]>
   const words: Record<ShippingSection, (n: number) => string> = {
     you: n => n === 1 ? "waits for you" : "wait for you", ready: () => "ready to merge", progress: () => "in progress", ended: () => "ended this week",
   }
-  return <nav aria-label="Sections" className="mt-4 flex flex-wrap gap-2">
+  return <nav aria-label="Sections" className="flex flex-wrap gap-2">
     {(["you", "ready", "progress", "ended"] as ShippingSection[]).map(key => {
       const count = sections[key].length
       const loud = count > 0 && key === "you"

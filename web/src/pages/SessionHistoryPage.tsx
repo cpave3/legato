@@ -1,5 +1,6 @@
 import { Link, useSearchParams } from "react-router-dom"
 import { ArrowLeft } from "lucide-react"
+import { PageFrame } from "../components/shell/PageFrame"
 import { PageHeader } from "../components/shell/PageHeader"
 import { Button } from "../components/ui/Button"
 import { InlineNotice } from "../components/ui/InlineNotice"
@@ -39,13 +40,12 @@ export function SessionHistoryPage() {
     setParam("task", "")
   }
 
-  return <div className="flex min-h-0 w-full flex-1 flex-col text-lw-text">
-    <PageHeader title="Session history" actions={
-      <Button variant="ghost" size="sm" asChild>
-        <Link to="/agents"><ArrowLeft size={14} aria-hidden="true" />Agents</Link>
-      </Button>
-    } />
-    <main className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 sm:px-6">
+  return <PageFrame width="wide" header={<PageHeader title="Session history" actions={
+    <Button variant="ghost" size="sm" asChild>
+      <Link to="/agents"><ArrowLeft size={14} aria-hidden="true" />Agents</Link>
+    </Button>
+  } />}>
+    <div className="flex flex-col gap-4">
       <SessionSearch values={search.values} onChange={search.set} task={task} onClearTask={() => setParam("task", "")} />
 
       {list.error && <InlineNotice variant="error">Could not load the history: {list.error}</InlineNotice>}
@@ -53,6 +53,6 @@ export function SessionHistoryPage() {
         <SessionList list={list} filtered={hasFilters(filters)} selected={selected} onSelect={(id) => setParam("session", String(id))} onClearFilters={clearFilters} />
         {selected && <SessionDetailPanel key={selected} id={selected} onClose={() => setParam("session", "")} />}
       </div>
-    </main>
-  </div>
+    </div>
+  </PageFrame>
 }

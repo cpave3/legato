@@ -1,4 +1,7 @@
 import { useState } from "react"
+import { ArrowLeft } from "lucide-react"
+import { PageColumn } from "../components/shell/PageFrame"
+import { PageHeader } from "../components/shell/PageHeader"
 import { Link, useParams } from "react-router-dom"
 import { ActsProvider } from "../components/mission/act/ActsProvider"
 import { ClearDialog } from "../components/mission/act/ClearDialog"
@@ -102,12 +105,14 @@ function Known({ item, unanswered, now, retry }: { item: WorkItemView; unanswere
 
 function Frame({ children }: { children: React.ReactNode }) {
   return (
-    <KeepPlace className="@container min-h-0 flex-1 overflow-y-auto font-lw text-sm text-lw-text">
-      <div className="flex flex-col gap-[18px] px-4 pb-6 pt-2 sm:px-7">
-        <Link to="/mission" className={cn(textLink, "-mb-3 inline-flex min-h-11 w-fit items-center text-[13px]")}>Mission Control</Link>
-        {children}
-      </div>
-    </KeepPlace>
+    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-lw-ground font-lw text-lw-text">
+      <PageHeader width="list" title="Mission" tabs={<div className="pb-3"><Link to="/mission" className="inline-flex min-h-6 items-center gap-1 text-xs text-lw-text-2 hover:text-lw-text"><ArrowLeft size={14} aria-hidden="true" />All work</Link></div>} />
+      <KeepPlace className="@container min-h-0 flex-1 overflow-y-auto text-sm">
+        <PageColumn width="list" className="flex flex-col gap-[18px] py-4 md:py-6">
+          {children}
+        </PageColumn>
+      </KeepPlace>
+    </div>
   )
 }
 
@@ -125,7 +130,7 @@ function Head({ item, now }: { item: WorkItemView; now: number }) {
     <header className="flex flex-wrap items-end gap-x-6 gap-y-2">
       <div className="flex min-w-0 flex-[1_1_24rem] flex-col gap-0.5">
         <span className="break-words font-lw-mono text-xs text-lw-text-2">{[item.key, ...item.repos].join(" · ")}</span>
-        <h1 className="m-0 break-words text-lg font-semibold @xl:text-xl">{item.title || item.key}</h1>
+        <h2 className="m-0 break-words text-lg font-semibold @xl:text-xl">{item.title || item.key}</h2>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-lw-text-2">
         <Chip tone={lane}>{stateText(item)}{since && since !== "now" && ` · ${since}`}</Chip>
@@ -143,7 +148,7 @@ function Head({ item, now }: { item: WorkItemView; now: number }) {
 function NoItem({ taskId }: { taskId: string }) {
   return (
     <div className={cn(panel, "flex flex-col gap-1.5 px-5 py-6")}>
-      <h1 className="m-0 text-base font-semibold">Legato has no work item for {taskId}</h1>
+      <h2 className="m-0 text-base font-semibold">Legato has no work item for {taskId}</h2>
       <Why>It may be archived or deleted, or not worked out yet.</Why>
       <Link to={cardPath(taskId)} className={cn(textLink, "inline-flex min-h-11 w-fit items-center")}>Open card</Link>
     </div>
