@@ -33,7 +33,7 @@ A row never leaves because you pressed something. It leaves when what it asks fo
 
 ## One piece of work
 
-A title opens the page of that work: everything tied to it, and why it is where it is. **Open in Mission Control** on a card, and **Mission Control** in an agent's Related work, lead there too.
+A title opens the page of that work: everything tied to it, and why it is where it is. **Open in Mission** on a card, and **Mission Control** in an agent's Related work, lead there too.
 
 - **At the top**: its state and for how long, what it unblocks, and as of when. If it needs you, what to decide, the facts behind that, and the choices. They work as [on the page](#the-buttons), and **Park…** is beside them. Other things to decide are listed beneath. Work that stalled has **Nudge** here; work that is blocked links to what it waits for.
 - **The strip** shows where the work has been and what is ahead: built, each run of review passes, re-entries after an approval, the brief, and the merge. Dashed stages are ahead, with what each waits on.

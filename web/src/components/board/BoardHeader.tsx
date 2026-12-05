@@ -22,7 +22,7 @@ interface HeaderProps {
 
 function CardFilter({ value, onChange, className, autoFocus }: { value: string; onChange: (value: string) => void; className?: string; autoFocus?: boolean }) {
   return (
-    <label className={cn("flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-lw-line-strong bg-lw-ground px-2.5 text-lw-text-2 focus-within:border-lw-accent", className)}>
+    <label className={cn("flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-lw-line-strong bg-lw-ground px-2.5 text-lw-text-2 focus-within:border-lw-accent focus-within:ring-1 focus-within:ring-lw-accent", className)}>
       <Search size={14} aria-hidden="true" />
       <input
         aria-label="Filter cards"

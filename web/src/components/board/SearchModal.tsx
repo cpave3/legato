@@ -97,7 +97,7 @@ export function SearchModal({ open, onClose, onSelect }: SearchModalProps) {
       <DialogPanel aria-label="Search cards" aria-labelledby={undefined} className="max-w-lg">
         <DialogHeader className="justify-start gap-2 px-4 py-2">
           <SearchIcon size={16} aria-hidden="true" className="shrink-0 text-lw-text-2" />
-          <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-lw-text-2">Search cards
+          <label className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-xs text-lw-text-2 focus-within:ring-1 focus-within:ring-lw-accent">Search cards
           <input
             ref={inputRef}
             data-autofocus
