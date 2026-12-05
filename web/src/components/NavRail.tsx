@@ -26,7 +26,7 @@ function RailLink({ section }: { section: NavSection }) {
       title={name}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "relative flex w-15 flex-col items-center gap-1 rounded-lg py-1.5 no-underline transition-colors",
+        "relative flex w-15.5 flex-col items-center gap-1 rounded-lg py-1 no-underline transition-colors",
         active ? "bg-lw-selected text-lw-text" : "text-lw-text-2 hover:bg-lw-raised hover:text-lw-text",
       )}
     >
