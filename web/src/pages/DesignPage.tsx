@@ -7,6 +7,7 @@ import { useMediaQuery } from "../hooks/useMediaQuery"
 import { addDesignComment, updateDesignComment, type DesignComment, type DesignView } from "../lib/design"
 import { cn } from "../lib/utils"
 import { Button } from "../components/ui/Button"
+import { PageHeader } from "../components/shell/PageHeader"
 import { InlineNotice } from "../components/ui/InlineNotice"
 import { LoadingState } from "../components/ui/LoadingState"
 import { DesignCanvas, type CanvasProps } from "../components/design/DesignCanvas"
@@ -138,8 +139,12 @@ export function DesignPage() {
   const id = decodeURIComponent(designId)
   const { revision } = useRevisionParam()
   const { data, loading, error, refresh } = useDesign(id, revision)
-  if (loading && !data) return <LoadingState label="Loading the design…" />
-  if (error && !data) return <div className="p-4 sm:p-6"><InlineNotice variant="error">Could not load the design: {error}</InlineNotice></div>
-  if (!data) return null
+  if (!data) {
+    return <div className="flex h-full min-h-0 flex-col bg-lw-ground font-lw text-lw-text">
+      <PageHeader title="Designs" />
+      {loading && <LoadingState label="Loading the design…" />}
+      {error && <InlineNotice variant="error" className="m-4 sm:m-6">Could not load the design: {error}</InlineNotice>}
+    </div>
+  }
   return <DesignScreen data={data} designId={id} refresh={refresh} />
 }

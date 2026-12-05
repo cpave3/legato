@@ -226,11 +226,12 @@ describe("DesignPage", () => {
     expect(document.querySelectorAll("iframe")).toHaveLength(1)
   })
 
-  it("has one h1, links back to Designs and names its status in sentence case", async () => {
+  it("has one h1, the rail word, with the design's title under it, a link back to the list and its status in sentence case", async () => {
     renderPage()
     await screen.findByTitle("Design frame: Desktop")
-    expect(screen.getAllByRole("heading", { level: 1 }).map(h => h.textContent)).toEqual(["Sidebar navigation"])
-    expect(screen.getByRole("link", { name: "Designs" }).getAttribute("href")).toBe("/designs")
+    expect(screen.getAllByRole("heading", { level: 1 }).map(h => h.textContent)).toEqual(["Designs"])
+    expect(screen.getByRole("heading", { level: 2, name: "Sidebar navigation" })).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "All designs" }).getAttribute("href")).toBe("/designs")
     expect(screen.getByText("Proposed")).toBeInTheDocument()
   })
 

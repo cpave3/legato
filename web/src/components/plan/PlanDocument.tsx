@@ -72,12 +72,12 @@ function PlanMarkdownBlock({ node, kind, children }: { node?: unknown; kind: str
 }
 
 const planMarkdownComponents: Components = {
-  // The page's h1 is the plan's title, so the document's headings sit one
-  // level under it: its own title is an h2.
-  h1: props => <PlanMarkdownBlock node={props.node} kind="heading"><h2 className="mb-4 mt-1 text-2xl font-semibold leading-8">{props.children}</h2></PlanMarkdownBlock>,
-  h2: props => <PlanMarkdownBlock node={props.node} kind="heading"><h3 className="mb-3 mt-6 text-lg font-semibold">{props.children}</h3></PlanMarkdownBlock>,
-  h3: props => <PlanMarkdownBlock node={props.node} kind="heading"><h4 className="mb-2 mt-5 text-base font-semibold">{props.children}</h4></PlanMarkdownBlock>,
-  h4: props => <PlanMarkdownBlock node={props.node} kind="heading"><h5 className="mb-2 mt-4 text-base font-semibold">{props.children}</h5></PlanMarkdownBlock>,
+  // The page's h1 is the rail word and the plan's title its h2, so the
+  // document's headings start at h3: its own title is never a second h1.
+  h1: props => <PlanMarkdownBlock node={props.node} kind="heading"><h3 className="mb-4 mt-1 text-2xl font-semibold leading-8">{props.children}</h3></PlanMarkdownBlock>,
+  h2: props => <PlanMarkdownBlock node={props.node} kind="heading"><h4 className="mb-3 mt-6 text-lg font-semibold">{props.children}</h4></PlanMarkdownBlock>,
+  h3: props => <PlanMarkdownBlock node={props.node} kind="heading"><h5 className="mb-2 mt-5 text-base font-semibold">{props.children}</h5></PlanMarkdownBlock>,
+  h4: props => <PlanMarkdownBlock node={props.node} kind="heading"><h6 className="mb-2 mt-4 text-base font-semibold">{props.children}</h6></PlanMarkdownBlock>,
   h5: props => <PlanMarkdownBlock node={props.node} kind="heading"><h6 className="mb-2 mt-4 text-sm font-semibold">{props.children}</h6></PlanMarkdownBlock>,
   h6: props => <PlanMarkdownBlock node={props.node} kind="heading"><h6 className="mb-2 mt-4 text-sm font-semibold text-lw-text-2">{props.children}</h6></PlanMarkdownBlock>,
   p: props => <PlanMarkdownBlock node={props.node} kind="paragraph"><p className="my-3 text-lw-text">{props.children}</p></PlanMarkdownBlock>,
@@ -125,7 +125,7 @@ export const PlanDocument = memo(function PlanDocument({ markdown, images, revis
     <article className="text-base leading-relaxed">
       <DocumentImages images={images}><ReactMarkdown remarkPlugins={[remarkGfm, remarkOutermostBlocks]} components={planMarkdownComponents}>{markdown}</ReactMarkdown></DocumentImages>
     </article>
-    {shown.generalFindings.length > 0 && <section role="region" aria-label="Critic's findings on the whole document" className="mt-8 border-t border-lw-line pt-4"><SectionLabel className="mb-3">Findings on the whole document</SectionLabel><div className="space-y-2">{shown.generalFindings.map(item => <CriticFinding key={item.id} comment={item} showQuote/>)}</div></section>}
-    {shown.general.length > 0 && <section role="region" aria-label="General feedback" className="mt-8 border-t border-lw-line pt-4"><SectionLabel className="mb-3">General feedback</SectionLabel><div className="space-y-2"><CommentList comments={shown.general} onUpdate={onUpdateComment}/></div></section>}
+    {shown.generalFindings.length > 0 && <section role="region" aria-label="Critic's findings on the whole document" className="mt-8 border-t border-lw-line pt-4"><SectionLabel as="h3" className="mb-3">Findings on the whole document</SectionLabel><div className="space-y-2">{shown.generalFindings.map(item => <CriticFinding key={item.id} comment={item} showQuote/>)}</div></section>}
+    {shown.general.length > 0 && <section role="region" aria-label="General feedback" className="mt-8 border-t border-lw-line pt-4"><SectionLabel as="h3" className="mb-3">General feedback</SectionLabel><div className="space-y-2"><CommentList comments={shown.general} onUpdate={onUpdateComment}/></div></section>}
   </div></main></PlanRenderContext.Provider>
 })

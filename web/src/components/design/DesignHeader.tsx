@@ -2,6 +2,7 @@ import { Link } from "react-router-dom"
 import { ArrowLeft, PanelRight } from "lucide-react"
 import { designActions, type Design, type DesignAction, type DesignView } from "../../lib/design"
 import { missionPath } from "../../lib/mission"
+import { PageHeader } from "../shell/PageHeader"
 import { Button } from "../ui/Button"
 import { GoToAgentButton } from "../GoToAgentButton"
 import { DesignStatusBadge } from "./DesignStatusBadge"
@@ -28,6 +29,10 @@ function DecisionBar({ design, busy, onDecide }: { design: Design; busy: boolean
   ))}</>
 }
 
+// DesignHeader is the page's band (DESIGN.md § Layout, an item's page): the
+// h1 is the rail word, Designs; under it a link back to the list, the
+// design's title as an h2, its task, name, status and revision. The verdicts
+// are the band's actions.
 export function DesignHeader({ data, busy, phone, onPick, onDecide, onToggleComments }: {
   data: DesignView
   busy: boolean
@@ -37,25 +42,21 @@ export function DesignHeader({ data, busy, phone, onPick, onDecide, onToggleComm
   onToggleComments: () => void
 }) {
   const { design } = data
-  return (
-    <header className="flex shrink-0 flex-wrap items-start justify-between gap-x-4 gap-y-3 border-b border-lw-line bg-lw-ground px-4 py-3 sm:px-6 sm:py-4">
-      <div className="min-w-0">
-        <Link to="/designs" className="inline-flex min-h-6 items-center gap-1 text-xs text-lw-link hover:underline"><ArrowLeft size={14} aria-hidden="true" />Designs</Link>
-        <h1 className="m-0 mt-1 break-words text-xl font-semibold leading-7">{design.title || design.name}</h1>
-        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-lw-text-2">
-          <Link to={missionPath(design.task_id)} className="font-lw-mono hover:text-lw-link">{design.task_id}</Link>
-          <span className="font-lw-mono">{design.name}</span>
-          <DesignStatusBadge status={design.status} />
-          <RevisionPicker data={data} onPick={onPick} />
-          {data.revision.revision !== design.latest_revision && <span className="text-lw-needs">An earlier revision</span>}
-        </div>
-        {design.summary && <p className="m-0 mt-2 max-w-[65ch] text-sm text-lw-text-2">{design.summary}</p>}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {!phone && <Button variant="outline" size="sm" onClick={onToggleComments} className="min-h-11 lg:hidden"><PanelRight size={14} aria-hidden="true" />Comments</Button>}
-        <GoToAgentButton taskId={design.task_id} />
-        <DecisionBar design={design} busy={busy} onDecide={onDecide} />
-      </div>
-    </header>
-  )
+  const actions = <div className="flex flex-wrap items-center gap-2">
+    {!phone && <Button variant="outline" size="sm" onClick={onToggleComments} className="min-h-11 lg:hidden"><PanelRight size={14} aria-hidden="true" />Comments</Button>}
+    <GoToAgentButton taskId={design.task_id} />
+    <DecisionBar design={design} busy={busy} onDecide={onDecide} />
+  </div>
+  return <PageHeader title="Designs" actions={actions} tabs={<div className="min-w-0 pb-3">
+    <Link to="/designs" className="inline-flex min-h-6 items-center gap-1 text-xs text-lw-text-2 hover:text-lw-text"><ArrowLeft size={14} aria-hidden="true" />All designs</Link>
+    <h2 className="m-0 mt-1 break-words text-base font-semibold text-lw-text">{design.title || design.name}</h2>
+    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-lw-text-2">
+      <Link to={missionPath(design.task_id)} className="font-lw-mono hover:text-lw-link">{design.task_id}</Link>
+      <span className="font-lw-mono">{design.name}</span>
+      <DesignStatusBadge status={design.status} />
+      <RevisionPicker data={data} onPick={onPick} />
+      {data.revision.revision !== design.latest_revision && <span className="text-lw-needs">An earlier revision</span>}
+    </div>
+    {design.summary && <p className="m-0 mt-2 max-w-[65ch] text-sm text-lw-text-2">{design.summary}</p>}
+  </div>} />
 }

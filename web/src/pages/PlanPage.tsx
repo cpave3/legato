@@ -2,6 +2,7 @@ import { useState } from "react"
 import { useParams } from "react-router-dom"
 import { useDocumentImages } from "../hooks/useDocumentImages"
 import { usePlan, usePlanRevisions } from "../hooks/usePlan"
+import { PageHeader } from "../components/shell/PageHeader"
 import { InlineNotice } from "../components/ui/InlineNotice"
 import { LoadingState } from "../components/ui/LoadingState"
 import { PlanDocument } from "../components/plan/PlanDocument"
@@ -30,9 +31,13 @@ export function PlanPage() {
   const [findingFilter, setFindingFilter] = useState<FindingFilter>("all")
   const [feedbackOpen, setFeedbackOpen] = useState(false)
 
-  if (loading && !data) return <LoadingState label="Loading the plan…" />
-  if (error && !data) return <div className="p-4 sm:p-6"><InlineNotice variant="error">Could not load the plan: {error}</InlineNotice></div>
-  if (!data) return null
+  if (!data) {
+    return <div className="flex h-full min-h-0 flex-col bg-lw-ground font-lw text-lw-text">
+      <PageHeader title="Plans" />
+      {loading && <LoadingState label="Loading the plan…" />}
+      {error && <InlineNotice variant="error" className="m-4 sm:m-6">Could not load the plan: {error}</InlineNotice>}
+    </div>
+  }
 
   const { revision } = data
   // Another revision is another document: a selection does not carry over.

@@ -452,15 +452,16 @@ describe("PlanPage as a document surface (LEG-766)", () => {
 })
 
 describe("PlanPage on the shared system (LEG-857)", () => {
-  it("has one h1, the plan's title, and draws the document's own title as a section heading", () => {
+  it("has one h1, the rail word, with the plan's title under it and the document's own title below that", () => {
     renderPage()
-    expect(screen.getAllByRole("heading", {level: 1}).map(h => h.textContent)).toEqual(["Block comments"])
+    expect(screen.getAllByRole("heading", {level: 1}).map(h => h.textContent)).toEqual(["Plans"])
     expect(screen.getByRole("heading", {level: 2, name: "Block comments"})).toBeTruthy()
+    expect(screen.getByRole("heading", {level: 3, name: "Block comments"})).toBeTruthy()
   })
 
-  it("links back to Plans", () => {
+  it("links back to the list of plans", () => {
     renderPage()
-    expect(screen.getByRole("link", {name: "Plans"}).getAttribute("href")).toBe("/plans")
+    expect(screen.getByRole("link", {name: "All plans"}).getAttribute("href")).toBe("/plans")
   })
 
   it("orders the verdicts Reject, Request changes, Approve", () => {

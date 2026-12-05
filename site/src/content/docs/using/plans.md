@@ -149,7 +149,7 @@ Open **Plans** in the navigation, or go to `/plans`. It lists every plan in thre
 - **Recently updated**: the other plans changed in the last 7 days.
 - **All plans**: every plan, folded until you open it. Filter it by **Kind** and **Status**.
 
-Each row shows the kind, the task, the status, the revision and when the plan was last updated. Open one to read it; **Plans** above its title goes back to the list.
+Each row shows the kind, the task, the status, the revision and when the plan was last updated. Open one to read it; **All plans** above its title goes back to the list.
 
 - **Questions.** Answer the agent's questions in the plan. You cannot approve until every required one has an answer.
 - **Kinds and revisions.** The kind is beside the title, and **Revision** and **Compare with** below it (see [Revisions and the diff](#revisions-and-the-diff)).
