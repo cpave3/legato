@@ -14,7 +14,7 @@ import { InlineNotice } from "../components/ui/InlineNotice"
 import { LoadingState } from "../components/ui/LoadingState"
 import { useReviewQueue } from "../hooks/useReview"
 import { useServer } from "../hooks/useServer"
-import { queueGroups, removalPlan, type QueueGroup } from "../lib/reviewQueueGroups"
+import { queueGroups, removalPlan, type QueueGroup, type QueueGroups } from "../lib/reviewQueueGroups"
 import { reviewQueueKey, type ReviewQueueItem } from "../lib/review"
 import { cn } from "../lib/utils"
 
@@ -75,6 +75,26 @@ function QueueHeader({ selection, shown, any, busy, onRemove }: HeaderProps) {
     </>
     : any ? <Button variant="outline" size="sm" onClick={() => setSelecting(true)}>Select</Button> : null
   return <PageHeader title="Review" actions={actions} />
+}
+
+// QueueStatus is what the queue says above its rows: loading, what failed,
+// how the queue stands, or that nothing waits.
+function QueueStatus({ loaded, loading, errors, groups }: { loaded: boolean; loading: boolean; errors: (string | null | undefined | false)[]; groups: QueueGroups }) {
+  const active = groups.needs.length + groups.waiting.length + groups.nothing.length
+  return <>
+    {loading && !loaded && <LoadingState label="Loading the queue" />}
+    {errors.filter(Boolean).map((message) => <InlineNotice key={message as string} variant="error" className="mb-3">{message}</InlineNotice>)}
+    {active > 0 && <BriefLegend className="mb-5 px-1" parts={[
+      { count: groups.needs.length, label: "need you", tone: "bg-lw-needs" },
+      { count: groups.waiting.length, label: "waiting on the agent", tone: "bg-lw-live" },
+      { count: groups.nothing.length, label: "ready to complete", tone: "bg-lw-done" },
+    ]} />}
+    {loaded && active === 0 && (
+      <EmptyState icon={CheckCircle2} title="Nothing to review"
+        fact="Guided tours and review briefs arrive here when they need you."
+        action={<Button asChild variant="outline" size="sm"><Link to="/shipping">Open Shipping</Link></Button>} />
+    )}
+  </>
 }
 
 export function ReviewQueuePage() {
@@ -139,26 +159,12 @@ export function ReviewQueuePage() {
       onToggle={() => { actions.setError(null); selection.toggle(key) }} onFocus={() => setFocused(key)} onComplete={() => void actions.complete(item)} />
   }
 
-  const active = groups.needs.length + groups.waiting.length + groups.nothing.length
-
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-lw-ground font-lw text-lw-text">
       <QueueHeader selection={selection} shown={shown} any={items.length > 0} busy={actions.busy} onRemove={() => setConfirming(true)} />
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex min-h-full max-w-[1080px] flex-col px-3 py-4 md:px-6 md:py-5">
-          {loading && !data && <LoadingState label="Loading the queue" />}
-          {error && <InlineNotice variant="error" className="mb-3">Could not load the queue: {error}</InlineNotice>}
-          {actions.error && <InlineNotice variant="error" className="mb-3">{actions.error}</InlineNotice>}
-          {active > 0 && <BriefLegend className="mb-5 px-1" parts={[
-            { count: groups.needs.length, label: "need you", tone: "bg-lw-needs" },
-            { count: groups.waiting.length, label: "waiting on the agent", tone: "bg-lw-live" },
-            { count: groups.nothing.length, label: "ready to complete", tone: "bg-lw-done" },
-          ]} />}
-          {data && active === 0 && (
-            <EmptyState icon={CheckCircle2} title="Nothing to review"
-              fact="Guided tours and review briefs arrive here when they need you."
-              action={<Button asChild variant="outline" size="sm"><Link to="/shipping">Open Shipping</Link></Button>} />
-          )}
+          <QueueStatus loaded={Boolean(data)} loading={loading} errors={[error && `Could not load the queue: ${error}`, actions.error]} groups={groups} />
           <div className="space-y-7">
             {(["needs", "waiting", "nothing"] as const).map((group) => groups[group].length > 0 && (
               <section key={group} aria-label={groupInfo[group].title}>

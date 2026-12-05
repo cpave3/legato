@@ -4,7 +4,8 @@ import type { ReviewPassView, ReviewStep } from "../../lib/review"
 import { cn } from "../../lib/utils"
 import { Chip } from "../ui/Chip"
 import { SectionLabel } from "../ui/SectionLabel"
-import { isChapter, riskColor, sentence } from "./tourParts"
+import { sentenceCase } from "../../lib/sentenceCase"
+import { isChapter, riskColor } from "./tourParts"
 import type { PhonePanel } from "./useTourLayout"
 
 type StepListProps = {
@@ -55,7 +56,7 @@ function PassHistory({ passView, current }: { passView: ReviewPassView; current:
   return <section aria-label={`Pass ${pass.number}`}>
     <div className="flex items-center gap-2 px-2">
       <SectionLabel as="h3">Pass {pass.number}</SectionLabel>
-      <Chip>{sentence(pass.status)}</Chip>
+      <Chip>{sentenceCase(pass.status)}</Chip>
     </div>
     {pass.guidance && <p className="px-2 py-1 text-xs text-lw-needs">{pass.guidance}</p>}
     {!current && <div className="space-y-1">{passView.steps.map((step) => <div key={step.id} className="truncate rounded-md px-2 py-1 text-xs text-lw-text-2">{step.title}</div>)}</div>}
@@ -80,7 +81,7 @@ function StepButton({ step, label, selected, onSelect }: { step: ReviewStep; lab
 // StepFacts says what a step is: a chapter its kind, a commit its short SHA
 // and whether history was rewritten under it.
 function StepFacts({ step }: { step: ReviewStep }) {
-  if (isChapter(step)) return <span>{sentence(step.kind)}</span>
+  if (isChapter(step)) return <span>{sentenceCase(step.kind)}</span>
   return <>
     {step.commit_sha && <span className="font-lw-mono">{step.commit_sha.slice(0, 8)}</span>}
     {step.orphaned_at && <span className="text-lw-needs">Rewritten</span>}

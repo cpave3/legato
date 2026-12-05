@@ -12,12 +12,6 @@ export const riskColor: Record<string, string> = {
   unsure: "text-lw-done",
 }
 
-// sentence gives a word from the server ("chapter", "ready") in sentence
-// case for a label.
-export function sentence(word: string): string {
-  return word ? word[0].toUpperCase() + word.slice(1) : word
-}
-
 // A document with no image files: one list, so that what is drawn from it
 // keeps its identity.
 export const NO_IMAGES: DocumentImage[] = []
