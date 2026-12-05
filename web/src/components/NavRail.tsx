@@ -26,14 +26,14 @@ function RailLink({ section }: { section: NavSection }) {
       title={name}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "relative flex w-[54px] flex-col items-center gap-[3px] rounded-lg pb-[5px] pt-[7px] no-underline transition-colors",
-        active ? "bg-lw-selected text-lw-text" : "text-[var(--theme-muted,#8a8994)] hover:bg-lw-raised hover:text-lw-text",
+        "relative flex w-15 flex-col items-center gap-1 rounded-lg py-1.5 no-underline transition-colors",
+        active ? "bg-lw-selected text-lw-text" : "text-lw-text-2 hover:bg-lw-raised hover:text-lw-text",
       )}
     >
       <NavIcon d={section.icon} />
-      <span className="text-[10px] leading-3">{section.label}</span>
+      <span className="whitespace-nowrap text-xs font-medium">{section.label}</span>
       {!!section.count && (
-        <span aria-hidden="true" className={cn("absolute right-[5px] top-px h-4 min-w-4 rounded-lg px-1 text-center font-lw-mono text-[10px] font-medium leading-4", badgeTone[section.tone ?? "neutral"])}>
+        <span aria-hidden="true" className={cn("absolute right-0.5 top-0 h-4.5 min-w-4.5 rounded-lg px-1 text-center font-lw-mono text-xs font-medium leading-4.5 tabular-nums", badgeTone[section.tone ?? "neutral"])}>
           {sectionBadge(section)}
         </span>
       )}
@@ -52,6 +52,13 @@ interface NavRailProps {
   tint?: string
 }
 
+// connectionTitle is the connection status's tooltip: the state, and the
+// version of the server in use when it is known.
+function connectionTitle(connected: boolean, version: string): string {
+  const state = connected ? "Synced" : "Offline"
+  return version ? `${state}\nLegato ${version}` : state
+}
+
 // NavRail is the column of sections down the left of a wide screen: each an
 // icon over its name, in groups, with what waits in it counted.
 export function NavRail({ sections, connected, servers, activeServerName, baseUrl, onSwitchServer, tint }: NavRailProps) {
@@ -61,7 +68,7 @@ export function NavRail({ sections, connected, servers, activeServerName, baseUr
   const tinted = color ? { backgroundImage: `linear-gradient(${tintWash(color, 0.16)}, ${tintWash(color, 0.16)})`, borderRightColor: tintWash(color, 0.45) } : undefined
   return (
     <nav aria-label="Primary" data-tint={color ? tint : undefined} style={tinted}
-      className="hidden w-16 shrink-0 flex-col items-center gap-0.5 border-r border-[var(--theme-border,#222228)] bg-lw-rail pb-3.5 pt-3 font-lw md:flex">
+      className="hidden w-16 shrink-0 flex-col items-center gap-0.5 border-r border-lw-line bg-lw-rail pb-3.5 pt-3 font-lw md:flex">
       {railOrder.map((key) => (
         <Fragment key={key}>
           {sections[key].separated && <div role="separator" className="my-1.5 h-px w-7 bg-lw-line" />}
@@ -71,11 +78,11 @@ export function NavRail({ sections, connected, servers, activeServerName, baseUr
       <div className="mt-auto flex flex-col items-center gap-2.5">
         <RailLink section={sections.settings} />
         {servers.length > 0 && <ServerSwitcher servers={servers} activeServerName={activeServerName} baseUrl={baseUrl} onSwitch={onSwitchServer} color={color} />}
-        <div role="status" aria-label="Connection" title={connected ? "Connected" : "Disconnected"} className={cn("flex items-center gap-1 text-[10px]", connected ? "text-lw-faint" : "text-lw-error")}>
-          <span className={cn("size-[7px] rounded-full", connected ? "bg-lw-live" : "bg-lw-error")} />
-          {connected ? "sync" : "offline"}
+        {/* The version of the server in use is in the status's tooltip. */}
+        <div role="status" aria-label="Connection" title={connectionTitle(connected, version)} className={cn("flex items-center gap-1 text-xs", connected ? "text-lw-text-2" : "text-lw-error")}>
+          <span aria-hidden="true" className={cn("size-2 rounded-full", connected ? "bg-lw-live" : "bg-lw-error")} />
+          {connected ? "Synced" : "Offline"}
         </div>
-        {version && <div data-testid="rail-version" title={`Legato ${version}`} className="max-w-[60px] truncate font-lw-mono text-[9px] text-lw-faint">{version}</div>}
       </div>
     </nav>
   )
@@ -128,13 +135,13 @@ function ServerSwitcher({ servers, activeServerName, baseUrl, onSwitch, color }:
         aria-controls={open ? choicesId : undefined}
         aria-label={`Server: ${activeServerName}`}
         title={`Server: ${activeServerName}`}
-        className={cn("flex size-9 items-center justify-center rounded-lg hover:bg-lw-raised", baseUrl ? "text-lw-link" : "text-[var(--theme-muted,#8a8994)] hover:text-lw-text")}
+        className={cn("flex size-9 items-center justify-center rounded-lg hover:bg-lw-raised", baseUrl ? "text-lw-link" : "text-lw-text-2 hover:text-lw-text")}
         style={color ? { color } : undefined}
       >
         <Server size={16} />
       </button>
       {open && (
-        <div ref={choices} id={choicesId} role="group" aria-label="Servers" className="absolute bottom-0 left-full z-50 ml-2 min-w-[180px] rounded-md border border-lw-line-strong bg-lw-surface py-1 shadow-xl">
+        <div ref={choices} id={choicesId} role="group" aria-label="Servers" className="absolute bottom-0 left-full z-50 ml-2 min-w-[180px] rounded-md border border-lw-line-strong bg-lw-surface py-1 shadow-(--shadow-lw-overlay)">
           {item("Local", "")}
           {servers.map((server) => item(server.name, server.url))}
         </div>

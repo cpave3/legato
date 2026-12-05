@@ -79,7 +79,7 @@ describe("a server's tint", () => {
     expect(within(screen.getByRole("button", { name: /^Local/ })).queryByTitle(/./)).toBeNull()
   })
 
-  it("shows the version of the server in use below the sync indicator", async () => {
+  it("names the version of the server in use in the connection status's tooltip", async () => {
     render(
       <QueryClientProvider client={createQueryClient()}>
         <MemoryRouter>
@@ -88,7 +88,9 @@ describe("a server's tint", () => {
         </MemoryRouter>
       </QueryClientProvider>,
     )
-    expect((await screen.findByTestId("rail-version")).textContent).toBe("v2.0.0")
+    const status = screen.getByRole("status", { name: "Connection" })
+    await waitFor(() => expect(status.getAttribute("title")).toBe("Synced\nLegato v2.0.0"))
+    expect(screen.queryByText("v2.0.0")).toBeNull()
   })
 
   it("is chosen in Settings and saved on the server", async () => {

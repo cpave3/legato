@@ -22,10 +22,10 @@ function layout(entry = "/agents") {
   return render(<MemoryRouter initialEntries={[entry]}><Routes><Route element={<Layout />}><Route path="/agents" element={<h1>Agents route</h1>} /><Route path="/macros" element={<h1>Macros route</h1>} /></Route></Routes></MemoryRouter>)
 }
 
-it("puts Macros in the rail after Flows", () => {
+it("puts Macros in the rail after Workflows", () => {
   layout()
   const links = within(screen.getByRole("navigation", { name: "Primary" })).getAllByRole("link").map((link) => link.getAttribute("aria-label"))
-  expect(links.indexOf("Macros")).toBe(links.indexOf("Flows") + 1)
+  expect(links.indexOf("Macros")).toBe(links.indexOf("Workflows") + 1)
   const macros = within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name: "Macros" })
   expect(macros.getAttribute("href")).toBe("/macros")
   fireEvent.click(macros)

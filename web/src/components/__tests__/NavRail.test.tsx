@@ -33,10 +33,10 @@ it("exposes server disclosure and current choice, dismisses by keyboard and rest
 it("announces connection changes separately from Mission", () => {
   const view = (connected: boolean) => <MemoryRouter><NavRail sections={navSections({ mission: { min: 4, max: 4 } })} connected={connected} servers={[]} activeServerName="Local" baseUrl="" onSwitchServer={() => {}} /></MemoryRouter>
   const { rerender } = render(view(false))
-  expect(screen.getByRole("status", { name: "Connection" })).toHaveTextContent("offline")
+  expect(screen.getByRole("status", { name: "Connection" })).toHaveTextContent("Offline")
   expect(screen.getByRole("link", { name: "Mission: 4 need you" })).toBeInTheDocument()
   rerender(view(true))
-  expect(screen.getByRole("status", { name: "Connection" })).toHaveTextContent("sync")
+  expect(screen.getByRole("status", { name: "Connection" })).toHaveTextContent("Synced")
 })
 
 it("links Shipping beside Review", () => {
