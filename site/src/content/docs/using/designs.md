@@ -85,6 +85,7 @@ Open a design from the **Designs** page, from the **Designs** list of its task, 
 
 - **Sections and notes.** Each section is a row, with its title and note above it. A frame's note is a card on the frame's right; it moves and zooms with the frame. Clear **Notes** in the toolbar to hide every note; the frames and pins stay where they are. You cannot pin a note: pins go on frames.
 - **Move and zoom.** The mouse wheel, with or without Ctrl, zooms in and out about the pointer, about 10% a notch; a pinch on a trackpad zooms with your fingers. Drag the empty canvas, or scroll with two fingers on a trackpad, to move it; hold Shift and turn the wheel to move it sideways. **Fit** shows every row and every frame; **100%** shows them at their real size.
+- **Header.** **Designs** above the title goes back to the Designs page; the task's key under it opens the task's page.
 - **Revisions.** Choose an earlier revision to see it as it was.
 - **Pins.** Turn on **Pin**, click a point on a frame and write your comment. The pin keeps the revision, the frame and the point. Legato also notes what the frame says is under the point, as a hint for the agent.
 - **Comments.** The comment list holds your pins and general comments. Edit a comment, resolve it, or open it again. Click one to go to its pin.
