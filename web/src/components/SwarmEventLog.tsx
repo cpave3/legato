@@ -5,6 +5,7 @@ import { useSwarmInbox } from "../hooks/useSwarmEvents"
 import { drainInbox } from "../lib/swarm"
 import { cn } from "../lib/utils"
 import { Inbox, Trash2, ChevronDown, ChevronUp } from "lucide-react"
+import { couldNot } from "../lib/couldNot"
 
 export function SwarmEventLog({ parentId }: { parentId: string }) {
   const { baseUrl } = useServer()
@@ -20,7 +21,7 @@ export function SwarmEventLog({ parentId }: { parentId: string }) {
       setEntries(drained)
       addToast(`Drained ${drained.length} event${drained.length === 1 ? "" : "s"}`, "success")
     } catch (err) {
-      addToast(err instanceof Error ? err.message : "Failed to drain inbox", "error")
+      addToast(couldNot("drain the inbox", err), "error")
     } finally {
       setDraining(false)
     }

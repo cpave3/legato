@@ -42,3 +42,11 @@ it("says why the task picker is empty when the server cannot be reached", async 
 
   expect(await screen.findByText("Could not list the tasks: Failed to fetch")).toBeTruthy()
 })
+
+it("says why the swarm could not be started", async () => {
+  startSwarm.mockRejectedValue(new Error("the task already has a swarm"))
+  render(<StartSwarmModal open onClose={() => {}} preSelectedParentId="T-1" initialWorkingDir="/trees/t-1" />)
+  fireEvent.click(screen.getByRole("button", { name: "Start Swarm" }))
+
+  expect(await screen.findByText("Could not start the swarm: the task already has a swarm")).toBeTruthy()
+})

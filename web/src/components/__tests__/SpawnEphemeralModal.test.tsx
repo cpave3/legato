@@ -482,7 +482,7 @@ describe("SpawnEphemeralModal", () => {
       expect((await screen.findByRole("alert")).textContent).toBe("Could not load clones: clone store unavailable")
       fireEvent.click(screen.getByRole("button", { name: "Spawn in legato" }))
       await screen.findByText(/spawn refused/)
-      expect(screen.getByText("Could not load clones: clone store unavailable").getAttribute("role")).toBe("alert")
+      expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toContain("Could not load clones: clone store unavailable")
     })
 
     it("spawns in a fresh clone on a new branch from the preset's base branch", async () => {

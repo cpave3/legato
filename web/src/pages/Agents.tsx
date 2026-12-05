@@ -163,7 +163,7 @@ export function AgentsPage() {
 
   if (runningAgents.length === 0) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-4">
+      <div className="flex min-h-0 flex-1 flex-col">
         <NoAgents mobile={isMobile} onSpawn={launch.spawn} onStartSwarm={launch.startSwarm} />
         <SpawnDialog launch={launch} onSpawned={fetchAgents} />
         <StartSwarmDialog launch={launch} />

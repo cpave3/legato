@@ -14,13 +14,13 @@ export function ResourcesField({ choice }: { choice: ResourceChoice }) {
             <label
               key={resource.name}
               title={resource.paths.map((p) => `${p.path} (${accessLabel(p.access)})`).join("\n")}
-              className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-[10px] border px-3 text-sm transition-colors sm:min-h-0 sm:rounded-md sm:px-2.5 sm:py-1.5 sm:text-xs ${
+              className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm transition-colors sm:min-h-0 sm:px-2.5 sm:py-1.5 sm:text-xs ${
                 on ? "border-lw-accent bg-lw-selected text-lw-text" : "border-lw-line-strong bg-lw-ground text-lw-text-2 hover:border-lw-faint"
               }`}
             >
               <input type="checkbox" checked={on} onChange={() => choice.toggle(resource.name)} className="accent-lw-accent" />
               {resource.name}
-              {resource.paths.some((p) => p.access === "write") && <span className="text-[11px] text-lw-faint">write</span>}
+              {resource.paths.some((p) => p.access === "write") && <span className="text-xs text-lw-faint">write</span>}
             </label>
           )
         })}

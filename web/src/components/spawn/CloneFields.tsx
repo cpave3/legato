@@ -5,8 +5,8 @@ import type { CloneChoice } from "./useCloneChoice"
 // The clone choice that means a new clone.
 const newClone = 0
 
-const selectClass = `h-[46px] w-full min-w-0 appearance-none truncate rounded-[10px] border border-lw-line-strong bg-lw-ground pl-3 pr-9 text-base text-lw-text outline-none sm:h-9 sm:rounded-md sm:text-sm ${focusRing}`
-const branchClass = "h-[46px] rounded-[10px] border border-lw-line-strong bg-lw-ground px-3 font-lw-mono text-base text-lw-text outline-none placeholder:text-lw-faint"
+const selectClass = `h-11 w-full min-w-0 appearance-none truncate rounded-md border border-lw-line-strong bg-lw-ground pl-3 pr-9 text-base text-lw-text outline-none sm:h-9 sm:text-sm ${focusRing}`
+const branchClass = "h-11 rounded-md border border-lw-line-strong bg-lw-ground px-3 font-lw-mono text-base text-lw-text outline-none placeholder:text-lw-faint"
 
 function Chevron() {
   return <ChevronDown aria-hidden="true" size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-lw-faint" />

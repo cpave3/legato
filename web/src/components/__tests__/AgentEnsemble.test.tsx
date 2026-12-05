@@ -64,13 +64,13 @@ describe("AgentEnsemble", () => {
       agent({ task_id: "LEG-1", activity: "background", background_jobs: [{ kind: "bash", id: "b1", label: "npm run build", started_at: "2026-11-12T03:00:00Z" }] }),
     ])
 
-    expect(within(tile("LEG-1")).getByText(/background · bash: npm run build/)).toBeTruthy()
+    expect(within(tile("LEG-1")).getByText(/Background · bash: npm run build/)).toBeTruthy()
   })
 
   it("counts the sub-agents of an agent in the background that wait on shells", () => {
     show([agent({ task_id: "LEG-559", activity: "background", background_jobs: subagentFleet() })])
 
-    expect(within(tile("LEG-559")).getByText("background · 7 sub-agents · 1 working · 6 waiting on shells")).toBeTruthy()
+    expect(within(tile("LEG-559")).getByText("Background · 7 sub-agents · 1 working · 6 waiting on shells")).toBeTruthy()
   })
 
   it("shows every agent as a tile, the ones that need the person first", () => {
@@ -207,6 +207,7 @@ describe("AgentEnsemble", () => {
     const { onSpawn, onShowList } = show([agent({ task_id: "idle-1" })])
 
     expect(screen.getByRole("button", { name: "Tiles" }).getAttribute("aria-pressed")).toBe("true")
+    expect(screen.getByRole("button", { name: "Spawn agent" }).textContent).toBe("Spawn agent")
     fireEvent.click(screen.getByRole("button", { name: "Spawn agent" }))
     fireEvent.click(screen.getByRole("button", { name: "List" }))
 
@@ -229,4 +230,12 @@ describe("AgentEnsemble", () => {
       vi.useRealTimers()
     }
   })
+})
+
+it("names a tile's state in sentence case", () => {
+  show([agent({ task_id: "idle-1" }), agent({ task_id: "busy-1", activity: "working" })])
+
+  const chip = (id: string, state: RegExp) => within(tile(id)).queryByText((_, element) => element?.tagName === "SPAN" && state.test(element.textContent ?? ""))
+  expect(chip("idle-1", /^○ Idle/)).toBeTruthy()
+  expect(chip("busy-1", /^● Running/)).toBeTruthy()
 })

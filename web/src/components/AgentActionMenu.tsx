@@ -8,6 +8,7 @@ import { useConfirm } from "./ui/useConfirm"
 import { messageWorker, closeWorker, finishSwarm } from "../lib/swarm"
 import { cn } from "../lib/utils"
 import { MoreHorizontal, MessageSquare, X, Send } from "lucide-react"
+import { couldNot } from "../lib/couldNot"
 
 export function AgentActionMenu({
   agentTaskId,
@@ -47,7 +48,7 @@ export function AgentActionMenu({
       addToast("Message sent", "success")
       closeSend()
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to send message")
+      setError(couldNot("send the message", err))
     } finally {
       setSending(false)
     }
@@ -60,7 +61,7 @@ export function AgentActionMenu({
       await closeWorker(baseUrl, subtaskId)
       addToast("Worker closed", "success")
     } catch (err) {
-      addToast(err instanceof Error ? err.message : "Failed to close worker", "error")
+      addToast(couldNot("close the worker", err), "error")
     }
   }
 
@@ -73,7 +74,7 @@ export function AgentActionMenu({
       addToast("Swarm finished", "success")
       closeFinish()
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to finish swarm")
+      setError(couldNot("finish the swarm", err))
     } finally {
       setSending(false)
     }

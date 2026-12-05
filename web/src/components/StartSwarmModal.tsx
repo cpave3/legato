@@ -10,6 +10,7 @@ import { cn } from "../lib/utils"
 import { RepositoryPresetSelect, type RepositoryPreset } from "./RepositoryPresetSelect"
 import { Play } from "lucide-react"
 import { Dialog, DialogBody, DialogClose, DialogHeader, DialogPanel, DialogTitle } from "./ui/Dialog"
+import { couldNot } from "../lib/couldNot"
 
 interface ParentCard {
   key: string
@@ -77,7 +78,7 @@ export function StartSwarmModal({
       onStarted?.()
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to start swarm")
+      setError(couldNot("start the swarm", err))
     } finally {
       setLoading(false)
     }

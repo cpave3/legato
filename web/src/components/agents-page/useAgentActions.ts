@@ -8,6 +8,7 @@ import { reloadQuestion, useAgentAccountMove } from "./useAgentAccountMove"
 import { killQuestion } from "../../lib/killQuestion"
 import { reasonText } from "../../lib/nativeAgentView"
 import { useConfirm, type ConfirmOptions } from "../ui/useConfirm"
+import { couldNot } from "../../lib/couldNot"
 
 // What is asked before an agent's containers get or lose the host network.
 // Always asked, as the change is a weaker wall or loses the containers.
@@ -41,10 +42,10 @@ export function useAgentActions(fetchAgents: () => Promise<void>, dockerInSandbo
         body: JSON.stringify({ task_id: taskId }),
       })
       if (!response.ok) {
-        throw new Error((await response.text()).trim() || "Failed to kill agent")
+        throw new Error((await response.text()).trim() || `request failed (${response.status})`)
       }
     } catch (error) {
-      addToast(error instanceof Error ? error.message : "Failed to kill agent", "error")
+      addToast(couldNot("kill the agent", error), "error")
     }
   }, [baseUrl, addToast, confirm])
 

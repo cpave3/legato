@@ -10,7 +10,7 @@ export function MacroField({ macro }: { macro: MacroChoice }) {
     <label className="flex flex-col gap-1.5">
       <span className={fieldLabel}>Start with macro <span className="text-lw-faint">· optional</span></span>
       <select aria-label="Start with macro" value={macro.macroName} onChange={(event) => macro.choose(event.target.value)}
-        className={`min-h-11 rounded-[10px] border border-lw-line-strong bg-lw-ground px-3 text-base text-lw-text sm:min-h-9 sm:rounded-md sm:text-sm ${focusRing}`}>
+        className={`min-h-11 rounded-md border border-lw-line-strong bg-lw-ground px-3 text-base text-lw-text sm:min-h-9 sm:text-sm ${focusRing}`}>
         <option value="">None</option>
         {rest.length === 0
           ? <NameOptions items={favorites} />

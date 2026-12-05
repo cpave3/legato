@@ -5,6 +5,7 @@ import { InlineNotice } from "../ui/InlineNotice"
 import { KeyHints } from "./KeyHints"
 import { useServer } from "../../hooks/useServer"
 import { cancelSwarm } from "../../lib/swarm"
+import { couldNot } from "../../lib/couldNot"
 
 interface CancelSwarmModalProps {
   taskId: string
@@ -34,7 +35,7 @@ export function CancelSwarmModal({ taskId, taskTitle, isOpen, onClose, onConfirm
       await cancelSwarm(baseUrl, taskId)
       onConfirm()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not cancel the swarm")
+      setError(couldNot("cancel the swarm", e))
     } finally {
       setLoading(false)
     }

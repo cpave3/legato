@@ -432,7 +432,7 @@ describe("The selected agent", () => {
     await openSelected("TASK-1")
     chooseInHeader("Kill agent")
     fireEvent.click(screen.getByRole("button", { name: "Kill agent" }))
-    await waitFor(() => expect(addToast).toHaveBeenCalledWith("offline", "error"))
+    await waitFor(() => expect(addToast).toHaveBeenCalledWith("Could not kill the agent: offline", "error"))
   })
 })
 
