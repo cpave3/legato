@@ -31,7 +31,7 @@ export function PlanPage() {
   const [feedbackOpen, setFeedbackOpen] = useState(false)
 
   if (loading && !data) return <LoadingState label="Loading the plan…" />
-  if (error && !data) return <div className="p-6 text-red-300">{error}</div>
+  if (error && !data) return <div className="p-4 sm:p-6"><InlineNotice variant="error">Could not load the plan: {error}</InlineNotice></div>
   if (!data) return null
 
   const { revision } = data
@@ -41,11 +41,11 @@ export function PlanPage() {
     setParam(name, value)
   }
 
-  return <div className="flex h-full min-h-0 flex-col bg-[var(--theme-canvas,#0a0a0f)] text-zinc-200">
+  return <div className="flex h-full min-h-0 flex-col bg-lw-ground font-lw text-lw-text">
     <PlanHeader view={data} compareWith={compareWith} viewingLatest={viewingLatest} unanswered={unansweredCount(data)} feedback={feedback} onRevision={chooseRevision} onOpenFeedback={() => setFeedbackOpen(true)}/>
     {feedback.error && <InlineNotice variant="error" className={bannerClass}>{feedback.error}</InlineNotice>}
     {feedback.notice && <InlineNotice variant={feedback.notice.variant} className={bannerClass}>{feedback.notice.message}</InlineNotice>}
-    {!viewingLatest && <InlineNotice variant="warning" className={bannerClass}>You are reading revision {revision.revision} of {data.plan.latest_revision}. <button className="underline" onClick={() => chooseRevision("revision")}>Read the latest</button> to comment.</InlineNotice>}
+    {!viewingLatest && <InlineNotice variant="warning" className={bannerClass}>You are reading revision {revision.revision} of {data.plan.latest_revision}. <button type="button" className="underline" onClick={() => chooseRevision("revision")}>Read the latest</button> to comment.</InlineNotice>}
     <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_25rem]">
       {compareWith
         ? <RevisionDiff shown={revision.revision} markdown={revision.markdown} compareWith={compareWith} revisions={revisions.data} error={revisions.error}/>

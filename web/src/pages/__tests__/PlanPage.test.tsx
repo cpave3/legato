@@ -57,12 +57,6 @@ beforeEach(()=>{
 function renderPage(entry="/plans/pl-1"){return render(<MemoryRouter initialEntries={[entry]}><Routes><Route path="/plans/:planId" element={<PlanPage/>}/><Route path="/plans" element={<div>queue</div>}/></Routes></MemoryRouter>)}
 
 describe("PlanPage block comments",()=>{
-  it("binds the page canvas and Markdown code surface to runtime theme roles",()=>{
-    planData.revision.markdown="Use `planAction` to approve."
-    const { container }=renderPage()
-    expect(container.firstElementChild?.className).toContain("bg-[var(--theme-canvas,#0a0a0f)]")
-    expect(screen.getByText("planAction").className).toContain("bg-[var(--theme-surface,rgba(0,0,0,0.4))]")
-  })
 
   it("anchors a comment to the selected occurrence and shows its draft thread",async()=>{
     renderPage()
@@ -148,7 +142,7 @@ describe("PlanPage block comments",()=>{
     expect(renderWiremark).toHaveBeenCalledWith("Wireframe mobile\n  Button \"Approve\" contained\n",{theme:"dark",interactive:true})
     const mockup=screen.getByRole("img",{name:"Wiremark mockup"})
     const settledRenderCount=renderWiremark.mock.calls.length
-    fireEvent.change(screen.getByLabelText("Question for plan agent"),{target:{value:"Why?"}})
+    fireEvent.change(screen.getByLabelText("Ask the agent"),{target:{value:"Why?"}})
     await new Promise(resolve=>setTimeout(resolve,0))
     expect(renderWiremark).toHaveBeenCalledTimes(settledRenderCount)
     expect(screen.getByRole("img",{name:"Wiremark mockup"})).toBe(mockup)
@@ -185,8 +179,8 @@ describe("PlanPage block comments",()=>{
     const diagram=screen.getByRole("img",{name:"Mermaid diagram"})
     fireEvent.click(screen.getByRole("button",{name:"Expand Mermaid diagram"}))
     const settledRenderCount=renderMermaid.mock.calls.length
-    const question=screen.getByLabelText("Question for plan agent") as HTMLTextAreaElement
-    const comment=screen.getByLabelText("General plan comment") as HTMLTextAreaElement
+    const question=screen.getByLabelText("Ask the agent") as HTMLTextAreaElement
+    const comment=screen.getByLabelText("General comment") as HTMLTextAreaElement
 
     fireEvent.change(question,{target:{value:"W"}})
     fireEvent.change(question,{target:{value:"Why?"}})
@@ -278,7 +272,7 @@ describe("PlanPage block comments",()=>{
 
   it("shows saved general feedback at the bottom of the document",async()=>{
     renderPage()
-    const composer=screen.getByLabelText("General plan comment")
+    const composer=screen.getByLabelText("General comment")
     addPlanComment.mockResolvedValue({id:"general",revision_id:"rev-1",body:"Overall note",selected_text:"",prefix:"",suffix:"",created_at:""})
     fireEvent.change(composer,{target:{value:"Overall note"}})
     fireEvent.keyDown(composer,{key:"Enter",ctrlKey:true})
@@ -311,7 +305,7 @@ describe("PlanPage block comments",()=>{
 
   it("submits Q&A with Cmd+Enter and Ctrl+Enter but not plain Enter",async()=>{
     renderPage()
-    const input=screen.getByLabelText("Question for plan agent")
+    const input=screen.getByLabelText("Ask the agent")
     fireEvent.change(input,{target:{value:"First question"}})
     fireEvent.keyDown(input,{key:"Enter"})
     expect(askPlanQuestion).not.toHaveBeenCalled()
@@ -374,8 +368,8 @@ it("leaves the desktop feedback panel nonmodal", () => {
   fireEvent.click(screen.getByRole("button", {name: "Feedback"}))
   expect(screen.queryByRole("dialog")).toBeNull()
   expect(document.body.style.overflow).not.toBe("hidden")
-  fireEvent.change(screen.getByLabelText("General plan comment"), {target: {value: "Desktop draft"}})
-  expect(screen.getByLabelText("General plan comment")).toHaveValue("Desktop draft")
+  fireEvent.change(screen.getByLabelText("General comment"), {target: {value: "Desktop draft"}})
+  expect(screen.getByLabelText("General comment")).toHaveValue("Desktop draft")
 })
 
 describe("PlanPage as a document surface (LEG-766)", () => {
@@ -400,7 +394,7 @@ describe("PlanPage as a document surface (LEG-766)", () => {
   it("shows a published spec's kind, no verdict actions, and its findings read-only on their blocks", () => {
     publishedSpec()
     renderPage()
-    expect(screen.getByText("spec")).toBeTruthy()
+    expect(screen.getByText("Spec")).toBeTruthy()
     expect(screen.queryByRole("button", {name: "Approve"})).toBeNull()
     const thread = screen.getByText("Which driver?").closest("[aria-label='Block comment thread']")
     expect(thread).toBeTruthy()
@@ -417,10 +411,10 @@ describe("PlanPage as a document surface (LEG-766)", () => {
   it("filters the findings to the blocking or the open ones", () => {
     publishedSpec()
     renderPage()
-    fireEvent.click(screen.getByRole("button", {name: "blocking"}))
+    fireEvent.click(screen.getByRole("button", {name: "Blocking"}))
     expect(screen.queryByText("Say who reads it")).toBeNull()
     expect(screen.getByText("Which driver?")).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", {name: "open"}))
+    fireEvent.click(screen.getByRole("button", {name: "Open"}))
     expect(screen.queryByText("Say who reads it")).toBeNull()
     expect(screen.queryByText("Which store?")).toBeNull()
     expect(screen.getByText("Which driver?")).toBeTruthy()
@@ -448,11 +442,45 @@ describe("PlanPage as a document surface (LEG-766)", () => {
     planData.questions=[{ id:"q-1", key:"region", kind:"free_text", prompt:"Which region?", rationale:"", required:false, options_json:"[]", recommended_json:"[]" }]
     renderPage("/plans/pl-1?revision=1")
     expect(screen.getByText(/You are reading revision 1 of 2/)).toBeTruthy()
-    expect(screen.queryByLabelText("General plan comment")).toBeNull()
+    expect(screen.queryByLabelText("General comment")).toBeNull()
     // Answers and edits go to the latest revision: here they are read-only.
     expect(screen.getByText("Mine, on revision 1")).toBeTruthy()
     expect(screen.queryByRole("button", {name: "Edit comment"})).toBeNull()
     expect(screen.getByRole("button", {name: "Save answer"})).toBeDisabled()
     expect((screen.getByLabelText("Revision") as HTMLSelectElement).value).toBe("1")
+  })
+})
+
+describe("PlanPage on the shared system (LEG-857)", () => {
+  it("has one h1, the plan's title, and draws the document's own title as a section heading", () => {
+    renderPage()
+    expect(screen.getAllByRole("heading", {level: 1}).map(h => h.textContent)).toEqual(["Block comments"])
+    expect(screen.getByRole("heading", {level: 2, name: "Block comments"})).toBeTruthy()
+  })
+
+  it("links back to Plans", () => {
+    renderPage()
+    expect(screen.getByRole("link", {name: "Plans"}).getAttribute("href")).toBe("/plans")
+  })
+
+  it("orders the verdicts Reject, Request changes, Approve", () => {
+    renderPage()
+    const actions = document.querySelector("[data-plan-actions]") as HTMLElement
+    expect(within(actions).getAllByRole("button").map(b => b.textContent).filter(t => ["Reject", "Request changes", "Approve"].includes(t ?? ""))).toEqual(["Reject", "Request changes", "Approve"])
+  })
+
+  it("names the plan's status and kind in sentence case", () => {
+    planData.plan.kind="spec"
+    renderPage()
+    expect(screen.getByText("Spec")).toBeTruthy()
+    expect(screen.getByText("Proposed")).toBeTruthy()
+  })
+
+  it("labels the comment and question fields with visible text", () => {
+    renderPage()
+    expect(screen.getByText("General comment", {selector: "label"})).toBeTruthy()
+    expect(screen.getByLabelText("General comment").tagName).toBe("TEXTAREA")
+    expect(screen.getByText("Ask the agent", {selector: "label"})).toBeTruthy()
+    expect(screen.getByLabelText("Ask the agent").tagName).toBe("TEXTAREA")
   })
 })
