@@ -97,6 +97,7 @@ The rest are not imported. Before changing an area, read its doc, and keep it cu
 - `docs/ai/approvals.md` — approval requests, tray, signed approvals and devices
 - `docs/ai/credentials.md` — credential broker, rules, HTTP proxy, SSH agent, GitHub App, stores, audit log
 - `docs/ai/learning.md` — Legato Learn ledger, curation workflow, prompt eligibility
+- `docs/ai/knowledge.md` — the knowledge base: its settings, the driver seam and the Obsidian driver, the page and its frontmatter, the write lock and indexing, the schema
 - `docs/ai/claude-code-native.md` — Claude Code mod and bridge, permissions, scratch-instance setup
 - `docs/ai/chimera-native.md` — Chimera mod and link, state events, server secrets, fallback and host-test evidence
 - `docs/ai/codex-native.md` — Codex app-server bridge and launcher
@@ -143,6 +144,7 @@ The documentation for people who use Legato is the Starlight site in `site/`, pu
 | `docs/ai/attention.md`, `docs/ai/approvals.md` | `using/attention` |
 | `docs/ai/swarm.md` | `using/swarms` |
 | `docs/ai/learning.md` | `using/learn` |
+| `docs/ai/knowledge.md` | `using/knowledge`, `reference/configuration` |
 | `docs/ai/plans.md`, `docs/ai/reviews.md`, `docs/ai/review-handoff.md` | `using/plans`, `using/reviews`, `using/review-handoff` |
 | `docs/ai/designs.md` | `using/designs`, `reference/cli`, `reference/configuration` |
 | `docs/ai/scope.md` | `using/scope`, `agent-tools/mcp-tools`, `browser-extension/README.md` |
