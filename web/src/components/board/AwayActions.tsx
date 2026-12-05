@@ -5,6 +5,7 @@ import { anotherPass, awayActions, doneOnWorker, messageAuthor, recallTask, retu
 import type { BoardCard, BoardWorker } from "../../lib/board-types"
 import { removeWarning, removeWorker, removedText } from "../../lib/workers"
 import { Button } from "../ui/Button"
+import { InlineNotice } from "../ui/InlineNotice"
 import { Dialog, DialogBody, DialogClose, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "../ui/Dialog"
 
 // The actions that bring away tasks home, on an Away lane row, in an away
@@ -18,7 +19,7 @@ import { Dialog, DialogBody, DialogClose, DialogFooter, DialogHeader, DialogPane
 // a call was refused (error true).
 type Notice = (text: string, error: boolean) => void
 
-const actionButton = "rounded-md border border-lw-line px-2 py-1 text-xs font-medium text-lw-text hover:bg-lw-raised disabled:opacity-50"
+const actionButton = "inline-flex min-h-7 items-center rounded-md border border-lw-line-strong px-2 text-xs font-medium text-lw-text hover:bg-lw-raised disabled:opacity-50"
 
 // recall false leaves Recall out: a card offers it in its menu
 // (RecallDialog), the task panel on its own row.
@@ -81,12 +82,12 @@ export function AwayRowActions({ baseUrl, card, onNotice, recall = true }: { bas
         <DialogPanel className="max-w-sm">
           <DialogHeader><DialogTitle>Recall {card.id}?</DialogTitle><DialogClose disabled={busy} /></DialogHeader>
           <DialogBody className="space-y-2">
-            <p className="text-xs text-zinc-400">{card.title}</p>
-            <p className="text-sm text-zinc-300">Its agent on {away.worker} may still be working. Recalling stops it and brings back what there is so far: its notes, branches and edits.</p>
+            <p className="text-sm text-lw-text-2">{card.title}</p>
+            <p className="text-sm text-lw-text">Its agent on {away.worker} may still be working. Recalling stops it and brings back what there is so far: its notes, branches and edits.</p>
           </DialogBody>
           <DialogFooter>
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(null)}>Cancel</Button>
-            <Button variant="warning" size="sm" disabled={busy} onClick={() => bring("recall")}>Recall now</Button>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirming(null)}>Cancel</Button>
+            <Button size="sm" disabled={busy} onClick={() => bring("recall")}>Recall now</Button>
           </DialogFooter>
         </DialogPanel>
       </Dialog>
@@ -94,11 +95,11 @@ export function AwayRowActions({ baseUrl, card, onNotice, recall = true }: { bas
         <DialogPanel className="max-w-md">
           <DialogHeader><DialogTitle>Message {card.id}'s agent</DialogTitle><DialogClose disabled={busy} /></DialogHeader>
           <DialogBody className="space-y-2">
-            <p className="text-xs text-zinc-400">It reaches the agent on {away.worker} as a message from you, marked [legato main].</p>
-            <textarea aria-label="Message" value={message} onChange={(e) => setMessage(e.target.value)} rows={4} className="w-full rounded-md border border-lw-line bg-lw-raised p-2 text-sm text-lw-text" />
+            <p className="text-sm text-lw-text-2">It reaches the agent on {away.worker} as a message from you, marked [legato main].</p>
+            <textarea aria-label="Message" value={message} onChange={(e) => setMessage(e.target.value)} rows={4} className="w-full rounded-md border border-lw-line-strong bg-lw-ground p-2 text-sm text-lw-text outline-none focus:border-lw-accent focus:ring-1 focus:ring-lw-accent" />
           </DialogBody>
           <DialogFooter>
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(null)}>Cancel</Button>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirming(null)}>Cancel</Button>
             <Button size="sm" disabled={busy || message.trim() === ""} onClick={() => review("message")}>Send</Button>
           </DialogFooter>
         </DialogPanel>
@@ -107,15 +108,15 @@ export function AwayRowActions({ baseUrl, card, onNotice, recall = true }: { bas
         <DialogPanel className="max-w-sm">
           <DialogHeader><DialogTitle>Take back {card.id}?</DialogTitle><DialogClose disabled={busy} /></DialogHeader>
           <DialogBody className="space-y-2">
-            <p className="text-xs text-zinc-400">{card.title}</p>
-            <p className="text-sm text-zinc-300">
+            <p className="text-sm text-lw-text-2">{card.title}</p>
+            <p className="text-sm text-lw-text">
               {takeBackReason(away.view, away.worker, away.lost)} Taking it back ends its away state here without its results: the notes,
               branches and edits made on {away.worker} stay there. {away.worker} is told to stop its agent and archive its card when it can be reached.
             </p>
           </DialogBody>
           <DialogFooter>
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(null)}>Cancel</Button>
-            <Button variant="warning" size="sm" disabled={busy} onClick={() => bring("take-back")}>Take back now</Button>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirming(null)}>Cancel</Button>
+            <Button variant="danger-outline" size="sm" disabled={busy} onClick={() => bring("take-back")}>Take back now</Button>
           </DialogFooter>
         </DialogPanel>
       </Dialog>
@@ -148,13 +149,13 @@ export function RecallDialog({ baseUrl, card, onClose, onNotice }: { baseUrl: st
       <DialogPanel className="max-w-sm">
         <DialogHeader><DialogTitle>Recall {card.id}?</DialogTitle><DialogClose disabled={busy} /></DialogHeader>
         <DialogBody className="space-y-2">
-          <p className="text-xs text-zinc-400">{card.title}</p>
-          <p className="text-sm text-zinc-300">Its agent on {card.away?.worker} may still be working. Recalling stops it and brings back what there is so far: its notes, branches and edits.</p>
-          {error && <p role="alert" className="text-xs text-lw-error">{error}</p>}
+          <p className="text-sm text-lw-text-2">{card.title}</p>
+          <p className="text-sm text-lw-text">Its agent on {card.away?.worker} may still be working. Recalling stops it and brings back what there is so far: its notes, branches and edits.</p>
+          {error && <InlineNotice variant="error">{error}</InlineNotice>}
         </DialogBody>
         <DialogFooter>
-          <Button variant="ghost" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
-          <Button variant="warning" size="sm" disabled={busy} onClick={() => void recall()}>Recall now</Button>
+          <Button variant="outline" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
+          <Button size="sm" disabled={busy} onClick={() => void recall()}>Recall now</Button>
         </DialogFooter>
       </DialogPanel>
     </Dialog>
@@ -246,17 +247,17 @@ export function WorkerGroupMenu({ baseUrl, worker, cards, onNotice }: { baseUrl:
   }
 
   const held = cards.length
-  const item = "flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors"
+  const item = "flex min-h-9 w-full items-center gap-2 rounded-md px-3 text-left text-sm transition-colors"
   return (
     <div ref={box} className="relative" onClick={(e) => e.stopPropagation()}>
       <button type="button" aria-label={`More for ${worker.name}`} title={`More for ${worker.name}`} aria-haspopup="menu" aria-expanded={open}
-        onClick={() => setOpen((value) => !value)} className="flex h-6 w-6 items-center justify-center rounded-md text-lw-text-2 hover:bg-lw-raised">
-        <MoreHorizontal size={14} />
+        onClick={() => setOpen((value) => !value)} className="flex h-7 w-7 items-center justify-center rounded-md text-lw-text-2 hover:bg-lw-raised hover:text-lw-text">
+        <MoreHorizontal size={14} aria-hidden="true" />
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-full z-30 mt-1 min-w-[180px] rounded-md border border-lw-line-strong bg-lw-surface py-1 shadow-xl">
+        <div role="menu" className="absolute right-0 top-full z-30 mt-1 min-w-44 rounded-lg border border-lw-line-strong bg-lw-surface p-1 shadow-[var(--shadow-lw-overlay)]">
           {worker.address && <a role="menuitem" href={worker.address} target="_blank" rel="noreferrer" onClick={() => setOpen(false)} className={item + " text-lw-text hover:bg-lw-raised"}>Open on worker</a>}
-          <button type="button" role="menuitem" onClick={() => { setOpen(false); setRemoving(true) }} className={item + " text-lw-error hover:bg-lw-error-soft"}>Remove…</button>
+          <button type="button" role="menuitem" onClick={() => { setOpen(false); setRemoving(true) }} className={item + " text-lw-danger hover:bg-lw-raised"}>Remove…</button>
         </div>
       )}
       {error && <span role="alert" className="text-xs text-lw-error">{error}</span>}
@@ -264,11 +265,11 @@ export function WorkerGroupMenu({ baseUrl, worker, cards, onNotice }: { baseUrl:
         <DialogPanel className="max-w-sm">
           <DialogHeader><DialogTitle>Remove {worker.name}?</DialogTitle><DialogClose disabled={busy} /></DialogHeader>
           <DialogBody className="space-y-2">
-            <p className="text-sm text-zinc-300">{removeWarning(worker.name, held)}</p>
+            <p className="text-sm text-lw-text">{removeWarning(worker.name, held)}</p>
           </DialogBody>
           <DialogFooter>
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => setRemoving(false)}>Cancel</Button>
-            <Button variant="warning" size="sm" disabled={busy} onClick={remove}>Remove {worker.name}</Button>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setRemoving(false)}>Cancel</Button>
+            <Button variant="danger-outline" size="sm" disabled={busy} onClick={remove}>Remove {worker.name}</Button>
           </DialogFooter>
         </DialogPanel>
       </Dialog>

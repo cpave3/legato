@@ -1,6 +1,6 @@
-import { Dialog, DialogPanel, DialogHeader, DialogTitle, DialogBody, DialogFooter } from "../ui/Dialog"
+import { Dialog, DialogPanel, DialogHeader, DialogTitle, DialogBody, DialogFooter, DialogClose } from "../ui/Dialog"
 import { useEffect } from "react"
-import { X } from "lucide-react"
+import { KeyHints } from "./KeyHints"
 import { providerItem, providerLabel } from "../../lib/providers"
 
 interface OpenURLPickerProps {
@@ -34,36 +34,34 @@ export function OpenURLPicker({ open, providerURL, provider = "", prURL, onSelec
 
   return (
     <Dialog open={open} onClose={onClose}>
-      <DialogPanel className="w-full max-w-sm rounded-lg border border-zinc-700 bg-zinc-900 shadow-2xl">
-        <DialogHeader className="flex items-center justify-between border-b border-zinc-800 px-5 py-3">
-          <DialogTitle className="text-sm font-semibold text-zinc-200">Open Link</DialogTitle>
-          <button aria-label="Close" onClick={onClose} className="rounded p-1 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200">
-            <X size={16} />
-          </button>
+      <DialogPanel className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Open link</DialogTitle>
+          <DialogClose aria-label="Close" />
         </DialogHeader>
         <DialogBody className="px-5 py-4 space-y-2">
           {providerURL && (
             <button
               onClick={() => onSelect(providerURL)}
-              className="w-full rounded border border-zinc-700 px-3 py-2 text-left text-xs text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+              className="min-h-11 w-full rounded-md border border-lw-line-strong px-3 py-2 text-left text-sm text-lw-text transition-colors hover:bg-lw-raised"
             >
-              <kbd className="mr-2 rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-bold text-[var(--theme-focus,#AFA9EC)]">j</kbd>
+              <kbd className="mr-2 rounded-sm bg-lw-raised px-1.5 py-0.5 font-lw-mono text-xs text-lw-text">j</kbd>
               {provider ? `${providerLabel(provider)} ${providerItem(provider)}` : "Provider URL"}
-              <div className="mt-1 truncate text-[10px] text-zinc-600">{providerURL}</div>
+              <div className="mt-1 truncate text-xs text-lw-text-2">{providerURL}</div>
             </button>
           )}
           {prURL && (
             <button
               onClick={() => onSelect(prURL)}
-              className="w-full rounded border border-zinc-700 px-3 py-2 text-left text-xs text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+              className="min-h-11 w-full rounded-md border border-lw-line-strong px-3 py-2 text-left text-sm text-lw-text transition-colors hover:bg-lw-raised"
             >
-              <kbd className="mr-2 rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-bold text-[var(--theme-focus,#AFA9EC)]">g</kbd>
+              <kbd className="mr-2 rounded-sm bg-lw-raised px-1.5 py-0.5 font-lw-mono text-xs text-lw-text">g</kbd>
               GitHub PR
-              <div className="mt-1 truncate text-[10px] text-zinc-600">{prURL}</div>
+              <div className="mt-1 truncate text-xs text-lw-text-2">{prURL}</div>
             </button>
           )}
         </DialogBody>
-        <DialogFooter className="border-t border-zinc-800 px-5 py-2 text-[10px] text-zinc-600">esc = cancel</DialogFooter>
+        <DialogFooter className="justify-start py-2"><KeyHints hints={[["Esc", "close"]]} /></DialogFooter>
       </DialogPanel>
     </Dialog>
   )

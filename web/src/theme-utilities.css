@@ -124,8 +124,6 @@
 :root[data-theme]:not([data-theme="legato"]) .focus-visible\:ring-indigo-500:focus-visible { --tw-ring-color: var(--theme-focus); }
 :root[data-theme]:not([data-theme="legato"]) .accent-indigo-500 { accent-color: var(--theme-focus); }
 :root[data-theme]:not([data-theme="legato"]) .bg-zinc-950,
-:root[data-theme]:not([data-theme="legato"]) .bg-zinc-950\/30,
-:root[data-theme]:not([data-theme="legato"]) .bg-zinc-950\/35,
 :root[data-theme]:not([data-theme="legato"]) .bg-zinc-950\/40,
 :root[data-theme]:not([data-theme="legato"]) .bg-zinc-950\/55,
 :root[data-theme]:not([data-theme="legato"]) .bg-zinc-950\/60,
@@ -152,8 +150,7 @@
 :root[data-theme]:not([data-theme="legato"]) .bg-zinc-900\/95 { background-color: var(--material-panel); }
 :root[data-theme]:not([data-theme="legato"]) .hover\:bg-zinc-700:hover,
 :root[data-theme]:not([data-theme="legato"]) .hover\:bg-zinc-900:hover,
-:root[data-theme]:not([data-theme="legato"]) .hover\:bg-zinc-900\/40:hover,
-:root[data-theme]:not([data-theme="legato"]) .hover\:bg-zinc-900\/60:hover { background-color: var(--theme-selection); }
+:root[data-theme]:not([data-theme="legato"]) .hover\:bg-zinc-900\/40:hover { background-color: var(--theme-selection); }
 :root[data-theme]:not([data-theme="legato"]) .active\:bg-zinc-600:active { background-color: var(--theme-selection); }
 :root[data-theme]:not([data-theme="legato"]) .border-zinc-600,
 :root[data-theme]:not([data-theme="legato"]) .border-zinc-700,

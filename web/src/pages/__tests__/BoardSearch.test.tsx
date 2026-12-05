@@ -55,7 +55,7 @@ describe("Board search", () => {
     render(<MemoryRouter><AgentSelectionProvider><BoardPage /></AgentSelectionProvider></MemoryRouter>)
 
     fireEvent.keyDown(window, { key: "/" })
-    const input = await screen.findByPlaceholderText("Search...")
+    const input = await screen.findByPlaceholderText("Title or key")
     fireEvent.change(input, { target: { value: "archived" } })
     await new Promise<void>((resolve) => {
       const observer = new MutationObserver(() => {

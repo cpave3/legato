@@ -41,8 +41,15 @@ describe("Importing a ticket from the board", () => {
 
   it("opens the import dialog from either header, offering the board's columns", () => {
     renderBoard()
-    for (const header of ["board-header", "board-header-mobile"]) {
-      const button = within(screen.getByTestId(header)).getByRole("button", { name: "Import ticket" })
+    const openers = [
+      () => within(screen.getByTestId("board-header")).getByRole("button", { name: "Import ticket" }),
+      () => {
+        fireEvent.click(within(screen.getByTestId("board-header-mobile")).getByRole("button", { name: "More actions" }))
+        return screen.getByRole("menuitem", { name: "Import ticket" })
+      },
+    ]
+    for (const opener of openers) {
+      const button = opener()
       expect(button.getAttribute("title")).toContain("(i)")
       fireEvent.click(button)
       expect(screen.getByRole("heading", { name: "Import ticket" })).toBeTruthy()

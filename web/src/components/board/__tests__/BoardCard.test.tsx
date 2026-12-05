@@ -323,7 +323,9 @@ describe("BoardCard", () => {
 
   it("warns when the last push to the provider failed", () => {
     renderCard(makeCard({ has_warning: true }))
-    expect(screen.getByText("sync failed")).toBeTruthy()
+    const source = screen.getByTestId("card-source")
+    expect(within(source).getByText("Sync failed")).toBeTruthy()
+    expect(source.textContent).not.toContain("⚠")
   })
 
   it("marks the selected card, and gives an imported card a highlight ring it scrolls to", () => {

@@ -21,13 +21,13 @@ export function AwayPullRequests({ prs, branches }: { prs: PRMetaView[]; branche
                 : <span className="font-lw-mono text-[13px]">#{pr.pr_number}</span>}
               <PullState status={pullStatus(pr)} />
             </span>
-            <span className="truncate font-lw-mono text-[11px] text-lw-faint">{pr.branch}</span>
+            <span className="truncate font-lw-mono text-xs text-lw-faint">{pr.branch}</span>
           </li>
         )
       })}
       {waiting.map(branch => (
         <li key={branch} className="flex flex-wrap items-baseline gap-x-2">
-          <span className="font-lw-mono text-[11px] text-lw-text-2">{branch}</span>
+          <span className="font-lw-mono text-xs text-lw-text-2">{branch}</span>
           <span className="text-lw-faint">no PR yet</span>
         </li>
       ))}

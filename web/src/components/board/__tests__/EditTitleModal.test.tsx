@@ -9,7 +9,7 @@ describe("EditTitleModal", () => {
   it("submits with current title", () => {
     const onSave = vi.fn()
     render(<EditTitleModal open={true} currentTitle="Old title" onClose={() => {}} onSave={onSave} />)
-    expect(screen.getByRole("dialog", { name: "Edit Title" })).toBeTruthy()
+    expect(screen.getByRole("dialog", { name: "Edit title" })).toBeTruthy()
     const saveBtn = screen.getByRole("button", { name: /Save/i })
     fireEvent.click(saveBtn)
     expect(onSave).toHaveBeenCalledWith("Old title")

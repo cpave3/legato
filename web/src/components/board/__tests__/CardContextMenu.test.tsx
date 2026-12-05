@@ -157,11 +157,11 @@ describe("CardContextMenu", () => {
     expect(onAction).toHaveBeenCalledWith("recall")
   })
 
-  it("lists a task's actions in order, Delete in red", () => {
+  it("lists a task's actions in order, Delete in the danger ink", () => {
     render(<CardContextMenu card={card} position={{ x: 10, y: 10 }} canHandOff onAction={() => {}} onClose={() => {}} />)
     expect(screen.getAllByRole("menuitem").map(item => item.textContent)).toEqual(["Open details", "Move", "Hand off…", "Delete", "Workflows"])
-    expect(screen.getByRole("menuitem", { name: "Delete" }).className).toContain("text-red-300")
-    expect(screen.getByRole("menuitem", { name: "Move" }).className).toContain("text-zinc-200")
+    expect(screen.getByRole("menuitem", { name: "Delete" }).className).toContain("text-lw-danger")
+    expect(screen.getByRole("menuitem", { name: "Move" }).className).toContain("text-lw-text")
   })
 
   it("says while workflows load, when none fits, and a warning about them", () => {

@@ -169,9 +169,9 @@ describe("ImportRemoteModal", () => {
     fireEvent.change(screen.getByPlaceholderText("Type to search..."), { target: { value: "task" } })
     await waitFor(() => expect(screen.getByText("Burnlite task")).toBeTruthy(), { timeout: 2000 })
     const burnliteRow = screen.getByText("Burnlite task").closest("[data-remote-result]") as HTMLElement
-    expect(burnliteRow.querySelector("[data-provider]")?.textContent).toBe("burnlite")
+    expect(burnliteRow.querySelector("[data-provider]")?.textContent).toBe("Burnlite")
     const jiraRow = screen.getByText("Jira ticket").closest("[data-remote-result]") as HTMLElement
-    expect(jiraRow.querySelector("[data-provider]")?.textContent).toBe("jira")
+    expect(jiraRow.querySelector("[data-provider]")?.textContent).toBe("Jira")
 
     fireEvent.click(screen.getByText("Burnlite task"))
     await waitFor(() => expect(importBodies()).toHaveLength(1))
@@ -266,8 +266,8 @@ describe("ImportRemoteModal", () => {
     expect(rows[0].getAttribute("aria-disabled")).toBe("true")
     expect(rows[1].className).toContain("pointer-events-none")
     // The highlighted row is the first; the other is not.
-    expect(rows[0].className).toContain("bg-zinc-800")
-    expect(rows[1].className).not.toContain("bg-zinc-800 ")
+    expect(rows[0].className).toContain("bg-lw-selected")
+    expect(rows[1].className).not.toContain("bg-lw-selected")
     fireEvent.click(rows[1])
     expect(importBodies()).toHaveLength(1)
     answer({ ok: false, status: 500, json: async () => ({ error: "boom" }), text: async () => "boom" })

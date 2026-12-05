@@ -1,6 +1,10 @@
-import { Dialog, DialogPanel, DialogHeader, DialogTitle, DialogBody } from "../ui/Dialog"
+import { Dialog, DialogPanel, DialogHeader, DialogTitle, DialogBody, DialogClose } from "../ui/Dialog"
 import { useEffect, useState } from "react"
-import { ArchiveRestore, X } from "lucide-react"
+import { Archive, ArchiveRestore } from "lucide-react"
+import { Button } from "../ui/Button"
+import { EmptyState } from "../ui/EmptyState"
+import { InlineNotice } from "../ui/InlineNotice"
+import { LoadingState } from "../ui/LoadingState"
 import { useServer } from "../../hooks/useServer"
 import { fetchArchivedTasks, restoreTask } from "../../lib/board"
 import type { BoardCard } from "../../lib/board-types"
@@ -18,7 +22,7 @@ export function ArchivedTasksModal({ open, onClose, onRestored }: { open: boolea
     setError("")
     fetchArchivedTasks(baseUrl)
       .then(cards => { if (current) setCards(cards) })
-      .catch(reason => { if (current) setError(reason instanceof Error ? reason.message : "Could not load archived tasks") })
+      .catch(reason => { if (current) setError(reason instanceof Error ? reason.message : "Could not load the archived cards") })
       .finally(() => { if (current) setLoading(false) })
     return () => { current = false }
   }, [open, baseUrl])
@@ -31,24 +35,24 @@ export function ArchivedTasksModal({ open, onClose, onRestored }: { open: boolea
       setCards((current) => current.filter((card) => card.id !== id))
       onRestored()
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not restore task")
+      setError(reason instanceof Error ? reason.message : "Could not restore the card")
     } finally {
       setBusy("")
     }
   }
   return <Dialog open={open} onClose={onClose}>
-    <DialogPanel className="w-full max-w-xl rounded-lg border border-zinc-700 bg-zinc-900 shadow-2xl">
-      <DialogHeader className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
-        <DialogTitle className="text-sm font-semibold text-zinc-100">Archived tasks</DialogTitle>
-        <button aria-label="Close" onClick={onClose} className="text-zinc-500 hover:text-zinc-200"><X size={16}/></button>
+    <DialogPanel className="max-w-xl">
+      <DialogHeader>
+        <DialogTitle>Archived cards</DialogTitle>
+        <DialogClose aria-label="Close" />
       </DialogHeader>
-      <DialogBody className="space-y-0 max-h-96 overflow-y-auto p-2">
-        {error && <p role="alert" className="p-3 text-sm text-red-300">{error}</p>}
-        {loading && <p role="status" className="p-3 text-sm text-zinc-400">Loading archived tasks…</p>}
-        {!loading && !error && cards.length === 0 && <div className="p-8 text-center text-sm text-zinc-500">No archived tasks</div>}
-        {cards.map((card) => <div key={card.id} className="flex items-center gap-3 rounded px-3 py-2 hover:bg-zinc-800">
-          <div className="min-w-0 flex-1"><div className="truncate text-sm text-zinc-200">{card.title}</div><div className="text-xs text-zinc-500">{card.id} · {card.status}</div></div>
-          <button disabled={busy === card.id} onClick={() => restore(card.id)} className="flex items-center gap-1 rounded bg-indigo-600 px-2 py-1 text-xs text-white disabled:opacity-50"><ArchiveRestore size={13}/>Restore</button>
+      <DialogBody className="max-h-96 space-y-0 p-2">
+        {error && <InlineNotice variant="error" className="m-2">{error}</InlineNotice>}
+        {loading && <LoadingState label="Loading archived cards…" />}
+        {!loading && !error && cards.length === 0 && <EmptyState icon={Archive} title="No archived cards" level={3} className="min-h-32" />}
+        {cards.map((card) => <div key={card.id} className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-lw-raised">
+          <div className="min-w-0 flex-1"><div className="truncate text-sm text-lw-text">{card.title}</div><div className="flex gap-2 text-xs text-lw-text-2"><span className="font-lw-mono">{card.id}</span><span>{card.status}</span></div></div>
+          <Button variant="outline" size="sm" disabled={busy === card.id} onClick={() => restore(card.id)}><ArchiveRestore size={14} aria-hidden="true" />Restore</Button>
         </div>)}
       </DialogBody>
     </DialogPanel>

@@ -31,9 +31,9 @@ export function EarlierSessions({ taskId, headingClass }: { taskId: string; head
       <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
         {sessions.slice(0, SHOWN).map((session) => (
           <li key={session.id}>
-            <Link to={`${all}&session=${session.id}`} className="flex flex-col rounded px-1.5 py-1 text-xs hover:bg-zinc-800/60">
-              <span className="text-zinc-300">{agentKindLabel(session.agent_kind)} · {sessionStateLabel(session)}</span>
-              <span className="text-[11px] text-zinc-500">{new Date(session.last_seen_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</span>
+            <Link to={`${all}&session=${session.id}`} className="flex flex-col rounded px-1.5 py-1 text-xs hover:bg-lw-raised">
+              <span className="text-lw-text">{agentKindLabel(session.agent_kind)} · {sessionStateLabel(session)}</span>
+              <span className="text-xs text-lw-text-2">{new Date(session.last_seen_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</span>
             </Link>
           </li>
         ))}

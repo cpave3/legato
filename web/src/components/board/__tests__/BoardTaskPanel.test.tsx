@@ -35,7 +35,7 @@ describe("BoardTaskPanel", () => {
 
   it("leads to the work's page in Mission Control", () => {
     render(<BoardTaskPanel card={card} column="Doing" detail={null} onClose={() => {}} onOpenDetails={() => {}} onMove={() => {}} onOpenURL={() => {}} />)
-    expect(screen.getByRole("link", { name: "Open in Mission Control" }).getAttribute("href")).toBe("/mission/T-1")
+    expect(screen.getByRole("link", { name: "Open in Mission" }).getAttribute("href")).toBe("/mission/T-1")
   })
 
   it("offers to hand the task off when a worker is paired", () => {

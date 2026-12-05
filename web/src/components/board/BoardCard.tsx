@@ -1,7 +1,7 @@
 import { cn } from "../../lib/utils"
 import { useEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactNode, type RefObject } from "react"
 import { Link } from "react-router-dom"
-import { MoreHorizontal } from "lucide-react"
+import { AlertTriangle, MoreHorizontal } from "lucide-react"
 import type { BoardCard as BoardCardType } from "../../lib/board-types"
 import { agentStripLook, cardSource, formatDuration, isMilestone, slotChipLabel } from "../../lib/boardCard"
 import { cardFrame, cardMetaParts, type CardFrame } from "../../lib/boardCardFrame"
@@ -14,6 +14,7 @@ import { Mark } from "../PullRequestMarks"
 import { CardPullRequests } from "./PullRequests"
 import { StageTrack } from "../StageTrack"
 import { WorkStrip } from "../WorkLine"
+import { Chip } from "../ui/Chip"
 import { agentToolLabel } from "../../lib/agentKind"
 import { stageLabel } from "../../lib/agentStage"
 import { useReeveName } from "../../lib/reeveName"
@@ -56,8 +57,8 @@ interface BoardCardProps {
   actions?: ReactNode
 }
 
-const stripRow = "flex items-center justify-between gap-2 border-t border-lw-line px-3 py-[5px] text-xs"
-const stripAction = "shrink-0 font-medium text-lw-text underline underline-offset-2 hover:text-lw-accent-text"
+const stripRow = "flex items-center justify-between gap-2 border-t border-lw-line px-3 py-1 text-xs"
+const stripAction = "inline-flex min-h-6 shrink-0 items-center font-medium text-lw-text underline underline-offset-2 hover:text-lw-accent-text"
 
 // The line at the foot of a card whose task has an agent: what the agent is
 // doing, on the tint of that state, and the time that goes with it.
@@ -68,7 +69,7 @@ function AgentStrip({ card }: { card: BoardCardType }) {
       <span className={cn("flex min-w-0 items-center gap-1.5", look.tone)}><span aria-hidden="true">{look.glyph}</span><span className="shrink-0">{look.label}</span>
         {look.stage && <CardStage stage={card.stage} />}
         {look.reason && <span className="min-w-0 truncate text-lw-text-2">· {look.reason}</span>}
-        {card.slot_agents?.map((slot) => <span key={slot.slot} title={slotChipLabel(slot.slot, slot.state, slot.stage)} className="min-w-0 truncate rounded border border-lw-line px-1 text-lw-text-2">{slotChipLabel(slot.slot, slot.state, slot.stage)}</span>)}
+        {card.slot_agents?.map((slot) => <span key={slot.slot} title={slotChipLabel(slot.slot, slot.state, slot.stage)} className="min-w-0 truncate rounded-sm border border-lw-line px-1 text-lw-text-2">{slotChipLabel(slot.slot, slot.state, slot.stage)}</span>)}
       </span>
       {look.time > 0 && <span className="shrink-0 font-lw-mono text-lw-text-2">{formatDuration(look.time)}</span>}
     </div>
@@ -84,7 +85,7 @@ function ResumeButton({ taskId, label }: { taskId: string; label: string }) {
     event.stopPropagation()
     setBusy(true)
     resumeInterruptedAgent(baseUrl, taskId).catch((error: unknown) => toast?.addToast(error instanceof Error ? error.message : String(error), "error")).finally(() => setBusy(false))
-  }} onDoubleClick={event => event.stopPropagation()} className={cn(stripAction, "min-h-11 disabled:opacity-50 md:min-h-0")}>{busy ? "Resuming…" : label}</button>
+  }} onDoubleClick={event => event.stopPropagation()} className={cn(stripAction, "min-h-11 disabled:opacity-50 md:min-h-6")}>{busy ? "Resuming…" : label}</button>
 }
 
 // An away task's strip: where it is.
@@ -155,11 +156,11 @@ function CardSourceLine({ card }: { card: BoardCardType }) {
   const agentTime = card.agent_active ? "" : formatDuration(card.working_seconds + card.waiting_seconds + card.error_seconds)
   const from = card.handoff_from ? `${card.handoff_from.main} · ${card.handoff_from.main_task_id}` : undefined
   return (
-    <div data-testid="card-source" className="flex items-center justify-between gap-2 pr-10 font-lw-mono md:pr-8 text-[11px] leading-4 text-lw-faint">
+    <div data-testid="card-source" className="flex items-center justify-between gap-2 pr-10 font-lw-mono text-xs leading-4 text-lw-text-2 md:pr-8">
       <span className="truncate" title={from}>{cardSource(card)}</span>
       <span className="flex shrink-0 items-center gap-2">
-        {card.has_warning && <Mark glyph="⚠" tone="font-lw text-lw-error">sync failed</Mark>}
-        {isMilestone(card) && <span className="rounded-full border border-lw-line-strong px-1.5 font-lw leading-[14px] text-lw-text-2">Milestone</span>}
+        {card.has_warning && <span className="inline-flex items-center gap-1 font-lw text-lw-error"><AlertTriangle size={12} aria-hidden="true" />Sync failed</span>}
+        {isMilestone(card) && <Chip className="py-0 font-lw">Milestone</Chip>}
         {agentTime && <span title="Time agents spent on this task">{agentTime}</span>}
       </span>
     </div>
@@ -178,7 +179,7 @@ function CardTitle({ title, selected, done, onOpen }: { title: string; selected:
         event.stopPropagation()
         onOpen()
       }}
-      className={cn("rounded-sm text-left text-sm font-semibold leading-[19px] [overflow-wrap:anywhere] max-md:line-clamp-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lw-accent", done && "text-lw-text-2")}
+      className={cn("rounded-sm text-left text-sm font-semibold leading-5 [overflow-wrap:anywhere] max-md:line-clamp-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lw-accent", done && "text-lw-text-2")}
     >{title}</button>
   )
 }
@@ -244,7 +245,7 @@ export function BoardCard({ card, selected, highlighted = false, column, showWor
         highlighted && "lw-highlight",
       )}
     >
-      {onActionMenu && <button type="button" aria-label={`Open actions for ${card.title}`} onClick={event => { event.stopPropagation(); const rect = event.currentTarget.getBoundingClientRect(); onActionMenu({ x: rect.right, y: rect.bottom }) }} className="absolute right-0 top-0 z-10 flex h-11 w-11 items-center justify-center rounded-md md:right-1 md:top-1 text-lw-faint hover:bg-lw-raised hover:text-lw-text focus-visible:opacity-100 md:h-7 md:w-7 md:opacity-0 md:group-hover:opacity-100"><MoreHorizontal size={15} /></button>}
+      {onActionMenu && <button type="button" aria-label={`Open actions for ${card.title}`} onClick={event => { event.stopPropagation(); const rect = event.currentTarget.getBoundingClientRect(); onActionMenu({ x: rect.right, y: rect.bottom }) }} className="absolute right-0 top-0 z-10 flex h-11 w-11 items-center justify-center rounded-md md:right-1 md:top-1 text-lw-faint hover:bg-lw-raised hover:text-lw-text focus-visible:opacity-100 md:h-7 md:w-7 md:opacity-0 md:group-hover:opacity-100"><MoreHorizontal size={15} aria-hidden="true" /></button>}
       <div className="flex flex-col gap-1 px-3 py-2.5">
         <CardSourceLine card={card} />
         <CardTitle title={card.title} selected={selected} done={column === "Done"} onOpen={onDoubleClick ?? onClick} />

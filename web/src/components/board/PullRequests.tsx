@@ -4,6 +4,7 @@ import type { BoardCard as BoardCardType, PRMetaView } from "../../lib/board-typ
 import { prStatus, prToneClass } from "../../lib/prStatus"
 import { prRange, stackSummary, type SegmentKind, type StackSummary } from "../../lib/stackSummary"
 import { cn } from "../../lib/utils"
+import { Chip } from "../ui/Chip"
 import { Mark } from "../PullRequestMarks"
 import { AsOf } from "../PullState"
 
@@ -22,7 +23,7 @@ function PRNumber({ pr }: { pr: PRMetaView }) {
 function StewardChip({ steward }: { steward?: PRMetaView["steward"] }) {
   if (!steward) return null
   const title = steward === "held" ? "Legato's steward is held: it sends nothing and reviews nothing until Watch again" : "Legato's steward looks after it until it merges"
-  return <span title={title} data-steward={steward} className={cn("rounded border px-1 text-[11px] leading-4", steward === "held" ? "border-lw-needs/40 text-lw-needs" : "border-lw-live/40 text-lw-live")}>{steward}</span>
+  return <Chip tone={steward === "held" ? "needs" : "live"} className="py-0 leading-4"><span title={title} data-steward={steward}>{steward === "held" ? "Held" : "Stewarding"}</span></Chip>
 }
 
 // One pull request in one line: its number, the word for its state and a
@@ -95,7 +96,7 @@ function StackList({ summary }: { summary: StackSummary }) {
     <div className="flex flex-col">
       {summary.groups.map((group, index) => (
         <div key={group.repo} role="list" aria-label={`${group.repo} pull requests`} className={cn("flex flex-col", index > 0 && "mt-1.5")}>
-          <div className="pl-5 font-lw-mono text-[11px] leading-4 text-lw-text-2">{[group.repo, group.base].filter(Boolean).join(" · ")}</div>
+          <div className="pl-5 font-lw-mono text-xs leading-4 text-lw-text-2">{[group.repo, group.base].filter(Boolean).join(" · ")}</div>
           {group.layers.map((layer, i) => {
             const last = i === group.layers.length - 1
             return (
@@ -131,7 +132,7 @@ function PRStack({ card, prs }: { card: BoardCardType; prs: PRMetaView[] }) {
     <div data-testid="pr-stack" className="mt-1 flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-2 text-xs leading-4">
         <span className="inline-flex items-center gap-1.5 font-medium"><Layers size={13} aria-hidden="true" />{summary.title}<StewardChip steward={stackSteward(prs)} /></span>
-        <span className="font-lw-mono text-[11px] text-lw-text-2">{summary.counts}</span>
+        <span className="font-lw-mono text-xs text-lw-text-2">{summary.counts}</span>
       </div>
       {open ? <StackList summary={summary} /> : <StackBar summary={summary} />}
       {!open && summary.holder && <HolderLine holder={summary.holder} />}
