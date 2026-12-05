@@ -35,6 +35,8 @@ type Vault struct {
 	vault  string
 	folder string
 	opts   Options
+
+	afterRead func() // tests only: runs between reading and the second stat
 }
 
 // Health is whether the root can be used now, and if not, why.
