@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 import type { DesignFrame, DesignHint } from "../../lib/design"
 import { Button } from "../ui/Button"
-import { fieldClass } from "../plan/fields"
+import { fieldClass } from "../document/fields"
 import { DesignHintText } from "./DesignComments"
 import { useAction } from "../../hooks/useAction"
 import type { DesignDraft } from "./DesignFrameView"

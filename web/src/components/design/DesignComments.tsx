@@ -4,7 +4,7 @@ import type { DesignComment, DesignFrame } from "../../lib/design"
 import { Button } from "../ui/Button"
 import { Chip } from "../ui/Chip"
 import { SectionLabel } from "../ui/SectionLabel"
-import { fieldClass } from "../plan/fields"
+import { fieldClass } from "../document/fields"
 import { orderComments, submitOnModEnter } from "./commentHelpers"
 import { useAction } from "../../hooks/useAction"
 

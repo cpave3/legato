@@ -5,8 +5,8 @@ import type { PlanComment } from "../../lib/plan"
 import { submitOnModEnter } from "../design/commentHelpers"
 import { Button } from "../ui/Button"
 import { Chip } from "../ui/Chip"
-import { sentence } from "./documentWords"
-import { fieldClass } from "./fields"
+import { sentence } from "../document/documentWords"
+import { fieldClass } from "../document/fields"
 import { findingOpen, resolutionLabel } from "./planParts"
 
 // The operator's own comments wear the accent's tint.

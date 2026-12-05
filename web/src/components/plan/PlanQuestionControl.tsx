@@ -2,7 +2,7 @@ import { useState } from "react"
 import type { PlanQuestion } from "../../lib/plan"
 import { submitOnModEnter } from "../design/commentHelpers"
 import { Button } from "../ui/Button"
-import { fieldClass } from "./fields"
+import { fieldClass } from "../document/fields"
 import { chosenValues, questionOptions, toggledValues } from "./planParts"
 
 type Respond = (body: { values?: string[]; text?: string }) => Promise<unknown>
