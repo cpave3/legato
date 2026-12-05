@@ -22,6 +22,7 @@ import type { Approval, ApprovalDecision } from "../lib/approvals"
 import { showApproval } from "../lib/railState"
 import { cn } from "../lib/utils"
 import { useReeveName } from "../lib/reeveName"
+import { sentenceCase } from "../lib/sentenceCase"
 import { ActivityBar, ContextMeter } from "./AgentMeters"
 import { StageTrack } from "./StageTrack"
 import { WorkLine } from "./WorkLine"
@@ -98,12 +99,6 @@ function stateOf(agent: AgentInfo): { label: string; glyph: string; chip: string
     default:
       return { label: "idle", glyph: "○", chip: "bg-lw-idle-soft text-lw-text-2", frame: "border-lw-line", ground: "bg-[var(--theme-surface,#141417)]" }
   }
-}
-
-// sentence writes a state's word as a label shows it: "needs you" as
-// "Needs you".
-function sentence(word: string): string {
-  return word.charAt(0).toUpperCase() + word.slice(1)
 }
 
 // AgentEnsemble shows every running agent at once: a tile for each with what
@@ -649,7 +644,7 @@ function AgentTile({ agent, context, onOpen, onSend }: {
       <div className="flex flex-col gap-1 border-b border-[var(--theme-border,#222228)] px-3.5 pb-2.5 pt-3">
         <div className="flex items-center justify-between gap-2">
           <span className={cn("rounded-sm px-2 text-xs font-medium", state.chip)}>
-            <span aria-hidden="true">{state.glyph}</span> {sentence(state.label)}{time && ` ${time}`}
+            <span aria-hidden="true">{state.glyph}</span> {sentenceCase(state.label)}{time && ` ${time}`}
           </span>
           {stageLabel(agent.stage) && (
             <span className={cn("flex shrink-0 items-center gap-1 text-xs", agent.stage === "finished" ? "text-lw-done" : "text-lw-text-2")}>
