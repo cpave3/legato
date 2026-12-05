@@ -504,9 +504,9 @@ describe("NativeAgentPanel", () => {
     render(<NativeAgentPanel agentId="task-1" agentKind="claude-code" />)
 
     const block = await screen.findByLabelText("Message from the Reeve on vm-1")
-    expect(block.textContent).toContain("From the Reeve on vm-1 · worker")
+    expect(within(block).getByText("From the Reeve on vm-1")).not.toBeNull()
+    expect(within(block).getByText("worker")).not.toBeNull()
     expect(within(block).getByText("Jira answered 401 here too.")).not.toBeNull()
-    expect(block.className).toContain("border-l-[var(--theme-keyword,#8b5cf6)]")
   })
 
   it("sets another agent's messages apart from Legato's and from what the person typed", async () => {
@@ -1274,7 +1274,7 @@ describe("NativeAgentPanel", () => {
 
     const view = render(<NativeAgentPanel agentId="task-1" />)
     await within(view.container).findByText("edit")
-    const diffContainer = view.container.querySelector(".font-mono.whitespace-pre")
+    const diffContainer = view.container.querySelector(".font-lw-mono.whitespace-pre")
     expect(diffContainer).not.toBeNull()
     // whitespace-pre preserves leading tabs — the rendered text should contain them
     expect(diffContainer!.textContent).toContain("\tif x {")
@@ -1385,7 +1385,7 @@ describe("NativeAgentPanel", () => {
       })
     })
 
-    expect(await within(view.container).findByText("📚 skill: coworker-walkthrough")).not.toBeNull()
+    expect(await within(view.container).findByText("Skill: coworker-walkthrough")).not.toBeNull()
   })
 
   it("intercepts /model and calls the model API instead of sending a message", async () => {

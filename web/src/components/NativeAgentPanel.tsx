@@ -1,7 +1,7 @@
-import { ReeveStatus, reeveWash } from "./ReeveEntry"
+import { ReeveStatus } from "./ReeveEntry"
 import { parseReeveMessage, reeveBrief } from "../lib/reeve"
 import { useState, useCallback, useMemo, memo, Fragment, type ReactNode } from "react"
-import { ArrowDown, Bell, Terminal } from "lucide-react"
+import { ArrowDown, Bell, Bot, Info, ShieldAlert, Terminal } from "lucide-react"
 import type { SandboxSwitch } from "../lib/agentReload"
 import { useWebSocket } from "../hooks/useWebSocket"
 import { useServer } from "../hooks/useServer"
@@ -26,7 +26,7 @@ import { currentStep } from "../lib/composer"
 import { useTurnClock } from "../hooks/useTurnClock"
 import { usePageInView } from "../hooks/usePageInView"
 import { legatoUICall, forOperatorCall, speakFailed, speakText } from "../lib/agentUi"
-import { SaidBubble } from "./SaidBubble"
+import { SaidBubble, reeveCallout } from "./SaidBubble"
 import { usePastedImages } from "../hooks/usePastedImages"
 import { nativeToolName } from "../lib/agentKind"
 import { toolDisplayName } from "../lib/mcpToolName"
@@ -38,6 +38,9 @@ import {
   type NativeToolItem as ToolCallItem,
 } from "../lib/nativeAgentSync"
 import { LoadingState } from "./ui/LoadingState"
+import { Button } from "./ui/Button"
+import { Chip } from "./ui/Chip"
+import { DisclosureIcon } from "./ui/DisclosureIcon"
 import { TileDeck } from "./tiles/TileDeck"
 import { SubagentLink } from "./tiles/SubagentParts"
 import { shellTileForCall } from "./tiles/shellTiles"
@@ -63,11 +66,11 @@ import { hookRunLine, placeHookRuns, type AgentManagedHookRun } from "../lib/age
 import { useAgentManagedHooks } from "../hooks/useAgentManagedHooks"
 
 function permissionFindingLabel(finding: NonNullable<NativePermissionItem["policyAnalysis"]>["findings"][number]): string {
-  if (finding.kind === "risk") return `${finding.level} risk`
-  if (finding.kind === "path") return `${finding.operation} path`
-  if (finding.kind === "analyzer_error") return "analyzer error"
-  if (finding.kind === "blocked") return "blocked"
-  return "unresolved"
+  const label = finding.kind === "risk" ? `${finding.level} risk`
+    : finding.kind === "path" ? `${finding.operation} path`
+    : finding.kind === "analyzer_error" ? "analyzer error"
+    : finding.kind
+  return label.charAt(0).toUpperCase() + label.slice(1)
 }
 
 // The native panel serves Chimera sessions and, through Legato's bridges,
@@ -94,51 +97,54 @@ function PermissionCard({
   const resolvedLabel = resolvedLabels[permission.status] ?? null
 
   return (
-    <section aria-label={`Permission request for ${toolDisplayName(permission.tool)}`} className="mx-4 my-2 min-w-0 rounded-lg border border-yellow-600/40 bg-yellow-900/10 p-3">
+    <section aria-label={`Permission request for ${toolDisplayName(permission.tool)}`} className="mx-4 my-2 min-w-0 rounded-lg border border-lw-needs/40 bg-lw-needs-soft/40 p-3">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <div className="text-sm font-semibold text-yellow-200">{isPlan ? "Plan approval" : !agentKind || agentKind === "chimera" ? "Host command approval" : "Tool approval"}</div>
-        <span title={permission.tool} className="rounded bg-yellow-950/70 px-1.5 py-0.5 font-mono text-[11px] text-yellow-300">{toolDisplayName(permission.tool)} · {permission.target}</span>
-        {resolvedLabel && <span className="ml-auto text-xs font-medium text-zinc-300">{resolvedLabel}</span>}
+        <ShieldAlert aria-hidden="true" size={16} className="shrink-0 text-lw-needs" />
+        <div className="text-sm font-semibold text-lw-text">{isPlan ? "Plan approval" : !agentKind || agentKind === "chimera" ? "Host command approval" : "Tool approval"}</div>
+        <span title={permission.tool}><Chip tone="needs">{toolDisplayName(permission.tool)} · {permission.target}</Chip></span>
+        {resolvedLabel && <span className="ml-auto text-xs font-medium text-lw-text">{resolvedLabel}</span>}
       </div>
-      {permission.reason && <p className="mt-2 text-xs text-zinc-300">{permission.reason}</p>}
+      {permission.reason && <p className="mt-2 text-xs text-lw-text">{permission.reason}</p>}
       {permission.plan ? (
-        <div className="mt-2 max-h-96 overflow-auto rounded bg-[var(--theme-canvas,rgba(0,0,0,0.3))] p-2 text-sm text-zinc-100">
+        <div className="mt-2 max-h-96 overflow-auto rounded-md bg-lw-ground p-2 text-sm text-lw-text">
           <ReviewMessageBody body={permission.plan} />
         </div>
       ) : (
-        <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-[var(--theme-canvas,rgba(0,0,0,0.3))] p-2 font-mono text-xs text-zinc-100">{permission.command}</pre>
+        <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md bg-lw-ground p-2 font-lw-mono text-xs text-lw-text">{permission.command}</pre>
       )}
       {permission.policyAnalysis?.findings.length ? (
         <div className="mt-2 space-y-1" aria-label="Policy findings">
           {permission.policyAnalysis.findings.map((finding, index) => (
-            <div key={`${finding.stageId}-${finding.kind}-${index}`} className="flex min-w-0 flex-wrap gap-x-2 rounded border border-zinc-700/70 bg-zinc-900/50 px-2 py-1 text-xs">
-              <span className="font-medium uppercase tracking-wide text-amber-300">{permissionFindingLabel(finding)}</span>
-              <span className="min-w-0 break-words text-zinc-300">{finding.message}</span>
-              {finding.kind === "path" && <span className="w-full break-all font-mono text-zinc-400">{finding.resolvedPath || finding.path}</span>}
+            <div key={`${finding.stageId}-${finding.kind}-${index}`} className="flex min-w-0 flex-wrap gap-x-2 rounded-md border border-lw-line bg-lw-surface px-2 py-1 text-xs">
+              <span className="font-medium text-lw-needs">{permissionFindingLabel(finding)}</span>
+              <span className="min-w-0 break-words text-lw-text">{finding.message}</span>
+              {finding.kind === "path" && <span className="w-full break-all font-lw-mono text-lw-text-2">{finding.resolvedPath || finding.path}</span>}
             </div>
           ))}
         </div>
       ) : null}
-      {permission.error && <p role="alert" className="mt-2 text-xs text-red-400">{permission.error}</p>}
+      {permission.error && <p role="alert" className="mt-2 text-xs text-lw-error">{permission.error}</p>}
       {(pending || submitting) && (
         <div className="mt-3 space-y-2">
           <div className="flex flex-wrap gap-2">
-            {permission.options?.length ? permission.options.map((option) => (
-              <button key={option.id} disabled={submitting} className="rounded bg-[var(--theme-selection,color-mix(in_oklab,var(--color-green-700)_60%,transparent))] px-2 py-1 text-left text-xs text-[var(--theme-text,white)] hover:bg-[var(--theme-selection,color-mix(in_oklab,var(--color-green-600)_60%,transparent))] disabled:cursor-wait disabled:opacity-50" onClick={() => onResolve(permission.requestId, "allow", undefined, option.id)}>{option.label}</button>
+            {/* The verdict bar (DESIGN.md § Components): the first way to
+                allow is the primary action, a denial is danger-outline. */}
+            {permission.options?.length ? permission.options.map((option, index) => (
+              <Button key={option.id} size="sm" variant={index === 0 ? "primary" : "outline"} disabled={submitting} className="text-left" onClick={() => onResolve(permission.requestId, "allow", undefined, option.id)}>{option.label}</Button>
             )) : (
-              <button disabled={submitting} className="rounded bg-[var(--theme-selection,color-mix(in_oklab,var(--color-green-700)_60%,transparent))] px-2 py-1 text-xs text-[var(--theme-text,white)] hover:bg-[var(--theme-selection,color-mix(in_oklab,var(--color-green-600)_60%,transparent))] disabled:cursor-wait disabled:opacity-50" onClick={() => onResolve(permission.requestId, "allow")}>Allow</button>
+              <Button size="sm" disabled={submitting} onClick={() => onResolve(permission.requestId, "allow")}>Allow</Button>
             )}
-            <button disabled={submitting} className="rounded bg-[var(--theme-selection,color-mix(in_oklab,var(--color-red-700)_60%,transparent))] px-2 py-1 text-xs text-[var(--theme-text,white)] hover:bg-[var(--theme-selection,color-mix(in_oklab,var(--color-red-600)_60%,transparent))] disabled:cursor-wait disabled:opacity-50" onClick={() => onResolve(permission.requestId, "deny")}>{isPlan ? "Reject" : "Deny"}</button>
-            <button disabled={submitting} className="rounded border border-red-700/70 px-2 py-1 text-xs text-red-200 hover:bg-red-950/50 disabled:cursor-wait disabled:opacity-50" onClick={() => setFeedbackOpen(true)}>{isPlan ? "Request changes" : "Deny with feedback"}</button>
-            {submitting && <span role="status" className="self-center text-xs text-yellow-300">Submitting…</span>}
+            <Button size="sm" variant="danger-outline" disabled={submitting} onClick={() => onResolve(permission.requestId, "deny")}>{isPlan ? "Reject" : "Deny"}</Button>
+            <Button size="sm" variant="outline" disabled={submitting} onClick={() => setFeedbackOpen(true)}>{isPlan ? "Request changes" : "Deny with feedback"}</Button>
+            {submitting && <span role="status" className="self-center text-xs text-lw-text-2">Submitting…</span>}
           </div>
           {feedbackOpen && (
             <div className="space-y-2">
-              <label className="block text-xs text-zinc-300" htmlFor={`permission-feedback-${permission.requestId}`}>Feedback for {agentToolName(agentKind)}</label>
-              <textarea id={`permission-feedback-${permission.requestId}`} value={feedback} disabled={submitting} onChange={(event) => setFeedback(event.target.value)} className="min-h-20 w-full resize-y rounded border border-zinc-700 bg-zinc-950 p-2 text-sm text-zinc-200 focus:border-red-500 focus:outline-none" />
+              <label className="block text-xs text-lw-text" htmlFor={`permission-feedback-${permission.requestId}`}>Feedback for {agentToolName(agentKind)}</label>
+              <textarea id={`permission-feedback-${permission.requestId}`} value={feedback} disabled={submitting} onChange={(event) => setFeedback(event.target.value)} className="min-h-20 w-full resize-y rounded-md border border-lw-line-strong bg-lw-ground p-2 text-sm text-lw-text focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[var(--theme-focus,var(--color-lw-accent))]" />
               <div className="flex flex-wrap gap-2">
-                <button disabled={submitting || !feedback.trim()} className="rounded bg-[var(--theme-selection,color-mix(in_oklab,var(--color-red-700)_60%,transparent))] px-2 py-1 text-xs text-[var(--theme-text,white)] disabled:opacity-40" onClick={() => onResolve(permission.requestId, "deny", feedback.trim())}>Send denial</button>
-                <button disabled={submitting} className="rounded px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-800" onClick={() => { setFeedbackOpen(false); setFeedback("") }}>Cancel</button>
+                <Button size="sm" variant="danger-outline" disabled={submitting || !feedback.trim()} onClick={() => onResolve(permission.requestId, "deny", feedback.trim())}>Send denial</Button>
+                <Button size="sm" variant="ghost" disabled={submitting} onClick={() => { setFeedbackOpen(false); setFeedback("") }}>Cancel</Button>
               </div>
             </div>
           )}
@@ -308,7 +314,7 @@ export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, 
   })
 
   return (
-    <div ref={panelRef} className="relative flex h-full min-w-0 w-full flex-1 flex-col overflow-hidden bg-lw-ground font-lw text-[13px] leading-5 text-lw-text">
+    <div ref={panelRef} className="relative flex h-full min-w-0 w-full flex-1 flex-col overflow-hidden bg-lw-ground font-lw text-body-dense text-lw-text">
       <AgentChatHeader
         state={headerState}
         time={stateTime}
@@ -544,7 +550,7 @@ function messageRow({ item, agentKind }: FeedRowProps & { item: NativeConversati
   if (item.role === "assistant") {
     return (
       <div className="flex justify-start px-4 py-2">
-        <div className={`min-w-0 max-w-full text-[13px] leading-[21px] text-[var(--theme-text,#c9c8d0)] ${item.isStreaming ? "opacity-80" : ""}`}>
+        <div className={`min-w-0 max-w-full text-body-dense text-lw-text ${item.isStreaming ? "opacity-80" : ""}`}>
           <ReviewMessageBody body={item.text} />
           {item.isStreaming && <span className="ml-0.5 animate-pulse">▋</span>}
         </div>
@@ -569,17 +575,18 @@ function actionRow({ item, agentKind, onPermission, onQuestion, ...row }: FeedRo
 // apart from what the person typed.
 function UserMessage({ text }: { text: string }) {
   const peerReeve = parseReeveMessage(text)
-  // Another instance's Reeve wrote this: its own block, with the Reeve's
-  // violet edge.
+  // Another instance's Reeve wrote this: its own block, in the Reeve's
+  // violet.
   if (peerReeve) {
     return (
       <div className="flex justify-end px-4 py-2">
         <div
           aria-label={`Message from the Reeve on ${peerReeve.instance}`}
-          className={`max-w-[75%] rounded-lg border-l-2 border-l-[var(--theme-keyword,#8b5cf6)] px-3 py-2 text-sm text-zinc-300 whitespace-pre-wrap break-words ${reeveWash}`}
+          className={`max-w-[75%] rounded-lg px-3 py-2 text-sm text-lw-text whitespace-pre-wrap break-words ${reeveCallout}`}
         >
-          <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--theme-keyword,#c4b5fd)]">
-            From the Reeve on <span className="normal-case">{peerReeve.instance}</span> · <span className="normal-case">{peerReeve.role}</span>
+          <div className="mb-1 flex flex-wrap items-center gap-x-2 text-xs font-medium text-[var(--theme-keyword,#c4b5fd)]">
+            <span>From the Reeve on {peerReeve.instance}</span>
+            <span className="text-lw-text-2">{peerReeve.role}</span>
           </div>
           <div>{peerReeve.body}</div>
         </div>
@@ -600,10 +607,11 @@ function UserMessage({ text }: { text: string }) {
         <div className="flex justify-end px-4 py-2">
           <div
             aria-label={peer ? `Message from agent ${peer}` : "Message from another agent"}
-            className="max-w-[75%] rounded-lg border border-fuchsia-800/60 bg-fuchsia-950/30 px-3 py-2 text-sm text-zinc-300 whitespace-pre-wrap break-words"
+            className="max-w-[75%] rounded-lg border border-lw-line-strong bg-lw-surface px-3 py-2 text-sm text-lw-text whitespace-pre-wrap break-words"
           >
-            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-fuchsia-400">
-              Agent{peer && <> · <span className="normal-case">{peer}</span></>}
+            <div className="mb-1 flex items-center gap-1.5 text-xs font-medium text-lw-text-2">
+              <Bot aria-hidden="true" size={12} className="shrink-0" />
+              <span>Agent{peer && <> <span className="font-lw-mono font-normal text-lw-text">{peer}</span></>}</span>
             </div>
             <div>{legato.body}</div>
           </div>
@@ -614,9 +622,12 @@ function UserMessage({ text }: { text: string }) {
       <div className="flex justify-end px-4 py-2">
         <div
           aria-label={`Message from Legato: ${legato.label}`}
-          className="max-w-[75%] rounded-lg border border-teal-800/60 bg-teal-950/30 px-3 py-2 text-sm text-zinc-300 whitespace-pre-wrap break-words"
+          className="max-w-[75%] rounded-lg border border-lw-line bg-lw-raised px-3 py-2 text-sm text-lw-text whitespace-pre-wrap break-words"
         >
-          <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-teal-400">Legato · {legato.label}</div>
+          <div className="mb-1 flex items-center gap-1.5 text-xs font-medium text-lw-text-2">
+            <Info aria-hidden="true" size={12} className="shrink-0" />
+            <span>Legato · {legato.label}</span>
+          </div>
           <div>{legato.body}</div>
         </div>
       </div>
@@ -624,7 +635,7 @@ function UserMessage({ text }: { text: string }) {
   }
   return (
     <div className="flex justify-end px-4 py-2">
-      <div className="max-w-[min(520px,85%)] rounded-[10px_10px_2px_10px] border border-lw-line-strong bg-lw-selected px-3 py-2 text-[13px] text-lw-text whitespace-pre-wrap break-words">
+      <div className="max-w-[min(520px,85%)] rounded-[10px_10px_2px_10px] border border-lw-line-strong bg-lw-selected px-3 py-2 text-body-dense text-lw-text whitespace-pre-wrap break-words">
         {text}
       </div>
     </div>
@@ -653,19 +664,16 @@ function BangResult({ bang: b }: { bang: NonNullable<NativeConversationItem["ban
   const pending = b.exitCode === -1
   const success = b.exitCode === 0
   return (
-    <div className={`mx-4 my-1.5 overflow-hidden rounded-lg border bg-zinc-900/50 ${bangBorder(pending, success)}`}>
+    <div className={`mx-4 my-1.5 overflow-hidden rounded-lg border bg-lw-surface ${bangBorder(pending, success)}`}>
       <div className="flex items-center gap-2 px-3 py-1.5">
-        <span className="flex items-center gap-1 text-amber-400 shrink-0">
-          <Terminal size={13} />
-          <span className="text-[10px] font-semibold uppercase tracking-wide">bash</span>
-        </span>
-        <span className="font-mono text-xs text-zinc-300 truncate">{b.command}</span>
+        <Chip icon={Terminal}>bash</Chip>
+        <span className="truncate font-lw-mono text-xs text-lw-text">{b.command}</span>
         {!pending && (
-          <span className={`text-xs ml-auto shrink-0 ${success ? "text-amber-500/80" : "text-red-500"}`}>
+          <span className={`text-xs ml-auto shrink-0 ${success ? "text-lw-text-2" : "text-lw-error"}`}>
             exit {b.exitCode}{b.timedOut ? " (timed out)" : ""}
           </span>
         )}
-        {pending && <span className="ml-auto text-xs text-amber-400/60 animate-pulse">running…</span>}
+        {pending && <span className="ml-auto text-xs text-lw-text-2 animate-pulse">running…</span>}
       </div>
       {!pending && <BangOutput stdout={b.stdout} stderr={b.stderr} />}
     </div>
@@ -673,16 +681,16 @@ function BangResult({ bang: b }: { bang: NonNullable<NativeConversationItem["ban
 }
 
 function bangBorder(pending: boolean, success: boolean): string {
-  if (pending) return "border-amber-500/60"
-  return success ? "border-amber-500/40" : "border-red-700/50"
+  if (pending) return "border-lw-line-strong"
+  return success ? "border-lw-line" : "border-lw-error/50"
 }
 
 function BangOutput({ stdout, stderr }: { stdout: string; stderr: string }) {
   if (!stdout && !stderr) return null
   return (
-    <div className="border-t border-amber-900/30 px-3 py-2">
-      {stdout && <pre className="font-mono text-xs text-zinc-300 whitespace-pre-wrap max-h-60 overflow-y-auto">{stdout}</pre>}
-      {stderr && <pre className="font-mono text-xs text-red-400 whitespace-pre-wrap max-h-40 overflow-y-auto mt-1">{stderr}</pre>}
+    <div className="border-t border-lw-line px-3 py-2">
+      {stdout && <pre className="font-lw-mono text-xs text-lw-text whitespace-pre-wrap max-h-60 overflow-y-auto">{stdout}</pre>}
+      {stderr && <pre className="font-lw-mono text-xs text-lw-error whitespace-pre-wrap max-h-40 overflow-y-auto mt-1">{stderr}</pre>}
     </div>
   )
 }
@@ -693,8 +701,8 @@ function NoEndpoint({ agentKind, error }: { agentKind?: string; error: string })
   return (
     <div className="flex h-full items-center justify-center">
       <div className="text-center">
-        <p className="text-zinc-500 mb-2">{isChimeraKind(agentKind) ? "No Chimera endpoint discovered" : `No ${agentToolName(agentKind)} bridge connected`}</p>
-        <p className="text-xs text-zinc-600">{error}</p>
+        <p className="mb-2 text-lw-text-2">{isChimeraKind(agentKind) ? "No Chimera endpoint discovered" : `No ${agentToolName(agentKind)} bridge connected`}</p>
+        <p className="text-xs text-lw-text-2">{error}</p>
       </div>
     </div>
   )
@@ -770,17 +778,17 @@ const StepGroup = memo(function StepGroup({ agentId, rows }: { agentId: string; 
     <div
       role={boxed ? "group" : undefined}
       aria-label={boxed ? label : undefined}
-      className={bare ? "mx-4 my-1" : "mx-4 my-1.5 divide-y divide-zinc-800 overflow-hidden rounded-lg border border-zinc-700 bg-zinc-900/50"}
+      className={bare ? "mx-4 my-1" : "mx-4 my-1.5 divide-y divide-lw-line overflow-hidden rounded-lg border border-lw-line bg-lw-surface"}
     >
       {earlier > 0 && (
         <button
           aria-expanded={showEarlier}
-          className="flex w-full items-center gap-2 px-3 py-1 text-left text-xs text-zinc-500 transition-colors hover:text-zinc-300"
+          className="flex w-full items-center gap-2 px-3 py-1 text-left text-xs text-lw-text-2 transition-colors hover:text-lw-text"
           onClick={() => setShowEarlier(!showEarlier)}
         >
           <span className="shrink-0">{earlier} earlier tool calls</span>
-          <span className="min-w-0 truncate text-zinc-600">{toolCounts(tools.slice(0, earlier))}</span>
-          <span className="ml-auto shrink-0">{showEarlier ? "▼" : "▶"}</span>
+          <span className="min-w-0 truncate">{toolCounts(tools.slice(0, earlier))}</span>
+          <DisclosureIcon open={showEarlier} className="ml-auto" />
         </button>
       )}
       {rows.slice(first).map((row) => row.tool
@@ -805,13 +813,13 @@ const ThinkingRow = memo(function ThinkingRow({ item, boxed }: { item: NativeCon
         className={`flex w-full items-center gap-2 text-left text-xs ${boxed ? "px-3 py-1" : "px-1 py-0.5"}`}
         onClick={() => setExpanded(!expanded)}
       >
-        <span className="shrink-0 rounded bg-zinc-800 px-1.5 py-0.5 italic text-zinc-400">Thinking</span>
-        <span className="min-w-0 truncate italic text-zinc-500">{line}</span>
-        {item.isStreaming && <span aria-hidden="true" className="shrink-0 animate-pulse text-zinc-500">▋</span>}
-        <span aria-hidden="true" className="ml-auto shrink-0 text-zinc-500">{expanded ? "▼" : "▶"}</span>
+        <Chip className="italic">Thinking</Chip>
+        <span className="min-w-0 truncate italic text-lw-text-2">{line}</span>
+        {item.isStreaming && <span aria-hidden="true" className="shrink-0 animate-pulse text-lw-text-2">▋</span>}
+        <DisclosureIcon open={expanded} className="ml-auto" />
       </button>
       {expanded && (
-        <div className={`text-xs text-zinc-400 ${boxed ? "border-t border-zinc-800 px-3 py-2" : "px-1 py-1"}`}>
+        <div className={`text-xs text-lw-text-2 ${boxed ? "border-t border-lw-line px-3 py-2" : "px-1 py-1"}`}>
           <ReviewMessageBody body={item.text} />
         </div>
       )}
@@ -854,19 +862,19 @@ function LegatoEventRow({ label, body }: { label: string; body: string }) {
   const failed = /\b\d+ failed\b|denied|rolled back/.test(summary)
   return (
     <div className="px-4 py-1">
-      <div className="rounded-md border border-zinc-800/80 bg-zinc-900/30">
+      <div className="rounded-md border border-lw-line bg-lw-surface">
         <button
           type="button"
           aria-expanded={expanded}
           className="flex w-full min-w-0 items-center gap-2 px-3 py-1 text-left"
           onClick={() => setExpanded(!expanded)}
         >
-          <span className="shrink-0 rounded bg-teal-950/60 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-teal-400">Legato · {label}</span>
-          <span className={`min-w-0 truncate font-mono text-xs ${failed ? "text-red-400" : "text-zinc-400"}`}>{summary}</span>
-          <span className="ml-auto shrink-0 text-xs text-zinc-500">{expanded ? "▼" : "▶"}</span>
+          <Chip>Legato · {label}</Chip>
+          <span className={`min-w-0 truncate font-lw-mono text-xs ${failed ? "text-lw-error" : "text-lw-text-2"}`}>{summary}</span>
+          <DisclosureIcon open={expanded} className="ml-auto" />
         </button>
         {expanded && (
-          <div className="max-h-96 overflow-auto border-t border-zinc-800 px-3 py-2 font-mono text-xs text-zinc-300 whitespace-pre-wrap break-words">
+          <div className="max-h-96 overflow-auto border-t border-lw-line px-3 py-2 font-lw-mono text-xs text-lw-text whitespace-pre-wrap break-words">
             {body.trim()}
           </div>
         )}

@@ -9,6 +9,9 @@
 @theme {
   --font-lw: "Geist Sans", "Geist", system-ui, -apple-system, sans-serif;
   --font-lw-mono: "Geist Mono", ui-monospace, "SFMono-Regular", monospace;
+  /* body-dense (DESIGN.md § Typography): lists, cards and the conversation */
+  --text-body-dense: 0.8125rem;
+  --text-body-dense--line-height: 1.25rem;
 
   --color-lw-rail: #0c0c0f;
   --color-lw-ground: #111114;
