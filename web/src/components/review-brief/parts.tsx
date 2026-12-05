@@ -16,7 +16,7 @@ export function BriefText({ text }: { text: string }) {
 }
 
 export function Kbd({ children, className }: { children: ReactNode; className?: string }) {
-  return <kbd className={cn("rounded border border-lw-line px-1 font-mono text-[10px] leading-4 text-lw-text-2", className)}>{children}</kbd>
+  return <kbd className={cn("rounded border border-lw-line px-1 font-lw-mono text-xs leading-4 text-lw-text-2", className)}>{children}</kbd>
 }
 
 const severityDot: Record<string, string> = { high: "bg-lw-error", medium: "bg-lw-needs", low: "bg-lw-text-2" }
@@ -37,7 +37,7 @@ export function Severity({ severity }: { severity: ReviewBriefItem["severity"] }
 
 const stateChip: Partial<Record<BriefItemState, [string, string]>> = {
   needs: ["Needs you", "bg-lw-needs-soft text-lw-needs"],
-  answered: ["Answered · needs you", "bg-lw-needs-soft text-lw-needs"],
+  answered: ["Answered, needs you", "bg-lw-needs-soft text-lw-needs"],
   waiting: ["Waiting on the agent", "bg-lw-live-soft text-lw-live"],
   acknowledged: ["Acknowledged", "bg-lw-done-soft text-lw-done"],
   flagged: ["Flagged", "bg-lw-raised text-lw-text"],

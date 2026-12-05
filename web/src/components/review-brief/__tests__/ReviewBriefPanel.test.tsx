@@ -149,7 +149,7 @@ describe("ReviewBriefPanel", () => {
     })
     render(<ReviewBriefPanel baseUrl="" brief={asked} agent={{ task_id: "LEG-761", state: "idle" }} />)
     const thread = within(card("One")).getByRole("region", { name: "Questions to the agent" })
-    expect(card("One").textContent).toContain("Answered · needs you")
+    expect(card("One").textContent).toContain("Answered, needs you")
     expect(thread.textContent).toContain("Why 10 minutes?")
     expect(thread.textContent).toContain("LEG-761's agent")
     expect(thread.textContent).toContain("New answer")
@@ -173,7 +173,7 @@ describe("ReviewBriefPanel", () => {
     const group = screen.getByRole("region", { name: "Waiting on the agent" })
     expect(within(group).getAllByRole("article")).toHaveLength(2)
     // Delivered when the agent started, not when it was asked.
-    expect(card("One").textContent).toContain(`Delivered at ${clock("2026-12-03T14:21:00Z")} · the agent is working on it`)
+    expect(card("One").textContent).toContain(`Delivered at ${clock("2026-12-03T14:21:00Z")}, and the agent is working on it`)
     expect(card("Two").textContent).toContain("Queued until the agent starts")
   })
 

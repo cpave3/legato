@@ -160,7 +160,7 @@ describe("ReviewBriefPage", () => {
   it("removes a closed loop's brief from the queue after asking", async () => {
     mocks.entry = entry({ loop_state: "closed" })
     renderPage()
-    expect(screen.getByText("loop closed")).toBeTruthy()
+    expect(screen.getByText("Loop closed")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "More actions" }))
     fireEvent.click(screen.getByRole("menuitem", { name: /Remove from the queue/ }))
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }))

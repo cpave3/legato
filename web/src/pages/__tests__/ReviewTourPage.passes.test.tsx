@@ -73,7 +73,8 @@ describe("ReviewTourPage with several passes", () => {
     renderPage()
 
     const first = screen.getByRole("region", { name: "Pass 1" })
-    expect(first.textContent).toContain("Pass 1 · superseded")
+    expect(within(first).getByRole("heading", { name: "Pass 1" })).toBeTruthy()
+    expect(within(first).getByText("Superseded")).toBeTruthy()
     expect(within(first).getByText("Old chapter")).toBeTruthy()
     const second = screen.getByRole("region", { name: "Pass 2" })
     expect(second.textContent).toContain("Look again at retries")
@@ -88,7 +89,7 @@ describe("ReviewTourPage with several passes", () => {
     fireEvent.click(screen.getByText("Commits (1)"))
     const commit = screen.getByRole("button", { name: "Commit 1: Commit: retry" })
     expect(commit.textContent).toContain("abcdef12")
-    expect(commit.textContent).toContain("rewritten")
+    expect(commit.textContent).toContain("Rewritten")
     fireEvent.click(commit)
 
     expect(await screen.findByText("History rewritten — this step is no longer on the current branch.")).toBeTruthy()
@@ -145,11 +146,11 @@ describe("ReviewTourPage with several passes", () => {
   it("says it is loading, and why a tour could not be read", () => {
     Object.assign(tourState, { loading: true, loaded: false })
     const { unmount } = renderPage()
-    expect(screen.getByText("Loading the review…")).toBeTruthy()
+    expect(screen.getByText("Loading the review")).toBeTruthy()
     unmount()
 
     Object.assign(tourState, { loading: false, error: "tour not found" })
     renderPage()
-    expect(screen.getByRole("alert").textContent).toBe("tour not found")
+    expect(screen.getByRole("alert").textContent).toBe("Could not load the review: tour not found")
   })
 })

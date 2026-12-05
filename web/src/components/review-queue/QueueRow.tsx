@@ -49,7 +49,7 @@ function TopLine({ item, group }: { item: ReviewQueueItem; group: QueueGroup }) 
   }
   if (group === "waiting") {
     const asked = item.brief_asked_at ? `Asked ${clock(item.brief_asked_at)}` : "Asked"
-    return <p className="mt-1.5 flex items-center gap-1.5 text-xs text-lw-text-2"><span aria-hidden className="size-1.5 rounded-full bg-lw-live" />{asked}{item.agent_state === "working" ? " · the agent is working on it" : ""}</p>
+    return <p className="mt-1.5 flex items-center gap-1.5 text-xs text-lw-text-2"><span aria-hidden className="size-1.5 rounded-full bg-lw-live" />{asked}{item.agent_state === "working" ? ", and the agent is working on it" : ""}</p>
   }
   if (isBriefEntry(item) && group === "nothing") {
     return <p className="mt-1.5 text-xs text-lw-text-2">{item.nothing_needed ? `The briefer found nothing for you${item.revision ? ` in revision ${item.revision}` : ""}` : "Every item is settled"}</p>
@@ -104,11 +104,11 @@ export function QueueRow({ item, group, focused, selected, selecting, busy, onTo
       {focused && <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-inset ring-lw-accent-ring" />}
       <label className={cn("relative z-10 flex items-center justify-center self-stretch md:pl-1", !selecting && "max-md:hidden")}>
         <input type="checkbox" aria-label={`Select ${name}`} checked={selected} onChange={onToggle}
-          className={cn("size-4 cursor-pointer accent-indigo-500 max-md:size-5", !(selecting || selected || focused) && "opacity-0 focus-visible:opacity-100 group-hover:opacity-100")} />
+          className={cn("size-4 cursor-pointer accent-lw-accent max-md:size-5", !(selecting || selected || focused) && "opacity-0 focus-visible:opacity-100 group-hover:opacity-100")} />
       </label>
-      <Link to={reviewQueueHref(item)} onFocus={onFocus} className="relative flex min-w-0 flex-col px-4 py-3 md:px-0 md:pr-4">
+      <Link to={reviewQueueHref(item)} onFocus={onFocus} className={cn("relative flex min-w-0 flex-col px-4 py-3 md:px-0 md:pr-4", completable && "max-md:pr-32")}>
         <RowMeta item={item} />
-        <h3 className="text-[15px] font-semibold leading-snug text-lw-text md:order-1 md:truncate md:text-sm">{name}</h3>
+        <h3 className="text-base font-semibold leading-snug text-lw-text md:order-1 md:truncate md:text-sm">{name}</h3>
         <div className="mt-2 flex flex-wrap gap-1.5 md:hidden"><Status item={item} /></div>
         <div className="min-w-0 md:order-3"><TopLine item={item} group={group} /></div>
       </Link>

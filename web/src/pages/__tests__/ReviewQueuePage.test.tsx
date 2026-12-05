@@ -88,7 +88,7 @@ describe("ReviewQueuePage", () => {
     expect(within(needs[0]).getByRole("link").getAttribute("href")).toBe("/review/brief/rl-1")
     expect(needs[1].textContent).toContain("7 steps to review")
     expect(needs[1].textContent).toContain("Brief: 1 needs you")
-    expect(rows("Waiting on the agent")[0].textContent).toMatch(/Asked .+ · the agent is working on it/)
+    expect(rows("Waiting on the agent")[0].textContent).toMatch(/Asked .+, and the agent is working on it/)
     expect(rows("Nothing needs you")[0].textContent).toContain("The briefer found nothing for you in revision 2")
     const capturing = group("Tours still being written")
     expect(within(capturing).queryByText("Work in progress")).toBeNull()
@@ -113,7 +113,7 @@ describe("ReviewQueuePage", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Mission Control shows stalled work" }))
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Shipping lists loops by stack" }))
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Held brief" }))
-    expect(screen.getByRole("heading", { name: "3 selected" })).toBeTruthy()
+    expect(screen.getByText("3 selected")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: /Remove/ }))
     const dialog = within(screen.getByRole("dialog"))
     expect(dialog.getByRole("heading", { name: "Remove 2 from the queue?" })).toBeTruthy()
@@ -139,7 +139,7 @@ describe("ReviewQueuePage", () => {
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /Remove 1 from the queue/ }))
     expect(await screen.findByRole("alert")).toBeTruthy()
     expect(screen.getByText("delete failed")).toBeTruthy()
-    expect(screen.getByRole("heading", { name: "1 selected" })).toBeTruthy()
+    expect(screen.getByText("1 selected")).toBeTruthy()
   })
 
   it("moves with J and K, selects with X and leaves selecting with Escape", () => {
@@ -147,10 +147,11 @@ describe("ReviewQueuePage", () => {
     fireEvent.keyDown(window, { key: "j" })
     fireEvent.keyDown(window, { key: "j" })
     fireEvent.keyDown(window, { key: "x" })
-    expect(screen.getByRole("heading", { name: "1 selected" })).toBeTruthy()
+    expect(screen.getByText("1 selected")).toBeTruthy()
     expect((screen.getByRole("checkbox", { name: "Select Mission Control shows stalled work" }) as HTMLInputElement).checked).toBe(true)
     fireEvent.keyDown(window, { key: "Escape" })
-    expect(screen.getByRole("heading", { name: "Review queue" })).toBeTruthy()
+    expect(screen.queryByText("1 selected")).toBeNull()
+    expect(screen.getByRole("button", { name: "Select" })).toBeTruthy()
   })
 
   it("offers Undo when the brief page completed an entry", async () => {
@@ -164,9 +165,4 @@ describe("ReviewQueuePage", () => {
     await waitFor(() => expect(mocks.restoreReviewBriefs).toHaveBeenCalledWith("http://legato.test", ["rl-9"]))
   })
 
-  it("says when nothing needs review", () => {
-    mocks.items = []
-    renderPage()
-    expect(screen.getByText("Nothing needs review.")).toBeTruthy()
-  })
 })

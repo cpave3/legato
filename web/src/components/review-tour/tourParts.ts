@@ -3,11 +3,13 @@
 import type { DocumentImage } from "../../lib/documentImages"
 import type { FileDiff, ReviewHunkNote, ReviewPassView, ReviewStep, ReviewTourView } from "../../lib/review"
 
+// A step's risk in the ink of the state it asks of the reviewer; the word
+// beside it says which.
 export const riskColor: Record<string, string> = {
-  low: "text-emerald-400",
-  medium: "text-amber-300",
-  high: "text-red-400",
-  unsure: "text-violet-300",
+  low: "text-lw-text-2",
+  medium: "text-lw-needs",
+  high: "text-lw-error",
+  unsure: "text-lw-done",
 }
 
 // A document with no image files: one list, so that what is drawn from it
