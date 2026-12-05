@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"strconv"
 	"strings"
-	"syscall"
 )
 
 // ChangeKey is what a stat says of a file, enough to tell that it may have
@@ -53,10 +52,7 @@ func ParseChangeKey(s string) (ChangeKey, error) {
 // keyOf reads a ChangeKey from an lstat or fstat result.
 func keyOf(info fs.FileInfo) ChangeKey {
 	key := ChangeKey{Size: info.Size(), ModTimeNs: info.ModTime().UnixNano()}
-	if st, ok := info.Sys().(*syscall.Stat_t); ok {
-		key.ChangeTimeNs = changeTime(st).Nano()
-		key.Inode = st.Ino
-	}
+	key.ChangeTimeNs, key.Inode = sysKey(info)
 	return key
 }
 
