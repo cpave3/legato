@@ -25,7 +25,7 @@ describe("audit navigation", () => {
     expect(desktop.getAttribute("aria-current")).toBe("page")
 
     fireEvent.click(screen.getByRole("button", { name: "More" }))
-    const reportLinks = screen.getAllByRole("link", { name: /^Audit( log)?$/ })
+    const reportLinks = screen.getAllByRole("link", { name: "Audit" })
     expect(reportLinks.length).toBeGreaterThan(1)
     expect(reportLinks.some(link => link.getAttribute("href") === "/audit")).toBe(true)
     expect(screen.getByRole("heading", { name: "Audit route" })).toBeTruthy()

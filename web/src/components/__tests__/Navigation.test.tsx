@@ -66,7 +66,7 @@ describe("the rail", () => {
     renderAt("/board")
 
     const names = within(rail()).getAllByRole("link").map((link) => link.textContent)
-    expect(names).toEqual(["Mission", "Agents", "Ensemble", "Board", "Review", "Shipping", "Plans", "Designs", "Flows", "Macros", "Learning", "Reports", "Remote", "Audit", "Settings"])
+    expect(names).toEqual(["Mission", "Agents", "Ensemble", "Board", "Review", "Shipping", "Plans", "Designs", "Workflows", "Macros", "Learning", "Reports", "Remote", "Audit", "Settings"])
     expect(within(rail()).getAllByRole("separator")).toHaveLength(3)
     expect(within(rail()).getByRole("link", { name: "Board" }).getAttribute("aria-current")).toBe("page")
   })
@@ -90,7 +90,7 @@ describe("the rail", () => {
     expect(within(mission).getByText("4")).toBeTruthy()
     expect(within(rail()).getByRole("link", { name: "Review: 1 to review" })).toBeTruthy()
     expect(within(rail()).getByRole("link", { name: "Plans: 8 to decide" })).toBeTruthy()
-    expect(within(rail()).getByRole("link", { name: "Flows: 3 need attention" })).toBeTruthy()
+    expect(within(rail()).getByRole("link", { name: "Workflows: 3 need attention" })).toBeTruthy()
     expect(within(within(rail()).getByRole("link", { name: "Learning: 5 to decide" })).getByText("5")).toBeTruthy()
   })
 
@@ -114,20 +114,20 @@ describe("the rail", () => {
 
   it("says whether the page is in touch with Legato", () => {
     renderAt("/board")
-    expect(within(rail()).getByText("sync")).toBeTruthy()
+    expect(within(rail()).getByText("Synced")).toBeTruthy()
   })
 
   it("says when it is not, once the connection is lost", () => {
     state.connected = false
     state.lost = true
     renderAt("/board")
-    expect(within(rail()).getByText("offline")).toBeTruthy()
+    expect(within(rail()).getByText("Offline")).toBeTruthy()
   })
 
-  it("keeps saying sync while it reconnects", () => {
+  it("keeps saying Synced while it reconnects", () => {
     state.connected = false
     renderAt("/board")
-    expect(within(rail()).getByText("sync")).toBeTruthy()
+    expect(within(rail()).getByText("Synced")).toBeTruthy()
   })
 })
 
@@ -155,7 +155,7 @@ describe("the More sheet", () => {
     const queues = within(sheet).getByRole("group", { name: "Queues" })
     expect(within(queues).getAllByRole("link").map((link) => link.textContent)).toEqual(["Shipping", "Plans8", "Designs", "Learning2"])
     const tools = within(sheet).getByRole("group", { name: "Tools" })
-    expect(within(tools).getAllByRole("link").map((link) => link.textContent)).toEqual(["Workflows", "Macros", "Reports", "Remote", "Audit log"])
+    expect(within(tools).getAllByRole("link").map((link) => link.textContent)).toEqual(["Workflows", "Macros", "Reports", "Remote", "Audit"])
     expect(within(sheet).getByRole("link", { name: "Pair with QR code" }).getAttribute("href")).toBe("/settings?pair=qr")
     expect(within(sheet).getByRole("link", { name: "All settings" }).getAttribute("href")).toBe("/settings")
   })

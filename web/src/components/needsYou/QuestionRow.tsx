@@ -8,6 +8,7 @@ import { shortAge } from "../../lib/needsYou"
 import { entryCard } from "../../lib/needsYouIcons"
 import { approvalQuestions, recommended } from "../../lib/questionDrafts"
 import { useApprovalDecision, useScrollIntoViewWhen } from "../approvals/useApprovalCard"
+import { Chip } from "../ui/Chip"
 import { button, EntryHead, quiet } from "./NeedsYouRow"
 
 export interface QuestionRowProps {
@@ -65,7 +66,7 @@ export function QuestionRow({ approval, onDone, here = false, focused = false, o
           return (
             <button key={option.label} type="button" disabled={busy} title={option.description} aria-label={label} className={button} onClick={() => void answer(option.label)}>
               {label}
-              {suggested && <span className="rounded bg-lw-accent-soft px-1 text-[10px] text-lw-accent-text">Recommended</span>}
+              {suggested && <Chip className="bg-lw-accent-soft text-lw-accent-text">Recommended</Chip>}
             </button>
           )
         })}

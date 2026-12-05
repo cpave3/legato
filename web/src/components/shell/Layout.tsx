@@ -1,5 +1,6 @@
 import { Suspense, useState, useEffect, useMemo, useRef } from "react"
 import { Outlet, useLocation, useNavigationType } from "react-router-dom"
+import { AlertTriangle } from "lucide-react"
 import { useWebSocket } from "../../hooks/useWebSocket"
 import { useServer } from "../../hooks/useServer"
 import { PlanApprovalModal } from "../PlanApprovalModal"
@@ -33,6 +34,7 @@ import { useFocusMode } from "../../lib/focusMode"
 import { LoadingState } from "../ui/LoadingState"
 import { MainWidthContext } from "../../hooks/useMainWidth"
 import { useElementWidth } from "../../hooks/useElementWidth"
+import { Button } from "../ui/Button"
 
 // useLeft is told of each navigation, to the page in view too. An address a page
 // puts right itself (its filter, an approval it took) is none; a link to where
@@ -132,9 +134,10 @@ export function Layout() {
       )}
 
       {updateRequired && (
-        <div role="alert" className="fixed inset-x-4 top-4 z-[70] mx-auto flex max-w-xl items-center justify-between gap-4 rounded-lg border border-amber-500/50 bg-zinc-950 p-4 text-sm text-zinc-200 shadow-xl">
-          <span>A newer Legato web build is available, but it could not be activated automatically.</span>
-          <button className="shrink-0 rounded bg-amber-400 px-3 py-1.5 font-medium text-zinc-950" onClick={retryUpdate}>Reload update</button>
+        <div role="alert" className="fixed inset-x-4 top-4 z-[70] mx-auto flex max-w-xl items-center gap-3 rounded-lg border border-lw-needs/50 bg-lw-surface p-4 text-sm text-lw-text shadow-(--shadow-lw-overlay)">
+          <AlertTriangle aria-hidden="true" className="size-4 shrink-0 text-lw-needs" />
+          <span className="flex-1">A newer Legato web build is available, but it could not be activated automatically.</span>
+          <Button size="sm" onClick={retryUpdate} className="shrink-0">Reload update</Button>
         </div>
       )}
       {!updateRequired && <UpdateNotice status={settings?.updates} baseUrl={baseUrl} />}

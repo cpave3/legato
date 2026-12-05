@@ -26,7 +26,6 @@
 :root[data-theme]:not([data-theme="legato"]) .bg-red-600 { background-color: var(--theme-error); color: var(--theme-canvas); }
 :root[data-theme]:not([data-theme="legato"]) .hover\:bg-red-500:hover { background-color: var(--theme-error); color: var(--theme-canvas); }
 :root[data-theme]:not([data-theme="legato"]) .border-red-500,
-:root[data-theme]:not([data-theme="legato"]) .border-red-700,
 :root[data-theme]:not([data-theme="legato"]) .border-red-800,
 :root[data-theme]:not([data-theme="legato"]) .border-red-900 { border-color: var(--theme-border); }
 :root[data-theme]:not([data-theme="legato"]) .text-green-300,
@@ -49,7 +48,6 @@
 :root[data-theme]:not([data-theme="legato"]) .bg-emerald-600 { background-color: var(--theme-success); color: var(--theme-canvas); }
 :root[data-theme]:not([data-theme="legato"]) .hover\:bg-emerald-500:hover { background-color: var(--theme-success); color: var(--theme-canvas); }
 :root[data-theme]:not([data-theme="legato"]) .border-emerald-500,
-:root[data-theme]:not([data-theme="legato"]) .border-emerald-700,
 :root[data-theme]:not([data-theme="legato"]) .border-emerald-800,
 :root[data-theme]:not([data-theme="legato"]) .border-emerald-900 { border-color: var(--theme-border); }
 :root[data-theme]:not([data-theme="legato"]) .text-amber-50,

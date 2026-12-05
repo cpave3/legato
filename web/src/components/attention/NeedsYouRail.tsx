@@ -10,6 +10,7 @@ import { kindIcons, toneClass } from "../../lib/needsYouIcons"
 import { approvalQuestions } from "../../lib/questionDrafts"
 import { FocusButton } from "../approvals/ApprovalTray"
 import { Stream } from "./Stream"
+import { Chip } from "../ui/Chip"
 
 const iconButton = "inline-flex h-7 w-7 items-center justify-center rounded-md text-lw-text-2 hover:bg-lw-raised hover:text-lw-text"
 
@@ -18,8 +19,8 @@ export function RailFooter({ hidden, fyi }: { hidden: number; fyi: number }) {
   const left = railLeavesOut(hidden, fyi)
   if (!left) return null
   return (
-    <div className="flex flex-wrap gap-x-1.5 border-t border-lw-line px-4 py-2.5 text-[11.5px] text-lw-text-2">
-      <span>{left}</span><span>·</span><Link to="/attention?view=all" className="text-lw-link hover:underline">All in Attention</Link>
+    <div className="flex flex-wrap gap-x-3 border-t border-lw-line px-4 py-2.5 text-xs text-lw-text-2">
+      <span>{left}</span><Link to="/attention?view=all" className="text-lw-link hover:underline">All in Attention</Link>
     </div>
   )
 }
@@ -79,8 +80,8 @@ function ItemIcon({ item, here }: { item: AttentionItem; here: boolean }) {
         <Icon size={16} aria-hidden="true" />
       </button>
       {tip && (
-        <div id={`rail-tip-${item.id}`} role="tooltip" className="absolute right-11 top-[-4px] z-30 w-60 rounded-lg border border-lw-line-strong/40 bg-lw-raised p-2.5 text-left text-xs leading-snug text-lw-text shadow-xl">
-          {key && <div className="mb-1 text-[11px] text-lw-text-2">{key}{here ? " · this agent" : ""}</div>}
+        <div id={`rail-tip-${item.id}`} role="tooltip" className="absolute right-11 -top-1 z-30 w-60 rounded-lg border border-lw-line-strong/40 bg-lw-raised p-2.5 text-left text-xs leading-snug text-lw-text shadow-(--shadow-lw-overlay)">
+          {key && <div className="mb-1 flex flex-wrap gap-x-2 text-xs text-lw-text-2"><span>{key}</span>{here && <span className="text-lw-accent-text">This agent</span>}</div>}
           <b className="font-semibold">{item.title}</b>
           {item.reason && <div className="mt-1 text-lw-text-2">{item.reason}</div>}
         </div>
@@ -94,14 +95,14 @@ function Open({ list, approvals, count }: ReturnType<typeof useStream>) {
     <aside aria-label="Attention" style={{ width: RAIL_OPEN }} className="hidden shrink-0 flex-col border-l border-lw-line bg-lw-rail md:flex">
       <div className="flex h-14 shrink-0 items-center gap-2 border-b border-lw-line pl-4 pr-2">
         <span className="text-sm font-semibold text-lw-text">Attention</span>
-        {count > 0 && <span className="rounded-full bg-lw-needs-soft px-2 py-0.5 text-[11px] font-semibold text-lw-needs">{count}</span>}
+        {count > 0 && <Chip tone="needs" className="tabular-nums">{count}</Chip>}
         <span className="flex-1" />
         {approvals.asking && <FocusButton />}
         <Link to="/settings#needs-you-rail" className={iconButton} aria-label="What the rail shows"><SlidersHorizontal size={16} aria-hidden="true" /></Link>
         <button type="button" className={iconButton} aria-label="Fold the rail" onClick={() => setRailFolded(true)}><ChevronRight size={16} aria-hidden="true" /></button>
       </div>
       {list.error && <p role="alert" className="mx-3 mt-2 text-xs text-lw-error">{list.error}</p>}
-      <Stream list={list} approvals={approvals} empty={<p className="m-0 text-[12.5px] leading-normal text-lw-text-2">What agents ask, the decisions of your work and alerts appear here when they come.</p>} />
+      <Stream list={list} approvals={approvals} empty={<p className="m-0 text-[13px] leading-5 text-lw-text-2">What agents ask, the decisions of your work and alerts appear here when they come.</p>} />
       <RailFooter hidden={list.hidden} fyi={list.fyi} />
     </aside>
   )

@@ -211,7 +211,7 @@ The TUI and Attention cannot allow a signed approval; they tell you to use your 
 
 Legato records each request, grant, denial, use, refusal and revocation, with the time, the agent, the task, the credential, the operation and the resource. It never records a secret. Each row holds a hash of the row before it, so a changed or missing row shows.
 
-- In the web UI, open **Audit** in the side rail (**More › Audit log** on a phone).
+- In the web UI, open **Audit** in the side rail (**More › Audit** on a phone).
 - In a terminal:
 
   ```bash

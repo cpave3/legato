@@ -18,7 +18,7 @@ it("names More destinations with their full counts and marks the current page", 
   expect(screen.getByRole("link", { name: "Plans: 123 to decide" })).toHaveAttribute("aria-current", "page")
   expect(screen.getByRole("link", { name: "Learning: 2 to decide" })).not.toHaveAttribute("aria-current")
   expect(screen.getByRole("link", { name: "Workflows: 3 need attention" })).toHaveAttribute("href", "/workflows")
-  expect(screen.getByRole("link", { name: "Audit log" })).toHaveAttribute("href", "/audit")
+  expect(screen.getByRole("link", { name: "Audit" })).toHaveAttribute("href", "/audit")
   expect(screen.getByRole("link", { name: "Shipping" })).toHaveAttribute("href", "/shipping")
 })
 
@@ -37,11 +37,11 @@ it("keeps connection status separate from the Mission count", () => {
   const { rerender } = render(view(false))
   const mission = screen.getByRole("link", { name: "Mission: 4 need you" })
   const status = screen.getByRole("status", { name: "Connection" })
-  expect(status).toHaveTextContent("offline")
+  expect(status).toHaveTextContent("Offline")
   expect(mission).not.toContainElement(status)
   expect(screen.queryByLabelText("Disconnected")).not.toBeInTheDocument()
   rerender(view(true))
-  expect(screen.getByRole("status", { name: "Connection" })).toHaveTextContent("sync")
+  expect(screen.getByRole("status", { name: "Connection" })).toHaveTextContent("Synced")
   expect(screen.getByRole("link", { name: "Mission: 4 need you" })).toBeInTheDocument()
 })
 
