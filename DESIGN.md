@@ -183,6 +183,11 @@ components:
     textColor: "{colors.ink}"
     rounded: "{rounded.xl}"
     padding: "1rem"
+  list-row:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    padding: "0.75rem 1rem"
   task-card:
     backgroundColor: "{colors.panel}"
     textColor: "{colors.ink}"
@@ -250,7 +255,33 @@ Two weights per screen carry it: 400 and 600, with 500 for labels and buttons. S
 
 Spacing comes from the quarter-rem scale in the frontmatter (4, 8, 12, 16, 20, 24, 32, 48 px). Tight within a group, generous between groups, more space above a heading than below it.
 
-**Page frame.** Every routed page starts with the shared `PageHeader`: the h1 (page-title), an optional count, optional view tabs under it, actions on the right, and a divider rule under the band. The h1 says the same word as the rail label. On an item's page (a review tour, a brief) the h1 is still the rail word; the item's name is an h2 in the band under it, after a back link to the list, and the view tabs follow it. Content runs full width under it; only reading content (a plan or review document, a macro's text) caps its measure at 65ch. A page that refreshes says when it last read ("Updated 2m ago") beside a labelled Refresh button.
+**Page frame.** Every routed page starts with the shared `PageHeader`: the h1 (page-title), an optional count, optional view tabs under it, actions on the right, and a divider rule under the band. The h1 says the same word as the rail label. On an item's page (a review tour, a brief) the h1 is still the rail word; the item's name is an h2 in the band under it (`ItemHeading`), after a back link to the list, and the view tabs follow it. The rule runs the window's width; the band's content sits on the page's content column, so the h1 and the content share one left edge. Content sits on a centred column whose width the page's archetype sets (below); within it, reading prose (a plan or review document, a macro's text) caps its measure at 65ch. A page that refreshes says when it last read ("Updated 2m ago") beside a labelled Refresh button.
+
+### Page archetypes
+
+Every page is one of five archetypes. Pages of one archetype share their structure; a detail page may look different from another detail page, but its header, column, notices, actions and metadata sit in the same places. The page-by-page audit and the reasons are in `docs/analysis/page-archetypes-leg-869.md`; a new page names its archetype there.
+
+**Columns and gutters.** Content sits on one centred column (`PageColumn`, widths in `shell/pageWidth.ts`): **reading** 960px for an item's document, **list** 1080px for lists and for detail pages that hold cards rather than one document, **wide** 1280px for overviews of figures and tables, **full** for workspaces. The gutters are 16px on a phone, 24px from `sm`, 32px from `lg`, and past the column's width they grow with the window, so the column stays centred and never pins to the left edge. Nothing scrolls sideways at 320px; a table that must be wider scrolls inside its own region.
+
+- **List** (Plans, Designs, Review, Macros, Workflows, Learning). Built with `ListPage`, `ListSection`, `ListRows`, `ListRow`, `FilterBar` (`shell/ListParts.tsx`, `shell/FilterBar.tsx`).
+  - *Header:* `PageHeader` with the page's one primary action ("New macro") and, when it refreshes, Updated and Refresh. A selection mode (Review's Select) replaces the actions with what is picked and what to do with it.
+  - *Filters:* one `FilterBar` at the top of the column: the search first and widest, then the selects, each with a visible label above it; Any is a select's empty choice. A filter that narrows only one group sits at the top of that group.
+  - *Groups:* `ListSection`s in a column 32px apart, what waits for you first. A group's heading is section-title with its count beside it (needs-attention when it waits for you) and, from `md`, a short note at the right on how it is ordered. A group with nothing says so in one quiet line, or is left out when its absence says enough.
+  - *Rows:* a group's rows sit on one panel (`ListRows`), divided by rules, never a separate bordered card per row. A row (`ListRow`) has, left to right: an optional leading part (a thumbnail, a state), then the facts line (kind, key, state chip, revision, when) above the title (an h3, body, 600) and at most two lines of summary, then a trailing part (what needs you, when, an arrow). The whole of that is one link to the item. The row's own actions sit at its right outside the link; anything about the item that is not the item (the workflow gate that waits on it, its task) sits under it as a footer band. Hover is raised; the row J/K focus rests on is selected.
+  - *Opening an item:* the row's link goes to the item's own page; the item's page leads back with "All <items>". A list never opens an item in place, except Session history's side panel.
+  - *States:* loading is `LoadingState` filling the column; failed to load is an error `InlineNotice` at the top of the column with Retry, keeping any rows already read; nothing at all is `EmptyState` with at most one action; filtered to nothing is one line with "Clear filters".
+- **Detail** (a plan, a review brief, a workflow run, a learning, a Mission item). Built with `DetailPage` and `ItemHeading`.
+  - *Header:* `PageHeader` with the rail word, `ItemHeading` in its band (back link, the item's name as an h2, its facts: key, kind, state chip, revision), then the view tabs. The verdict bar or the item's main actions are the header's actions, at the right; secondary actions go in a ⋯ menu there.
+  - *Column:* the document on the reading column, centred. A detail that holds cards with an index beside them (the review brief) or panels and tables (a Mission item) uses the list column.
+  - *Notices* about the item (an earlier revision, a failed action, where else it is shown) sit at the top of the column, above the document, not as full-window bands.
+  - *Side panel:* a panel the item needs beside it (plan feedback) docks at the right of the reading column from `lg`, 25rem wide. The column and the panel are centred together (at most 960px plus 25rem), and the header's row spans both, so the h1 shares the document's left edge and the actions end above the panel. Below `lg` it is a sheet opened from the header.
+  - *States:* loading and failure keep the header band with the rail word, and show `LoadingState` or the error in the column.
+- **Overview** (Shipping, Mission, Reports, Audit, Remote, Session history). Built with `PageFrame`.
+  - *Header:* `PageHeader` with Updated and Refresh, and the view tabs (Reports' Time and Usage).
+  - *Column:* wide for figures and tables (Reports, Audit, Remote, Session history), list for an overview made of rows (Shipping). Mission keeps the full width: its lanes are a board-like composition the column would cramp.
+  - *Order:* a summary first (figures or a strip of counts), then sections, what waits for you first; a period or range picker sits at the top of the column like a list's filters.
+- **Workspace** (Board, Agents, the design canvas, a workflow's graph and its editor, the tour's Diff view, the Workflows map). The surface uses the whole window. Its header is `PageHeader` or `CanvasHeader` on the full width; it has no content column, and its gutters are 16px, then 24px from `sm`, as the board's columns are.
+- **Settings** keeps its own frame: the category nav beside one category, centred at 1152px with the category's content at 768px.
 
 Web navigation is the 64px left rail at `md` and wider, and a five-slot bottom bar with More below it; the app reserves the bar's height and the safe areas. Boards change composition on a phone rather than shrinking. Check 320px and 390px as well as wide views.
 
@@ -294,7 +325,9 @@ Shared web components live in `web/src/components/ui/` and `web/src/components/s
 
 - **Button** (`ui/Button.tsx`): variants primary, secondary, outline, ghost, danger-outline, all on lw roles; sizes default (44px min height), sm (36px), icon (44px), icon-sm (36px). One primary per view or group. The success/warning/destructive fill variants are retired.
 - **Verdict bar** (plans, designs, reviews): Approve = primary; Request changes = outline; Reject = danger-outline. Same order and labels on every page.
-- **PageHeader** (`shell/`): see Layout.
+- **PageHeader** (`shell/`): see Layout. Inside a `PageFrame` it takes the frame's width; elsewhere pass `width`, or it runs the full width.
+- **Page frames** (`shell/PageFrame.tsx`): `PageFrame` (header, then the body scrolling on one column), `ListPage` and `DetailPage` (the list and detail archetypes), `PageBody` and `PageColumn` for a page that lays out its own body. See Page archetypes.
+- **List parts** (`shell/ListParts.tsx`, `shell/FilterBar.tsx`): `ListSection`, `ListRows`, `ListRow`, `EmptyLine`; `FilterBar`, `SearchField`, `FilterSelect`. **ItemHeading** (`shell/ItemHeading.tsx`): the item's band on a detail page.
 - **Section label**: sentence case, label typography, secondary-ink.
 - **Chip / status**: label typography, sm radius, a wash with its ink, and an icon or a word that names the state. Kinds of thing ("Plan", "Design") use the neutral chip.
 - **Inputs**: visible label, canvas fill, boundary edge, focus ring in the focus role (`ui/fieldFocus.ts`: `fieldFocus` on a field, `fieldFocusWithin` on a wrapper whose field sets `outline-none`); compact settings fields stay 36px, phone fields 44px.
