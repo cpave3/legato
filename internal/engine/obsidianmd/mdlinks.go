@@ -104,7 +104,8 @@ func (m *mdLinks) destination(open int) (string, int, bool) {
 }
 
 // inlineDestination reads (dest "title") at at: dest bare with balanced
-// parentheses or in <angle brackets>, the title in "", '' or ().
+// parentheses or in <angle brackets>, the title in double quotes, single
+// quotes or parentheses.
 func inlineDestination(textOf, body []byte, at int) (string, int, bool) {
 	if at >= len(textOf) || textOf[at] != '(' {
 		return "", 0, false

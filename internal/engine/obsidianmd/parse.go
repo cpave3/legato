@@ -55,7 +55,7 @@ func Parse(src []byte) Doc {
 	doc := Doc{BodyLine: fm.bodyLine, Body: string(src[fm.bodyStart:])}
 	tags := &tagSet{}
 	if fm.present {
-		mapping, err := readFrontmatter(src[fm.start:fm.end])
+		_, mapping, err := readFrontmatter(src[fm.start:fm.end])
 		if err != nil {
 			doc.FrontmatterErr = err
 		} else {
