@@ -43,7 +43,7 @@ export function RemoveDialog({ open, plan, busy, onCancel, onConfirm }: Props) {
         </DialogBody>
         <DialogFooter>
           <Button variant="outline" size="sm" disabled={busy} onClick={onCancel}>Cancel</Button>
-          {plan.going > 0 && <Button variant="destructive" size="sm" disabled={busy} onClick={onConfirm}>
+          {plan.going > 0 && <Button variant="danger-outline" size="sm" disabled={busy} onClick={onConfirm}>
             {busy ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />} Remove {plan.going} from the queue
           </Button>}
         </DialogFooter>

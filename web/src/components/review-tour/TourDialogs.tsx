@@ -25,12 +25,12 @@ export function RegenerateDialog({ open, onClose, actions, onRegenerated }: Dial
     <DialogPanel className="max-w-lg">
       <DialogHeader><DialogTitle>Regenerate review</DialogTitle><DialogClose disabled={busy} /></DialogHeader>
       <DialogBody className="space-y-3">
-        <p className="text-xs text-zinc-400">Replace the current pass and tell the agent how to regenerate it.</p>
-        <textarea aria-label="Regeneration feedback" rows={5} value={feedback} onChange={(event) => setFeedback(event.target.value)} className="w-full rounded border border-zinc-700 bg-zinc-950 p-3 text-sm outline-none focus:border-amber-600" placeholder="Focus on API compatibility, reduce chapter size…" />
+        <p className="text-sm text-lw-text-2">Replace the current pass and tell the agent how to regenerate it.</p>
+        <textarea aria-label="Regeneration feedback" rows={5} value={feedback} onChange={(event) => setFeedback(event.target.value)} className="w-full rounded-md border border-lw-line-strong bg-lw-ground p-3 text-sm text-lw-text placeholder:text-lw-text-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--theme-focus,var(--color-lw-accent))]" placeholder="Focus on API compatibility, reduce chapter size…" />
       </DialogBody>
       <DialogFooter>
         <Button variant="outline" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
-        <Button variant="warning" size="sm" disabled={busy || !feedback.trim()} onClick={regenerate}>Regenerate</Button>
+        <Button size="sm" disabled={busy || !feedback.trim()} onClick={regenerate}>Regenerate</Button>
       </DialogFooter>
     </DialogPanel>
   </Dialog>
@@ -42,10 +42,10 @@ export function DeleteDialog({ open, onClose, actions }: DialogProps) {
   return <Dialog open={open} onClose={onClose} dismissible={!busy}>
     <DialogPanel className="max-w-sm">
       <DialogHeader><DialogTitle>Delete review</DialogTitle><DialogClose disabled={busy} /></DialogHeader>
-      <DialogBody className="text-sm text-zinc-400">Delete the review and all of its steps, questions, and notes?</DialogBody>
+      <DialogBody className="text-sm text-lw-text-2">Delete the review and all of its steps, questions, and notes?</DialogBody>
       <DialogFooter>
         <Button variant="outline" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
-        <Button variant="destructive" size="sm" disabled={busy} onClick={() => void actions.leave(() => deleteReview(actions.baseUrl, actions.tourId), onClose)}>Delete review</Button>
+        <Button variant="danger-outline" size="sm" disabled={busy} onClick={() => void actions.leave(() => deleteReview(actions.baseUrl, actions.tourId), onClose)}>Delete review</Button>
       </DialogFooter>
     </DialogPanel>
   </Dialog>

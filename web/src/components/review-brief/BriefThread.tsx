@@ -1,6 +1,7 @@
 import { useState } from "react"
-import { Bot } from "lucide-react"
+import { Bot, User } from "lucide-react"
 import { MarkdownBody } from "../MarkdownBody"
+import { Chip } from "../ui/Chip"
 import { clock, type BriefItemState, type BriefThreadMessage } from "../../lib/briefItems"
 import { cn } from "../../lib/utils"
 
@@ -31,13 +32,13 @@ function Message({ message, agentName, isNew }: { message: BriefThreadMessage; a
   return (
     <li className="flex gap-3">
       {you
-        ? <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-lw-accent-soft text-[10px] font-semibold text-lw-link">You</span>
+        ? <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-lw-accent-soft text-lw-link"><User size={14} /></span>
         : <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-lw-raised text-lw-text-2"><Bot size={14} /></span>}
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-2 text-xs">
           <span className="font-semibold text-lw-text">{you ? "You" : agentName}</span>
           <time dateTime={message.at} className="text-lw-text-2">{clock(message.at)}</time>
-          {isNew && <span className="rounded bg-lw-needs-soft px-1.5 py-px text-[11px] font-medium text-lw-needs">New answer</span>}
+          {isNew && <Chip tone="needs">New answer</Chip>}
         </p>
         {you ? (
           <p className="mt-1 inline-block max-w-full whitespace-pre-wrap break-words rounded-lg bg-lw-accent-soft px-3 py-2 text-sm text-lw-text">{message.body}</p>
@@ -78,7 +79,7 @@ export function BriefThread({ thread, state, agentName, agentState }: Props) {
         <p className="ml-10 mt-2 flex items-center gap-2 text-xs text-lw-text-2">
           <span aria-hidden className={cn("size-1.5 rounded-full", waitingOn.deliveredAt ? "bg-lw-live" : "bg-lw-text-2")} />
           {waitingOn.deliveredAt
-            ? `Delivered at ${clock(waitingOn.deliveredAt)}${agentState === "working" ? " · the agent is working on it" : ""}`
+            ? `Delivered at ${clock(waitingOn.deliveredAt)}${agentState === "working" ? ", and the agent is working on it" : ""}`
             : "Queued until the agent starts"}
         </p>
       )}

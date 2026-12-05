@@ -250,7 +250,7 @@ Two weights per screen carry it: 400 and 600, with 500 for labels and buttons. S
 
 Spacing comes from the quarter-rem scale in the frontmatter (4, 8, 12, 16, 20, 24, 32, 48 px). Tight within a group, generous between groups, more space above a heading than below it.
 
-**Page frame.** Every routed page starts with the shared `PageHeader`: the h1 (page-title), an optional count, optional view tabs under it, actions on the right, and a divider rule under the band. The h1 says the same word as the rail label. Content runs full width under it; only reading content (a plan or review document, a macro's text) caps its measure at 65ch. A page that refreshes says when it last read ("Updated 2m ago") beside a labelled Refresh button.
+**Page frame.** Every routed page starts with the shared `PageHeader`: the h1 (page-title), an optional count, optional view tabs under it, actions on the right, and a divider rule under the band. The h1 says the same word as the rail label. On an item's page (a review tour, a brief) the h1 is still the rail word; the item's name is an h2 in the band under it, after a back link to the list, and the view tabs follow it. Content runs full width under it; only reading content (a plan or review document, a macro's text) caps its measure at 65ch. A page that refreshes says when it last read ("Updated 2m ago") beside a labelled Refresh button.
 
 Web navigation is the 64px left rail at `md` and wider, and a five-slot bottom bar with More below it; the app reserves the bar's height and the safe areas. Boards change composition on a phone rather than shrinking. Check 320px and 390px as well as wide views.
 

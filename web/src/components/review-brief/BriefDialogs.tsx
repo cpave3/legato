@@ -54,7 +54,7 @@ export function RemoveBriefDialog({ open, busy, onCancel, onConfirm }: RemovePro
         <DialogBody className="text-sm text-lw-text-2">The brief and its review loop stay, and a later brief comes back to the queue. A brief the loop waits on stays until you work through it.</DialogBody>
         <DialogFooter>
           <Button variant="outline" size="sm" disabled={busy} onClick={onCancel}>Cancel</Button>
-          <Button variant="destructive" size="sm" disabled={busy} onClick={onConfirm}>Remove</Button>
+          <Button variant="danger-outline" size="sm" disabled={busy} onClick={onConfirm}>Remove</Button>
         </DialogFooter>
       </DialogPanel>
     </Dialog>

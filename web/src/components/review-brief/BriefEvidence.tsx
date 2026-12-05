@@ -53,7 +53,7 @@ function Anchor({ anchor, repo }: { anchor: ReviewBriefAnchor; repo?: string }) 
       </div>
       {open && (
         <div className="mb-2 ml-8 overflow-hidden rounded-md border border-lw-line bg-lw-ground">
-          <pre className="overflow-x-auto py-2 font-mono text-[11px] leading-[18px] text-lw-text">
+          <pre className="overflow-x-auto py-2 font-lw-mono text-xs leading-5 text-lw-text">
             {shown.map((line, i) => (
               <div key={i} className="flex">
                 <span aria-hidden className="w-10 shrink-0 select-none pr-3 text-right text-lw-text-2">{anchor.start_line + i}</span>
