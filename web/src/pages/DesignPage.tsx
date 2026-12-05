@@ -23,9 +23,9 @@ function PinToolbar({ pinMode, onTogglePin, showResolved, onShowResolved }: { pi
   return (
     <>
       <Button variant={pinMode ? "primary" : "outline"} size="sm" aria-pressed={pinMode} onClick={onTogglePin} title="Click a frame to pin a comment (Esc to stop)">
-        <MapPin size={14} /> Pin
+        <MapPin size={14} aria-hidden="true" />Pin
       </Button>
-      <label className="flex items-center gap-1.5 text-xs text-lw-text-2">
+      <label className="flex min-h-6 items-center gap-1.5 text-xs text-lw-text-2">
         <input type="checkbox" checked={showResolved} onChange={event => onShowResolved(event.target.checked)} className="accent-lw-accent" />
         Show resolved
       </label>
@@ -57,10 +57,10 @@ function DesktopLayout({ frames, comments, panelOpen, onClosePanel }: { frames: 
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">{frames}</div>
-      <aside aria-label="Design feedback" className={cn("min-h-0 w-96 shrink-0 flex-col overflow-y-auto border-l border-lw-line bg-lw-surface p-4", panelOpen ? "fixed inset-y-2 right-2 z-40 flex rounded-lg border shadow-2xl lg:static lg:rounded-none lg:border-y-0 lg:border-r-0 lg:shadow-none" : "hidden lg:flex")}>
+      <aside aria-label="Design feedback" className={cn("min-h-0 w-96 shrink-0 flex-col overflow-y-auto border-l border-lw-line bg-lw-surface p-4", panelOpen ? "fixed inset-y-2 right-2 z-40 flex rounded-xl border shadow-[var(--shadow-lw-overlay)] lg:static lg:rounded-none lg:border-y-0 lg:border-r-0 lg:shadow-none" : "hidden lg:flex")}>
         <div className="mb-3 flex items-center justify-between lg:hidden">
-          <h2 className="text-sm font-semibold">Comments</h2>
-          <button type="button" aria-label="Close comments" onClick={onClosePanel} className="flex size-9 items-center justify-center rounded text-lw-text-2 hover:bg-lw-raised"><X size={16} /></button>
+          <h2 className="m-0 text-base font-semibold">Comments</h2>
+          <button type="button" aria-label="Close comments" onClick={onClosePanel} className="flex size-9 items-center justify-center rounded-md text-lw-text-2 hover:bg-lw-raised hover:text-lw-text"><X size={16} aria-hidden="true" /></button>
         </div>
         {comments}
       </aside>
@@ -139,7 +139,7 @@ export function DesignPage() {
   const { revision } = useRevisionParam()
   const { data, loading, error, refresh } = useDesign(id, revision)
   if (loading && !data) return <LoadingState label="Loading the design…" />
-  if (error && !data) return <div className="p-6 text-lw-error">{error}</div>
+  if (error && !data) return <div className="p-4 sm:p-6"><InlineNotice variant="error">Could not load the design: {error}</InlineNotice></div>
   if (!data) return null
   return <DesignScreen data={data} designId={id} refresh={refresh} />
 }

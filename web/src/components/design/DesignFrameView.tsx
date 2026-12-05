@@ -37,7 +37,7 @@ function PinMarker({ pin, unscale, selected, onSelect }: { pin: DesignPin; unsca
       onClick={onSelect}
       className={cn(
         "absolute flex size-7 items-center justify-center rounded-full rounded-bl-none border-2 font-lw-mono text-xs font-semibold shadow-md",
-        earlier ? "border-dashed border-lw-accent bg-lw-surface text-lw-accent-text opacity-70" : "border-lw-ground bg-lw-accent text-lw-ground",
+        earlier ? "border-dashed border-lw-accent bg-lw-surface text-lw-accent-text opacity-70" : "border-lw-ground bg-lw-accent text-[var(--theme-canvas,white)]",
         comment.resolved_at && "opacity-40",
         selected && "ring-4 ring-lw-accent-ring",
       )}

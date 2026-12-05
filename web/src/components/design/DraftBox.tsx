@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 import type { DesignFrame, DesignHint } from "../../lib/design"
 import { Button } from "../ui/Button"
+import { fieldClass } from "../plan/fields"
 import { DesignHintText } from "./DesignComments"
 import { useAction } from "../../hooks/useAction"
 import type { DesignDraft } from "./DesignFrameView"
@@ -36,11 +37,11 @@ export function DraftBox({ draft, onSave, onCancel }: { draft: PendingDraft; onS
 
   return (
     <div role="dialog" aria-label={`Pin on ${draft.frame.name}`} onPointerDown={event => event.stopPropagation()}
-      className="ml-3 w-72 rounded-lg border border-lw-line-strong bg-lw-surface p-3 text-left text-[13px] text-lw-text shadow-2xl">
+      className="ml-3 w-72 rounded-xl border border-lw-line-strong bg-lw-surface p-3 text-left text-[13px] text-lw-text shadow-[var(--shadow-lw-overlay)]">
       <p className="text-xs text-lw-text-2">Pin on {draft.frame.name}</p>
       {hint && <DesignHintText selector={hint.selector} text={hint.text} />}
       <textarea ref={input} aria-label="Pin comment" value={body} onChange={event => setBody(event.target.value)} onKeyDown={onKeyDown}
-        placeholder="What should change here?" className="mt-2 h-20 w-full rounded border border-lw-line-strong bg-lw-ground p-2 text-sm text-lw-text" />
+        placeholder="What should change here?" className={`mt-2 h-20 ${fieldClass}`} />
       {error && <p role="alert" className="mt-1 text-xs text-lw-error">{error}</p>}
       <div className="mt-2 flex justify-end gap-2">
         <Button variant="ghost" size="sm" disabled={busy} onClick={onCancel}>Cancel</Button>
