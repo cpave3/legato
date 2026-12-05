@@ -409,3 +409,23 @@ func TestAnActionNeverSeesAgentState(t *testing.T) {
 		})
 	}
 }
+
+// An action's sandbox forbids what an agent's does under $XDG_CONFIG_HOME:
+// Obsidian Headless's login (LEG-834).
+func TestAnActionNeverSeesObsidianHeadlesssFolderUnderXDGConfigHome(t *testing.T) {
+	t.Parallel()
+	f := newPluginFixture(t, &fakeBackend{}, "true")
+	xdg := filepath.Join(filepath.Dir(f.home), "xdg")
+	folder := filepath.Join(xdg, "obsidian-headless")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.sandbox.Base.XDGConfigHome = xdg
+	manifest := strings.Replace(pluginManifest, "TOOL", folder, 1)
+	if err := os.WriteFile(filepath.Join(f.plugins, "report", "PLUGIN.yaml"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.svc.Run(context.Background(), "report", "task1", "run", nil); !errors.Is(err, ErrPluginPaths) {
+		t.Errorf("it ran with $XDG_CONFIG_HOME/obsidian-headless: %+v, %v", got, err)
+	}
+}

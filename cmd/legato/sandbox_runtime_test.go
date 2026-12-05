@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/cpave3/legato/config"
 )
 
 func TestAToolLinkedFromACheckoutIsFoundThroughItsLauncher(t *testing.T) {
@@ -38,5 +40,21 @@ func TestAToolThatIsALinkIsFoundWhereItLeads(t *testing.T) {
 	got := toolInstallPaths([]string{"tool"})
 	if len(got) != 1 || got[0] != install {
 		t.Fatalf("paths = %v, want [%s]", got, install)
+	}
+}
+
+// Both sandboxes are told Legato's own $XDG_CONFIG_HOME, raw, so they forbid
+// Obsidian Headless's folder under it (LEG-834); the plan ignores a relative one.
+func TestTheSandboxesAreToldLegatosXDGConfigHome(t *testing.T) {
+	for _, xdg := range []string{"/srv/me/config", "relative/config"} {
+		t.Setenv("XDG_CONFIG_HOME", xdg)
+		cfg := &config.Config{}
+		cfg.Agents.Sandbox.Enabled = true
+		if got := sandboxSettings(cfg).Base.XDGConfigHome; got != xdg {
+			t.Errorf("agents' sandbox: XDGConfigHome = %q, want %q", got, xdg)
+		}
+		if got := pluginSandbox(cfg).Base.XDGConfigHome; got != xdg {
+			t.Errorf("plugin actions' sandbox: XDGConfigHome = %q, want %q", got, xdg)
+		}
 	}
 }
