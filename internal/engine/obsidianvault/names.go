@@ -36,3 +36,25 @@ func segments(path string) ([]string, error) {
 	}
 	return parts, nil
 }
+
+// pagePath applies the containment rules to a page path, normalises each
+// segment to NFC and adds ".md" unless the name already ends in it (in any
+// case).
+func pagePath(path string) ([]string, error) {
+	segs, err := segments(path)
+	if err != nil {
+		return nil, err
+	}
+	for i, seg := range segs {
+		segs[i] = norm.NFC.String(seg)
+	}
+	if last := len(segs) - 1; !hasMDExt(segs[last]) {
+		segs[last] += ".md"
+	}
+	return segs, nil
+}
+
+// hasMDExt says whether a name ends in ".md", in any case.
+func hasMDExt(name string) bool {
+	return len(name) >= 3 && strings.EqualFold(name[len(name)-3:], ".md")
+}
