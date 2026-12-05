@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 import { X } from "lucide-react"
+import { Button } from "./ui/Button"
 import { useModalLayer } from "./ui/useModalLayer"
 import { useServer } from "../hooks/useServer"
 import { useSettings } from "../hooks/useSettings"
@@ -148,18 +149,12 @@ export function SpawnAgentDialog({
       </div>
       <div className="flex shrink-0 items-center justify-between py-1 pl-4 pr-2 sm:px-5 sm:pb-3 sm:pt-4">
         <div className="flex flex-col">
-          <h2 className="text-lg font-semibold sm:text-base">{name}</h2>
+          <h2 className="text-base font-semibold">{name}</h2>
           <p className="hidden text-xs text-lw-text-2 sm:block">{description}</p>
         </div>
-        <button
-          type="button"
-          aria-label="Close"
-          disabled={loading}
-          onClick={close}
-          className="flex h-11 w-11 items-center justify-center rounded-md text-lw-text-2 transition-colors hover:bg-lw-raised hover:text-lw-text disabled:opacity-40 sm:h-8 sm:w-8"
-        >
-          <X size={18} />
-        </button>
+        <Button variant="ghost" size="icon" aria-label="Close" disabled={loading} onClick={close} className="sm:size-8">
+          <X size={18} aria-hidden="true" />
+        </Button>
       </div>
 
       <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-4 pb-4 pt-2 sm:px-5 sm:pt-1">
@@ -176,7 +171,7 @@ export function SpawnAgentDialog({
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               placeholder="Ephemeral session"
-              className={`h-[46px] rounded-[10px] border border-lw-line-strong bg-lw-ground px-3.5 text-base text-lw-text outline-none placeholder:text-lw-faint sm:h-9 sm:rounded-md sm:px-3 sm:text-sm ${focusRing}`}
+              className={`h-11 rounded-md border border-lw-line-strong bg-lw-ground px-3.5 text-base text-lw-text outline-none placeholder:text-lw-faint sm:h-9 sm:px-3 sm:text-sm ${focusRing}`}
             />
           </label>
         )}
@@ -204,7 +199,7 @@ export function SpawnAgentDialog({
             onChange={(event) => setPrompt(event.target.value)}
             rows={3}
             placeholder="What the agent should start on. Sent once it is ready."
-            className={`min-h-[92px] resize-y rounded-[10px] border border-lw-line-strong bg-lw-ground px-3.5 py-2.5 text-base text-lw-text outline-none placeholder:text-lw-faint sm:min-h-[72px] sm:rounded-md sm:px-3 sm:py-2 sm:text-sm ${focusRing}`}
+            className={`min-h-24 resize-y rounded-md border border-lw-line-strong bg-lw-ground px-3.5 py-2.5 text-base text-lw-text outline-none placeholder:text-lw-faint sm:min-h-18 sm:px-3 sm:py-2 sm:text-sm ${focusRing}`}
           />
         </label>
         <SandboxToggles

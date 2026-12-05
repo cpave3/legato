@@ -1,6 +1,7 @@
 import { useRef, type RefObject } from "react"
 import { suggestionParts, type DirectorySuggestion } from "../../lib/spawnDirectories"
 import { listFrameStyle, suggestionMarks, type ListPlace } from "../../lib/spawnSuggestions"
+import { fieldFocusWithin } from "../ui/fieldFocus"
 import { useSuggestionListPlace, type DirectoryField } from "./useDirectoryField"
 
 function SuggestionOption({ item, index, dir, listId }: { item: DirectorySuggestion; index: number; dir: DirectoryField; listId: string }) {
@@ -48,7 +49,7 @@ function SuggestionList({ dir, listId, listRef, place, listHeight }: SuggestionL
       // with it.
       onMouseDown={(event) => event.preventDefault()}
       style={listFrameStyle(place, listing, listHeight)}
-      className={`z-10 overflow-hidden rounded-lg border bg-lw-raised font-lw-mono text-xs shadow-[0_12px_30px_rgba(0,0,0,.45)] transition-[height,opacity] duration-150 ease-out motion-reduce:transition-none ${
+      className={`z-10 overflow-hidden rounded-lg border bg-lw-raised font-lw-mono text-xs shadow-[var(--shadow-lw-overlay)] transition-[height,opacity] duration-150 ease-out motion-reduce:transition-none ${
         listing ? "border-lw-line-strong opacity-100" : "pointer-events-none border-transparent opacity-0"
       }`}
     >
@@ -65,7 +66,7 @@ function SuggestionList({ dir, listId, listRef, place, listHeight }: SuggestionL
           </div>
         )}
         {view.more && found && (
-          <p className="px-2 py-1 font-lw text-[11px] text-lw-faint">
+          <p className="px-2 py-1 font-lw text-xs text-lw-faint">
             {view.shown.length} of {found.total} folders · keep typing to narrow them
           </p>
         )}
@@ -95,7 +96,7 @@ export function PathField({ dir, listId, visibility, layoutKey }: PathFieldProps
     <div className={`${visibility} sm:mt-0.5`}>
       <div
         ref={fieldRef}
-        className="flex h-[46px] items-center gap-2 rounded-[10px] border border-lw-line-strong bg-lw-ground px-3 font-lw-mono text-base transition-shadow focus-within:border-lw-accent focus-within:ring-[3px] focus-within:ring-lw-accent/25 sm:h-[38px] sm:rounded-md sm:text-[13px]"
+        className={`flex h-11 items-center gap-2 rounded-md border border-lw-line-strong bg-lw-ground px-3 font-lw-mono text-base transition-shadow sm:h-9 sm:text-[13px] ${fieldFocusWithin}`}
       >
         <span aria-hidden="true" className="text-lw-faint">path</span>
         <div className="relative min-w-0 flex-1">
@@ -126,7 +127,7 @@ export function PathField({ dir, listId, visibility, layoutKey }: PathFieldProps
           />
         </div>
         {ghost && (
-          <kbd className="hidden rounded border border-lw-line-strong px-1.5 font-lw text-[11px] text-lw-faint sm:block">tab</kbd>
+          <kbd className="hidden rounded border border-lw-line-strong px-1.5 font-lw text-xs text-lw-faint sm:block">tab</kbd>
         )}
       </div>
       {dir.suggests && <SuggestionList dir={dir} listId={listId} listRef={listRef} place={place} listHeight={listHeight} />}

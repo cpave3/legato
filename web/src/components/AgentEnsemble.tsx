@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react"
-import { Loader2 } from "lucide-react"
+import { Bot, Loader2, Plus } from "lucide-react"
 import type { AgentInfo } from "../lib/agentWire"
 import type { AgentContext } from "../hooks/useAgentContexts"
 import { useAgentGlance } from "../hooks/useAgentGlance"
@@ -25,6 +25,9 @@ import { useReeveName } from "../lib/reeveName"
 import { ActivityBar, ContextMeter } from "./AgentMeters"
 import { StageTrack } from "./StageTrack"
 import { WorkLine } from "./WorkLine"
+import { Button } from "./ui/Button"
+import { EmptyState } from "./ui/EmptyState"
+import { fieldFocus } from "./ui/fieldFocus"
 
 export interface AgentEnsembleProps {
   // The running agents, in any order.
@@ -97,6 +100,12 @@ function stateOf(agent: AgentInfo): { label: string; glyph: string; chip: string
   }
 }
 
+// sentence writes a state's word as a label shows it: "needs you" as
+// "Needs you".
+function sentence(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1)
+}
+
 // AgentEnsemble shows every running agent at once: a tile for each with what
 // it is at, the agents that need the person first, or by stage in bands.
 export function AgentEnsemble({ agents, contexts = {}, onOpen, onSpawn, onShowList, onSend, approvals = [], onDecide, focusNotice, layout: asked, onLayout, stageFilter, onStageFilter, graphFocus }: AgentEnsembleProps) {
@@ -112,13 +121,13 @@ export function AgentEnsemble({ agents, contexts = {}, onOpen, onSpawn, onShowLi
     try { localStorage.setItem(ENSEMBLE_LAYOUT_KEY, next) } catch { /* not remembered */ }
     onLayout?.(next)
   }
-  const segment = (on: boolean) => cn("h-[26px] rounded px-2.5 text-xs", on ? "bg-lw-selected text-lw-text" : "text-lw-text-2 hover:text-lw-text")
+  const segment = (on: boolean) => cn("h-7 rounded-sm px-2.5 text-xs", on ? "bg-lw-selected text-lw-text" : "text-lw-text-2 hover:text-lw-text")
 
   return (
     <section aria-label="Ensemble" className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-lw-ground font-lw text-[13px] leading-5 text-lw-text">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[var(--theme-border,#222228)] px-5 py-3.5">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-lw-line px-4 py-4 sm:px-6">
         <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
-          <h1 className="m-0 text-lg font-semibold leading-6">Ensemble</h1>
+          <h1 className="m-0 text-xl font-semibold leading-7">Ensemble</h1>
           {/* On the graph the counts keep to one line, so a change of state
               never moves the graph below. */}
           <ul aria-label="Agents by state" className={cn("m-0 flex list-none items-center gap-x-3 gap-y-1 p-0", layout === "graph" ? "min-w-0 flex-nowrap overflow-x-auto whitespace-nowrap" : "flex-wrap")}>
@@ -136,14 +145,9 @@ export function AgentEnsemble({ agents, contexts = {}, onOpen, onSpawn, onShowLi
             <button type="button" aria-pressed={layout === "graph"} onClick={() => setLayout("graph")} className={segment(layout === "graph")}>Graph</button>
             <button type="button" aria-pressed="false" onClick={onShowList} className={segment(false)}>List</button>
           </div>
-          <button
-            type="button"
-            aria-label="Spawn agent"
-            onClick={onSpawn}
-            className="h-8 rounded-md bg-lw-accent px-3.5 text-[13px] font-medium text-[var(--theme-canvas,#fff)] hover:brightness-110"
-          >
-            + Spawn agent
-          </button>
+          <Button size="sm" onClick={onSpawn}>
+            <Plus size={14} aria-hidden="true" />Spawn agent
+          </Button>
         </div>
       </header>
 
@@ -151,7 +155,7 @@ export function AgentEnsemble({ agents, contexts = {}, onOpen, onSpawn, onShowLi
         ? <AgentGraphView agents={agents} onOpen={onOpen} onSend={onSend} stageFilter={stageFilter} onStageFilter={onStageFilter} focus={graphFocus} />
         : <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-4">
         {ordered.length === 0
-          ? <p className="py-12 text-center text-lw-faint">No agents are running.</p>
+          ? <EmptyState icon={Bot} title="No agents running" />
           : layout === "stage"
           ? (
             <div data-ensemble-bands className="flex flex-col gap-2">
@@ -328,7 +332,7 @@ function WorkingRow({ agent, onOpen }: { agent: AgentInfo; onOpen: (taskId: stri
       <span aria-hidden="true" className="shrink-0 text-lw-live">{glance.glyph}</span>
       <span className="shrink-0 font-lw-mono text-lw-faint">{agent.task_id}</span>
       <span className="min-w-0 shrink-0 truncate font-medium text-lw-text max-w-[45%]">{agent.task_title || agent.task_id}</span>
-      {now && <span className="min-w-0 flex-1 truncate font-lw-mono text-[11px] text-lw-text-2">{now.tool ? `${now.tool} ${now.text}` : now.text}</span>}
+      {now && <span className="min-w-0 flex-1 truncate font-lw-mono text-xs text-lw-text-2">{now.tool ? `${now.tool} ${now.text}` : now.text}</span>}
     </button>
   )
 }
@@ -383,7 +387,7 @@ function couldNotRead(agent: AgentInfo): string {
   return agent.has_chimera_endpoint ? "Could not read this agent's conversation." : "Could not read this agent's terminal."
 }
 
-const cardButton = "min-h-[30px] shrink-0 rounded-md border border-lw-line-strong bg-lw-raised px-3 text-xs text-lw-text hover:border-[var(--theme-border,#4a4955)]"
+const cardButton = "min-h-8 shrink-0 rounded-md border border-lw-line-strong bg-lw-raised px-3 text-xs text-lw-text hover:border-[var(--theme-border,#4a4955)]"
 
 // A working agent's body: what it is at now (its newest tool call, the job
 // it waits on, or its terminal's last line), and its sub-agents.
@@ -392,7 +396,7 @@ function WorkingNow({ agent, conversation, paneLines, unread }: { agent: AgentIn
   if (unread && !now) return <Quiet>{couldNotRead(agent)}</Quiet>
   return (
     <>
-      <p aria-label="Now" className="m-0 truncate font-lw-mono text-[11px] leading-4 text-lw-text-2">
+      <p aria-label="Now" className="m-0 truncate font-lw-mono text-xs leading-4 text-lw-text-2">
         {now ? <>{now.tool && <span className="text-lw-link">{now.tool}</span>}{now.tool && " "}{now.text}</> : "Working…"}
       </p>
       <SubagentsLine jobs={agent.background_jobs} />
@@ -404,7 +408,7 @@ function WorkingNow({ agent, conversation, paneLines, unread }: { agent: AgentIn
 function LastWords({ agent, conversation, paneLines, unread }: { agent: AgentInfo; conversation: AgentConversation | null; paneLines: string[]; unread: boolean }) {
   const reply = conversation ? newestReply(conversation) : null
   if (reply) return <blockquote className="m-0 line-clamp-4 whitespace-pre-line border-l-2 border-lw-line-strong pl-2.5 text-[13px] leading-5 text-lw-text">{reply}</blockquote>
-  if (paneLines.length > 0) return <pre className="m-0 overflow-hidden whitespace-pre font-lw-mono text-[11px] leading-4 text-lw-text-2">{paneLines.slice(-4).join("\n")}</pre>
+  if (paneLines.length > 0) return <pre className="m-0 overflow-hidden whitespace-pre font-lw-mono text-xs leading-4 text-lw-text-2">{paneLines.slice(-4).join("\n")}</pre>
   return <Quiet>{unread ? couldNotRead(agent) : "No reply yet."}</Quiet>
 }
 
@@ -435,11 +439,11 @@ function StageCardHeading({ agent, glance }: { agent: AgentInfo; glance: ReturnT
   const time = formatAgentTime(stateSeconds(agent))
   const why = [agent.stage_reason, agentToolLabel(agent.agent_kind, agent.engram)].filter(Boolean).join(" · ")
   return <>
-    <span className={cn("self-start rounded px-1.5 text-[11px] font-medium", glance.tone)}>
+    <span className={cn("self-start rounded-sm px-1.5 text-xs font-medium", glance.tone)}>
       {`${glance.glyph} ${glance.word}${time ? ` · ${time}` : ""}`}
     </span>
     <div className="flex min-w-0 flex-col gap-0.5">
-      <span className="font-lw-mono text-[11px] text-lw-faint">{agent.task_id}</span>
+      <span className="font-lw-mono text-xs text-lw-faint">{agent.task_id}</span>
       <span className="line-clamp-2 text-[13px] font-semibold leading-5">{agent.task_title || agent.task_id}</span>
       {why && <span className="truncate text-xs text-lw-text-2">{why}</span>}
     </div>
@@ -477,7 +481,7 @@ function StageCard({ agent, context, approval, onDecide, onOpen, onSend, touch =
     <article
       ref={observe}
       aria-label={`${agent.task_id}, ${glance.word.split(" · ")[0].toLowerCase()}`}
-      className={cn("flex min-w-0 flex-col gap-2 rounded-[10px] border bg-lw-surface px-3 py-2.5", needs ? "border-[var(--theme-border,#4a3a1a)]" : "border-lw-line")}
+      className={cn("flex min-w-0 flex-col gap-2 rounded-lg border bg-lw-surface px-3 py-2.5", needs ? "border-[var(--theme-border,#4a3a1a)]" : "border-lw-line")}
     >
       <StageCardHeading agent={agent} glance={glance} />
       <WorkLine work={agent.work} />
@@ -535,7 +539,7 @@ function NeedsBox({ agent, conversation, approval, onDecide, onOpen, touch }: {
   const allow = inline ? approval?.options.find((option) => option.kind === "allow") : undefined
   const deny = inline ? approval?.options.find((option) => option.kind === "deny") : undefined
   const button = touch ? cn(cardButton, "min-h-11") : cardButton
-  const primary = cn(touch ? "min-h-11" : "min-h-[30px]", "shrink-0 rounded-md bg-lw-accent px-3 text-xs font-medium text-[var(--theme-canvas,#fff)] hover:brightness-110")
+  const primary = cn(touch ? "min-h-11" : "min-h-8", "shrink-0 rounded-md bg-lw-accent px-3 text-xs font-medium text-[var(--theme-canvas,#fff)] hover:brightness-110")
   let actions: ReactNode
   if (approval && onDecide && allow && deny) {
     actions = <>
@@ -550,7 +554,7 @@ function NeedsBox({ agent, conversation, approval, onDecide, onOpen, touch }: {
   return (
     <div role="group" aria-label="Needs you" className="flex flex-col gap-2 rounded-md border border-[var(--theme-border,#4a3a1a)] bg-lw-needs-soft/40 px-2.5 py-2">
       <p className="m-0 line-clamp-4 whitespace-pre-line text-xs leading-[18px] text-lw-text">{asked}</p>
-      {shown.command && <code className="line-clamp-3 whitespace-pre-wrap break-all rounded bg-lw-ground px-2 py-1 font-lw-mono text-[11px] text-lw-needs">{shown.command}</code>}
+      {shown.command && <code className="line-clamp-3 whitespace-pre-wrap break-all rounded bg-lw-ground px-2 py-1 font-lw-mono text-xs text-lw-needs">{shown.command}</code>}
       {shown.text && <p className="m-0 line-clamp-6 whitespace-pre-line text-xs leading-[18px] text-lw-text-2">{shown.text}</p>}
       <div className="flex flex-wrap items-center gap-2">
         {actions}
@@ -580,7 +584,7 @@ function CardMessageBox({ agent, idle, onSend, touch }: { agent: AgentInfo; idle
         onSend(agent.task_id, content)
         setDraft("")
       }}
-      className={cn("min-w-0 rounded-md border border-lw-accent bg-lw-ground px-2.5 text-xs text-lw-text outline-none placeholder:text-lw-faint", touch ? "min-h-11" : "h-[30px]")}
+      className={cn("min-w-0 rounded-md border border-lw-accent bg-lw-ground px-2.5 text-xs text-lw-text outline-none placeholder:text-lw-faint", fieldFocus, touch ? "min-h-11" : "h-8")}
     />
   )
 }
@@ -628,7 +632,7 @@ function AgentTile({ agent, context, onOpen, onSend }: {
     shown = <Newest><ConversationGlance conversation={conversation} activity={agent.activity} /></Newest>
   } else if (pane !== null) {
     shown = <Newest>{pane.trim()
-      ? <pre className="m-0 whitespace-pre font-lw-mono text-[11px] leading-4 text-lw-text-2">{pane}</pre>
+      ? <pre className="m-0 whitespace-pre font-lw-mono text-xs leading-4 text-lw-text-2">{pane}</pre>
       : <Quiet>Nothing on its terminal yet.</Quiet>}</Newest>
   } else if (failed) {
     shown = <Quiet>{native ? "Could not read this agent's conversation." : "Could not read this agent's terminal."}</Quiet>
@@ -640,15 +644,15 @@ function AgentTile({ agent, context, onOpen, onSend }: {
     <article
       ref={observe}
       aria-label={`${agent.task_id}, ${state.label}`}
-      className={cn("flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[10px] border", state.frame, state.ground)}
+      className={cn("flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border", state.frame, state.ground)}
     >
       <div className="flex flex-col gap-1 border-b border-[var(--theme-border,#222228)] px-3.5 pb-2.5 pt-3">
         <div className="flex items-center justify-between gap-2">
-          <span className={cn("rounded px-2 font-lw-mono text-[11px] uppercase", state.chip)}>
-            <span aria-hidden="true">{state.glyph}</span> {state.label}{time && ` ${time}`}
+          <span className={cn("rounded-sm px-2 text-xs font-medium", state.chip)}>
+            <span aria-hidden="true">{state.glyph}</span> {sentence(state.label)}{time && ` ${time}`}
           </span>
           {stageLabel(agent.stage) && (
-            <span className={cn("flex shrink-0 items-center gap-1 text-[11px]", agent.stage === "finished" ? "text-lw-done" : "text-lw-text-2")}>
+            <span className={cn("flex shrink-0 items-center gap-1 text-xs", agent.stage === "finished" ? "text-lw-done" : "text-lw-text-2")}>
               <StageTrack stage={agent.stage} />{stageLabel(agent.stage)}
             </span>
           )}
@@ -702,7 +706,8 @@ function TileComposer({ agent, idle, onOpen, onSend }: {
             setDraft("")
           }}
           className={cn(
-            "h-[30px] min-w-0 flex-1 rounded-md border bg-lw-ground px-2.5 text-xs text-lw-text outline-none placeholder:text-lw-faint focus:border-lw-accent",
+            "h-8 min-w-0 flex-1 rounded-md border bg-lw-ground px-2.5 text-xs text-lw-text outline-none placeholder:text-lw-faint",
+            fieldFocus,
             idle ? "border-lw-accent" : "border-lw-line-strong",
           )}
         />
@@ -711,7 +716,7 @@ function TileComposer({ agent, idle, onOpen, onSend }: {
         type="button"
         aria-label={`Open ${agent.task_id}`}
         onClick={() => onOpen(agent.task_id)}
-        className={cn("h-[30px] shrink-0 rounded-md border border-lw-line-strong bg-lw-raised px-3 text-xs text-lw-text hover:border-[var(--theme-border,#4a4955)]", !onSend && "flex-1")}
+        className={cn("h-8 shrink-0 rounded-md border border-lw-line-strong bg-lw-raised px-3 text-xs text-lw-text hover:border-[var(--theme-border,#4a4955)]", !onSend && "flex-1")}
       >
         Open
       </button>
@@ -728,7 +733,7 @@ function newestReply(conversation: AgentConversation): string | null {
 function LastReply({ text, onRead }: { text: string; onRead: () => void }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <span className="text-[11px] font-semibold uppercase tracking-[1px] text-lw-faint">Last reply</span>
+      <span className="text-xs font-medium text-lw-text-2">Last reply</span>
       <p className="m-0 min-h-0 overflow-hidden whitespace-pre-line text-[13px] leading-5 text-lw-text [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:9]">{text}</p>
       <button type="button" onClick={onRead} className="self-start text-xs text-lw-link hover:text-[var(--theme-link,#c8c0ff)]">Read full reply</button>
     </div>
@@ -795,7 +800,7 @@ function GlanceRow({ item }: { item: GlanceItem }) {
     case "relayed":
       return (
         <p className="m-0 line-clamp-2 self-end rounded-lg bg-lw-raised px-2.5 py-1 text-lw-text-2">
-          <span className="mr-1.5 text-[10px] font-medium uppercase tracking-wide text-teal-400">{item.from}</span>
+          <span className="mr-1.5 text-xs font-medium text-teal-400">{item.from}</span>
           {item.text}
         </p>
       )

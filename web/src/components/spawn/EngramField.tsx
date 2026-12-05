@@ -18,7 +18,7 @@ export function EngramField({ engram }: { engram: EngramChoiceState }) {
             aria-label="Engram"
             value={engram.engram}
             onChange={(event) => engram.pick(event.target.value)}
-            className={`h-[46px] w-full min-w-0 appearance-none truncate rounded-[10px] border border-lw-line-strong bg-lw-ground pl-3 pr-9 text-base text-lw-text outline-none sm:h-9 sm:rounded-md sm:text-sm ${focusRing}`}
+            className={`h-11 w-full min-w-0 appearance-none truncate rounded-md border border-lw-line-strong bg-lw-ground pl-3 pr-9 text-base text-lw-text outline-none sm:h-9 sm:text-sm ${focusRing}`}
           >
             <option value="">No engram</option>
             {/* This place's engrams with their marks, then the rest; with none

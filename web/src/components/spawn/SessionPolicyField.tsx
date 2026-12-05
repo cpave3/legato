@@ -12,11 +12,11 @@ export function SessionPolicyField({ agent, name }: { agent: AgentChoice; name: 
   return (
     <fieldset className="flex flex-col gap-1.5">
       <legend className={`${fieldLabel} mb-1.5`}>Existing {toolLabel} session</legend>
-      <div className="overflow-hidden rounded-[10px] border border-lw-line-strong bg-lw-ground sm:rounded-md">
+      <div className="overflow-hidden rounded-md border border-lw-line-strong bg-lw-ground">
         {choices.map((choice) => (
           <label
             key={choice.value}
-            className={`flex min-h-[54px] cursor-pointer items-center gap-3 border-b border-lw-line px-3.5 last:border-b-0 sm:min-h-0 sm:px-3 sm:py-2 ${sessionPolicy === choice.value ? "bg-lw-selected" : ""}`}
+            className={`flex min-h-14 cursor-pointer items-center gap-3 border-b border-lw-line px-3.5 last:border-b-0 sm:min-h-0 sm:px-3 sm:py-2 ${sessionPolicy === choice.value ? "bg-lw-selected" : ""}`}
           >
             <input
               type="radio"
