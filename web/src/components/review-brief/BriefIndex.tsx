@@ -42,8 +42,11 @@ export function BriefIndex({ model, focused, onJump, keys }: Props) {
         </div>
       ))}
       {keys && (
-        <p className="flex flex-wrap items-center gap-1 px-2.5 text-[11px] text-lw-text-2">
-          <Kbd>J</Kbd><Kbd>K</Kbd> move · <Kbd>A</Kbd> acknowledge · <Kbd>Q</Kbd> ask · <Kbd>F</Kbd> flag
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2.5 text-xs text-lw-text-2">
+          <span className="inline-flex items-center gap-1"><Kbd>J</Kbd><Kbd>K</Kbd> move</span>
+          <span className="inline-flex items-center gap-1"><Kbd>A</Kbd> acknowledge</span>
+          <span className="inline-flex items-center gap-1"><Kbd>Q</Kbd> ask</span>
+          <span className="inline-flex items-center gap-1"><Kbd>F</Kbd> flag</span>
         </p>
       )}
     </nav>

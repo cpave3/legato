@@ -26,7 +26,7 @@ export function BriefComposer({ kind, agentName, busy, onSend, onCancel }: Props
   return (
     <form
       aria-label={ask ? "Ask the agent" : "Flag a change"}
-      className={cn("mt-3 overflow-hidden rounded-lg border bg-lw-ground", ask ? "border-lw-accent-ring" : "border-lw-needs")}
+      className={cn("mt-3 overflow-hidden rounded-lg border bg-lw-ground focus-within:ring-2 focus-within:ring-[color:var(--theme-focus,var(--color-lw-accent))]", ask ? "border-lw-accent-ring" : "border-lw-needs")}
       onSubmit={(event) => { event.preventDefault(); send() }}
     >
       <label htmlFor={id} className="block px-3 pt-3 text-sm font-medium text-lw-text">{ask ? `Your question to ${agentName}` : "What should change?"}</label>
@@ -47,8 +47,8 @@ export function BriefComposer({ kind, agentName, busy, onSend, onCancel }: Props
           {ask ? "The agent answers here. Until it does, the item waits on the agent." : "Sent to the agent as a blocking finding. The review loop reviews the fix."}
         </p>
         <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
-        <Button type="submit" size="sm" variant={ask ? "primary" : "warning"} disabled={!ready}>
-          {ask ? <><Send size={13} /> Send question</> : <><Flag size={13} /> Flag as blocking</>}
+        <Button type="submit" size="sm" disabled={!ready}>
+          {ask ? <><Send aria-hidden size={14} /> Send question</> : <><Flag aria-hidden size={14} /> Flag as blocking</>}
         </Button>
       </div>
     </form>

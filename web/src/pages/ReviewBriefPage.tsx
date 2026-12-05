@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react"
-import { Loader2 } from "lucide-react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { DiffView } from "../components/DiffView"
 import { CompleteDialog, RemoveBriefDialog } from "../components/review-brief/BriefDialogs"
 import { BriefPageHeader, type BriefView } from "../components/review-brief/BriefPageHeader"
 import { ReviewBriefPanel } from "../components/review-brief/ReviewBriefPanel"
+import { PageHeader } from "../components/shell/PageHeader"
 import { InlineNotice } from "../components/ui/InlineNotice"
 import { LoadingState } from "../components/ui/LoadingState"
 import { useReviewBriefDiff, useReviewBriefEntry } from "../hooks/useReview"
@@ -30,13 +30,13 @@ function LayerChanges({ layer }: { layer: ReviewBriefLayerDiff }) {
   return (
     <section aria-label={`PR #${layer.pr} changes`} className="space-y-2">
       <h3 className="text-sm font-semibold text-lw-text">
-        PR #{layer.pr}{layer.title ? ` · ${layer.title}` : ""}
-        {layer.head && <span className="ml-2 font-mono text-[11px] font-normal text-lw-text-2">{shortSHA(layer.head)}</span>}
+        PR #{layer.pr}{layer.title ? `: ${layer.title}` : ""}
+        {layer.head && <span className="ml-2 font-lw-mono text-xs font-normal text-lw-text-2">{shortSHA(layer.head)}</span>}
       </h3>
       {layer.error ? (
-        <InlineNotice variant="warning" className="text-xs">{layer.error}</InlineNotice>
+        <InlineNotice variant="warning">{layer.error}</InlineNotice>
       ) : layer.files.length === 0 ? (
-        <p className="text-xs text-lw-text-2">No changes.</p>
+        <p className="text-sm text-lw-text-2">No changes.</p>
       ) : (
         <DiffView files={layer.files} />
       )}
@@ -114,14 +114,18 @@ export function ReviewBriefPage() {
   const model = useMemo(() => data ? briefModel(data.brief) : null, [data])
   const size = useMemo(() => diff.data ? diffSize(diff.data) : null, [diff.data])
 
-  if (loading && !data) return <LoadingState label="Loading the review brief…" />
-  if (error && !data) return <div role="alert" className="m-6 rounded border border-red-900 bg-red-950/40 p-3 text-red-300">{error}</div>
-  if (!data || !model) return null
+  if (!data || !model) {
+    return <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-lw-ground font-lw text-lw-text">
+      <PageHeader title="Review" />
+      {loading && <LoadingState label="Loading the review brief" />}
+      {error && <InlineNotice variant="error" className="m-4 sm:m-6">Could not load the review brief: {error}</InlineNotice>}
+    </div>
+  }
 
   const brief = data.brief
   const askURL = data.agent_author ? undefined : data.prs[data.prs.length - 1]?.url ?? ""
   const complete = () => model.open.length > 0 ? setConfirmingComplete({ briefId: brief.id, open: model.open }) : void actions.complete("")
-  const notice = "rounded-none border-x-0 border-t-0 px-6 py-2 text-xs"
+  const notice = "rounded-none border-x-0 border-t-0 px-4 py-2 sm:px-6"
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-lw-ground font-lw text-lw-text">
@@ -146,8 +150,8 @@ export function ReviewBriefPage() {
         <ReviewBriefPanel baseUrl={baseUrl} brief={brief} onChanged={() => void refresh()} withHeader={false} agent={data.agent} askURL={askURL} />
       </div>}
       {view === "diff" && <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-3 md:p-6">
-        {diff.loading && !diff.data && <div className="flex justify-center py-10 text-lw-text-2"><Loader2 className="animate-spin" size={20} /></div>}
-        {diff.error && <InlineNotice variant="warning" className="text-xs">{diff.error}</InlineNotice>}
+        {diff.loading && !diff.data && <LoadingState label="Loading the changes" className="py-10" />}
+        {diff.error && <InlineNotice variant="warning">{diff.error}</InlineNotice>}
         {diff.data?.map((layer) => <LayerChanges key={layer.pr} layer={layer} />)}
       </div>}
     </div>

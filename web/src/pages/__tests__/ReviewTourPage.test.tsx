@@ -87,7 +87,7 @@ describe("ReviewTourPage", () => {
   it("renders plan visuals only in captured plan context", async () => {
     renderPage()
 
-    fireEvent.click(screen.getByText("Plan context: Auth plan · revision 1"))
+    fireEvent.click(screen.getByText("Plan context: Auth plan, revision 1"))
     expect(screen.getByRole("heading", { name: "Token flow" }).className).toContain("text-sm")
     expect(screen.getByRole("list")).toBeTruthy()
     expect(await screen.findByText("Captured plan diagram")).toBeTruthy()
@@ -100,7 +100,7 @@ describe("ReviewTourPage", () => {
   it("keeps captured plan visuals mounted while typing review feedback", async () => {
     renderPage()
 
-    fireEvent.click(screen.getByText("Plan context: Auth plan · revision 1"))
+    fireEvent.click(screen.getByText("Plan context: Auth plan, revision 1"))
     expect(await screen.findByText("Captured plan diagram")).toBeTruthy()
     expect(await screen.findByText("Captured plan mockup")).toBeTruthy()
     const diagram = screen.getByRole("img", { name: "Mermaid diagram" })
@@ -190,7 +190,7 @@ describe("ReviewTourPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Select old line 7" }))
     fireEvent.click(screen.getByRole("button", { name: "Select new line 7" }))
-    expect(screen.getByText("src/auth.ts · 2 selected lines")).toBeTruthy()
+    expect(screen.getByText("2 selected lines in src/auth.ts")).toBeTruthy()
 
     mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ status: "ok" }) })
     fireEvent.change(screen.getByLabelText("Question for agent"), { target: { value: "Is this refresh safe?" } })
@@ -203,7 +203,7 @@ describe("ReviewTourPage", () => {
         selection: { file_path: "src/auth.ts", hunk_anchor: "auth-hunk", start: 0, end: 1 },
       }) }),
     ))
-    await waitFor(() => expect(screen.queryByText("src/auth.ts · 2 selected lines")).toBeNull())
+    await waitFor(() => expect(screen.queryByText("2 selected lines in src/auth.ts")).toBeNull())
   })
 
   it("requires guidance before regenerating and submits it", async () => {
@@ -305,7 +305,6 @@ describe("ReviewTourPage", () => {
     const { container } = renderPage()
     const actions = container.querySelector("[data-review-actions]")
     expect(actions?.className).toContain("flex-wrap")
-    expect(actions?.className).toContain("w-full")
   })
 
   it("starts with a wider Q&A pane and lets the reviewer resize it", () => {

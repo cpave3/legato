@@ -6,11 +6,12 @@ import { FeedbackPanel } from "../components/review-tour/FeedbackPanel"
 import { StepList } from "../components/review-tour/StepList"
 import { StepPane } from "../components/review-tour/StepPane"
 import { DeleteDialog, RegenerateDialog } from "../components/review-tour/TourDialogs"
-import { TourHeader, TourViewNav } from "../components/review-tour/TourHeader"
+import { TourHeader } from "../components/review-tour/TourHeader"
 import { reviewProgress, stepRecords, tourPasses } from "../components/review-tour/tourParts"
 import { useTourActions } from "../components/review-tour/useTourActions"
 import { usePhonePanels, useQAWidth, useTourView } from "../components/review-tour/useTourLayout"
 import { useFeedbackDrafts, useStepDiff, useStepSelection } from "../components/review-tour/useTourStep"
+import { PageHeader } from "../components/shell/PageHeader"
 import { InlineNotice } from "../components/ui/InlineNotice"
 import { LoadingState } from "../components/ui/LoadingState"
 import { useReviewTour } from "../hooks/useReview"
@@ -36,29 +37,34 @@ export function ReviewTourPage() {
   const { selectedStep, selectedStepId, select } = useStepSelection(steps)
   const stepDiff = useStepDiff(baseUrl, decodedTourId, selectedStepId, actions.setError)
 
-  if (loading && !data) return <LoadingState label="Loading the review…" />
-  if (error && !data) return <div role="alert" className="m-6 rounded border border-red-900 bg-red-950/40 p-3 text-red-300">{error}</div>
-  if (!data) return null
+  if (!data) {
+    return <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-lw-ground font-lw text-lw-text">
+      <PageHeader title="Review" />
+      {loading && <LoadingState label="Loading the review" />}
+      {error && <InlineNotice variant="error" className="m-4 sm:m-6">Could not load the review: {error}</InlineNotice>}
+    </div>
+  }
 
   const { messages, hunkNotes, findings } = stepRecords(data, activePass, selectedStep)
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[var(--theme-canvas,#0a0a0f)] text-zinc-200">
+    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-lw-ground font-lw text-lw-text">
       <TourHeader
         data={data}
         actions={actions}
         progress={reviewProgress(steps)}
+        view={view}
+        onShow={show}
         onSteps={() => panels.steps.setOpen(true)}
         onNotes={() => panels.qa.setOpen(true)}
         onRegenerate={() => setRegenerating(true)}
         onDelete={() => setConfirmingDelete(true)}
       />
-      <TourViewNav data={data} view={view} onShow={show} />
       <RegenerateDialog open={regenerating} onClose={() => setRegenerating(false)} actions={actions} onRegenerated={() => select(null)} />
       <DeleteDialog open={confirmingDelete} onClose={() => setConfirmingDelete(false)} actions={actions} />
 
-      {actions.error && <InlineNotice variant="error" className="rounded-none border-x-0 border-t-0 px-5 py-2 text-xs">{actions.error}</InlineNotice>}
-      {actions.notice && <InlineNotice variant={actions.notice.variant} className="rounded-none border-x-0 border-t-0 px-5 py-2 text-xs">{actions.notice.message}</InlineNotice>}
+      {actions.error && <InlineNotice variant="error" className="rounded-none border-x-0 border-t-0 px-4 py-2 sm:px-6">{actions.error}</InlineNotice>}
+      {actions.notice && <InlineNotice variant={actions.notice.variant} className="rounded-none border-x-0 border-t-0 px-4 py-2 sm:px-6">{actions.notice.message}</InlineNotice>}
 
       {view === "brief" && data.brief && <div className="min-h-0 flex-1 overflow-y-auto">
         <ReviewBriefPanel baseUrl={baseUrl} brief={data.brief} messages={data.messages} onChanged={() => void refresh()} />

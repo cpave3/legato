@@ -1,7 +1,9 @@
-import { Loader2 } from "lucide-react"
+import { AlertTriangle, Check } from "lucide-react"
 import { setStepReviewed, type ReviewHunkNote, type ReviewPassView, type ReviewStep, type ReviewTourView } from "../../lib/review"
-import { cn } from "../../lib/utils"
 import { DiffView } from "../DiffView"
+import { Button } from "../ui/Button"
+import { InlineNotice } from "../ui/InlineNotice"
+import { LoadingState } from "../ui/LoadingState"
 import { DocumentMarkdown } from "./DocumentMarkdown"
 import { unmatchedHunkNotes } from "./tourParts"
 import type { TourActions } from "./useTourActions"
@@ -23,28 +25,24 @@ export function StepPane({ data, activePass, step, actions, diff, hunkNotes }: S
   const plan = activePass?.captured_plan
   const planImages = activePass && data.plan_images?.[activePass.pass.id]
   return <div className="mx-auto max-w-6xl space-y-4">
-    {plan && <details className="rounded border border-indigo-900 bg-indigo-950/20 p-4">
-      <summary className="cursor-pointer text-sm font-semibold text-indigo-200">Plan context: {plan.title} · revision {plan.revision}</summary>
-      <div className="mt-4 text-zinc-300"><DocumentMarkdown body={plan.markdown} images={planImages} renderPlanVisuals /></div>
+    {plan && <details className="rounded-xl border border-lw-line bg-lw-surface p-4">
+      <summary className="cursor-pointer text-sm font-semibold text-lw-text">Plan context: {plan.title}, revision {plan.revision}</summary>
+      <div className="mt-4 text-lw-text"><DocumentMarkdown body={plan.markdown} images={planImages} renderPlanVisuals /></div>
     </details>}
-    <div data-sticky-review-action className="sticky -top-5 z-20 -mx-5 flex justify-end border-b border-zinc-800/80 bg-[var(--theme-canvas,#0a0a0f)]/95 px-5 py-2 backdrop-blur">
-      <button disabled={actions.busy} onClick={() => void actions.run(() => setStepReviewed(actions.baseUrl, actions.tourId, step.id, !step.reviewed_at))} className={cn("rounded border px-3 py-1.5 text-xs shadow-lg", step.reviewed_at ? "border-zinc-700 bg-zinc-900 text-zinc-400 hover:text-zinc-200" : "border-emerald-800 bg-emerald-950 text-emerald-300 hover:bg-emerald-900")}>
-        {step.reviewed_at ? "Mark unreviewed" : "Mark step reviewed"}
-      </button>
+    <div data-sticky-review-action className="sticky -top-3 z-20 -mx-3 flex justify-end border-b border-lw-line bg-lw-ground px-3 py-2 md:-top-5 md:-mx-5 md:px-5">
+      <Button variant={step.reviewed_at ? "outline" : "primary"} size="sm" disabled={actions.busy} onClick={() => void actions.run(() => setStepReviewed(actions.baseUrl, actions.tourId, step.id, !step.reviewed_at))}>
+        {step.reviewed_at ? "Mark unreviewed" : <><Check aria-hidden size={14} /> Mark step reviewed</>}
+      </Button>
     </div>
-    <section className="rounded border border-zinc-800 bg-zinc-950 p-4">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h2 className="font-semibold text-zinc-100">{step.title}</h2>
-          {step.commit_sha && <div className="mt-1 font-mono text-[10px] text-zinc-600">{step.commit_sha.slice(0, 12)}</div>}
-          {step.orphaned_at && <div className="mt-3 rounded border border-amber-800 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">History rewritten — this step is no longer on the current branch.</div>}
-          {step.narration && <div data-step-narration className="mt-3 text-zinc-400"><DocumentMarkdown body={step.narration} images={data.step_images?.[step.id]} /></div>}
-        </div>
-      </div>
+    <section className="rounded-xl border border-lw-line bg-lw-surface p-4">
+      <h3 className="text-base font-semibold text-lw-text">{step.title}</h3>
+      {step.commit_sha && <div className="mt-1 font-lw-mono text-xs text-lw-text-2">{step.commit_sha.slice(0, 12)}</div>}
+      {step.orphaned_at && <InlineNotice variant="warning" className="mt-3">History rewritten — this step is no longer on the current branch.</InlineNotice>}
+      {step.narration && <div data-step-narration className="mt-3 text-lw-text"><DocumentMarkdown body={step.narration} images={data.step_images?.[step.id]} /></div>}
     </section>
 
     {diff.loading
-      ? <div className="flex justify-center py-10 text-zinc-600"><Loader2 className="animate-spin" size={20} /></div>
+      ? <LoadingState label="Loading the step's changes" className="py-10" />
       : <>
         <DiffView key={step.id} files={diff.files} hunkNotes={hunkNotes} selection={diff.selection} onSelectionChange={diff.setSelection} />
         <UnmatchedNotes notes={unmatchedHunkNotes(diff.files, hunkNotes)} />
@@ -54,13 +52,13 @@ export function StepPane({ data, activePass, step, actions, diff, hunkNotes }: S
 
 function UnmatchedNotes({ notes }: { notes: ReviewHunkNote[] }) {
   if (notes.length === 0) return null
-  return <section role="alert" aria-label="Unmatched hunk notes" className="rounded border border-amber-800 bg-amber-950/30 p-4 text-amber-100">
-    <h3 className="text-sm font-semibold">Unmatched hunk notes</h3>
-    <p className="mt-1 text-xs text-amber-300">These notes no longer match a hunk in the selected step.</p>
+  return <section role="alert" aria-label="Unmatched hunk notes" className="rounded-xl border border-lw-needs/40 bg-lw-needs-soft p-4 text-lw-text">
+    <h3 className="flex items-center gap-2 text-sm font-semibold text-lw-needs"><AlertTriangle aria-hidden size={16} /> Unmatched hunk notes</h3>
+    <p className="mt-1 text-sm text-lw-text-2">These notes no longer match a hunk in the selected step.</p>
     <div className="mt-3 space-y-2">
       {notes.map((note) => (
-        <div key={note.id} className="rounded bg-amber-950/50 px-3 py-2 text-sm">
-          <div className="mb-1 font-mono text-[10px] text-amber-400">{note.file_path}</div>
+        <div key={note.id} className="rounded-lg bg-lw-surface px-3 py-2 text-sm">
+          <div className="mb-1 font-lw-mono text-xs text-lw-text-2">{note.file_path}</div>
           {note.body}
         </div>
       ))}

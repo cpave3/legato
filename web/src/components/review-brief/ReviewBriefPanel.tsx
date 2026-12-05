@@ -66,8 +66,8 @@ function PanelNotices({ brief, error, notice }: { brief: ReviewBrief; error: str
   return <>
     <div className="space-y-3">
       {error && <InlineNotice variant="error" className="text-xs">{error}</InlineNotice>}
-      {notice && <InlineNotice variant="success" className="text-xs">{notice}</InlineNotice>}
-      {brief.state === "stale" && <InlineNotice variant="warning" className="text-xs">Pushed to since this brief was written. The review runs again, and a new brief follows.</InlineNotice>}
+      {notice && <InlineNotice variant="success">{notice}</InlineNotice>}
+      {brief.state === "stale" && <InlineNotice variant="warning">Pushed to since this brief was written. The review runs again, and a new brief follows.</InlineNotice>}
     </div>
     {(brief.state === "collecting" || brief.state === "briefing") && <p className="flex items-center gap-2 text-sm text-lw-text-2"><Loader2 size={14} className="animate-spin" /> The briefer is writing the brief.</p>}
     {brief.state === "failed" && <InlineNotice variant="error" className="text-xs">The brief could not be written: {brief.reason}</InlineNotice>}
