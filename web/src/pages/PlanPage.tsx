@@ -2,6 +2,7 @@ import { useState } from "react"
 import { useParams } from "react-router-dom"
 import { useDocumentImages } from "../hooks/useDocumentImages"
 import { usePlan, usePlanRevisions } from "../hooks/usePlan"
+import { PageHeader } from "../components/shell/PageHeader"
 import { InlineNotice } from "../components/ui/InlineNotice"
 import { LoadingState } from "../components/ui/LoadingState"
 import { PlanDocument } from "../components/plan/PlanDocument"
@@ -30,9 +31,13 @@ export function PlanPage() {
   const [findingFilter, setFindingFilter] = useState<FindingFilter>("all")
   const [feedbackOpen, setFeedbackOpen] = useState(false)
 
-  if (loading && !data) return <LoadingState label="Loading the plan…" />
-  if (error && !data) return <div className="p-6 text-red-300">{error}</div>
-  if (!data) return null
+  if (!data) {
+    return <div className="flex h-full min-h-0 flex-col bg-lw-ground font-lw text-lw-text">
+      <PageHeader title="Plans" />
+      {loading && <LoadingState label="Loading the plan…" />}
+      {error && <InlineNotice variant="error" className="m-4 sm:m-6">Could not load the plan: {error}</InlineNotice>}
+    </div>
+  }
 
   const { revision } = data
   // Another revision is another document: a selection does not carry over.
@@ -41,11 +46,11 @@ export function PlanPage() {
     setParam(name, value)
   }
 
-  return <div className="flex h-full min-h-0 flex-col bg-[var(--theme-canvas,#0a0a0f)] text-zinc-200">
+  return <div className="flex h-full min-h-0 flex-col bg-lw-ground font-lw text-lw-text">
     <PlanHeader view={data} compareWith={compareWith} viewingLatest={viewingLatest} unanswered={unansweredCount(data)} feedback={feedback} onRevision={chooseRevision} onOpenFeedback={() => setFeedbackOpen(true)}/>
     {feedback.error && <InlineNotice variant="error" className={bannerClass}>{feedback.error}</InlineNotice>}
     {feedback.notice && <InlineNotice variant={feedback.notice.variant} className={bannerClass}>{feedback.notice.message}</InlineNotice>}
-    {!viewingLatest && <InlineNotice variant="warning" className={bannerClass}>You are reading revision {revision.revision} of {data.plan.latest_revision}. <button className="underline" onClick={() => chooseRevision("revision")}>Read the latest</button> to comment.</InlineNotice>}
+    {!viewingLatest && <InlineNotice variant="warning" className={bannerClass}>You are reading revision {revision.revision} of {data.plan.latest_revision}. <button type="button" className="underline" onClick={() => chooseRevision("revision")}>Read the latest</button> to comment.</InlineNotice>}
     <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_25rem]">
       {compareWith
         ? <RevisionDiff shown={revision.revision} markdown={revision.markdown} compareWith={compareWith} revisions={revisions.data} error={revisions.error}/>

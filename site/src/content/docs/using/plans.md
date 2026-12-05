@@ -149,12 +149,12 @@ Open **Plans** in the navigation, or go to `/plans`. It lists every plan in thre
 - **Recently updated**: the other plans changed in the last 7 days.
 - **All plans**: every plan, folded until you open it. Filter it by **Kind** and **Status**.
 
-Each row shows the kind, the task, the status, the revision and when the plan was last updated. Open one to read it.
+Each row shows the kind, the task, the status, the revision and when the plan was last updated. Open one to read it; **All plans** above its title goes back to the list.
 
 - **Questions.** Answer the agent's questions in the plan. You cannot approve until every required one has an answer.
 - **Kinds and revisions.** The kind is beside the title, and **Revision** and **Compare with** below it (see [Revisions and the diff](#revisions-and-the-diff)).
-- **Comments.** Select any text, a diagram or an image, and comment on it. A comment on a diagram or an image is about the whole block. Comments are drafts until you request changes. **General feedback** is for comments about the plan as a whole.
-- **Q&A.** Ask the agent a question about the plan. It answers in the conversation beside the plan, without a new revision. When the agent is not running, the question is kept and you see a warning.
+- **Comments.** Select any text, a diagram or an image, and comment on it. A comment on a diagram or an image is about the whole block. Comments are drafts until you request changes. Write a comment about the plan as a whole in **General comment**; it shows under **General feedback** at the end of the plan.
+- **Q&A.** Ask the agent a question about the plan in **Ask the agent**. It answers in the conversation beside the plan, without a new revision. When the agent is not running, the question is kept and you see a warning.
 - **Images.** An image is drawn in place. Click it, or press Enter on it, to see it over the whole window, with the plan's other images to step through.
 - **Decision.** Choose **Approve**, **Request changes** or **Reject**. A rejected plan offers **Reopen**.
 

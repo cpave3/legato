@@ -33,5 +33,7 @@ export function useDesigns() {
     loading: query.isPending,
     error: query.error?.message ?? null,
     refresh: async () => { await query.refetch() },
+    updatedAt: query.dataUpdatedAt,
+    refreshing: query.isFetching,
   }
 }

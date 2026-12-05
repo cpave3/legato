@@ -121,7 +121,7 @@ export function useVerdictForm() {
       onSent()
       addToast(...verdictToast(status))
     } catch {
-      setVerdictError("Failed to send verdict. Please try again.")
+      setVerdictError("Could not send the verdict. Try again.")
     } finally {
       setSending(false)
     }
@@ -134,7 +134,7 @@ export function useVerdictForm() {
       return
     }
     if (!notes.trim()) {
-      setVerdictError("Please provide notes for the rejection.")
+      setVerdictError("Could not reject the plan: write notes that say what must change.")
       return
     }
     sendVerdict(plan, onSent, "rejected", notes.trim())

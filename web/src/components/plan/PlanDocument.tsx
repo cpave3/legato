@@ -7,7 +7,8 @@ import type { PlanComment } from "../../lib/plan"
 import { DocumentImage, DocumentImages } from "../DocumentImages"
 import { VisualMarkdownPre } from "../VisualMarkdownPre"
 import { blockThreads, commentState, remarkOutermostBlocks, sourceBlock, type MarkdownNode, type SelectedBlock } from "./planBlocks"
-import { findingFilters, revisionComments, type FindingFilter } from "./planParts"
+import { findingFilterLabels, findingFilters, revisionComments, type FindingFilter } from "./planParts"
+import { SectionLabel } from "../ui/SectionLabel"
 import type { BlockEvents } from "./useBlockSelection"
 import { CommentList, CriticFinding } from "./PlanComments"
 
@@ -26,10 +27,13 @@ type PlanRenderContextValue = {
 
 const PlanRenderContext = createContext<PlanRenderContextValue | null>(null)
 
+// A block's frame: the accent's tint while selected, the panel's tint while
+// it has comments. Threading shows by tint, never by a side stripe. The
+// edge is a ring, not a border, so a heading's margin still falls outside.
 function frameTone(selected: boolean, commented: boolean) {
-  if (selected) return "border-indigo-400 bg-indigo-950/35"
-  if (commented) return "border-amber-500/70 bg-amber-950/15"
-  return "border-transparent hover:border-zinc-700 hover:bg-zinc-900/40"
+  if (selected) return "ring-1 ring-inset ring-lw-accent bg-lw-accent-soft"
+  if (commented) return "ring-1 ring-inset ring-lw-line bg-lw-surface"
+  return "hover:ring-1 hover:ring-inset hover:ring-lw-line"
 }
 
 // BlockFrame is a block that takes comments: its comment button, and beside
@@ -40,7 +44,7 @@ function BlockFrame({ block, context, children }: { block: SelectedBlock; contex
   const selected = !!selectedBlock && block.start >= selectedBlock.start && block.end <= selectedBlock.end
   const state = commentState(threads.covered)
   const threaded = threads.comments.length + threads.findings.length > 0
-  return <div id={`plan-block-${block.start}`} className={`group relative my-1 rounded border-l-2 pl-7 pr-2 transition-colors ${threaded ? "lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-4" : ""} ${frameTone(selected, !!state)}`}>
+  return <div id={`plan-block-${block.start}`} className={`group relative my-1 rounded-lg pl-8 pr-2 transition-[background-color,box-shadow] ${threaded ? "lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-4" : ""} ${frameTone(selected, !!state)}`}>
     <button
       type="button"
       aria-label={block.label}
@@ -50,10 +54,10 @@ function BlockFrame({ block, context, children }: { block: SelectedBlock; contex
       onMouseDown={event => events.onDragStart(block, event)}
       onMouseEnter={() => events.onDragEnter(block)}
       onMouseUp={events.onDragEnd}
-      className="absolute left-1 top-2 rounded p-1 text-zinc-600 opacity-60 hover:bg-zinc-800 hover:text-indigo-300 focus:opacity-100 group-hover:opacity-100"
-    ><MessageSquarePlus size={14}/></button>
-    <div>{children}</div>
-    {threaded && <div className="mb-3 space-y-2 border-l border-indigo-700/60 pl-3 lg:my-2" aria-label="Block comment thread">
+      className="absolute left-1 top-2 flex size-6 items-center justify-center rounded-md text-lw-text-2 opacity-60 hover:bg-lw-raised hover:text-lw-link focus:opacity-100 group-hover:opacity-100"
+    ><MessageSquarePlus size={14} aria-hidden="true"/></button>
+    <div className="max-w-[65ch]">{children}</div>
+    {threaded && <div className="mb-2 space-y-2 rounded-md bg-lw-raised p-2 lg:my-2" aria-label="Block comment thread">
       <CommentList comments={threads.comments} onUpdate={context.onUpdateComment}/>
       {threads.findings.map(comment => <CriticFinding key={comment.id} comment={comment}/>)}
     </div>}
@@ -69,17 +73,19 @@ function PlanMarkdownBlock({ node, kind, children }: { node?: unknown; kind: str
 }
 
 const planMarkdownComponents: Components = {
-  h1: props => <PlanMarkdownBlock node={props.node} kind="heading"><h1 className="mb-5 mt-1 text-2xl font-bold">{props.children}</h1></PlanMarkdownBlock>,
-  h2: props => <PlanMarkdownBlock node={props.node} kind="heading"><h2 className="mb-3 mt-6 text-xl font-semibold">{props.children}</h2></PlanMarkdownBlock>,
-  h3: props => <PlanMarkdownBlock node={props.node} kind="heading"><h3 className="mb-2 mt-5 text-lg font-semibold">{props.children}</h3></PlanMarkdownBlock>,
-  h4: props => <PlanMarkdownBlock node={props.node} kind="heading"><h4 className="mb-2 mt-4 font-semibold">{props.children}</h4></PlanMarkdownBlock>,
-  h5: props => <PlanMarkdownBlock node={props.node} kind="heading"><h5 className="mb-2 mt-4 text-sm font-semibold">{props.children}</h5></PlanMarkdownBlock>,
-  h6: props => <PlanMarkdownBlock node={props.node} kind="heading"><h6 className="mb-2 mt-4 text-xs font-semibold uppercase">{props.children}</h6></PlanMarkdownBlock>,
-  p: props => <PlanMarkdownBlock node={props.node} kind="paragraph"><p className="my-3 text-zinc-300">{props.children}</p></PlanMarkdownBlock>,
+  // The page's h1 is the rail word and the plan's title its h2, so the
+  // document's headings start at h3: its own title is never a second h1.
+  h1: props => <PlanMarkdownBlock node={props.node} kind="heading"><h3 className="mb-4 mt-1 text-2xl font-semibold leading-8">{props.children}</h3></PlanMarkdownBlock>,
+  h2: props => <PlanMarkdownBlock node={props.node} kind="heading"><h4 className="mb-3 mt-6 text-lg font-semibold">{props.children}</h4></PlanMarkdownBlock>,
+  h3: props => <PlanMarkdownBlock node={props.node} kind="heading"><h5 className="mb-2 mt-5 text-base font-semibold">{props.children}</h5></PlanMarkdownBlock>,
+  h4: props => <PlanMarkdownBlock node={props.node} kind="heading"><h6 className="mb-2 mt-4 text-base font-semibold">{props.children}</h6></PlanMarkdownBlock>,
+  h5: props => <PlanMarkdownBlock node={props.node} kind="heading"><h6 className="mb-2 mt-4 text-sm font-semibold">{props.children}</h6></PlanMarkdownBlock>,
+  h6: props => <PlanMarkdownBlock node={props.node} kind="heading"><h6 className="mb-2 mt-4 text-sm font-semibold text-lw-text-2">{props.children}</h6></PlanMarkdownBlock>,
+  p: props => <PlanMarkdownBlock node={props.node} kind="paragraph"><p className="my-3 text-lw-text">{props.children}</p></PlanMarkdownBlock>,
   li: ({ children }) => <li className="ml-5 list-item">{children}</li>,
-  blockquote: props => <PlanMarkdownBlock node={props.node} kind="blockquote"><blockquote className="my-3 border-l-2 border-zinc-700 pl-3 text-zinc-400">{props.children}</blockquote></PlanMarkdownBlock>,
+  blockquote: props => <PlanMarkdownBlock node={props.node} kind="blockquote"><blockquote className="my-3 border-l-2 border-lw-line-strong pl-3 text-lw-text-2">{props.children}</blockquote></PlanMarkdownBlock>,
   pre: props => <PlanMarkdownBlock node={props.node} kind="code block"><VisualMarkdownPre>{props.children}</VisualMarkdownPre></PlanMarkdownBlock>,
-  tr: ({ children }) => <div role="row" className="grid grid-flow-col border-b border-zinc-800">{children}</div>,
+  tr: ({ children }) => <div role="row" className="grid grid-flow-col border-b border-lw-line">{children}</div>,
   ul: props => <PlanMarkdownBlock node={props.node} kind="list"><ul className="my-3 list-disc">{props.children}</ul></PlanMarkdownBlock>,
   ol: props => <PlanMarkdownBlock node={props.node} kind="list"><ol className="my-3 list-decimal">{props.children}</ol></PlanMarkdownBlock>,
   table: props => <PlanMarkdownBlock node={props.node} kind="table"><div role="table" className="my-4 overflow-x-auto">{props.children}</div></PlanMarkdownBlock>,
@@ -87,14 +93,14 @@ const planMarkdownComponents: Components = {
   tbody: ({ children }) => <div role="rowgroup">{children}</div>,
   th: ({ children }) => <div role="columnheader" className="p-2 text-left">{children}</div>,
   td: ({ children }) => <div role="cell" className="p-2">{children}</div>,
-  code: ({ children }) => <code className="rounded bg-[var(--theme-surface,rgba(0,0,0,0.4))] px-1 font-mono text-sm">{children}</code>,
+  code: ({ children }) => <code className="rounded-sm bg-lw-raised px-1 font-lw-mono text-sm">{children}</code>,
   img: ({ src, alt }) => <DocumentImage src={src} alt={alt} />,
 }
 
 function FindingFilterButtons({ count, filter, onFilter }: { count: number; filter: FindingFilter; onFilter: (filter: FindingFilter) => void }) {
-  return <div role="group" aria-label="Show the critic's findings" className="mb-3 flex flex-wrap items-center gap-1 text-xs">
-    <span className="mr-1 text-zinc-500">Critic's findings ({count}):</span>
-    {findingFilters.map(item => <button key={item} type="button" aria-pressed={filter === item} onClick={() => onFilter(item)} className={`min-h-8 rounded px-2 capitalize ${filter === item ? "bg-amber-700/60 text-amber-50" : "bg-zinc-800 text-zinc-400 hover:text-zinc-200"}`}>{item}</button>)}
+  return <div role="group" aria-label="Show the critic's findings" className="mb-4 flex flex-wrap items-center gap-1 text-xs">
+    <span className="mr-1 text-lw-text-2">Critic's findings ({count})</span>
+    {findingFilters.map(item => <button key={item} type="button" aria-pressed={filter === item} onClick={() => onFilter(item)} className={`min-h-8 rounded-md px-2 font-medium transition-colors ${filter === item ? "bg-lw-selected text-lw-text shadow-[inset_0_0_0_1px] shadow-lw-accent-ring" : "text-lw-text-2 hover:bg-lw-raised hover:text-lw-text"}`}>{findingFilterLabels[item]}</button>)}
   </div>
 }
 
@@ -115,12 +121,12 @@ export const PlanDocument = memo(function PlanDocument({ markdown, images, revis
   const shown = revisionComments(comments, revisionID, findingFilter)
   const renderContext = { markdown, anchoredComments: shown.anchored, anchoredFindings: shown.anchoredFindings, selectedBlock, onUpdateComment, events }
 
-  return <PlanRenderContext.Provider value={renderContext}><main data-plan-document className="overflow-y-auto p-3 md:p-6"><div className="mx-auto max-w-4xl">
+  return <PlanRenderContext.Provider value={renderContext}><main data-plan-document className="overflow-y-auto px-4 py-4 sm:px-6"><div className="max-w-5xl">
     {shown.findingCount > 0 && <FindingFilterButtons count={shown.findingCount} filter={findingFilter} onFilter={onFindingFilter}/>}
-    <article className="rounded border border-zinc-800 bg-zinc-950 p-5 leading-7">
+    <article className="text-base leading-relaxed">
       <DocumentImages images={images}><ReactMarkdown remarkPlugins={[remarkGfm, remarkOutermostBlocks]} components={planMarkdownComponents}>{markdown}</ReactMarkdown></DocumentImages>
     </article>
-    {shown.generalFindings.length > 0 && <section role="region" aria-label="Critic's findings on the whole document" className="mt-6 rounded border border-amber-900/50 bg-zinc-950 p-5"><h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-amber-300/80">Findings on the whole document</h2><div className="space-y-2">{shown.generalFindings.map(item => <CriticFinding key={item.id} comment={item} showQuote/>)}</div></section>}
-    {shown.general.length > 0 && <section role="region" aria-label="General feedback" className="mt-6 rounded border border-zinc-800 bg-zinc-950 p-5"><h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-400">General feedback</h2><div className="space-y-2"><CommentList comments={shown.general} onUpdate={onUpdateComment}/></div></section>}
+    {shown.generalFindings.length > 0 && <section role="region" aria-label="Critic's findings on the whole document" className="mt-8 border-t border-lw-line pt-4"><SectionLabel as="h3" className="mb-3">Findings on the whole document</SectionLabel><div className="space-y-2">{shown.generalFindings.map(item => <CriticFinding key={item.id} comment={item} showQuote/>)}</div></section>}
+    {shown.general.length > 0 && <section role="region" aria-label="General feedback" className="mt-8 border-t border-lw-line pt-4"><SectionLabel as="h3" className="mb-3">General feedback</SectionLabel><div className="space-y-2"><CommentList comments={shown.general} onUpdate={onUpdateComment}/></div></section>}
   </div></main></PlanRenderContext.Provider>
 })

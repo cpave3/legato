@@ -6,19 +6,17 @@ import { InlineNotice } from "../ui/InlineNotice"
 import { LoadingState } from "../ui/LoadingState"
 import type { RevisionParam } from "./useRevisionParams"
 
-const select = "rounded border border-zinc-700 bg-zinc-900 px-1 py-0.5 text-zinc-200"
+const select = "h-7 rounded-md border border-lw-line-strong bg-lw-ground px-1 text-xs text-lw-text"
 
 // RevisionControls choose the revision read and the one compared with it.
-export function RevisionControls({ latest, shown, compareWith, status, onChange }: { latest: number; shown: number; compareWith?: number; status: string; onChange: (name: RevisionParam, value?: number) => void }) {
+export function RevisionControls({ latest, shown, compareWith, onChange }: { latest: number; shown: number; compareWith?: number; onChange: (name: RevisionParam, value?: number) => void }) {
   const numbers = Array.from({ length: latest }, (_, index) => latest - index)
-  const statusLabel = <span>· {status.replace("_", " ")}</span>
-  if (latest <= 1) return <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500"><span>revision {shown}</span>{statusLabel}</div>
+  if (latest <= 1) return <span className="text-xs text-lw-text-2">Revision {shown}</span>
   // The latest revision is the one read without ?revision=.
   const choose = (value: number) => onChange("revision", value === latest ? undefined : value)
-  return <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
+  return <div className="flex flex-wrap items-center gap-2 text-xs text-lw-text-2">
     <label className="flex items-center gap-1">Revision<select aria-label="Revision" value={shown} onChange={event => choose(Number(event.target.value))} className={select}>{numbers.map(number => <option key={number} value={number}>{number}{number === latest ? " (latest)" : ""}</option>)}</select></label>
-    <label className="flex items-center gap-1">Compare with<select aria-label="Compare with revision" value={compareWith ?? ""} onChange={event => onChange("compare", Number(event.target.value) || undefined)} className={select}><option value="">none</option>{numbers.filter(number => number !== shown).map(number => <option key={number} value={number}>{number}</option>)}</select></label>
-    {statusLabel}
+    <label className="flex items-center gap-1">Compare with<select aria-label="Compare with revision" value={compareWith ?? ""} onChange={event => onChange("compare", Number(event.target.value) || undefined)} className={select}><option value="">None</option>{numbers.filter(number => number !== shown).map(number => <option key={number} value={number}>{number}</option>)}</select></label>
   </div>
 }
 
@@ -26,7 +24,7 @@ function DiffBody({ shown, markdown, compared }: { shown: number; markdown: stri
   const older = compared.revision < shown
   const [from, to] = older ? [compared.markdown, markdown] : [markdown, compared.markdown]
   const diff = textFileDiff(`revision ${Math.min(shown, compared.revision)} → ${Math.max(shown, compared.revision)}`, from, to)
-  if (!diff.hunks.length) return <p className="text-sm text-zinc-500">The two revisions have the same text.</p>
+  if (!diff.hunks.length) return <p className="text-sm text-lw-text-2">The two revisions have the same text.</p>
   return <DiffView files={[diff]}/>
 }
 
@@ -39,7 +37,7 @@ export function RevisionDiff({ shown, markdown, compareWith, revisions, error }:
   else if (!compared) body = <LoadingState label="Loading the revisions…" />
   else body = <DiffBody shown={shown} markdown={markdown} compared={compared}/>
   return <main data-plan-diff className="overflow-y-auto p-3 md:p-6"><div className="mx-auto max-w-5xl">
-    <h2 className="mb-3 text-sm font-semibold text-zinc-300">Changes from revision {compareWith} to revision {shown}</h2>
+    <h2 className="mb-3 text-base font-semibold text-lw-text">Changes from revision {compareWith} to revision {shown}</h2>
     {body}
   </div></main>
 }

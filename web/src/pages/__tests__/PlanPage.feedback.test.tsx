@@ -71,7 +71,7 @@ describe("PlanPage states", () => {
     state.data = null
     state.error = "plan not found"
     renderPage()
-    expect(screen.getByText("plan not found")).toBeInTheDocument()
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not load the plan: plan not found")
   })
 })
 
@@ -165,13 +165,13 @@ describe("PlanPage comments", () => {
   it("names the selected block, clears it, and adds a general comment", async () => {
     addPlanComment.mockResolvedValue({ id: "c-1", revision_id: "rev-1", body: "Overall fine", selected_text: "", prefix: "", suffix: "", created_at: "" })
     renderPage()
-    expect(screen.getByRole("heading", { name: "General comment" })).toBeInTheDocument()
+    expect(screen.getByText("General comment", { selector: "label" })).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Comment on paragraph beginning Second paragraph." }))
-    expect(screen.getByRole("heading", { name: "Comment on selected block" })).toBeInTheDocument()
+    expect(screen.getByText("Comment on selected block", { selector: "label" })).toBeInTheDocument()
     expect(screen.getByLabelText("Comment on selected block")).toHaveAttribute("placeholder", "Comment on this block…")
     fireEvent.click(screen.getByRole("button", { name: "Clear selected block" }))
-    expect(screen.getByRole("heading", { name: "General comment" })).toBeInTheDocument()
-    const box = screen.getByLabelText("General plan comment")
+    expect(screen.getByText("General comment", { selector: "label" })).toBeInTheDocument()
+    const box = screen.getByLabelText("General comment")
     expect(box).toHaveAttribute("placeholder", "Leave general feedback…")
     fireEvent.change(box, { target: { value: "  Overall fine  " } })
     fireEvent.click(screen.getByRole("button", { name: "Add draft comment" }))
@@ -190,7 +190,7 @@ describe("PlanPage comments", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("plan is closed")
     expect(addPlanComment).toHaveBeenCalledWith("", "pl-1", { body: "Why?", selection_start: secondStart, selection_end: secondStart + "Second paragraph.".length, selected_text: "Second paragraph." })
     expect(box).toHaveValue("Why?")
-    expect(screen.getByRole("heading", { name: "Comment on selected block" })).toBeInTheDocument()
+    expect(screen.getByText("Comment on selected block", { selector: "label" })).toBeInTheDocument()
   })
 
   it("shows why an edit was refused, and Cancel puts the text back", async () => {
@@ -228,8 +228,8 @@ describe("PlanPage revisions", () => {
   it("shows one revision as text, with no choice to make", () => {
     renderPage()
     expect(screen.queryByLabelText("Revision")).toBeNull()
-    expect(screen.getByText("revision 1")).toBeInTheDocument()
-    expect(screen.getByText("· proposed")).toBeInTheDocument()
+    expect(screen.getByText("Revision 1")).toBeInTheDocument()
+    expect(screen.getByText("Proposed")).toBeInTheDocument()
   })
 
   it("reads the revision chosen and goes back to the latest", async () => {
@@ -237,10 +237,10 @@ describe("PlanPage revisions", () => {
     plan.revision.revision = 3
     plan.plan.status = "changes_requested"
     renderPage()
-    expect(screen.getByText("· changes requested")).toBeInTheDocument()
+    expect(screen.getByText("Changes requested")).toBeInTheDocument()
     const select = screen.getByLabelText("Revision")
     expect(within(select).getAllByRole("option").map(option => option.textContent)).toEqual(["3 (latest)", "2", "1"])
-    expect(within(screen.getByLabelText("Compare with revision")).getAllByRole("option").map(option => option.textContent)).toEqual(["none", "2", "1"])
+    expect(within(screen.getByLabelText("Compare with revision")).getAllByRole("option").map(option => option.textContent)).toEqual(["None", "2", "1"])
     fireEvent.change(select, { target: { value: "2" } })
     await waitFor(() => expect(revisionsAsked.at(-1)).toBe(2))
     fireEvent.change(select, { target: { value: "3" } })

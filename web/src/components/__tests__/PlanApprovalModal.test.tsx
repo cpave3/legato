@@ -8,7 +8,7 @@ vi.mock("../../hooks/useToast", () => ({ useToast: () => ({addToast:vi.fn()}) })
 vi.mock("../../lib/swarm", () => ({ getAllPendingPlans: vi.fn().mockResolvedValue([{parent_task_id:"T1",plan_path:"/plan.yaml",reply_socket:"/reply",plan:{header:{working_dir:"/repo",summary:"Build it"},subtasks:[]}}]) }))
 it("opens a named plan decision, traps focus and dismisses without a verdict", async () => {
   render(<PlanApprovalModal />)
-  const dialog = await screen.findByRole("dialog", {name:"Plan Proposed"})
+  const dialog = await screen.findByRole("dialog", {name:"Plan proposed"})
   within(dialog).getByRole("button", {name:"Approve"}).focus()
   fireEvent.keyDown(document.activeElement!, {key:"Tab"})
   expect(document.activeElement).toBe(within(dialog).getByRole("button", {name:"Close"}))

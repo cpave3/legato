@@ -167,7 +167,7 @@ describe("DesignPage", () => {
 
     const list = screen.getByRole("region", { name: "Design comments" })
     const old = within(list).getByText("Old note").closest("article")!
-    expect(old).toHaveTextContent("from revision 1")
+    expect(old).toHaveTextContent("From revision 1")
     expect(within(list).getByText("Tablet note").closest("article")!).toHaveTextContent(/frame not in this revision/i)
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Show resolved" }))
@@ -183,7 +183,7 @@ describe("DesignPage", () => {
 
   it("saves a general comment on the shown revision", async () => {
     renderPage()
-    fireEvent.change(await screen.findByLabelText("General design comment"), { target: { value: "Looks good overall" } })
+    fireEvent.change(await screen.findByLabelText("General comment"), { target: { value: "Looks good overall" } })
     fireEvent.click(screen.getByRole("button", { name: "Add comment" }))
     await waitFor(() => expect(addDesignComment).toHaveBeenCalledWith("", "dz-1", { revision: 2, body: "Looks good overall" }))
   })
@@ -224,5 +224,26 @@ describe("DesignPage", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Phone" }))
     expect(frameOf("Phone").getAttribute("src")).toBe(ORIGIN + "/r/dr-2/phone.html")
     expect(document.querySelectorAll("iframe")).toHaveLength(1)
+  })
+
+  it("has one h1, the rail word, with the design's title under it, a link back to the list and its status in sentence case", async () => {
+    renderPage()
+    await screen.findByTitle("Design frame: Desktop")
+    expect(screen.getAllByRole("heading", { level: 1 }).map(h => h.textContent)).toEqual(["Designs"])
+    expect(screen.getByRole("heading", { level: 2, name: "Sidebar navigation" })).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "All designs" }).getAttribute("href")).toBe("/designs")
+    expect(screen.getByText("Proposed")).toBeInTheDocument()
+  })
+
+  it("orders the verdicts Reject, Request changes, Approve", async () => {
+    renderPage()
+    await screen.findByTitle("Design frame: Desktop")
+    const verdicts = screen.getAllByRole("button").map(b => b.textContent).filter(t => ["Reject", "Request changes", "Approve"].includes(t ?? ""))
+    expect(verdicts).toEqual(["Reject", "Request changes", "Approve"])
+  })
+
+  it("labels the general comment field with visible text", async () => {
+    renderPage()
+    expect(await screen.findByText("General comment", { selector: "label" })).toBeInTheDocument()
   })
 })
