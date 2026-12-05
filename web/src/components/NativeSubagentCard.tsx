@@ -3,6 +3,8 @@ import type { SubagentNode } from "../lib/agentGlance"
 import type { NativeToolItem as ToolCallItem } from "../lib/nativeAgentSync"
 import { subagentCallView, subagentCounts, subagentNoActivity, subagentStatusClass } from "../lib/subagentCard"
 import { SubagentShells } from "./tiles/SubagentParts"
+import { Chip } from "./ui/Chip"
+import { DisclosureIcon } from "./ui/DisclosureIcon"
 import { subagentLive, type SubagentLive } from "./tiles/subagentTiles"
 
 // SubagentCard is a subagent's call in the conversation. While Legato lists
@@ -14,12 +16,12 @@ export const SubagentCard = memo(function SubagentCard({ tool, nodes }: { tool: 
   const live = subagentLive(tool, nodes)
 
   return (
-    <div data-testid={`subagent-card-${tool.key}`} className="mx-4 my-2 overflow-hidden rounded-lg border border-indigo-700/60 bg-indigo-950/20">
-      <button className="flex w-full items-center gap-2 px-3 py-2 text-left" onClick={() => setExpanded(!expanded)}>
-        <span className="rounded bg-[var(--theme-selection,color-mix(in_oklab,var(--color-indigo-600)_70%,transparent))] px-1.5 py-0.5 font-mono text-xs text-[var(--theme-text,white)]">subagent</span>
-        <span className="truncate text-sm font-medium text-indigo-100">{view.purpose}</span>
+    <div data-testid={`subagent-card-${tool.key}`} className="mx-4 my-2 overflow-hidden rounded-lg border border-lw-line bg-lw-surface">
+      <button aria-expanded={expanded} className="flex w-full items-center gap-2 px-3 py-2 text-left" onClick={() => setExpanded(!expanded)}>
+        <Chip>subagent</Chip>
+        <span className="truncate text-sm font-medium text-lw-text">{view.purpose}</span>
         <span className={`ml-auto text-xs ${subagentStatusClass(live.status)}`}>{live.label}</span>
-        <span className="text-xs text-zinc-500">{expanded ? "▼" : "▶"}</span>
+        <DisclosureIcon open={expanded} />
       </button>
       {expanded && <SubagentDetails tool={tool} view={view} live={live} />}
     </div>
@@ -33,26 +35,26 @@ function SubagentDetails({ tool, view, live }: { tool: ToolCallItem; view: Retur
   const activities = tool.subagent?.activities
   const counts = subagentCounts(view.steps, view.toolCalls)
   return (
-    <div className="border-t border-indigo-900/60 px-3 py-2">
-      <div className="mb-2 flex flex-wrap gap-1.5 text-[11px]">
-        <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-zinc-300">agent <span className="font-mono text-zinc-100">{view.agent}</span></span>
-        <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-zinc-300">model <span className="font-mono text-zinc-100">{view.model}</span></span>
-        <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-zinc-300">mode <span className="font-mono text-zinc-100">{view.mode}</span></span>
+    <div className="border-t border-lw-line px-3 py-2">
+      <div className="mb-2 flex flex-wrap gap-1.5">
+        <Chip>Agent <span className="font-lw-mono font-normal text-lw-text">{view.agent}</span></Chip>
+        <Chip>Model <span className="font-lw-mono font-normal text-lw-text">{view.model}</span></Chip>
+        <Chip>Mode <span className="font-lw-mono font-normal text-lw-text">{view.mode}</span></Chip>
       </div>
-      {view.prompt && <div className="mb-2 whitespace-pre-wrap rounded bg-zinc-900/70 px-2 py-1.5 text-xs text-zinc-300">{view.prompt}</div>}
-      {tool.error && <div className="text-xs text-red-300">{tool.error}</div>}
+      {view.prompt && <div className="mb-2 whitespace-pre-wrap rounded-md bg-lw-ground px-2 py-1.5 text-xs text-lw-text">{view.prompt}</div>}
+      {tool.error && <div className="text-xs text-lw-error">{tool.error}</div>}
       {activities?.length ? (
-        <div className="space-y-1 border-l border-indigo-700/50 pl-3">
-          {activities.map((activity) => <div key={activity.key} className="text-xs text-zinc-300">{activity.text}</div>)}
+        <div className="space-y-1 border-l border-lw-line pl-3">
+          {activities.map((activity) => <div key={activity.key} className="text-xs text-lw-text">{activity.text}</div>)}
         </div>
       ) : (
-        <div className="text-xs text-zinc-500">
+        <div className="text-xs text-lw-text-2">
           {subagentNoActivity(status)}
         </div>
       )}
       {node && node.shells.length > 0 && <SubagentShells shells={node.shells} />}
       {counts && (
-        <div className="mt-2 text-[11px] text-zinc-500">
+        <div className="mt-2 text-xs text-lw-text-2">
           {counts}
         </div>
       )}

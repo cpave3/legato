@@ -18,9 +18,9 @@ export function subagentCallView(tool: NativeToolItem) {
 
 // The colour of a subagent's status label.
 export function subagentStatusClass(status: string): string {
-  if (status === "error") return "text-red-400"
-  if (status === "finished") return "text-green-400"
-  return "text-indigo-300"
+  if (status === "error") return "text-lw-error"
+  if (status === "finished") return "text-lw-done"
+  return "text-lw-live"
 }
 
 // What a card with no activity says instead.
