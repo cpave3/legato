@@ -56,7 +56,7 @@ export function StepsEditor({ text, values, diagnostics, options, apply }: Props
   }
 
   return <section aria-label="Steps" className="flex flex-col gap-3 rounded-xl border border-lw-line bg-lw-surface p-4">
-    <h2 className="text-xs font-semibold uppercase tracking-wide text-lw-text-2">Steps</h2>
+    <h2 className="m-0 text-sm font-semibold">Steps</h2>
     {warning && <p role="alert" className="text-sm text-lw-needs">{warning}</p>}
     {steps.length === 0 && <p className="text-lw-text-2">No steps yet: a workflow needs at least one.</p>}
     <ol aria-label="Steps" className="flex flex-col gap-2">
@@ -91,7 +91,7 @@ export function StepsEditor({ text, values, diagnostics, options, apply }: Props
       ? <div role="group" aria-label="Step types" className="grid gap-2 sm:grid-cols-2">
         {executors.map(e => <button key={e.type} type="button" className="flex flex-col items-start gap-0.5 rounded-lg border border-lw-line p-2 text-left hover:bg-lw-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-lw-accent" onClick={() => add(e.type)}>
           <span className="text-sm font-medium">{e.title}</span>
-          <span className="font-lw-mono text-[11px] text-lw-faint">{e.type}</span>
+          <span className="font-lw-mono text-xs text-lw-faint">{e.type}</span>
           <span className="text-xs text-lw-text-2">{e.description}</span>
         </button>)}
         <Button type="button" size="sm" variant="ghost" onClick={() => setAdding(false)}>Cancel</Button>
@@ -166,7 +166,7 @@ export function StepIdField({ step, index, text, values, apply, diagnostics, hin
   const rename = (to: string) => { if (to === id || to === "") return; if (readers.length > 0) setRenaming(to); else apply(() => renameStep(text, id, to)) }
   return <label className={labelClass}>ID
     <CommitField aria-label={`ID of step ${id}`} value={id} onCommit={value => rename(value.trim())} />
-    {hint && <span className="text-[11px] text-lw-faint">{hint}</span>}
+    {hint && <span className="text-xs text-lw-faint">{hint}</span>}
     <Problems diagnostics={problemsAt(diagnostics, pathText([...path, "id"]))} />
     {renaming !== null && <span role="alertdialog" aria-label={`Rename step ${id}`} className="flex flex-col gap-1.5 rounded border border-lw-needs p-2 text-xs text-lw-text">
       <span>{readers.join(", ")} {readers.length === 1 ? "reads" : "read"} this step's outputs. Change {readers.length === 1 ? "its reference" : "their references"} to {renaming} too?</span>
@@ -259,7 +259,7 @@ function FieldControl({ rich, reads, options, ...props }: FieldControlProps & { 
 // FieldLabel is a field's label, whether it is required, and its name
 // when the label is not.
 function FieldLabel({ spec }: { spec: FieldSpec }) {
-  return <span>{spec.label}{spec.required || spec.requiredAtRun ? " (required)" : ""}{spec.label !== spec.name && <span className="ml-1.5 font-lw-mono text-[11px] text-lw-faint">{spec.name}</span>}</span>
+  return <span>{spec.label}{spec.required || spec.requiredAtRun ? " (required)" : ""}{spec.label !== spec.name && <span className="ml-1.5 font-lw-mono text-xs text-lw-faint">{spec.name}</span>}</span>
 }
 
 // WithField draws one with field by its kind. Every kind is drawn; a value
@@ -279,7 +279,7 @@ export function WithField({ spec, stepId, value, onChange, refs, taskRefs, optio
     <span className="flex items-center justify-between gap-2"><FieldLabel spec={spec} />{showsPicker(spec, rich) && <ReferencePicker name={name} options={refs} onPick={expression => onChange(`${text}\${{ ${expression} }}`)} />}</span>
     {control}
     {suggestions.length > 0 && <datalist id={listId}>{suggestions.map(s => <option key={s} value={s} />)}</datalist>}
-    <span className="text-[11px] text-lw-faint">{spec.description}</span>
+    <span className="text-xs text-lw-faint">{spec.description}</span>
     {wrongNumber && <p className="text-xs text-lw-danger">{spec.name} must be a whole number or a {"${{ }}"} expression</p>}
     <Problems diagnostics={problems} />
   </div>
@@ -359,7 +359,7 @@ function richControlOf({ spec, name, value, text, onChange, set, options, groups
     // Off is false where the field is required, else the field left out.
     const off = spec.required ? false : undefined
     return withValue(<button type="button" role="switch" aria-checked={on} aria-label={name} className="flex min-h-9 items-center gap-2 self-start text-sm text-lw-text" onClick={() => onChange(on ? off : true)}>
-      <span aria-hidden className={`relative h-5 w-9 rounded-full transition-colors ${on ? "bg-lw-accent" : "bg-lw-line-strong"}`}><span className={`absolute top-0.5 h-4 w-4 rounded-full bg-lw-surface transition-all ${on ? "left-[1.125rem]" : "left-0.5"}`} /></span>
+      <span aria-hidden className={`relative h-5 w-9 rounded-full transition-colors ${on ? "bg-lw-accent" : "bg-lw-line-strong"}`}><span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-lw-surface transition-transform motion-reduce:transition-none ${on ? "translate-x-4" : ""}`} /></span>
       {spec.label}
     </button>)
   }

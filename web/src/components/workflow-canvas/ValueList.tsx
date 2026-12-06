@@ -14,7 +14,7 @@ const longValue = (text: string) => text.length > 160 || text.split("\n").length
 // ValueList is named values, such as a run's inputs, with secrets hidden;
 // clamp cuts a long one to three lines.
 export function ValueList({ values, secrets, className, clamp = false }: { values: [string, unknown][]; secrets: string[]; className?: string; clamp?: boolean }) {
-  return <dl className={cn("grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[13px]", className)}>
+  return <dl className={cn("grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-body-dense", className)}>
     {values.map(([key, value]) => {
       const text = formatValue(value, secrets)
       const json = inputText(value).startsWith("{")

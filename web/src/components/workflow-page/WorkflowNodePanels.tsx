@@ -10,7 +10,7 @@ import { gateLabel, redactSecrets, secretValues, stepTypeLabel, triggerName, yam
 import { cn } from "../../lib/utils"
 import { triggerStateOf } from "./workflowPageParts"
 
-const panelHead = "text-[11px] font-medium uppercase tracking-wide text-lw-text-2"
+const panelHead = "m-0 text-xs font-medium text-lw-text-2"
 
 function TriggerPanel({ definition, node, state, onChanged, onClose }: { definition: WorkflowDefinition; node: GraphNode; state?: WorkflowTriggerState; onChanged: () => Promise<unknown>; onClose?: () => void }) {
   const trigger = node.trigger!
@@ -19,14 +19,14 @@ function TriggerPanel({ definition, node, state, onChanged, onClose }: { definit
     <div className="flex items-start gap-2">
       <div className="min-w-0 flex-1">
         <p className={panelHead}>Trigger · {triggerName(trigger.kind)}</p>
-        <h2 className="mt-0.5 text-[15px] font-semibold">{summary}</h2>
+        <h2 className="mt-0.5 text-base font-semibold">{summary}</h2>
       </div>
       <PanelClose onClose={onClose} />
     </div>
     {trigger.kind === "manual"
       ? <p className="text-lw-text-2">Run this workflow yourself with <span className="text-lw-text">Run</span>, from a card or through the API.</p>
       : <>
-        <ul className="flex flex-col gap-1 text-[13px] text-lw-text-2">
+        <ul className="flex flex-col gap-1 text-body-dense text-lw-text-2">
           <li>{trigger.confirm ? "Asks you before each run" : "Starts without asking"}</li>
           {trigger.max_runs_per_day ? <li>Loop stop: {trigger.max_runs_per_day} runs per item per day</li> : null}
           <li>The file says {trigger.enabled ? "on" : "paused"}</li>
@@ -44,8 +44,8 @@ function StepPanel({ definition, node, onClose }: { definition: WorkflowDefiniti
     <div className="flex items-start gap-2">
       <div className="min-w-0 flex-1">
         <p className={panelHead}>Step · {stepTypeLabel(step.type)}</p>
-        <h2 className="mt-0.5 text-[15px] font-semibold">{step.title}</h2>
-        {step.gate && <p className="mt-1 text-[13px] text-lw-needs">{gateLabel(step.gate)}</p>}
+        <h2 className="mt-0.5 text-base font-semibold">{step.title}</h2>
+        {step.gate && <p className="mt-1 text-body-dense text-lw-needs">{gateLabel(step.gate)}</p>}
       </div>
       <PanelClose onClose={onClose} />
     </div>

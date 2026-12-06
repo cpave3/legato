@@ -1,6 +1,6 @@
-import { useMemo, useState, type ReactNode } from "react"
+import { useMemo, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
-import { ArrowDown, ArrowUp, ChevronRight, Clock, Columns3, CornerDownRight, GitPullRequest, MessageSquare, MousePointerClick, Play, Search, SlidersHorizontal } from "lucide-react"
+import { ArrowDown, ArrowUp, Clock, Columns3, CornerDownRight, GitPullRequest, Hand, MessageSquare, MousePointerClick, Play, Search, SlidersHorizontal } from "lucide-react"
 import { useServer } from "../../hooks/useServer"
 import { setWorkflowTrigger, stepStart, type WorkflowDefinition, type WorkflowRunSummary, type WorkflowStats, type WorkflowTriggerState } from "../../lib/workflow"
 import { ago, inputsLabel, runState, sourceLabel, triggerText } from "../../lib/workflowView"
@@ -11,6 +11,9 @@ import { StatePill } from "../workflow-status/WorkflowRunStatus"
 import { TriggerSwitch } from "../WorkflowTriggerSwitch"
 import { AgentMoreMenu } from "../AgentChatHeader"
 import { Button } from "../ui/Button"
+import { DisclosureIcon } from "../ui/DisclosureIcon"
+import { fieldFocusWithin } from "../ui/fieldFocus"
+import { SectionLabel } from "../ui/SectionLabel"
 import { TagChip, WorkflowTagsDialog } from "./WorkflowTagsDialog"
 
 type GroupBy = "tags" | "none"
@@ -123,8 +126,8 @@ function LastRun({ row, statsLoaded, now, link = true }: { row: WorkflowRow; sta
 export function RunCount({ summary, className }: { summary: WorkflowRunSummary | undefined; className?: string }) {
   const runs = runsText(summary)
   if (!runs) return null
-  return <span aria-label={runs.label} className={cn("block truncate font-lw-mono text-xs text-lw-text-2", className)}>
-    {runs.text.split(" · ").map((part, index) => <span key={part}>{index > 0 && " · "}<span className={part.endsWith("running") ? "text-lw-live" : undefined}>{part}</span></span>)}
+  return <span aria-label={runs.label} className={cn("flex min-w-0 gap-3 overflow-hidden whitespace-nowrap font-lw-mono text-xs text-lw-text-2", className)}>
+    {runs.text.split(" · ").map(part => <span key={part} className={part.endsWith("running") ? "text-lw-live" : undefined}>{part}</span>)}
   </span>
 }
 
@@ -137,19 +140,19 @@ function Details({ row, onChanged, onTags }: { row: WorkflowRow; onChanged: () =
       {definition.description && <p className="max-w-[72ch] text-lw-text">{definition.description}</p>}
       <div className="grid gap-4 md:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,1.3fr)]">
         <div>
-          <p className="m-0 mb-1.5 text-xs font-medium text-lw-text-2">Steps</p>
+          <SectionLabel as="p" className="mb-1.5">Steps</SectionLabel>
           <p className="leading-6">{definition.steps.map((step, index) => <span key={step.id}>
             {index > 0 && <span aria-hidden="true" className="px-1.5 text-lw-faint">→</span>}
             {step.title}
-            {stepStart(step) !== "automatic" && <span role="img" aria-label="waits for you" className="ml-1">✋</span>}
+            {stepStart(step) !== "automatic" && <span className="ml-1.5 inline-flex items-center gap-1 rounded-sm bg-lw-needs-soft px-1.5 text-xs text-lw-needs"><Hand size={12} aria-hidden="true" />waits for you</span>}
           </span>)}</p>
         </div>
         <div>
-          <p className="m-0 mb-1.5 text-xs font-medium text-lw-text-2">Takes</p>
+          <SectionLabel as="p" className="mb-1.5">Takes</SectionLabel>
           <p>{takes || "Nothing"}</p>
         </div>
         <div>
-          <p className="m-0 mb-1.5 text-xs font-medium text-lw-text-2">Triggers</p>
+          <SectionLabel as="p" className="mb-1.5">Triggers</SectionLabel>
           {row.states.length > 0
             ? <div className="flex flex-col gap-2">{row.states.map((state: WorkflowTriggerState) => <TriggerSwitch key={state.trigger} definition={definition} state={state} onChanged={onChanged} />)}</div>
             : <p className="text-lw-text-2">{row.inner ? "Only other workflows run it" : "Run it yourself, from a card or through the API"}</p>}
@@ -196,14 +199,14 @@ function Row({ row, group, open, onToggle, statsLoaded, now, onRun, onTags, onCh
     <div className={cn("grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 px-3 py-2 hover:bg-lw-raised/50", columns, row.inner ? "min-h-12" : "min-h-14")}>
       <button type="button" onClick={onToggle} aria-expanded={open} aria-label={`Details of ${definition.title}`}
         className="hidden size-8 items-center justify-center rounded-md text-lw-text-2 hover:bg-lw-selected hover:text-lw-text md:inline-flex">
-        <ChevronRight size={14} aria-hidden="true" className={cn("transition-transform motion-reduce:transition-none", open && "rotate-90")} />
+        <DisclosureIcon open={open} />
       </button>
       <div className="min-w-0">
         <Link to={`/workflows/${encodeURIComponent(definition.name)}`} title={definition.description || undefined}
-          className={cn("block truncate text-[15px] hover:text-lw-link hover:underline md:text-sm", row.inner ? "font-medium text-lw-text-2" : "font-semibold text-lw-text")}>{definition.title}</Link>
+          className={cn("block truncate text-base hover:text-lw-link hover:underline md:text-sm", row.inner ? "font-medium text-lw-text-2" : "font-semibold text-lw-text")}>{definition.title}</Link>
         <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-lw-text-2">
           <span className="font-lw-mono">{definition.name}</span>
-          {builtIn && <span>· built in</span>}
+          {builtIn && <span>built in</span>}
           {others.map(tag => <TagChip key={tag} tag={tag} />)}
         </div>
         <div className="mt-1 flex min-w-0 items-center gap-2 text-body-dense text-lw-text-2 md:hidden">
@@ -220,7 +223,7 @@ function Row({ row, group, open, onToggle, statsLoaded, now, onRun, onTags, onCh
       <div className="hidden md:block"><LastRun row={row} statsLoaded={statsLoaded} now={now} /></div>
       <div className="hidden md:block">{statsLoaded && <Week row={row} />}</div>
       <div className="flex items-center justify-end gap-1">
-        <Button variant="outline" size="sm" className="hidden md:inline-flex" aria-label={`Run ${definition.title}`} onClick={() => onRun(definition)}><Play size={12} aria-hidden="true" />Run</Button>
+        <Button variant="outline" size="sm" className="hidden md:inline-flex" aria-label={`Run ${definition.title}`} onClick={() => onRun(definition)}><Play size={14} aria-hidden="true" />Run</Button>
         <AgentMoreMenu label={`More for ${definition.title}`} entries={entries} />
       </div>
     </div>
@@ -228,7 +231,7 @@ function Row({ row, group, open, onToggle, statsLoaded, now, onRun, onTags, onCh
     <div className="-mt-1 flex flex-col gap-0.5 px-3 pb-2.5 md:flex-row md:items-baseline md:gap-6 md:pl-14 md:pr-4">
       {definition.description
         ? <p className="line-clamp-2 min-w-0 flex-1 text-body-dense leading-5 text-lw-text-2 md:line-clamp-1" title={definition.description}>{definition.description}</p>
-        : <p className="min-w-0 flex-1 text-body-dense italic leading-5 text-lw-faint">No description</p>}
+        : <p className="min-w-0 flex-1 text-body-dense leading-5 text-lw-text-2">No description</p>}
       <RunCount summary={row.runs} className="shrink-0" />
     </div>
     {actionError && <p role="alert" className="px-3 pb-2 text-xs text-lw-error md:pl-14">{actionError}</p>}
@@ -242,19 +245,18 @@ function GroupNote({ group }: { group: WorkflowGroup }) {
   const failed = all.filter(row => row.last?.status === "failed").length
   const parts = [needs ? `${needs} needs you` : "", failed ? `${failed} last run failed` : ""].filter(Boolean)
   if (!parts.length) return null
-  return <span className={cn("ml-auto text-xs", needs ? "text-lw-needs" : "text-lw-error")}>{parts.join(" · ")}</span>
+  return <span className={cn("ml-auto flex gap-3 text-xs", needs ? "text-lw-needs" : "text-lw-error")}>{parts.map(part => <span key={part}>{part}</span>)}</span>
 }
 
 // WorkflowList is the Workflows tab's list (LEG-657): a row per workflow,
 // grouped by tag or not at all, with search and filters.
-export function WorkflowList({ definitions, triggerStates, stats, now, onRun, refresh, actions }: {
+export function WorkflowList({ definitions, triggerStates, stats, now, onRun, refresh }: {
   definitions: WorkflowDefinition[]
   triggerStates: Record<string, WorkflowTriggerState[]> | null | undefined
   stats: WorkflowStats | null
   now: number
   onRun: (definition: WorkflowDefinition) => void
   refresh: () => Promise<unknown>
-  actions?: ReactNode
 }) {
   const [filters, setFilters] = useState<Filters>(noFilters)
   const [groupBy, setGroupByState] = useState<GroupBy>(storedGroup)
@@ -284,14 +286,13 @@ export function WorkflowList({ definitions, triggerStates, stats, now, onRun, re
 
   return <>
     <div className="flex flex-wrap items-center gap-2 md:gap-3">
-      <label className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md border border-lw-line-strong bg-lw-surface px-2.5 text-lw-text-2 focus-within:border-lw-accent md:max-w-80 md:flex-none md:basis-80">
+      <label className={cn("flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md border border-lw-line-strong bg-lw-surface px-2.5 text-lw-text-2 md:max-w-80 md:flex-none md:basis-80", fieldFocusWithin)}>
         <Search size={15} aria-hidden="true" />
         <input type="search" aria-label="Search workflows" placeholder="Search by what it’s for, title, name or tag" value={filters.query} onChange={event => setFilters({ ...filters, query: event.target.value })}
           className="min-w-0 flex-1 bg-transparent text-sm text-lw-text placeholder:text-lw-faint focus:outline-none" />
       </label>
       <Button variant="outline" size="sm" className="md:hidden" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(value => !value)}><SlidersHorizontal size={14} aria-hidden="true" />Filter</Button>
-      <span className="hidden text-xs text-lw-text-2 md:ml-auto md:inline">{plural(definitions.length, "workflow")}{tags.length > 0 && ` · ${plural(tags.length, "tag")}`}</span>
-      {actions}
+      <span className="hidden gap-3 text-xs text-lw-text-2 md:ml-auto md:flex"><span>{plural(definitions.length, "workflow")}</span>{tags.length > 0 && <span>{plural(tags.length, "tag")}</span>}</span>
     </div>
     <div className={cn("mt-3 flex-wrap items-center gap-x-5 gap-y-2", filtersOpen ? "flex" : "hidden md:flex")}>
       <Segmented label="Starts" value={filters.starts} onChange={starts => setFilters({ ...filters, starts })}
@@ -324,9 +325,9 @@ export function WorkflowList({ definitions, triggerStates, stats, now, onRun, re
         return <section key={group.key} aria-label={label} className="border-t border-lw-line first-of-type:border-t-0">
           <button type="button" aria-expanded={isOpen} onClick={() => setClosed(current => flip(current, group.key))}
             className="flex min-h-11 w-full items-center gap-2.5 bg-lw-raised px-3 text-left text-body-dense text-lw-text">
-            <ChevronRight size={14} aria-hidden="true" className={cn("text-lw-text-2 transition-transform motion-reduce:transition-none", isOpen && "rotate-90")} />
+            <DisclosureIcon open={isOpen} />
             {group.tag ? <TagChip tag={group.tag} className="h-6 px-2.5 text-xs" /> : <span className="font-semibold text-lw-text-2">Untagged</span>}
-            <span className="font-lw-mono text-xs text-lw-text-2">{group.rows.length + group.inner.length}</span>
+            <span className="text-xs tabular-nums text-lw-text-2">{group.rows.length + group.inner.length}</span>
             <GroupNote group={group} />
           </button>
           {isOpen && <>
@@ -334,8 +335,8 @@ export function WorkflowList({ definitions, triggerStates, stats, now, onRun, re
             {group.inner.length > 0 && <>
               <button type="button" aria-expanded={foldOpen} onClick={() => setFolds(current => flip(current, group.key))}
                 className="flex min-h-10 w-full items-center gap-2.5 border-t border-dashed border-lw-line px-3 text-left text-xs text-lw-text-2 hover:text-lw-text md:pl-14">
-                <CornerDownRight size={14} aria-hidden="true" />Run by other workflows <span className="font-lw-mono">{group.inner.length}</span>
-                <ChevronRight size={12} aria-hidden="true" className={cn("transition-transform motion-reduce:transition-none", foldOpen && "rotate-90")} />
+                <CornerDownRight size={14} aria-hidden="true" />Run by other workflows <span className="tabular-nums">{group.inner.length}</span>
+                <DisclosureIcon open={foldOpen} />
               </button>
               {foldOpen && <ul aria-label={`Run by other workflows, ${label}`}>{group.inner.map(row => rowView(row, group.tag))}</ul>}
             </>}

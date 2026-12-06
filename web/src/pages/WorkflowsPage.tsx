@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { useServer } from "../hooks/useServer"
-import { ChevronRight, Plus, RefreshCw, Workflow } from "lucide-react"
+import { ChevronRight, Plus, Workflow } from "lucide-react"
 import { useWorkflowMap, useWorkflows, useWorkflowRuns, useWorkflowStats } from "../hooks/useWorkflow"
 import { useNow } from "../hooks/useNow"
 import { fetchWorkflowTemplates, type WorkflowDefinition, type WorkflowRun, type WorkflowStats, type WorkflowTemplate } from "../lib/workflow"
@@ -21,7 +21,6 @@ import { ListPage } from "../components/shell/PageFrame"
 import { PageHeader } from "../components/shell/PageHeader"
 import { cn } from "../lib/utils"
 import { useMediaQuery } from "../hooks/useMediaQuery"
-import { CanvasHeader } from "../components/workflow-canvas/WorkflowCanvas"
 
 type WorkflowTab = "runs" | "workflows"
 const TAB_KEY = "legato:workflows-tab"
@@ -66,6 +65,8 @@ function storeTab(tab: WorkflowTab) {
 
 const active = (run: WorkflowRun) => run.status === "running" || run.status === "waiting" || run.status === "suspended"
 
+type Freshness = { updatedAt: number; refreshing: boolean }
+
 type TabsProps = { tab: WorkflowTab; setTab: (tab: WorkflowTab) => void; needsYou: number }
 
 // PageTabs switch between the runs and the workflows.
@@ -79,16 +80,11 @@ function PageTabs({ tab, setTab, needsYou, className }: TabsProps & { className?
   </div>
 }
 
-// RefreshButton is the map's Refresh, in its canvas header.
-function RefreshButton({ refresh }: { refresh: () => Promise<void> }) {
-  return <Button variant="ghost" size="icon" aria-label="Refresh workflows" onClick={() => { void refresh() }}><RefreshCw size={16} /></Button>
-}
-
 // WorkflowsFrame is the page as a list (DESIGN.md § Page archetypes): the
 // header with its tabs, Refresh and the page's action, and the tab's lists
 // on the list column.
-function WorkflowsFrame({ tab, setTab, needsYou, refresh, actions, children }: TabsProps & { refresh: () => Promise<void>; actions?: React.ReactNode; children: React.ReactNode }) {
-  return <ListPage header={<PageHeader title="Workflows" onRefresh={() => { void refresh() }} actions={actions} tabs={<PageTabs tab={tab} setTab={setTab} needsYou={needsYou} />} />}>
+function WorkflowsFrame({ tab, setTab, needsYou, refresh, freshness, actions, children }: TabsProps & { freshness: Freshness; refresh: () => Promise<void>; actions?: React.ReactNode; children: React.ReactNode }) {
+  return <ListPage header={<PageHeader title="Workflows" updatedAt={freshness.updatedAt || undefined} refreshing={freshness.refreshing} onRefresh={() => { void refresh() }} actions={actions} tabs={<PageTabs tab={tab} setTab={setTab} needsYou={needsYou} />} />}>
     {children}
   </ListPage>
 }
@@ -96,16 +92,10 @@ function WorkflowsFrame({ tab, setTab, needsYou, refresh, actions, children }: T
 // MapFrame is the Workflows tab's map as the page (LEG-651's canvas): one
 // header row with the tabs, the view switch and New workflow, and the map
 // filling the rest.
-function MapFrame({ tab, setTab, needsYou, refresh, view, setView, actions, children }: TabsProps & { refresh: () => Promise<void>; view: WorkflowView; setView: (view: WorkflowView) => void; actions: React.ReactNode; children: React.ReactNode }) {
+function MapFrame({ tab, setTab, needsYou, refresh, freshness, view, setView, actions, children }: TabsProps & { freshness: Freshness; refresh: () => Promise<void>; view: WorkflowView; setView: (view: WorkflowView) => void; actions: React.ReactNode; children: React.ReactNode }) {
   return <main className="flex min-h-0 flex-1 flex-col overflow-hidden font-lw text-lw-text">
-    <CanvasHeader title="Workflows">
-      <PageTabs tab={tab} setTab={setTab} needsYou={needsYou} className="-my-2.5" />
-      <ViewSwitch view={view} setView={setView} className="mt-0" />
-      <div className="flex items-center gap-2">
-        <RefreshButton refresh={refresh} />
-        {actions}
-      </div>
-    </CanvasHeader>
+    <PageHeader title="Workflows" tabs={<PageTabs tab={tab} setTab={setTab} needsYou={needsYou} />}
+      updatedAt={freshness.updatedAt || undefined} refreshing={freshness.refreshing} onRefresh={() => { void refresh() }} actions={<><ViewSwitch view={view} setView={setView} className="mt-0" />{actions}</>} />
     {children}
   </main>
 }
@@ -246,7 +236,7 @@ function RunsTab({ setTab }: { setTab: (tab: WorkflowTab) => void }) {
     else days.push({ ...day, runs: [run] })
   }
   const needsYou = all.filter(run => run.needs_attention).length
-  return <WorkflowsFrame tab="runs" setTab={setTab} needsYou={needsYou} refresh={runs.refresh}>
+  return <WorkflowsFrame tab="runs" setTab={setTab} needsYou={needsYou} refresh={runs.refresh} freshness={{ updatedAt: runs.updatedAt, refreshing: runs.refreshing && runs.data !== null }}>
     {runs.loading && <LoadingState label="Loading runs…" />}
     {runs.error && <LoadFailure error={runs.error} saved={runs.data !== null} label="runs" refreshing={runs.refreshing} refresh={runs.refresh} className="mb-4" />}
     {top.length > 0 && <FilterBar label="Filter runs" className="mb-8">
@@ -318,6 +308,7 @@ function WorkflowsTab({ setTab }: { setTab: (tab: WorkflowTab) => void }) {
   const needsYou = (runs.data ?? []).filter(run => run.needs_attention).length
   const { view, setView, map, refreshAll } = useWorkflowsView([definitions.refresh, runs.refresh, stats.refresh])
   const narrow = useMediaQuery("(max-width: 767px)")
+  const freshness = { updatedAt: definitions.updatedAt, refreshing: (definitions.refreshing || stats.refreshing) && definitions.data !== null }
   const newWorkflow = <Button asChild size="sm"><Link to="/workflows/new"><Plus size={14} aria-hidden="true" />New workflow</Link></Button>
   if (list.length > 0 && view === "map") {
     // What the list shows above it floats over the map, but for the files
@@ -328,11 +319,11 @@ function WorkflowsTab({ setTab }: { setTab: (tab: WorkflowTab) => void }) {
       {definitions.error && <LoadFailure error={definitions.error} saved label="workflows" refreshing={definitions.refreshing} refresh={definitions.refresh} className={floating} />}
       <ReviewLoopNotice definitions={list} className={floating} />
     </> : null
-    return <MapFrame tab="workflows" setTab={setTab} needsYou={needsYou} refresh={refreshAll} view={view} setView={setView} actions={newWorkflow}>
+    return <MapFrame tab="workflows" setTab={setTab} needsYou={needsYou} refresh={refreshAll} freshness={freshness} view={view} setView={setView} actions={newWorkflow}>
       <MapTab map={map} notices={notices} problems={definitions.data?.errors ?? []} narrow={narrow} definitions={list} stats={stats.data} />
     </MapFrame>
   }
-  return <WorkflowsFrame tab="workflows" setTab={setTab} needsYou={needsYou} refresh={refreshAll} actions={newWorkflow}>
+  return <WorkflowsFrame tab="workflows" setTab={setTab} needsYou={needsYou} refresh={refreshAll} freshness={freshness} actions={newWorkflow}>
     {definitions.loading && <LoadingState label="Loading workflows…" />}
     {definitions.error && <LoadFailure error={definitions.error} saved={definitions.data !== null} label="workflows" refreshing={definitions.refreshing} refresh={definitions.refresh} className="mb-4" />}
     {stats.error && list.length > 0 && <LoadFailure error={stats.error} saved={stats.data !== null} label="run counts" refreshing={stats.refreshing} refresh={stats.refresh} className="mb-4" />}

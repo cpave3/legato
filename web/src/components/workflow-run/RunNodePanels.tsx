@@ -46,8 +46,8 @@ function PanelReviewLoop({ details, now }: { details?: ReviewRunDetails; now: nu
 function PanelHead({ kind, title, onClose }: { kind: ReactNode; title: string; onClose?: () => void }) {
   return <div className="flex items-start gap-2">
     <div className="min-w-0 flex-1">
-      <p className="text-[11px] font-medium uppercase tracking-wide text-lw-text-2">{kind}</p>
-      <h2 className="mt-0.5 text-[15px] font-semibold">{title}</h2>
+      <p className="m-0 text-xs font-medium text-lw-text-2">{kind}</p>
+      <h2 className="mt-0.5 text-base font-semibold">{title}</h2>
     </div>
     <PanelClose onClose={onClose} />
   </div>
@@ -78,7 +78,7 @@ export function RunStepPanel({ view, node, runId, secrets, state, onClose, now }
   const artifacts = (view.artifacts ?? []).filter(artifact => stepPathOf(artifact) === path)
   const clamp = Boolean(onClose)
   const yaml = redact(yamlText(redactSecrets(graphStep.definition, new Set(secrets))), secrets)
-  return <aside aria-label={graphStep.title} className={cn("flex min-w-0 flex-col gap-4 rounded-xl border border-lw-line bg-lw-surface p-4 text-[13px]", onClose && floatingPanel)}>
+  return <aside aria-label={graphStep.title} className={cn("flex min-w-0 flex-col gap-4 rounded-xl border border-lw-line bg-lw-surface p-4 text-body-dense", onClose && floatingPanel)}>
     <div>
       <PanelHead kind={<>Step · {stepTypeLabel(graphStep.type)}{state && <> · {state}</>}</>} title={graphStep.title} onClose={onClose} />
       <StepFacts step={step} instances={instances.length} secrets={secrets} />
@@ -95,7 +95,7 @@ export function RunStepPanel({ view, node, runId, secrets, state, onClose, now }
 export function RunTriggerPanel({ node, started, onClose }: { node: GraphNode; started: boolean; onClose?: () => void }) {
   const trigger = node.trigger!
   const summary = trigger.summary || triggerName(trigger.kind)
-  return <aside aria-label={summary} className={cn("flex flex-col gap-2 rounded-xl border border-lw-line bg-lw-surface p-4 text-[13px]", onClose && floatingPanel)}>
+  return <aside aria-label={summary} className={cn("flex flex-col gap-2 rounded-xl border border-lw-line bg-lw-surface p-4 text-body-dense", onClose && floatingPanel)}>
     <PanelHead kind={<>Trigger · {triggerName(trigger.kind)}</>} title={summary} onClose={onClose} />
     <p className="text-lw-text-2">{started ? "This trigger started this run." : "This run was not started by this trigger."}</p>
     {trigger.definition && <pre className="overflow-x-auto rounded-lg border border-lw-line bg-lw-ground p-3 font-lw-mono text-xs">{yamlText(trigger.definition)}</pre>}
@@ -111,10 +111,10 @@ export function StepOutline({ steps, run, now, selected, onPick }: { steps: Work
       const node = `step:${templatePath(stepPathOf(step))}`
       const mark = stepMark(asStepLike(step), run)
       rows.push(<li key={stepPathOf(step)}>
-        <button type="button" onClick={() => onPick(node)} style={{ paddingLeft: `${0.5 + depth}rem` }} className={cn("grid min-h-8 w-full grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-2 rounded-md py-1 pr-2 text-left text-[13px] hover:bg-lw-raised", node === selected && "bg-lw-selected", step.status === "pending" && "text-lw-text-2")}>
+        <button type="button" onClick={() => onPick(node)} style={{ paddingLeft: `${0.5 + depth}rem` }} className={cn("grid min-h-8 w-full grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-2 rounded-md py-1 pr-2 text-left text-body-dense hover:bg-lw-raised", node === selected && "bg-lw-selected", step.status === "pending" && "text-lw-text-2")}>
           <span aria-hidden="true" className={cn("text-center", mark.tone ? toneText[mark.tone] : "text-lw-faint")}>{mark.glyph}</span>
           <span className="truncate">{step.title || step.step_id}</span>
-          <span className="font-lw-mono text-[11px] text-lw-faint">{step.status === "skipped" ? "skipped" : stepDuration(step, now)}</span>
+          <span className="font-lw-mono text-xs text-lw-faint">{step.status === "skipped" ? "skipped" : stepDuration(step, now)}</span>
         </button>
       </li>)
       for (const pass of passes) {

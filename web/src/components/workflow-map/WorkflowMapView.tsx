@@ -47,11 +47,11 @@ export function WorkflowMapView({ map, empty, notices, problems = [], narrow, de
   const tags = useMemo(() => map ? mapTags(map) : [], [map])
   const view = useMemo(() => map ? tagView(map, tags.includes(tag) ? tag : "") : null, [map, tag, tags])
   const chip = (value: string, label: string) => <button key={value || "all"} type="button" aria-pressed={tag === value} onClick={() => setTag(value)}
-    className={cn("inline-flex min-h-9 items-center rounded-full border px-3 text-[13px]", tag === value ? "border-lw-accent bg-lw-selected text-lw-text" : "border-lw-line-strong bg-lw-surface text-lw-text-2 hover:text-lw-text")}>{label}</button>
+    className={cn("inline-flex min-h-9 items-center rounded-full border px-3 text-body-dense", tag === value ? "border-lw-accent bg-lw-selected text-lw-text" : "border-lw-line-strong bg-lw-surface text-lw-text-2 hover:text-lw-text")}>{label}</button>
   const cardOf = (key: string, label: string, heading: ReactNode, body: ReactNode, tone?: "error") => <DockCard key={key} label={label} folded={folds.folded(key)} onFold={() => folds.toggle(key)} tone={tone}
     heading={<h2 className={cardTitle}>{heading}</h2>}>{body}</DockCard>
   const cards = map && <>
-    {problems.length > 0 && cardOf("problems", "Problems", <>Problems<span className="font-medium text-lw-faint">{problems.length}</span></>, <ul className="space-y-2 px-4 pb-3 text-[13px] text-lw-danger">
+    {problems.length > 0 && cardOf("problems", "Problems", <>Problems<span className="font-normal tabular-nums text-lw-text-2">{problems.length}</span></>, <ul className="space-y-2 px-4 pb-3 text-body-dense text-lw-danger">
       {problems.map(problem => <li key={problem.path} className="break-words"><span className="font-lw-mono" title={problem.path}>{sourceLabel(problem.path)}</span>: {problem.error}</li>)}
     </ul>, "error")}
     {cardOf("workflow", "Workflow", "Workflow", <PointedWorkflow node={pointed} definitions={definitions} stats={stats} />)}
@@ -75,8 +75,8 @@ export function WorkflowMapView({ map, empty, notices, problems = [], narrow, de
 function PointedWorkflow({ node, definitions, stats }: { node: WorkflowMapNode | null; definitions: WorkflowDefinition[]; stats: WorkflowStats | null }) {
   // A broken file or a missing workflow has no definition to describe.
   const definition = node && !node.broken && !node.missing ? definitions.find(item => item.name === node.name) : undefined
-  if (!definition) return <p className="px-4 pb-3 text-[13px] text-lw-text-2">Point at a workflow to see what it is for.</p>
-  return <div role="status" aria-label="Pointed workflow" className="px-4 pb-3 text-[13px]">
+  if (!definition) return <p className="px-4 pb-3 text-body-dense text-lw-text-2">Point at a workflow to see what it is for.</p>
+  return <div role="status" aria-label="Pointed workflow" className="px-4 pb-3 text-body-dense">
     <p className="flex flex-wrap items-baseline gap-x-2"><span className="font-semibold text-lw-text">{definition.title}</span><span className="font-lw-mono text-xs text-lw-text-2">{definition.name}</span></p>
     {definition.description
       ? <p className="mt-0.5 line-clamp-4 text-lw-text-2">{definition.description}</p>
@@ -87,7 +87,7 @@ function PointedWorkflow({ node, definitions, stats }: { node: WorkflowMapNode |
 
 // Legend says how to read the map's boxes and lines.
 function Legend() {
-  return <ul className="space-y-1.5 px-4 pb-3 text-[13px] text-lw-text-2">
+  return <ul className="space-y-1.5 px-4 pb-3 text-body-dense text-lw-text-2">
     <li>Lines run from a workflow to each one it calls; <span className="text-lw-text">dashed</span> when it calls it as one of an input's choices, <span className="text-lw-text">in a loop</span> when a loop calls it.</li>
     <li>The dot is its triggers: green on, amber some paused, grey paused.</li>
     <li>Hover or tap a workflow to light its calls and see what it is for in the Workflow card; click to open it.</li>
@@ -100,8 +100,8 @@ function MapProblem({ node, onClose }: { node: WorkflowMapNode; onClose?: () => 
   return <aside aria-label={node.name} className={cn("flex flex-col gap-3 rounded-xl border border-lw-danger-line bg-lw-surface p-4 text-sm", onClose && floatingPanel)}>
     <div className="flex items-start gap-2">
       <div className="min-w-0 flex-1">
-        <p className="text-[11px] font-medium uppercase tracking-wide text-lw-text-2">{node.broken ? "Broken file" : "Missing workflow"}</p>
-        <h2 className="mt-0.5 break-words font-lw-mono text-[15px] font-semibold">{node.name}</h2>
+        <p className="m-0 text-xs font-medium text-lw-text-2">{node.broken ? "Broken file" : "Missing workflow"}</p>
+        <h2 className="mt-0.5 break-words font-lw-mono text-base font-semibold">{node.name}</h2>
       </div>
       <PanelClose onClose={onClose} />
     </div>

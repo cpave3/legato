@@ -13,10 +13,10 @@ import { readersOf, type StepList, type useOutlineEditing } from "./useOutlineEd
 function RowTags({ row }: { row: Row }) {
   return <>
     {row.detail && !row.summary && <span className="truncate text-xs text-lw-faint">{row.detail}</span>}
-    {row.paused && <span className="rounded border border-lw-line px-1 text-[11px] text-lw-text-2">paused</span>}
-    {row.on && <span className="rounded bg-lw-live-soft px-1 text-[11px] text-lw-live">on</span>}
-    {row.problem && <span className="flex items-center gap-1 rounded border border-lw-line px-1 text-[11px] text-lw-text-2"><Code2 size={11} />Edited as YAML</span>}
-    {row.problems > 0 && <span aria-label={`${row.problems} ${row.problems === 1 ? "problem" : "problems"}`} className="flex items-center gap-0.5 text-[11px] text-lw-danger"><AlertTriangle size={11} />{row.problems}</span>}
+    {row.paused && <span className="rounded border border-lw-line px-1 text-xs text-lw-text-2">paused</span>}
+    {row.on && <span className="rounded bg-lw-live-soft px-1 text-xs text-lw-live">on</span>}
+    {row.problem && <span className="flex items-center gap-1 rounded border border-lw-line px-1 text-xs text-lw-text-2"><Code2 size={11} />Edited as YAML</span>}
+    {row.problems > 0 && <span aria-label={`${row.problems} ${row.problems === 1 ? "problem" : "problems"}`} className="flex items-center gap-0.5 text-xs text-lw-danger"><AlertTriangle size={11} />{row.problems}</span>}
   </>
 }
 
@@ -59,7 +59,7 @@ function connectorLine(kind: string): string {
 // starts, and inserts a step there.
 function StepConnector({ placed, index, title, editing, narrow, onAdd }: { placed: StepList["placed"]; index: number; title: string; editing: boolean; narrow: boolean; onAdd: () => void }) {
   const connector = connectorOf(placed.map(p => (p ?? {}) as Record<string, unknown>), index)
-  return <div className={`flex min-h-7 items-center gap-2 pl-5 text-[11px] ${connector.kind === "manual" ? "text-lw-needs" : "text-lw-faint"}`}>
+  return <div className={`flex min-h-7 items-center gap-2 pl-5 text-xs ${connector.kind === "manual" ? "text-lw-needs" : "text-lw-faint"}`}>
     <span aria-hidden className={`h-5 border-l ${connectorLine(connector.kind)}`} />
     <span data-start={connector.kind} className="flex-1">{connector.text}</span>
     {editing && <button type="button" aria-label={`Add a step before ${title}`} className={`rounded px-1 text-lw-text-2 hover:bg-lw-raised hover:text-lw-text ${narrow ? "" : "opacity-0 focus:opacity-100 group-hover:opacity-100"}`} onClick={onAdd}><Plus size={13} /></button>}

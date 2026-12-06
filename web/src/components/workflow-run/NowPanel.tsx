@@ -11,15 +11,15 @@ export function NowPanel({ tone, heading, children, actions }: { tone: Tone; hea
   const fold = useContext(NowFold)
   const glyph = <span aria-hidden="true" className={toneText[tone]}>{toneGlyph[tone]}</span>
   if (fold) return <DockCard label="Now" tone={tone} folded={fold.folded} onFold={fold.toggle}
-    heading={<h2 className="flex items-start gap-2 py-1 text-[14px] font-semibold leading-snug">{glyph}{heading}</h2>}>
+    heading={<h2 className="flex items-start gap-2 py-1 text-sm font-semibold leading-snug">{glyph}{heading}</h2>}>
     {(children || actions) && <div className="px-4 pb-4 pl-10">
-      {children && <div className="text-[13px] text-lw-text-2">{children}</div>}
+      {children && <div className="text-body-dense text-lw-text-2">{children}</div>}
       {actions && <div className="mt-3 flex flex-wrap items-center gap-2">{actions}</div>}
     </div>}
   </DockCard>
   return <section aria-label="Now" className={cn("mt-5 rounded-xl border p-4", cardLook[tone])}>
-    <h2 className="flex items-center gap-2 text-[15px] font-semibold">{glyph}{heading}</h2>
-    {children && <div className="mt-1 text-[13px] text-lw-text-2">{children}</div>}
+    <h2 className="flex items-center gap-2 text-base font-semibold">{glyph}{heading}</h2>
+    {children && <div className="mt-1 text-body-dense text-lw-text-2">{children}</div>}
     {actions && <div className="mt-3 flex flex-wrap items-center gap-2">{actions}</div>}
   </section>
 }

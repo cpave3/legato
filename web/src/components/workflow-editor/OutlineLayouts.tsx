@@ -87,7 +87,7 @@ export type Bodies = { triggers: ReactNode; inputs: ReactNode; steps: ReactNode;
 
 function Card({ id, label, size, folds, children }: { id: string; label: string; size: number | null; folds: Dock["folds"]; children: ReactNode }) {
   return <DockCard label={label} folded={folds.folded(id)} onFold={() => folds.toggle(id)}
-    heading={<h2 className={cardTitle}>{label}{size !== null && <span className="font-medium text-lw-faint">{size}</span>}</h2>}>
+    heading={<h2 className={cardTitle}>{label}{size !== null && <span className="font-normal tabular-nums text-lw-text-2">{size}</span>}</h2>}>
     <div className="flex min-w-0 flex-col gap-1 px-1.5 pb-2">{children}</div>
   </DockCard>
 }
@@ -136,7 +136,7 @@ export function CanvasOutline(props: CanvasProps) {
   // read.
   const panelRow = broken ? null : selectedRow
   const hasNotices = anyNotice(props)
-  const box = "rounded-lg border border-lw-line bg-lw-surface px-3 py-2 text-[13px] shadow-[var(--shadow-lw-panel)]"
+  const box = "rounded-lg border border-lw-line bg-lw-surface px-3 py-2 text-body-dense shadow-[var(--shadow-lw-panel)]"
   // The notices over the canvas: the page's, the broken YAML's, a stale
   // graph's, an edit's error and a pasted workflow's.
   const notices = hasNotices && <>

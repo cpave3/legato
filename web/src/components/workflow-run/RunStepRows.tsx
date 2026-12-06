@@ -47,7 +47,7 @@ function StepDetails({ step, attempts, artifacts, context }: { step: WorkflowSte
   const agentAttempts = attempts.filter(attempt => attempt.agent_kind || attempt.working_dir)
   const shownArtifacts = run.status === "succeeded" ? [] : artifacts
   const empty = inputs.length === 0 && outputs.length === 0 && artifacts.length === 0 && agentAttempts.length === 0 && !step.error
-  return <div className="space-y-3 px-3.5 pb-3.5 pl-11 text-[13px]">
+  return <div className="space-y-3 px-3.5 pb-3.5 pl-11 text-body-dense">
     <p className="font-lw-mono text-xs text-lw-faint sm:hidden">{step.executor_type || "loop"}</p>
     {step.error && step.status !== "failed" && <p className="text-lw-error">{redact(step.error, secrets)}</p>}
     {step.output_warning && <p className="text-lw-needs">{step.output_warning}</p>}
@@ -65,7 +65,7 @@ function StepRow({ step, attempts, artifacts, context, children }: { step: Workf
   const mark = stepMark(asStepLike(step), context.run)
   return <li className="border-t border-lw-line first:border-t-0">
     <button aria-expanded={open} onClick={() => setOpen(!open)} className="grid min-h-11 w-full grid-cols-[1.25rem_minmax(0,1fr)_auto_0.75rem] items-center gap-3 px-3.5 py-2.5 text-left hover:bg-lw-raised sm:grid-cols-[1.25rem_minmax(0,1fr)_auto_auto_0.75rem]">
-      <span aria-hidden="true" className={cn("text-center text-[13px]", mark.tone ? toneText[mark.tone] : "text-lw-faint")}>{mark.glyph}</span>
+      <span aria-hidden="true" className={cn("text-center text-body-dense", mark.tone ? toneText[mark.tone] : "text-lw-faint")}>{mark.glyph}</span>
       <span className={cn("min-w-0 font-medium", step.status === "pending" && "text-lw-text-2")}>{step.title || step.step_id}</span>
       <span className="hidden font-lw-mono text-xs text-lw-faint sm:inline">{step.executor_type || "loop"}</span>
       <span className="min-w-12 text-right font-lw-mono text-xs text-lw-faint">{stepDuration(step, context.now)}</span>

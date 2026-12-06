@@ -109,7 +109,8 @@ describe("WorkflowPage", () => {
 
   it("says so for a name no workflow has", () => {
     renderAt("/workflows/nothing")
-    expect(screen.getByText("No workflow of that name")).toBeTruthy()
+    expect(screen.getAllByRole("heading", { level: 1 }).map(h => h.textContent)).toEqual(["Workflows"])
+    expect(screen.getByRole("heading", { level: 2, name: "No workflow named nothing" })).toBeTruthy()
   })
 
   it("is opened from a row's title on the Workflows tab", async () => {

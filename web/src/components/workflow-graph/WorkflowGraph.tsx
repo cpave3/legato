@@ -50,7 +50,7 @@ const stateBorders: Record<NodeRunState, string> = { waiting: "border-lw-line-st
 function RunLine({ extra }: { extra?: GraphNodeExtra }) {
   if (!extra?.state) return null
   const Icon = stateIcons[extra.state]
-  return <span className="mt-0.5 flex items-center gap-2 text-[11px] text-lw-text-2">
+  return <span className="mt-0.5 flex items-center gap-2 text-xs text-lw-text-2">
     <span className={cn("inline-flex items-center gap-1 font-medium", toneText[stateTones[extra.state]])}><Icon size={12} aria-hidden="true" />{runStateWords[extra.state]}</span>
     {extra.elapsed && <span className="font-lw-mono">{extra.elapsed}</span>}
     {(extra.attempts ?? 0) > 1 && <span title={`${extra.attempts} attempts`} className="font-lw-mono">×{extra.attempts}</span>}
@@ -73,13 +73,13 @@ function StepNode({ data, selected }: NodeProps<FlowNode>) {
   return <div style={state ? sizes.runStep : sizes.step} className={cn("relative flex flex-col justify-center gap-0.5 rounded-lg border bg-lw-surface px-3 py-2 text-left font-lw text-lw-text shadow-sm group-data-[compact]/flow:justify-start", selected ? "border-lw-accent ring-2 ring-lw-accent-ring" : state ? stateBorders[state] : "border-lw-line-strong", state === "skipped" && "opacity-60")}>
     <Handles direction={data.direction} />
     <CompactTitle title={step.title} state={state} />
-    <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-lw-text-2 group-data-[compact]/flow:hidden">
+    <span className="flex items-center gap-1.5 text-xs font-medium text-lw-text-2 group-data-[compact]/flow:hidden">
       <Icon size={13} aria-hidden="true" />{stepTypeLabel(step.type)}
-      {step.gate && <span role="img" aria-label={gateLabel(step.gate)} title={gateLabel(step.gate)} className="ml-auto inline-flex items-center gap-1 rounded-full bg-lw-needs-soft px-1.5 py-px normal-case tracking-normal text-lw-needs">
+      {step.gate && <span role="img" aria-label={gateLabel(step.gate)} title={gateLabel(step.gate)} className="ml-auto inline-flex items-center gap-1 rounded-full bg-lw-needs-soft px-1.5 py-px text-lw-needs">
         {step.gate === "manual" ? <Hand size={11} /> : <Hourglass size={11} />}{step.gate === "manual" ? "you" : "agent ends"}
       </span>}
     </span>
-    <span className="truncate text-[13px] font-semibold group-data-[compact]/flow:hidden" title={step.title}>{step.title}</span>
+    <span className="truncate text-body-dense font-semibold group-data-[compact]/flow:hidden" title={step.title}>{step.title}</span>
     <StepKeyLine value={step.key.value} hooksOff={hooksOffLabel(step.definition?.with?.hooks_off)} />
     <span className="contents group-data-[compact]/flow:hidden"><RunLine extra={data.extra} /></span>
     {data.extra?.childRun && <ChildRunLink run={data.extra.childRun} />}
@@ -90,7 +90,7 @@ function StepNode({ data, selected }: NodeProps<FlowNode>) {
 // off for its agent.
 function StepKeyLine({ value, hooksOff }: { value?: string; hooksOff: string }) {
   if (!value && !hooksOff) return null
-  return <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-lw-text-2 group-data-[compact]/flow:hidden">
+  return <span className="flex min-w-0 items-center gap-1.5 text-xs text-lw-text-2 group-data-[compact]/flow:hidden">
     {value && <span className="truncate font-lw-mono" title={value}>{keyValueText(value)}</span>}
     {hooksOff && <span role="img" aria-label={hooksOff} title={hooksOff} className="ml-auto inline-flex shrink-0"><ShieldOff size={12} /></span>}
   </span>
@@ -126,17 +126,17 @@ function TriggerNode({ data, selected }: NodeProps<FlowNode>) {
   const manual = trigger.kind === "manual"
   const on = triggerOn(trigger, data.extra)
   const inRun = Boolean(data.extra?.trigger)
-  return <div style={sizes.trigger} className={cn("flex items-center gap-2.5 rounded-2xl border border-dashed bg-lw-raised px-3.5 font-lw text-[13px] text-lw-text", selected ? "border-lw-accent ring-2 ring-lw-accent-ring" : data.extra?.trigger === "started" ? "border-lw-accent" : "border-lw-line-strong", !manual && !on && !inRun && "opacity-70")}>
+  return <div style={sizes.trigger} className={cn("flex items-center gap-2.5 rounded-2xl border border-dashed bg-lw-raised px-3.5 font-lw text-body-dense text-lw-text", selected ? "border-lw-accent ring-2 ring-lw-accent-ring" : data.extra?.trigger === "started" ? "border-lw-accent" : "border-lw-line-strong", !manual && !on && !inRun && "opacity-70")}>
     <Handles direction={data.direction} />
     <Icon size={15} aria-hidden="true" className="shrink-0 text-lw-text-2 group-data-[compact]/flow:hidden" />
     <span aria-hidden="true" style={compactText} className="hidden truncate font-medium group-data-[compact]/flow:block">{trigger.summary || triggerName(trigger.kind)}</span>
     <span className="flex min-w-0 flex-col group-data-[compact]/flow:hidden">
       <span className="truncate font-medium" title={trigger.summary}>{trigger.summary || triggerName(trigger.kind)}</span>
-      {data.extra?.trigger === "started" && <span className="text-[11px] font-medium text-lw-accent-text">Started this run</span>}
-      {!manual && !inRun && <span className="flex items-center gap-1.5 text-[11px] text-lw-text-2">
+      {data.extra?.trigger === "started" && <span className="text-xs font-medium text-lw-accent-text">Started this run</span>}
+      {!manual && !inRun && <span className="flex items-center gap-1.5 text-xs text-lw-text-2">
         <span aria-hidden="true" className={cn("h-1.5 w-1.5 rounded-full", on ? "bg-lw-live" : "bg-lw-faint")} />
         <span className={on ? "text-lw-live" : undefined}>{on ? "on here" : "paused here"}</span>
-        {trigger.max_runs_per_day ? <span title={`Loop stop: ${trigger.max_runs_per_day} runs per item per day`} className="rounded border border-lw-line px-1 font-lw-mono text-[10px]">{trigger.max_runs_per_day}/day</span> : null}
+        {trigger.max_runs_per_day ? <span title={`Loop stop: ${trigger.max_runs_per_day} runs per item per day`} className="rounded border border-lw-line px-1 font-lw-mono text-xs">{trigger.max_runs_per_day}/day</span> : null}
       </span>}
     </span>
   </div>
@@ -150,13 +150,13 @@ function LoopNode({ data, selected }: NodeProps<FlowNode>) {
   return <div style={state ? sizes.runLoop : sizes.loop} className={cn("relative flex flex-col gap-0.5 rounded-xl border border-dashed bg-lw-surface/60 px-3 py-2 text-left font-lw text-lw-text", selected ? "border-lw-accent ring-2 ring-lw-accent-ring" : state ? stateBorders[state] : "border-lw-line-strong")}>
     <Handles direction={data.direction} />
     <CompactTitle title={step.title} state={state} />
-    <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-lw-text-2 group-data-[compact]/flow:hidden">
+    <span className="flex items-center gap-1.5 text-xs font-medium text-lw-text-2 group-data-[compact]/flow:hidden">
       <Repeat size={13} aria-hidden="true" />{stepTypeLabel(step.type)}
     </span>
-    <span className="truncate text-[13px] font-semibold group-data-[compact]/flow:hidden" title={step.title}>{step.title}</span>
-    {step.key.value && <span className="truncate font-lw-mono text-[11px] text-lw-text-2 group-data-[compact]/flow:hidden" title={step.key.value}>{keyValueText(step.key.value)}</span>}
+    <span className="truncate text-body-dense font-semibold group-data-[compact]/flow:hidden" title={step.title}>{step.title}</span>
+    {step.key.value && <span className="truncate font-lw-mono text-xs text-lw-text-2 group-data-[compact]/flow:hidden" title={step.key.value}>{keyValueText(step.key.value)}</span>}
     <span className="contents group-data-[compact]/flow:hidden"><RunLine extra={data.extra} /></span>
-    {data.extra?.pass && <span className="absolute bottom-1.5 left-1/2 -translate-x-1/2 rounded border border-lw-line bg-lw-surface px-1.5 py-px font-lw-mono text-[10px] text-lw-text">{data.extra.pass}</span>}
+    {data.extra?.pass && <span className="absolute bottom-1.5 left-1/2 -translate-x-1/2 rounded border border-lw-line bg-lw-surface px-1.5 py-px font-lw-mono text-xs text-lw-text">{data.extra.pass}</span>}
   </div>
 }
 
@@ -168,19 +168,19 @@ function RepeatNode({ data, selected, width, height }: NodeProps<FlowNode>) {
   return <div style={{ width, height }} className={cn("flex flex-col gap-0.5 rounded-xl border border-dashed bg-lw-surface/40 px-3 py-2 text-left font-lw text-lw-text", selected ? "border-lw-accent ring-2 ring-lw-accent-ring" : state ? stateBorders[state] : "border-lw-line-strong", state === "skipped" && "opacity-60")}>
     <Handles direction={data.direction} />
     <CompactTitle title={step.title} state={state} pass={data.extra?.pass} />
-    <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-lw-text-2 group-data-[compact]/flow:hidden">
+    <span className="flex items-center gap-1.5 text-xs font-medium text-lw-text-2 group-data-[compact]/flow:hidden">
       <Repeat size={13} aria-hidden="true" />{stepTypeLabel(step.type)}
-      {step.loop && <span className="normal-case tracking-normal">· at most {step.loop.max}</span>}
+      {step.loop && <span>at most {step.loop.max}</span>}
       {(data.extra?.passes?.length ?? 0) > 0 && <span className="ml-auto flex items-center gap-1">
         {data.extra!.passes!.map(pass => <span key={pass.pass} role="img" aria-label={`Pass ${pass.pass + 1}: ${runStateWords[pass.state]}`} title={`Pass ${pass.pass + 1}: ${runStateWords[pass.state]}`} className={cn("h-2 w-2 rounded-full border bg-current", toneText[stateTones[pass.state]])} />)}
       </span>}
     </span>
-    <span className="truncate text-[13px] font-semibold group-data-[compact]/flow:hidden" title={step.title}>{step.title}</span>
-    {(step.loop?.summary || step.loop?.until) && <span className="truncate font-lw-mono text-[11px] text-lw-text-2 group-data-[compact]/flow:hidden" title={[step.loop?.summary, step.loop?.until && `until ${step.loop.until}`].filter(Boolean).join(", ")}>
+    <span className="truncate text-body-dense font-semibold group-data-[compact]/flow:hidden" title={step.title}>{step.title}</span>
+    {(step.loop?.summary || step.loop?.until) && <span className="truncate font-lw-mono text-xs text-lw-text-2 group-data-[compact]/flow:hidden" title={[step.loop?.summary, step.loop?.until && `until ${step.loop.until}`].filter(Boolean).join(", ")}>
       {keyValueText([step.loop?.summary, step.loop?.until && `until ${step.loop.until}`].filter(Boolean).join(", "))}
     </span>}
     <span className="contents group-data-[compact]/flow:hidden"><RunLine extra={data.extra} /></span>
-    {data.extra?.pass && <span className="text-[11px] text-lw-text-2 group-data-[compact]/flow:hidden">{data.extra.pass}</span>}
+    {data.extra?.pass && <span className="text-xs text-lw-text-2 group-data-[compact]/flow:hidden">{data.extra.pass}</span>}
   </div>
 }
 
@@ -219,7 +219,7 @@ function DataEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targ
   return <>
     <BaseEdge id={id} path={path} style={{ stroke: "var(--color-lw-link)", strokeDasharray: "5 4", strokeWidth: 1.5 }} />
     <EdgeLabelRenderer>
-      <span style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY - 14}px)` }} className="nodrag nopan pointer-events-none absolute rounded bg-lw-ground px-1 font-lw-mono text-[10px] text-lw-link">{(data?.outputs ?? []).join(", ")}</span>
+      <span style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY - 14}px)` }} className="nodrag nopan pointer-events-none absolute rounded bg-lw-ground px-1 font-lw-mono text-xs text-lw-link">{(data?.outputs ?? []).join(", ")}</span>
     </EdgeLabelRenderer>
   </>
 }
@@ -233,7 +233,7 @@ function BranchEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, ta
   return <>
     <BaseEdge id={id} path={path} markerEnd={markerEnd} style={{ stroke: "var(--color-lw-line-strong)", strokeWidth: 1.5, strokeDasharray: data?.skip ? "4 4" : undefined }} />
     <EdgeLabelRenderer>
-      <span style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }} title={data?.label} className="nodrag nopan pointer-events-none absolute max-w-48 truncate rounded border border-lw-line bg-lw-ground px-1 font-lw-mono text-[10px] text-lw-text-2">{data?.label}</span>
+      <span style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }} title={data?.label} className="nodrag nopan pointer-events-none absolute max-w-48 truncate rounded border border-lw-line bg-lw-ground px-1 font-lw-mono text-xs text-lw-text-2">{data?.label}</span>
     </EdgeLabelRenderer>
   </>
 }

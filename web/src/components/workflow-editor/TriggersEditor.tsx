@@ -32,7 +32,7 @@ export function TriggersEditor({ text, values, diagnostics, options, apply, sche
     setAdding(false)
   }
   return <section aria-label="Triggers" className="flex flex-col gap-3 rounded-xl border border-lw-line bg-lw-surface p-4">
-    <h2 className="text-xs font-semibold uppercase tracking-wide text-lw-text-2">Triggers</h2>
+    <h2 className="m-0 text-sm font-semibold">Triggers</h2>
     <p className="rounded-lg border border-lw-line bg-lw-ground p-3 text-lw-text-2"><span className="text-lw-text">Run by hand</span>: from the Workflows tab, a card or the API. Every workflow can.</p>
     {present.map(kind => <TriggerCard key={kind} kind={kind} trigger={triggers[kind] ?? {}} text={text} values={values} diagnostics={diagnostics} options={options} apply={apply} schedule={kind === "schedule" ? schedule : null} />)}
     {missing.length > 0 && (adding

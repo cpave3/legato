@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { CanvasHeader, WorkflowCanvas, type WorkflowCanvasProps } from "../WorkflowCanvas"
+import { WorkflowCanvas, type WorkflowCanvasProps } from "../WorkflowCanvas"
+import { WorkflowItemHeader } from "../WorkflowItemHeader"
 import type { WorkflowGraphModel } from "../../../lib/workflow"
 
 // The canvas on its own, with the graph stood in for: its docks, its
@@ -126,10 +127,14 @@ describe("drawing something other than a workflow's steps", () => {
   })
 })
 
-describe("the header", () => {
-  it("leaves out the way back on a page that has none", () => {
-    render(<MemoryRouter><CanvasHeader title="Workflows">tools</CanvasHeader></MemoryRouter>)
-    expect(screen.getByRole("heading", { name: "Workflows" })).toBeTruthy()
-    expect(screen.queryByRole("link")).toBeNull()
+describe("an item's header", () => {
+  it("is titled with the rail word, then the way back and the item's name", () => {
+    render(<MemoryRouter><WorkflowItemHeader back={{ to: "/workflows?tab=runs", label: "All runs" }} title="Fix a bug" facts="wr-1" actions={<button type="button">Cancel run</button>} /></MemoryRouter>)
+    const header = screen.getByRole("banner")
+    expect(within(header).getAllByRole("heading", { level: 1 }).map(h => h.textContent)).toEqual(["Workflows"])
+    expect(within(header).getByRole("link", { name: "All runs" }).getAttribute("href")).toBe("/workflows?tab=runs")
+    expect(within(header).getByRole("heading", { level: 2, name: "Fix a bug" })).toBeTruthy()
+    expect(header.textContent).toContain("wr-1")
+    expect(within(header).getByRole("button", { name: "Cancel run" })).toBeTruthy()
   })
 })

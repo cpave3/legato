@@ -42,7 +42,8 @@ it.each(["runs", "workflows"])("distinguishes an initial %s failure from empty r
 
 it("keeps a successfully loaded empty runs list distinct from an initial failure", async () => {
   show("/workflows?tab=runs")
-  await screen.findByText(/No runs yet/)
+  await screen.findByRole("heading", { level: 2, name: "No runs yet" })
+  expect(screen.getByRole("button", { name: "Run a workflow" })).toBeTruthy()
   api.runs.mockRejectedValueOnce(new Error("Connection refused"))
   fireEvent.click(screen.getByRole("button", { name: "Refresh" }))
   expect((await screen.findByRole("alert")).textContent).toContain("Showing saved runs")

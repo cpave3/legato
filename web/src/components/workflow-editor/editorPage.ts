@@ -1,3 +1,4 @@
+import type { BackLink } from "../workflow-canvas/WorkflowItemHeader"
 import type { EditorMode } from "./EditorLayouts"
 import type { SheetSelection } from "./useSheetSelection"
 import type { WorkflowDocument } from "./useWorkflowDocument"
@@ -19,11 +20,11 @@ export type EditorPage = {
   setShowProblems: (show: boolean) => void
 }
 
-export type BackLink = { to: string; label: string }
+export type { BackLink }
 
 // A new workflow goes back to the list; a file to its workflow's page.
 export function backLink(mode: "new" | "edit", name: string): BackLink {
-  if (mode === "new") return { to: "/workflows?tab=workflows", label: "Workflows" }
+  if (mode === "new") return { to: "/workflows?tab=workflows", label: "All workflows" }
   return { to: `/workflows/${encodeURIComponent(name)}`, label: "Back to the workflow" }
 }
 

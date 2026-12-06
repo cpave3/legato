@@ -42,7 +42,7 @@ describe("the picker", () => {
     expect(combobox().getAttribute("aria-required")).toBe("true")
     cleanup()
     draw()
-    expect(screen.getByRole("combobox", { name: "Task: Select a task" }).textContent).toBe("Select a task")
+    expect(screen.getByRole("combobox", { name: "Task: Select a card" }).textContent).toBe("Select a card")
   })
 
   it("groups the open tasks by workspace, A to Z with Unassigned last, each once", () => {
@@ -92,7 +92,7 @@ describe("the picker", () => {
   it("shows done and archived tasks on request, marked as such", async () => {
     const { combobox } = draw()
     fireEvent.click(combobox())
-    fireEvent.click(screen.getByRole("checkbox", { name: "Show done and archived tasks" }))
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show done and archived cards" }))
     await waitFor(() => expect(screen.getByRole("option", { name: /LEG-9/ })).toBeTruthy())
     expect(fetchArchivedTasks).toHaveBeenCalledWith("https://legato")
     expect(screen.getByRole("option", { name: /LEG-5/ }).textContent).toContain("Done")
@@ -104,14 +104,14 @@ describe("the picker", () => {
     const { combobox } = draw()
     fireEvent.click(combobox())
     await act(async () => { fireEvent.click(screen.getByRole("checkbox")) })
-    expect((await screen.findByRole("alert")).textContent).toBe("Could not load archived tasks: offline")
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not load archived cards: offline")
   })
 
   it("says when there is no task to choose", () => {
     board.columns = []
     const { combobox, onChange } = draw()
     fireEvent.click(combobox())
-    expect(screen.getByText("No matching tasks")).toBeTruthy()
+    expect(screen.getByText("No matching cards")).toBeTruthy()
     fireEvent.keyDown(screen.getByRole("listbox"), { key: "Enter" })
     expect(onChange).not.toHaveBeenCalled()
     expect(screen.getByRole("listbox").hasAttribute("aria-activedescendant")).toBe(false)
