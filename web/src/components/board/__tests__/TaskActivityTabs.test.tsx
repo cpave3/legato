@@ -1,18 +1,21 @@
-import {cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react"
+import {act,cleanup,fireEvent,render,screen,waitFor,within} from "@testing-library/react"
 import {MemoryRouter} from "react-router-dom"
 import {beforeEach,describe,expect,it,vi} from "vitest"
 import {TaskActivityTabs} from "../TaskActivityTabs"
 
-const {apiFetch,initializeMermaid,renderDiagram,fetchTaskStacks,fetchTaskDesigns}=vi.hoisted(()=>({apiFetch:vi.fn(),initializeMermaid:vi.fn(),renderDiagram:vi.fn(),fetchTaskStacks:vi.fn(),fetchTaskDesigns:vi.fn()}))
+const {apiFetch,initializeMermaid,renderDiagram,fetchTaskStacks,fetchTaskDesigns,fetchTaskActivity,socket}=vi.hoisted(()=>({apiFetch:vi.fn(),initializeMermaid:vi.fn(),renderDiagram:vi.fn(),fetchTaskStacks:vi.fn(),fetchTaskDesigns:vi.fn(),fetchTaskActivity:vi.fn(),socket:{handlers:new Set<(message:{type:string;task_id?:string})=>void>()}}))
 vi.mock("../../../lib/design",async(original)=>({...(await original<typeof import("../../../lib/design")>()),fetchTaskDesigns}))
 vi.mock("../../../lib/task-stacks",async(original)=>({...(await original<typeof import("../../../lib/task-stacks")>()),fetchTaskStacks}))
 vi.mock("mermaid",()=>({default:{initialize:initializeMermaid,render:renderDiagram}}))
 vi.mock("../../../hooks/useServer",()=>({useServer:()=>({baseUrl:""})}))
 vi.mock("../../../lib/api",()=>({apiFetch}))
-vi.mock("../../../lib/task-activity",()=>({fetchTaskActivity:vi.fn().mockResolvedValue({reviews:[{id:"rt-1",name:"Implementation",status:"ready"}],plans:[{id:"pl-1",title:"Build it",status:"approved"}],workflow_runs:[{run:{id:"wr-1",workflow_title:"Triage",status:"succeeded"},artifacts:[{id:"wfa-1",output_key:"triage",original_path:"reports/task-triage.md"},{id:"wfa-2",output_key:"legacy-report"}]}]})}))
+vi.mock("../../../lib/task-activity",()=>({fetchTaskActivity}))
+vi.mock("../../../hooks/useWebSocket",()=>({useWebSocket:()=>({subscribe:(handler:(message:{type:string;task_id?:string})=>void)=>{socket.handlers.add(handler);return()=>socket.handlers.delete(handler)}})}))
+const activity={reviews:[{id:"rt-1",name:"Implementation",status:"ready"}],plans:[{id:"pl-1",title:"Build it",status:"approved"}],workflow_runs:[{run:{id:"wr-1",workflow_title:"Triage",status:"succeeded"},artifacts:[{id:"wfa-1",output_key:"triage",original_path:"reports/task-triage.md"},{id:"wfa-2",output_key:"legacy-report"}]}]}
+const send=(message:{type:string;task_id?:string})=>act(()=>{for(const handler of socket.handlers)handler(message)})
 
 describe("TaskActivityTabs",()=>{
-  beforeEach(()=>{cleanup();fetchTaskStacks.mockReset();fetchTaskStacks.mockResolvedValue([]);fetchTaskDesigns.mockReset();fetchTaskDesigns.mockResolvedValue({designs:[],content_origin:""});apiFetch.mockReset();apiFetch.mockResolvedValue(new Response(new Blob(["report"])));renderDiagram.mockReset();vi.stubGlobal("URL",{...URL,createObjectURL:vi.fn(()=>"blob:test"),revokeObjectURL:vi.fn()})})
+  beforeEach(()=>{cleanup();socket.handlers.clear();fetchTaskActivity.mockReset();fetchTaskActivity.mockResolvedValue(activity);fetchTaskStacks.mockReset();fetchTaskStacks.mockResolvedValue([]);fetchTaskDesigns.mockReset();fetchTaskDesigns.mockResolvedValue({designs:[],content_origin:""});apiFetch.mockReset();apiFetch.mockResolvedValue(new Response(new Blob(["report"])));renderDiagram.mockReset();vi.stubGlobal("URL",{...URL,createObjectURL:vi.fn(()=>"blob:test"),revokeObjectURL:vi.fn()})})
 
   it("renders task notes as semantic Markdown",()=>{
     const body="# Triage\n\n- Inspect `TaskActivityTabs`\n\n| Status | Value |\n| --- | --- |\n| Result | Confirmed |\n\n[Open docs](https://example.com)\n\n```diff\n-raw\n+rendered\n```\n\n<script>alert('x')</script>"
@@ -93,5 +96,51 @@ describe("TaskActivityTabs",()=>{
     expect(empty.getAttribute("href")).toBe("/designs/dz-2")
     expect(empty.querySelector("img")).toBeNull()
     expect(fetchTaskDesigns).toHaveBeenCalledWith("","T-1")
+  })
+
+  it("lists the pages the task wrote, each with its writes and Open in Obsidian unless it is gone",async()=>{
+    vi.useFakeTimers({toFake:["Date"]})
+    vi.setSystemTime(new Date("2026-12-05T14:10:00Z"))
+    fetchTaskActivity.mockResolvedValue({...activity,knowledge:[
+      {path:"general/Deploy notes.md",url:"obsidian://open?vault=My%20Vault&file=general%2FDeploy%20notes",gone:false,writes:[
+        {kind:"append",at:"2026-12-05T14:07:00Z",agent_tool:"claude-code",execution_id:"ex-1",run_id:"wr-9",step_id:"log"},
+        {kind:"create",at:"2026-12-05T13:10:00Z",agent_tool:"claude-code",execution_id:"ex-1"},
+      ]},
+      {path:"general/Old.md",url:"",gone:true,writes:[{kind:"edit",at:"2026-12-05T14:09:30Z",run_id:"wr-1",step_id:"record"},{kind:"replace",at:"2026-12-04T14:00:00Z"}]},
+    ]})
+    try{
+      render(<MemoryRouter><TaskActivityTabs taskId="T-1" notes={[]}/></MemoryRouter>)
+      fireEvent.click(await screen.findByRole("tab",{name:"Knowledge (2)"}))
+      const deploy=screen.getByText("general/Deploy notes.md").closest("article") as HTMLElement
+      expect(within(deploy).getByRole("link",{name:"Open in Obsidian"}).getAttribute("href")).toBe("obsidian://open?vault=My%20Vault&file=general%2FDeploy%20notes")
+      expect(within(deploy).queryByText("Moved or deleted")).toBeNull()
+      const [appended,created]=within(deploy).getAllByRole("listitem")
+      expect(appended.textContent).toBe("append · 3m ago · claude-code · run wr-9 · step log")
+      expect(within(appended).getByRole("link",{name:"run wr-9"}).getAttribute("href")).toBe("/workflows/runs/wr-9")
+      expect(appended.querySelector("time")?.getAttribute("title")).toBe(new Date("2026-12-05T14:07:00Z").toLocaleString())
+      expect(created.textContent).toBe("create · 1h ago · claude-code")
+      const old=screen.getByText("general/Old.md").closest("article") as HTMLElement
+      expect(within(old).getByText("Moved or deleted")).toBeTruthy()
+      expect(within(old).queryByRole("link",{name:"Open in Obsidian"})).toBeNull()
+      expect(within(old).getAllByRole("listitem").map(item=>item.textContent)).toEqual(["edit · just now · run wr-1 · step record","replace · yesterday · Legato"])
+    }finally{vi.useRealTimers()}
+  })
+
+  it("has no Knowledge tab for a task that wrote no page",async()=>{
+    render(<MemoryRouter><TaskActivityTabs taskId="T-1" notes={[]}/></MemoryRouter>)
+    await screen.findByRole("tab",{name:"Reviews (1)"})
+    expect(screen.queryByRole("tab",{name:/Knowledge/})).toBeNull()
+  })
+
+  it("reads the activity again when the task writes a page, and not when another task does",async()=>{
+    render(<MemoryRouter><TaskActivityTabs taskId="T-1" notes={[]}/></MemoryRouter>)
+    await screen.findByRole("tab",{name:"Reviews (1)"})
+    expect(fetchTaskActivity).toHaveBeenCalledTimes(1)
+    send({type:"knowledge_changed",task_id:"T-2"})
+    expect(fetchTaskActivity).toHaveBeenCalledTimes(1)
+    fetchTaskActivity.mockResolvedValue({...activity,knowledge:[{path:"general/New.md",url:"obsidian://open?vault=V&file=general%2FNew",gone:false,writes:[{kind:"create",at:"2026-12-05T14:07:00Z",agent_tool:"codex"}]}]})
+    send({type:"knowledge_changed",task_id:"T-1"})
+    expect(await screen.findByRole("tab",{name:"Knowledge (1)"})).toBeTruthy()
+    expect(fetchTaskActivity).toHaveBeenCalledTimes(2)
   })
 })
