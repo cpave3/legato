@@ -117,3 +117,58 @@ func TestLaunchRecoveryKeepsMessagesWhenThePaneCannotBeChecked(t *testing.T) {
 		t.Fatalf("pending after tmux probe failure=%+v, %v", kept, err)
 	}
 }
+
+// LEG-871: `legato workflow run` from a shell launches an agent and exits
+// before the agent tool is ready. The Legato that keeps running adopts the
+// launch messages the exited process left and delivers them, once.
+func TestARunningLegatoDeliversTheLaunchMessagesOfAProcessThatExited(t *testing.T) {
+	cli, s, mt := newNativeLaunchService(t, t.TempDir())
+	ctx := context.Background()
+	createTask(t, s, "parent-1")
+	server := NewAgentService(s, mt, t.TempDir(), AgentServiceOptions{Adapter: cli.(*agentService).adapter, BriefKickoffDelay: time.Millisecond})
+	if err := cli.SpawnAgent(ctx, "parent-1", 0, 0, AgentSpawnOptions{
+		Role: "conductor", ParentTaskID: "parent-1", Brief: "kick off the swarm",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// While the process that launched the agent is alive, its messages are its own.
+	if n := server.(LaunchMessageResumer).AdoptOrphanedLaunchMessages(ctx); n != 0 {
+		t.Fatalf("adopted %d agents from a live owner, want none", n)
+	}
+
+	// The process exits: it no longer says it is alive.
+	exited := cli.(*agentService)
+	exited.stopLaunchBeat()
+	if err := s.TouchLaunchOwner(ctx, exited.launchOwner, time.Now().Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if n := server.(LaunchMessageResumer).AdoptOrphanedLaunchMessages(ctx); n != 1 {
+		t.Fatalf("adopted %d agents, want 1", n)
+	}
+	commands := bindBridge(t, s, "parent-1")
+	if command := awaitBridgeCommand(t, commands); command["text"] != briefKickoffMessage {
+		t.Fatalf("command = %v, want the kickoff", command)
+	}
+	awaitLaunchMessagesDelivered(t, s)
+	select {
+	case again := <-commands:
+		t.Fatalf("delivered twice: %v", again)
+	case <-time.After(200 * time.Millisecond):
+	}
+}
+
+// Rows a process left that never said it was alive (such as one from before
+// owners beat) are adopted too, and those of an agent that ended dropped.
+func TestOrphanedLaunchMessagesOfAnEndedAgentAreDropped(t *testing.T) {
+	svc, s, _ := newNativeLaunchService(t, t.TempDir())
+	ctx := context.Background()
+	if err := s.InsertLaunchMessages(ctx, []store.LaunchMessage{{ExecutionID: "ex-gone", TaskID: "gone", TmuxSession: "legato-gone", Message: "do it", Owner: "dead-cli"}}); err != nil {
+		t.Fatal(err)
+	}
+	if n := svc.(LaunchMessageResumer).AdoptOrphanedLaunchMessages(ctx); n != 0 {
+		t.Fatalf("adopted %d, want none", n)
+	}
+	if kept, _ := s.ListLaunchMessages(ctx); len(kept) != 0 {
+		t.Fatalf("kept = %+v, want them dropped", kept)
+	}
+}

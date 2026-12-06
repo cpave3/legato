@@ -258,9 +258,13 @@ func (s *Server) workflowStartHandler() http.HandlerFunc {
 		var body struct {
 			Inputs map[string]string `json:"inputs"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		// No body is no inputs, as {"inputs":{}} is (LEG-871).
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
+		}
+		if body.Inputs == nil {
+			body.Inputs = map[string]string{}
 		}
 		view, err := s.workflows.Start(r.Context(), definition, body.Inputs)
 		if err != nil {
