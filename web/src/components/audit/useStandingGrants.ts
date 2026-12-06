@@ -27,7 +27,7 @@ export function useStandingGrants(baseUrl: string, onRevoked: () => void) {
       setError("")
     } catch (reason) {
       if (id !== request.current.sequence) return
-      setError(reasonText(reason))
+      setError(`Could not load grants: ${reasonText(reason)}`)
     }
   }, [baseUrl])
 
@@ -47,7 +47,7 @@ export function useStandingGrants(baseUrl: string, onRevoked: () => void) {
       await load()
       if (active.current) onRevokedRef.current()
     } catch (reason) {
-      setError(reasonText(reason))
+      setError(`Could not revoke the grant: ${reasonText(reason)}`)
     } finally {
       setEnding("")
     }

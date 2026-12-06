@@ -42,7 +42,11 @@ it("lists managed clone details without implying a clean working tree", async ()
   expect(within(row).getByText("2 local tips absent from cache")).toBeTruthy()
   expect(within(row).getByText("Working-tree changes: not checked")).toBeTruthy()
   expect(within(row).getByText(/Scheduled removal:/)).toBeTruthy()
-  expect(screen.getByText(/Inventory updated/)).toBeTruthy()
+  // When the inventory was read: relative, with the time on hover.
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Remote")
+  const updated = screen.getByText("Updated just now")
+  expect(updated.getAttribute("title")).toBeTruthy()
+  expect(screen.queryByText(/Inventory updated at/)).toBeNull()
 })
 
 it("separates loading and failures from empty inventory and retries", async () => {
@@ -50,12 +54,12 @@ it("separates loading and failures from empty inventory and retries", async () =
   vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>((done) => { resolve = done }))
   page()
   expect(screen.getByText("Loading clones…")).toBeTruthy()
-  expect(screen.queryByText("No managed clones on this server.")).toBeNull()
+  expect(screen.queryByRole("heading", { name: "No managed clones" })).toBeNull()
   resolve(json({ error: "Repository service unavailable" }, 503))
   expect(await screen.findByRole("alert")).toHaveProperty("textContent", expect.stringContaining("Repository service unavailable"))
   vi.mocked(fetch).mockResolvedValueOnce(json({ clones: [] }))
   fireEvent.click(screen.getByRole("button", { name: "Retry" }))
-  expect(await screen.findByText("No managed clones on this server.")).toBeTruthy()
+  expect(await screen.findByRole("heading", { name: "No managed clones" })).toBeTruthy()
 })
 
 it("keeps without deleting, then removes once with warnings and returns focus", async () => {
@@ -76,7 +80,7 @@ it("keeps without deleting, then removes once with warnings and returns focus", 
   fireEvent.click(confirm)
   fireEvent.click(confirm)
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-  expect(await screen.findByText("No managed clones on this server.")).toBeTruthy()
+  expect(await screen.findByRole("heading", { name: "No managed clones" })).toBeTruthy()
   expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "DELETE").map(([url]) => url)).toEqual(["/api/job-clones/3"])
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Refresh" }))
 })
@@ -93,7 +97,7 @@ it.each([409, 404, 500])("preserves the clone and shows a recoverable delete err
   fireEvent.click(screen.getByRole("button", { name: "Keep clone" }))
   vi.mocked(fetch).mockResolvedValue(json({ clones: status === 404 ? [] : [{ ...clone, busy: status === 409 }] }))
   fireEvent.click(screen.getByRole("button", { name: "Refresh" }))
-  if (status === 404) expect(await screen.findByText("No managed clones on this server.")).toBeTruthy()
+  if (status === 404) expect(await screen.findByRole("heading", { name: "No managed clones" })).toBeTruthy()
   else if (status === 409) {
     await screen.findByText("Agent working")
     expect(screen.getByRole("button", { name: "Remove acme/widget" })).toHaveProperty("disabled", true)
@@ -145,7 +149,7 @@ it("does not display a late inventory response from another server", async () =>
   const view = page()
   server = { baseUrl: "https://other", activeServerName: "Other" }
   view.rerender(view.tree())
-  expect(await screen.findByText("No managed clones on this server.")).toBeTruthy()
+  expect(await screen.findByRole("heading", { name: "No managed clones" })).toBeTruthy()
   resolve(json({ clones: [clone] }))
   await waitFor(() => expect(view.client.getQueryData(["", "job-clones"])).toEqual([clone]))
   expect(screen.queryByRole("listitem")).toBeNull()
@@ -160,7 +164,7 @@ it("refreshes changed files only as an inventory snapshot, including on page ree
   vi.mocked(fetch).mockResolvedValue(json({ clones: [] }))
   view.rerender(<QueryClientProvider client={view.client}><MemoryRouter><div>Other page</div></MemoryRouter></QueryClientProvider>)
   view.rerender(view.tree())
-  expect(await screen.findByText("No managed clones on this server.")).toBeTruthy()
+  expect(await screen.findByRole("heading", { name: "No managed clones" })).toBeTruthy()
 })
 
 it("refreshes the visible inventory on agent events and reconnect", async () => {
@@ -174,20 +178,20 @@ it("refreshes the visible inventory on agent events and reconnect", async () => 
   vi.mocked(fetch).mockResolvedValue(json({ clones: [] }))
   generation = 2
   view.rerender(view.tree())
-  expect(await screen.findByText("No managed clones on this server.")).toBeTruthy()
+  expect(await screen.findByRole("heading", { name: "No managed clones" })).toBeTruthy()
 })
 
 it("does not relabel a failed post-delete refresh as a successful inventory check", async () => {
   page()
   fireEvent.click(await screen.findByRole("button", { name: "Remove acme/widget" }))
-  const checkedAt = screen.getByText(/Inventory updated at/).textContent
+  const checkedAt = screen.getByText(/^Updated/).getAttribute("title")
   const later = Date.now() + 3_600_000
   vi.spyOn(Date, "now").mockReturnValue(later)
   vi.mocked(fetch).mockImplementation(async (_url, init) => init?.method === "DELETE" ? new Response(null, { status: 204 }) : json({ error: "inventory offline" }, 503))
   fireEvent.click(screen.getByRole("button", { name: "Remove entire folder" }))
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   expect(await screen.findByRole("alert")).toHaveProperty("textContent", expect.stringContaining("inventory offline"))
-  expect(screen.getByText(/Inventory updated at/).textContent).toBe(checkedAt)
+  expect(screen.getByText(/^Updated/).getAttribute("title")).toBe(checkedAt)
 })
 
 it("updates open confirmation from newer inventory and stops removal if the clone disappears", async () => {

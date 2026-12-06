@@ -57,6 +57,7 @@ it("is a list page: the header's New macro, the groups on the list column (LEG-8
   const h1 = screen.getByRole("heading", { name: "Macros", level: 1 })
   expect(h1.closest("[data-page-column]")?.getAttribute("data-page-column")).toBe("list")
   expect(within(h1.closest("header")!).getByRole("button", { name: "New macro" })).toBeTruthy()
+  expect(screen.getAllByRole("button", { name: "New macro" })).toHaveLength(1)
   const builtIn = await screen.findByRole("list", { name: "Built in" })
   expect(builtIn.closest("[data-page-column]")?.getAttribute("data-page-column")).toBe("list")
 })
@@ -109,15 +110,18 @@ it("shows a server's refusal", async () => {
   vi.mocked(fetch).mockImplementation(async (url, init) => init?.method === "POST" ? json({ error: "only a built-in macro can be reset" }, 409) : respond(String(url), init))
   page()
   fireEvent.click(await screen.findByRole("button", { name: "Reset Implement" }))
-  expect((await screen.findByRole("alert")).textContent).toContain("only a built-in macro can be reset")
+  expect((await screen.findByRole("alert")).textContent).toBe("Could not reset Implement: only a built-in macro can be reset")
 })
 
-it("with none of your own, offers to make one", async () => {
+it("with none of your own, says so in the empty state and keeps the one New macro", async () => {
   macros = builtins
   page()
   const mine = await screen.findByRole("region", { name: "Yours" })
-  expect(within(mine).getByText("No macros of your own")).toBeTruthy()
-  expect(within(mine).getByRole("button", { name: "New macro" })).toBeTruthy()
+  expect(within(mine).getByRole("heading", { name: "No macros of your own" })).toBeTruthy()
+  expect(within(mine).queryByRole("button", { name: "New macro" })).toBeNull()
+  expect(screen.getAllByRole("button", { name: "New macro" })).toHaveLength(1)
+  fireEvent.click(screen.getByRole("button", { name: "New macro" }))
+  expect(await screen.findByRole("dialog")).toBeTruthy()
 })
 
 it("stars a macro and takes the star away", async () => {

@@ -13,7 +13,7 @@ export function AuditFilters({ filter, credentials, onChange }: { filter: AuditF
     <FilterBar label="Filter the log">
       <FilterSelect label="Credential" value={filter.credential ?? ""} onChange={(value) => onChange("credential", value)} options={credentials.map(option => ({ value: option, label: option }))} />
       <FilterSelect label="Event" value={filter.event ?? ""} onChange={(value) => onChange("event", value)} options={AUDIT_EVENTS.map(option => ({ value: option, label: option }))} />
-      <label className="flex flex-col gap-1 text-xs font-medium text-lw-text-2">Agent's task
+      <label className="flex flex-col gap-1 text-xs font-medium text-lw-text-2">Agent's task ID
         <input
           aria-label="Agent's task ID"
           placeholder="LEG-778"

@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { createRef } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { PageHeader } from "../PageHeader"
@@ -38,6 +39,13 @@ describe("PageHeader", () => {
     expect(button.getAttribute("aria-busy")).toBe("true")
     fireEvent.click(button)
     expect(onRefresh).not.toHaveBeenCalled()
+  })
+
+  it("hands its Refresh to a page that returns focus there", () => {
+    const ref = createRef<HTMLButtonElement>()
+    render(<PageHeader title="Remote" onRefresh={() => {}} refreshRef={ref} />)
+
+    expect(ref.current).toBe(screen.getByRole("button", { name: "Refresh" }))
   })
 
   it("offers no Refresh to a page that does not refresh, and shows its tabs and actions", () => {

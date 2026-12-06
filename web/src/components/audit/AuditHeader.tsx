@@ -4,10 +4,10 @@ import type { AuditChain } from "../../lib/audit"
 import { PageHeader } from "../shell/PageHeader"
 import { Chip } from "../ui/Chip"
 
-// AuditHeader is the Audit page's PageHeader: whether the log's hash chain
-// holds, and Refresh.
-export function AuditHeader({ chain, onRefresh }: { chain: AuditChain | null; onRefresh: () => void }) {
-  return <PageHeader title="Audit" onRefresh={onRefresh} actions={chain && <ChainBadge chain={chain} />} />
+// AuditHeader is the Audit page's band: when the log was last read, whether
+// its hash chain holds, and Refresh.
+export function AuditHeader({ chain, updatedAt, onRefresh }: { chain: AuditChain | null; updatedAt?: number; onRefresh: () => void }) {
+  return <PageHeader title="Audit" updatedAt={updatedAt} onRefresh={onRefresh} actions={chain && <ChainBadge chain={chain} />} />
 }
 
 function ChainBadge({ chain }: { chain: AuditChain }) {

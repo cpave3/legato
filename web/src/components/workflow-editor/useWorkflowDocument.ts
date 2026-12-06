@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
-import { useLocation } from "react-router-dom"
+import { useLocation, useNavigate } from "react-router-dom"
 import { useServer } from "../../hooks/useServer"
 import { reasonText } from "../../lib/nativeAgentView"
 import { fetchWorkflowFile, type WorkflowFile } from "../../lib/workflowFiles"
+import { useConfirm } from "../ui/useConfirm"
 import { useEditHistory } from "./useEditHistory"
 
 export type Draft = { text: string; digest: string }
@@ -148,7 +149,8 @@ export function useWorkflowDocument(mode: "new" | "edit", name: string) {
 // useKeptDraft keeps the unsaved text as a draft, with the digest it was
 // begun at, until it is saved or thrown away (an offered draft is not
 // overwritten), and asks before the page is left with it. It answers
-// forget, for once the text is saved or deleted.
+// forget, for once the text is saved or deleted, and the dialog that asks,
+// to render.
 export function useKeptDraft(doc: WorkflowDocument, dirty: boolean) {
   const { key, text, digest, draft, draftRead } = doc
   const dirtyRef = useRef(dirty)
@@ -157,30 +159,40 @@ export function useKeptDraft(doc: WorkflowDocument, dirty: boolean) {
     if (!draftRead || draft || text === null) return
     writeDraft(key, dirty ? { text, digest } : null)
   }, [key, text, digest, dirty, draft, draftRead])
-  useLeaveGuard(dirtyRef)
-  return () => { dirtyRef.current = false; writeDraft(key, null) }
+  const dialog = useLeaveGuard(dirtyRef)
+  const forget = () => { dirtyRef.current = false; writeDraft(key, null) }
+  return { forget, dialog }
 }
 
-// A left click, unmodified, on a link to another page of this app: the
-// router would follow it without asking.
-function linkElsewhere(event: MouseEvent): boolean {
-  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return false
+// A left click, unmodified, on a link to another page of this app, which
+// the router would follow without asking: where it goes, else null.
+function linkElsewhere(event: MouseEvent): URL | null {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return null
   const link = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null
-  if (!link || link.target === "_blank") return false
+  if (!link || link.target === "_blank") return null
   const to = new URL(link.href, window.location.href)
-  return to.origin === window.location.origin && to.pathname !== window.location.pathname
+  return to.origin === window.location.origin && to.pathname !== window.location.pathname ? to : null
 }
 
+const LEAVE = { title: "Leave without saving?", message: "Your changes are kept in this browser as a draft.", confirmLabel: "Leave" }
+
+// A link to elsewhere in the app asks first, in the app's own dialog: the
+// router has no blocker, so the click is held and followed on Leave.
 function useLeaveGuard(dirty: React.RefObject<boolean>) {
+  const navigate = useNavigate()
+  const { confirm, dialog } = useConfirm()
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => { if (dirty.current) event.preventDefault() }
-    // A link to elsewhere in the app asks first: the router has no blocker.
     const click = (event: MouseEvent) => {
-      if (!dirty.current || !linkElsewhere(event)) return
-      if (!window.confirm("Leave without saving? Your changes are kept in this browser as a draft.")) { event.preventDefault(); event.stopPropagation() }
+      const to = dirty.current ? linkElsewhere(event) : null
+      if (!to) return
+      event.preventDefault()
+      event.stopPropagation()
+      void confirm(LEAVE).then((leave) => { if (leave) navigate(to.pathname + to.search + to.hash) })
     }
     window.addEventListener("beforeunload", warn)
     document.addEventListener("click", click, true)
     return () => { window.removeEventListener("beforeunload", warn); document.removeEventListener("click", click, true) }
-  }, [dirty])
+  }, [confirm, dirty, navigate])
+  return dialog
 }

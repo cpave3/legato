@@ -68,7 +68,7 @@ CodeEval's quick analysis (`codeeval analyze --checks quick`) runs under this sa
 | `legato.values.get(key)` | `{value, updated_at}`, or `null` |
 | `legato.values.set(key, value)` | `{updated_at}`; any JSON |
 | `legato.values.remove(key)` | `null` |
-| `legato.openLink(url)` | asks the person, then opens it |
+| `legato.openLink(url)` | asks through `useConfirm` over the plugin modal, showing the plugin and full URL; Open link opens it, Cancel keeps the plugin open |
 | `legato.close()` | closes the modal; Escape in the page does too |
 
 A call that fails rejects with the server's words. The press rule is the page's own frame's (`navigator.userActivation`), so it stops a plugin from running by mistake at opening; it is not a guard against a hostile plugin, whose reach is what the sandbox and the frame leave it.

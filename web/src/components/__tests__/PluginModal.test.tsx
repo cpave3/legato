@@ -92,6 +92,34 @@ describe("PluginModal", () => {
     expect(requests.find((request) => request.method === "POST")?.signal?.aborted).toBe(true)
   })
 
+  it("asks in its own dialog before it opens a link the page gives, naming the plugin and the address", async () => {
+    const opened = vi.spyOn(window, "open").mockReturnValue(null)
+    const asked = vi.spyOn(window, "confirm")
+    const { ask, replies } = await open()
+    const first = ask("open-link", { url: "https://example.com/report?id=1" })
+    const dialog = await screen.findByRole("dialog", { name: "Open this link?" })
+    expect(dialog.textContent).toContain("Report")
+    expect(dialog.textContent).toContain("https://example.com/report?id=1")
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+    await waitFor(() => expect(replies).toContainEqual({ jsonrpc: "2.0", id: first, result: null }))
+    expect(opened).not.toHaveBeenCalled()
+    // The plugin stays open behind it.
+    expect(screen.getByRole("dialog", { name: "Report" })).toBeTruthy()
+
+    const second = ask("open-link", { url: "https://example.com/report?id=2" })
+    fireEvent.click(await screen.findByRole("button", { name: "Open link" }))
+    await waitFor(() => expect(replies).toContainEqual({ jsonrpc: "2.0", id: second, result: null }))
+    expect(opened).toHaveBeenCalledWith("https://example.com/report?id=2", "_blank", "noopener,noreferrer")
+    expect(asked).not.toHaveBeenCalled()
+  })
+
+  it("opens no dialog for what is not a web address", async () => {
+    const { ask, replies } = await open()
+    const id = ask("open-link", { url: "javascript:alert(1)" })
+    await waitFor(() => expect(replies).toContainEqual({ jsonrpc: "2.0", id, result: null }))
+    expect(screen.queryByRole("dialog", { name: "Open this link?" })).toBeNull()
+  })
+
   it("closes when the page asks", async () => {
     const onClose = vi.fn()
     const { ask } = await open(onClose)

@@ -29,7 +29,8 @@ export function useWorkflowEditor(mode: "new" | "edit", name: string) {
   const { diagnostics } = upgrade
   const holding = Object.keys(heldYaml).length > 0
   const dirty = pendingEdits || holding || doc.changed
-  const saving = useWorkflowSave(doc, { folder, forget: useKeptDraft(doc, dirty), onSaved: notice.show, setError })
+  const kept = useKeptDraft(doc, dirty)
+  const saving = useWorkflowSave(doc, { folder, forget: kept.forget, onSaved: notice.show, setError })
   const errors = diagnostics.filter(d => d.severity === "error").length
   // A diagnostic's quick fix: "upgrade" is the server's upgrade, which
   // rewrites the deprecated inline review step to call review-loop (and, on
@@ -57,6 +58,8 @@ export function useWorkflowEditor(mode: "new" | "edit", name: string) {
     setLastGood,
     setPendingEdits,
     fix: doc.editable && !upgrade.upgrading ? quickFix : undefined,
+    // The dialog that asks before a link leaves unsaved changes.
+    leaveDialog: kept.dialog,
     canSave: doc.editable && !saving.busy && checked !== null && errors === 0 && (mode === "new" || dirty),
   }
 }
