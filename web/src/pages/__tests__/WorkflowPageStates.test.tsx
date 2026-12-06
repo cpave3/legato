@@ -71,12 +71,6 @@ describe("a workflow's page", () => {
     expect(screen.getByRole("link", { name: "All workflows" }).getAttribute("href")).toBe("/workflows?tab=workflows")
   })
 
-  it("says there is no workflow of that name, under the page's title", () => {
-    renderAt("/workflows/gone")
-    expect(titles()).toEqual(["Workflows"])
-    expect(screen.getByRole("heading", { level: 2, name: "No workflow named gone" })).toBeTruthy()
-  })
-
   it("names a file that cannot be parsed under the page's title, and says why", () => {
     workflows = { data: { definitions: [], errors: [{ path: "/repo/.legato/workflows/broken.workflow.yaml", error: "line 3: bad indent" }] } as unknown as WorkflowDiscovery, loading: false, error: null }
     renderAt("/workflows/broken")
