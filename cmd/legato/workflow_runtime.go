@@ -43,6 +43,10 @@ type workflowRuntimeOptions struct {
 	// Presets are the repositories runs pick from, read for each run;
 	// the configuration's alone when nil.
 	Presets *service.RepositoryPresetService
+	// Knowledge is the knowledge base the knowledge steps read: the
+	// process's one service (knowledgeFor). Left nil, their steps fail
+	// knowledge_off.
+	Knowledge service.KnowledgeReader
 }
 
 // prWaitInterval is how often a host reads the pull request of each
@@ -147,6 +151,9 @@ func buildWorkflowService(db *store.Store, cfg *config.Config, opts workflowRunt
 	// and plan.read reads one back into a run (LEG-769).
 	executors = append(executors, service.NewPlanPublishExecutor(plans, db, runner, binary))
 	executors = append(executors, service.NewPlanReadExecutor(plans))
+	// knowledge.read and knowledge.search (LEG-844), registered whatever the
+	// configuration: a step asks whether a knowledge base is set when it runs.
+	executors = append(executors, service.NewKnowledgeReadExecutor(opts.Knowledge), service.NewKnowledgeSearchExecutor(opts.Knowledge))
 	executors = append(executors, learningWorkflowExecutors(db, learningSvc, runner, binary)...)
 	var moveSync service.CardMoveSync
 	if configured, ok := opts.Sync.(service.CardMoveSync); ok {

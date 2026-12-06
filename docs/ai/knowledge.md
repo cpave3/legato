@@ -149,6 +149,10 @@ Two Legatos creating the same page at once: the lock orders them, and the second
 
 The board service takes it as `TaskKnowledgeReader` (`SetKnowledge`; `TaskKnowledgeHolder`), wired by `wireTaskKnowledge` (`cmd/legato/task_knowledge_runtime.go`) for `legato serve` and the TUI's web server, and adds it to `TaskActivity.Knowledge` (`knowledge`, omitted when empty). Its error is logged and leaves the section out; the rest of the activity never fails for it. The web UI's Knowledge tab is in [Web UI](web-ui.md) § Task activity.
 
+### Workflow steps
+
+`knowledge.read` and `knowledge.search` (LEG-844) read through the same `Read` and `Search`, given the process's service by `buildWorkflowService` (`workflowRuntimeOptions.Knowledge`, the `KnowledgeReader` interface). See [Workflows](workflows.md) § Knowledge steps.
+
 ### Schema
 
 One migration, `20261205T125047_knowledge.sql`, holds every table the knowledge base needs; a gap found later is a migration of its own. See [Database](database.md) § Knowledge base.

@@ -125,7 +125,7 @@ type ExecutorSpec struct {
 }
 
 // StepGroups are the step picker's groups, in its order.
-var StepGroups = []string{"Agents", "Code", "Board", "Chat", "Learn", "Cleanup", "Control"}
+var StepGroups = []string{"Agents", "Code", "Board", "Chat", "Learn", "Knowledge", "Cleanup", "Control"}
 
 // Field is the spec's with field of that name.
 func (s ExecutorSpec) Field(name string) (Field, bool) {
@@ -305,7 +305,7 @@ func (f Field) acceptsJSON(value any) bool {
 	case f.Name == "where" && f.Checked:
 		_, err := TaskCondition(conditionAtLoad(value))
 		return err == nil
-	case f.Name == "labels" && f.Checked:
+	case (f.Name == "labels" || f.Name == "tags") && f.Checked:
 		return labelsValid(value)
 	}
 	return true
@@ -923,4 +923,6 @@ var catalog = []ExecutorSpec{
 			{Name: "replayed", Type: "boolean"}, {Name: "summary", Type: "json"},
 		},
 	},
+	knowledgeReadSpec,
+	knowledgeSearchSpec,
 }
