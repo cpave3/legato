@@ -149,6 +149,9 @@ func MCPServerOptions(opts MCPOptions) mcpserver.Options {
 	if opts.Stacks {
 		server.Instructions += stackGuidanceFor(branches)
 	}
+	if tools.knowledgeOffered() {
+		server.Instructions += "\n\n" + KnowledgeGuidance
+	}
 	server.Tools = tools.all()
 	return server
 }
