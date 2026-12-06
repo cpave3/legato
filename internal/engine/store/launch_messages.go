@@ -1,6 +1,9 @@
 package store
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // LaunchMessage is a message an agent was launched with that has not been
 // delivered yet.
@@ -14,6 +17,9 @@ type LaunchMessage struct {
 	PromptFile  string `db:"prompt_file"`
 	Message     string `db:"message"`
 	Owner       string `db:"owner"`
+	// SetupStatus is the file the pane's shell writes when the setup of the
+	// agent's fresh clone ends; "" when there is no setup to wait for.
+	SetupStatus string `db:"setup_status"`
 }
 
 // InsertLaunchMessages keeps an execution's launch messages, in order.
@@ -24,8 +30,8 @@ func (s *Store) InsertLaunchMessages(ctx context.Context, messages []LaunchMessa
 	}
 	defer tx.Rollback()
 	for _, m := range messages {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO launch_messages (execution_id, position, task_id, slot, tmux_session, agent_kind, prompt_file, message, owner)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, m.ExecutionID, m.Position, m.TaskID, m.Slot, m.TmuxSession, m.AgentKind, m.PromptFile, m.Message, m.Owner); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO launch_messages (execution_id, position, task_id, slot, tmux_session, agent_kind, prompt_file, message, owner, setup_status)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, m.ExecutionID, m.Position, m.TaskID, m.Slot, m.TmuxSession, m.AgentKind, m.PromptFile, m.Message, m.Owner, m.SetupStatus); err != nil {
 			return err
 		}
 	}
@@ -36,7 +42,7 @@ func (s *Store) InsertLaunchMessages(ctx context.Context, messages []LaunchMessa
 // and in order.
 func (s *Store) ListLaunchMessages(ctx context.Context) ([]LaunchMessage, error) {
 	messages := []LaunchMessage{}
-	err := s.db.SelectContext(ctx, &messages, `SELECT execution_id, position, task_id, slot, tmux_session, agent_kind, prompt_file, message, owner
+	err := s.db.SelectContext(ctx, &messages, `SELECT execution_id, position, task_id, slot, tmux_session, agent_kind, prompt_file, message, owner, setup_status
 		FROM launch_messages ORDER BY created_at, execution_id, position`)
 	return messages, err
 }
@@ -72,5 +78,33 @@ func (s *Store) AdoptLaunchMessages(ctx context.Context, executionID, from, to s
 // DeleteLaunchMessages drops an execution's messages.
 func (s *Store) DeleteLaunchMessages(ctx context.Context, executionID string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM launch_messages WHERE execution_id = ?`, executionID)
+	return err
+}
+
+// TouchLaunchOwner records that a deliverer of launch messages is alive at
+// the given time.
+func (s *Store) TouchLaunchOwner(ctx context.Context, owner string, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO launch_owners (owner, seen_unix_ms) VALUES (?, ?)
+		ON CONFLICT (owner) DO UPDATE SET seen_unix_ms = excluded.seen_unix_ms`, owner, at.UnixMilli())
+	return err
+}
+
+// ListOrphanedLaunchMessages lists the messages not yet delivered whose owner
+// is not self and was last seen alive before seenBefore, or never, by
+// execution and in order.
+func (s *Store) ListOrphanedLaunchMessages(ctx context.Context, self string, seenBefore time.Time) ([]LaunchMessage, error) {
+	messages := []LaunchMessage{}
+	err := s.db.SelectContext(ctx, &messages, `SELECT m.execution_id, m.position, m.task_id, m.slot, m.tmux_session, m.agent_kind, m.prompt_file, m.message, m.owner, m.setup_status
+		FROM launch_messages m LEFT JOIN launch_owners o ON o.owner = m.owner
+		WHERE m.owner <> ? AND (o.owner IS NULL OR o.seen_unix_ms < ?)
+		ORDER BY m.created_at, m.execution_id, m.position`, self, seenBefore.UnixMilli())
+	return messages, err
+}
+
+// PruneLaunchOwners forgets the owners last seen before seenBefore that own
+// no message.
+func (s *Store) PruneLaunchOwners(ctx context.Context, seenBefore time.Time) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM launch_owners WHERE seen_unix_ms < ?
+		AND NOT EXISTS (SELECT 1 FROM launch_messages m WHERE m.owner = launch_owners.owner)`, seenBefore.UnixMilli())
 	return err
 }

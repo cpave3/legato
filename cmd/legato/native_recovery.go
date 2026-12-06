@@ -16,7 +16,9 @@ const nativeRecoveryTimeout = time.Minute
 // Claude Code and Codex bridges) live with the agent sessions, so a restart
 // of Legato leaves them up; this binds again the ones whose binding was lost
 // and clears bindings to endpoints that are gone. It runs in the background:
-// startup does not wait on other processes.
+// startup does not wait on other processes. Then, for as long as this Legato
+// runs, it adopts the launch messages of processes that ended before
+// delivering them, such as `legato workflow run` from a shell (LEG-871).
 func recoverNativeEndpoints(agents service.AgentService) {
 	recoverer, ok := agents.(service.NativeEndpointRecoverer)
 	if !ok {
@@ -31,8 +33,21 @@ func recoverNativeEndpoints(agents service.AgentService) {
 		// scan above does not use it up.
 		if resumer, ok := agents.(service.LaunchMessageResumer); ok {
 			ctx, cancel := context.WithTimeout(context.Background(), nativeRecoveryTimeout)
-			defer cancel()
 			resumer.ResumeLaunchMessages(ctx)
+			cancel()
+			sweepOrphanedLaunchMessages(resumer, service.LaunchOrphanSweep)
 		}
 	}()
+}
+
+// sweepOrphanedLaunchMessages adopts orphaned launch messages every interval,
+// for the life of the process.
+func sweepOrphanedLaunchMessages(resumer service.LaunchMessageResumer, interval time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for range ticker.C {
+		ctx, cancel := context.WithTimeout(context.Background(), nativeRecoveryTimeout)
+		resumer.AdoptOrphanedLaunchMessages(ctx)
+		cancel()
+	}
 }

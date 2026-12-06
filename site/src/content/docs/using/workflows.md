@@ -26,6 +26,8 @@ legato workflow add review-pr
 legato workflow run review-pr --input repo=acme/widget --input pr_number=12
 ```
 
+A run started from a shell can end before the agent it started is ready for its prompt. While Legato runs (`legato serve` or the TUI), it delivers that prompt itself, within about 20 seconds; with no Legato running, the prompt goes out when Legato next starts.
+
 The templates Legato ships use your default agent tool and your [macros](/legato/using/agents/#macros), need no extra tools, and arrive with any triggers paused (`enabled: false`). Templates without triggers run only by hand; automatic starts need you to enable a trigger:
 
 | Template | What it does |

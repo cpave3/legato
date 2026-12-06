@@ -188,3 +188,25 @@ func TestBuiltInWorkflowIsListedAndStartable(t *testing.T) {
 		t.Fatalf("start: status=%d body=%s started=%+v", rec.Code, rec.Body.String(), workflows.started)
 	}
 }
+
+// A workflow with no required inputs starts with no body at all, as with
+// `{"inputs":{}}` (LEG-871).
+func TestAWorkflowStartsWithAnEmptyBody(t *testing.T) {
+	t.Parallel()
+	workflows := &startRecordingWorkflowService{}
+	s := New(nil, nil, nil, "")
+	s.SetWorkflowService(workflows, t.TempDir(), "")
+	s.SetBuiltInWorkflows(&workflowengine.Definition{SchemaVersion: 1, Name: "deal-hunt", Title: "Deal hunt", Source: "builtin:deal-hunt"})
+
+	rec := httptest.NewRecorder()
+	s.server.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/workflows/deal-hunt/runs", nil))
+	if rec.Code != http.StatusCreated || workflows.started == nil || workflows.inputs == nil || len(workflows.inputs) != 0 {
+		t.Fatalf("start: status=%d body=%s started=%+v inputs=%v", rec.Code, rec.Body.String(), workflows.started, workflows.inputs)
+	}
+	// A body that is there but broken is still refused.
+	rec = httptest.NewRecorder()
+	s.server.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/workflows/deal-hunt/runs", strings.NewReader(`{"inputs":`)))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("broken body: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
