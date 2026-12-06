@@ -3,9 +3,10 @@ import { pickerGroups } from "../stepPickerGroups"
 import { executors } from "../../../lib/workflowSchema"
 
 describe("the step picker's list", () => {
-  it("groups every step type as Agents, Code, Board, Chat, Learn, Cleanup and Control", () => {
+  it("groups every step type as Agents, Code, Board, Chat, Learn, Knowledge, Cleanup and Control", () => {
     const groups = pickerGroups("")
-    expect(groups.map(g => g.group)).toEqual(["Agents", "Code", "Board", "Chat", "Learn", "Cleanup", "Control"])
+    expect(groups.map(g => g.group)).toEqual(["Agents", "Code", "Board", "Chat", "Learn", "Knowledge", "Cleanup", "Control"])
+    expect(groups.find(g => g.group === "Knowledge")?.entries.map(e => e.type)).toEqual(["knowledge.read", "knowledge.search"])
     expect(groups.find(g => g.group === "Chat")?.entries.map(e => e.type)).toEqual(["chat.message.send", "chat.reaction.add", "chat.reaction.remove", "chat.thread.read"])
     const listed = groups.flatMap(g => g.entries.map(e => e.type)).sort()
     expect(listed).toEqual(executors.map(e => e.type).sort())
@@ -17,6 +18,10 @@ describe("the step picker's list", () => {
   it("offers Learn's steps for any workflow", () => {
     expect(pickerGroups("learning").map(g => g.group)).toEqual(["Learn"])
     expect(pickerGroups("learn").find(g => g.group === "Learn")?.entries.map(e => e.type)).toEqual(["agent.interview", "learning.packet.prepare", "learning.proposals.submit"])
+  })
+
+  it("finds the knowledge steps by their words", () => {
+    expect(pickerGroups("knowledge").map(g => g.group)).toEqual(["Knowledge"])
   })
 
   it("finds the chat steps by their words", () => {
