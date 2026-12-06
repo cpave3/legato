@@ -24,6 +24,9 @@ type KnowledgeDriver interface {
 	// fn's change was made on.
 	Update(path string, fn func(current []byte) ([]byte, error)) (before string, written KnowledgeFile, err error)
 	Health() KnowledgeDriverHealth
+	// Resolve is the real path of the page a path names (a case or NFD
+	// variant included), page_not_found when there is none.
+	Resolve(path string) (string, error)
 }
 
 // KnowledgeFile is a page as read or written. Bytes is empty for a write.
@@ -145,6 +148,14 @@ func (d obsidianDriver) Update(path string, fn func([]byte) ([]byte, error)) (st
 func (d obsidianDriver) Health() KnowledgeDriverHealth {
 	h := d.vault.Health()
 	return KnowledgeDriverHealth{State: h.State, Detail: h.Detail}
+}
+
+func (d obsidianDriver) Resolve(path string) (string, error) {
+	real, err := d.vault.Resolve(path)
+	if err != nil {
+		return "", obsidianError(err)
+	}
+	return real, nil
 }
 
 func writtenFile(w obsidianvault.Written) KnowledgeFile {

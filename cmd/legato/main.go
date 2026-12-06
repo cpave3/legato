@@ -571,6 +571,7 @@ func runServeCmd(args []string) int {
 	defer startServerThemeIPC(bus)()
 	attachmentCache := attachments.NewCache(attachmentRoot(cfg), cfg.Jira.AttachmentMaxSizeBytes)
 	boardSvc := service.NewBoardService(db, bus, attachmentCache)
+	wireTaskKnowledge(cfg, db, boardSvc)
 	wd, _ := os.Getwd()
 
 	// Set up remote sync so web card moves use the same conflict-aware path as
@@ -956,6 +957,7 @@ func runTUI() int {
 	defer startServerThemeIPC(bus)()
 	attachmentCache := attachments.NewCache(attachmentRoot(cfg), cfg.Jira.AttachmentMaxSizeBytes)
 	boardSvc := service.NewBoardService(db, bus, attachmentCache)
+	wireTaskKnowledge(cfg, db, boardSvc)
 	// The subscriptions' usage: served by the web server and the agents
 	// view, read here only while this process holds usage.lock.
 	subscriptionUsage := subscriptionUsageFor(cfg, db, bus)
