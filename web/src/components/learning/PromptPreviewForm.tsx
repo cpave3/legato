@@ -1,4 +1,6 @@
+import { useId, useState } from "react"
 import { Button } from "../ui/Button"
+import { DisclosureIcon } from "../ui/DisclosureIcon"
 import { InlineNotice } from "../ui/InlineNotice"
 import { learningInputClass } from "./learningStyles"
 import type { usePromptPreview } from "./usePromptPreview"
@@ -6,6 +8,17 @@ import type { usePromptPreview } from "./usePromptPreview"
 // PromptPreviewForm shows what a task's next agent would be given of the
 // enabled learnings.
 export function PromptPreviewForm({ preview }: { preview: ReturnType<typeof usePromptPreview> }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  return <div>
+    <Button variant="ghost" size="sm" aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)}>
+      <DisclosureIcon open={open} />Preview a task's prompt
+    </Button>
+    <div id={id} hidden={!open} className="mt-2">{open && <PreviewForm preview={preview} />}</div>
+  </div>
+}
+
+function PreviewForm({ preview }: { preview: ReturnType<typeof usePromptPreview> }) {
   const { task, changeTask, result, error, loading, load } = preview
   return <form onSubmit={load} aria-label="Preview a prompt" className="flex flex-wrap items-end gap-3 rounded-xl border border-lw-line bg-lw-surface p-4">
     <label className="flex min-w-56 flex-1 flex-col gap-1 text-xs font-medium text-lw-text-2">What a task's next agent is given

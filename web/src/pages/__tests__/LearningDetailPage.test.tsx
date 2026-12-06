@@ -44,6 +44,7 @@ describe("LearningDetailPage", () => {
     vi.stubGlobal("fetch", vi.fn(() => response({ error: "Learning not found" }, 404)))
     renderPage()
     expect(await screen.findByRole("alert")).toHaveTextContent("Learning not found")
+    expect(screen.getByRole("heading", { level: 1, name: "Learning" })).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "All learnings" })).toHaveAttribute("href", "/learning")
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument()
     expect(screen.queryByLabelText("Claim")).not.toBeInTheDocument()
