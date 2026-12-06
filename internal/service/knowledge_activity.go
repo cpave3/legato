@@ -55,8 +55,7 @@ func (r knowledgeRoot) pageActivity(rootKey, path string) KnowledgePageActivity 
 	entry := KnowledgePageActivity{Path: path, URL: r.pageURL(path)}
 	_, err := r.driver.Resolve(path)
 	var kerr *KnowledgeError
-	// An ambiguous path, or a failure to list a folder, says nothing of
-	// whether the page is there: it is shown as present.
+	// codeeval-ignore lost-errors/error-to-success: an ambiguous path, or a failure to list a folder, says nothing of whether the page is there, so it is shown as present.
 	entry.Gone = errors.As(err, &kerr) && (kerr.Code == KnowledgePageNotFound || kerr.Code == KnowledgeUnavailable)
 	return entry
 }
