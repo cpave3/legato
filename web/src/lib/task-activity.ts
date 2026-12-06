@@ -28,7 +28,13 @@ export interface RelatedRun {
   steps?: { step_id: string; title: string; status: string; trigger?: string }[] | null
 }
 export type TaskDesign={id:string;name:string;title:string;status:string;revision:number;updated_at:string}
-export type TaskActivity={reviews:TaskReview[]|null;plans:TaskPlan[]|null;workflow_runs:TaskWorkflowRun[]|null;designs?:TaskDesign[]|null}
+// A write to a knowledge page: an agent's (agent_tool), a workflow step's
+// (run_id, step_id), or both; at is RFC 3339.
+export type TaskKnowledgeWrite={kind:"create"|"edit"|"append"|"replace";at:string;agent_tool?:string;execution_id?:string;run_id?:string;step_id?:string}
+// A knowledge page the task wrote. gone: no longer at its path, or under a
+// root that is not the knowledge root now (and then url is "").
+export type TaskKnowledgePage={path:string;url:string;gone:boolean;writes:TaskKnowledgeWrite[]}
+export type TaskActivity={reviews:TaskReview[]|null;plans:TaskPlan[]|null;workflow_runs:TaskWorkflowRun[]|null;designs?:TaskDesign[]|null;knowledge?:TaskKnowledgePage[]}
 
 export async function fetchTaskActivity(baseUrl:string,taskId:string):Promise<TaskActivity>{
   const response=await apiFetch(baseUrl,`/api/tasks/${encodeURIComponent(taskId)}/activity`)
