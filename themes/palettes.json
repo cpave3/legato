@@ -380,5 +380,11 @@
       "type",
       "variable"
     ]
+  },
+  "legato_message": {
+    "purpose": "Messages Legato sends into an agent's conversation (DESIGN.md, Legato's messages): the theme's own cyan as the label, over a wash and an edge mixed from the canvas",
+    "source": "type",
+    "wash": 0.12,
+    "edge": 0.45
   }
 }

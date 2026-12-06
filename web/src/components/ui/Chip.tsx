@@ -3,13 +3,15 @@ import type { ReactNode } from "react"
 
 import { cn } from "../../lib/utils"
 
-// neutral is a kind of thing ("Plan", "Design"); the others are the
-// operational states: running (live), needs attention (needs), complete
-// (done), error and idle.
-export type ChipTone = "neutral" | "live" | "needs" | "done" | "error" | "idle"
+// neutral is a kind of thing ("Plan", "Design"); notice is Legato speaking
+// (the label of its event rows in a conversation, DESIGN.md § Legato's
+// messages); the others are the operational states: running (live), needs
+// attention (needs), complete (done), error and idle.
+export type ChipTone = "neutral" | "notice" | "live" | "needs" | "done" | "error" | "idle"
 
 const tones: Record<ChipTone, string> = {
   neutral: "bg-lw-raised px-1.5 text-lw-text-2",
+  notice: "bg-lw-notice-soft px-1.5 text-lw-notice ring-1 ring-inset ring-lw-notice-line",
   live: "bg-lw-live-soft px-2 text-lw-live",
   needs: "bg-lw-needs-soft px-2 text-lw-needs",
   done: "bg-lw-done-soft px-2 text-lw-done",

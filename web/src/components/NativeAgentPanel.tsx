@@ -610,7 +610,8 @@ function UserMessage({ text }: { text: string }) {
       </div>
     )
   }
-  // A message Legato wrote or carried.
+  // A message Legato wrote or carried. Its words are drawn in the Legato
+  // message accent (DESIGN.md § Sanctions, LEG-870), apart from the operator's.
   const legato = parseLegatoMessage(text)
   if (legato) {
     // Something that happened (a change set ran, Legato restarted): one line
@@ -639,9 +640,9 @@ function UserMessage({ text }: { text: string }) {
       <div className="flex justify-end px-4 py-2">
         <div
           aria-label={`Message from Legato: ${legato.label}`}
-          className="max-w-[75%] rounded-lg border border-lw-line bg-lw-raised px-3 py-2 text-sm text-lw-text whitespace-pre-wrap break-words"
+          className="max-w-[75%] rounded-lg border border-lw-notice-line bg-lw-notice-soft px-3 py-2 text-sm text-lw-text whitespace-pre-wrap break-words"
         >
-          <div className="mb-1 flex items-center gap-1.5 text-xs font-medium text-lw-text-2">
+          <div className="mb-1 flex items-center gap-1.5 text-xs font-medium text-lw-notice">
             <Info aria-hidden="true" size={12} className="shrink-0" />
             <span>Legato · {legato.label}</span>
           </div>
@@ -886,7 +887,7 @@ function LegatoEventRow({ label, body }: { label: string; body: string }) {
           className="flex w-full min-w-0 items-center gap-2 px-3 py-1 text-left"
           onClick={() => setExpanded(!expanded)}
         >
-          <Chip>Legato · {label}</Chip>
+          <Chip tone="notice">Legato · {label}</Chip>
           <span className={`min-w-0 truncate font-lw-mono text-xs ${failed ? "text-lw-error" : "text-lw-text-2"}`}>{summary}</span>
           <DisclosureIcon open={expanded} className="ml-auto" />
         </button>
