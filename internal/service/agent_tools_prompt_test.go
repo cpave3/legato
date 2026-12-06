@@ -21,13 +21,18 @@ func (a toolsPromptAdapter) ToolsPrompt() string { return a.tools }
 
 func spawnAndReadPrompt(t *testing.T, adapter AIToolAdapter, taskID string, opts ...AgentSpawnOptions) (string, bool) {
 	t.Helper()
+	return spawnWithAndReadPrompt(t, AgentServiceOptions{Adapter: adapter}, taskID, opts...)
+}
+
+func spawnWithAndReadPrompt(t *testing.T, service AgentServiceOptions, taskID string, opts ...AgentSpawnOptions) (string, bool) {
+	t.Helper()
 	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
 	mt := newMockTmux()
-	svc := NewAgentService(s, mt, t.TempDir(), AgentServiceOptions{Adapter: adapter})
+	svc := NewAgentService(s, mt, t.TempDir(), service)
 	createTask(t, s, taskID)
 	if err := svc.SpawnAgent(context.Background(), taskID, 0, 0, opts...); err != nil {
 		t.Fatal(err)

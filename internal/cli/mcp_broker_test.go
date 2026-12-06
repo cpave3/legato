@@ -607,3 +607,25 @@ func TestTheKnowledgeGuidanceFollowsTheKnowledgeTools(t *testing.T) {
 		t.Fatalf("after the knowledge base was turned off: %q", got)
 	}
 }
+
+// What a spawn adds to a launch prompt is the guidance alone, read from the
+// live configuration: never a page of the knowledge base.
+func TestKnowledgeGuidanceForALaunchPromptIsLiveAndHoldsNoPage(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	vault := t.TempDir()
+	if err := os.WriteFile(filepath.Join(vault, "Deploys.md"), []byte("# Deploys\n\nThe staging password is hunter2.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	settings := &liveKnowledge{}
+	knowledge := service.NewKnowledgeService(s, settings, service.KnowledgeOptions{DataDir: t.TempDir()})
+	ctx := context.Background()
+
+	if got := cli.KnowledgeGuidanceFor(ctx, knowledge); got != "" {
+		t.Fatalf("with no knowledge base: %q", got)
+	}
+	settings.set(config.KnowledgeConfig{Driver: "obsidian", Obsidian: config.KnowledgeObsidianConfig{Vault: vault}})
+	if got := cli.KnowledgeGuidanceFor(ctx, knowledge); got != cli.KnowledgeGuidance {
+		t.Fatalf("with a knowledge base: %q", got)
+	}
+}
