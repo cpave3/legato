@@ -35,12 +35,27 @@ describe("WorkflowRunPage", () => {
     await act(async () => { await client.invalidateQueries({ queryKey: queryKeys.workflowRun("", "wr-1") }) })
     await waitFor(() => expect(fetchRun).toHaveBeenCalled())
     expect((await screen.findByRole("alert")).textContent).toContain("Showing saved run")
-    expect(screen.getByRole("heading", { level: 1, name: run.workflow_title })).toBeTruthy()
+    expect(screen.getByRole("heading", { level: 2, name: run.workflow_title })).toBeTruthy()
     expect(screen.getByRole("button", { name: /Write the plan/ }).getAttribute("aria-expanded")).toBe("true")
     fetchRun.mockResolvedValueOnce({ ...data, run: { ...data.run, workflow_title: "Updated plan" } })
     fireEvent.click(screen.getByRole("button", { name: "Retry" }))
     expect(await screen.findByRole("heading", { name: "Updated plan" })).toBeTruthy()
     expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  it("is titled Workflows, with the way back to the runs, while it loads and when the run cannot load", async () => {
+    fetchRun.mockReturnValue(new Promise(() => {}))
+    render(<QueryClientProvider client={createQueryClient()}><MemoryRouter initialEntries={["/workflows/runs/wr-1"]}><Routes><Route path="/workflows/runs/:runId" element={<WorkflowRunPage />} /></Routes></MemoryRouter></QueryClientProvider>)
+    expect(screen.getAllByRole("heading", { level: 1 }).map(h => h.textContent)).toEqual(["Workflows"])
+    expect(screen.getByRole("link", { name: "All runs" }).getAttribute("href")).toBe("/workflows?tab=runs")
+    cleanup()
+    fetchRun.mockReset()
+    fetchRun.mockRejectedValue(new Error("no run wr-1"))
+    const client = createQueryClient()
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/workflows/runs/wr-1"]}><Routes><Route path="/workflows/runs/:runId" element={<WorkflowRunPage />} /></Routes></MemoryRouter></QueryClientProvider>)
+    expect((await screen.findByRole("alert")).textContent).toContain("Could not load the run: no run wr-1")
+    expect(screen.getAllByRole("heading", { level: 1 }).map(h => h.textContent)).toEqual(["Workflows"])
+    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy()
   })
 
   it("warns when an agent step finished with no output (LEG-532)", () => {
@@ -60,7 +75,9 @@ describe("WorkflowRunPage", () => {
 
   it("says what the run is for, its state and the step it is on", () => {
     show({ run: { ...run, status: "running", current_step_id: "plan", inputs_json: JSON.stringify({ task: { id: "jgek1vt3", title: "Sync retries hammer Jira", metadata: {} } }) }, steps: [stepRun("read", 0, "Read the task", "task.context", "succeeded"), stepRun("plan", 1, "Write the plan", "agent.run", "waiting_agent"), stepRun("note", 2, "Attach the plan", "task.note", "pending")], attempts: [agentAttempt({ agent_activity: "working" })], artifacts: [] })
-    expect(screen.getByRole("heading", { level: 1, name: "Plan jgek1vt3" })).toBeTruthy()
+    expect(screen.getByRole("heading", { level: 2, name: "Plan jgek1vt3" })).toBeTruthy()
+    expect(screen.getByRole("heading", { level: 2, name: "Plan jgek1vt3" }).closest("[data-item-heading]")).not.toBeNull()
+    expect(screen.getByRole("list", { name: "Steps" }).closest("[data-page-column]")?.getAttribute("data-page-column")).toBe("reading")
     expect(screen.getByRole("link", { name: "jgek1vt3" }).getAttribute("href")).toBe("/board?highlight_task=jgek1vt3")
     expect(document.body.textContent).toContain("Plan a task")
     expect(document.body.textContent).toContain("Sync retries hammer Jira")

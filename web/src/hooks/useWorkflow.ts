@@ -10,6 +10,8 @@ function queryState<T>(query: UseQueryResult<T, Error>) {
     data: query.data ?? null,
     loading: query.isPending,
     refreshing: query.isFetching,
+    // When it last read (epoch ms), 0 before it has.
+    updatedAt: query.dataUpdatedAt,
     error: query.error?.message ?? null,
     refresh: async () => { await query.refetch() },
   }

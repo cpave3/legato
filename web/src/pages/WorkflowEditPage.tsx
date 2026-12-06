@@ -33,7 +33,7 @@ export function WorkflowEditPage({ mode }: { mode: "new" | "edit" }) {
 
   if (doc.loadError) return <LoadFailed back={back} error={doc.loadError} onRetry={doc.retry} />
   if (doc.text === null && mode === "new") return <NewWorkflowStart doc={doc} back={back} narrow={narrow} />
-  if (doc.text === null) return <EditFrame back={back}><LoadingState label="Opening the file…" size="inline" /></EditFrame>
+  if (doc.text === null) return <EditFrame back={back} title={name}><LoadingState label="Opening the file…" size="inline" /></EditFrame>
 
   const page: EditorPage = { mode, text: doc.text, editor, narrow, sheet, yaml, editorMode, switchMode, showProblems, setShowProblems }
   return <main className="flex min-h-0 flex-1 flex-col overflow-hidden font-lw text-lw-text">

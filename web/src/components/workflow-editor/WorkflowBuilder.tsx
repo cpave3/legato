@@ -65,12 +65,12 @@ function Builder({ text, onEdit, diagnostics = [], nameFixed, onEditYaml, option
   return <div className="flex flex-col gap-5 text-sm">
     {error && <p role="alert" className="text-sm text-lw-danger">{error}</p>}
     <section aria-label="Details" className="flex flex-col gap-3 rounded-xl border border-lw-line bg-lw-surface p-4">
-      <h2 className="text-xs font-semibold uppercase tracking-wide text-lw-text-2">Details</h2>
+      <h2 className="m-0 text-sm font-semibold">Details</h2>
       <DetailsForm text={text} values={values} diagnostics={diagnostics} apply={apply} nameFixed={nameFixed} />
     </section>
 
     <section aria-label="Inputs" className="flex flex-col gap-3 rounded-xl border border-lw-line bg-lw-surface p-4">
-      <h2 className="text-xs font-semibold uppercase tracking-wide text-lw-text-2">Inputs</h2>
+      <h2 className="m-0 text-sm font-semibold">Inputs</h2>
       {Object.keys(inputs).length === 0 && <p className="text-lw-text-2">This workflow takes no inputs.</p>}
       <ul className="flex flex-col gap-3">
         {Object.entries(inputs).map(([name, input]) => <li key={name} aria-label={`Input ${name}`} className="flex flex-col gap-2 rounded-lg border border-lw-line p-3">

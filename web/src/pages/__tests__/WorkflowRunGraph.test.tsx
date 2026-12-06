@@ -171,8 +171,8 @@ describe("the run graph", () => {
   })
 
   it.each([
-    [{ definition_changed: true }, "This workflow has changed since this run"],
-    [{ definition_missing: true }, "This workflow's file is gone"],
+    [{ definition_changed: true }, "This workflow has changed since this run."],
+    [{ definition_missing: true }, "This workflow's file is gone."],
   ])("says when the workflow's file differs from the run's copy", async (over, notice) => {
     show(view(over))
     await screen.findByRole("button", { name: /^Step: Investigate/ })

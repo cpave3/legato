@@ -25,14 +25,14 @@ export function StepPicker({ onPick, onClose, narrow = false }: { onPick: (type:
     <div className="min-h-0 overflow-y-auto">
       {groups.length === 0 && <p className="px-2 py-3 text-sm text-lw-text-2">No step type matches “{query}”.</p>}
       {groups.map(({ group, entries }) => <section key={group} aria-label={group} className="flex flex-col py-1">
-        <h3 className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-lw-faint">{group}</h3>
+        <h3 className="m-0 px-2 py-1 text-xs font-medium text-lw-text-2">{group}</h3>
         {entries.map(entry => {
           const Icon = iconFor(group, entry.type)
           return <button key={entry.type} type="button" title={entry.description} className="flex min-h-9 min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-lw-raised focus-visible:bg-lw-raised focus-visible:outline-none" onClick={() => onPick(entry.type)}>
             <Icon size={14} aria-hidden className="shrink-0 text-lw-faint" />
             <span className="shrink-0 font-medium">{entry.title}</span>
             <span className="min-w-0 flex-1 truncate text-xs text-lw-text-2">{entry.phrase}</span>
-            <span className="hidden shrink-0 font-lw-mono text-[11px] text-lw-faint sm:inline">{entry.type}</span>
+            <span className="hidden shrink-0 font-lw-mono text-xs text-lw-faint sm:inline">{entry.type}</span>
           </button>
         })}
       </section>)}

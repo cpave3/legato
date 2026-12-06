@@ -80,7 +80,9 @@ const node = async (id: string) => within(await screen.findByRole("region", { na
 
 it("draws the graph as the page, the outline as cards over it, and no List or Map", async () => {
   renderAt()
-  expect(await screen.findByRole("heading", { level: 1, name: "Flow" })).toBeTruthy()
+  expect(await screen.findByRole("heading", { level: 2, name: "Flow" })).toBeTruthy()
+  expect(screen.getAllByRole("heading", { level: 1 }).map(h => h.textContent)).toEqual(["Workflows"])
+  expect(screen.getByRole("link", { name: "Back to the workflow" }).getAttribute("href")).toBe("/workflows/flow")
   expect(within(screen.getByRole("banner")).getByText("1 trigger on")).toBeTruthy()
   expect(await node("step:run")).toBeTruthy()
   const cards = within(screen.getByRole("navigation", { name: "Outline" })).getAllByRole("region").map(region => region.getAttribute("aria-label"))

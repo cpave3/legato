@@ -18,7 +18,7 @@ export function StepPalette({ adding, narrow, onPick, onClose }: { adding: Addin
  * and body. */
 export function OutlineSection({ title, children }: { title: string; children: ReactNode }) {
   return <section aria-label={title} className="flex flex-col gap-1">
-    <h2 className="px-2 text-[11px] font-semibold uppercase tracking-wide text-lw-faint">{title}</h2>
+    <h2 className="m-0 px-2 text-xs font-medium text-lw-text-2">{title}</h2>
     {children}
   </section>
 }

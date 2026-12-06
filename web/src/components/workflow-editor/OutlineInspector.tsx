@@ -77,7 +77,7 @@ function TabBody({ shown, parts, yaml }: { shown: Tab; parts: Parts; yaml: React
 function InspectorHeader({ parts, row, problems }: { parts: Parts; row: Row; problems: InspectorProps["problems"] }) {
   return <header className="flex flex-col gap-1">
     <div className="flex items-center justify-between gap-2">
-      <span className="text-[11px] font-semibold uppercase tracking-wide text-lw-faint">{parts.kind}</span>
+      <span className="text-xs font-medium text-lw-text-2">{parts.kind}</span>
       {parts.actions ?? null}
     </div>
     {parts.header}

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
-import { ChevronDown, ChevronRight, X } from "lucide-react"
+import { X } from "lucide-react"
+import { DisclosureIcon } from "../ui/DisclosureIcon"
 import { cn } from "../../lib/utils"
 import type { Tone } from "../../lib/workflowView"
 import { cardLook } from "./canvasStyles"
@@ -13,7 +14,7 @@ export function DockCard({ label, heading, folded, onFold, tone, children }: { l
     <div className="flex min-h-10 cursor-pointer items-center gap-2 py-1.5 pl-4 pr-1.5" onClick={onFold}>
       <div className="min-w-0 flex-1">{heading}</div>
       <button type="button" aria-expanded={!folded} aria-label={label} className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-lw-text-2 hover:bg-lw-selected">
-        {folded ? <ChevronRight size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+        <DisclosureIcon open={!folded} />
       </button>
     </div>
     {!folded && children}

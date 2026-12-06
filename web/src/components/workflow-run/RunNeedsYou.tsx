@@ -106,14 +106,14 @@ export function NeedsYouList({ rows, steps, runId, refresh, onFocus, card }: { r
       {row.kind === "item" && row.run?.control && <CleanupControl run={row.run} steps={steps} runId={runId} refresh={refresh} />}
     </div>)}
   </div>
-  const errorLine = error && <p role="alert" className="mb-2 text-[13px] text-lw-error">{error}</p>
-  const count = <span className="font-medium text-lw-faint">{rows.length}</span>
+  const errorLine = error && <p role="alert" className="mb-2 text-body-dense text-lw-error">{error}</p>
+  const count = <span className="font-normal tabular-nums text-lw-text-2">{rows.length}</span>
   if (card) return <DockCard label="Needs you" folded={card.folded} onFold={card.onFold}
     heading={<h2 className={cn(cardTitle, "text-lw-needs")}>Needs you{count}</h2>}>
     <div className="px-3 pb-3">{errorLine}{list}</div>
   </DockCard>
   return <section aria-label="Needs you" className="mt-5">
-    <h2 className="mb-2 flex items-baseline gap-2 text-xs font-semibold uppercase tracking-wide text-lw-needs">Needs you{count}</h2>
+    <h2 className="mb-2 flex items-baseline gap-2 text-base font-semibold text-lw-needs">Needs you{count}</h2>
     {errorLine}
     {list}
   </section>

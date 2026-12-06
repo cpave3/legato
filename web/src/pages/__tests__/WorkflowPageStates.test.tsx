@@ -42,6 +42,7 @@ function renderAt(path = "/workflows/fix") {
   </Routes></MemoryRouter>)
 }
 
+const titles = () => screen.getAllByRole("heading", { level: 1 }).map(h => h.textContent)
 const card = (name: string) => screen.getByRole("region", { name })
 const unfold = (name: string) => fireEvent.click(within(card(name)).getAllByRole("button")[0])
 
@@ -59,13 +60,29 @@ describe("a workflow's page", () => {
     workflows = { data: null, loading: true, error: null }
     renderAt()
     expect(screen.getByText("Loading the workflow…")).toBeTruthy()
+    expect(titles()).toEqual(["Workflows"])
   })
 
   it("says the workflows could not load", () => {
     workflows = { data: null, loading: false, error: "server down" }
     renderAt()
     expect(screen.getByRole("alert").textContent).toBe("Could not load workflows: server down")
-    expect(screen.getByRole("link", { name: "Workflows" }).getAttribute("href")).toBe("/workflows?tab=workflows")
+    expect(titles()).toEqual(["Workflows"])
+    expect(screen.getByRole("link", { name: "All workflows" }).getAttribute("href")).toBe("/workflows?tab=workflows")
+  })
+
+  it("says there is no workflow of that name, under the page's title", () => {
+    renderAt("/workflows/gone")
+    expect(titles()).toEqual(["Workflows"])
+    expect(screen.getByRole("heading", { level: 2, name: "No workflow named gone" })).toBeTruthy()
+  })
+
+  it("names a file that cannot be parsed under the page's title, and says why", () => {
+    workflows = { data: { definitions: [], errors: [{ path: "/repo/.legato/workflows/broken.workflow.yaml", error: "line 3: bad indent" }] } as unknown as WorkflowDiscovery, loading: false, error: null }
+    renderAt("/workflows/broken")
+    expect(titles()).toEqual(["Workflows"])
+    expect(screen.getByRole("heading", { level: 2, name: "broken" })).toBeTruthy()
+    expect(screen.getByRole("alert").textContent).toContain("line 3: bad indent")
   })
 
   it("keeps the workflow it has when a refresh fails", () => {

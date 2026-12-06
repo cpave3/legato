@@ -51,7 +51,7 @@ const workflowMap = {
 vi.mock("../../lib/api", () => ({ apiFetch }))
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
 vi.mock("../../hooks/useWorkflow", () => ({
-  useWorkflows: () => ({ data: { definitions, errors: discovery.errors, trigger_states: triggerStates }, refresh }),
+  useWorkflows: () => ({ data: { definitions, errors: discovery.errors, trigger_states: triggerStates }, updatedAt: Date.now() - 60000, refresh }),
   useWorkflowRuns: () => ({ data: [], refresh: vi.fn() }),
   useWorkflowStats: () => ({ data: stats, refresh: vi.fn() }),
   useWorkflowMap: (enabled: boolean) => ({ data: enabled ? workflowMap : null, loading: !enabled, error: null, refresh: vi.fn() }),
@@ -93,10 +93,10 @@ describe("the workflows list", () => {
     expect(within(health).getByRole("button", { name: "Run Prod health check" })).toBeTruthy()
     // What it is for is on the row, and how much it is used.
     expect(health.textContent).toContain("Probes the production endpoints every 15 minutes.")
-    expect(within(health).getAllByLabelText("2880 runs, 2880 in the last 30 days, 1 running")[0].textContent).toBe("2880 runs · 2880 in 30 days · 1 running")
+    expect(within(health).getAllByLabelText("2880 runs, 2880 in the last 30 days, 1 running")[0].textContent).toBe("2880 runs2880 in 30 days1 running")
     const ci = row(group("autopilot"), "CI health")
     expect(ci.textContent).toContain("No description")
-    expect(within(ci).getAllByLabelText("7 runs, 0 in the last 30 days")[0].textContent).toBe("7 runs · 0 in 30 days")
+    expect(within(ci).getAllByLabelText("7 runs, 0 in the last 30 days")[0].textContent).toBe("7 runs0 in 30 days")
 
     const triage = row(group("Untagged"), "Triage a task")
     expect(triage.textContent).toContain("built in")
@@ -116,7 +116,7 @@ describe("the workflows list", () => {
     const details = within(group("Untagged")).getByRole("group", { name: "Review PR details" })
     expect(details.textContent).toContain("Review code")
     expect(details.textContent).toMatch(/Prepare.*Review.*Remove worktree/)
-    expect(within(details).getByLabelText("waits for you")).toBeTruthy()
+    expect(within(details).getByText("waits for you")).toBeTruthy()
     expect(details.textContent).toContain("repo")
     expect(details.textContent).toContain("review.yaml")
 
@@ -257,7 +257,8 @@ describe("the workflows map", () => {
     expect(within(header).getByRole("tablist", { name: "Runs or workflows" })).toBeTruthy()
     expect(within(header).getByRole("group", { name: "View" })).toBeTruthy()
     expect(within(header).getByRole("link", { name: "New workflow" })).toBeTruthy()
-    expect(within(header).getByRole("button", { name: "Refresh workflows" })).toBeTruthy()
+    expect(within(header).getByRole("button", { name: "Refresh" })).toBeTruthy()
+    expect(within(header).getByText(/^Updated /)).toBeTruthy()
     // The canvas's toolbar, with the Panels button.
     expect(within(map).getByRole("toolbar", { name: "View" })).toBeTruthy()
     // Back to the list, in its column again.
@@ -313,7 +314,7 @@ describe("the workflows map", () => {
     const info = screen.getByRole("status", { name: "Pointed workflow" })
     expect(info.textContent).toContain("Prod health check")
     expect(info.textContent).toContain("Probes the production endpoints every 15 minutes.")
-    expect(info.textContent).toContain("2880 runs · 2880 in 30 days · 1 running")
+    for (const fact of ["2880 runs", "2880 in 30 days", "1 running"]) expect(within(info).getByText(fact)).toBeTruthy()
   })
 
   it("filters the map by tag", async () => {

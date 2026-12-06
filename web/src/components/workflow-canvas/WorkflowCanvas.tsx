@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import { Link } from "react-router-dom"
 import { LazyWorkflowGraph } from "../workflow-graph/LazyWorkflowGraph"
 import type { WorkflowGraphProps } from "../workflow-graph/WorkflowGraph"
 import { NodeSheet } from "../NodeSheet"
@@ -13,23 +12,6 @@ const gap = 16
 // The graph a dock that yields must leave in view between the docks: with
 // less, the dock folds away while the panel is open (LEG-655).
 const graphRoom = 480
-
-// CanvasHeader is the one row over a workflow's graph (LEG-651): the way
-// back, the title with a line under it, then the page's state and actions.
-// A page at the top of its section (the workflows map) has no way back.
-export function CanvasHeader({ back, title, subtitle, children }: { back?: { to: string; label: string }; title: string; subtitle?: ReactNode; children?: ReactNode }) {
-  return <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-lw-line bg-lw-surface px-4 py-2.5">
-    {back && <>
-      <Link to={back.to} className="text-sm text-lw-link">← {back.label}</Link>
-      <span aria-hidden="true" className="hidden h-7 w-px bg-lw-line sm:block" />
-    </>}
-    <div className="min-w-0 flex-1 basis-56">
-      <h1 className="truncate text-base font-semibold leading-snug" title={title}>{title}</h1>
-      {subtitle && <p className="truncate text-xs text-lw-text-2">{subtitle}</p>}
-    </div>
-    {children}
-  </header>
-}
 
 // CanvasRoom is what the canvas tells what it draws: the room the docks
 // take, and the page's tools for its toolbar (the Panels button).
@@ -183,8 +165,8 @@ export function WorkflowCanvas({ label, graph, draw, empty, focusId = null, card
           : <p role="status" className="flex h-full items-center justify-center p-4 text-sm text-lw-text-2" style={{ paddingLeft: insets.left, paddingRight: insets.right }}>{empty}</p>}
       </div>
       <FloatingNotices narrow={narrow} insets={insets}>{notices}</FloatingNotices>
-      {showPill && <button type="button" onClick={() => { setPanelsOn(true); setDockAsked(true) }} className="absolute left-4 top-4 z-10 inline-flex h-9 items-center gap-2 rounded-full border border-lw-line-strong bg-lw-surface px-3 text-[13px] text-lw-text shadow-[var(--shadow-lw-panel)] hover:bg-lw-raised">
-        {hiddenPill}<span className="text-lw-text-2">· Show panels</span>
+      {showPill && <button type="button" onClick={() => { setPanelsOn(true); setDockAsked(true) }} className="absolute left-4 top-4 z-10 inline-flex h-9 items-center gap-2 rounded-full border border-lw-line-strong bg-lw-surface px-3 text-body-dense text-lw-text shadow-[var(--shadow-lw-panel)] hover:bg-lw-raised">
+        {hiddenPill}<span className="text-lw-text-2">Show panels</span>
       </button>}
       {/* The cards: the left dock, or on a phone a sheet along the bottom. */}
       {showDock && (narrow

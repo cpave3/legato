@@ -77,6 +77,9 @@ export function stepDuration(step: WorkflowStepRun, now: number): string {
 
 export const runLink = (id: string) => `/workflows/runs/${encodeURIComponent(id)}`
 
+// allRuns is the way back from a run's page to the runs.
+export const allRuns = { to: "/workflows?tab=runs", label: "All runs" }
+
 export function formatBytes(size: number): string {
   if (size < 1024) return `${size} B`
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`

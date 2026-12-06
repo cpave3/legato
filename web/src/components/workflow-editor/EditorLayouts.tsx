@@ -1,9 +1,11 @@
 import type { ReactNode } from "react"
-import { Link } from "react-router-dom"
-import { ArrowLeft, Redo2, Undo2 } from "lucide-react"
+import { Redo2, Undo2 } from "lucide-react"
 import { fixLabel, type WorkflowDiagnostic, type WorkflowDiagnosticFix } from "../../lib/workflowFiles"
 import { Button } from "../ui/Button"
+import { fieldFocus } from "../ui/fieldFocus"
+import { cn } from "../../lib/utils"
 import { DockCard } from "../workflow-canvas/DockCard"
+import { WorkflowItemHeader, type BackLink } from "../workflow-canvas/WorkflowItemHeader"
 import { cardTitle } from "../workflow-canvas/canvasStyles"
 import type { EditHistory } from "./useEditHistory"
 
@@ -15,7 +17,7 @@ type Fix = ((fix: WorkflowDiagnosticFix) => void) | undefined
 // (onFix), such as the deprecated inline review step's rewrite (LEG-599).
 export function Problems({ diagnostics, onFix }: { diagnostics: WorkflowDiagnostic[]; onFix?: Fix }) {
   if (diagnostics.length === 0) return <p className="text-sm text-lw-text-2">No problems</p>
-  return <ul aria-label="Problems" className="flex flex-col gap-1 text-[13px]">
+  return <ul aria-label="Problems" className="flex flex-col gap-1 text-body-dense">
     {diagnostics.map((d, i) => <li key={i} className={d.severity === "error" ? "text-lw-danger" : "text-lw-needs"}>
       <span className="font-lw-mono text-xs text-lw-faint">{d.line}:{d.column}</span> {d.severity === "warning" ? "Warning: " : ""}{d.message}
       {d.fix && onFix && <> <button type="button" className="text-lw-link hover:underline" onClick={() => onFix(d.fix!)}>{fixLabel(d.fix)}</button></>}
@@ -28,7 +30,7 @@ export type CheckView = { checked: boolean; diagnostics: WorkflowDiagnostic[]; o
 // CheckSection is the Problems under the YAML.
 function CheckSection({ check, className }: { check: CheckView; className: string }) {
   return <section aria-label="Check" className={className}>
-    <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-lw-text-2">{check.checked ? "Problems" : "Checking…"}</h2>
+    <h2 className="mb-2 text-sm font-semibold">{check.checked ? "Problems" : "Checking…"}</h2>
     {check.checked && <Problems diagnostics={check.diagnostics} onFix={check.onFix} />}
   </section>
 }
@@ -36,7 +38,7 @@ function CheckSection({ check, className }: { check: CheckView; className: strin
 // ProblemsCard is the Problems as a card heading the canvas's outline.
 export function ProblemsCard({ check, errors, onFold }: { check: CheckView; errors: number; onFold: () => void }) {
   return <DockCard label="Problems" folded={false} onFold={onFold}
-    heading={<h2 className={cardTitle}>{check.checked ? "Problems" : "Checking…"}<span className="font-medium text-lw-faint">{errors}</span></h2>}>
+    heading={<h2 className={cardTitle}>{check.checked ? "Problems" : "Checking…"}<span className="font-normal tabular-nums text-lw-text-2">{errors}</span></h2>}>
     <div className="max-h-60 overflow-y-auto px-4 pb-3"><Problems diagnostics={check.diagnostics} onFix={check.onFix} /></div>
   </DockCard>
 }
@@ -83,12 +85,10 @@ export function PhoneLayout({ slots, visual }: { slots: EditorSlots; visual: { o
 
 // EditFrame is the page around what is not the editor: the start page, a
 // file that could not be read, the file opening.
-export function EditFrame({ back, children }: { back: { to: string; label: string }; children: ReactNode }) {
-  return <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 font-lw text-lw-text sm:px-6 md:py-6">
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4">
-      <Link to={back.to} className="inline-flex items-center gap-1.5 self-start text-sm text-lw-text-2 hover:text-lw-text"><ArrowLeft size={14} />{back.label}</Link>
-      {children}
-    </div>
+export function EditFrame({ back, title, children }: { back: BackLink; title?: string; children: ReactNode }) {
+  return <main className="flex min-h-0 flex-1 flex-col overflow-hidden font-lw text-lw-text">
+    <WorkflowItemHeader back={back} title={title} />
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4 sm:px-6">{children}</div>
   </main>
 }
 
@@ -102,12 +102,12 @@ export function ModeSwitch({ mode, onMode }: { mode: EditorMode; onMode: (mode: 
 
 export function UndoRedo({ history }: { history: EditHistory }) {
   return <div className="flex gap-1">
-    <Button size="sm" variant="ghost" disabled={!history.canUndo} title={history.undoLabel ? `Undo ${history.undoLabel}` : "Undo"} onClick={history.undo}><Undo2 size={13} />Undo</Button>
-    <Button size="sm" variant="ghost" disabled={!history.canRedo} title={history.redoLabel ? `Redo ${history.redoLabel}` : "Redo"} onClick={history.redo}><Redo2 size={13} />Redo</Button>
+    <Button size="sm" variant="ghost" disabled={!history.canUndo} title={history.undoLabel ? `Undo ${history.undoLabel}` : "Undo"} onClick={history.undo}><Undo2 size={14} aria-hidden="true" />Undo</Button>
+    <Button size="sm" variant="ghost" disabled={!history.canRedo} title={history.redoLabel ? `Redo ${history.redoLabel}` : "Redo"} onClick={history.redo}><Redo2 size={14} aria-hidden="true" />Redo</Button>
   </div>
 }
 
-const field = "min-h-9 rounded-md border border-lw-line-strong bg-lw-ground px-2 text-sm text-lw-text"
+const field = cn("min-h-9 rounded-md border border-lw-line-strong bg-lw-ground px-2 text-sm text-lw-text", fieldFocus)
 const defaultFolders = [{ id: "global", label: "Your workflows", path: "" }]
 
 // FolderPicker chooses where a new workflow is saved.

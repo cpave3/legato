@@ -89,8 +89,10 @@ const yamlOf = async () => { fireEvent.click(screen.getByRole("radio", { name: "
 
 it("says the workflow's title and file in its header", async () => {
   renderAt()
-  expect(await screen.findByRole("heading", { level: 1, name: "Review a pull request" })).toBeTruthy()
-  expect(screen.getByText("review-pr").parentElement?.textContent).toBe("review-pr · Your workflows")
+  expect(await screen.findByRole("heading", { level: 2, name: "Review a pull request" })).toBeTruthy()
+  const header = screen.getByRole("banner")
+  expect(within(header).getByText("review-pr")).toBeTruthy()
+  expect(within(header).getByText("Your workflows")).toBeTruthy()
   expect(await screen.findByRole("button", { name: "No problems" })).toBeTruthy()
 })
 

@@ -101,7 +101,7 @@ export function AuthorLeftRunning({ view }: { view: WorkflowRunView }) {
   if (!loop?.author_task) return null
   const task = loop.author_task
   const stop = async () => { if (await run(() => stopTaskAgent(baseUrl, task))) setStopped(true) }
-  return <section aria-label="Author agent" className="mt-3 rounded-xl border border-lw-line bg-lw-surface p-4 text-[13px] text-lw-text-2">
+  return <section aria-label="Author agent" className="mt-3 rounded-xl border border-lw-line bg-lw-surface p-4 text-body-dense text-lw-text-2">
     <p><span className="font-medium text-lw-text">{task}'s agent was left running.</span> The review loop ended {loopEndings.get(loop.outcome ?? "") ?? "with its run failed"}, so Legato did not stop the author.</p>
     <div className="mt-3 flex flex-wrap items-center gap-2">
       <Button asChild variant="outline" size="sm"><Link to={agentLink(task, view.run.id)}>Open agent</Link></Button>

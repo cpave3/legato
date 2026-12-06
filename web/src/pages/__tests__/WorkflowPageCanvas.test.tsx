@@ -74,11 +74,12 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); setTrigger.mockClear() })
 
 describe("a workflow's page on the canvas", () => {
-  it("is the graph under a one-row header with the workflow's name, state and actions", async () => {
+  it("is the graph under the page's header: Workflows, then the way back, the workflow's name, state and actions", async () => {
     renderAt()
     const header = screen.getByRole("banner")
-    expect(within(header).getByRole("heading", { level: 1, name: "One-off task to an approved pull request" })).toBeTruthy()
-    expect(within(header).getByRole("link", { name: "← Workflows" }).getAttribute("href")).toBe("/workflows?tab=workflows")
+    expect(within(header).getAllByRole("heading", { level: 1 }).map(h => h.textContent)).toEqual(["Workflows"])
+    expect(within(header).getByRole("heading", { level: 2, name: "One-off task to an approved pull request" })).toBeTruthy()
+    expect(within(header).getByRole("link", { name: "All workflows" }).getAttribute("href")).toBe("/workflows?tab=workflows")
     expect(within(header).getByText("one-off-task.workflow.yaml").getAttribute("title")).toBe(definition.source)
     expect(within(header).getByText("1 trigger paused")).toBeTruthy()
     expect(within(header).getByRole("link", { name: /Edit/ }).getAttribute("href")).toBe("/workflows/one-off-task/edit")
@@ -110,10 +111,11 @@ describe("a workflow's page on the canvas", () => {
     const inputs = card("Inputs")
     expect(fold("Inputs").getAttribute("aria-expanded")).toBe("true")
     expect(within(inputs).getByText("ask_reeve")).toBeTruthy()
-    expect(within(inputs).getByText("task · required")).toBeTruthy()
+    const facts = [...inputs.querySelectorAll("dt")].map(dt => [...dt.children].map(part => part.textContent))
+    expect(facts).toContainEqual(["task", "task", "required"])
+    expect(facts).toContainEqual(["token", "string", "secret"])
     expect(within(inputs).getByText("Questions go to the Reeve")).toBeTruthy()
     expect(within(inputs).getByText("true")).toBeTruthy()
-    expect(within(inputs).getByText("string · secret")).toBeTruthy()
     expect(screen.queryByText(/s3cr3t-token/)).toBeNull()
   })
 

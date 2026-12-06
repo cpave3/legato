@@ -54,7 +54,7 @@ function NodeTitle({ node }: { node: WorkflowMapNode }) {
   const title = node.title || node.name
   return <span className="flex min-w-0 items-center gap-1.5">
     {node.broken && <CircleAlert size={13} aria-hidden="true" className="shrink-0 text-lw-danger" />}
-    <span className={cn("truncate text-[13px] font-semibold leading-5", node.missing && "font-medium text-lw-text-2")} title={title}>{title}</span>
+    <span className={cn("truncate text-body-dense font-semibold leading-5", node.missing && "font-medium text-lw-text-2")} title={title}>{title}</span>
     {status !== "none" && <span aria-hidden="true" title={statusWords[status]} className={cn("ml-auto size-2 shrink-0 rounded-full", statusDot[status])} />}
   </span>
 }
@@ -82,8 +82,8 @@ function NodeMarks({ node, called }: { node: WorkflowMapNode; called: boolean })
   return <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
     {markers.map(marker => <MarkerIcon key={marker.kind} marker={marker} />)}
     {hooksOff && <span title={hooksOff} className="shrink-0 text-lw-text-2"><ShieldOff size={12} aria-hidden="true" /></span>}
-    {tags.slice(0, 2).map(tag => <TagChip key={tag} tag={tag} className="h-4 px-1.5 text-[10px]" />)}
-    {tags.length > 2 && <span className="shrink-0 font-lw-mono text-[10px] text-lw-faint">+{tags.length - 2}</span>}
+    {tags.slice(0, 2).map(tag => <TagChip key={tag} tag={tag} className="h-4 px-1.5 text-xs" />)}
+    {tags.length > 2 && <span className="shrink-0 font-lw-mono text-xs text-lw-faint">+{tags.length - 2}</span>}
   </span>
 }
 
@@ -96,7 +96,7 @@ function WorkflowNode({ data, selected }: NodeProps<FlowNode>) {
   )}>
     <FlowHandles across={false} />
     <NodeTitle node={node} />
-    <span className="flex min-w-0 items-center gap-1.5 text-[11px] leading-4 text-lw-text-2">
+    <span className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-lw-text-2">
       <span className="truncate font-lw-mono">{node.name}</span>
       {note && <span className={cn("shrink-0", note.danger && "text-lw-danger")}>· {note.text}</span>}
     </span>
@@ -127,7 +127,7 @@ function CallEdge({ id, data }: EdgeProps & { data?: EdgeData }) {
       style={{ stroke: "var(--color-lw-text-2)", strokeWidth: 1.5, strokeDasharray: placed.edge.dynamic ? "6 4" : undefined, fill: "none", opacity }} />
     {label && <EdgeLabelRenderer>
       <span style={{ transform: `translate(-50%, -50%) translate(${placed.labelAt.x}px, ${placed.labelAt.y}px)`, opacity }}
-        className="nodrag nopan pointer-events-none absolute rounded border border-lw-line bg-lw-ground px-1 font-lw-mono text-[11px] leading-4 text-lw-text">{label}</span>
+        className="nodrag nopan pointer-events-none absolute rounded border border-lw-line bg-lw-ground px-1 font-lw-mono text-xs leading-4 text-lw-text">{label}</span>
     </EdgeLabelRenderer>}
   </>
 }

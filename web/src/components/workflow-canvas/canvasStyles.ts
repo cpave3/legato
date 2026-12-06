@@ -9,8 +9,9 @@ export const cardLook: Record<Tone, string> = {
   idle: "border-lw-line bg-lw-surface",
 }
 
-// cardTitle is the look of a card's title.
-export const cardTitle = "flex items-baseline gap-2 text-xs font-semibold uppercase tracking-wide text-lw-text-2"
+// cardTitle is the look of a card's title, in sentence case; a count
+// beside it is in secondary ink.
+export const cardTitle = "m-0 flex items-baseline gap-2 text-sm font-semibold text-lw-text"
 
 // floatingPanel is the look of a side panel docked over the graph.
 export const floatingPanel = "max-h-full overflow-y-auto shadow-[var(--shadow-lw-panel)]"

@@ -76,7 +76,9 @@ describe("the run page as a canvas", () => {
 
   it("puts the run's id and file in the header", async () => {
     show()
-    const header = (await screen.findByRole("heading", { level: 1, name: "Autopilot fix from Slack" })).closest("header")!
+    const header = (await screen.findByRole("heading", { level: 2, name: "Autopilot fix from Slack" })).closest("header")!
+    expect(within(header).getAllByRole("heading", { level: 1 }).map(h => h.textContent)).toEqual(["Workflows"])
+    expect(within(header).getByRole("link", { name: "All runs" }).getAttribute("href")).toBe("/workflows?tab=runs")
     expect(header.textContent).toContain("wr-1")
     expect(header.textContent).toContain("autopilot-fix")
     expect(within(header).getByRole("button", { name: "Cancel run" })).toBeTruthy()

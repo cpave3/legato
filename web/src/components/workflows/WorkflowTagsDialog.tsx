@@ -105,7 +105,7 @@ export function WorkflowTagsDialog({ definition, known, onClose, onSaved }: {
 
 // TagChip is one tag, as the Workflows page shows tags.
 export function TagChip({ tag, className }: { tag: string; className?: string }) {
-  return <span className={["inline-flex h-5 items-center whitespace-nowrap rounded-full bg-lw-accent-soft px-2 text-[11px] font-medium text-lw-accent-text", className].filter(Boolean).join(" ")}>{tag}</span>
+  return <span className={["inline-flex h-5 items-center whitespace-nowrap rounded-full bg-lw-accent-soft px-2 text-xs font-medium text-lw-accent-text", className].filter(Boolean).join(" ")}>{tag}</span>
 }
 
 // WorkflowTagLine is a workflow's tags on its own page: each removable,

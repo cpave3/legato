@@ -61,13 +61,13 @@ export default function WorkflowStart({ templates, yours, taken, loadYours, onSt
     </section>
     {error && <p role="alert" className="text-sm text-lw-danger">{error}</p>}
     {yours.length > 0 && <section aria-label="Copy one of yours" className="flex flex-col gap-1">
-      <h2 className="text-[11px] font-semibold uppercase tracking-wide text-lw-faint">Copy one of yours</h2>
+      <h2 className="m-0 text-sm font-semibold">Copy one of yours</h2>
       <ul className="flex flex-wrap gap-1.5">
         {yours.map(w => <li key={w.name}><Button type="button" size="sm" variant="outline" onClick={() => { setError(""); loadYours(w.name).then(text => onStart(copyOf(text, taken)), reason => setError(`Could not copy ${w.title}: ${reason instanceof Error ? reason.message : String(reason)}`)) }}><Copy size={12} />{w.title}</Button></li>)}
       </ul>
     </section>}
     <section aria-label="Templates" className="flex flex-col gap-1">
-      <h2 className="text-[11px] font-semibold uppercase tracking-wide text-lw-faint">Templates</h2>
+      <h2 className="m-0 text-sm font-semibold">Templates</h2>
       {templates === null && <p className="text-sm text-lw-text-2">Loading the templates…</p>}
       <ul className="grid gap-2 sm:grid-cols-2">
         {(templates ?? []).map(t => {

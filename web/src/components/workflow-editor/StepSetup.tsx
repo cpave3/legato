@@ -122,7 +122,7 @@ export function StepOutputs({ step, index, text, diagnostics, apply }: Omit<Prop
           <span className="font-lw-mono text-lw-text">{output.name}</span>
           <span className="text-lw-faint">{output.type}</span>
           {output.description && <span className="text-lw-text-2">{output.description}</span>}
-          <code className="ml-auto font-lw-mono text-[11px] text-lw-faint">{`steps.${id}.outputs.${output.name}`}</code>
+          <code className="ml-auto font-lw-mono text-xs text-lw-faint">{`steps.${id}.outputs.${output.name}`}</code>
         </li>)}
       </ul>
     </section>}

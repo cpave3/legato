@@ -21,7 +21,7 @@ export function ValuePicker({ label, groups, onPick, onClose, pinned }: { label:
     <div className="min-h-0 overflow-y-auto">
       {groups.length === 0 && <p className="px-2 py-3 text-sm text-lw-text-2">Nothing can be read here yet: add an input, or a step before this one.</p>}
       {groups.map(({ group, entries }, g) => <section key={group} aria-label={group} className="flex flex-col py-1">
-        <h3 className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-lw-faint">{group}</h3>
+        <h3 className="m-0 px-2 py-1 text-xs font-medium text-lw-text-2">{group}</h3>
         {entries.map((entry, i) => <button key={entry.expression} ref={g === 0 && i === 0 ? first : undefined} type="button" title={entry.expression}
           className={`flex min-h-9 min-w-0 flex-col items-start rounded-md px-2 py-1 text-left hover:bg-lw-raised focus-visible:bg-lw-raised focus-visible:outline-none ${entry.wrongType ? "opacity-50" : ""}`}
           onClick={() => onPick(entry.expression)}>
@@ -81,7 +81,7 @@ export function ExpressionText({ name, label, value, onCommit, multiline = false
       <Button type="button" variant="ghost" size="sm" aria-haspopup="dialog" aria-expanded={picking} aria-label={`Insert a value into ${label}`} onMouseDown={remember} onClick={() => (picking ? setPicking(false) : open())}>Insert<ChevronDown size={12} /></Button>
     </div>
     {picking && <ValuePicker label={label} groups={groups} pinned={draft} onPick={pick} onClose={() => { setPicking(false); field.current?.focus() }} />}
-    {found.length > 0 && <ul aria-label={`Values in ${label}`} className="flex flex-wrap gap-1 text-[11px]">
+    {found.length > 0 && <ul aria-label={`Values in ${label}`} className="flex flex-wrap gap-1 text-xs">
       {found.map((f, i) => <li key={i} title={f.problem ?? undefined} className={`rounded px-1 font-lw-mono ${f.problem ? "bg-lw-error-soft text-lw-danger" : "bg-lw-accent-soft text-lw-accent-text"}`}>{f.text}{f.problem && <span className="ml-1 font-lw">— {f.problem}</span>}</li>)}
     </ul>}
   </div>

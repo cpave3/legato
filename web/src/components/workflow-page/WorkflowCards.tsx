@@ -13,7 +13,7 @@ import { ago, inputText, runState } from "../../lib/workflowView"
 import { cn } from "../../lib/utils"
 import { triggerStateOf } from "./workflowPageParts"
 
-const rowButton = (picked: boolean) => cn("flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] hover:bg-lw-raised", picked && "bg-lw-selected")
+const rowButton = (picked: boolean) => cn("flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left text-body-dense hover:bg-lw-raised", picked && "bg-lw-selected")
 
 // TriggerList is the workflow's triggers, each with its switch here; a
 // row shows its node.
@@ -25,7 +25,7 @@ function TriggerList({ definition, triggers, states, selected, onPick, onChanged
       return <li key={node.id} className="flex flex-wrap items-center gap-x-2">
         <button type="button" onClick={() => onPick(node.id)} className={cn(rowButton(node.id === selected), "flex-1 basis-40")}>
           <span className="min-w-0 flex-1 truncate">{trigger.summary || triggerName(trigger.kind)}</span>
-          {trigger.kind !== "manual" && !state && <span className="text-[11px] text-lw-faint">{trigger.enabled ? "on" : "paused"}</span>}
+          {trigger.kind !== "manual" && !state && <span className="text-xs text-lw-faint">{trigger.enabled ? "on" : "paused"}</span>}
         </button>
         {state && <span className="pb-1 pl-2"><TriggerSwitch definition={definition} state={state} onChanged={onChanged} /></span>}
       </li>
@@ -36,11 +36,13 @@ function TriggerList({ definition, triggers, states, selected, onPick, onChanged
 // InputList is what a run of the workflow asks for. A secret's default is
 // never shown.
 function InputList({ definition }: { definition: WorkflowDefinition }) {
-  return <dl aria-label="Inputs" className="space-y-2.5 px-4 pb-3 text-[13px]">
+  return <dl aria-label="Inputs" className="space-y-2.5 px-4 pb-3 text-body-dense">
     {Object.entries(definition.inputs ?? {}).map(([name, input]) => <div key={name}>
       <dt className="flex flex-wrap items-baseline gap-x-2">
         <span className="font-lw-mono text-xs text-lw-text">{name}</span>
-        <span className="text-[11px] text-lw-faint">{input.type}{input.required ? " · required" : ""}{input.secret ? " · secret" : ""}</span>
+        <span className="text-xs text-lw-text-2">{input.type}</span>
+        {input.required && <span className="text-xs text-lw-text-2">required</span>}
+        {input.secret && <span className="text-xs text-lw-text-2">secret</span>}
       </dt>
       {input.default !== undefined && input.default !== "" && !input.secret && <dd className="break-words text-lw-text-2">Default <span className="font-lw-mono text-xs text-lw-text">{inputText(input.default)}</span></dd>}
       {input.description && <dd className="text-lw-text-2">{input.description}</dd>}
@@ -50,11 +52,11 @@ function InputList({ definition }: { definition: WorkflowDefinition }) {
 
 // OutputList is what a run of the workflow gives back (schema version 2).
 function OutputList({ definition }: { definition: WorkflowDefinition }) {
-  return <dl aria-label="Outputs" className="space-y-2.5 px-4 pb-3 text-[13px]">
+  return <dl aria-label="Outputs" className="space-y-2.5 px-4 pb-3 text-body-dense">
     {Object.entries(definition.outputs ?? {}).map(([name, output]) => <div key={name}>
-      <dt className="flex flex-wrap items-baseline gap-x-2"><span className="font-lw-mono text-xs text-lw-text">{name}</span><span className="text-[11px] text-lw-faint">{output.type}</span></dt>
+      <dt className="flex flex-wrap items-baseline gap-x-2"><span className="font-lw-mono text-xs text-lw-text">{name}</span><span className="text-xs text-lw-faint">{output.type}</span></dt>
       {output.description && <dd className="text-lw-text-2">{output.description}</dd>}
-      {output.value !== undefined && <dd className="break-all font-lw-mono text-[11px] text-lw-faint">{inputText(output.value)}</dd>}
+      {output.value !== undefined && <dd className="break-all font-lw-mono text-xs text-lw-faint">{inputText(output.value)}</dd>}
     </div>)}
   </dl>
 }
@@ -69,8 +71,8 @@ function StepList({ steps, selected, onPick }: { steps: GraphNode[]; selected: s
       return <li key={node.id}>
         <button type="button" onClick={() => onPick(node.id)} style={{ paddingLeft: `${0.5 + depth}rem` }} className={rowButton(node.id === selected)}>
           <span className="min-w-0 flex-1 truncate">{step.title || step.id}</span>
-          {step.gate && <span className="shrink-0 text-[11px] text-lw-needs">{gateLabel(step.gate)}</span>}
-          <span className="shrink-0 font-lw-mono text-[11px] text-lw-faint">{stepTypeLabel(step.type)}</span>
+          {step.gate && <span className="shrink-0 text-xs text-lw-needs">{gateLabel(step.gate)}</span>}
+          <span className="shrink-0 font-lw-mono text-xs text-lw-faint">{stepTypeLabel(step.type)}</span>
         </button>
       </li>
     })}
@@ -78,15 +80,15 @@ function StepList({ steps, selected, onPick }: { steps: GraphNode[]; selected: s
 }
 
 function RecentRuns({ runs, loading, now }: { runs: WorkflowRun[]; loading: boolean; now: number }) {
-  if (runs.length === 0) return <p className="px-4 pb-3 text-[13px] text-lw-text-2">{loading ? "Loading runs…" : "No runs yet"}</p>
+  if (runs.length === 0) return <p className="px-4 pb-3 text-body-dense text-lw-text-2">{loading ? "Loading runs…" : "No runs yet"}</p>
   return <ul aria-label="Recent runs" className="px-1.5 pb-2">
     {runs.map(run => {
       const state = runState(run)
       return <li key={run.id}>
         <Link to={`/workflows/runs/${encodeURIComponent(run.id)}`} className="flex min-h-9 items-center gap-2 rounded-md px-2 py-1 hover:bg-lw-raised">
           <StatePill tone={state.tone} label={state.label} />
-          <span className="min-w-0 flex-1 truncate text-[13px]">{run.workflow_title}</span>
-          <span className="font-lw-mono text-[11px] text-lw-faint" title={run.created_at}>{ago(run.created_at, now)}</span>
+          <span className="min-w-0 flex-1 truncate text-body-dense">{run.workflow_title}</span>
+          <span className="font-lw-mono text-xs text-lw-faint" title={run.created_at}>{ago(run.created_at, now)}</span>
         </Link>
       </li>
     })}
@@ -99,7 +101,7 @@ function RecentRuns({ runs, loading, now }: { runs: WorkflowRun[]; loading: bool
 function About({ definition }: { definition: WorkflowDefinition }) {
   const shadows = definition.shadows ?? []
   const readOnly = !definition.editable && definition.read_only_reason && !definition.source.startsWith("builtin:")
-  return <div className="space-y-2 px-4 pb-3 text-[13px] text-lw-text-2">
+  return <div className="space-y-2 px-4 pb-3 text-body-dense text-lw-text-2">
     {definition.description && <p className="whitespace-pre-wrap text-lw-text">{definition.description}</p>}
     <p className="break-all font-lw-mono text-xs text-lw-faint">{definition.source}</p>
     {shadows.length > 0 && <p>This file replaces {shadows.map(path => <code key={path} className="mx-0.5 break-all font-lw-mono text-xs">{path}</code>)}, a workflow of the same name.</p>}
@@ -112,7 +114,7 @@ type Folds = ReturnType<typeof useCardFolds>
 // Card is one card that folds, with how many things it lists.
 function Card({ id, label, size, folds, children }: { id: string; label: string; size?: number; folds: Folds; children: ReactNode }) {
   return <DockCard label={label} folded={folds.folded(id)} onFold={() => folds.toggle(id)}
-    heading={<h2 className={cardTitle}>{label}{size !== undefined && <span className="font-medium text-lw-faint">{size}</span>}</h2>}>{children}</DockCard>
+    heading={<h2 className={cardTitle}>{label}{size !== undefined && <span className="font-normal tabular-nums text-lw-text-2">{size}</span>}</h2>}>{children}</DockCard>
 }
 
 export function WorkflowCards({ definition, triggers, steps, states, selected, onPick, onChanged, runs, folds }: {
