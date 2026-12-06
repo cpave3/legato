@@ -239,7 +239,7 @@ Revision conflicts return 409, missing records 404, and validation errors 400. L
 
 ## Web UI and dedicated curation queue
 
-The web app has `/learning` for filtering, FTS search, activation badges, and task-scoped effective prompt preview. `/learning/:learningId` provides candidate decisions, evidence provenance, incorporation history, and a reversible prompt Enable/Disable switch for accepted learnings. File/skill/check incorporation remains an advanced CLI/API workflow.
+The web app has `/learning` for filtering, FTS search, activation badges, and task-scoped effective prompt preview behind **Preview a task's prompt**. **Clear filters** on a filtered-empty list resets the filters and search input. `/learning/:learningId` provides candidate decisions, evidence provenance, incorporation history, and a reversible prompt Enable/Disable switch for accepted learnings. File/skill/check incorporation remains an advanced CLI/API workflow.
 
 Learning candidates, proposals, activation, verification, and stale records stay in the Learning ledger. They are not projected into Attention and do not increment its badge. This keeps routine curation discoverable without weakening Attention's interrupt-only contract.
 

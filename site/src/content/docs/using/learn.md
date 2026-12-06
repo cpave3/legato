@@ -85,7 +85,7 @@ When `learning.prompt_enabled` is on, each agent Legato starts gets a `## Learne
 - you enabled for prompts, and
 - have `user` scope, or `project` scope for the task's repository.
 
-Accepted learnings start disabled. Legato keeps a record of which learnings each agent got. The **Learning** page can preview the section a new agent on a given task would get.
+Accepted learnings start disabled. Legato keeps a record of which learnings each agent got. On the **Learning** page, **Preview a task's prompt** shows the section a new agent on a given task would get.
 
 ## Recording and searching
 

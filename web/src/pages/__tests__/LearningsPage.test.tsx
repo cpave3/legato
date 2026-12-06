@@ -45,6 +45,34 @@ describe("learning curation pages", () => {
     expect(screen.queryByText(/ search$/)).toBeNull()
   })
 
+  it("clears every filter and the search box from a filtered-empty list", async () => {
+    const fetchMock = vi.fn((url: string) => url === "/api/learnings" ? response([learning])
+      : response(url.includes("/search") ? { items: [], mode: "fts", semantic_status: "unavailable" } : []))
+    vi.stubGlobal("fetch", fetchMock)
+    render(<MemoryRouter><LearningsPage /></MemoryRouter>)
+    await screen.findByText("Prefer table tests")
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search learnings" }), { target: { value: "callbacks" } })
+    for (const [label, value] of [["Status", "validated"], ["Scope", "project"], ["Project key filter", "acme/app"], ["Category filter", "testing"], ["Tag filters", "go"]]) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } })
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Search" }))
+    await screen.findByText("No learnings match")
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }))
+    await screen.findByText("Prefer table tests")
+    for (const label of ["Search learnings", "Status", "Scope", "Project key filter", "Category filter", "Tag filters"]) {
+      expect((screen.getByLabelText(label) as HTMLInputElement).value).toBe("")
+    }
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull()
+    expect(screen.queryByText("fts search")).toBeNull()
+  })
+
+  it("shows first-use guidance without a clear action for an empty ledger", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => response([])))
+    render(<MemoryRouter><LearningsPage /></MemoryRouter>)
+    expect(await screen.findByRole("heading", { name: "No learnings yet" })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull()
+  })
+
   it.each([
     { body: { rendered: "Use table tests.", project_key: "github.com/acme/app", included: [{ id: "a", revision: 1 }], excluded: [] }, repository: "Repository: github.com/acme/app, 1 enabled learning", text: "Use table tests." },
     { body: { rendered: "", included: [], excluded: [] }, repository: "Repository: user scope only, 0 enabled learnings", text: "No enabled learnings would be injected." },
@@ -52,6 +80,11 @@ describe("learning curation pages", () => {
     const fetchMock = vi.fn((url: string) => url.includes("prompt-preview") ? response(body) : response([]))
     vi.stubGlobal("fetch", fetchMock)
     render(<MemoryRouter><LearningsPage /></MemoryRouter>)
+    const disclosure = screen.getByRole("button", { name: "Preview a task's prompt" })
+    expect(disclosure.getAttribute("aria-expanded")).toBe("false")
+    expect(screen.queryByLabelText("Prompt preview task")).toBeNull()
+    fireEvent.click(disclosure)
+    expect(disclosure.getAttribute("aria-expanded")).toBe("true")
     fireEvent.change(screen.getByLabelText("Prompt preview task"), { target: { value: " task-7 " } })
     fireEvent.click(screen.getByRole("button", { name: "Preview prompt" }))
     expect(await screen.findByText(repository)).toBeTruthy()
@@ -59,6 +92,10 @@ describe("learning curation pages", () => {
     expect(fetchMock.mock.calls.map(call => call[0]).find(url => url.includes("prompt-preview"))).toContain("task_id=task-7")
     fireEvent.change(screen.getByLabelText("Prompt preview task"), { target: { value: "task-8" } })
     expect(screen.queryByText(repository)).toBeNull()
+    fireEvent.click(disclosure)
+    expect(screen.queryByLabelText("Prompt preview task")).toBeNull()
+    fireEvent.click(disclosure)
+    expect((screen.getByLabelText("Prompt preview task") as HTMLInputElement).value).toBe("task-8")
   })
 
   it.each(["server", "learning"])("ignores an old load after switching %s", async identity => {
