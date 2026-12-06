@@ -1,0 +1,34 @@
+package main
+
+import (
+	"context"
+	"log"
+	"sync"
+
+	"github.com/cpave3/legato/config"
+	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/service"
+)
+
+// processKnowledge holds this process's knowledge service for each store:
+// one per process, which reads the live settings on every call.
+var processKnowledge sync.Map
+
+// knowledgeFor is this process's knowledge service over db (LEG-836). Its
+// instance ID is read once, here; when it cannot be, pages are written
+// without one and the log says why.
+func knowledgeFor(cfg *config.Config, db *store.Store) *service.KnowledgeService {
+	if k, ok := processKnowledge.Load(db); ok {
+		return k.(*service.KnowledgeService)
+	}
+	instance, err := service.InstanceID(context.Background(), db)
+	if err != nil {
+		log.Printf("knowledge: this Legato's instance ID cannot be read, so its pages will not name it: %v", err)
+		instance = ""
+	}
+	k := service.NewKnowledgeService(db, settingsFor(db), service.KnowledgeOptions{
+		DataDir: config.ResolveDataDir(cfg), InstanceID: instance,
+	})
+	actual, _ := processKnowledge.LoadOrStore(db, k)
+	return actual.(*service.KnowledgeService)
+}
