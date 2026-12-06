@@ -3,6 +3,7 @@ package service
 import (
 	"errors"
 
+	"github.com/cpave3/legato/internal/engine/obsidianmd"
 	"github.com/cpave3/legato/internal/engine/obsidianvault"
 )
 
@@ -175,7 +176,7 @@ func obsidianError(err error) error {
 	case errors.As(err, &exists):
 		return &KnowledgeError{Code: KnowledgePageExists, Message: "edit or append, or choose another name", Path: exists.Path, Version: exists.Version}
 	case errors.As(err, &conflict):
-		return &KnowledgeError{Code: KnowledgeVersionConflict, Message: "the page changed since that version", Version: conflict.Version, Body: string(conflict.Bytes)}
+		return &KnowledgeError{Code: KnowledgeVersionConflict, Message: "the page changed since that version", Version: conflict.Version, Body: pageBody(obsidianmd.Parse(conflict.Bytes), conflict.Bytes)}
 	case errors.As(err, &name):
 		return knowledgeErr(name.Rule, name.Detail)
 	case errors.As(err, &ambiguous):

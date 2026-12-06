@@ -221,3 +221,32 @@ func TestEditFrontmatterRefuses(t *testing.T) {
 		})
 	}
 }
+
+func TestMaterializeCopiesWhatAliasesSayWithoutAnchors(t *testing.T) {
+	t.Parallel()
+	doc := obsidianmd.Parse([]byte("---\nblock:\n  first: &f {task: T1}\n  again: *f\n---\n"))
+	block := doc.Frontmatter.Content[1]
+	before, err := yaml.Marshal(block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied, err := obsidianmd.Materialize(block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := yaml.Marshal(copied)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "first: {task: T1}\nagain: {task: T1}\n" {
+		t.Errorf("materialized:\n%s", got)
+	}
+	if after, _ := yaml.Marshal(block); string(after) != string(before) {
+		t.Errorf("the node given changed:\n%s", after)
+	}
+
+	looped := obsidianmd.Parse([]byte("---\nblock: &a [*a]\n---\n"))
+	if _, err := obsidianmd.Materialize(looped.Frontmatter.Content[1]); err == nil {
+		t.Error("an alias inside its own anchor was materialized")
+	}
+}
