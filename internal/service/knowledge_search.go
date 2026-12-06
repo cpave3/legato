@@ -42,7 +42,8 @@ type SearchResult struct {
 	Conflicted bool     `json:"conflicted"`
 }
 
-// Search finds pages of the current root, from the index. With no words
+// Search finds pages of the current root, from the index, scanning first
+// when the last scan is stale (preScan). With no words
 // to match, the filters alone list pages, newest first; with no filters
 // either, it finds none.
 func (s *KnowledgeService) Search(ctx context.Context, q SearchQuery) ([]SearchResult, error) {
@@ -53,6 +54,9 @@ func (s *KnowledgeService) Search(ctx context.Context, q SearchQuery) ([]SearchR
 		return nil, knowledgeErr(KnowledgeOff, "no knowledge base is set")
 	default:
 		return nil, knowledgeErr(KnowledgeUnavailable, h.Detail)
+	}
+	if err := s.preScan(ctx, h.Root); err != nil {
+		return nil, err
 	}
 	folder, err := searchFolder(q.Folder)
 	if err != nil {

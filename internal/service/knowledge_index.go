@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -82,6 +83,9 @@ func indexedPage(rootKey string, file KnowledgeFile) (store.KnowledgePage, error
 		ChangeKey:    file.Key.String,
 		Version:      file.Version,
 		Body:         pageBody(doc, file.Bytes),
+	}
+	if original := conflictOf(file.Path); original != "" {
+		page.ConflictOf = sql.NullString{String: original, Valid: true}
 	}
 	for _, tag := range doc.Tags {
 		page.Tags = append(page.Tags, store.KnowledgeTag{Key: tag.Key, Display: tag.Display})
