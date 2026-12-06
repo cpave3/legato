@@ -65,10 +65,10 @@ type MCPOptions struct {
 	// the Reeve reads of where work stands; the block tools and work_items
 	// are offered only with it.
 	Work WorkItems
-	// Knowledge is the knowledge base (LEG-836): knowledge_create,
-	// knowledge_read and knowledge_search are offered only with it, and
-	// only while it says a knowledge base is configured, which it reads
-	// live on each listing.
+	// Knowledge is the knowledge base (LEG-836 to LEG-838): its tools
+	// (knowledge_create, knowledge_read, knowledge_search, knowledge_edit,
+	// knowledge_append) are offered only with it, and only while it says a
+	// knowledge base is configured, which it reads live on each listing.
 	Knowledge MCPKnowledge
 	// Reeve serves the Reeve's own tools (docs, instance_status, read_logs,
 	// legato_api), offered only to a session of the Reeve.
@@ -166,7 +166,7 @@ func MCPToolNames() []string {
 	// request_access is offered only with credentials, reply_case only
 	// with an integration and the knowledge tools only with a knowledge
 	// base; they are named always.
-	for _, always := range []string{"request_access", "reply_case", "submit_review", "submit_brief", "docs", "instance_status", "read_logs", "legato_api", "watch_agent", "unwatch_agent", "list_watches", "work_items", "propose_changes", "restart_legato", "propose_config_edit", "draft_workflow", "request_secret", "legato", "host_shell", "edit_file", "manage_service", "message_reeve", "speak", "knowledge_create", "knowledge_read", "knowledge_search"} {
+	for _, always := range []string{"request_access", "reply_case", "submit_review", "submit_brief", "docs", "instance_status", "read_logs", "legato_api", "watch_agent", "unwatch_agent", "list_watches", "work_items", "propose_changes", "restart_legato", "propose_config_edit", "draft_workflow", "request_secret", "legato", "host_shell", "edit_file", "manage_service", "message_reeve", "speak", "knowledge_create", "knowledge_read", "knowledge_search", "knowledge_edit", "knowledge_append"} {
 		if !listHasName(names, always) {
 			names = append(names, always)
 		}
