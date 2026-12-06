@@ -50,7 +50,17 @@ A workflow reads a page with the `knowledge.read` step and finds pages with `kno
 - A tag also finds the tags nested under it: `inbox` finds a page tagged `inbox/to-read` but not one tagged `inboxes`. With several tags, a page must have them all.
 - With no words, the folder and tags list their pages, newest first.
 
-Search finds the pages Legato has written. A page you write in Obsidian is found once Legato reads the vault again, which comes in a later release.
+Search finds the pages Legato has written and the pages you write in Obsidian, or that Obsidian Sync brings from another machine, once Legato has read the vault again (see [Pages written outside Legato](#pages-written-outside-legato)).
+
+## Pages written outside Legato
+
+Legato reads the knowledge root again every 30 seconds and indexes the pages that are new, changed or gone. A search also reads it first when the last read is more than 10 seconds old, for at most 2 seconds, so a page you saved a moment ago is usually found at once. Reading a page by its path always gives the file as it is on disk.
+
+- Only one Legato process on a data folder reads the vault on a timer. When it stops, another takes over within a minute.
+- If the vault or the folder cannot be reached (an unmounted disk, a renamed folder), Legato keeps every page in its index, searches refuse with the reason, and the index catches up when the folder is back.
+- When you change the vault or the folder, searches find only the new folder's pages, from the next read of it. A record of each write Legato made is kept.
+- Obsidian Sync's conflicted copies, named `Plan (Conflicted copy laptop 202612051403).md`, are indexed as pages of their own, and a search marks them as conflicted so an agent can tell you. Merge the copy into the original in Obsidian and delete it.
+- Folders whose names start with a dot (`.obsidian`, `.trash`), links and pages over 1 MiB are never indexed.
 
 ## What a page looks like
 

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -69,6 +70,9 @@ type KnowledgeOptions struct {
 	InstanceID string
 	// Now is the clock; time.Now when nil.
 	Now func() time.Time
+	// Driver makes the driver for a vault and a folder inside it, on each
+	// call; nil is the Obsidian driver. Tests pass a slow or failing one.
+	Driver func(vault, folder string) KnowledgeDriver
 }
 
 // KnowledgeActor is who writes a page: an agent (Task, Execution,
@@ -118,6 +122,16 @@ type KnowledgeService struct {
 	opts     KnowledgeOptions
 	// mu serialises this process's writes; the lock file, every process's.
 	mu sync.Mutex
+	// scanMu lets one scan run at a time in this process; lastSkipped,
+	// what the last scan passed over, is read and written under it.
+	scanMu      sync.Mutex
+	lastSkipped string
+	// partialMu guards lastPartialScanAt: when a search's scan was last
+	// cut off at its deadline.
+	partialMu         sync.Mutex
+	lastPartialScanAt time.Time
+	// preScanDeadline bounds a search's scan.
+	preScanDeadline time.Duration
 }
 
 // NewKnowledgeService makes the knowledge service.
@@ -125,7 +139,10 @@ func NewKnowledgeService(db *store.Store, settings KnowledgeSettings, opts Knowl
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	return &KnowledgeService{db: db, settings: settings, opts: opts}
+	if opts.Driver == nil {
+		opts.Driver = newObsidianDriver
+	}
+	return &KnowledgeService{db: db, settings: settings, opts: opts, preScanDeadline: knowledgePreScanDeadline}
 }
 
 // Create writes a new page with Legato's frontmatter, indexes it and
@@ -168,16 +185,28 @@ func (s *KnowledgeService) Create(ctx context.Context, actor KnowledgeActor, in 
 }
 
 // Read reads a page from the root (never only from the index), matched
-// without regard to case or normalisation, with or without .md.
+// without regard to case or normalisation, with or without .md. A page
+// whose file differs from its row is indexed again before the answer, and
+// one that is gone leaves the index (LEG-842), both over the row's key
+// from before the read.
 func (s *KnowledgeService) Read(ctx context.Context, path string) (KnowledgePageView, error) {
 	root, err := s.root(ctx)
 	if err != nil {
 		return KnowledgePageView{}, err
 	}
+	before, err := s.db.KnowledgePageByKey(ctx, root.key, readPageKey(path))
+	if err != nil && !errors.Is(err, store.ErrKnowledgePageNotFound) {
+		return KnowledgePageView{}, fmt.Errorf("read the index: %w", err)
+	}
 	file, err := readSteady(root.driver, path)
+	var kerr *KnowledgeError
+	if errors.As(err, &kerr) && kerr.Code == KnowledgePageNotFound {
+		s.forgetRead(ctx, before)
+	}
 	if err != nil {
 		return KnowledgePageView{}, namedAsAsked(err, path)
 	}
+	s.refreshRead(ctx, root, before, file)
 	return viewOf(file), nil
 }
 

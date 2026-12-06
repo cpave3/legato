@@ -77,7 +77,7 @@ func (s *KnowledgeService) rootFor(k config.KnowledgeConfig) (knowledgeRoot, err
 	}
 	folder := knowledgeFolder(k.Obsidian.Folder)
 	return knowledgeRoot{
-		driver:    newObsidianDriver(vault, folder),
+		driver:    s.opts.Driver(vault, folder),
 		key:       knowledgeRootKey(k),
 		vaultName: filepath.Base(vault),
 		folder:    folder,

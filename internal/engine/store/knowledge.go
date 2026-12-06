@@ -80,7 +80,8 @@ func (s *Store) UpsertKnowledgePage(ctx context.Context, page KnowledgePage, wri
 
 // UpsertKnowledgePageIf writes a page as UpsertKnowledgePage does (with no
 // write row), but only while its row's change key is still prevKey; an
-// empty prevKey means there must be no row yet. It reports whether it wrote.
+// empty prevKey means there must be no row yet, or one whose key was never
+// known (stored empty). It reports whether it wrote.
 func (s *Store) UpsertKnowledgePageIf(ctx context.Context, page KnowledgePage, prevKey string) (bool, error) {
 	wrote := false
 	err := s.knowledgeTx(ctx, func(tx *sqlx.Tx) error {
@@ -93,7 +94,7 @@ func (s *Store) UpsertKnowledgePageIf(ctx context.Context, page KnowledgePage, p
 			}
 		case err != nil:
 			return err
-		case prevKey == "" || current != prevKey:
+		case current != prevKey:
 			return nil
 		}
 		wrote = true
@@ -161,19 +162,19 @@ func upsertKnowledgePage(ctx context.Context, tx *sqlx.Tx, page KnowledgePage, w
 	if err := tx.GetContext(ctx, &id, `
 		INSERT INTO knowledge_pages (
 			root, path, path_key, base_key, title, h1, aliases, frontmatter, frontmatter_error,
-			size, mtime_ns, ctime_ns, inode, change_key, version, first_seen_at, changed_at, indexed_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			size, mtime_ns, ctime_ns, inode, change_key, version, conflict_of, first_seen_at, changed_at, indexed_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (root, path_key) DO UPDATE SET
 			path = excluded.path, base_key = excluded.base_key, title = excluded.title, h1 = excluded.h1,
 			aliases = excluded.aliases, frontmatter = excluded.frontmatter, frontmatter_error = excluded.frontmatter_error,
 			size = excluded.size, mtime_ns = excluded.mtime_ns, ctime_ns = excluded.ctime_ns, inode = excluded.inode,
-			change_key = excluded.change_key,
+			change_key = excluded.change_key, conflict_of = excluded.conflict_of,
 			changed_at = CASE WHEN knowledge_pages.version = excluded.version THEN knowledge_pages.changed_at ELSE excluded.changed_at END,
 			version = excluded.version, indexed_at = excluded.indexed_at
 		RETURNING id`,
 		page.Root, page.Path, page.PathKey, page.BaseKey, page.Title, nullIfEmpty(page.H1), string(aliasJSON),
 		nullIfEmpty(page.Frontmatter), nullIfEmpty(page.FrontmatterError),
-		page.Size, page.ModTimeNs, page.ChangeTimeNs, page.Inode, page.ChangeKey, page.Version, stamp, stamp, stamp); err != nil {
+		page.Size, page.ModTimeNs, page.ChangeTimeNs, page.Inode, page.ChangeKey, page.Version, page.ConflictOf, stamp, stamp, stamp); err != nil {
 		return err
 	}
 	if err := writeKnowledgeTags(ctx, tx, id, page.Tags); err != nil {
