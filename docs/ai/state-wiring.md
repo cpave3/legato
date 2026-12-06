@@ -91,6 +91,7 @@ Which part of Legato owns each fact, what else holds a copy or a view of it, and
 | `EventWorkItemsChanged` | Work engine, IPC | Work engine times, teller, work Attention, handoffs, MQTT, web, TUI | Engine sweep | wired |
 | `EventWorkConditionsChanged` | Declared conditions, IPC | Links | Sweep | wired |
 | `EventDesignChanged` | Design service, IPC `design_changed` | Bound gates, work Attention, links, web | Bound gates: 30 s reconcile | wired (LEG-780; it moves no stage, unlike a plan's, since a design is not the gate to implementation) |
+| `EventKnowledgeChanged` | The process that wrote a knowledge page, after the write (`knowledge_create`), as IPC `knowledge_changed` | Web (task activity refresh, LEG-843) | None needed: a missed one is made up for when the task's activity is next fetched | wired (LEG-836) |
 
 `EventAgentOutput` was declared and never published or read; LEG-780 removed it.
 

@@ -486,6 +486,12 @@ func TestMCPPeerToolsAreNotOfferedWithoutAWayToReachAgents(t *testing.T) {
 	}
 }
 
+// configuredKnowledge is a knowledge base that is configured, for listing
+// its tools.
+type configuredKnowledge struct{ cli.MCPKnowledge }
+
+func (configuredKnowledge) Configured(context.Context) bool { return true }
+
 // Agent tools that ask before each MCP call are told which of Legato's tools
 // to run without asking. That list must be every tool the server can offer.
 func TestMCPToolNamesListsEveryToolTheServerOffers(t *testing.T) {
@@ -495,7 +501,7 @@ func TestMCPToolNamesListsEveryToolTheServerOffers(t *testing.T) {
 	// A reviewer is offered every tool, submit_review too.
 	executionID := seedReviewer(t, s, "task1")
 	scope, _ := newMCPScope(t, s)
-	session := connectMCP(t, cli.MCPOptions{Store: s, TaskID: "task1", ExecutionID: executionID, Agents: &fakePeers{}, Credentials: &fakeCredentials{}, CaseReplies: &fakeCaseReplies{}, Reviews: &recordingReviews{}, Scope: scope, Work: workOf(t, s)})
+	session := connectMCP(t, cli.MCPOptions{Store: s, TaskID: "task1", ExecutionID: executionID, Agents: &fakePeers{}, Credentials: &fakeCredentials{}, CaseReplies: &fakeCaseReplies{}, Reviews: &recordingReviews{}, Scope: scope, Work: workOf(t, s), Knowledge: configuredKnowledge{}})
 	listed, err := session.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)

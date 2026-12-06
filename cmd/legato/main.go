@@ -852,6 +852,7 @@ func runServeCmd(args []string) int {
 	srv.StartReviewEvents()
 	srv.StartWorkflowEvents()
 	srv.StartPlanEvents()
+	srv.StartKnowledgeEvents()
 	defer wireDesigns(srv, cfg, db, bus, agentSvc, port, certFile, keyFile)()
 	srv.StartBoardEvents()
 	srv.StartLearningEvents()
@@ -1288,6 +1289,7 @@ func runTUI() int {
 			webSrv.StartReviewEvents()
 			webSrv.StartWorkflowEvents()
 			webSrv.StartPlanEvents()
+			webSrv.StartKnowledgeEvents()
 			if tcp, ok := ln.Addr().(*net.TCPAddr); ok {
 				stopDesigns = wireDesigns(webSrv, cfg, db, bus, agentSvc, strconv.Itoa(tcp.Port), certFile, keyFile)
 			}

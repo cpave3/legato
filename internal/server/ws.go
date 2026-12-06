@@ -53,10 +53,13 @@ const (
 	MsgCardsChanged        = "cards_changed"
 	// MsgPRStatusChanged: where a pull request stands changed, for every
 	// page that shows it (cards_changed is sent too, for the board).
-	MsgPRStatusChanged  = "pr_status_changed"
-	MsgReviewChanged    = "review_changed"
-	MsgPlanChanged      = "plan_changed"
-	MsgDesignChanged    = "design_changed"
+	MsgPRStatusChanged = "pr_status_changed"
+	MsgReviewChanged   = "review_changed"
+	MsgPlanChanged     = "plan_changed"
+	MsgDesignChanged   = "design_changed"
+	// MsgKnowledgeChanged: a task wrote a knowledge page (task_id), for
+	// its activity.
+	MsgKnowledgeChanged = "knowledge_changed"
 	MsgWorkflowChanged  = "workflow_changed"
 	MsgAttentionChanged = "attention_changed"
 	MsgLearningChanged  = "learning_changed"
