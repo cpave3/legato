@@ -562,3 +562,45 @@ func TestTheRootKeyResolvesLinksEvenForARootNotYetMade(t *testing.T) {
 		t.Fatalf("root key %q", got)
 	}
 }
+
+// Configured is whether this instance has a knowledge base at all, read
+// live: a driver set is configured even while its vault cannot be used, and
+// a configuration that cannot be read is not.
+func TestKnowledgeIsConfiguredWhileADriverIsSet(t *testing.T) {
+	t.Parallel()
+	f := newKnowledgeFixture(t)
+	ctx := context.Background()
+	if !f.svc.Configured(ctx) {
+		t.Fatal("a vault set is not configured")
+	}
+	f.settings.set(obsidianAt(f.vault+"-gone", ""))
+	if !f.svc.Configured(ctx) {
+		t.Fatal("a missing vault is not configured")
+	}
+	f.settings.set(config.KnowledgeConfig{Driver: "obsidian"})
+	if !f.svc.Configured(ctx) {
+		t.Fatal("a driver with no vault is not configured")
+	}
+	f.settings.set(config.KnowledgeConfig{})
+	if f.svc.Configured(ctx) {
+		t.Fatal("no driver is configured")
+	}
+	f.settings.set(obsidianAt(f.vault, ""))
+	f.settings.mu.Lock()
+	f.settings.err = errors.New("the database is gone")
+	f.settings.mu.Unlock()
+	if f.svc.Configured(ctx) {
+		t.Fatal("an unreadable configuration is configured")
+	}
+}
+
+// A page that is not there is named as it was asked for, so a refusal can
+// say which.
+func TestReadingAMissingPageNamesThePathAskedFor(t *testing.T) {
+	t.Parallel()
+	f := newKnowledgeFixture(t)
+	_, err := f.svc.Read(context.Background(), "general/Nothing")
+	if kerr := wantKnowledgeError(t, err, KnowledgePageNotFound); kerr.Path != "general/Nothing" || kerr.Version != "" {
+		t.Fatalf("error %+v", kerr)
+	}
+}

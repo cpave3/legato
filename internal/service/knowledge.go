@@ -173,10 +173,23 @@ func (s *KnowledgeService) Read(ctx context.Context, path string) (KnowledgePage
 		return KnowledgePageView{}, err
 	}
 	file, err := readSteady(root.driver, path)
+	var kerr *KnowledgeError
+	if errors.As(err, &kerr) && kerr.Code == KnowledgePageNotFound && kerr.Path == "" {
+		// A page that is not there is named as it was asked for.
+		kerr.Path = path
+	}
 	if err != nil {
 		return KnowledgePageView{}, err
 	}
 	return viewOf(file), nil
+}
+
+// Configured says whether this instance has a knowledge base, read from the
+// live configuration on each call: a driver is set, whether or not its
+// vault can be used now. A configuration that cannot be read has none.
+func (s *KnowledgeService) Configured(ctx context.Context) bool {
+	cfg, err := s.settings.Effective(ctx)
+	return err == nil && cfg.Knowledge.Driver != ""
 }
 
 // Health says whether the knowledge base can be used now, and if not, why.

@@ -65,6 +65,10 @@ type MCPOptions struct {
 	// the Reeve reads of where work stands; the block tools and work_items
 	// are offered only with it.
 	Work WorkItems
+	// Knowledge is the knowledge base (LEG-836): knowledge_create and
+	// knowledge_read are offered only with it, and only while it says a
+	// knowledge base is configured, which it reads live on each listing.
+	Knowledge MCPKnowledge
 	// Reeve serves the Reeve's own tools (docs, instance_status, read_logs,
 	// legato_api), offered only to a session of the Reeve.
 	Reeve *MCPReeve
@@ -158,9 +162,10 @@ func MCPToolNames() []string {
 	for _, tool := range tools {
 		names = append(names, tool.Name)
 	}
-	// request_access is offered only with credentials and reply_case only
-	// with an integration; they are named always.
-	for _, always := range []string{"request_access", "reply_case", "submit_review", "submit_brief", "docs", "instance_status", "read_logs", "legato_api", "watch_agent", "unwatch_agent", "list_watches", "work_items", "propose_changes", "restart_legato", "propose_config_edit", "draft_workflow", "request_secret", "legato", "host_shell", "edit_file", "manage_service", "message_reeve", "speak"} {
+	// request_access is offered only with credentials, reply_case only
+	// with an integration and the knowledge tools only with a knowledge
+	// base; they are named always.
+	for _, always := range []string{"request_access", "reply_case", "submit_review", "submit_brief", "docs", "instance_status", "read_logs", "legato_api", "watch_agent", "unwatch_agent", "list_watches", "work_items", "propose_changes", "restart_legato", "propose_config_edit", "draft_workflow", "request_secret", "legato", "host_shell", "edit_file", "manage_service", "message_reeve", "speak", "knowledge_create", "knowledge_read"} {
 		if !listHasName(names, always) {
 			names = append(names, always)
 		}
@@ -213,6 +218,7 @@ func (m *mcpTools) all() []mcpserver.Tool {
 		m.showArtifact(), m.showCard(), m.showComponents(), m.showVideo(), m.showStudio(),
 		m.sessionInfo(), m.taskContext(), m.addTaskNote(),
 	}
+	tools = append(tools, m.knowledgeTools()...)
 	tools = append(tools, m.operatorTools()...)
 	tools = append(tools, m.reportStage())
 	if m.opts.Agents != nil {
