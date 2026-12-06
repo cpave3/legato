@@ -210,6 +210,14 @@ it("saves a restored draft over the version it was begun at", async () => {
 
 it("asks in its own dialog before a link elsewhere in the app takes the page away", async () => {
   const native = vi.spyOn(window, "confirm")
+  const clean = renderAt("/workflows/review/edit")
+  await waitFor(() => expect(editor().value).toBe(fileText))
+  fireEvent.click(screen.getByRole("link", { name: "Board" }))
+  expect(await screen.findByText("board page")).toBeTruthy()
+  expect(screen.queryByRole("dialog")).toBeNull()
+  expect(native).not.toHaveBeenCalled()
+  clean.unmount()
+
   renderAt("/workflows/review/edit")
   await waitFor(() => expect(editor().value).toBe(fileText))
   type(fileText.replace("title: Review", "title: Kept"))
