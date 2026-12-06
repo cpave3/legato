@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -170,5 +172,53 @@ func TestOrphanedLaunchMessagesOfAnEndedAgentAreDropped(t *testing.T) {
 	}
 	if kept, _ := s.ListLaunchMessages(ctx); len(kept) != 0 {
 		t.Fatalf("kept = %+v, want them dropped", kept)
+	}
+}
+
+// A process can exit while the clone it made is still being set up. The
+// Legato that adopts the agent's launch messages waits for that setup, as
+// the launcher would have, before its wait for the agent's bridge starts.
+func TestAdoptedLaunchMessagesWaitForTheClonesSetup(t *testing.T) {
+	cli, s, mt := newNativeLaunchService(t, t.TempDir())
+	ctx := context.Background()
+	createTask(t, s, "parent-1")
+	if err := cli.SpawnAgent(ctx, "parent-1", 0, 0, AgentSpawnOptions{
+		Role: "conductor", ParentTaskID: "parent-1", Brief: "kick off the swarm",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// The launcher exits with the clone's setup still running: what it
+	// left names the file the pane's shell writes when the setup ends.
+	exited := cli.(*agentService)
+	exited.stopLaunchBeat()
+	kept, err := s.ListLaunchMessages(ctx)
+	if err != nil || len(kept) != 1 {
+		t.Fatalf("kept = %+v, %v", kept, err)
+	}
+	status := filepath.Join(t.TempDir(), "legato-setup.status")
+	left := kept[0]
+	left.Owner, left.SetupStatus = "exited-cli", status
+	if err := s.DeleteLaunchMessages(ctx, left.ExecutionID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.InsertLaunchMessages(ctx, []store.LaunchMessage{left}); err != nil {
+		t.Fatal(err)
+	}
+
+	server := NewAgentService(s, mt, t.TempDir(), AgentServiceOptions{Adapter: exited.adapter, BriefKickoffDelay: time.Millisecond})
+	if n := server.(LaunchMessageResumer).AdoptOrphanedLaunchMessages(ctx); n != 1 {
+		t.Fatalf("adopted %d, want 1", n)
+	}
+	commands := bindBridge(t, s, "parent-1")
+	select {
+	case command := <-commands:
+		t.Fatalf("delivered during the setup: %v", command)
+	case <-time.After(400 * time.Millisecond):
+	}
+	if err := os.WriteFile(status, []byte("0\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if command := awaitBridgeCommand(t, commands); command["text"] != briefKickoffMessage {
+		t.Fatalf("command = %v, want the kickoff", command)
 	}
 }

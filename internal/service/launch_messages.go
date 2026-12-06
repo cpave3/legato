@@ -89,9 +89,10 @@ func (a *agentService) stopLaunchBeat() {
 
 func (a *agentService) launchWith(ctx context.Context, executionID, taskID, slot, session, agentKind string, adapter AIToolAdapter, messages []string, promptFile string) {
 	kept := make([]store.LaunchMessage, len(messages))
+	setup := a.pendingCloneSetup(taskID)
 	for i, m := range messages {
 		kept[i] = store.LaunchMessage{ExecutionID: executionID, Position: i, TaskID: taskID, Slot: slot, TmuxSession: session,
-			AgentKind: agentKind, PromptFile: promptFile, Message: m, Owner: a.launchOwner}
+			AgentKind: agentKind, PromptFile: promptFile, Message: m, Owner: a.launchOwner, SetupStatus: setup}
 	}
 	// Alive before the messages exist, so none is ever seen orphaned.
 	a.beatLaunchOwner(ctx)
@@ -178,6 +179,11 @@ func (a *agentService) adoptLaunchMessages(ctx context.Context, pending []store.
 		}
 		for i := range messages {
 			messages[i].Owner = a.launchOwner
+		}
+		if first.SetupStatus != "" {
+			// The launcher waited for the clone's setup before the agent's
+			// bridge; so does this process, which did not see it start.
+			a.waitForCloneSetup(first.TaskID, first.SetupStatus)
 		}
 		resumed++
 		log.Printf("delivering %d launch message(s) to %s: %s", len(messages), first.TmuxSession, why)
