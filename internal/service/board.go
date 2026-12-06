@@ -21,8 +21,17 @@ type boardService struct {
 	store       *store.Store
 	bus         *events.Bus
 	attachments *attachments.Cache
-	agents      TaskAgentsStopper // stops a task's agents when it is deleted or archived; nil stops none
+	agents      TaskAgentsStopper   // stops a task's agents when it is deleted or archived; nil stops none
+	knowledge   TaskKnowledgeReader // the pages a task wrote, for its activity; nil lists none
 }
+
+// TaskKnowledgeHolder is a board service that lists, in a task's activity,
+// the knowledge pages the task wrote.
+type TaskKnowledgeHolder interface {
+	SetKnowledge(TaskKnowledgeReader)
+}
+
+func (b *boardService) SetKnowledge(knowledge TaskKnowledgeReader) { b.knowledge = knowledge }
 
 // TaskAgentsHolder is a board service that stops a task's agents, in every
 // slot, when the task is deleted or archived.
@@ -220,7 +229,23 @@ func (b *boardService) TaskActivity(ctx context.Context, id string) (*TaskActivi
 	if activity.Delegations, err = taskDelegations(ctx, b.store, id); err != nil {
 		return nil, err
 	}
+	activity.Knowledge = b.taskKnowledge(ctx, id)
 	return activity, nil
+}
+
+// taskKnowledge is the pages a task wrote. Its failure (a vault that is
+// missing, say) is logged and leaves the section empty: the rest of the
+// task's activity does not depend on it.
+func (b *boardService) taskKnowledge(ctx context.Context, id string) []KnowledgePageActivity {
+	if b.knowledge == nil {
+		return nil
+	}
+	pages, err := b.knowledge.TaskPages(ctx, id)
+	if err != nil {
+		log.Printf("task %s activity: knowledge pages: %v", id, err)
+		return nil
+	}
+	return pages
 }
 
 // workflowTitle is the title of a run's workflow, as its definition has it,
