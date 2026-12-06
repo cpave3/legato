@@ -79,7 +79,9 @@ func (s *KnowledgeService) scanLocked(ctx context.Context) (ScanStats, error) {
 	if err != nil {
 		return ScanStats{}, s.scanUnavailable(ctx, key, err)
 	}
-	if h := root.driver.Health(); h.State != obsidianvault.StateOK {
+	// A root Legato cannot write is still read: only a missing or
+	// unreadable root stops a scan.
+	if h := root.driver.Health(); h.State != obsidianvault.StateOK && h.State != obsidianvault.StateNotWritable {
 		return ScanStats{}, s.scanUnavailable(ctx, key, &KnowledgeError{Code: KnowledgeUnavailable, Message: h.Detail, state: h.State})
 	}
 	if err := s.db.DeleteKnowledgePagesOutsideRoot(ctx, root.key); err != nil {
@@ -156,10 +158,11 @@ func (s *KnowledgeService) scanPage(ctx context.Context, root knowledgeRoot, pag
 	switch {
 	case errors.Is(err, ErrKnowledgeUnstable):
 		return false, nil
+	// codeeval-ignore lost-errors/error-to-success: a page gone, linked or over the cap since the walk is the next pass's to see.
 	case errors.As(err, &kerr) && kerr.Code != KnowledgeUnavailable:
 		return false, nil
 	case err != nil:
-		return false, err
+		return false, s.scanUnavailable(ctx, root.key, err)
 	}
 	wrote, err := s.indexIf(ctx, root, file, prevKey)
 	if err != nil {

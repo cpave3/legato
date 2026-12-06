@@ -362,3 +362,63 @@ func TestScanningWithNoKnowledgeBaseOrNoVaultTouchesNothing(t *testing.T) {
 		t.Fatalf("rows %+v", keys)
 	}
 }
+
+// healthDriver is the Obsidian driver reporting the health it is given,
+// and failing reads as the root gone when told to.
+type healthDriver struct {
+	KnowledgeDriver
+	state     string
+	readsGone bool
+}
+
+func (d healthDriver) Health() KnowledgeDriverHealth {
+	h := d.KnowledgeDriver.Health()
+	if d.state != "" {
+		h.State = d.state
+	}
+	return h
+}
+
+func (d healthDriver) Read(path string) (KnowledgeFile, error) {
+	if d.readsGone {
+		return KnowledgeFile{}, &KnowledgeError{Code: KnowledgeUnavailable, Message: "the root went away"}
+	}
+	return d.KnowledgeDriver.Read(path)
+}
+
+// A root Legato can read but not write is still scanned, so pages Obsidian
+// Sync brings in reach search; only a missing or unreadable root is not.
+func TestARootThatCannotBeWrittenIsStillScanned(t *testing.T) {
+	t.Parallel()
+	f := newKnowledgeFixture(t)
+	ctx := context.Background()
+	clockFixture(t, f, KnowledgeOptions{Driver: func(vault, folder string) KnowledgeDriver {
+		return healthDriver{KnowledgeDriver: newObsidianDriver(vault, folder), state: "not_writable"}
+	}})
+	writeOnDisk(t, f, "inbox/Synced.md", "kilo\n")
+	if stats := mustScan(t, f); stats.New != 1 {
+		t.Fatalf("stats %+v", stats)
+	}
+	rec, err := f.db.KnowledgeScanByRoot(ctx, f.svc.RootKey(ctx))
+	if err != nil || rec.UnavailableSince != nil || rec.LastScanAt == nil {
+		t.Fatalf("record %+v, %v", rec, err)
+	}
+}
+
+// A root lost while a scan reads its pages is recorded as unavailable, as
+// one lost before the scan is.
+func TestARootLostDuringAScanIsRecorded(t *testing.T) {
+	t.Parallel()
+	f := newKnowledgeFixture(t)
+	ctx := context.Background()
+	clockFixture(t, f, KnowledgeOptions{Driver: func(vault, folder string) KnowledgeDriver {
+		return healthDriver{KnowledgeDriver: newObsidianDriver(vault, folder), readsGone: true}
+	}})
+	writeOnDisk(t, f, "inbox/Lost.md", "lima\n")
+	_, err := f.svc.Scan(ctx)
+	wantKnowledgeError(t, err, KnowledgeUnavailable)
+	rec, err := f.db.KnowledgeScanByRoot(ctx, f.svc.RootKey(ctx))
+	if err != nil || rec.UnavailableSince == nil || rec.Error != "the root went away" {
+		t.Fatalf("record %+v, %v", rec, err)
+	}
+}
