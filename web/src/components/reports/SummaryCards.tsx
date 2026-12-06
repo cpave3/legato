@@ -1,9 +1,12 @@
 import { ArrowDown, ArrowUp } from "lucide-react"
 import type { ReportSummary } from "../../lib/report"
-import { change, summaryMetrics, type Metric } from "./reportParts"
+import { SectionLabel } from "../ui/SectionLabel"
+import { change, formatEpoch, summaryMetrics, type Metric } from "./reportParts"
 
-function Delta({ current, previous, available, ratioPoints = false }: Pick<Metric, "current" | "previous" | "available" | "ratioPoints">) {
-  if (!available) return <span>Comparison unavailable before activity history began</span>
+// A change on the previous period. A previous period from before activity
+// was recorded has nothing to compare with, and says from when it has.
+function Delta({ current, previous, available, ratioPoints = false, epoch }: Pick<Metric, "current" | "previous" | "available" | "ratioPoints"> & { epoch?: string }) {
+  if (!available) return <span>{epoch ? `Not recorded before ${formatEpoch(epoch)}` : "No earlier record to compare"}</span>
   const delta = change(current, previous, ratioPoints)
   if (!delta) return <span>— vs previous period</span>
   const up = delta.value > 0
@@ -11,17 +14,17 @@ function Delta({ current, previous, available, ratioPoints = false }: Pick<Metri
   return <span className="inline-flex items-center gap-1"><Icon aria-hidden="true" size={12} /><span className="sr-only">{up ? "Increase" : "Decrease"} </span>{Math.abs(delta.value).toFixed(0)}{delta.unit} vs previous period</span>
 }
 
-function MetricCard({ metric }: { metric: Metric }) {
-  return <article className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4">
-    <h3 className="text-xs font-medium uppercase tracking-wide text-zinc-500">{metric.label}</h3>
-    <p className="mt-2 text-2xl font-semibold text-zinc-100">{metric.value}</p>
-    {metric.secondary && <p className="mt-1 text-xs text-zinc-500">{metric.secondary}</p>}
-    <p className="mt-2 text-xs text-zinc-400"><Delta {...metric} /></p>
+function MetricCard({ metric, epoch }: { metric: Metric; epoch?: string }) {
+  return <article className="min-w-0 rounded-lg border border-lw-line bg-lw-surface p-3">
+    <SectionLabel as="h3">{metric.label}</SectionLabel>
+    <p className="m-0 mt-1 text-xl font-semibold tabular-nums">{metric.value}</p>
+    {metric.secondary && <p className="m-0 mt-0.5 text-xs text-lw-text-2">{metric.secondary}</p>}
+    <p className="m-0 mt-2 text-xs text-lw-text-2"><Delta {...metric} epoch={epoch} /></p>
   </article>
 }
 
-export function SummaryCards({ current, previous, comparisonAvailable }: { current: ReportSummary; previous: ReportSummary; comparisonAvailable: boolean }) {
-  return <section aria-label="Summary" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-    {summaryMetrics(current, previous, comparisonAvailable).map(metric => <MetricCard key={metric.label} metric={metric} />)}
+export function SummaryCards({ current, previous, comparisonAvailable, epoch }: { current: ReportSummary; previous: ReportSummary; comparisonAvailable: boolean; epoch?: string }) {
+  return <section aria-label="Summary" className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+    {summaryMetrics(current, previous, comparisonAvailable).map(metric => <MetricCard key={metric.label} metric={metric} epoch={epoch} />)}
   </section>
 }

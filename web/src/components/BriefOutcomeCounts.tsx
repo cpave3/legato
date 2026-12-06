@@ -16,15 +16,15 @@ export function BriefOutcomeCounts({ baseUrl }: { baseUrl: string }) {
   }, [baseUrl])
   const rows = briefOutcomeRows(counts ?? [])
   if (rows.length === 0) return null
-  const th = "px-3 py-2 text-left text-xs font-medium text-zinc-500"
-  const td = "px-3 py-2 text-sm text-zinc-300"
+  const th = "px-3 py-2 text-left text-xs font-medium text-lw-text-2"
+  const td = "px-3 py-2 text-sm tabular-nums text-lw-text"
   return (
-    <section aria-labelledby="brief-outcomes-title" className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
-      <h2 id="brief-outcomes-title" className="mb-3 text-sm font-semibold">Review brief items by kind</h2>
+    <section aria-labelledby="brief-outcomes-title" className="rounded-xl border border-lw-line bg-lw-surface p-4">
+      <h2 id="brief-outcomes-title" className="m-0 mb-3 text-base font-semibold">Review brief items by kind</h2>
       <div className="overflow-x-auto">
         <table aria-label="Review brief items by kind" className="w-full">
           <thead><tr><th className={th}>Kind</th><th className={th}>Acknowledged</th><th className={th}>Asked</th><th className={th}>Flagged</th><th className={th}>Not yet</th></tr></thead>
-          <tbody>{rows.map((row) => <tr key={row.kind} className="border-t border-zinc-800"><td className={td}>{row.label}</td><td className={td}>{row.acknowledged}</td><td className={td}>{row.asked}</td><td className={td}>{row.flagged}</td><td className={td}>{row.open}</td></tr>)}</tbody>
+          <tbody>{rows.map((row) => <tr key={row.kind} className="border-t border-lw-line"><td className={td}>{row.label}</td><td className={td}>{row.acknowledged}</td><td className={td}>{row.asked}</td><td className={td}>{row.flagged}</td><td className={td}>{row.open}</td></tr>)}</tbody>
         </table>
       </div>
     </section>

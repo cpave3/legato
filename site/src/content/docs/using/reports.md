@@ -70,6 +70,6 @@ A week starts on Monday.
 
 ## In the web UI
 
-Open **Reports** in the navigation (on a phone, under **More**). The page opens on this week. Choose **Day**, **Week** or **Month**, and use the arrows to step back through earlier periods. Each figure shows how it changed from the period before. The breakdown tables sort by any column.
+Open **Reports** in the navigation (on a phone, under **More**). The page opens on this week. Choose **Day**, **Week** or **Month**, and use the arrows to step back through earlier periods. Each figure shows how it changed from the period before; where the period before is older than Legato's records, it says **Not recorded before** and the date they start. The breakdown tables sort by any column. **Time** and **Usage** are the page's two tabs: Usage is [token usage](/legato/using/token-usage/).
 
 **Copy Markdown** copies the same report the TUI copies.

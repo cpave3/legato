@@ -30,6 +30,11 @@ export function formatDate(date: string): string {
   return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`))
 }
 
+/** The day activity recording began, said where it stops a comparison. */
+export function formatEpoch(epoch: string): string {
+  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(new Date(epoch))
+}
+
 export function formatRange(start: string, end: string): string {
   const options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }
   const formatter = new Intl.DateTimeFormat(undefined, options)
@@ -83,7 +88,7 @@ export function summaryMetrics(current: ReportSummary, previous: ReportSummary, 
   const activity = (label: string, field: "working_seconds" | "waiting_seconds" | "error_seconds"): Metric =>
     ({ label, value: duration(current[field]), current: current[field], previous: previous[field], available: comparisonAvailable })
   const metrics: Metric[] = [
-    activity("Agent active time", "working_seconds"),
+    { ...activity("Agent active time", "working_seconds"), secondary: "Added across parallel agents" },
     activity("Waiting time", "waiting_seconds"),
     activity("Error time", "error_seconds"),
     { label: "Active ratio", value: `${(ratio(current) * 100).toFixed(0)}%`, current: ratio(current), previous: ratio(previous), available: comparisonAvailable, ratioPoints: true },
@@ -109,9 +114,9 @@ function treeMetrics(current: ReportSummary, previous: ReportSummary, comparison
 
 /** The parts of a day's bar, in the order they are drawn and read out. */
 export const activitySegments = [
-  { field: "working_seconds", label: "Working", colour: "bg-indigo-500" },
-  { field: "waiting_seconds", label: "Waiting", colour: "bg-amber-500" },
-  { field: "error_seconds", label: "Error", colour: "bg-red-500" },
+  { field: "working_seconds", label: "Working", colour: "bg-lw-live" },
+  { field: "waiting_seconds", label: "Waiting", colour: "bg-lw-needs" },
+  { field: "error_seconds", label: "Error", colour: "bg-lw-error" },
 ] as const
 
 export function dayTimes(day: Times): string[] {

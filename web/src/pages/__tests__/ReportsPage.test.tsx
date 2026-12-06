@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { apiFetch } from "../../lib/api"
@@ -42,7 +43,7 @@ function reportFixture(overrides: Record<string, unknown> = {}) {
 }
 
 function renderPage() {
-  return render(<MemoryRouter><ReportsPage /></MemoryRouter>)
+  return render(<MemoryRouter initialEntries={["/reports"]}><ReportsPage /></MemoryRouter>)
 }
 
 describe("ReportsPage", () => {
@@ -64,8 +65,15 @@ describe("ReportsPage", () => {
     expect(screen.getByRole("img", { name: /(Aug 3|3 Aug).*3h working.*30m waiting.*— error/i })).toBeTruthy()
     expect(screen.getByText("LEG-42")).toBeTruthy()
     expect(screen.getByText("Build reports")).toBeTruthy()
-    expect(screen.getByText(/Active time is additive across parallel executions/)).toBeTruthy()
     expect(screen.getByText("Agent active time")).toBeTruthy()
+  })
+
+  it("says beside the active time that parallel agents add up, with no banner above the report", async () => {
+    renderPage()
+    await screen.findByRole("heading", { name: "This Week" })
+    const card = within(screen.getByRole("heading", { name: "Agent active time" }).closest("article")!)
+    expect(card.getByText("Added across parallel agents")).toBeTruthy()
+    expect(screen.queryByText(/additive|Agent activity is recorded from/)).toBeNull()
   })
 
   it("shows aggregate agent time beside elapsed wall-clock time and marks incomplete sub-agent data", async () => {
@@ -139,13 +147,15 @@ describe("ReportsPage", () => {
     expect(screen.queryByRole("heading", { name: "Stale Week" })).toBeNull()
   })
 
-  it("suppresses activity deltas when the comparison predates the reporting epoch", async () => {
+  it("replaces activity deltas with the localized epoch date when the comparison predates recording", async () => {
     const fixture = reportFixture()
     fixture.comparison.activity_available = false
     mockedApiFetch.mockResolvedValue(jsonResponse(fixture))
     renderPage()
     await screen.findByRole("heading", { name: "This Week" })
-    expect(screen.getAllByText("Comparison unavailable before activity history began").length).toBe(4)
+    // The epoch is said where it stops a comparison, not in a banner.
+    const localEpochDate = new Date(fixture.report.activity_epoch).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+    expect(screen.getAllByText(`Not recorded before ${localEpochDate}`).length).toBe(4)
   })
 
   it("does not render Infinity or NaN when comparison values are zero", async () => {
@@ -179,11 +189,36 @@ describe("ReportsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Month" }))
     await waitFor(() => expect(screen.getByRole("tab", { name: "Swarms 0" })).toBeTruthy())
     fireEvent.click(screen.getByRole("tab", { name: "Swarms 0" }))
-    expect(screen.getByText("No swarm activity for this period")).toBeTruthy()
+    expect(within(screen.getByRole("tabpanel", { name: "Swarms 0" })).getByRole("heading", { name: "No swarm activity in this period" })).toBeTruthy()
 
     fireEvent.click(screen.getByRole("tab", { name: "Executions 1" }))
     expect(screen.getByRole("table", { name: "Executions breakdown" })).toBeTruthy()
     expect(screen.getByText("workflow agent")).toBeTruthy()
+  })
+
+  it("moves between breakdown tabs with arrows, Home and End, and tabs into the selected panel", async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByRole("heading", { name: "This Week" })
+    const tasks = screen.getByRole("tab", { name: "Tasks 2" })
+    expect(tasks.tabIndex).toBe(0)
+    fireEvent.keyDown(tasks, { key: "ArrowRight" })
+    const workspaces = screen.getByRole("tab", { name: "Workspaces 1" })
+    expect(workspaces.getAttribute("aria-selected")).toBe("true")
+    expect(document.activeElement).toBe(workspaces)
+    expect(within(screen.getByRole("tabpanel", { name: "Workspaces 1" })).getByRole("table", { name: "Workspaces breakdown" })).toBeTruthy()
+    await user.tab()
+    expect(document.activeElement).toBe(screen.getByRole("tabpanel", { name: "Workspaces 1" }))
+    await user.tab({ shift: true })
+    expect(document.activeElement).toBe(workspaces)
+    fireEvent.keyDown(workspaces, { key: "ArrowLeft" })
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Tasks 2" }), { key: "ArrowLeft" })
+    expect(screen.getByRole("tab", { name: "Executions 1" }).getAttribute("aria-selected")).toBe("true")
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Executions 1" }), { key: "Home" })
+    expect(document.activeElement).toBe(tasks)
+    fireEvent.keyDown(tasks, { key: "End" })
+    expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Executions 1" }))
+    expect(screen.getByRole("table", { name: "Executions breakdown" })).toBeTruthy()
   })
 
   it("draws every breakdown's rows, ratio points and a second click's ascending sort", async () => {
@@ -260,6 +295,20 @@ describe("ReportsPage", () => {
     expect(await screen.findByRole("heading", { name: "This Week" })).toBeTruthy()
   })
 
+  it("is titled Reports, as its rail label is, while loading, loaded and failed", async () => {
+    let fail!: (response: Response) => void
+    mockedApiFetch.mockReturnValueOnce(new Promise<Response>(resolve => { fail = resolve })).mockResolvedValueOnce(jsonResponse(reportFixture()))
+    renderPage()
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Reports")
+    fail(jsonResponse({ error: "report unavailable" }, false))
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not load the report: report unavailable")
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Reports")
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }))
+    await screen.findByRole("heading", { name: "This Week" })
+    expect(screen.getAllByRole("heading", { level: 1 }).map(heading => heading.textContent)).toEqual(["Reports"])
+    expect(screen.getByRole("link", { name: "Time" }).getAttribute("aria-current")).toBe("page")
+  })
+
   it("shows a dedicated no-activity state instead of zero cards", async () => {
     mockedApiFetch.mockResolvedValue(jsonResponse(reportFixture({
       summary: { working_seconds: 0, waiting_seconds: 0, tasks_created: 0, tasks_completed: 0, agent_sessions: 0, prs_merged: 0 },
@@ -267,7 +316,7 @@ describe("ReportsPage", () => {
     })))
     renderPage()
     await screen.findByRole("heading", { name: "This Week" })
-    expect(screen.getByText("No activity recorded for this period")).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "No activity in this period" })).toBeTruthy()
     expect(screen.queryByText("Active ratio")).toBeNull()
   })
 })

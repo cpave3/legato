@@ -1,14 +1,15 @@
 import { useState, type ReactNode } from "react"
 import { ArrowDown, ArrowUp } from "lucide-react"
+import { EmptyState } from "../ui/EmptyState"
 import type { ReportDirectory, ReportEnvelope, ReportExecution, ReportSwarm, ReportTask, ReportWorkspace } from "../../lib/report"
 import {
   ariaSort, breakdownNouns, breakdownRows, defaultSort, duration, executionColumns, namedColumns, nextSort, sortRows, swarmColumns,
   taskColumns, taskTimes, totalSeconds, type Breakdown, type Column, type Sort,
 } from "./reportParts"
 
-const th = "whitespace-nowrap px-3 py-2 text-left text-xs font-medium text-zinc-500"
-const td = "whitespace-nowrap px-3 py-2 text-sm text-zinc-300"
-const tr = "border-t border-zinc-800"
+const th = "whitespace-nowrap px-3 py-2 text-left text-xs font-medium text-lw-text-2"
+const td = "whitespace-nowrap px-3 py-2 text-sm tabular-nums text-lw-text"
+const tr = "border-t border-lw-line"
 
 const sortIcons = { desc: ArrowDown, asc: ArrowUp }
 
@@ -16,8 +17,8 @@ interface Sorting { sort: Sort; onSort: (field: string) => void }
 
 function SortButton({ label, field, sort, onSort }: Sorting & { label: string; field: string }) {
   const Icon = sortIcons[sort.direction]
-  return <button onClick={() => onSort(field)} className="inline-flex items-center gap-1" aria-label={`Sort by ${label}`}>
-    {label}{sort.field === field && <Icon size={12} />}
+  return <button type="button" onClick={() => onSort(field)} className="inline-flex min-h-6 items-center gap-1 hover:text-lw-text" aria-label={`Sort by ${label}`}>
+    {label}{sort.field === field && <Icon aria-hidden="true" size={12} />}
   </button>
 }
 
@@ -84,7 +85,7 @@ export function BreakdownTable({ active, envelope }: { active: Breakdown; envelo
   const [sort, setSort] = useState(defaultSort)
   const sorting: Sorting = { sort, onSort: field => setSort(current => nextSort(current, field)) }
   const rows = sortRows<object>(breakdownRows(active, envelope.report), sort)
-  if (rows.length === 0) return <div className="rounded-lg border border-dashed border-zinc-800 p-8 text-center text-sm text-zinc-500">No {breakdownNouns[active]} activity for this period</div>
+  if (rows.length === 0) return <EmptyState level={3} title={`No ${breakdownNouns[active]} activity in this period`} />
   switch (active) {
     case "tasks": return <TasksTable rows={rows as ReportTask[]} sorting={sorting} />
     case "executions": return <ExecutionsTable rows={rows as ReportExecution[]} sorting={sorting} />
