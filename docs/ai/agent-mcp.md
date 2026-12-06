@@ -115,6 +115,8 @@ Only the host offers these tools: the in-process fallback of `legato mcp serve` 
 
 Legato sends agents no `tools/list_changed`, and never restarts or interrupts an agent for a catalog change.
 
+An agent started before a knowledge base was configured has neither the knowledge tools nor the knowledge guidance until it is restarted, since its tool list is fixed when its MCP server starts (see [Knowledge base](knowledge.md) § Agent tools).
+
 ## How an agent learns that the tools exist
 
 An agent should reach for the tools by itself. One text says so, `cli.MCPGuidance`, and it reaches each agent tool's model by the route that tool supports:
@@ -126,6 +128,8 @@ An agent should reach for the tools by itself. One text says so, `cli.MCPGuidanc
 | Chimera | The MCP server's instructions when using the mod. | Mods v1 passes server instructions to the model; the legacy launch path still puts guidance in `--prompt`. |
 
 Adapters whose tool needs the launch prompt implement `service.ToolsPromptAdapter`. `AgentService.SpawnAgent` adds `ToolsPrompt()` to the prompt every launch injects, after the role or general prompt, so a plain Codex session that had no launch prompt now gets one. An adapter returns the text only when its session really gets the server: not when the setting is off, Chimera is too old, or the person's own `--mcp-config` replaced Legato's.
+
+While the session is offered the knowledge tools (a knowledge base configured, not blind: `mcpTools.knowledgeOffered`, the one condition for both), `cli.KnowledgeGuidance` tells the agent to search the knowledge base before it starts and to write up what is worth keeping. It is added to the server's instructions, and to the launch prompt of an adapter that is a `service.KnowledgePromptAdapter` whose `KnowledgeInLaunchPrompt()` is true: Codex with its MCP tools on, and a legacy Chimera that gets Legato's server with `--mcp-config` (not a mod-enabled one, which reads the instructions, nor Claude Code). The launch prompt's copy comes from `AgentServiceOptions.KnowledgeGuidance` (`knowledgeGuidance` in `cmd/legato/knowledge_runtime.go`), read at each spawn and appended after the tools guidance, plain or a handed-off session's; a blind spawn never gets it. It names the tools, never a page. See [Knowledge base](knowledge.md) § Agent tools.
 
 When credentials are configured, `cli.CredentialGuidance` follows the guidance, by both routes: each credential and how to use it (see [Credentials](credentials.md) § What agents are told).
 
