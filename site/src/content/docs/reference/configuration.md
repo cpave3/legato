@@ -738,6 +738,16 @@ With embeddings on, `legato learn search` finds lessons by meaning as well as by
 | `learning.embedding.dimensions` | integer | `0` | The vector size to ask for. `0` takes what the model gives. |
 | `learning.embedding.batch_size` | integer | `32` | Not used yet. It must still be positive. |
 
+## Knowledge
+
+The knowledge base: Markdown pages in a folder of an Obsidian vault that Legato writes and reads for agents and workflows. Usually set in Settings › Knowledge. Each takes effect at the next use. See [Knowledge](/legato/using/knowledge/).
+
+| Setting | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `knowledge.driver` | string | none | `obsidian` keeps pages in an Obsidian vault; empty means no knowledge base. |
+| `knowledge.obsidian.vault` | path | none | The vault's folder on this machine: an absolute path, or one that starts with `~/`. Legato never creates it, and refuses a vault that is, holds or lies inside its data folder. |
+| `knowledge.obsidian.folder` | string | none | A folder inside the vault that holds the pages, relative, with no `..` and no leading `/`. Empty uses the whole vault. |
+
 ## Engram
 
 Whether agents can be started as engrams. Usually set in Settings. See [Engrams](/legato/agent-tools/engrams/).
