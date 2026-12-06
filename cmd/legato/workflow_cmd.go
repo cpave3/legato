@@ -22,7 +22,7 @@ var workflowServiceFactory = func(db *store.Store, cfg *config.Config) (*service
 	bus := events.New()
 	board := service.NewBoardService(db, bus)
 	syncService := newTicketSync(cfg, db, bus, nil)
-	svc, err := buildWorkflowService(db, cfg, workflowRuntimeOptions{Bus: bus, Board: board, Sync: syncService, WorkDir: wd})
+	svc, err := buildWorkflowService(db, cfg, workflowRuntimeOptions{Bus: bus, Board: board, Sync: syncService, WorkDir: wd, Knowledge: knowledgeFor(cfg, db)})
 	if err != nil {
 		return nil, err
 	}
