@@ -726,7 +726,7 @@ func runServeCmd(args []string) int {
 	srv.SetReviewLoops(service.NewReviewLoopLookup(db))
 	srv.SetPages(pagesFor(db, syncSvc))
 	repos.SetCacheListener(srv.BroadcastRepositoryCache)
-	if built, workflowErr := buildWorkflowService(db, cfg, workflowRuntimeOptions{Bus: bus, Board: boardSvc, Sync: syncSvc, Agents: agentSvc, WorkDir: wd, Repos: repos, Presets: repoPresets}); workflowErr == nil {
+	if built, workflowErr := buildWorkflowService(db, cfg, workflowRuntimeOptions{Bus: bus, Board: boardSvc, Sync: syncSvc, Agents: agentSvc, WorkDir: wd, Repos: repos, Presets: repoPresets, Knowledge: knowledgeFor(cfg, db)}); workflowErr == nil {
 		workflowSvc = built
 		globalWorkflows, projectWorkflows := workflowDirs()
 		srv.SetWorkflowService(workflowSvc, globalWorkflows, projectWorkflows, workflowRepositoryPresets(cfg)...)
@@ -1138,7 +1138,7 @@ func runTUI() int {
 	giveAgentsRepositories(agentSvc, repos)
 	repoPresets := newRepositoryPresetService(cfg, db, repos)
 	giveAgentsCloneHooks(agentSvc, cloneHooksFor(cfg, db))
-	if built, workflowErr := buildWorkflowService(db, cfg, workflowRuntimeOptions{Bus: bus, Board: boardSvc, Sync: syncSvc, Agents: agentSvc, PR: prSvc, PRErr: ghErr, WorkDir: wd, Repos: repos, Presets: repoPresets}); workflowErr == nil {
+	if built, workflowErr := buildWorkflowService(db, cfg, workflowRuntimeOptions{Bus: bus, Board: boardSvc, Sync: syncSvc, Agents: agentSvc, PR: prSvc, PRErr: ghErr, WorkDir: wd, Repos: repos, Presets: repoPresets, Knowledge: knowledgeFor(cfg, db)}); workflowErr == nil {
 		tuiWorkflowSvc = built
 		// A `legato serve` on the same database hosts the web UI while
 		// the TUI runs: it hears of the TUI's own run changes by IPC.
