@@ -29,6 +29,9 @@ colors:
   danger: "var(--color-lw-danger)"
   danger-line: "var(--color-lw-danger-line)"
   idle-wash: "var(--color-lw-idle-soft)"
+  legato-message: "var(--color-lw-notice)"
+  legato-message-wash: "var(--color-lw-notice-soft)"
+  legato-message-line: "var(--color-lw-notice-line)"
 typography:
   page-title:
     fontFamily: "var(--font-lw)"
@@ -129,6 +132,18 @@ components:
     typography: "{typography.label}"
     rounded: "{rounded.sm}"
     padding: "0.125rem 0.375rem"
+  chip-legato-message:
+    backgroundColor: "{colors.legato-message-wash}"
+    textColor: "{colors.legato-message}"
+    typography: "{typography.label}"
+    rounded: "{rounded.sm}"
+    padding: "0.125rem 0.375rem"
+  legato-message:
+    backgroundColor: "{colors.legato-message-wash}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.lg}"
+    padding: "0.5rem 0.75rem"
   status-running:
     backgroundColor: "{colors.running-wash}"
     textColor: "{colors.running}"
@@ -243,6 +258,11 @@ Colour carries function: where to read, what is interactive, what is selected an
 ### Operational states
 running, needs-attention, complete, error and idle each have an ink and a wash. A state is always the wash, an icon and a text label, never hue alone. The meaning of each state holds across themes. Server tints (`TintBand`) identify a Legato and never mean status. The Reeve's violet (`--theme-keyword`) marks the Reeve's own entry (decision 7's wash); what the Reeve says in a conversation (a said line, another instance's Reeve message, a peer approval) sits on a neutral surface with its crown icon and a label, never a violet tint or a side stripe. **danger** is the ink of destructive actions; it is not the error state.
 
+### Legato's messages
+**legato-message**, its **wash** and its **line** mark the words Legato sends into an agent's conversation (`Legato · review pass`, `Legato · steward`, `Legato · hook <name>`, every `[legato <kind>]` message drawn as a bubble), so they read apart from the operator's own message at a glance. The bubble is the wash with a 1px line on every side and the label (info icon, `Legato · <kind>`) in legato-message; its body stays in ink. An event row (`change set`, `restart`, `agent`) stays neutral and only its `Legato · <kind>` chip takes the accent (`Chip` tone `notice`).
+
+It comes from the applied theme, never a hue of its own: the theme's cyan (the terminal's ANSI cyan, a named theme's `type`) is the label, moved toward the text until it reads at 4.5:1 on the wash; the wash and the line mix it into the canvas at 12% and 45% (`legatoMessageColors` in `themes/render.ts`, recipe `legato_message` in `themes/palettes.json`). The default theme's are `#4fd1c5` on `#182829`, line `#2d6764`; Ocular Light's `#286169` on `#dce1dd`. Every kind shares the one accent: the label names the kind, and a hue per kind would borrow the state colours. It is not a state, and another agent's or the Reeve's words never take it.
+
 ## Typography
 
 Product UI uses **Geist Sans** (`--font-lw`) for every word and **Geist Mono** (`--font-lw-mono`) for code, IDs, durations and aligned figures only. The `body` element itself uses `--font-lw`, so no page falls back to the system font.
@@ -329,7 +349,7 @@ Shared web components live in `web/src/components/ui/` and `web/src/components/s
 - **Page frames** (`shell/PageFrame.tsx`): `PageFrame` (header, then the body scrolling on one column), `ListPage` and `DetailPage` (the list and detail archetypes), `PageBody` and `PageColumn` for a page that lays out its own body. See Page archetypes.
 - **List parts** (`shell/ListParts.tsx`, `shell/FilterBar.tsx`): `ListSection`, `ListRows`, `ListRow`, `EmptyLine`; `FilterBar`, `SearchField`, `FilterSelect`. **ItemHeading** (`shell/ItemHeading.tsx`): the item's band on a detail page.
 - **Section label**: sentence case, label typography, secondary-ink.
-- **Chip / status**: label typography, sm radius, a wash with its ink, and an icon or a word that names the state. Kinds of thing ("Plan", "Design") use the neutral chip.
+- **Chip / status**: label typography, sm radius, a wash with its ink, and an icon or a word that names the state. Kinds of thing ("Plan", "Design") use the neutral chip; Legato's label on an event row in a conversation uses the `notice` tone (legato-message, see Colors).
 - **Inputs**: visible label, canvas fill, boundary edge, focus ring in the focus role (`ui/fieldFocus.ts`: `fieldFocus` on a field, `fieldFocusWithin` on a wrapper whose field sets `outline-none`); compact settings fields stay 36px, phone fields 44px.
 - **Dialog / ConfirmDialog** (`ui/Dialog.tsx`, `ui/ConfirmDialog.tsx`, `useConfirm`): focus moves in, stays in, Escape closes, focus returns. Every confirmation uses ConfirmDialog, never `window.confirm`; a destructive confirm names the object and its consequence and uses danger-outline for the verb.
 - **InlineNotice** (`ui/InlineNotice.tsx`): info, success, warning, error on the state washes and inks, icon plus text, 1px border on all sides.
@@ -363,4 +383,5 @@ Dialogs share focus containment and restoration, background isolation, topmost E
 - Sanctioned: V1 state washes, the radial washes on Shipping rows, the needs-you wash on Mission's lane, the Reeve entry gradient and the voice primary gradient, because they mark state or the Reeve's identity. Each uses theme roles, never raw hues. (Cameron, 2026-12-05)
 - Sanctioned: V11 the dot grid behind the design canvas, because it shows scale and pan. (LEG-853 audit, 2026-12-05)
 - Sanctioned: M3 the working-agent trace, voice ring and recording dot, because they show live state; each stops under reduced motion. (LEG-853 audit, 2026-12-05)
+- Sanctioned: the legato-message accent (label, wash and line) on messages Legato sends into an agent's conversation and on the `Legato · <kind>` chip of its event rows, because it tells Legato's words from the operator's at a glance; it is Cameron's chosen colour accent, which LEG-860 removed by mistake. It comes from the applied theme's cyan with one recipe (Colors § Legato's messages): default `#4fd1c5` on `#182829`, line `#2d6764`; Ocular Light `#286169` on `#dce1dd`. One accent for every kind. It is not a state, never a side stripe (V6), never on another agent's or the Reeve's words, and no cleanup removes or neutralises it; `NativeAgentPanelLook.test.tsx` holds it. (Cameron, LEG-870, 2026-12-06)
 - Sanctioned: T1 Geist Sans and Geist Mono as the product faces, chosen for the app and its native shells. (LEG-853 audit, 2026-12-05)

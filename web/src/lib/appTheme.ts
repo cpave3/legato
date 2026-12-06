@@ -50,6 +50,8 @@ export function themeVariables(t: ThemeTokens, material: ThemeMaterial): Record<
     "accent-soft": m.identitySurface, "accent-text": material.identity,
     live: ink.success, "live-soft": m.successSurface, needs: ink.warning, "needs-soft": m.warningSurface,
     done: ink.info, "done-soft": m.infoSurface, error: ink.error, "error-soft": m.errorSurface,
+    // Messages Legato sends into an agent's conversation: the theme's cyan.
+    notice: material.legatoMessage.ink, "notice-soft": material.legatoMessage.wash, "notice-line": material.legatoMessage.edge,
     "idle-soft": m.panel, danger: ink.error, "danger-line": t.border, record: ink.error,
     // A stage track's unlit bars: quiet against the ground, in either polarity.
     "track-off": m.divider,

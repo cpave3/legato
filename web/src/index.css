@@ -45,6 +45,14 @@
   --color-lw-error-soft: #33181b;
   --color-lw-idle-soft: #222228;
 
+  /* Messages Legato sends into an agent's conversation (DESIGN.md § Legato's
+     messages): the terminal cyan as the label, over a 12% wash and a 45% edge
+     on the ground. themes/render.ts derives the same for every named theme;
+     appTheme.test.ts holds these to its recipe. */
+  --color-lw-notice: #4fd1c5;
+  --color-lw-notice-soft: #182829;
+  --color-lw-notice-line: #2d6764;
+
   --color-lw-danger: #f0868c;
   --color-lw-danger-line: #5a2a2e;
   --color-lw-record: #e5484d;

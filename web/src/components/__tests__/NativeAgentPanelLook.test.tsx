@@ -64,3 +64,28 @@ describe("NativeAgentPanel's messages from others", () => {
     expect(feed.textContent).not.toMatch(glyphs)
   })
 })
+
+// DESIGN.md § Sanctions: the legato-message accent (LEG-870). Legato's words
+// are drawn on the theme's cyan wash and edge, its event rows' chip too, so
+// they read apart from what the operator typed. A cleanup keeps it.
+describe("NativeAgentPanel's messages from Legato", () => {
+  it("are drawn in the Legato message accent, apart from the operator's own", async () => {
+    session([
+      { role: "user", content: "Run the review loop." },
+      { role: "user", content: "[legato review pass] Pass 1 of 3 found 2 things." },
+      { role: "user", content: "[legato restart] Legato restarted." },
+    ])
+    const feed = await conversation()
+
+    const legato = await within(feed).findByLabelText("Message from Legato: review pass")
+    expect(legato.className).toMatch(/\bbg-lw-notice-soft\b/)
+    expect(legato.className).toMatch(/\bborder-lw-notice-line\b/)
+    expect(within(legato).getByText("Legato · review pass").parentElement!.className).toMatch(/\btext-lw-notice\b/)
+
+    const event = await within(feed).findByRole("button", { name: /^Legato · restart/ })
+    expect(within(event).getByText("Legato · restart").className).toMatch(/\btext-lw-notice\b/)
+
+    const own = within(feed).getByText("Run the review loop.")
+    expect(own.className).not.toMatch(/notice/)
+  })
+})

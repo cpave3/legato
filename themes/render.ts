@@ -35,6 +35,22 @@ function mixColor(base: string, tint: string, amount: number): string {
   return `#${bytes.join("").toUpperCase()}`
 }
 
+// The accent on messages Legato sends into an agent's conversation (DESIGN.md
+// § Legato's messages, LEG-870): a theme's own cyan as the label, over a wash
+// and an edge mixed from its canvas. The label moves toward the text until it
+// reads on the wash, as the ink contract does. The default Legato theme keeps
+// the same three values in web/src/index.css, from its terminal cyan.
+export function legatoMessageColors(canvas: string, cyan: string, text: string) {
+  const recipe = palettes.legato_message
+  const contract = palettes.material_ink_contract
+  const wash = mixColor(canvas, cyan, recipe.wash)
+  let ink = cyan.toUpperCase()
+  for (let step = 1; themeContrast(ink, wash) < contract.minimum_contrast && step * contract.blend_step <= 1; step++) {
+    ink = mixColor(cyan, text, step * contract.blend_step)
+  }
+  return { ink, wash, edge: mixColor(canvas, cyan, recipe.edge) }
+}
+
 type ThemeUI = (typeof palettes.themes)[number]["ui"]
 
 function themeMaterial(tokens: ThemeTokens, light: boolean, original: ThemeTokens, ui: ThemeUI) {
@@ -66,6 +82,7 @@ function themeMaterial(tokens: ThemeTokens, light: boolean, original: ThemeToken
     identity: inks[ui.identity as keyof ThemeTokens],
     voiceStart: inks[ui.voice_start as keyof ThemeTokens],
     notice: inks[ui.surfaces.noticeSurface.tint as keyof ThemeTokens],
+    legatoMessage: legatoMessageColors(tokens.canvas, tokens[palettes.legato_message.source as keyof ThemeTokens], tokens.text),
     controlShadow: `${edge}, 0 1px 2px ${alpha(ink, shadow.contact)}`,
     panelShadow: `${edge}, 0 1px 2px ${alpha(ink, shadow.contact)}, 0 6px 18px -10px ${alpha(ink, shadow.ambient)}`,
     // Menus, popovers, sheets and dialogs: one tier above a panel, with a
