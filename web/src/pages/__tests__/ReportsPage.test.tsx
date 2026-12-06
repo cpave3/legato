@@ -147,14 +147,15 @@ describe("ReportsPage", () => {
     expect(screen.queryByRole("heading", { name: "Stale Week" })).toBeNull()
   })
 
-  it("suppresses activity deltas when the comparison predates the reporting epoch", async () => {
+  it("replaces activity deltas with the localized epoch date when the comparison predates recording", async () => {
     const fixture = reportFixture()
     fixture.comparison.activity_available = false
     mockedApiFetch.mockResolvedValue(jsonResponse(fixture))
     renderPage()
     await screen.findByRole("heading", { name: "This Week" })
     // The epoch is said where it stops a comparison, not in a banner.
-    expect(screen.getAllByText(/^Not recorded before (Aug 3|3 Aug)$/).length).toBe(4)
+    const localEpochDate = new Date(fixture.report.activity_epoch).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+    expect(screen.getAllByText(`Not recorded before ${localEpochDate}`).length).toBe(4)
   })
 
   it("does not render Infinity or NaN when comparison values are zero", async () => {
