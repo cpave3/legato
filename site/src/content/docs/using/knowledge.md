@@ -34,7 +34,7 @@ The vault cannot be Legato's data folder, hold it, or lie inside it. Legato refu
 
 ## Agents and the knowledge base
 
-While a knowledge base is set, every agent Legato starts has five [tools](/legato/agent-tools/mcp-tools/): `knowledge_create`, which creates a page, `knowledge_read`, which reads one, `knowledge_search`, which finds pages, `knowledge_edit`, which rewrites the text of a page it read, and `knowledge_append`, which adds a dated section to the end of one. An agent gets its tools when it starts, so an agent that was running when you set the knowledge base gets them when you restart it. When the vault cannot be reached, the tools are still offered and a call says why.
+While a knowledge base is set, every agent Legato starts has five [tools](/legato/agent-tools/mcp-tools/): `knowledge_create`, which creates a page, `knowledge_read`, which reads one, `knowledge_search`, which finds pages, `knowledge_edit`, which rewrites the text of a page it read, and `knowledge_append`, which adds a dated section to the end of one. Each agent is also told to search the knowledge base before it starts its work, and to write up what it works out that is worth keeping. Legato never puts a page into an agent's prompt: the agent reads what it needs. An agent gets its tools and this guidance when it starts, so an agent that was running when you set the knowledge base gets them when you restart it. When the vault cannot be reached, the tools are still offered and a call says why.
 
 ## Searching
 
