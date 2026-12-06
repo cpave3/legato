@@ -9,7 +9,7 @@ vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ servers: [], activ
 vi.mock("../../hooks/useSettings", () => ({ useSettings: () => ({ data: undefined }) }))
 vi.mock("../../hooks/useReview", () => ({ useReviewQueue: () => ({ data: [] }) }))
 vi.mock("../../hooks/usePlan", () => ({ usePlans: () => ({ data: [] }) }))
-vi.mock("../../hooks/useAttention", () => ({ useAttention: () => ({ data: [] }) }))
+vi.mock("../../hooks/useAttention", () => ({ useAttention: () => ({ data: [], dataUpdatedAt: 0, refreshing: false }) }))
 vi.mock("../../hooks/useWorkflow", () => ({ useWorkflowRuns: () => ({ data: [] }) }))
 vi.mock("../attention/NeedsYouRail", () => ({ NeedsYouRail: () => null }))
 vi.mock("../PlanApprovalModal", () => ({ PlanApprovalModal: () => null }))

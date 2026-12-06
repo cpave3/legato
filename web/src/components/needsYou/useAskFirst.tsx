@@ -7,6 +7,6 @@ import { useConfirm } from "../ui/useConfirm"
 export function useAskFirst(item: Pick<AttentionItem, "title">) {
   const { confirm, dialog } = useConfirm()
   const asked = (action: AttentionAction): boolean | Promise<boolean> =>
-    !action.confirmation || confirm({ title: action.confirmation, message: item.title, confirmLabel: action.label })
+    !action.confirmation || confirm({ title: action.confirmation, message: item.title, confirmLabel: action.label, destructive: action.kind === "execute" })
   return { asked, dialog }
 }

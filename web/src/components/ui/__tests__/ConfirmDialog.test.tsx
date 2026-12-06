@@ -3,11 +3,11 @@ import { afterEach, describe, expect, it } from "vitest"
 
 import { useConfirm } from "../useConfirm"
 
-function Harness({ onAnswer }: { onAnswer: (answer: boolean) => void }) {
+function Harness({ onAnswer, destructive = true }: { onAnswer: (answer: boolean) => void; destructive?: boolean }) {
   const { confirm, dialog } = useConfirm()
   return (
     <>
-      <button onClick={() => { void confirm({ title: "Kill agent", message: "Kill this agent session?", confirmLabel: "Kill", destructive: true }).then(onAnswer) }}>ask</button>
+      <button onClick={() => { void confirm({ title: "Kill agent", message: "Kill this agent session?", confirmLabel: "Kill", destructive }).then(onAnswer) }}>ask</button>
       {dialog}
     </>
   )
@@ -16,13 +16,21 @@ function Harness({ onAnswer }: { onAnswer: (answer: boolean) => void }) {
 afterEach(cleanup)
 
 describe("useConfirm", () => {
-  it("resolves true when confirmed", async () => {
+  it.each([true, false])("resolves true when confirmed, with destructive=%s styling", async (destructive) => {
     const answers: boolean[] = []
-    render(<Harness onAnswer={(a) => answers.push(a)} />)
+    render(<Harness destructive={destructive} onAnswer={(a) => answers.push(a)} />)
     fireEvent.click(screen.getByText("ask"))
     expect(screen.getByRole("dialog", { name: "Kill agent" })).toBeTruthy()
-    expect(screen.getByText("Kill this agent session?")).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Kill" }))
+    expect(screen.getByText("Kill this agent session?").className.split(" ")).toContain("text-lw-text")
+    const verb = screen.getByRole("button", { name: "Kill" })
+    const classes = verb.className.split(" ")
+    if (destructive) {
+      expect(classes).toEqual(expect.arrayContaining(["text-lw-danger", "border-lw-line-strong", "bg-transparent"]))
+    } else {
+      expect(classes).toContain("bg-lw-accent")
+      expect(classes).not.toContain("text-lw-danger")
+    }
+    fireEvent.click(verb)
     await waitFor(() => expect(answers).toEqual([true]))
     expect(screen.queryByRole("dialog")).toBeNull()
   })

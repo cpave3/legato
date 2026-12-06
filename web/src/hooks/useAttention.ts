@@ -13,6 +13,8 @@ export function useAttention() {
     data: query.data ?? null,
     loading: query.isPending,
     error: query.error?.message ?? null,
+    dataUpdatedAt: query.dataUpdatedAt,
+    refreshing: query.isFetching,
     refresh: async () => { await query.refetch() },
   }
 }

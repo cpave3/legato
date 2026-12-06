@@ -35,7 +35,7 @@ vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
 vi.mock("../../hooks/useSettings", () => ({ useSettings: () => ({ data: { setup_incomplete: mockSetupIncomplete } }) }))
 vi.mock("../../hooks/useWebSocket", () => ({ useWebSocket: () => ({ subscribe: () => () => {} }) }))
 vi.mock("../../hooks/useAttention", () => ({
-  useAttention: () => ({ data: mockData, loading: mockLoading, error: mockError, refresh: mockRefresh }),
+  useAttention: () => ({ data: mockData, loading: mockLoading, error: mockError, dataUpdatedAt: 0, refreshing: false, refresh: mockRefresh }),
 }))
 vi.mock("../../lib/attention", () => ({
   fetchAttention: vi.fn(),

@@ -18,18 +18,20 @@ const lost = {
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 describe("an entry whose action asks first", () => {
-  it("asks in the app's own dialog, does nothing on Cancel, and acts on the verb", async () => {
+  it.each(["Skip", "Stop", "End", "Take back"])("asks before %s with danger ink, does nothing on Cancel, and acts on the verb", async (label) => {
     const native = vi.spyOn(window, "confirm")
     const onAction = vi.fn()
-    render(<MemoryRouter><NeedsYouRow item={lost} onAction={onAction} /></MemoryRouter>)
-    fireEvent.click(screen.getByRole("button", { name: "Take back" }))
+    const item = { ...lost, actions: [{ ...lost.actions![0], label }] }
+    render(<MemoryRouter><NeedsYouRow item={item} onAction={onAction} /></MemoryRouter>)
+    fireEvent.click(screen.getByRole("button", { name: label }))
     const asked = screen.getByRole("dialog", { name: "Take back Gone without its results?" })
+    expect(within(asked).getByRole("button", { name: label }).className.split(" ")).toContain("text-lw-danger")
     fireEvent.click(within(asked).getByRole("button", { name: "Cancel" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     expect(onAction).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole("button", { name: "Take back" }))
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Take back" }))
-    await waitFor(() => expect(onAction).toHaveBeenCalledWith(lost, "take_back"))
+    fireEvent.click(screen.getByRole("button", { name: label }))
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: label }))
+    await waitFor(() => expect(onAction).toHaveBeenCalledExactlyOnceWith(item, "take_back"))
     expect(native).not.toHaveBeenCalled()
   })
 

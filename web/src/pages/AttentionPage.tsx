@@ -262,7 +262,7 @@ function Nothing({ setupIncomplete, baseUrl }: { setupIncomplete: boolean; baseU
 }
 
 export function AttentionPage() {
-  const { data: items, loading, error, refresh } = useAttention()
+  const { data: items, loading, error, dataUpdatedAt, refreshing, refresh } = useAttention()
   const { baseUrl } = useServer()
   const setupIncomplete = useSettings().data?.setup_incomplete === true
   const [actionError, setActionError] = useState<string | null>(null)
@@ -307,7 +307,7 @@ export function AttentionPage() {
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-lw-ground font-lw text-sm text-lw-text">
-      <PageHeader width="list" title="Attention" count={items !== null ? allItems.length : undefined} onRefresh={() => void refresh()} />
+      <PageHeader width="list" title="Attention" count={items !== null ? allItems.length : undefined} updatedAt={dataUpdatedAt || undefined} onRefresh={() => void refresh()} refreshing={refreshing} />
       {loading && <PageColumn><LoadingState label="Loading attention…" /></PageColumn>}
       {(actionError || error) && <PageColumn className="flex flex-col gap-2 pt-4">
         {actionError && <InlineNotice variant="error">{actionError}</InlineNotice>}
