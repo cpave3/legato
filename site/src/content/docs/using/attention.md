@@ -71,6 +71,8 @@ An agent that posts the same title again updates its item, which comes back if y
 
 In the web UI, **Attention** is the column on the right of every page, in the order above. What is for information is only in the list of every item, which **All in Attention** at the foot of the rail opens; the foot says how many there are. Each entry has a main action that resolves it, such as **Merge #12**, **Work through brief** or **Allow once**, and goes by itself once it is no longer true, for example when its pull request merges.
 
+The list of every item shows **Updated** with the time of its last successful read beside **Refresh**. While it reads, Refresh is disabled and says **Refreshing**. If a refresh fails, the previous read time stays and an error offers **Retry**.
+
 Settings › Attention › **Attention rail** has a switch for each kind of item, under **From agents** (actions, questions) and **From Legato** (approvals, agents, workflows, plans, ready for review, merge blockers, Legato's own). All are on at first. A decision of a kind that is off is off the rail only: Mission Control still has it. The settings are kept by Legato, so every browser shows the same rail. The same section holds how you are notified: in this browser, on this computer's desktop, and on your phone by ntfy, and **What notifies** (approvals, handoffs, usage profile switches). See [Web UI](/legato/using/web-ui/#getting-around).
 
 On a phone, the rail is the **Attention** sheet above the tab bar. When something waits, the sheet opens by itself. When you close it, it stays closed for 30 minutes on that device, also after a reload. The bell on [Mission Control](/legato/using/mission-control/) opens it at any time. A new approval, question, plan, workflow gate or review that stopped opens it again sooner. A pull request to merge or to review, or an alert, does not. The sheet does not open by itself while you type in a text box, in focus mode, on the list of every Attention item, or over another sheet. On Mission Control, which lists what needs you itself, only an approval opens it. For the agent whose page you have open, only an approval, question, plan, gate or stopped review opens it; the agent's page still shows its own card for the request, and answering in either place clears both. Change the 30 minutes in Settings › Attention › Attention rail › **On a phone** (`web.rail.snooze`).
@@ -84,7 +86,7 @@ If the browser will not store them, they stay on.
 
 ### Acting on an item
 
-Most items have a main action, such as allowing an agent's request, merging a pull request, or opening a plan. An action that cannot be undone, such as ending a review, asks you to confirm first. Others take you to the page where you act. What is asked or decided on a card [away on a worker](/legato/using/handoff/) opens the card in the Away lane, or its worker.
+Most items have a main action, such as allowing an agent's request, merging a pull request, or opening a plan. An action that cannot be undone, such as ending a review, opens Legato’s confirmation dialog first. **Cancel** leaves the item unchanged; the other button names the action. Others take you to the page where you act. What is asked or decided on a card [away on a worker](/legato/using/handoff/) opens the card in the Away lane, or its worker.
 
 In the web UI each item also has **Ask the Reeve**, which starts the [Reeve](/legato/using/reeve/) with what the item is about, so it can find out what is wrong.
 

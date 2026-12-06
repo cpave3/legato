@@ -94,7 +94,7 @@ function Open({ list, approvals, count }: ReturnType<typeof useStream>) {
   return (
     <aside aria-label="Attention" style={{ width: RAIL_OPEN }} className="hidden shrink-0 flex-col border-l border-lw-line bg-lw-rail md:flex">
       <div className="flex h-14 shrink-0 items-center gap-2 border-b border-lw-line pl-4 pr-2">
-        <span className="text-sm font-semibold text-lw-text">Attention</span>
+        <h2 className="m-0 text-sm font-semibold text-lw-text">Attention</h2>
         {count > 0 && <Chip tone="needs" className="tabular-nums">{count}</Chip>}
         <span className="flex-1" />
         {approvals.asking && <FocusButton />}
@@ -102,7 +102,7 @@ function Open({ list, approvals, count }: ReturnType<typeof useStream>) {
         <button type="button" className={iconButton} aria-label="Fold the rail" onClick={() => setRailFolded(true)}><ChevronRight size={16} aria-hidden="true" /></button>
       </div>
       {list.error && <p role="alert" className="mx-3 mt-2 text-xs text-lw-error">{list.error}</p>}
-      <Stream list={list} approvals={approvals} empty={<p className="m-0 text-[13px] leading-5 text-lw-text-2">What agents ask, the decisions of your work and alerts appear here when they come.</p>} />
+      <Stream list={list} approvals={approvals} fact="What agents ask, the decisions of your work and alerts appear here when they come." />
       <RailFooter hidden={list.hidden} fyi={list.fyi} />
     </aside>
   )

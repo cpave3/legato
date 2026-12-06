@@ -1,9 +1,8 @@
 import type { AttentionItem } from "../../lib/attention"
 import type { Approval } from "../../lib/approvals"
-import { shortAge } from "../../lib/needsYou"
 import { approvalQuestions } from "../../lib/questionDrafts"
 import { ApprovalCard } from "../approvals/ApprovalTray"
-import { EntryHead } from "./NeedsYouRow"
+import { Age, EntryHead } from "./NeedsYouRow"
 import { QuestionRow } from "./QuestionRow"
 
 // RailApproval is one pending approval in the rail or the phone's sheet: an
@@ -13,6 +12,6 @@ export function RailApproval({ approval, of, wanted, inView, onDone }: { approva
     return <QuestionRow approval={approval} of={of} focused={approval.id === wanted} here={inView !== null && approval.task_id === inView} onDone={onDone} />
   }
   const head = <EntryHead item={{ signal_kind: "approval", task_id: approval.task_id, task_key: of?.task_key, work_href: of?.work_href }}
-    here={inView !== null && approval.task_id === inView} when={<span>· {shortAge(approval.created_at)}</span>} />
+    here={inView !== null && approval.task_id === inView} when={<Age at={approval.created_at} />} />
   return <ApprovalCard approval={approval} focused={approval.id === wanted} head={head} onDone={onDone} />
 }

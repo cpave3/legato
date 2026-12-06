@@ -6,7 +6,7 @@ import { Button } from "../../ui/Button"
 import { ActSaid, DecisionAction } from "../act/DecisionAction"
 import { useActs } from "../act/useActs"
 import { panel } from "../look"
-import { Chip, Why } from "../parts"
+import { LastKnown, Why } from "../parts"
 
 // DecisionHead is what the operator decides of an item: the sentence, the
 // facts behind it and its choices as the engine gives them, one primary.
@@ -30,7 +30,7 @@ function Also({ item, now }: { item: WorkItemView; now: number }) {
             <Why>{decision.reason}{decision.since && ` · since ${clock(decision.since, now)}`}</Why>
             <ActSaid item={item} decision={decision} />
           </div>
-          {decision.last_known && <Chip>Last known</Chip>}
+          {decision.last_known && <LastKnown />}
           <DecisionAction item={item} decision={decision} place="also" />
         </li>
       ))}
@@ -48,7 +48,7 @@ export function DecisionHead({ item, now }: { item: WorkItemView; now: number })
   const decision = item.decision
   if (!decision) return null
   return (
-    <section aria-labelledby="mission-decision" className={cn(panel, "flex flex-wrap items-center gap-x-8 gap-y-4 px-5 py-[18px]", decision.last_known ? "border-dashed border-lw-line-strong" : "border-lw-needs/50")}>
+    <section aria-labelledby="mission-decision" className={cn(panel, "flex flex-wrap items-center gap-x-8 gap-y-4 px-5 py-4", decision.last_known ? "border-dashed border-lw-line-strong" : "border-lw-needs/50")}>
       <div className="flex min-w-0 flex-[1_1_26rem] flex-col gap-1">
         <h2 id="mission-decision" className="m-0 break-words text-base font-semibold text-lw-text">{decision.reason || decision.verb}</h2>
         {decision.last_known && <Why>As last known at {clock(knownAt(item, item.sources), now)}.</Why>}

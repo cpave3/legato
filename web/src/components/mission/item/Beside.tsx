@@ -4,8 +4,10 @@ import { externalHref, legatoHref } from "../../../lib/navigation"
 import { age, cardPath, clock, stateText } from "../../../lib/mission"
 import { usageLink, usageWords } from "../../../lib/tokenUsage"
 import { hasLinks, runStep, runTree, type WorkBrief, type WorkItemAttention, type WorkItemView, type WorkRun, type WorkStateChange } from "../../../lib/workItem"
-import type { Tone } from "../look"
-import { Chip, Why } from "../parts"
+import { sentenceCase } from "../../../lib/sentenceCase"
+import { Chip } from "../../ui/Chip"
+import { chipTone, type Tone } from "../look"
+import { Why } from "../parts"
 import { AddWait } from "./Links"
 import { Row, Rows, SecondarySection, textLink } from "./parts"
 
@@ -21,9 +23,9 @@ function RunRow({ run, depth, item }: { run: WorkRun; depth: number; item: WorkI
     <Row className="items-center justify-between">
       <span className="min-w-0 flex-1 break-words" style={{ paddingLeft: `${Math.min(depth, 4) * 18}px` }}>
         <Link to={`/workflows/runs/${encodeURIComponent(run.id)}`} className={textLink}>{run.title || run.workflow}</Link>
-        {step && <span className="text-[13px] text-lw-text-2"> · step: {step}</span>}
+        {step && <span className="text-body-dense text-lw-text-2"> · step: {step}</span>}
       </span>
-      <Chip tone={stuck ? "needs" : runTones[run.status]}>{stuck ? "stuck" : run.status.replaceAll("_", " ")}</Chip>
+      <Chip tone={chipTone(stuck ? "needs" : runTones[run.status])}>{sentenceCase(stuck ? "stuck" : run.status.replaceAll("_", " "))}</Chip>
     </Row>
   )
 }

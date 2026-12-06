@@ -155,7 +155,9 @@ describe("page 1 of the design", () => {
 
   it("counts the parked cards, and ties what is tied to no work to a card", async () => {
     open(main)
-    expect(await screen.findByRole("link", { name: "7 cards in Doing or Review with nothing running" })).toHaveAttribute("href", "/board")
+    const parked = await screen.findByRole("link", { name: "7 cards in Doing or Review with nothing running" })
+    expect(parked).toHaveAttribute("href", "/board")
+    expect(parked.parentElement).toBe(screen.getByRole("region", { name: "Not tied to any work" }).parentElement)
     const untied = within(region("Not tied to any work"))
     expect(untied.getAllByRole("listitem")).toHaveLength(2)
     for (const [name, path, body] of [
@@ -201,7 +203,8 @@ describe("page 1 of the design", () => {
   it("says the load, as of when, and when GitHub was read", async () => {
     open(main)
     expect(await screen.findByText(/agents working/)).toHaveTextContent("5 agents working, 2 of them reviewers")
-    expect(screen.getByText(/As of/)).toHaveTextContent(/As of \d\d:21:08 · GitHub read 42s ago$/)
+    expect(screen.getByText(/As of/)).toHaveTextContent(/As of \d\d:21:08/)
+    expect(screen.getByText("GitHub read 42s ago")).toBeInTheDocument()
   })
 
   it("opens the Needs you sheet from the bell", async () => {

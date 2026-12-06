@@ -70,7 +70,7 @@ export function ActsProvider({ items, off, children }: { items: WorkItem[]; off:
 // MovedOn says what changed as a decision was pressed.
 function MovedOn({ moved: { key, text }, onClose }: { moved: Moved; onClose: () => void }) {
   return (
-    <p role="status" className="m-0 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 rounded-lg border border-lw-line-strong bg-lw-surface px-3.5 py-2.5 text-[13px] text-lw-text">
+    <p role="status" className="m-0 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 rounded-lg border border-lw-line-strong bg-lw-surface px-3.5 py-2.5 text-body-dense text-lw-text">
       <b className="font-lw-mono text-xs font-medium">{key}</b><span className="min-w-0 break-words">{text}</span>
       <Button variant="outline" size="sm" className="ml-auto max-md:min-h-11" aria-label={`Close: ${key} ${text}`} onClick={onClose}>Close</Button>
     </p>

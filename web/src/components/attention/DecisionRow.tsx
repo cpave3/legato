@@ -3,15 +3,14 @@ import { Link } from "react-router-dom"
 import type { AttentionItem } from "../../lib/attention"
 import { decisionOf, type StreamDecision } from "../../lib/attentionDecision"
 import { clock, knownAt } from "../../lib/mission"
-import { shortAge } from "../../lib/needsYou"
 import { entryCard } from "../../lib/needsYouIcons"
 import type { WorkItem, WorkSource } from "../../lib/workItems"
 import { useNow } from "../../hooks/useNow"
 import { useWorkNow } from "../../hooks/useWorkNow"
 import { ActsProvider } from "../mission/act/ActsProvider"
 import { ActSaid, DecisionAction } from "../mission/act/DecisionAction"
-import { Chip, KeepPlace } from "../mission/parts"
-import { EntryHead } from "../needsYou/NeedsYouRow"
+import { KeepPlace, LastKnown } from "../mission/parts"
+import { Age, EntryHead } from "../needsYou/NeedsYouRow"
 
 // The work's decisions in Attention: each is made as on Mission Control, and
 // nothing here says whether it needs the operator.
@@ -59,11 +58,11 @@ export function DecisionBody({ item, seen }: { item: AttentionItem; seen: Seen }
 
 // DecisionRow is a decision as an entry of the stream.
 export function DecisionRow({ item, seen, here }: { item: AttentionItem; seen: Seen; here?: boolean }) {
-  const when = item.decision?.last_known ? <Chip>Last known</Chip> : <span>· {shortAge(item.decision?.since ?? item.updated_at)}</span>
+  const when = item.decision?.last_known ? <LastKnown /> : <Age at={item.decision?.since ?? item.updated_at} />
   return (
     <article aria-label={item.title} data-here={here ? "true" : undefined} className={entryCard(here === true)}>
       <EntryHead item={item} here={here} when={when} />
-      <Link data-keep={`title:${item.work?.task_id}`} to={item.work_href ?? ""} className="m-0 break-words text-[13px] font-semibold leading-snug text-lw-text no-underline hover:underline">{item.title}</Link>
+      <Link data-keep={`title:${item.work?.task_id}`} to={item.work_href ?? ""} className="m-0 break-words text-body-dense font-semibold leading-snug text-lw-text no-underline hover:underline">{item.title}</Link>
       <DecisionBody item={item} seen={seen} />
     </article>
   )

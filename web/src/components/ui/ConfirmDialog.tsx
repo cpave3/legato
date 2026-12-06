@@ -21,11 +21,11 @@ export function ConfirmDialog({ title, message, confirmLabel = "Confirm", destru
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <DialogBody>
-          <p className="text-sm text-zinc-300">{message}</p>
+          <p className="text-sm text-lw-text">{message}</p>
         </DialogBody>
         <DialogFooter>
           <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
-          <Button type="button" variant={destructive ? "destructive" : "primary"} size="sm" onClick={onConfirm}>{confirmLabel}</Button>
+          <Button type="button" variant={destructive ? "danger-outline" : "primary"} size="sm" onClick={onConfirm}>{confirmLabel}</Button>
         </DialogFooter>
       </DialogPanel>
     </Dialog>

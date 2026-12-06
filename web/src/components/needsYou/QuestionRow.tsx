@@ -4,12 +4,11 @@ import { useServer } from "../../hooks/useServer"
 import { approvalAsker, dismissApproval, type Approval } from "../../lib/approvals"
 import type { AttentionItem } from "../../lib/attention"
 import { setFocusMode } from "../../lib/focusMode"
-import { shortAge } from "../../lib/needsYou"
 import { entryCard } from "../../lib/needsYouIcons"
 import { approvalQuestions, recommended } from "../../lib/questionDrafts"
 import { useApprovalDecision, useScrollIntoViewWhen } from "../approvals/useApprovalCard"
 import { Chip } from "../ui/Chip"
-import { button, EntryHead, quiet } from "./NeedsYouRow"
+import { Age, button, EntryHead, quiet } from "./NeedsYouRow"
 
 export interface QuestionRowProps {
   approval: Approval
@@ -52,8 +51,8 @@ export function QuestionRow({ approval, onDone, here = false, focused = false, o
   return (
     <article ref={ref} aria-label={approval.title} data-here={here ? "true" : undefined} data-focused={focused ? "true" : undefined}
       className={entryCard(here || focused)}>
-      <EntryHead item={{ signal_kind: "operator_question", task_id: approval.task_id, task_key: of?.task_key, work_href: of?.work_href }} here={here} when={<span>· {shortAge(approval.created_at)}</span>} />
-      <p className="m-0 break-words text-[13px] font-semibold leading-snug text-lw-text">{approval.title}</p>
+      <EntryHead item={{ signal_kind: "operator_question", task_id: approval.task_id, task_key: of?.task_key, work_href: of?.work_href }} here={here} when={<Age at={approval.created_at} />} />
+      <p className="m-0 break-words text-body-dense font-semibold leading-snug text-lw-text">{approval.title}</p>
       {shown && <p className="m-0 break-words text-xs leading-snug text-lw-text">{shown}</p>}
       {asker && <p className="m-0 text-xs leading-snug text-lw-text-2">{asker} asks</p>}
       {!single && (

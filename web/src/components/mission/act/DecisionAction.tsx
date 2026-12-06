@@ -16,7 +16,7 @@ interface Look { variant: "primary" | "outline"; className: string }
 // Attention stream.
 type Place = "row" | "head" | "also" | "stream"
 
-const looks: Record<Place, string> = { row: "w-full min-h-11 text-[13px] @xl:min-h-9 @xl:px-3", head: "min-h-11 @max-xl:w-full", also: "min-h-11", stream: "min-h-11 px-3 text-[13px] md:min-h-8 md:text-xs" }
+const looks: Record<Place, string> = { row: "w-full min-h-11 text-body-dense @xl:min-h-9 @xl:px-3", head: "min-h-11 @max-xl:w-full", also: "min-h-11", stream: "min-h-11 px-3 text-body-dense md:min-h-8 md:text-xs" }
 
 const holds = "aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
 
@@ -74,7 +74,7 @@ function GitHubLink({ item, decision, look, keep, off, named }: ButtonProps) {
   )
 }
 
-const link = "inline-flex min-h-11 items-center self-center text-[13px] text-lw-link underline-offset-2 hover:underline @xl:min-h-7 md:min-h-7"
+const link = "inline-flex min-h-11 items-center self-center text-body-dense text-lw-link underline-offset-2 hover:underline @xl:min-h-7 md:min-h-7"
 
 // Watching is a press that waits for GitHub, with the way back there.
 function Watching({ item, decision, look, keep, named }: ButtonProps) {
@@ -128,7 +128,7 @@ function Choice({ item, decision, choice, off, look }: { item: WorkItem; decisio
   return <Button {...look} {...keep} onClick={() => acts.choose(item, decision, choice)}>{choice.label}</Button>
 }
 
-const said = "m-0 min-w-0 break-words text-[13px] leading-[18px]"
+const said = "m-0 min-w-0 break-words text-body-dense"
 
 // ActSaid is how a decision's last press went, and what it waits for.
 export function ActSaid({ item, decision }: { item: WorkItem; decision: WorkDecision }) {

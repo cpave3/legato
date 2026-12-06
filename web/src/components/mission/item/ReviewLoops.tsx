@@ -49,7 +49,7 @@ export function ReviewLoops({ item, now }: { item: WorkItemView; now: number }) 
         {loop.run_id && <> · <Link to={`/workflows/runs/${encodeURIComponent(loop.run_id)}`} className={textLink}>Open run</Link></>}
       </>}>
         {passes.length === 0
-          ? <p className="m-0 px-4 py-2.5 text-[13px] text-lw-text-2">No pass yet</p>
+          ? <p className="m-0 px-4 py-2.5 text-body-dense text-lw-text-2">No pass yet</p>
           : <Rows rows={passes} render={(pass) => <PassRow key={pass.pass} pass={pass} now={now} />} />}
       </MainSection>
     )

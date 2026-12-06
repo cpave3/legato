@@ -19,7 +19,7 @@ const borders: Record<string, string> = { error: "border-lw-error/50", live: "bo
 function Healing({ item, now }: { item: WorkItemView; now: number }) {
   const healing = item.stall?.healing
   if (!healing) return null
-  return <span className="text-[13px] text-lw-text-2">Try {healing.try} of {healing.of} at {clock(healing.next_at, now)}</span>
+  return <span className="text-body-dense text-lw-text-2">Try {healing.try} of {healing.of} at {clock(healing.next_at, now)}</span>
 }
 
 // StateHead is where an item stands that has nothing for the operator to
@@ -48,4 +48,4 @@ export function StateHead({ item, off, now }: { item: WorkItemView; off: boolean
   )
 }
 
-const link = "inline-flex min-h-11 items-center text-[13px] text-lw-link underline-offset-2 hover:underline"
+const link = "inline-flex min-h-11 items-center text-body-dense text-lw-link underline-offset-2 hover:underline"

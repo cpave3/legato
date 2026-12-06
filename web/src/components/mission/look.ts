@@ -1,9 +1,14 @@
 import { useId, useState } from "react"
+import type { ChipTone } from "../ui/Chip"
 
 export type Tone = "needs" | "error" | "live" | "done" | "plain"
 
 const inks: Record<Tone, string> = { needs: "text-lw-needs", error: "text-lw-error", live: "text-lw-live", done: "text-lw-done", plain: "text-lw-text" }
 export const ink = (tone: Tone) => inks[tone]
+
+// chipTone is a tone's state chip: plain is idle.
+const chipTones: Record<Tone, ChipTone> = { needs: "needs", error: "error", live: "live", done: "done", plain: "idle" }
+export const chipTone = (tone: Tone = "plain") => chipTones[tone]
 
 export const panel = "m-0 list-none overflow-hidden rounded-xl border border-lw-line bg-lw-surface p-0 shadow-[var(--shadow-lw-panel)]"
 

@@ -4,17 +4,15 @@ import { ChevronDown } from "lucide-react"
 import { cn } from "../../lib/utils"
 import { missionPath } from "../../lib/mission"
 import type { WorkItem } from "../../lib/workItems"
+import { Chip } from "../ui/Chip"
 import { ink, panel, type Tone } from "./look"
 
-// What Mission Control's lanes are made of.
+// What Mission's lanes are made of.
 
-const chips: Record<Tone, string> = {
-  needs: "bg-lw-needs-soft text-lw-needs", error: "bg-lw-error-soft text-lw-error", live: "bg-lw-live-soft text-lw-live",
-  done: "bg-lw-done-soft text-lw-done", plain: "bg-lw-idle-soft text-lw-text-2",
-}
-
-export function Chip({ tone = "plain", children }: { tone?: Tone; children: ReactNode }) {
-  return <span className={cn("inline-flex shrink-0 items-center whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium", chips[tone])}>{children}</span>
+// LastKnown marks what rests on a source that is behind: it was so when
+// that source was last read.
+export function LastKnown() {
+  return <Chip tone="idle">Last known</Chip>
 }
 
 // Section is a lane: a heading the strip leads to, and its rows.
@@ -42,7 +40,7 @@ export function ItemTitle({ item, className }: { item: Pick<WorkItem, "task_id" 
 }
 
 export function Why({ children }: { children: ReactNode }) {
-  return <p className="m-0 min-w-0 break-words text-[13px] leading-[18px] text-lw-text-2">{children}</p>
+  return <p className="m-0 min-w-0 break-words text-body-dense text-lw-text-2">{children}</p>
 }
 
 export function More({ fold }: { fold: { id: string; open: boolean; rest: number; toggle: () => void } | null }) {
@@ -50,7 +48,7 @@ export function More({ fold }: { fold: { id: string; open: boolean; rest: number
   return (
     <div className="border-t border-lw-line">
       <button type="button" aria-controls={fold.id} aria-expanded={fold.open} onClick={fold.toggle}
-        className="flex min-h-11 w-full items-center gap-1.5 px-4 text-left text-[13px] text-lw-link hover:underline">
+        className="flex min-h-11 w-full items-center gap-1.5 px-4 text-left text-body-dense text-lw-link hover:underline">
         <ChevronDown size={14} aria-hidden="true" className={cn(fold.open && "rotate-180")} />
         {fold.open ? "Show fewer" : `${fold.rest} more`}
       </button>

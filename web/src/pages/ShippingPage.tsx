@@ -19,7 +19,7 @@ import { ago } from "../lib/workflowView"
 import { ActsProvider } from "../components/mission/act/ActsProvider"
 import { ActSaid, DecisionAction } from "../components/mission/act/DecisionAction"
 import { Stopped } from "../components/mission/Notices"
-import { Chip, KeepPlace, More } from "../components/mission/parts"
+import { KeepPlace, LastKnown, More } from "../components/mission/parts"
 import { PageColumn } from "../components/shell/PageFrame"
 import { PageHeader } from "../components/shell/PageHeader"
 import { useFold } from "../components/mission/look"
@@ -275,7 +275,7 @@ function LoopRow({ loop, look, now, reload, work }: { loop: ShippingLoop; look: 
     <div className="min-w-0">
       <p className="m-0 flex max-w-full flex-wrap items-center gap-1.5">
         <StatusChip status={status} />
-        {loop.work && itemLastKnown(loop.work) && <Chip>Last known</Chip>}
+        {loop.work && itemLastKnown(loop.work) && <LastKnown />}
       </p>
       <Title loop={loop} />
       <WhyLine status={status} />

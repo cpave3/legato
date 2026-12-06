@@ -3,7 +3,8 @@ import { pullText, pullToneClass } from "../../../lib/pullStatus"
 import type { WorkItemPR, WorkItemView, WorkLayer } from "../../../lib/workItem"
 import type { WorkSource } from "../../../lib/workItems"
 import { cn } from "../../../lib/utils"
-import { Chip, Why } from "../parts"
+import { Chip } from "../../ui/Chip"
+import { Why } from "../parts"
 import { CardLink, MainSection, Row, Rows, textLink } from "./parts"
 
 // A pull request; its read is said where it is not the section's.
@@ -13,7 +14,7 @@ function PRRow({ pr, read, now }: { pr: WorkItemPR; read?: string; now: number }
       <a href={pr.url} target="_blank" rel="noopener noreferrer" aria-label={`#${pr.number}, in a new tab`} className={cn(textLink, "font-lw-mono text-xs")}>#{pr.number}</a>
       <div className="flex min-w-0 flex-col gap-0.5">
         <span className="min-w-0 break-words">{pr.title || pr.repo}</span>
-        <span className="flex flex-wrap gap-x-2 text-[13px]">
+        <span className="flex flex-wrap gap-x-2 text-body-dense">
           <span className={pullToneClass(pr.status.tone)}>{pullText(pr.status)}</span>
           {pr.waits_for && <span className="text-lw-text-2">Waits for {pr.waits_for}</span>}
           {pr.status.read_at && agoText(pr.status.read_at, now) !== agoText(read, now) && <span className="text-lw-text-2">read {agoText(pr.status.read_at, now)}</span>}
@@ -37,7 +38,7 @@ function OtherRow({ card, layers, item }: { card: string; layers: WorkLayer[]; i
   const approved = layers.filter((layer) => layer.approved).length
   return (
     <Row className="justify-between">
-      <span className="min-w-0 text-[13px] text-lw-text-2">{layers.length} {layers.length === 1 ? "PR" : "PRs"} of <CardLink taskId={card} card={item.cards[card]} />, in the same review</span>
+      <span className="min-w-0 text-body-dense text-lw-text-2">{layers.length} {layers.length === 1 ? "PR" : "PRs"} of <CardLink taskId={card} card={item.cards[card]} />, in the same review</span>
       {approved > 0 && <Chip tone="live">{approved === layers.length ? "Approved" : `${approved} approved`}</Chip>}
     </Row>
   )

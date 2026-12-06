@@ -4,7 +4,7 @@ import { cn } from "../../lib/utils"
 import { Button } from "../ui/Button"
 import type { Retry } from "../../hooks/useAnswered"
 
-const notice = "m-0 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 rounded-lg border px-3.5 py-2.5 text-[13px] text-lw-text"
+const notice = "m-0 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 rounded-lg border px-3.5 py-2.5 text-body-dense text-lw-text"
 
 // Behind says since when each source that is past its budget is.
 export function Behind({ sources, names, now }: { sources: WorkSource[]; names: Record<string, string>; now: number }) {
