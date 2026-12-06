@@ -6,7 +6,7 @@ sidebar:
 ---
 
 :::caution
-Only part of the knowledge base is built. Agents can create, read, search, edit and append to pages; workflow steps come in a later release.
+Only part of the knowledge base is built. Agents can create, read, search, edit and append to pages, and a task lists the pages it wrote; workflow steps come in a later release.
 :::
 
 The knowledge base is a set of Markdown pages that your agents and workflows write and read: how a system works, how you deploy, what a past investigation found. Legato keeps the pages in an Obsidian vault on your machine, or in a folder of one, so you can read, link and edit them in Obsidian like any other note.
@@ -112,6 +112,12 @@ Deployed v2 to production.
 An append never creates a page. A page whose line endings are Windows-style (CRLF) keeps them.
 
 Legato will not edit or append to a page whose properties it cannot read (YAML that does not parse): fix them in Obsidian first. A page made in Obsidian, with no properties, gets `updated` and `legato.updated_by` on its first edit, and no `created`.
+
+## A task's pages
+
+A task's detail on the board has a **Knowledge** tab once its agents or workflow runs have written a page. It lists each page they wrote, the most recent first, with each write under it: create, edit, append or replace, when, and who (the agent tool, or the workflow run and its step, which links to the run). **Open in Obsidian** opens the page in your vault. The tab updates as the task's agents write.
+
+A page that is no longer where it was written, because you moved, renamed or deleted it in Obsidian, or because you have since pointed the knowledge base at another vault or folder, is marked **Moved or deleted**, with no link: Legato does not look for where it went. When the vault cannot be reached, the tab is not shown.
 
 ## Limits
 
