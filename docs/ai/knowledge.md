@@ -2,7 +2,7 @@
 
 The knowledge base is a folder of Markdown pages that agents and workflows write and read: in v1, an Obsidian vault or a folder in one, outside Legato's data folder. Legato writes the pages and keeps an index of them in the database. It is not Learn's ledger, engram's memory or a task's notes. See [`GLOSSARY.md`](../../GLOSSARY.md) for the words: knowledge base, knowledge root, knowledge page, knowledge driver.
 
-What is built: the settings, the schema, the store calls, the driver seam with the Obsidian driver, and `KnowledgeService` (`Create`, `Read`, `Configured`, `Health`, `RootKey`; LEG-835; `Search`, LEG-838; `Edit` and `Append`, LEG-837), and the agent tools `knowledge_create`, `knowledge_read` (LEG-836), `knowledge_search` (LEG-838), `knowledge_edit` and `knowledge_append` (LEG-837; see § Agent tools). Nothing deletes pages, and there are no attachments.
+What is built: the settings, the schema, the store calls, the driver seam with the Obsidian driver, and `KnowledgeService` (`Create`, `Read`, `Configured`, `Health`, `RootKey`; LEG-835; `Search`, LEG-838; `Edit` and `Append`, LEG-837), and the agent tools `knowledge_create`, `knowledge_read` (LEG-836), `knowledge_search` (LEG-838), `knowledge_edit` and `knowledge_append` (LEG-837; see § Agent tools), and the page rules every write applies (LEG-840; see § Page rules). Nothing deletes pages, and there are no attachments.
 
 ### Settings
 
@@ -29,7 +29,7 @@ Section `knowledge` of Settings (`config.SectionKnowledge`, right after Learn), 
 | `*ConflictError` | `version_conflict`, with the version and the page's body now (without its frontmatter, as `Read` gives it) |
 | `*NameError` | its rule: `invalid_path` or `name_too_long` |
 | `*AmbiguousError` | `ambiguous_path` |
-| `*TooLargeError` | `page_too_large` |
+| `*TooLargeError` | `page_too_large` (the service refuses a write past the limit first, with its own message; see § Page rules) |
 
 A call makes its driver from the live configuration (`KnowledgeService.root`): `knowledge_off` when the driver is empty; `knowledge_unavailable` with the message `no vault set`, or `the vault overlaps Legato's data folder` when the vault is, holds or lies inside the data folder (links resolved), or the error's text when the configuration cannot be read (`settings.Effective`). The message of `knowledge_unavailable` is the detail, verbatim, and `Health` gives the same text as its detail. The folder setting is cleaned once (`knowledgeFolder`: `./a//b/` is `a/b`), so the driver, the root key and `obsidian://` links name one folder.
 
@@ -41,7 +41,7 @@ A call makes its driver from the live configuration (`KnowledgeService.root`): `
 
 ### The page
 
-`Create(ctx, actor, CreatePage{Title, Body, Folder, Name, Tags})` writes `Folder/Name.md` under the root. `Name` defaults to `Title`, kept as typed (NFC, no slug), with one `.md` (any case) dropped; neither gives `invalid_input`. `Folder` defaults to `general`; the vault engine makes missing sub-folders and applies the name rules. Tags lose a leading `#`, repeats (folded) are dropped keeping the first spelling, and one that is empty or that `obsidianmd` would not read as a tag is `invalid_input` naming it. No H1 is written; `Title` is only the default name.
+`Create(ctx, actor, CreatePage{Title, Body, Folder, Name, Tags})` writes `Folder/Name.md` under the root. `Name` defaults to `Title`, kept as typed (NFC, no slug), with one `.md` (any case) dropped; neither gives `invalid_input`. `Folder` defaults to the actor's repository, else `general` (§ Page rules); the vault engine makes missing sub-folders and applies the name rules. Tags lose a leading `#`, repeats (folded) are dropped keeping the first spelling, and one that is empty or that `obsidianmd` would not read as a tag is `invalid_input` naming it. No H1 is written; `Title` is only the default name.
 
 The file is the frontmatter block, one blank line, then the body with a final newline added when it lacks one. The frontmatter is written through `obsidianmd.EditFrontmatter`:
 
@@ -51,6 +51,8 @@ created: 2026-12-05T14:03:00
 updated: 2026-12-05T14:03:00
 tags:
   - ops
+aliases:
+  - 'Why: rollback?'
 legato:
   created_by:
     instance: <instance ID>
@@ -63,7 +65,7 @@ legato:
 ---
 ```
 
-- `created` and `updated` are local time with no offset, plain scalars: Obsidian's own date-and-time form. `tags: []` when there are none.
+- The keys come in this order: `created`, `updated`, `tags`, `aliases`, `legato`. `created` and `updated` are local time with no offset, plain scalars: Obsidian's own date-and-time form. `tags: []` when there are none. `aliases` is there only when the page has one (§ Page rules).
 - `KnowledgeActor` is an agent (`Task`, `Execution`, `AgentTool`, `Repo`) or a workflow step (`Run` set): a step's blocks are `instance`, `run`, `step`, `task` (its `RelatedTask`), `repo`, and `Task` is ignored. Empty keys are left out. `instance` is always `KnowledgeOptions.InstanceID`.
 - Later edits and appends set `updated` and `legato.updated_by` only (§ Editing and appending).
 
@@ -94,6 +96,24 @@ The result is `WrittenPage{Path, Version, URL}`: the real path, `sha256:` of the
 
 **Afterwards** the page is indexed and the write recorded in the same transaction (`recordWrite`, which `Create` uses too): a `knowledge_writes` row of kind `edit` or `append`, `hash_before` the version the change was made on and `hash_after` the version written. The tool layer broadcasts `knowledge_changed`.
 
+### Page rules
+
+`knowledge_rules.go` and `knowledge_repo.go` (LEG-840): the rules that keep pages organised and syncable. Checks run in this order, and nothing is written, recorded or indexed when one refuses: `invalid_input` (an empty title and name, a bad tag, an empty version), then the title and name rules (`invalid_path`, `name_too_long`), then `body_has_frontmatter`, then `page_too_large`.
+
+**Names.** The vault engine's rules (`obsidianvault.CheckPageName`, `CheckFolderName`, which `Create` applies again): `invalid_path` for `/ \ : * ? " < > |` or a control character, a segment that starts with `.`, starts or ends with a space or ends with a dot, an empty segment, a leading `/` or `..`; `name_too_long` for a name over 120 runes after NFC, or a segment over 255 bytes (the page's with `.md`). The message names the segment and what is wrong. `Name` is one segment, so a `/` in it is `invalid_path`.
+
+**Safe titles.** With no `Name`, the title is the name. A title holding any of `: ? / \ * " < > |` is `invalid_path` ``title "<title>" has `:`, `?`; give a name that has none``: the characters in the order they appear, each once, in backticks; the title is written as given, a `"` in it unescaped. A title that breaks another rule gets the engine's message followed by `; give a name that has none`.
+
+**Aliases.** When `Name` is given and differs from the title (exactly, after NFC; a difference of case counts), the title, in NFC, goes into `aliases` as a block list (`obsidianmd.List`; yaml.v3 quotes only when YAML needs it, `'Why: rollback?'`). The index fills `knowledge_pages.aliases` and the FTS `aliases` column from it, so search ranks an alias just below a title. Edits and appends never rename a page or change `aliases`: v1 has no renames.
+
+**The default folder.** An empty `Folder` is `<owner>/<name>` of `KnowledgeActor.Repo` when `SafeKnowledgeRepo` holds (exactly two segments, each a folder name the engine would make, so `owner/.github` is refused), else `general`. The tools fill `Repo` from the first source that is safe: the job clone at the working directory, the task's code context, the swarm parent's, then `RepoFromWorkDir(execution.WorkingDir)`. Case is kept as written; the engine resolves `owner/repo` onto an existing `Owner/Repo`, so the first writer's spelling stays. A workflow write passes the run's related repository (LEG-845).
+
+**The working directory's origin.** `RepoFromWorkDir(dir)` reads git's files and runs no git: it walks up from `dir` to the first `.git`, stopping before `$HOME` (so `~/.git` is never used) and at the file system's root. A `.git` folder's `config` is read; a `.git` file's `gitdir:` (relative to its folder) is followed, to its `commondir` for a linked worktree, else its own `config` (a submodule). The first `url` of `[remote "origin"]` is used (section name in any case, subsection exact, quotes and a trailing comment dropped); `insteadOf`, `include.path` and `includeIf` are not applied. `ParseRepoRemote(url)` takes `https://`, `http://`, `ssh://[user@]host[:port]/…` and scp-style `[user@]host:…`, on any host, and gives the last two path segments, without `.git`; credentials never reach the result. `file://`, `git://`, local paths, a path of fewer than two segments, or an owner or name holding `:` or `@` give none, and so `general`.
+
+**Frontmatter in a body.** A create or edit body for which `obsidianmd.HasFrontmatter` holds (a first line that is `---` and a later `---`) is `body_has_frontmatter`, "the body starts with frontmatter (a line --- … ---); remove the first ---, or give tags as the tags argument". A lone `---` at the top, with no later one, is a thematic break and passes. Append text is not checked: a `---` mid-file is never frontmatter.
+
+**Size.** The whole file after a create, edit or append, frontmatter included, is at most 1 MiB (1,048,576 bytes; `knowledgeMaxBytes`); past it the write is `page_too_large`, "page would be <n> bytes; the limit is 1048576", checked on the bytes about to be written (inside the engine's `Update` for an append), so the file, `knowledge_writes` and the index stay as they were. A page already over the limit on disk is the engine's `*TooLargeError` when read.
+
 ### Locks and indexing
 
 Each write holds this service's mutex and `<data_dir>/knowledge-write.lock`, a blocking `flock` shared by every Legato process on the data folder and never inside the vault (`lockWrites`). While it holds them, the write indexes the page it wrote through `indexPage` (`knowledge_index.go`), which LEG-839 (links) and LEG-842 (the rescan) extend rather than copy: it parses the bytes with `obsidianmd.Parse` and writes the page row, its tags, its search row and, for Legato's own writes, the `knowledge_writes` row, in one transaction (`store.UpsertKnowledgePage`). When the file was written and that transaction fails, the call is `index_failed` naming the path and the version written, with the message "the page was written (version <v>); do not repeat the write", so an agent never appends twice; the cause goes to the log, the file stays, and the rescan indexes it later.
@@ -107,7 +127,7 @@ Two Legatos creating the same page at once: the lock orders them, and the second
 - **Before searching**, `Health`: state `off` is `knowledge_off`, any other state but `ok` is `knowledge_unavailable` with the health's detail. The root searched is the health's `Root` (`RootKey`); only that root's rows are searched.
 - **The query.** Each typed word with a letter or digit is kept (`#`, `!!`, `…`, `&` are dropped) and the rest go through `sessionSearch` (`session_history.go`): each word a quoted prefix phrase, `"`, `*` and control characters removed, so FTS5 syntax (`AND`, `NEAR`, `title:`, parentheses) is read as words and never errors. `AND` is then a word like any other. The table's `porter unicode61 remove_diacritics 2` tokenizer and `prefix='2 3'` give stems ("rolling back" finds "rolled back"), prefixes ("roll" finds "rollback", two letters match) and no accents ("cafe" finds "café"); "rollback" does not find "rolled back", since nothing splits compounds. `C++` is `c` as a prefix, and matches every word starting with c.
 - **Filters** are SQL on `knowledge_pages` and `knowledge_tags`, never FTS syntax. `Folder` has `/` trimmed from both ends (`/` alone is no filter), is refused `invalid_path` for a `.` or `..` segment or a backslash, and is folded (`obsidianvault.Fold`); it matches `path_key LIKE <folder>/%`, whole segments at any depth (`projects` finds `projects/a/b.md`, not `projects2/x.md`). Each tag has its leading `#` and trailing `/` trimmed and is folded, an empty one dropped; it matches `tag_key = t OR tag_key LIKE t/%`, so `inbox` finds `inbox/to-read` and not `inboxes`; every tag given must match. Both `LIKE`s escape `\`, `%` and `_` (`likeUnder`, `ESCAPE '\'`).
-- **Ranking**: `bm25(knowledge_fts, 10.0, 6.0, 4.0, 3.0, 2.0, 1.0)` (title, aliases, tags, headings, path, body), ties by `path` in byte order. BM25 promises no strict order by column; with one hit each and like lengths, title ranks above tags, headings, path and body.
+- **Ranking**: `bm25(knowledge_fts, 10.0, 6.0, 4.0, 3.0, 2.0, 1.0)` (title, aliases, tags, headings, path, body), ties by `path` in byte order. BM25 promises no strict order by column; with one hit each and like lengths, title ranks above aliases, aliases above tags, and tags above headings, path and body.
 - **No words to match** (empty, `-`, `()`): the filters alone list pages, newest `changed_at` first, then `path`; with no filter either, the result is empty, never an error.
 - **Limit**: 10 when 0 or less, at most 50.
 - **Each result** (`SearchResult`): `path`, `title` (the file name without `.md`), `tags` (displayed forms, in `knowledge_tags` order), `snippet`, `updated` (`changed_at`, RFC 3339 UTC), `version`, `conflicted` (`conflict_of` is set; LEG-842 fills it). The snippet is `snippet(knowledge_fts, 5, …, '…', 12)` with control characters `\x02`/`\x03` as markers, turned into `**` only when present, so a page's own bold is never taken for a match; when the body did not match, it is the body's first 200 runes (ends trimmed, `…` when cut), read from the search row. White space at its ends is trimmed.
@@ -118,7 +138,7 @@ Two Legatos creating the same page at once: the lock orders them, and the second
 
 - **Wiring.** `cmd/legato/knowledge_runtime.go` (`knowledgeFor`) makes one `KnowledgeService` per process and store, over the process's `SettingsService` (`settingsFor`), with the data folder and this Legato's instance ID, read once there (`service.InstanceID`; on failure "" and a log line). The host broker (`hostBrokerDeps`, for sandboxed agents' `mcp.list` and `mcp.call`) and the unsandboxed `legato mcp serve` both pass it.
 - **Listing.** `mcpTools.all()` offers all five after `add_task_note` while `Configured` holds, asked on each listing; blind sessions never get them, and `MCPToolNames` names all five always. The host lists them for every `mcp.list`, so a knowledge base saved while Legato runs serves agents started after it. An agent's tool list is fixed when its MCP server starts (the sandbox relay lists once; the unsandboxed server builds its tools once), so an agent started earlier needs a restart. With none configured a call through the broker is `unknown_tool`; configured but unreachable, the tools are listed and a call is `knowledge_unavailable`.
-- **Attribution.** The actor comes from the caller's session, never its input: `Task` and `Execution` from its broker token (`BrokerCaller`, or `MCPOptions.TaskID` and `ExecutionID` unsandboxed), the caller's own task even for a swarm worker; `AgentTool` from `executions.agent_kind`, else the running agent session's `AgentKind`; `Repo` from the live job clone at the execution's working directory (`JobCloneByPath`), else the task's code-context repository, else the swarm parent's. `Run`, `Step` and `RelatedTask` stay empty: a workflow's agent writes as itself.
+- **Attribution.** The actor comes from the caller's session, never its input: `Task` and `Execution` from its broker token (`BrokerCaller`, or `MCPOptions.TaskID` and `ExecutionID` unsandboxed), the caller's own task even for a swarm worker; `AgentTool` from `executions.agent_kind`, else the running agent session's `AgentKind`; `Repo` from the live job clone at the execution's working directory (`JobCloneByPath`), else the task's code-context repository, else the swarm parent's, else the origin remote of the execution's working directory (`service.RepoFromWorkDir`, § Page rules); a repository `service.SafeKnowledgeRepo` refuses is passed over for the next source. `Run`, `Step` and `RelatedTask` stay empty: a workflow's agent writes as itself.
 - **Refusals.** `<code>: <message>`, then `path: …` and `version: …` for the facts the error carries (`page_not_found` names the path asked for). A `version_conflict` with a body then has a blank line, `Current body:` and the body (`knowledgeRefusal`; `KnowledgeError.Error()` stays short). A refusal is text only: `mcpserver` gives an error no Data. An input given empty is `invalid_input` with a `field:` line; an absent one is the schema's own error. Any other error is `internal_error: <err>`.
 - **Change broadcast.** A create, edit or append that succeeds sends IPC `knowledge_changed` with the caller's task; `handleIPCMessage` (and serve's forward list) publish `events.EventKnowledgeChanged` (`KnowledgeChangedPayload{TaskID}`), and the web server's `StartKnowledgeEvents` sends WebSocket `knowledge_changed` with `task_id`, for the task's activity (LEG-843).
 
@@ -128,4 +148,4 @@ One migration, `20261205T125047_knowledge.sql`, holds every table the knowledge 
 
 ### Errors
 
-`*KnowledgeError{Code, Message, Path, Version, Body}` (`page_not_found` from `Read` carries the path asked for): `knowledge_off`, `knowledge_unavailable`, `page_exists`, `page_not_found`, `ambiguous_path`, `invalid_path`, `name_too_long`, `invalid_input`, `index_failed`, `version_conflict`, `page_too_large`, `frontmatter_invalid`. LEG-840 adds more.
+`*KnowledgeError{Code, Message, Path, Version, Body}` (`page_not_found` from `Read` carries the path asked for): `knowledge_off`, `knowledge_unavailable`, `page_exists`, `page_not_found`, `ambiguous_path`, `invalid_path`, `name_too_long`, `invalid_input`, `index_failed`, `version_conflict`, `page_too_large`, `frontmatter_invalid`, `body_has_frontmatter`.
