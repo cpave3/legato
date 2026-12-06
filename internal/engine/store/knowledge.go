@@ -240,3 +240,116 @@ func nullIfEmpty(s string) any {
 	}
 	return s
 }
+
+// KnowledgeSearch is a search of one root's pages (LEG-838). Match is an
+// FTS5 expression the caller has made safe; with it the best matches come
+// first, without it the newest changed. Folder and Tags are folded keys:
+// a page must lie under Folder (whole segments, at any depth) and carry
+// each tag or a tag nested under it.
+type KnowledgeSearch struct {
+	Root   string
+	Match  string
+	Folder string
+	Tags   []string
+	Limit  int
+}
+
+// KnowledgeHit is one page a search found. Snippet is the body around the
+// match with the matched words in ** **, "" when the body did not match;
+// Head is the body's first 201 characters, white space at its ends
+// trimmed.
+type KnowledgeHit struct {
+	ID         int64          `db:"id"`
+	Path       string         `db:"path"`
+	Title      string         `db:"title"`
+	Version    string         `db:"version"`
+	ChangedAt  string         `db:"changed_at"`
+	ConflictOf sql.NullString `db:"conflict_of"`
+	Snippet    string         `db:"snippet"`
+	Head       string         `db:"head"`
+	Tags       []string       `db:"-"`
+}
+
+// The snippet's match markers: control characters, so the page's own
+// ** is never taken for a match.
+const (
+	knowledgeMatchOpen  = "\x02"
+	knowledgeMatchClose = "\x03"
+)
+
+// SearchKnowledge finds a root's pages, ranked by bm25 with the columns
+// weighted title 10, aliases 6, tags 4, headings 3, path 2, body 1, ties
+// to the path; without Match, newest changed_at first, then the path.
+func (s *Store) SearchKnowledge(ctx context.Context, q KnowledgeSearch) ([]KnowledgeHit, error) {
+	where := []string{`p.root = ?`}
+	args := []any{}
+	snippet, order := `''`, `p.changed_at DESC, p.path`
+	if q.Match != "" {
+		snippet = `snippet(knowledge_fts, 5, ?, ?, '…', 12)`
+		args = append(args, knowledgeMatchOpen, knowledgeMatchClose)
+		where = append(where, `knowledge_fts MATCH ?`)
+		order = `bm25(knowledge_fts, 10.0, 6.0, 4.0, 3.0, 2.0, 1.0), p.path`
+	}
+	args = append(args, q.Root)
+	if q.Match != "" {
+		args = append(args, q.Match)
+	}
+	if q.Folder != "" {
+		where = append(where, `p.path_key LIKE ? ESCAPE '\'`)
+		args = append(args, likeUnder(q.Folder))
+	}
+	for _, tag := range q.Tags {
+		where = append(where, `EXISTS (SELECT 1 FROM knowledge_tags t WHERE t.page_id = p.id AND (t.tag_key = ? OR t.tag_key LIKE ? ESCAPE '\'))`)
+		args = append(args, tag, likeUnder(tag))
+	}
+	args = append(args, q.Limit)
+	var hits []KnowledgeHit
+	if err := s.db.SelectContext(ctx, &hits, `
+		SELECT p.id, p.path, p.title, p.version, p.changed_at, p.conflict_of,
+			`+snippet+` AS snippet, substr(trim(knowledge_fts.body, char(9, 10, 13, 32)), 1, 201) AS head
+		FROM knowledge_fts JOIN knowledge_pages p ON p.id = knowledge_fts.rowid
+		WHERE `+strings.Join(where, ` AND `)+`
+		ORDER BY `+order+` LIMIT ?`, args...); err != nil {
+		return nil, err
+	}
+	if len(hits) == 0 {
+		return hits, nil
+	}
+	ids := make([]int64, len(hits))
+	at := make(map[int64]int, len(hits))
+	for i, hit := range hits {
+		ids[i], at[hit.ID] = hit.ID, i
+		hits[i].Tags = []string{}
+		hits[i].Snippet = markedSnippet(hit.Snippet)
+	}
+	query, inArgs, err := sqlx.In(`SELECT page_id, tag FROM knowledge_tags WHERE page_id IN (?) ORDER BY rowid`, ids)
+	if err != nil {
+		return nil, err
+	}
+	var tags []struct {
+		PageID int64  `db:"page_id"`
+		Tag    string `db:"tag"`
+	}
+	if err := s.db.SelectContext(ctx, &tags, s.db.Rebind(query), inArgs...); err != nil {
+		return nil, err
+	}
+	for _, tag := range tags {
+		hits[at[tag.PageID]].Tags = append(hits[at[tag.PageID]].Tags, tag.Tag)
+	}
+	return hits, nil
+}
+
+// markedSnippet is an FTS5 snippet with its match markers as **, "" when
+// it marks no match.
+func markedSnippet(s string) string {
+	if !strings.Contains(s, knowledgeMatchOpen) {
+		return ""
+	}
+	return strings.NewReplacer(knowledgeMatchOpen, "**", knowledgeMatchClose, "**").Replace(s)
+}
+
+// likeUnder is the LIKE pattern, escaped with \, of anything under the
+// folded key: key/ and more.
+func likeUnder(key string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(key) + "/%"
+}
