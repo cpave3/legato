@@ -69,7 +69,7 @@ func (s *agentSpawn) launchPrompt(ctx context.Context) (string, error) {
 	if s.opt.Blind {
 		return s.opt.LaunchPrompt, nil
 	}
-	prompt := s.withTools(s.withPeers(s.basePrompt()))
+	prompt := s.withTools(ctx, s.withPeers(s.basePrompt()))
 	if err := s.findRepository(ctx); err != nil {
 		return "", err
 	}
@@ -123,15 +123,25 @@ func (s *agentSpawn) withPeers(prompt string) string {
 
 // withTools adds the guidance about Legato's tools. It comes after the peer
 // decision, so that a session whose only launch prompt is this guidance still
-// gets its peers as a message.
-func (s *agentSpawn) withTools(prompt string) string {
+// gets its peers as a message. The knowledge guidance follows it.
+func (s *agentSpawn) withTools(ctx context.Context, prompt string) string {
 	if tp, ok := s.adapter.(BranchToolsPromptAdapter); ok && s.opt.Branches.Base != "" {
-		return joinPromptSections(prompt, tp.ToolsPromptFor(s.opt.Branches.Base, s.opt.Branches.Given, s.opt.Branches.Granted))
+		prompt = joinPromptSections(prompt, tp.ToolsPromptFor(s.opt.Branches.Base, s.opt.Branches.Given, s.opt.Branches.Granted))
+	} else if tp, ok := s.adapter.(ToolsPromptAdapter); ok {
+		prompt = joinPromptSections(prompt, tp.ToolsPrompt())
 	}
-	if tp, ok := s.adapter.(ToolsPromptAdapter); ok {
-		return joinPromptSections(prompt, tp.ToolsPrompt())
+	return joinPromptSections(prompt, s.knowledgeSection(ctx))
+}
+
+// knowledgeSection is the knowledge guidance for an agent tool that takes
+// it in the launch prompt (LEG-841), read now so a knowledge base saved
+// while Legato runs reaches the next spawn. A blind spawn never comes here.
+func (s *agentSpawn) knowledgeSection(ctx context.Context) string {
+	kp, ok := s.adapter.(KnowledgePromptAdapter)
+	if !ok || s.a.knowledgeGuidance == nil || s.opt.Blind || !kp.KnowledgeInLaunchPrompt() {
+		return ""
 	}
-	return prompt
+	return s.a.knowledgeGuidance(ctx)
 }
 
 // promptNeedsProject says whether the launch prompt depends on the project

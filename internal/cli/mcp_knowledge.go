@@ -32,10 +32,37 @@ type MCPKnowledge interface {
 // IPCKnowledgeChanged tells running Legatos that a task wrote a page.
 const IPCKnowledgeChanged = "knowledge_changed"
 
+// KnowledgeGuidance tells an agent to use the knowledge base (LEG-841). It
+// is added to the server's instructions whenever the session is offered the
+// knowledge tools, and to the launch prompt of an agent tool that does not
+// pass those instructions on (service.KnowledgePromptAdapter). It names the
+// tools, never a page: pages are not pushed into prompts.
+const KnowledgeGuidance = `## Knowledge
+
+This Legato has a knowledge base: pages shared with other agents and the operator, who reads them in Obsidian. Before you start, search it with knowledge_search for what is already written about your work, and read a page with knowledge_read. When you work out something worth keeping (how a part of the system fits together, how an outside API behaves, why an option was rejected), write it up with knowledge_create, or add to an existing page with knowledge_edit or knowledge_append. Pages are internal-public: never put secrets, tokens or credentials in them.`
+
+// KnowledgeGuidanceFor is KnowledgeGuidance while k has a knowledge base
+// configured, else "": what a spawn adds to a launch prompt, read again at
+// each spawn.
+func KnowledgeGuidanceFor(ctx context.Context, k interface{ Configured(context.Context) bool }) string {
+	if k == nil || !k.Configured(ctx) {
+		return ""
+	}
+	return KnowledgeGuidance
+}
+
+// knowledgeOffered says whether the session is offered the knowledge tools:
+// a knowledge base is configured and the session is not blind. The tools
+// and the guidance in the server's instructions both follow it, so the
+// guidance never names tools the session lacks.
+func (m *mcpTools) knowledgeOffered() bool {
+	return m.opts.Knowledge != nil && !m.blindSession() && m.opts.Knowledge.Configured(context.Background())
+}
+
 // knowledgeTools are offered while a knowledge base is configured, even
 // one that cannot be reached now: a call then says why.
 func (m *mcpTools) knowledgeTools() []mcpserver.Tool {
-	if m.opts.Knowledge == nil || !m.opts.Knowledge.Configured(context.Background()) {
+	if !m.knowledgeOffered() {
 		return nil
 	}
 	return []mcpserver.Tool{m.knowledgeCreate(), m.knowledgeRead(), m.knowledgeSearch(), m.knowledgeEdit(), m.knowledgeAppend()}

@@ -63,7 +63,7 @@ Some tools are offered only when they can work:
 - The three peer tools need tmux.
 - `request_access` needs credentials in the configuration.
 - `reply_case` needs `integrations.argus`.
-- `knowledge_create`, `knowledge_read`, `knowledge_search`, `knowledge_edit` and `knowledge_append` need a [knowledge base](/legato/using/knowledge/) set in **Settings › Knowledge**. They are offered while one is set, even when its vault cannot be reached; a call then says why. An agent gets its tools when it starts, so an agent started before you set the knowledge base gets them when you restart it. A page an agent writes names its own task, agent tool and repository, whatever it asks.
+- `knowledge_create`, `knowledge_read`, `knowledge_search`, `knowledge_edit` and `knowledge_append` need a [knowledge base](/legato/using/knowledge/) set in **Settings › Knowledge**. They are offered while one is set, even when its vault cannot be reached; a call then says why. While one is set, Legato also tells each agent to search it before starting and to write up what is worth keeping. An agent gets its tools and that guidance when it starts, so an agent started before you set the knowledge base gets them when you restart it. A page an agent writes names its own task, agent tool and repository, whatever it asks.
 
 A swarm worker's `task_context` and `add_task_note` act on the swarm's parent task, and a swarm worker cannot subscribe to a page.
 
