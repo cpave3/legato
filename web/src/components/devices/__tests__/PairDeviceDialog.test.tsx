@@ -211,16 +211,16 @@ describe("PairDeviceDialog states", () => {
   it("shows the server's refusal, or its silence", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ error: "busy pairing" }, 409)))
     render(<PairDeviceDialog baseUrl="" onClose={() => {}} />)
-    expect((await screen.findByRole("alert")).textContent).toBe("busy pairing")
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not pair: busy pairing")
     expect(screen.queryByText(/Asking the server/)).toBeNull()
     cleanup()
     vi.stubGlobal("fetch", vi.fn(async () => new Response("nope", { status: 500 })))
     render(<PairDeviceDialog baseUrl="" onClose={() => {}} />)
-    expect((await screen.findByRole("alert")).textContent).toBe("The server answered 500.")
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not pair: the server answered 500.")
     cleanup()
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("down") }))
     render(<PairDeviceDialog baseUrl="" onClose={() => {}} />)
-    expect((await screen.findByRole("alert")).textContent).toBe("The server did not answer.")
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not reach the server.")
   })
 
   it("closes without cancelling once paired, from Done or the backdrop", async () => {

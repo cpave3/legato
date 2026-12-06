@@ -2,20 +2,21 @@ import { useState, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { ConfigSetting } from "../../lib/configSettings"
 import { canReconnect, chatBotStateLabel, fetchChatBots, reconnectChatBot, type ChatBotStatus } from "../../lib/chatBots"
-import { cn } from "../../lib/utils"
+import { couldNot } from "../../lib/couldNot"
+import { Button } from "../ui/Button"
+import { Chip, type ChipTone } from "../ui/Chip"
 import { RegistrySettings } from "./RegistrySettings"
-import { quietButton } from "./SettingsUI"
 
 // How often the card reads the bots' status while it is shown.
 const pollEvery = 5000
 
-const tones: Record<string, string> = {
-  connected: "bg-lw-live-soft text-lw-live",
-  elsewhere: "bg-lw-live-soft text-lw-live",
-  connecting: "bg-lw-raised text-lw-text-2",
-  backing_off: "bg-lw-needs-soft text-lw-needs",
-  auth_failed: "bg-lw-error-soft text-lw-error",
-  disabled: "bg-lw-raised text-lw-text-2",
+const tones: Record<string, ChipTone> = {
+  connected: "live",
+  elsewhere: "live",
+  connecting: "neutral",
+  backing_off: "needs",
+  auth_failed: "error",
+  disabled: "idle",
 }
 
 const chatBotsKey = (baseUrl: string) => [baseUrl, "chat-bots"]
@@ -33,7 +34,7 @@ export function ChatBotCard({ name, title, settings, baseUrl, intro, setup }: {
 }) {
   return (
     <section id={`chat-bot-${name}`} aria-label={`${title} bot`} className="scroll-mt-20 lg:scroll-mt-6">
-      <div className="mb-3 space-y-2 text-[13px] leading-relaxed text-lw-text-2">
+      <div className="mb-3 space-y-2 text-body-dense leading-relaxed text-lw-text-2">
         <p>{intro}</p>
         <details>
           <summary className="w-fit cursor-pointer text-lw-link hover:underline">How to set up the app</summary>
@@ -59,7 +60,7 @@ function ChatBotStatusLine({ name, title, baseUrl }: { name: string; title: stri
     try {
       queryClient.setQueryData(chatBotsKey(baseUrl), await reconnectChatBot(baseUrl, name))
     } catch (reason) {
-      setRefusal(reason instanceof Error ? reason.message : String(reason))
+      setRefusal(couldNot(`reconnect the ${title} bot`, reason))
     } finally {
       setBusy(false)
     }
@@ -70,10 +71,10 @@ function ChatBotStatusLine({ name, title, baseUrl }: { name: string; title: stri
   return (
     <div role="group" aria-label={`${title} connection`} className="mb-3 flex flex-col gap-1.5">
       <span className="flex flex-wrap items-center gap-2">
-        <span className={cn("inline-flex items-center rounded px-1.5 py-px text-[11px] leading-[18px]", tones[bot.state] ?? tones.disabled)}>{chatBotStateLabel(bot.state)}</span>
+        <Chip tone={tones[bot.state] ?? "idle"}>{chatBotStateLabel(bot.state)}</Chip>
         {bot.state === "backing_off" && bot.next_attempt && <span className="text-xs text-lw-text-2">Trying again at {new Date(bot.next_attempt).toLocaleTimeString()}</span>}
         {!bot.configured && bot.enabled && <span className="text-xs text-lw-text-2">Name its tokens below.</span>}
-        {canReconnect(bot.state) && <button type="button" className={quietButton + " ml-auto"} aria-label={`Reconnect ${title}`} disabled={busy} onClick={() => void reconnect()}>Reconnect</button>}
+        {canReconnect(bot.state) && <Button variant="outline" size="sm" className="ml-auto" aria-label={`Reconnect ${title}`} disabled={busy} onClick={() => void reconnect()}>Reconnect</Button>}
       </span>
       {bot.last_error && <p className="text-xs text-lw-error">{bot.last_error}</p>}
       {refusal && <p role="alert" className="text-xs text-lw-error">{refusal}</p>}

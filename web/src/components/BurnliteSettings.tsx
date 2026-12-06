@@ -1,6 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from "react"
 import { Flame } from "lucide-react"
-import { SettingsCard, primaryButton, quietButton } from "./settings/SettingsUI"
+import { SettingsCard } from "./settings/SettingsUI"
+import { Button } from "./ui/Button"
+import { fieldFocus } from "./ui/fieldFocus"
+import { couldNot } from "../lib/couldNot"
 import { InlineNotice } from "./ui/InlineNotice"
 import {
   connectBurnlite,
@@ -12,9 +15,7 @@ import {
 } from "../lib/integrations"
 
 const code = "rounded bg-lw-raised px-1 font-lw-mono text-lw-text-2"
-const input = "min-h-10 min-w-0 flex-1 rounded-lg border border-lw-line-strong bg-lw-raised px-3 text-sm text-lw-text outline-none focus:border-lw-accent disabled:opacity-60"
-const alert = "rounded border border-red-900 bg-red-950/60 px-2 py-1.5 text-xs text-red-300"
-const dangerButton = "inline-flex min-h-10 items-center justify-center rounded-lg bg-red-600 px-3.5 text-sm font-medium text-white hover:bg-red-500 disabled:opacity-50"
+const input = `min-h-9 min-w-0 flex-1 rounded-md border border-lw-line-strong bg-lw-ground px-3 text-sm text-lw-text outline-none disabled:opacity-60 ${fieldFocus}`
 
 /** How connecting went, from the address the server's OAuth callback sent the browser to. */
 export interface ConnectOutcome {
@@ -35,10 +36,6 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
       <dd className="min-w-0 flex-1 break-words text-sm text-lw-text">{children}</dd>
     </div>
   )
-}
-
-function message(reason: unknown): string {
-  return reason instanceof Error ? reason.message : String(reason)
 }
 
 // BurnliteSettings connects Legato to Burnlite, whose tasks the import dialog
@@ -94,7 +91,7 @@ function Connect({ baseUrl, burnlite }: { baseUrl: string; burnlite: BurnliteOve
     try {
       leaveFor(await connectBurnlite(baseUrl, address.trim()))
     } catch (reason) {
-      setError(message(reason))
+      setError(couldNot("connect to Burnlite", reason))
       setBusy(false)
     }
   }
@@ -116,9 +113,9 @@ function Connect({ baseUrl, burnlite }: { baseUrl: string; burnlite: BurnliteOve
           placeholder="https://burnlite.example.com"
           className={`${input} font-lw-mono`}
         />
-        <button type="submit" className={primaryButton} disabled={busy || !address.trim()}>{busy ? "Connecting…" : "Connect"}</button>
+        <Button type="submit" size="sm" disabled={busy || !address.trim()}>{busy ? "Connecting…" : "Connect"}</Button>
       </div>
-      {error && <p role="alert" className={alert}>{error}</p>}
+      {error && <InlineNotice variant="error">{error}</InlineNotice>}
     </form>
   )
 }
@@ -146,7 +143,7 @@ function Connected({ baseUrl, burnlite, onChanged, onDisconnected }: {
     try {
       leaveFor(await connectBurnlite(baseUrl, url))
     } catch (reason) {
-      setError(message(reason))
+      setError(couldNot("connect to Burnlite", reason))
       setReconnecting(false)
     }
   }
@@ -160,7 +157,7 @@ function Connected({ baseUrl, burnlite, onChanged, onDisconnected }: {
       setProjects(saved.projects.join(", "))
       onChanged(saved)
     } catch (reason) {
-      setError(message(reason))
+      setError(couldNot("save the projects", reason))
     } finally {
       setSaving(false)
     }
@@ -174,7 +171,7 @@ function Connected({ baseUrl, burnlite, onChanged, onDisconnected }: {
       setConfirming(false)
       onDisconnected()
     } catch (reason) {
-      setError(message(reason))
+      setError(couldNot("disconnect from Burnlite", reason))
     } finally {
       setDisconnecting(false)
     }
@@ -199,7 +196,7 @@ function Connected({ baseUrl, burnlite, onChanged, onDisconnected }: {
             {burnlite.connection.read_only && (
               <span className="mt-1.5 flex flex-col items-start gap-1.5 text-xs text-lw-danger sm:flex-row sm:items-center sm:gap-3">
                 <span>Read only: connect again to let workflows write tickets.</span>
-                <button type="button" className={quietButton} disabled={reconnecting} onClick={() => void reconnect()}>{reconnecting ? "Connecting…" : "Connect again"}</button>
+                <Button variant="outline" size="sm" disabled={reconnecting} onClick={() => void reconnect()}>{reconnecting ? "Connecting…" : "Connect again"}</Button>
               </span>
             )}
           </Row>
@@ -222,7 +219,7 @@ function Connected({ baseUrl, burnlite, onChanged, onDisconnected }: {
                 className={`${input} font-lw-mono`}
               />
               {!burnlite.projects_from_config && (
-                <button type="submit" className={quietButton} disabled={saving}>{saving ? "Saving…" : "Save"}</button>
+                <Button type="submit" variant="outline" size="sm" disabled={saving}>{saving ? "Saving…" : "Save"}</Button>
               )}
             </div>
             <span className="text-xs text-lw-text-2">
@@ -234,7 +231,7 @@ function Connected({ baseUrl, burnlite, onChanged, onDisconnected }: {
           </form>
         </Row>
       </dl>
-      {error && <p role="alert" className={alert}>{error}</p>}
+      {error && <InlineNotice variant="error">{error}</InlineNotice>}
       <div className="flex flex-wrap items-center gap-2">
         {confirming ? (
           <>
@@ -242,11 +239,11 @@ function Connected({ baseUrl, burnlite, onChanged, onDisconnected }: {
               Stop reading tasks from Burnlite?
               {burnlite.connection.mcp_connection && ` Agents lose Burnlite's tools too (MCP connection ${burnlite.connection.mcp_connection}).`}
             </span>
-            <button type="button" className={dangerButton} disabled={disconnecting} onClick={() => void disconnect()}>Disconnect from Burnlite</button>
-            <button type="button" className={quietButton} disabled={disconnecting} onClick={() => setConfirming(false)}>Keep</button>
+            <Button variant="danger-outline" size="sm" disabled={disconnecting} onClick={() => void disconnect()}>Disconnect from Burnlite</Button>
+            <Button variant="ghost" size="sm" disabled={disconnecting} onClick={() => setConfirming(false)}>Keep</Button>
           </>
         ) : (
-          <button type="button" className={quietButton} onClick={() => setConfirming(true)}>Disconnect</button>
+          <Button variant="outline" size="sm" onClick={() => setConfirming(true)}>Disconnect</Button>
         )}
       </div>
     </>

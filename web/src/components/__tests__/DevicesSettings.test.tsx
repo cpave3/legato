@@ -97,7 +97,7 @@ describe("DevicesSettings", () => {
     expect(await screen.findByText("Pixel")).toBeTruthy()
     expect(screen.queryByText(/No phone signs approvals yet/)).toBeNull()
     expect(screen.getByText("titan")).toBeTruthy()
-    expect(screen.getByText("waiting for approval")).toBeTruthy()
+    expect(screen.getByText("Waiting for approval")).toBeTruthy()
     expect(screen.getByText("Not used yet")).toBeTruthy()
     expect(screen.getByText(`Last signed ${new Date("2026-10-29T10:00:00Z").toLocaleString()}`)).toBeTruthy()
     expect(screen.queryByRole("list")).toBeTruthy()
@@ -119,7 +119,7 @@ describe("DevicesSettings", () => {
     expect((await screen.findByRole("status")).textContent).toBe("Pixel was removed.")
     mockRemove.mockRejectedValueOnce(new Error("refused"))
     fireEvent.click(screen.getByRole("button", { name: "Remove" }))
-    expect((await screen.findByRole("alert")).textContent).toBe("refused")
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not remove Pixel: refused")
     expect(screen.queryByRole("status")).toBeNull()
   })
 
@@ -132,7 +132,7 @@ describe("DevicesSettings", () => {
     expect((await screen.findByRole("status")).textContent).toBe("This computer's passkey now signs approvals.")
     mockEnrollPasskey.mockRejectedValueOnce("cancelled by the operator")
     fireEvent.click(screen.getByRole("button", { name: "Add a passkey for this computer" }))
-    expect((await screen.findByRole("alert")).textContent).toBe("cancelled by the operator")
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not add the passkey: cancelled by the operator")
     mockSupported = false
   })
 
@@ -159,9 +159,9 @@ describe("DevicesSettings", () => {
     send({ status: "pending" })
     expect(screen.getByRole("status").textContent).toBe("Approve this phone on a phone that is already enrolled.")
     send({ status: "error" })
-    expect(screen.getByRole("alert").textContent).toBe("The phone could not enroll.")
+    expect(screen.getByRole("alert").textContent).toBe("Could not enroll this phone.")
     send({ status: "error", error: "no key" })
-    expect(screen.getByRole("alert").textContent).toBe("no key")
+    expect(screen.getByRole("alert").textContent).toBe("Could not enroll this phone: no key")
     fireEvent.click(screen.getByRole("button", { name: "Sign approvals with this device" }))
     expect(screen.queryByRole("alert")).toBeNull()
     expect(screen.queryByRole("status")).toBeNull()

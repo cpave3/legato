@@ -1,9 +1,11 @@
 import { useModalLayer } from "../ui/useModalLayer"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Check, Eye, X } from "lucide-react"
+import { Check, Eye, Loader2, X } from "lucide-react"
 import { encode } from "uqr"
 import { apiFetch } from "../../lib/api"
 import { useWebSocket } from "../../hooks/useWebSocket"
+import { Button } from "../ui/Button"
+import { InlineNotice } from "../ui/InlineNotice"
 
 // A pairing request of the server (GET/POST/DELETE /api/pairing): a phone in
 // the Legato app pairs by typing its four words. See mobile/README.md § Pairing.
@@ -83,7 +85,7 @@ function HiddenQrCode({ text }: { text: string }) {
         <QrCode text={text} />
       </div>
       <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/40 text-xs font-medium text-white transition-colors group-hover:bg-black/30">
-        <Eye size={16} />
+        <Eye size={16} aria-hidden />
         Show QR code
       </span>
     </button>
@@ -127,7 +129,7 @@ function pairingInit(method: "GET" | "POST" | "DELETE", purpose: PairingPurpose)
 // pairingError is what to say of a refused request, or null for an answer.
 function pairingError(res: Response, body: { error?: string }): string | null {
   if (res.status === 404) return "This server cannot pair by phrase. Update Legato on it."
-  if (!res.ok) return body.error ?? `The server answered ${res.status}.`
+  if (!res.ok) return `Could not pair: ${body.error ?? `the server answered ${res.status}.`}`
   return null
 }
 
@@ -152,7 +154,7 @@ function usePairing(baseUrl: string, purpose: PairingPurpose) {
         setError("")
         setStatus(body as PairingStatus)
       } catch {
-        setError("The server did not answer.")
+        setError("Could not reach the server.")
       }
     },
     [baseUrl, purpose],
@@ -202,42 +204,33 @@ export function PairDeviceDialog({ baseUrl, purpose = "phone", onClose }: { base
         aria-modal="true"
         aria-labelledby="pair-device-title"
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[calc(100dvh-1rem)] w-full flex-col overflow-hidden rounded-t-2xl border-t border-lw-line-strong bg-lw-surface font-lw text-[15px] leading-5 text-lw-text shadow-[0_24px_60px_rgba(0,0,0,.5)] sm:w-[480px] sm:rounded-xl sm:border sm:text-[13px]"
+        className="flex max-h-[calc(100dvh-1rem)] w-full flex-col overflow-hidden rounded-t-2xl border-t border-lw-line-strong bg-lw-surface font-lw text-sm leading-5 text-lw-text shadow-[var(--shadow-lw-overlay)] sm:w-[480px] sm:rounded-xl sm:border"
       >
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-lw-line px-5 py-3.5">
           <div>
-            <h2 id="pair-device-title" className="text-base font-semibold sm:text-sm">{purposeText[purpose].title}</h2>
+            <h2 id="pair-device-title" className="text-base font-semibold">{purposeText[purpose].title}</h2>
             <p className="text-xs text-lw-text-2">{purposeText[purpose].how}</p>
           </div>
-          <button
-            onClick={close}
-            aria-label="Close"
-            className="flex h-11 w-11 items-center justify-center rounded-md text-lw-text-2 transition-colors hover:bg-lw-raised hover:text-lw-text sm:h-8 sm:w-8"
-          >
-            <X size={16} />
-          </button>
+          <Button variant="ghost" size="icon-sm" onClick={close} aria-label="Close">
+            <X size={16} aria-hidden />
+          </Button>
         </div>
 
         <div className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-5">
           {error ? (
-            <div role="alert" className="rounded-md border border-lw-danger-line bg-lw-error-soft px-3 py-2 text-xs text-lw-danger">
-              {error}
-            </div>
+            <InlineNotice variant="error">{error}</InlineNotice>
           ) : <PairingState status={status} purpose={purpose} now={now} />}
         </div>
 
         <div className="flex shrink-0 justify-end gap-2 border-t border-lw-line px-5 py-3">
           {status && ended[status.state] && (
-            <button
-              onClick={() => void request("POST")}
-              className="h-11 rounded-md border border-lw-line-strong px-4 text-sm text-lw-text hover:bg-lw-raised sm:h-8 sm:px-3"
-            >
+            <Button variant="outline" size="sm" onClick={() => void request("POST")}>
               New phrase
-            </button>
+            </Button>
           )}
-          <button onClick={close} className="h-11 rounded-md bg-lw-accent px-4 text-sm font-medium text-[var(--theme-canvas,#fff)] hover:opacity-90 sm:h-8 sm:px-3">
+          <Button size="sm" onClick={close}>
             Done
-          </button>
+          </Button>
         </div>
       </div>
     </div>
@@ -252,16 +245,16 @@ function PairingState({ status, purpose, now }: { status: PairingStatus | null; 
   const replaced = status.state === "open" && shownPurpose !== purpose
   return <>
     {replaced && (
-      <p role="status" className="rounded-md border border-lw-line-strong bg-lw-ground px-3 py-2 text-xs text-lw-needs">
+      <InlineNotice variant="warning">
         Another request replaced this one: the phrase below now pairs {purposeName[shownPurpose]}.
-      </p>
+      </InlineNotice>
     )}
 
     {status.state === "open" && status.phrase && <OpenPhrase status={status} phrase={status.phrase} purpose={shownPurpose} now={now} />}
 
     {status.state === "paired" && (
       <p className="flex items-center gap-2 text-sm text-lw-live">
-        <Check size={16} />
+        <Check size={16} aria-hidden />
         {pairedMessage(status)}
       </p>
     )}
@@ -302,7 +295,7 @@ function OpenPhrase({ status, phrase, purpose, now }: { status: PairingStatus; p
       {status.attempts_left < 5 && <span className="text-lw-needs">{status.attempts_left} tries left</span>}
     </p>
     <p className="flex items-center gap-2 text-xs text-lw-text-2">
-      <span className="h-2 w-2 animate-pulse rounded-full bg-lw-accent" />
+      <Loader2 size={14} aria-hidden className="animate-spin text-lw-text-2 motion-reduce:animate-none" />
       {purposeText[purpose].waiting}
     </p>
   </>

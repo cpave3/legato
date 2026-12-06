@@ -46,7 +46,7 @@ describe("CredentialsSettings", () => {
     const fetch = vi.mocked(globalThis.fetch)
     fetch.mockRejectedValueOnce(new Error("Offline"))
     render(<MemoryRouter><CredentialsSettings baseUrl="http://legato" /></MemoryRouter>)
-    expect((await screen.findByRole("alert")).textContent).toContain("Offline")
+    expect((await screen.findByRole("alert")).textContent).toContain("Could not load credentials: Offline")
     fireEvent.click(screen.getByRole("button", { name: "Retry credentials" }))
     expect(await screen.findByText("legato://eleven-key")).toBeTruthy()
     expect(screen.queryByRole("alert")).toBeNull()

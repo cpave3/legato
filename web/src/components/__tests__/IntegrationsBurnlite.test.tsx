@@ -79,7 +79,7 @@ describe("IntegrationsSettings › Burnlite", () => {
     render(<IntegrationsSettings baseUrl="" />)
     const card = await burnliteCard()
     fireEvent.click(within(card).getByRole("button", { name: "Connect" }))
-    expect((await within(card).findByRole("alert")).textContent).toContain("Unlock Legato's secret store first")
+    expect((await within(card).findByRole("alert")).textContent).toContain("Could not connect to Burnlite: Unlock Legato's secret store first")
     expect(leaveFor).not.toHaveBeenCalled()
   })
 
@@ -185,7 +185,7 @@ describe("IntegrationsSettings › Burnlite", () => {
     const projects = within(card).getByRole("textbox", { name: "Projects" })
     fireEvent.change(projects, { target: { value: "E" } })
     fireEvent.click(within(card).getByRole("button", { name: "Save" }))
-    expect((await within(card).findByRole("alert")).textContent).toContain("not a Burnlite project key")
+    expect((await within(card).findByRole("alert")).textContent).toMatch(/^Could not save the projects: .*not a Burnlite project key/)
 
     fireEvent.change(projects, { target: { value: "" } })
     fireEvent.click(within(card).getByRole("button", { name: "Save" }))

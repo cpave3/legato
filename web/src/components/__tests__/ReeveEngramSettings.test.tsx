@@ -43,6 +43,7 @@ describe("ReeveEngramSettings", () => {
     expect((screen.getByRole("textbox", { name: "The Reeve's seed" }) as HTMLTextAreaElement).value).toBe(template)
     expect(screen.getByText("The person wants short answers")).toBeTruthy()
     expect(screen.getByText("Worker 2 drops off the wifi")).toBeTruthy()
+    expect(screen.getByText("Built in")).toBeTruthy()
   })
 
   it("removes a memory and a thread", async () => {

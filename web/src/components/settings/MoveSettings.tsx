@@ -2,8 +2,10 @@ import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { DatabaseZap } from "lucide-react"
 import { fetchMovable, moveSettings, type SettingsMove } from "../../lib/configSettings"
+import { couldNot } from "../../lib/couldNot"
+import { Button } from "../ui/Button"
 import { useConfirm } from "../ui/useConfirm"
-import { SettingsCard, primaryButton, quietButton } from "./SettingsUI"
+import { SettingsCard } from "./SettingsUI"
 
 const entryKey = (e: { list: string; name: string }) => `${e.list}/${e.name}`
 
@@ -39,7 +41,7 @@ export function MoveSettings({ baseUrl }: { baseUrl: string }) {
       await moveSettings(baseUrl, chosen)
       setState("restarting")
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setError(couldNot("move the settings", reason))
       setState("idle")
     }
   }
@@ -49,9 +51,9 @@ export function MoveSettings({ baseUrl }: { baseUrl: string }) {
       description="These are set in config.yaml. Moved, they can be changed here and by the Reeve; config.yaml is rewritten without them, keeping its comments, with a backup beside it. Legato restarts, and goes back to the old file if it does not start.">
       {dialog}
       {movable.isPending && <p role="status" className="text-sm text-lw-text-2">Loading movable settings…</p>}
-      {movable.isError && <div role="alert" className="text-sm text-lw-error">
-        Could not load movable settings: {movable.error.message}{movable.data ? " Showing last checked items. Retry before moving." : ""}
-        <button type="button" className={quietButton} onClick={() => void movable.refetch()}>Retry</button>
+      {movable.isError && <div className="flex flex-col items-start gap-2">
+        <p role="alert" className="text-sm text-lw-error">Could not load movable settings: {movable.error.message}{movable.data ? " Showing last checked items. Retry before moving." : ""}</p>
+        <Button variant="outline" size="sm" onClick={() => void movable.refetch()}>Retry</Button>
       </div>}
       {movable.isSuccess && all.length === 0 && <p className="text-sm text-lw-text-2">No settings can move from config.yaml.</p>}
       <ul className="flex flex-col gap-1" aria-label="Settings to move">
@@ -65,9 +67,9 @@ export function MoveSettings({ baseUrl }: { baseUrl: string }) {
         ))}
       </ul>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button type="button" className={primaryButton} disabled={count === 0 || state !== "idle" || movable.isError || movable.isFetching} onClick={() => void move()}>
+        <Button size="sm" disabled={count === 0 || state !== "idle" || movable.isError || movable.isFetching} onClick={() => void move()}>
           Move {count} to the database and restart
-        </button>
+        </Button>
         {state === "moving" && <span role="status" className="text-sm text-lw-text-2">Moving…</span>}
         {state === "restarting" && <span role="status" className="text-sm text-lw-text-2">Restarting…</span>}
       </div>

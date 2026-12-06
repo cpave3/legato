@@ -27,7 +27,6 @@
 :root[data-theme]:not([data-theme="legato"]) .bg-emerald-950\/40,
 :root[data-theme]:not([data-theme="legato"]) .bg-emerald-950\/60,
 :root[data-theme]:not([data-theme="legato"]) .bg-emerald-950\/\[0\.25\] { background-color: var(--material-successSurface); }
-:root[data-theme]:not([data-theme="legato"]) .bg-emerald-500,
 :root[data-theme]:not([data-theme="legato"]) .bg-emerald-600 { background-color: var(--theme-success); color: var(--theme-canvas); }
 :root[data-theme]:not([data-theme="legato"]) .hover\:bg-emerald-500:hover { background-color: var(--theme-success); color: var(--theme-canvas); }
 :root[data-theme]:not([data-theme="legato"]) .border-emerald-500,
@@ -67,7 +66,6 @@
 :root[data-theme]:not([data-theme="legato"]) .text-purple-300,
 :root[data-theme]:not([data-theme="legato"]) .text-violet-300,
 :root[data-theme]:not([data-theme="legato"]) .text-indigo-100,
-:root[data-theme]:not([data-theme="legato"]) .text-indigo-200,
 :root[data-theme]:not([data-theme="legato"]) .text-indigo-300,
 :root[data-theme]:not([data-theme="legato"]) .text-indigo-400 { color: var(--theme-keyword); }
 :root[data-theme]:not([data-theme="legato"]) .hover\:text-indigo-200:hover,
@@ -97,8 +95,7 @@
 :root[data-theme]:not([data-theme="legato"]) .bg-zinc-950\/55,
 :root[data-theme]:not([data-theme="legato"]) .bg-zinc-950\/60,
 :root[data-theme]:not([data-theme="legato"]) .bg-zinc-950\/80,
-:root[data-theme]:not([data-theme="legato"]) .bg-zinc-950\/90,
-:root[data-theme]:not([data-theme="legato"]) .bg-zinc-950\/95 { background-color: var(--theme-canvas); }
+:root[data-theme]:not([data-theme="legato"]) .bg-zinc-950\/90 { background-color: var(--theme-canvas); }
 :root[data-theme]:not([data-theme="legato"]) .bg-zinc-800,
 :root[data-theme]:not([data-theme="legato"]) .bg-zinc-800\/60,
 :root[data-theme]:not([data-theme="legato"]) .bg-zinc-800\/70 { background-color: var(--material-raised); }

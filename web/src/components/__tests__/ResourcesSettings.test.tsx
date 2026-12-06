@@ -87,6 +87,6 @@ describe("ResourcesSettings", () => {
     fireEvent.change(screen.getByLabelText("Path 1"), { target: { value: "/nowhere" } })
     fireEvent.click(screen.getByRole("button", { name: "Save" }))
 
-    expect((await screen.findByRole("alert")).textContent).toContain("/nowhere does not exist")
+    expect((await screen.findByRole("alert")).textContent).toMatch(/^Could not save the resource: .*\/nowhere does not exist/)
   })
 })

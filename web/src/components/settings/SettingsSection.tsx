@@ -29,7 +29,7 @@ export function SettingsSectionView({ section, content }: { section: SettingsSec
   const groups = sectionGroups(section, settings)
   return <section id={`section-${section.id}`} aria-labelledby={`section-${section.id}-title`} className="flex flex-col gap-6">
     <div>
-      <h2 id={`section-${section.id}-title`} className="text-xl font-semibold text-lw-text">{section.title}</h2>
+      <h2 id={`section-${section.id}-title`} className="text-base font-semibold text-lw-text">{section.title}</h2>
       {section.intro && <p className="mt-1 max-w-2xl text-sm text-lw-text-2">{section.intro}</p>}
     </div>
     {groups.map((group) => {

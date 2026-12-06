@@ -100,7 +100,7 @@ describe("RepositoryGuidanceSettings", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Guidance" }), { target: { value: "Other." } })
     fireEvent.click(screen.getByRole("button", { name: "Save" }))
 
-    expect((await screen.findByRole("alert")).textContent).toMatch(/set in config.yaml/)
+    expect((await screen.findByRole("alert")).textContent).toMatch(/^Could not save the guidance: .*set in config.yaml/)
     expect((screen.getByRole("textbox", { name: "Repository" }) as HTMLInputElement).value).toBe("acme/web-app")
   })
 })

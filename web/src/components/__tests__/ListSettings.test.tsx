@@ -143,7 +143,7 @@ describe("List forms", () => {
     fireEvent.click(await screen.findByRole("button", { name: "New workspace" }))
     fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "work" } })
     fireEvent.click(screen.getByRole("button", { name: "Save" }))
-    expect((await screen.findByRole("alert")).textContent).toContain("already has an entry")
+    expect((await screen.findByRole("alert")).textContent).toBe('Could not save work: workspaces "work": config.yaml already has an entry of this name')
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("work")
   })
 
@@ -577,7 +577,7 @@ describe("A list card", () => {
     expect(await screen.findByText("Awaiting approval: approve this removal on your phone or with a passkey.")).toBeTruthy()
     mockRemove.mockRejectedValueOnce(new Error("in use"))
     fireEvent.click(within(screen.getByTestId("entry-workspaces-Home")).getByRole("button", { name: "Remove Home" }))
-    expect((await screen.findByRole("alert")).textContent).toBe("in use")
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not remove Home: in use")
   })
 
   it("hides an entry's buttons while it is edited", async () => {
@@ -592,7 +592,7 @@ describe("A list card", () => {
     mockFetch.mockRejectedValue(new Error("lists are down"))
     render(<QueryClientProvider client={new QueryClient()}><ListSettings baseUrl="http://legato" /></QueryClientProvider>)
     expect(screen.getByText("Loading lists…")).toBeTruthy()
-    expect((await screen.findByRole("alert")).textContent).toContain("lists are down")
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not load the lists: lists are down")
     expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy()
   })
 

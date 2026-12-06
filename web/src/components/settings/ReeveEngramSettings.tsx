@@ -3,7 +3,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Brain } from "lucide-react"
 import { fetchReeveEngram, removeReeveMemory, removeReeveThread, saveReeveSeed } from "../../lib/reeve"
 import { queryKeys } from "../../lib/query"
-import { SettingsCard, primaryButton, quietButton } from "./SettingsUI"
+import { couldNot } from "../../lib/couldNot"
+import { Button } from "../ui/Button"
+import { Chip } from "../ui/Chip"
+import { fieldFocus } from "../ui/fieldFocus"
+import { SettingsCard } from "./SettingsUI"
 import { useReeveName } from "../../lib/reeveName"
 
 // ReeveEngramSettings is the Reeve's own engram: its seed, which changes
@@ -20,7 +24,8 @@ export function ReeveEngramSettings({ baseUrl }: { baseUrl: string }) {
   const loaded = engram.data?.seed.text
   useEffect(() => { if (loaded !== undefined) setSeed(loaded) }, [loaded])
 
-  const run = async (what: string, action: () => Promise<unknown>, done?: string) => {
+  // what is the busy key; doing, what a refusal says could not be done.
+  const run = async (what: string, doing: string, action: () => Promise<unknown>, done?: string) => {
     setBusy(what)
     setError("")
     setNotice("")
@@ -29,13 +34,13 @@ export function ReeveEngramSettings({ baseUrl }: { baseUrl: string }) {
       if (done) setNotice(done)
       await queryClient.invalidateQueries({ queryKey: queryKeys.reeveEngram(baseUrl) })
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setError(couldNot(doing, reason))
     } finally {
       setBusy("")
     }
   }
   const signed = `Approve the change on your phone, or with a passkey, and ${reeve.mid}'s next session starts with this seed.`
-  const proposeSeed = (text: string) => run("seed", () => saveReeveSeed(baseUrl, text), signed)
+  const proposeSeed = (text: string) => run("seed", "save the seed", () => saveReeveSeed(baseUrl, text), signed)
 
   if (engram.isError) {
     return <SettingsCard id="reeve-engram" icon={Brain} title={`${reeve.start}'s engram`} description={`This server does not keep ${reeve.mid}'s engram: it is older, or runs without tmux.`} />
@@ -57,15 +62,15 @@ export function ReeveEngramSettings({ baseUrl }: { baseUrl: string }) {
       <label className="flex flex-col gap-1 text-xs text-lw-text-2">
         <span className="flex flex-wrap items-center gap-2">
           The seed
-          <span className="rounded bg-lw-raised px-1.5 text-[11px] text-lw-text-2">{data.seed.edited ? "edited" : "built in"}</span>
+          <Chip>{data.seed.edited ? "Edited" : "Built in"}</Chip>
           <span className="text-lw-faint">One of {reeve.mid}'s own rules: a change needs a signature.</span>
         </span>
         <textarea aria-label={`${reeve.start}'s seed`} value={seed} onChange={(e) => setSeed(e.target.value)} rows={8}
-          className="w-full rounded-lg border border-lw-line bg-lw-ground px-2 py-1.5 font-lw-mono text-xs text-lw-text" />
+          className={`w-full rounded-md border border-lw-line-strong bg-lw-ground px-2 py-1.5 font-lw-mono text-xs text-lw-text outline-none ${fieldFocus}`} />
       </label>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <button type="button" className={primaryButton} disabled={busy !== "" || seed.trim() === "" || seed.trim() === data.seed.text.trim()}
-          onClick={() => void proposeSeed(seed)}>Save the seed</button>
+        <Button size="sm" disabled={busy !== "" || seed.trim() === "" || seed.trim() === data.seed.text.trim()}
+          onClick={() => void proposeSeed(seed)}>Save the seed</Button>
       </div>
       {data.seed.newer && (
         <div className="mt-3 rounded-lg border border-lw-line p-3 text-xs text-lw-text-2" data-testid="reeve-seed-newer">
@@ -74,9 +79,9 @@ export function ReeveEngramSettings({ baseUrl }: { baseUrl: string }) {
             <summary className="cursor-pointer">Show it</summary>
             <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-lw-ground p-2 font-lw-mono">{data.seed.template}</pre>
           </details>
-          <button type="button" className={`${quietButton} mt-2`} disabled={busy !== ""} onClick={() => void proposeSeed(data.seed.template)}>
+          <Button variant="outline" size="sm" className="mt-2" disabled={busy !== ""} onClick={() => void proposeSeed(data.seed.template)}>
             Use the new built-in seed
-          </button>
+          </Button>
         </div>
       )}
       {notice && <p role="status" className="mt-2 text-xs text-lw-text-2">{notice}</p>}
@@ -92,15 +97,15 @@ export function ReeveEngramSettings({ baseUrl }: { baseUrl: string }) {
                 <li key={m.id} className="flex items-start gap-2 py-2 text-sm" data-testid={`reeve-memory-${m.id}`}>
                   <div className="min-w-0 flex-1">
                     <p className="whitespace-pre-wrap break-words text-lw-text">{m.body}</p>
-                    <p className="text-[11px] text-lw-faint">{m.kind} · {m.source} · {new Date(m.created).toLocaleDateString()}</p>
+                    <p className="flex flex-wrap gap-x-3 text-xs text-lw-faint"><span>{m.kind}</span><span>{m.source}</span><span>{new Date(m.created).toLocaleDateString()}</span></p>
                   </div>
-                  <button type="button" className={quietButton} disabled={busy !== ""}
-                    onClick={() => void run(`memory:${m.id}`, () => removeReeveMemory(baseUrl, m.id))}>Remove</button>
+                  <Button variant="danger-outline" size="sm" disabled={busy !== ""}
+                    onClick={() => void run(`memory:${m.id}`, "remove the memory", () => removeReeveMemory(baseUrl, m.id))}>Remove</Button>
                 </li>
               ))}
             </ul>
           )}
-        <p className="mt-1 text-[11px] text-lw-faint">Removing a memory deletes it for good. To edit one, use <code>engram edit</code> with <code>ENGRAM_HOME={data.store}</code>.</p>
+        <p className="mt-1 text-xs text-lw-faint">Removing a memory deletes it for good. To edit one, use <code>engram edit</code> with <code>ENGRAM_HOME={data.store}</code>.</p>
       </section>
 
       <section className="mt-4 border-t border-lw-line pt-3" aria-label={`${reeve.start}'s open threads`}>
@@ -114,10 +119,10 @@ export function ReeveEngramSettings({ baseUrl }: { baseUrl: string }) {
                   <div className="min-w-0 flex-1">
                     <p className="break-words text-lw-text">{t.title}</p>
                     {t.body && <p className="whitespace-pre-wrap break-words text-xs text-lw-text-2">{t.body}</p>}
-                    <p className="text-[11px] text-lw-faint">opened {new Date(t.opened).toLocaleDateString()}</p>
+                    <p className="text-xs text-lw-faint">Opened {new Date(t.opened).toLocaleDateString()}</p>
                   </div>
-                  <button type="button" className={quietButton} disabled={busy !== ""}
-                    onClick={() => void run(`thread:${t.id}`, () => removeReeveThread(baseUrl, t.id))}>Remove</button>
+                  <Button variant="danger-outline" size="sm" disabled={busy !== ""}
+                    onClick={() => void run(`thread:${t.id}`, "remove the thread", () => removeReeveThread(baseUrl, t.id))}>Remove</Button>
                 </li>
               ))}
             </ul>

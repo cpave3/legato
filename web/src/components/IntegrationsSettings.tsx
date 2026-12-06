@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { KeySquare, Radar } from "lucide-react"
 import { SettingsCard } from "./settings/SettingsUI"
+import { Chip } from "./ui/Chip"
+import { InlineNotice } from "./ui/InlineNotice"
 import { BurnliteSettings, type ConnectOutcome } from "./BurnliteSettings"
 import { fetchIntegrations, type ArgusOverview, type IntegrationToken, type IntegrationsOverview } from "../lib/integrations"
 import { reasonText } from "../lib/nativeAgentView"
@@ -58,7 +60,7 @@ export function IntegrationsSettings({ baseUrl, only, argusSetHere }: { baseUrl:
   useComeIntoView(overview, root)
 
   if (error) {
-    return <p role="alert" className="rounded border border-red-900 bg-red-950/60 px-2 py-1.5 text-xs text-red-300">{error}</p>
+    return <InlineNotice variant="error">{error}</InlineNotice>
   }
   if (!overview) return null
 
@@ -91,7 +93,7 @@ function useIntegrations(baseUrl: string) {
     let live = true
     fetchIntegrations(baseUrl)
       .then((o) => { if (live) setOverview(o) })
-      .catch((reason) => { if (live) setError(reasonText(reason)) })
+      .catch((reason) => { if (live) setError(`Could not load integrations: ${reasonText(reason)}`) })
     return () => { live = false }
   }, [baseUrl])
 
@@ -153,7 +155,7 @@ function ReplyCounts({ pending, failed }: { pending: number; failed: number }) {
   return (
     <span className="mt-1 block text-xs text-lw-text-2">
       {pending > 0 && `${pending} waiting to send`}
-      {pending > 0 && failed > 0 && " · "}
+      {pending > 0 && failed > 0 && ", "}
       {failed > 0 && `${failed} failed`}
     </span>
   )
@@ -176,9 +178,9 @@ function TokensCard({ tokens }: { tokens: IntegrationToken[] }) {
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-lw-mono text-sm text-lw-text">{t.name}</span>
               {t.scopes.map((s) => (
-                <span key={s} className="rounded bg-lw-raised px-1.5 py-0.5 font-lw-mono text-[10px] text-lw-text-2">{s}</span>
+                <Chip key={s}>{s}</Chip>
               ))}
-              {t.revoked_at && <span className="rounded bg-lw-raised px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-lw-danger">revoked</span>}
+              {t.revoked_at && <Chip tone="error">Revoked</Chip>}
             </div>
             <span className="text-xs text-lw-faint">
               Made {when(t.created_at)}
@@ -193,6 +195,6 @@ function TokensCard({ tokens }: { tokens: IntegrationToken[] }) {
 
 // tokenUse says when a token was revoked, else last used.
 function tokenUse(t: IntegrationToken): string {
-  if (t.revoked_at) return ` · revoked ${when(t.revoked_at)}`
-  return t.last_used_at ? ` · last used ${when(t.last_used_at)}` : " · not used yet"
+  if (t.revoked_at) return `, revoked ${when(t.revoked_at)}`
+  return t.last_used_at ? `, last used ${when(t.last_used_at)}` : ", not used yet"
 }

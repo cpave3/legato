@@ -4,7 +4,8 @@ import { useServer } from "../../hooks/useServer"
 import { appThemes } from "../../lib/appTheme"
 import { fetchThemePreference, saveThemePreference } from "../../lib/serverTheme"
 import { queryKeys } from "../../lib/query"
-import { quietButton } from "./SettingsUI"
+import { Button } from "../ui/Button"
+import { fieldFocus } from "../ui/fieldFocus"
 
 export function ServerThemeSettings() {
   const { baseUrl } = useServer()
@@ -33,13 +34,13 @@ function PreferenceEditor({ baseUrl }: { baseUrl: string }) {
     {preference.isPending ? <p role="status" className="text-sm text-lw-text-2">Loading preference…</p> : preference.data &&
       <select id="server-preferred-theme" aria-describedby="server-theme-description" value={preference.data.id} disabled={busy}
         onChange={event => void save(event.target.value)}
-        className="min-h-10 max-w-full rounded-lg border border-lw-line-strong bg-lw-raised px-3 text-sm text-lw-text disabled:opacity-50">
+        className={`min-h-9 max-w-full rounded-md border border-lw-line-strong bg-lw-ground px-3 text-sm text-lw-text focus:outline-none disabled:cursor-not-allowed disabled:text-lw-text-2 ${fieldFocus}`}>
         <option value="">No preference</option>
         {appThemes.map(theme => <option key={theme.id} value={theme.id}>{theme.name}</option>)}
       </select>}
     {(error || preference.error) && <div>
       <p role="alert" className="text-sm text-lw-error">{error || preference.error?.message}</p>
-      <button type="button" className={`${quietButton} mt-2`} disabled={busy || preference.isFetching} onClick={() => { setError(""); void preference.refetch() }}>Reload preference</button>
+      <Button variant="outline" size="sm" className="mt-2" disabled={busy || preference.isFetching} onClick={() => { setError(""); void preference.refetch() }}>Reload preference</Button>
     </div>}
   </div>
 }

@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Download } from "lucide-react"
-import { SettingsCard, primaryButton, quietButton } from "./settings/SettingsUI"
+import { SettingsCard } from "./settings/SettingsUI"
+import { Button } from "./ui/Button"
 import { applyToolUpdate, applyUpdate, checkForUpdates, rollbackTool, setUpdateMode, type ToolStatus, type UpdateMode, type UpdateStatus } from "../lib/updates"
 import { cn } from "../lib/utils"
 import type { ConfigSetting } from "../lib/configSettings"
@@ -84,7 +85,7 @@ export function UpdatesSettings({ status, baseUrl, modeSetting, onChanged }: { s
         <dt className="text-lw-text-2">State</dt>
         <dd className="text-lw-text">
           {states[status.state] ?? status.state}
-          {status.checked_at && <span className="text-lw-faint"> · checked {new Date(status.checked_at).toLocaleString()}</span>}
+          {status.checked_at && <span className="text-lw-faint">, checked {new Date(status.checked_at).toLocaleString()}</span>}
         </dd>
       </dl>
       {status.error && <p className="mt-2 text-xs text-lw-error">{status.error}</p>}
@@ -107,14 +108,14 @@ export function UpdatesSettings({ status, baseUrl, modeSetting, onChanged }: { s
       </fieldset>
 
       <div className="mt-4 flex flex-wrap gap-2">
-        <button className={quietButton} disabled={busy !== ""} onClick={() => void run("check", () => checkForUpdates(baseUrl))}>
+        <Button variant="outline" size="sm" disabled={busy !== ""} onClick={() => void run("check", () => checkForUpdates(baseUrl))}>
           {busy === "check" ? "Checking…" : "Check now"}
-        </button>
+        </Button>
         {status.available && status.latest && (
-          <button className={primaryButton} disabled={busy !== "" || status.state === "installing" || status.state === "restarting"}
+          <Button size="sm" disabled={busy !== "" || status.state === "installing" || status.state === "restarting"}
             onClick={() => void run("apply", () => applyUpdate(baseUrl))}>
             Update to {status.latest}
-          </button>
+          </Button>
         )}
       </div>
       {toolRows}
@@ -135,26 +136,26 @@ function ToolRows({ tools, busy, onUpdate, onRollback }: { tools: ToolStatus[]; 
         const state = tool.state === "unmanaged" && tool.detail ? tool.detail : (toolStates[tool.state] ?? tool.state)
         return (
           <div key={tool.name} className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-            <span className="font-mono text-lw-text">{tool.name}</span>
-            {tool.version && <span className="font-mono text-lw-text-2">{tool.version}</span>}
+            <span className="font-lw-mono text-lw-text">{tool.name}</span>
+            {tool.version && <span className="font-lw-mono text-lw-text-2">{tool.version}</span>}
             <span className="text-xs text-lw-text-2">{state}</span>
             {tool.managed && tool.channel && <span className="text-xs text-lw-faint">{tool.channel} channel</span>}
             {tool.managed && tool.last_good && <span className="text-xs text-lw-faint">last known good {tool.last_good}</span>}
             {tool.managed && tool.held && <span className="text-xs text-lw-faint">{tool.held} held back</span>}
             {tool.managed && tool.available && tool.latest && (
-              <button className={primaryButton} disabled={working} onClick={() => onUpdate(tool.name)}>
+              <Button variant="outline" size="sm" disabled={working} onClick={() => onUpdate(tool.name)}>
                 Update {tool.name} to {tool.latest}
-              </button>
+              </Button>
             )}
             {tool.managed && tool.channel && tool.state === "failed" && !tool.available && tool.version && (
-              <button className={primaryButton} disabled={working} onClick={() => onUpdate(tool.name)}>
+              <Button variant="outline" size="sm" disabled={working} onClick={() => onUpdate(tool.name)}>
                 Fetch {tool.name} {tool.version} again
-              </button>
+              </Button>
             )}
             {tool.managed && tool.can_rollback && tool.last_good && (
-              <button className={quietButton} disabled={working} onClick={() => onRollback(tool.name)}>
+              <Button variant="outline" size="sm" disabled={working} onClick={() => onRollback(tool.name)}>
                 Roll {tool.name} back to {tool.last_good}
-              </button>
+              </Button>
             )}
             {tool.error && tool.state === "failed" && <p className="w-full text-xs text-lw-error">{tool.error}</p>}
           </div>

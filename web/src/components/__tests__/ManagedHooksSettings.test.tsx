@@ -62,7 +62,7 @@ describe("ManagedHooksSettings", () => {
   it("marks a broken hook with its error and offers no toggle for it", async () => {
     render(<ManagedHooksSettings baseUrl="" />)
     const broken = await screen.findByRole("listitem", { name: "broken" })
-    expect(within(broken).getByText("error")).toBeTruthy()
+    expect(within(broken).getByText("Error")).toBeTruthy()
     expect(within(broken).getByText(/match is for pre_tool and post_tool only/)).toBeTruthy()
     expect(within(broken).queryByRole("button", { name: /Give agents/ })).toBeNull()
   })

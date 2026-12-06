@@ -1,7 +1,8 @@
 import { useState } from "react"
 import { Bell } from "lucide-react"
 import { approvalNotificationsEnabled, notificationsSupported, setApprovalNotificationsEnabled } from "../lib/approvalNotifications"
-import { SettingsRow, SettingsRows, Toggle, quietButton } from "./settings/SettingsUI"
+import { SettingsRow, SettingsRows, Toggle } from "./settings/SettingsUI"
+import { Button } from "./ui/Button"
 
 // ApprovalNotificationSettings turns this browser's approval notifications
 // on and off, and asks the browser for permission to show them.
@@ -42,7 +43,7 @@ export function ApprovalNotificationSettings() {
         control={
           <div className="flex items-center gap-2">
             {on && permission === "default" && (
-              <button type="button" onClick={() => void ask()} className={quietButton}>Allow notifications</button>
+              <Button variant="outline" size="sm" onClick={() => void ask()}>Allow notifications</Button>
             )}
             <Toggle label="Notify me in this browser" on={on} onChange={toggle} />
           </div>

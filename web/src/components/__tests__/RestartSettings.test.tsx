@@ -64,7 +64,7 @@ describe("Waiting for a restart", () => {
     expect(screen.getByText("Nothing waits for a restart.")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Restart Legato" }))
     fireEvent.click(screen.getByRole("button", { name: "Restart" }))
-    expect((await screen.findByRole("alert")).textContent).toMatch(/cannot restart/)
+    expect((await screen.findByRole("alert")).textContent).toMatch(/^Could not restart Legato: this Legato cannot restart itself/)
   })
 
   it("lists each waiting change with its value then and now, and Undo resets one that started at its default", async () => {

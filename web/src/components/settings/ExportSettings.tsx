@@ -1,6 +1,8 @@
 import { useState } from "react"
 import { FileDown } from "lucide-react"
 import { exportSettings, importSettings, type ImportOutcome } from "../../lib/configSettings"
+import { couldNot } from "../../lib/couldNot"
+import { Button } from "../ui/Button"
 import { SettingsCard, quietButton } from "./SettingsUI"
 
 // saveFile hands the browser a file to save.
@@ -25,7 +27,7 @@ export function ExportSettings({ baseUrl, save = saveFile }: { baseUrl: string; 
     try {
       setImported(await importSettings(baseUrl, await file.text()))
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setError(couldNot("import settings", reason))
     }
   }
   const run = async () => {
@@ -33,7 +35,7 @@ export function ExportSettings({ baseUrl, save = saveFile }: { baseUrl: string; 
     try {
       save("legato-settings.yaml", await exportSettings(baseUrl, pinned))
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setError(couldNot("export settings", reason))
     }
   }
   return (
@@ -44,7 +46,7 @@ export function ExportSettings({ baseUrl, save = saveFile }: { baseUrl: string; 
           <input type="checkbox" checked={pinned} onChange={() => setPinned(!pinned)} />
           Include settings from config.yaml
         </label>
-        <button type="button" className={quietButton} onClick={() => void run()}>Export settings</button>
+        <Button variant="outline" size="sm" onClick={() => void run()}>Export settings</Button>
         <label className={`${quietButton} relative cursor-pointer`}>
           Import settings…
           <input type="file" accept=".yaml,.yml" aria-label="Import settings" className="sr-only"

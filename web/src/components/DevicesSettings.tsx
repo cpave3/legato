@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from "react"
 import { SettingsCard } from "./settings/SettingsUI"
+import { Button } from "./ui/Button"
+import { Chip } from "./ui/Chip"
+import { InlineNotice } from "./ui/InlineNotice"
 import { Fingerprint } from "lucide-react"
 import { removeDevice, type DeviceList } from "../lib/devices"
 import { useDevices } from "../hooks/useDevices"
@@ -34,9 +37,9 @@ export function DevicesSettings({ baseUrl }: { baseUrl: string }) {
         {list && !list.enrolled && <NotEnrolledWarning inApp={!!app} />}
         <DeviceRows devices={list?.devices ?? []} onRemove={(d) => void actions.remove(d.id, d.name)} />
         {app ? (
-          <button onClick={() => { actions.clear(); app.enroll() }} className="min-h-11 rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-500">
+          <Button className="w-fit" onClick={() => { actions.clear(); app.enroll() }}>
             Sign approvals with this device
-          </button>
+          </Button>
         ) : passkeysSupported() && <AddPasskey adding={actions.addingPasskey} onAdd={() => void actions.addPasskey()} />}
       </div>
     </SettingsCard>
@@ -78,7 +81,7 @@ function useDeviceActions(baseUrl: string, load: () => Promise<void>) {
         : "This computer's passkey now signs approvals.")
       await load()
     } catch (reason) {
-      setError(reasonText(reason))
+      setError(`Could not add the passkey: ${reasonText(reason)}`)
     } finally {
       setAddingPasskey(false)
     }
@@ -91,7 +94,7 @@ function useDeviceActions(baseUrl: string, load: () => Promise<void>) {
       setNotice(result.approval_id ? `Approve removing ${name} on your phone.` : `${name} was removed.`)
       await load()
     } catch (reason) {
-      setError(reasonText(reason))
+      setError(`Could not remove ${name}: ${reasonText(reason)}`)
     }
   }
   return { error, notice, addingPasskey, clear, addPasskey, remove }
@@ -102,20 +105,20 @@ function useDeviceActions(baseUrl: string, load: () => Promise<void>) {
 function shellEnrollMessage(result: ShellEnrollResult, setNotice: (text: string) => void, setError: (text: string) => void) {
   if (result.status === "enrolled") setNotice("This phone now signs approvals.")
   else if (result.status === "pending") setNotice("Approve this phone on a phone that is already enrolled.")
-  else if (result.status === "error") setError(result.error || "The phone could not enroll.")
+  else if (result.status === "error") setError(result.error ? `Could not enroll this phone: ${result.error}` : "Could not enroll this phone.")
 }
 
 function DeviceMessages({ error, notice }: { error: string | null; notice: string | null }) {
   return <>
-    {error && <p role="alert" className="rounded border border-red-900 bg-red-950/60 px-2 py-1.5 text-xs text-red-300">{error}</p>}
-    {notice && <p role="status" className="rounded border border-indigo-900 bg-indigo-950/50 px-2 py-1.5 text-xs text-indigo-200">{notice}</p>}
+    {error && <InlineNotice variant="error">{error}</InlineNotice>}
+    {notice && <InlineNotice variant="info">{notice}</InlineNotice>}
   </>
 }
 
 function DeviceRows({ devices, onRemove }: { devices: Device[]; onRemove: (device: Device) => void }) {
   if (devices.length === 0) return null
   return (
-    <ul className="divide-y divide-zinc-800 rounded border border-zinc-800">
+    <ul className="divide-y divide-lw-line rounded-lg border border-lw-line">
       {devices.map((d) => <DeviceRow key={d.id} device={d} onRemove={() => onRemove(d)} />)}
     </ul>
   )
@@ -123,10 +126,10 @@ function DeviceRows({ devices, onRemove }: { devices: Device[]; onRemove: (devic
 
 function NotEnrolledWarning({ inApp }: { inApp: boolean }) {
   return (
-    <p className="rounded border border-amber-900/70 bg-amber-950/40 px-2 py-1.5 text-xs text-amber-200">
+    <InlineNotice variant="warning" role="note">
       No phone signs approvals yet. Until one does, any client with this server's token can allow every approval, including an agent on this machine.
       {!inApp && " To enroll your phone, open this server in the Legato app and come back here."}
-    </p>
+    </InlineNotice>
   )
 }
 
@@ -135,24 +138,24 @@ function DeviceRow({ device: d, onRemove }: { device: Device; onRemove: () => vo
     <li className="flex items-center gap-3 px-3 py-2">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm text-zinc-200">{d.name}</span>
-          {d.security_level && <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">{levelLabel[d.security_level] ?? d.security_level}</span>}
-          {d.status === "pending" && <span className="rounded bg-amber-950 px-1.5 py-0.5 text-[10px] text-amber-300">waiting for approval</span>}
+          <span className="text-sm text-lw-text">{d.name}</span>
+          {d.security_level && <Chip>{levelLabel[d.security_level] ?? d.security_level}</Chip>}
+          {d.status === "pending" && <Chip tone="needs">Waiting for approval</Chip>}
         </div>
-        {d.origin && <span className="truncate font-mono text-[11px] text-zinc-500">{d.origin}</span>}
-        <span className="text-xs text-zinc-500">{d.last_used_at ? `Last signed ${new Date(d.last_used_at).toLocaleString()}` : "Not used yet"}</span>
+        {d.origin && <span className="truncate font-lw-mono text-xs text-lw-text-2">{d.origin}</span>}
+        <span className="text-xs text-lw-text-2">{d.last_used_at ? `Last signed ${new Date(d.last_used_at).toLocaleString()}` : "Not used yet"}</span>
       </div>
-      <button onClick={onRemove} className="min-h-11 shrink-0 rounded px-3 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200">
+      <Button variant="danger-outline" size="sm" onClick={onRemove}>
         Remove
-      </button>
+      </Button>
     </li>
   )
 }
 
 function AddPasskey({ adding, onAdd }: { adding: boolean; onAdd: () => void }) {
   return (
-    <button disabled={adding} onClick={onAdd} className="min-h-11 w-fit rounded-lg border border-zinc-700 px-4 text-sm font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-50">
+    <Button variant="outline" className="w-fit" disabled={adding} onClick={onAdd}>
       {adding ? "Waiting for your passkey…" : "Add a passkey for this computer"}
-    </button>
+    </Button>
   )
 }

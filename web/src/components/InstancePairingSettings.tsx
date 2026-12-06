@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Laptop, Plus, ServerCog } from "lucide-react"
-import { SettingsCard, primaryButton, quietButton } from "./settings/SettingsUI"
+import { SettingsCard } from "./settings/SettingsUI"
+import { Button } from "./ui/Button"
+import { InlineNotice } from "./ui/InlineNotice"
+import { fieldFocus } from "./ui/fieldFocus"
 import { PairDeviceDialog } from "./devices/PairDeviceDialog"
 import { reasonText } from "../lib/nativeAgentView"
 import { listMains, listWorkers, pairWorker, pairedText, removeWarning, removeWorker, removedText, workerVersion, unpairMain, setMainReeve, workerCandidates, type PairedMain, type Worker, type WorkerCandidate, type WorkerList } from "../lib/workers"
@@ -14,8 +17,7 @@ function when(iso: string): string {
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
 }
 
-const inputClass = "min-h-10 rounded-lg border border-lw-line-strong bg-lw-raised px-3 text-sm text-lw-text outline-none placeholder:text-lw-faint focus:border-lw-accent"
-const alertClass = "rounded-md border border-lw-danger-line bg-lw-error-soft px-3 py-2 text-xs text-lw-danger"
+const inputClass = `min-h-9 rounded-md border border-lw-line-strong bg-lw-ground px-3 text-sm text-lw-text outline-none placeholder:text-lw-faint ${fieldFocus}`
 const listClass = "overflow-hidden rounded-lg border border-lw-line divide-y divide-lw-line"
 // sentence starts a status that stands on its own line with a capital.
 function sentence(text: string): string {
@@ -63,8 +65,8 @@ export function WorkersSettings({ baseUrl }: { baseUrl: string }) {
   return (
     <SettingsCard id="workers" icon={ServerCog} title="Workers" description="Other Legatos this one hands tasks to, to be worked on while this one sleeps. Each gave this Legato a token that can only hand off, pull and return.">
       <div className="flex flex-col gap-3">
-        {page.error && <p role="alert" className={alertClass}>{page.error}</p>}
-        {page.notice && <p role="status" className="text-sm text-lw-live">{page.notice}</p>}
+        {page.error && <InlineNotice variant="error">{page.error}</InlineNotice>}
+        {page.notice && <InlineNotice variant="success">{page.notice}</InlineNotice>}
         {page.list && workers.length === 0 && (
           <div className="flex flex-col gap-1.5 rounded-lg border border-lw-line px-3 py-2.5 text-xs text-lw-text-2">
             <p className="m-0 text-sm text-lw-text">No workers yet.</p>
@@ -91,10 +93,10 @@ export function WorkersSettings({ baseUrl }: { baseUrl: string }) {
           <AddWorkerForm draft={adding.draft} pairing={adding.pairing} candidates={adding.candidates} from={adding.from}
             onChange={adding.setDraft} onCancel={() => adding.setDraft(null)} onPair={() => void adding.pair()} onPairKnown={(c) => void adding.pairKnown(c)} />
         ) : (
-          <button onClick={adding.start} className={quietButton + " w-fit"}>
-            <Plus size={14} />
+          <Button variant="outline" size="sm" className="w-fit" onClick={adding.start}>
+            <Plus size={14} aria-hidden />
             Add a worker
-          </button>
+          </Button>
         )}
       </div>
     </SettingsCard>
@@ -195,9 +197,9 @@ function WorkerRow({ worker: w, removing, busy, onAsk, onCancel, onRemove }: {
           <span className="truncate font-lw-mono text-xs text-lw-faint">{w.address}</span>
         </div>
         {!removing && (
-          <button onClick={onAsk} aria-label={`Remove ${w.name}`} className="min-h-10 shrink-0 rounded-lg px-3 text-sm text-lw-danger hover:bg-lw-raised">
+          <Button variant="danger-outline" size="sm" onClick={onAsk} aria-label={`Remove ${w.name}`}>
             Remove
-          </button>
+          </Button>
         )}
       </div>
       <WorkerMeta worker={w} />
@@ -206,10 +208,10 @@ function WorkerRow({ worker: w, removing, busy, onAsk, onCancel, onRemove }: {
         <div className="mt-1 flex flex-col gap-2 rounded-lg border border-lw-danger-line p-3">
           <p className="text-xs text-lw-text-2">{removeWarning(w.name, w.away ?? 0)}</p>
           <div className="flex justify-end gap-2">
-            <button onClick={onCancel} disabled={busy} className={quietButton}>Cancel</button>
-            <button onClick={onRemove} disabled={busy} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-lw-danger-line bg-lw-error-soft px-3.5 text-sm font-medium text-lw-danger hover:opacity-90">
+            <Button variant="ghost" size="sm" onClick={onCancel} disabled={busy}>Cancel</Button>
+            <Button variant="danger-outline" size="sm" onClick={onRemove} disabled={busy}>
               {busy ? "Removing…" : "Remove"}
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -258,15 +260,14 @@ function AddWorkerForm({ draft, pairing, candidates, from, onChange, onCancel, o
           <ul aria-labelledby="worker-candidates" className={listClass}>
             {candidates.map((c) => (
               <li key={c.key}>
-                <button
-                  type="button"
+                <Button variant="ghost" size="sm"
                   onClick={() => onPairKnown(c)}
                   disabled={pairing}
-                  className="flex min-h-10 w-full flex-wrap items-baseline gap-x-2 px-3 py-2 text-left hover:bg-lw-raised disabled:opacity-60"
+                  className="min-h-10 w-full flex-wrap items-baseline justify-start gap-x-2 py-2 text-left"
                 >
                   <span className="text-sm font-medium text-lw-text">{c.name}</span>
                   <span className="truncate font-lw-mono text-xs text-lw-faint">{c.url}</span>
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
@@ -290,8 +291,8 @@ function AddWorkerForm({ draft, pairing, candidates, from, onChange, onCancel, o
         <input value={draft.name} onChange={(e) => onChange({ ...draft, name: e.target.value })} className={inputClass + " font-lw-mono"} />
       </label>
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className={quietButton}>Cancel</button>
-        <button type="submit" disabled={!canPair} className={primaryButton}>{pairing ? "Pairing…" : "Pair"}</button>
+        <Button variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
+        <Button type="submit" size="sm" disabled={!canPair}>{pairing ? "Pairing…" : "Pair"}</Button>
       </div>
     </form>
   )
@@ -331,7 +332,7 @@ export function MainInstancesSettings({ baseUrl }: { baseUrl: string }) {
   return (
     <SettingsCard id="main-instances" icon={Laptop} title="Main instances" description="Other Legatos that hand tasks to this one. Each is known by its instance ID and holds a token that can only hand off, pull and return.">
       <div className="flex flex-col gap-3">
-        {error && <p role="alert" className={alertClass}>{error}</p>}
+        {error && <InlineNotice variant="error">{error}</InlineNotice>}
         {mains && mains.length === 0 && <p className="text-xs text-lw-faint">No main instance is paired.</p>}
         {mains && mains.length > 0 && (
           <ul className={listClass}>
@@ -342,10 +343,10 @@ export function MainInstancesSettings({ baseUrl }: { baseUrl: string }) {
             ))}
           </ul>
         )}
-        <button onClick={() => setShowPair(true)} className={primaryButton + " w-fit"}>
-          <Laptop size={14} />
+        <Button size="sm" className="w-fit" onClick={() => setShowPair(true)}>
+          <Laptop size={14} aria-hidden />
           Pair a main instance
-        </button>
+        </Button>
       </div>
       {showPair && <PairDeviceDialog baseUrl={baseUrl} purpose="main" onClose={() => { setShowPair(false); void load() }} />}
     </SettingsCard>
@@ -373,9 +374,9 @@ function MainRow({ main: m, confirming, onReeve, onAsk, onCancel, onUnpair }: {
           </label>
         </div>
         {!confirming && (
-          <button onClick={onAsk} aria-label={`Unpair ${m.name}`} className="min-h-10 shrink-0 rounded-lg px-3 text-sm text-lw-danger hover:bg-lw-raised">
+          <Button variant="danger-outline" size="sm" onClick={onAsk} aria-label={`Unpair ${m.name}`}>
             Unpair
-          </button>
+          </Button>
         )}
       </div>
       {confirming && (
@@ -386,10 +387,10 @@ function MainRow({ main: m, confirming, onReeve, onAsk, onCancel, onUnpair }: {
               : `${m.name} has no open handoffs here. Unpairing revokes its token: it can no longer hand tasks to this Legato until it pairs again.`}
           </p>
           <div className="flex justify-end gap-2">
-            <button onClick={onCancel} className={quietButton}>Cancel</button>
-            <button onClick={onUnpair} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-lw-danger-line bg-lw-error-soft px-3.5 text-sm font-medium text-lw-danger hover:opacity-90">
+            <Button variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
+            <Button variant="danger-outline" size="sm" onClick={onUnpair}>
               Unpair
-            </button>
+            </Button>
           </div>
         </div>
       )}

@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { Plug } from "lucide-react"
-import { SettingsCard, Toggle, primaryButton, quietButton } from "./SettingsUI"
+import { SettingsCard, Toggle } from "./SettingsUI"
+import { Button } from "../ui/Button"
+import { Chip, type ChipTone } from "../ui/Chip"
+import { fieldFocus } from "../ui/fieldFocus"
 import { InlineNotice } from "../ui/InlineNotice"
+import { couldNot } from "../../lib/couldNot"
 import {
   addMCPConnection,
   appCanConnect,
@@ -23,9 +27,7 @@ import {
   type OAuthAttempt,
 } from "../../lib/mcpConnections"
 
-const input = "min-h-10 min-w-0 rounded-lg border border-lw-line-strong bg-lw-raised px-3 text-sm text-lw-text outline-none placeholder:text-lw-faint focus:border-lw-accent disabled:opacity-60"
-const dangerButton = "inline-flex min-h-10 items-center justify-center rounded-lg bg-red-600 px-3.5 text-sm font-medium text-white hover:bg-red-500 disabled:opacity-50"
-const chip = "rounded border border-lw-line px-1.5 py-px font-lw-mono text-[10px] uppercase tracking-wide"
+const input = `min-h-9 min-w-0 rounded-md border border-lw-line-strong bg-lw-ground px-3 text-sm text-lw-text outline-none placeholder:text-lw-faint disabled:opacity-60 ${fieldFocus}`
 
 /** Shown before any browser-only connect, and again when one times out. */
 export const browserOnly = "Browser-only connection setup requires Legato on this computer. For a remote server, use the Legato app."
@@ -152,7 +154,7 @@ function useConnections(baseUrl: string, pollEvery: number) {
       setList(await listMCPConnections(baseUrl))
       setError(null)
     } catch (reason) {
-      setError(message(reason))
+      setError(couldNot("load the MCP servers", reason))
     }
   }, [baseUrl])
 
@@ -407,8 +409,8 @@ function Connection(props: ConnectionProps) {
       {conn.auth === "oauth" && <Authorization conn={conn} actions={actions} />}
 
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className={quietButton} aria-label={`Test ${conn.name}`} disabled={busy || !conn.enabled} onClick={actions.test}>Test</button>
-        {local && <span className="text-[11px] text-lw-faint">Starts it, lists its tools, and stops it.</span>}
+        <Button variant="outline" size="sm" aria-label={`Test ${conn.name}`} disabled={busy || !conn.enabled} onClick={actions.test}>Test</Button>
+        {local && <span className="text-xs text-lw-faint">Starts it, lists its tools, and stops it.</span>}
       </div>
       {actions.tested && <TestResult result={actions.tested} />}
 
@@ -421,11 +423,11 @@ function Connection(props: ConnectionProps) {
         {actions.confirming === "remove" ? (
           <>
             <span className="text-xs text-lw-text-2">Remove {conn.name}, its authorization and its rules?</span>
-            <button type="button" className={dangerButton} disabled={busy} onClick={actions.remove}>Remove {conn.name}</button>
-            <button type="button" className={quietButton} disabled={busy} onClick={() => actions.setConfirming(null)}>Keep</button>
+            <Button variant="danger-outline" size="sm" disabled={busy} onClick={actions.remove}>Remove {conn.name}</Button>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => actions.setConfirming(null)}>Keep</Button>
           </>
         ) : (
-          <button type="button" className={quietButton} disabled={busy} onClick={() => actions.setConfirming("remove")}>Remove</button>
+          <Button variant="danger-outline" size="sm" disabled={busy} onClick={() => actions.setConfirming("remove")}>Remove</Button>
         )}
       </div>
     </li>
@@ -446,8 +448,8 @@ function Authorization({ conn, actions }: { conn: MCPConnection; actions: Return
             Stop Legato using {conn.name}, and ask the server to revoke its tokens?
             {conn.shared_with === "burnlite" && " The Burnlite board stops syncing too."}
           </span>
-          <button type="button" className={dangerButton} disabled={busy} onClick={actions.disconnect}>Disconnect {conn.name}</button>
-          <button type="button" className={quietButton} disabled={busy} onClick={() => actions.setConfirming(null)}>Keep</button>
+          <Button variant="danger-outline" size="sm" disabled={busy} onClick={actions.disconnect}>Disconnect {conn.name}</Button>
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => actions.setConfirming(null)}>Keep</Button>
         </div>
       )
       : <ConnectButtons conn={conn} busy={busy} onConnect={actions.connect} onDisconnect={() => actions.setConfirming("disconnect")} />)}
@@ -463,11 +465,11 @@ function ConnectionSummary({ conn }: { conn: MCPConnection }) {
       <ConnectionChips conn={conn} />
       {local ? (
         <>
-          <p className="mt-0.5 break-all font-lw-mono text-[11px] text-lw-text-2">{commandLine(conn)}</p>
-          <p className="break-all font-lw-mono text-[11px] text-lw-faint">in {conn.dir}</p>
+          <p className="mt-0.5 break-all font-lw-mono text-xs text-lw-text-2">{commandLine(conn)}</p>
+          <p className="break-all font-lw-mono text-xs text-lw-faint">in {conn.dir}</p>
         </>
       ) : (
-        <p className="mt-0.5 truncate font-lw-mono text-[11px] text-lw-faint">{conn.url}</p>
+        <p className="mt-0.5 truncate font-lw-mono text-xs text-lw-faint">{conn.url}</p>
       )}
       {conn.problem && <p className="mt-0.5 text-xs text-lw-text-2">{conn.problem.message}</p>}
       {conn.shared_with === "burnlite" && (
@@ -483,12 +485,19 @@ function ConnectionChips({ conn }: { conn: MCPConnection }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span className="font-lw-mono text-sm text-lw-text">{conn.name}</span>
-      <span className={`${chip} ${ready ? "text-lw-live" : "text-lw-text-2"}`}>{authorizationLabel[conn.authorization] ?? conn.authorization}</span>
-      {local && <span className={`${chip} text-lw-text-2`}>local</span>}
-      {conn.connection === "failed" && <span className={`${chip} text-lw-error`}>{local ? "failed" : "unreachable"}</span>}
-      {!conn.enabled && <span className={`${chip} text-lw-faint`}>off</span>}
+      <Chip tone={authorizationTone(conn.authorization, ready)}>{authorizationLabel[conn.authorization] ?? conn.authorization}</Chip>
+      {local && <Chip>Local</Chip>}
+      {conn.connection === "failed" && <Chip tone="error">{local ? "Failed" : "Unreachable"}</Chip>}
+      {!conn.enabled && <Chip tone="idle">Off</Chip>}
     </div>
   )
+}
+
+// authorizationTone is an authorization's state: running when Legato may
+// use the server, needs attention while it waits for the operator, idle else.
+function authorizationTone(authorization: string, ready: boolean): ChipTone {
+  if (ready) return "live"
+  return authorization === "awaiting_confirmation" || authorization === "reauth_required" ? "needs" : "idle"
 }
 
 // ConfirmAttempt shows what consent gave, for the operator to check before
@@ -506,8 +515,8 @@ function ConfirmAttempt({ name, attempt, busy, onConfirm, onCancel }: { name: st
         <dt className="text-lw-faint">Renews itself</dt><dd className="text-lw-text">{evidence?.refreshable ? "Yes" : "No: connect again when it expires"}</dd>
       </dl>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={primaryButton} aria-label={`Confirm ${name}`} disabled={busy} onClick={onConfirm}>Confirm</button>
-        <button type="button" className={quietButton} disabled={busy} onClick={onCancel}>Cancel</button>
+        <Button size="sm" aria-label={`Confirm ${name}`} disabled={busy} onClick={onConfirm}>Confirm</Button>
+        <Button variant="ghost" size="sm" disabled={busy} onClick={onCancel}>Cancel</Button>
       </div>
     </div>
   )
@@ -522,7 +531,7 @@ function ConsentWaiting({ viaApp, consentUrl, busy, onCancel }: { viaApp: boolea
           : "Waiting for you to consent in the tab Legato opened."}
         {consentUrl && <> <a href={consentUrl} target="_blank" rel="noopener noreferrer" className="text-lw-link hover:underline">Open the consent page</a>.</>}
       </p>
-      {onCancel && <button type="button" className={quietButton} disabled={busy} onClick={onCancel}>Cancel</button>}
+      {onCancel && <Button variant="ghost" size="sm" disabled={busy} onClick={onCancel}>Cancel</Button>}
     </div>
   )
 }
@@ -531,10 +540,10 @@ function ConnectButtons({ conn, busy, onConnect, onDisconnect }: { conn: MCPConn
   const authorized = conn.authorization === "authorized"
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <button type="button" className={authorized ? quietButton : primaryButton} aria-label={`Connect ${conn.name}`} disabled={busy || !conn.enabled} onClick={onConnect}>
+      <Button variant={authorized ? "outline" : "primary"} size="sm" aria-label={`Connect ${conn.name}`} disabled={busy || !conn.enabled} onClick={onConnect}>
         {authorized || conn.authorization === "reauth_required" ? "Connect again" : "Connect"}
-      </button>
-      {authorized && <button type="button" className={quietButton} disabled={busy} onClick={onDisconnect}>Disconnect</button>}
+      </Button>
+      {authorized && <Button variant="danger-outline" size="sm" disabled={busy} onClick={onDisconnect}>Disconnect</Button>}
     </div>
   )
 }
@@ -560,7 +569,7 @@ function TestResult({ result }: { result: MCPTestResult }) {
       {result.stderr && (
         <details open={Boolean(result.error)}>
           <summary className="cursor-pointer text-lw-text-2">Error output</summary>
-          <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-lw-ground p-2 font-lw-mono text-[11px]">{result.stderr}</pre>
+          <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-sm bg-lw-ground p-2 font-lw-mono text-xs">{result.stderr}</pre>
         </details>
       )}
     </div>
@@ -586,7 +595,7 @@ function EditLocal({ conn, busy, onSave }: {
       <summary className="cursor-pointer px-2 py-1.5 text-xs text-lw-text-2">Change what it runs</summary>
       <form onSubmit={submit} className="flex flex-col gap-2 p-2">
         <LocalFields name={conn.name} command={command} setCommand={setCommand} args={args} setArgs={setArgs} dir={dir} setDir={setDir} env={env} setEnv={setEnv} />
-        <button type="submit" className={quietButton} aria-label={`Ask to change ${conn.name}`} disabled={busy || !command.trim() || !dir.trim()}>Ask to change</button>
+        <Button type="submit" variant="outline" size="sm" className="w-fit" aria-label={`Ask to change ${conn.name}`} disabled={busy || !command.trim() || !dir.trim()}>Ask to change</Button>
       </form>
     </details>
   )
@@ -612,7 +621,7 @@ function LocalFields({ name, command, setCommand, args, setArgs, dir, setDir, en
         <textarea aria-label={`Arguments${of}, one per line`} value={args} onChange={(e) => setArgs(e.target.value)} placeholder="tools/mcp.mjs" rows={2} className={`${input} py-2 font-lw-mono`} />
         <textarea aria-label={`Environment${of}, one NAME=value per line`} value={env} onChange={(e) => setEnv(e.target.value)} placeholder={"PATH=/home/me/.local/share/mise/installs/node/24/bin:/usr/bin\nAPI_KEY=legato://my-secret"} rows={2} className={`${input} py-2 font-lw-mono`} />
       </div>
-      <p className="text-[11px] text-lw-faint">
+      <p className="text-xs text-lw-faint">
         Runs on this computer as you, outside any sandbox, one process for each agent session that uses it. A bare command is found in the PATH set here, else in Legato's own. It gets only HOME, the user, locale and XDG folders, PATH and these variables; a value legato://name is that secret.
       </p>
     </>
@@ -658,8 +667,8 @@ function Rules({ conn, busy, onSave }: { conn: MCPConnection; busy: boolean; onS
             {conn.rules.map((rule, i) => (
               <li key={i} className="flex items-center gap-2 text-xs text-lw-text">
                 <span className="min-w-0 flex-1 break-words">{describeRule(rule)}</span>
-                <button type="button" className={quietButton} disabled={busy} aria-label={`Remove rule ${i + 1} of ${conn.name}`}
-                  onClick={() => void onSave(conn.rules.filter((_, j) => j !== i))}>Remove</button>
+                <Button variant="danger-outline" size="sm" disabled={busy} aria-label={`Remove rule ${i + 1} of ${conn.name}`}
+                  onClick={() => void onSave(conn.rules.filter((_, j) => j !== i))}>Remove</Button>
               </li>
             ))}
           </ul>
@@ -675,9 +684,9 @@ function Rules({ conn, busy, onSave }: { conn: MCPConnection; busy: boolean; onS
           <select aria-label={`Approval for ${conn.name}`} value={approve} onChange={(e) => setApprove(e.target.value)} className={input}>
             {approvals.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
-          <button type="submit" className={quietButton} disabled={busy || !tools.trim() || !repository.trim()}>Add rule</button>
+          <Button type="submit" variant="outline" size="sm" disabled={busy || !tools.trim() || !repository.trim()}>Add rule</Button>
         </form>
-        <p className="text-[11px] text-lw-faint">Tools and repositories take * patterns; agents working in no repository are -/-. A tool counts as read-only only when you list it as one.</p>
+        <p className="text-xs text-lw-faint">Tools and repositories take * patterns; agents working in no repository are -/-. A tool counts as read-only only when you list it as one.</p>
       </div>
     </details>
   )
@@ -777,7 +786,7 @@ function AddConnection({ baseUrl, onAdded, onPending }: { baseUrl: string; onAdd
             </select>
           </>
         ) : <span className="sm:col-span-2" />}
-        <button type="submit" className={quietButton} disabled={busy || !canAdd(kind, name, remote, local)}>Add</button>
+        <Button type="submit" variant="outline" size="sm" disabled={busy || !canAdd(kind, name, remote, local)}>Add</Button>
       </div>
       {kind === "stdio" && <LocalFields command={local.command} setCommand={setLocalField("command")} args={local.args} setArgs={setLocalField("args")}
         dir={local.dir} setDir={setLocalField("dir")} env={local.env} setEnv={setLocalField("env")} />}
@@ -790,7 +799,7 @@ function AddConnection({ baseUrl, onAdded, onPending }: { baseUrl: string; onAdd
             <input aria-label="Authorization server" type="url" value={remote.issuer} onChange={setRemoteField("issuer")} placeholder="Authorization server, if not the one the server names" className={`${input} font-lw-mono`} />
             <input aria-label="Private networks" value={remote.networks} onChange={setRemoteField("networks")} placeholder="10.0.0.0/8, for a server on your network" className={`${input} font-lw-mono`} />
           </div>
-          <p className="mt-2 text-[11px] text-lw-faint">A client registered for Legato by hand, for a server that offers no registration Legato can use. Register the redirect http://127.0.0.1:&lt;port&gt;/callback with a free port; connecting listens on exactly that port.</p>
+          <p className="mt-2 text-xs text-lw-faint">A client registered for Legato by hand, for a server that offers no registration Legato can use. Register the redirect http://127.0.0.1:&lt;port&gt;/callback with a free port; connecting listens on exactly that port.</p>
           <div className="mt-1 grid grid-cols-1 gap-2 sm:grid-cols-3">
             <input aria-label="Client ID" value={remote.clientID} onChange={setRemoteField("clientID")} placeholder="Client ID" className={`${input} font-lw-mono`} />
             <input aria-label="Registered redirect" value={remote.redirect} onChange={setRemoteField("redirect")} placeholder="http://127.0.0.1:47123/callback" className={`${input} font-lw-mono`} />

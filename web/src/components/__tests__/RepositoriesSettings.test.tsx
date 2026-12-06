@@ -86,7 +86,7 @@ describe("RepositoriesSettings", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "GitHub repository" }), { target: { value: "cpave3/other" } })
     fireEvent.click(screen.getByRole("button", { name: "Save" }))
 
-    expect((await screen.findByRole("alert")).textContent).toMatch(/already a repository of config.yaml/)
+    expect((await screen.findByRole("alert")).textContent).toMatch(/^Could not add the repository: .*already a repository of config.yaml/)
     expect((screen.getByRole("textbox", { name: "Name" }) as HTMLInputElement).value).toBe("Legato")
   })
 
@@ -109,7 +109,7 @@ describe("RepositoriesSettings", () => {
     const legato = await screen.findByRole("listitem", { name: "Legato" })
     expect(await within(legato).findByText(/Copying · Receiving objects · 38% · 310.00 MiB · 3.00 MiB\/s/)).toBeTruthy()
     expect(within(legato).getByRole("progressbar").getAttribute("aria-valuenow")).toBe("38")
-    expect(within(screen.getByRole("listitem", { name: "Broken" })).getByText(/Copy failed: repository not found/)).toBeTruthy()
+    expect(within(screen.getByRole("listitem", { name: "Broken" })).getByText(/Could not copy: repository not found/)).toBeTruthy()
     // One the credential does not list says that instead.
     expect(within(screen.getByRole("listitem", { name: "Widget" })).queryByText(/Cop/)).toBeNull()
     expect(within(screen.getByRole("listitem", { name: "Gadget" })).getByText(/^Copied/)).toBeTruthy()
@@ -147,7 +147,7 @@ describe("RepositoriesSettings", () => {
     vi.mocked(fetch).mockImplementationOnce(async () => json({ error: "in use" }, 409))
     fireEvent.click(await screen.findByRole("button", { name: "Remove Gone" }))
     fireEvent.click(screen.getByRole("button", { name: "Remove" }))
-    expect((await screen.findByRole("alert")).textContent).toMatch(/in use/)
+    expect((await screen.findByRole("alert")).textContent).toMatch(/^Could not remove Gone: in use/)
     expect(screen.getByRole("button", { name: "Keep" })).toBeTruthy()
   })
 
@@ -182,7 +182,7 @@ describe("RepositoriesSettings", () => {
   it("shows a failed read and lists nothing", async () => {
     vi.mocked(fetch).mockImplementation(async () => json({ error: "offline" }, 500))
     renderWith(<RepositoriesSettings baseUrl="" />)
-    expect((await screen.findByRole("alert")).textContent).toMatch(/offline/)
+    expect((await screen.findByRole("alert")).textContent).toMatch(/^Could not load repositories: offline/)
     expect(screen.queryByRole("list")).toBeNull()
   })
 })
