@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { apiFetch } from "../../lib/api"
@@ -194,7 +195,8 @@ describe("ReportsPage", () => {
     expect(screen.getByText("workflow agent")).toBeTruthy()
   })
 
-  it("moves between breakdown tabs with arrows, Home and End", async () => {
+  it("moves between breakdown tabs with arrows, Home and End, and tabs into the selected panel", async () => {
+    const user = userEvent.setup()
     renderPage()
     await screen.findByRole("heading", { name: "This Week" })
     const tasks = screen.getByRole("tab", { name: "Tasks 2" })
@@ -204,6 +206,10 @@ describe("ReportsPage", () => {
     expect(workspaces.getAttribute("aria-selected")).toBe("true")
     expect(document.activeElement).toBe(workspaces)
     expect(within(screen.getByRole("tabpanel", { name: "Workspaces 1" })).getByRole("table", { name: "Workspaces breakdown" })).toBeTruthy()
+    await user.tab()
+    expect(document.activeElement).toBe(screen.getByRole("tabpanel", { name: "Workspaces 1" }))
+    await user.tab({ shift: true })
+    expect(document.activeElement).toBe(workspaces)
     fireEvent.keyDown(workspaces, { key: "ArrowLeft" })
     fireEvent.keyDown(screen.getByRole("tab", { name: "Tasks 2" }), { key: "ArrowLeft" })
     expect(screen.getByRole("tab", { name: "Executions 1" }).getAttribute("aria-selected")).toBe("true")

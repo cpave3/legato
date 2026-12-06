@@ -4,6 +4,7 @@ import { Button } from "../components/ui/Button"
 import { EmptyState } from "../components/ui/EmptyState"
 import { InlineNotice } from "../components/ui/InlineNotice"
 import { LoadingState } from "../components/ui/LoadingState"
+import { fieldFocus } from "../components/ui/fieldFocus"
 import { PageFrame } from "../components/shell/PageFrame"
 import { PageHeader } from "../components/shell/PageHeader"
 import { ReportTabs } from "../components/ReportTabs"
@@ -38,7 +39,7 @@ function NoActivity() {
 function Breakdowns({ envelope, active, onActive }: { envelope: ReportEnvelope; active: Breakdown; onActive: (tab: Breakdown) => void }) {
   return <section aria-label="Breakdowns" className="rounded-xl border border-lw-line bg-lw-surface p-4">
     <BreakdownTabs tabs={breakdownTabs(envelope.report)} active={active} onActive={onActive} />
-    <div role="tabpanel" id="report-breakdown" aria-labelledby={`report-tab-${active}`}>
+    <div role="tabpanel" id="report-breakdown" aria-labelledby={`report-tab-${active}`} tabIndex={0} className={fieldFocus}>
       <BreakdownTable key={active} active={active} envelope={envelope} />
     </div>
   </section>
