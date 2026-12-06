@@ -412,11 +412,16 @@ func (w *ReeveWatcher) agentState(ctx context.Context, taskID string) (state, ca
 	case GlanceWorking:
 		return watchRunning, "", true
 	case GlanceNeedsYou:
-		cause = glanceCause(*a, wait)
+		cause = glanceCause(*a)
 		if cause == glanceAsks && a.Activity == store.ActivityError {
 			return WatchError, cause, true
 		}
 		return WatchWaiting, cause, true
+	}
+	if glance == GlanceYourTurn && wait == ReeveWaitUnanswered {
+		// Its turn ended on a message the Reeve has not answered: the
+		// Reeve's to answer, never the operator's (LEG-787).
+		return WatchWaiting, glanceReeve, true
 	}
 	return WatchIdle, "", true
 }

@@ -577,8 +577,8 @@ func TestUntiedThreadsThatWait(t *testing.T) {
 	}
 }
 
-// An untied agent's question is the Reeve's while it can answer, and then the
-// operator's, as a tied one's is. A loop of neither an author nor a card that
+// An untied agent's message to the Reeve is the Reeve's, answered or not
+// (LEG-787), as a tied one's is. A loop of neither an author nor a card that
 // stopped says so; the same loop tied to its author is that card's decision.
 func TestUntiedQuestionsAndLoops(t *testing.T) {
 	t.Parallel()
@@ -605,9 +605,7 @@ func TestUntiedQuestionsAndLoops(t *testing.T) {
 		t.Errorf("the Reeve has them: %q", got)
 	}
 	f.now = f.now.Add(ReeveAnswerWait)
-	got := entries()
-	if len(got) != 2 || !strings.HasPrefix(got[0], "question:ex-2: ") || !strings.HasSuffix(got[0], "asked the Reeve, which has not answered") ||
-		got[1] != "untied:agent:ex-1: The agent asked the Reeve, which has not answered; it is tied to no card" {
+	if got := entries(); len(got) != 0 {
 		t.Errorf("unanswered: %q", got)
 	}
 	f.exec(`UPDATE reeve_waits SET cleared_at = '2026-11-30T06:20:00Z'`)
@@ -618,7 +616,7 @@ func TestUntiedQuestionsAndLoops(t *testing.T) {
 		id := f.loop(loop, store.ReviewLoopPR{Number: number, AuthorTask: loop.AuthorTask})
 		f.exec(`UPDATE review_loops SET phase = 'stuck', reason = 'pass 3 did not converge' WHERE id = ?`, id)
 	}
-	got = entries()
+	got := entries()
 	if len(got) != 2 || got[0] != "stuck_review:"+loopOf(t, f, "wr-author")+": The review stopped: pass 3 did not converge" ||
 		got[1] != "untied:loop:"+loopOf(t, f, "wr-loop")+": The review stopped; it is tied to no card" {
 		t.Errorf("loops: %q", got)

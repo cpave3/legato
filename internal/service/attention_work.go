@@ -237,9 +237,9 @@ func (a *WorkAttentionAdapter) untied(ctx context.Context) ([]AttentionInput, er
 	return out, nil
 }
 
-// askingAgents are the untied agents that wait for the operator, by execution,
-// and what they wait for: an answer at their prompt, or one the Reeve did not
-// give. One the Reeve still has is the Reeve's.
+// askingAgents are the untied agents that wait at their prompt for the
+// operator's answer, by execution. A message to the Reeve is the Reeve's,
+// answered or not (LEG-787).
 func (a *WorkAttentionAdapter) askingAgents(ctx context.Context, asks []store.UntiedAsk) (map[string]string, error) {
 	if !slices.ContainsFunc(asks, func(ask store.UntiedAsk) bool { return ask.Kind == store.WorkLinkAgent }) {
 		return nil, nil
@@ -253,11 +253,8 @@ func (a *WorkAttentionAdapter) askingAgents(ctx context.Context, asks []store.Un
 	for _, s := range sessions {
 		_, wait := sessionReeveWait(s, reachable, a.Now())
 		stopped := s.Activity == "" || s.Activity == store.ActivityWaiting
-		switch glance := Glance(GlanceInput{Status: s.Status, Activity: s.Activity, Stage: s.WorkStage, ReeveWait: wait}); {
-		case glance != GlanceNeedsYou || !stopped || wait == ReeveWaitOpen:
-		case wait == ReeveWaitUnanswered:
-			out[s.ExecutionID] = "The agent asked the Reeve, which has not answered"
-		default:
+		glance := Glance(GlanceInput{Status: s.Status, Activity: s.Activity, Stage: s.WorkStage, ReeveWait: wait})
+		if glance == GlanceNeedsYou && stopped && wait != ReeveWaitOpen {
 			out[s.ExecutionID] = "The agent waits for your answer"
 		}
 	}

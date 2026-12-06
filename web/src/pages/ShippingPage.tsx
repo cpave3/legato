@@ -10,7 +10,7 @@ import { actedItem } from "../lib/cardWork"
 import type { CardWork } from "../lib/card-work-types"
 import { age, clock, itemLastKnown, knownAt, missionPath, stateText } from "../lib/mission"
 import type { WorkItem, WorkView } from "../lib/workItems"
-import { draftProblemWords, isActive, loopThread, openLayers, refreshErrorWords, updatedWords, type ShippingLoop } from "../lib/shipping"
+import { draftProblemWords, isActive, loopThread, openLayers, refreshErrorWords, replacedWords, updatedWords, type ShippingLoop } from "../lib/shipping"
 import { afterBrief, briefLeads, passLabel, shippingSections, shippingStatus, type ShippingSection, type ShippingStatus, type ShippingTone } from "../lib/shippingStatus"
 import { briefKindLabel } from "../lib/briefOutcomes"
 import { layerStatus } from "../lib/pullStatus"
@@ -226,7 +226,17 @@ function Notes({ loop, now }: { loop: ShippingLoop; now: number }) {
     <div className="mt-1 text-xs text-lw-text-2"><ReconcileNotes away={loop.author_away} fixes={loop.fixes?.slice(0, 1)} now={now} /></div>
     {notes.length > 0 && <p className="m-0 mt-1 text-xs text-lw-text-2">{notes.join(" · ")}</p>}
     {draftProblem && <p className="m-0 mt-1 text-xs text-lw-text">{draftProblem}</p>}
+    <Replaced loop={loop} now={now} />
   </>
+}
+
+// Replaced are the ended loops of the card this newer loop replaced, each
+// with a link to its run (LEG-787).
+function Replaced({ loop, now }: { loop: ShippingLoop; now: number }) {
+  if (!loop.replaced?.length) return null
+  return <>{loop.replaced.map(earlier => <p key={earlier.loop_id} className="m-0 mt-1 w-full text-xs text-lw-text-2">
+    {earlier.link ? <Link to={earlier.link} className="text-lw-link underline-offset-2 hover:underline">{replacedWords(earlier, now)}</Link> : replacedWords(earlier, now)}
+  </p>)}</>
 }
 
 // When is how long it has waited for the operator, or when GitHub was read.
@@ -368,5 +378,6 @@ function EndedRow({ loop, now }: { loop: ShippingLoop; now: number }) {
         {loop.layers.map(layer => <a key={layer.number} href={layer.url} target="_blank" rel="noreferrer" className="font-lw-mono text-lw-link underline">#{layer.number}</a>)}</span>
     </div>
     <span className="text-xs text-lw-text-2">{endedWhen(loop, now)}</span>
+    <Replaced loop={loop} now={now} />
   </li>
 }

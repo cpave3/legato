@@ -88,7 +88,9 @@ const (
 	ReeveWaitOpen = "waiting"
 	// ReeveWaitUnanswered: no Reeve can answer, or it has not answered
 	// within ReeveAnswerWait of being told (ReeveUntoldWait of the asking,
-	// never told), so the operator should know.
+	// never told). It is still the Reeve's to answer: the agent's turn has
+	// ended, and the lists say it waits on the Reeve, but it never needs
+	// the operator for it (LEG-787).
 	ReeveWaitUnanswered = "unanswered"
 )
 
@@ -106,8 +108,6 @@ func Glance(in GlanceInput) string {
 	case in.Stage == store.WorkStageFinished:
 		// Finished wins over a wait: message_reeve also carries reports.
 		return GlanceFinished
-	case in.ReeveWait == ReeveWaitUnanswered:
-		return GlanceNeedsYou
 	case in.ReeveWait == ReeveWaitOpen:
 		// Its turn ended on a question to the Reeve: it works on the
 		// operator's behalf until the answer comes.

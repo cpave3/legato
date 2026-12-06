@@ -65,7 +65,7 @@ export function StageLine({ agent, className }: { agent: Pick<AgentInfo, "stage"
 // NeedsYouLine says why an agent needs the operator, nothing when it does
 // not.
 export function NeedsYouLine({ agent, className }: { agent: AgentInfo; className?: string }) {
-  const reason = needsYouReason(agent, useReeveName())
+  const reason = needsYouReason(agent)
   if (!reason) return null
   return <span className={cn("truncate text-xs text-lw-needs", className)}>◆ {reason}</span>
 }
