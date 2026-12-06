@@ -5,6 +5,7 @@ import { Button } from "./ui/Button"
 import { InlineNotice } from "./ui/InlineNotice"
 import { fieldFocus } from "./ui/fieldFocus"
 import { PairDeviceDialog } from "./devices/PairDeviceDialog"
+import { useConfirm } from "./ui/useConfirm"
 import { reasonText } from "../lib/nativeAgentView"
 import { listMains, listWorkers, pairWorker, pairedText, removeWarning, removeWorker, removedText, workerVersion, unpairMain, setMainReeve, workerCandidates, type PairedMain, type Worker, type WorkerCandidate, type WorkerList } from "../lib/workers"
 
@@ -98,6 +99,7 @@ export function WorkersSettings({ baseUrl }: { baseUrl: string }) {
             Add a worker
           </Button>
         )}
+        {adding.dialog}
       </div>
     </SettingsCard>
   )
@@ -139,7 +141,8 @@ function useWorkerList(baseUrl: string) {
 function usePairWorker(baseUrl: string, page: WorkerListState) {
   const [draft, setDraft] = useState<PairingDraft | null>(null)
   const [pairing, setPairing] = useState(false)
-  const source = useMemo(() => workerCandidates(baseUrl), [baseUrl])
+  const { confirm, dialog } = useConfirm()
+  const source = useMemo(() => workerCandidates(baseUrl, confirm), [baseUrl, confirm])
   const candidates = useWorkerCandidates(draft !== null, source)
 
   const paired = async (worker: Worker) => {
@@ -170,7 +173,7 @@ function usePairWorker(baseUrl: string, page: WorkerListState) {
   }
 
   const start = () => { page.clear(); setDraft({ address: "", phrase: "", name: page.list?.main_name ?? "" }) }
-  return { draft, setDraft, pairing, candidates, from: source.from, pair, pairKnown, start }
+  return { draft, setDraft, pairing, candidates, from: source.from, pair, pairKnown, start, dialog }
 }
 
 // useWorkerCandidates lists the servers this app or browser knows while Add

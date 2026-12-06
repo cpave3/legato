@@ -13,6 +13,8 @@ export function useAuditLog(baseUrl: string, filter: AuditFilter) {
   const [more, setMore] = useState(false)
   const [error, setError] = useState("")
   const [loadingOlder, setLoadingOlder] = useState(false)
+  // When the newest page was last read (epoch ms), 0 before the first.
+  const [readAt, setReadAt] = useState(0)
   const pagedBack = useRef(false)
   const request = useRef({ sequence: 0 })
 
@@ -38,6 +40,7 @@ export function useAuditLog(baseUrl: string, filter: AuditFilter) {
     setError("")
     await read(undefined, (page) => {
       setRows(page)
+      setReadAt(Date.now())
       pagedBack.current = false
     })
   }, [read])
@@ -58,5 +61,5 @@ export function useAuditLog(baseUrl: string, filter: AuditFilter) {
     if (await read(rows[rows.length - 1].seq, (page) => setRows([...rows, ...page]))) setLoadingOlder(false)
   }
 
-  return { rows, more, error, loadingOlder, load, loadOlder }
+  return { rows, more, error, loadingOlder, readAt, load, loadOlder }
 }

@@ -51,6 +51,17 @@ describe("AuditPage", () => {
   })
   afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
+  it("is the Audit page: one h1 named as the rail, when it last read, and filters with visible labels", async () => {
+    render(<MemoryRouter><AuditPage /></MemoryRouter>)
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Audit")
+    expect(screen.queryByRole("heading", { name: "Audit log" })).toBeNull()
+    expect(await screen.findByText("Updated just now")).toBeTruthy()
+    for (const [role, name] of [["combobox", "Credential"], ["combobox", "Event"], ["textbox", "Agent's task ID"]] as const) {
+      const field = screen.getByRole(role, { name }) as HTMLInputElement | HTMLSelectElement
+      expect(field.labels?.[0]?.firstChild?.textContent).toBe(name)
+    }
+  })
+
   it("shows which agent used which credential for what, folding a burst of the same use", async () => {
     render(<MemoryRouter><AuditPage /></MemoryRouter>)
     const burst = await screen.findByRole("row", { name: /AG-10102.*api\.read/ })
@@ -80,13 +91,19 @@ describe("AuditPage", () => {
     const fallback = apiFetch.getMockImplementation()!
     apiFetch.mockImplementation((base, path, init) => path.includes("audit?") ? json({ entries: [] }) : fallback(base, path, init))
     render(<MemoryRouter><AuditPage /></MemoryRouter>)
-    expect(await screen.findByText("Nothing recorded yet.")).toBeTruthy()
+    expect(await screen.findByRole("heading", { name: "Nothing recorded yet" })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Load older" })).toBeNull()
     const task = screen.getByRole("textbox", { name: "Agent's task ID" })
     fireEvent.change(task, { target: { value: " AG-1 " } })
     fireEvent.keyDown(task, { key: "Enter" })
-    expect(await screen.findByText("Nothing recorded for these filters.")).toBeTruthy()
+    expect(await screen.findByRole("heading", { name: "Nothing recorded for these filters" })).toBeTruthy()
     expect(calls("/api/credentials/audit?").some((c) => c.includes("task=AG-1&") || c.endsWith("task=AG-1"))).toBe(true)
+    const before = calls("/api/credentials/audit?").length
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }))
+    expect(await screen.findByRole("heading", { name: "Nothing recorded yet" })).toBeTruthy()
+    expect(calls("/api/credentials/audit?").slice(before).some((c) => !c.includes("task="))).toBe(true)
+    expect((screen.getByRole("textbox", { name: "Agent's task ID" }) as HTMLInputElement).value).toBe("")
   })
 
   it("names the row where the chain breaks, and shows a row's decision and agent tool", async () => {
@@ -95,7 +112,7 @@ describe("AuditPage", () => {
     apiFetch.mockImplementation((base, path, init) => path.endsWith("/verify") ? json({ intact: false, broken_at: 42 })
       : path.includes("audit?") ? json({ entries: [decided, { seq: 2, at: decided.at, event: "request" }] }) : fallback(base, path, init))
     render(<MemoryRouter><AuditPage /></MemoryRouter>)
-    expect(await screen.findByText("Chain broken at #42")).toBeTruthy()
+    expect((await screen.findByText(/Chain broken/)).textContent).toBe("Chain broken at #42")
     const row = await screen.findByRole("row", { name: /AG-7/ })
     expect(within(row).getByText("by web · ap-1 · 1 · no")).toBeTruthy()
     expect(within(row).getByText("Codex")).toBeTruthy()
@@ -138,7 +155,7 @@ describe("AuditPage", () => {
     apiFetch.mockImplementation((base, path, init) => failing && (path.includes("audit?") || path === "/api/credentials/grants")
       ? Promise.resolve(new Response("Service unavailable", { status: 503 })) : fallback(base, path, init))
     render(<MemoryRouter><AuditPage /></MemoryRouter>)
-    await screen.findAllByRole("alert")
+    await screen.findByText("Could not load the audit log: Service unavailable")
     expect(screen.queryByText("Loading the audit log…")).toBeNull()
     expect(screen.queryByText("Loading grants…")).toBeNull()
     failing = false

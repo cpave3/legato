@@ -36,7 +36,7 @@ You pair a main instance with a worker once, by four words, as you pair a phone.
 If the app or browser you use the main from already knows the worker, there is a shorter way:
 
 - **From the Legato desktop or Android app**: under **Add a worker**, **From this app** lists the app's other servers. Choose the worker and agree in the app's own dialog ("Make vm-1 a worker of workstation?"). The app opens the worker's pairing request with the token it holds for it and hands the main the address and words, so you type neither. The page in front never sees the worker's token.
-- **From a browser** where you added the worker as a server: **From this browser** lists those servers. Choose the worker and confirm; the page opens the request with the token this browser holds for it.
+- **From a browser** where you added the worker as a server: **From this browser** lists those servers. Choose the worker and confirm in Legato’s **Make … a worker?** dialog; **Cancel** opens no request. If you confirm, the page opens the request with the token this browser holds for it.
 
 The server in front is never offered. If the worker cannot be reached, is too old to pair a main, or the main cannot reach it at that address, the reason shows above the form and the worker's address is filled in, so you can pair it by hand.
 

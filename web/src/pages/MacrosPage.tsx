@@ -15,6 +15,7 @@ import { useServer } from "../hooks/useServer"
 import { agentKindLabel } from "../lib/agentKind"
 import { appliesLabel, deleteMacro, fetchMacroList, macroAgentLine, resetMacro, setMacroFavorite, type Macro } from "../lib/macros"
 import { queryKeys } from "../lib/query"
+import { couldNot } from "../lib/couldNot"
 import { cn } from "../lib/utils"
 
 const DOCS = "https://cpave3.github.io/legato/using/agents/#macros"
@@ -43,7 +44,7 @@ export function MacrosPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const refresh = () => client.invalidateQueries({ queryKey: queryKeys.macros(baseUrl) })
-  const act = async (work: () => Promise<void>) => {
+  const act = async (what: string, work: () => Promise<void>) => {
     if (busy) return
     setBusy(true)
     setError("")
@@ -52,7 +53,7 @@ export function MacrosPage() {
       setDeleting(null)
       await refresh()
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setError(couldNot(what, reason))
     } finally {
       setBusy(false)
     }
@@ -73,7 +74,7 @@ export function MacrosPage() {
           aria-pressed={Boolean(macro.favorite)}
           title={macro.pinned ? "Star it in config.yaml (favorite: true)" : macro.favorite ? "Favourite: listed first in macro pickers" : "Star to list it first in macro pickers"}
           disabled={busy || macro.pinned}
-          onClick={() => void act(() => setMacroFavorite(baseUrl, macro.name, !macro.favorite))}
+          onClick={() => void act(`star ${macro.name}`, () => setMacroFavorite(baseUrl, macro.name, !macro.favorite))}
           className={cn("-my-2 -ml-2 inline-flex size-10 items-center justify-center rounded-md transition-colors hover:bg-lw-raised disabled:hover:bg-transparent", macro.favorite ? "text-lw-accent-text" : "text-lw-text-2", macro.pinned && "opacity-60")}
         >
           <Star size={16} aria-hidden fill={macro.favorite ? "currentColor" : "none"} />
@@ -87,20 +88,19 @@ export function MacrosPage() {
           <span>{appliesLabel(macro)}</span>
           {agentLine && <span className="font-medium text-lw-text">{agentLine}</span>}
         </>}
-        summary={confirming
-          ? <span className="text-lw-text">Delete {macro.name}? Workflows that use it will fail.</span>
-          : <span className="block truncate font-lw-mono text-xs">{macro.keys}</span>}
+        summary={!confirming && <span className="block truncate font-lw-mono text-xs">{macro.keys}</span>}
+        footer={confirming && <p className="m-0 break-words px-4 pb-3 text-sm text-lw-text">Delete {macro.name}? Workflows that use it will fail.</p>}
         actions={macro.pinned
           ? <span className="text-xs text-lw-text-2">Edit in config.yaml</span>
           : confirming
             ? <>
-              <Button variant="danger-outline" size="sm" disabled={busy} onClick={() => void act(() => deleteMacro(baseUrl, macro.name))}>Delete</Button>
+              <Button variant="danger-outline" size="sm" disabled={busy} onClick={() => void act(`delete ${macro.name}`, () => deleteMacro(baseUrl, macro.name))}>Delete</Button>
               <Button variant="outline" size="sm" onClick={() => setDeleting(null)}>Cancel</Button>
             </>
             : <>
               <Button variant="outline" size="sm" aria-label={`Edit ${macro.name}`} onClick={() => { setError(""); setEditing({ macro }) }}>Edit</Button>
               {macro.builtin
-                ? macro.overridden && <Button variant="outline" size="sm" aria-label={`Reset ${macro.name}`} disabled={busy} onClick={() => void act(() => resetMacro(baseUrl, macro.name))}>Reset</Button>
+                ? macro.overridden && <Button variant="outline" size="sm" aria-label={`Reset ${macro.name}`} disabled={busy} onClick={() => void act(`reset ${macro.name}`, () => resetMacro(baseUrl, macro.name))}>Reset</Button>
                 : <Button variant="danger-outline" size="sm" aria-label={`Delete ${macro.name}`} onClick={() => { setError(""); setDeleting(macro.name) }}>Delete</Button>}
             </>} />
     )
@@ -130,8 +130,7 @@ export function MacrosPage() {
         <ListSection title="Yours" count={yours.length}>
           {yours.length > 0
             ? <ListRows label="Yours">{yours.map(row)}</ListRows>
-            : <EmptyState level={3} icon={Zap} title="No macros of your own" className="rounded-xl border border-dashed border-lw-line-strong"
-              action={<Button variant="outline" size="sm" onClick={newMacro}><Plus size={14} aria-hidden />New macro</Button>} />}
+            : <EmptyState level={3} icon={Zap} title="No macros of your own" />}
         </ListSection>
       </div>}
       {editing && <MacroForm

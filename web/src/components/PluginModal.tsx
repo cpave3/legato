@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query"
-import { useEffect, useMemo, useRef, type RefObject } from "react"
+import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react"
 import { useServer } from "../hooks/useServer"
 import { answerPlugin, buildPluginDocument, fetchPluginPage, type AgentPlugin } from "../lib/plugins"
 import { queryKeys } from "../lib/query"
 import { webLink } from "../lib/webLink"
 import { Dialog, DialogClose, DialogHeader, DialogPanel, DialogTitle } from "./ui/Dialog"
 import { LoadingState } from "./ui/LoadingState"
+import { useConfirm, type ConfirmOptions } from "./ui/useConfirm"
 
 interface PluginModalProps {
   agentId: string
@@ -28,17 +29,27 @@ function pageRequest(data: unknown): PageRequest | null {
   return { id, method, params: params && typeof params === "object" ? params as Record<string, unknown> : {} }
 }
 
+type Confirm = (options: ConfirmOptions) => Promise<boolean>
+
 // The person decides, and sees where the link really goes.
-function openLink(url: string | null, label: string) {
-  if (url && window.confirm(`Open this link from the plugin ${label}?\n\n${url}`)) window.open(url, "_blank", "noopener,noreferrer")
+async function openLink(url: string | null, label: string, confirm: Confirm) {
+  if (url && await confirm(linkQuestion(url, label))) window.open(url, "_blank", "noopener,noreferrer")
   return null
+}
+
+function linkQuestion(url: string, label: string): ConfirmOptions {
+  const message: ReactNode = <>
+    The plugin {label} asks to open
+    <span className="mt-1 block break-all font-lw-mono text-xs text-lw-text">{url}</span>
+  </>
+  return { title: "Open this link?", message, confirmLabel: "Open link" }
 }
 
 const messageOf = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason))
 
 // usePageAnswers answers what a plugin's page asks, from its own frame's
 // window only. Closing it stops an action that still runs.
-function usePageAnswers(frameRef: RefObject<HTMLIFrameElement | null>, agentId: string, plugin: AgentPlugin, onClose: () => void) {
+function usePageAnswers(frameRef: RefObject<HTMLIFrameElement | null>, agentId: string, plugin: AgentPlugin, onClose: () => void, confirm: Confirm) {
   const { baseUrl } = useServer()
   const close = useRef(onClose)
   useEffect(() => {
@@ -49,7 +60,7 @@ function usePageAnswers(frameRef: RefObject<HTMLIFrameElement | null>, agentId: 
     const open = new AbortController()
     async function answer({ method, params }: PageRequest): Promise<unknown> {
       if (method === "close") return close.current()
-      if (method === "open-link") return openLink(webLink(params.url), label)
+      if (method === "open-link") return openLink(webLink(params.url), label, confirm)
       return answerPlugin(baseUrl, agentId, name, method, params, open.signal)
     }
     function onMessage(event: MessageEvent) {
@@ -65,20 +76,24 @@ function usePageAnswers(frameRef: RefObject<HTMLIFrameElement | null>, agentId: 
       window.removeEventListener("message", onMessage)
       open.abort()
     }
-  }, [agentId, baseUrl, frameRef, label, name])
+  }, [agentId, baseUrl, confirm, frameRef, label, name])
 }
 
 // PluginFrame draws a plugin's page. The frame may run scripts and nothing
 // else: it has an origin of its own and no network (see buildPluginDocument),
 // so all it can reach is what usePageAnswers answers.
+// A link the page asks to open is confirmed in the app's own dialog, over
+// the plugin's.
 function PluginFrame({ agentId, plugin, html, onClose }: { agentId: string; plugin: AgentPlugin; html: string; onClose: () => void }) {
   const frameRef = useRef<HTMLIFrameElement>(null)
   const document = useMemo(() => buildPluginDocument(html), [html])
-  usePageAnswers(frameRef, agentId, plugin, onClose)
-  return (
+  const { confirm, dialog } = useConfirm()
+  usePageAnswers(frameRef, agentId, plugin, onClose, confirm)
+  return <>
     <iframe ref={frameRef} title={`Plugin: ${plugin.label}`} sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={document}
       className="block min-h-0 w-full flex-1 border-0 bg-lw-ground" />
-  )
+    {dialog}
+  </>
 }
 
 // PluginModal shows a plugin's page over most of the window.

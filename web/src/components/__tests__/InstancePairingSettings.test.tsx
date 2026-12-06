@@ -319,12 +319,16 @@ describe("Add a worker from this browser", () => {
     expect(within(list).getAllByRole("button").map((b) => b.textContent)).toEqual([expect.stringContaining("legato-1")])
   })
 
-  it("opens the request on the chosen server after a confirm, then pairs it", async () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true)
+  it("opens the request on the chosen server after the app's own confirm, then pairs it", async () => {
+    const native = vi.spyOn(window, "confirm")
     await openAddWorker("https://main.lan:3080")
     fireEvent.click(await screen.findByRole("button", { name: /legato-1/ }))
+    const dialog = await screen.findByRole("dialog", { name: "Make legato-1 a worker?" })
+    expect(dialog.textContent).toMatch(/workstation will be able to hand tasks to legato-1, which runs their agents there\./)
+    expect(requests.some((r) => r.url.endsWith("/api/pairing"))).toBe(false)
+    fireEvent.click(within(dialog).getByRole("button", { name: "Make it a worker" }))
     expect((await screen.findByRole("status")).textContent).toMatch(/Paired with vm-2/)
-    expect(confirm.mock.calls[0][0]).toMatch(/^Make legato-1 a worker of workstation\? workstation will be able to hand tasks to legato-1/)
+    expect(native).not.toHaveBeenCalled()
     const open = requests.find((r) => r.url === "https://legato-1.lan:3080/api/pairing")
     expect(open).toMatchObject({ method: "POST", body: { purpose: "main" }, auth: "Bearer tok-1" })
     const post = requests.find((r) => r.method === "POST" && r.url === "https://main.lan:3080/api/settings/workers")
@@ -332,7 +336,6 @@ describe("Add a worker from this browser", () => {
   })
 
   it("says it could not reach a server that does not answer", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true)
     const answer = fetch as unknown as ReturnType<typeof vi.fn>
     const inner = answer.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>
     answer.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -341,24 +344,26 @@ describe("Add a worker from this browser", () => {
     })
     await openAddWorker("https://main.lan:3080")
     fireEvent.click(await screen.findByRole("button", { name: /legato-1/ }))
+    fireEvent.click(await screen.findByRole("button", { name: "Make it a worker" }))
     expect((await screen.findByRole("alert")).textContent).toBe("Could not reach legato-1: Failed to fetch")
     expect((screen.getByLabelText("Worker address") as HTMLInputElement).value).toBe("https://legato-1.lan:3080")
   })
 
   it("asks nothing of the server when the person does not confirm", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(false)
     await openAddWorker("https://main.lan:3080")
     fireEvent.click(await screen.findByRole("button", { name: /legato-1/ }))
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     await waitFor(() => expect((screen.getByRole("button", { name: /legato-1/ }) as HTMLButtonElement).disabled).toBe(false))
     expect(requests.some((r) => r.url.endsWith("/api/pairing"))).toBe(false)
     expect(screen.queryByRole("alert")).toBeNull()
   })
 
   it("says a server too old to pair a main is too old, and cancels the phone request it opened", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true)
     pairingAnswer = json({ state: "open", phrase: ["bucket", "ladle", "spree", "oyster"], expires_at: "2026-11-05T09:05:00Z", attempts_left: 5 })
     await openAddWorker("https://main.lan:3080")
     fireEvent.click(await screen.findByRole("button", { name: /legato-1/ }))
+    fireEvent.click(await screen.findByRole("button", { name: "Make it a worker" }))
     expect((await screen.findByRole("alert")).textContent).toBe("This server is too old to be a worker. Update Legato on it, then try again.")
     expect(requests.some((r) => r.method === "DELETE" && r.url === "https://legato-1.lan:3080/api/pairing")).toBe(true)
     expect(requests.some((r) => r.method === "POST" && r.url.endsWith("/api/settings/workers"))).toBe(false)

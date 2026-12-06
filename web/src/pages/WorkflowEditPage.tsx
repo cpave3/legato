@@ -41,5 +41,6 @@ export function WorkflowEditPage({ mode }: { mode: "new" | "edit" }) {
     <EditorBody page={page} />
     {editor.holding && <Suspense fallback={null}><HeldYamlReconciler text={doc.text} held={editor.held} onHeld={editor.setHeld} /></Suspense>}
     {narrow && doc.editable && <PhoneSaveBar page={page} />}
+    {editor.leaveDialog}
   </main>
 }

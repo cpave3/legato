@@ -215,8 +215,23 @@ export interface WorkerCandidates {
   open: (candidate: WorkerCandidate, main: string) => Promise<{ address: string; phrase: string } | null>
 }
 
-export function workerConfirmText(server: string, main: string): string {
-  return `Make ${server} a worker of ${main}? ${main} will be able to hand tasks to ${server}, which runs their agents there.`
+// A question for the page's own confirm dialog (ui/useConfirm), which a
+// browser's Add a worker asks before it opens a request on another server.
+export interface WorkerQuestion {
+  title: string
+  message: string
+  confirmLabel: string
+}
+
+export type AskWorker = (question: WorkerQuestion) => Promise<boolean>
+
+// workerQuestion is that confirm, in the words the Android app's own uses.
+export function workerQuestion(server: string, main: string): WorkerQuestion {
+  return {
+    title: `Make ${server} a worker?`,
+    message: `${main} will be able to hand tasks to ${server}, which runs their agents there.`,
+    confirmLabel: "Make it a worker",
+  }
 }
 
 function sameServer(a: string, b: string): boolean {
@@ -262,9 +277,10 @@ async function openMainRequest(candidate: WorkerCandidate): Promise<{ address: s
 /**
  * Where Add a worker finds servers to offer: the Legato app when it can pair
  * workers, else this browser's server list (entries with a token). Never the
- * server in front, baseUrl ("" is the page's own).
+ * server in front, baseUrl ("" is the page's own). In a browser, ask is the
+ * page's confirm; the app asks in its own.
  */
-export function workerCandidates(baseUrl: string): WorkerCandidates {
+export function workerCandidates(baseUrl: string, ask: AskWorker): WorkerCandidates {
   const app = shellWorkers()
   if (app) {
     return {
@@ -280,7 +296,7 @@ export function workerCandidates(baseUrl: string): WorkerCandidates {
       .filter((s) => !sameServer(s.url, front) && getToken(s.url))
       .map((s) => ({ key: s.url, name: s.name, url: s.url })),
     open: async (candidate, main) => {
-      if (!window.confirm(workerConfirmText(candidate.name, main))) return null
+      if (!await ask(workerQuestion(candidate.name, main))) return null
       return openMainRequest(candidate)
     },
   }

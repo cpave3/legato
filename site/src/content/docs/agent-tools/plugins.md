@@ -67,7 +67,7 @@ Legato's theme is there as CSS variables, such as `--color-background-primary` a
 | `legato.values.set(key, value)` | Keeps a value for this task: any JSON. |
 | `legato.values.list()` | The keys kept, as `[{ key, updated_at }]`. |
 | `legato.values.remove(key)` | Drops a value. |
-| `legato.openLink(url)` | Asks you, then opens a web address. |
+| `legato.openLink(url)` | Shows the plugin’s name and full address in Legato’s confirmation dialog; **Open link** opens it, and **Cancel** keeps the plugin open. |
 | `legato.close()` | Closes the window. |
 
 ```js

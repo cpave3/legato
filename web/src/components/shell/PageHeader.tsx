@@ -1,5 +1,5 @@
 import { RefreshCw } from "lucide-react"
-import type { ReactNode } from "react"
+import type { ReactNode, Ref } from "react"
 
 import { useNow } from "../../hooks/useNow"
 import { updatedWords } from "../../lib/shipping"
@@ -27,6 +27,7 @@ interface PageHeaderProps {
   // The page's column (DESIGN.md § Page archetypes); the frame the header
   // is in gives it, else the full width.
   width?: PageWidth
+  refreshRef?: Ref<HTMLButtonElement>
   className?: string
 }
 
@@ -34,7 +35,7 @@ interface PageHeaderProps {
 // the page's one h1, an optional count, actions at the right, optional tabs
 // under it and a rule below. The rule runs the window's width; what is above
 // it sits on the page's column, so the h1 lines up with the content.
-export function PageHeader({ title, count, tabs, actions, updatedAt, now, onRefresh, refreshing = false, width, className }: PageHeaderProps) {
+export function PageHeader({ title, count, tabs, actions, updatedAt, now, onRefresh, refreshing = false, width, refreshRef, className }: PageHeaderProps) {
   const clock = useNow(15_000)
   const framed = usePageWidth()
   const column = width ?? framed
@@ -50,9 +51,11 @@ export function PageHeader({ title, count, tabs, actions, updatedAt, now, onRefr
             <div className="flex flex-wrap items-center gap-2">
               {updatedAt ? <span title={new Date(updatedAt).toLocaleString()} className="text-xs text-lw-text-2">{updatedWords(updatedAt, now ?? clock)}</span> : null}
               {onRefresh && (
-                <Button variant="outline" size="sm" disabled={refreshing} aria-busy={refreshing} onClick={onRefresh}>
-                  <RefreshCw size={14} aria-hidden="true" className={cn(refreshing && "animate-spin motion-reduce:animate-none")} />
-                  {refreshing ? "Refreshing" : "Refresh"}
+                <Button asChild variant="outline" size="sm">
+                  <button ref={refreshRef} type="button" disabled={refreshing} aria-busy={refreshing} onClick={onRefresh}>
+                    <RefreshCw size={14} aria-hidden="true" className={cn(refreshing && "animate-spin motion-reduce:animate-none")} />
+                    {refreshing ? "Refreshing" : "Refresh"}
+                  </button>
                 </Button>
               )}
               {actions}

@@ -196,11 +196,13 @@ Requests from agents that wait for you (permissions, questions, credentials) are
 
 - **Reports** shows agent time by day, week or month, and token usage. See [Reports](/legato/using/reports/) and [Time and usage](/legato/using/token-usage/).
 - **Learning** lists and searches the learning ledger, and holds its decisions. See [Legato Learn](/legato/using/learn/).
-- **Audit** lists which agent asked for, was given, was refused or used which credential, and the grants you made that still stand, each with **Revoke**.
+- **Audit** lists which agent asked for, was given, was refused or used which credential, and the grants you made that still stand, each with **Revoke**. Credential, Event and Agent’s task ID narrow the log; **Clear filters** returns to all entries when a filter has no matches.
 
 ## Remote
 
 **Remote** lists the clones Legato made for agents (with `repository_cache.enabled`): each clone's repository, branch, path, tasks, whether an agent works in it, and when Legato will remove it. **Clone hook** opens how the clone's hook last ran, with **Run hook again** and **Show output**. **Remove** deletes a clone's whole folder, changed and untracked files included, after you confirm. You cannot remove a clone while an agent works in it.
+
+The header shows **Updated …** beside **Refresh**, with the exact time on hover. With no clones, the page says **No managed clones**.
 
 ## Settings
 

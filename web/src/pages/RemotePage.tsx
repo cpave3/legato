@@ -1,3 +1,5 @@
+import { FolderGit2 } from "lucide-react"
+import { EmptyState } from "../components/ui/EmptyState"
 import { Link } from "react-router-dom"
 import { useEffect, useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
@@ -53,9 +55,7 @@ function RemoteInventory({ baseUrl, serverName }: { baseUrl: string; serverName:
   const unavailable = confirming !== null && !currentClone
   const busy = selectedClone?.busy
 
-  return <PageFrame width="wide" header={<PageHeader title="Remote" actions={
-    <Button asChild variant="outline" size="sm"><button ref={refresh} type="button" disabled={clones.isFetching} onClick={() => void clones.refetch()}>{clones.isFetching ? "Refreshing…" : "Refresh"}</button></Button>
-  } />}><div className="space-y-5">
+  return <PageFrame width="wide" header={<PageHeader title="Remote" updatedAt={clones.dataUpdatedAt || undefined} onRefresh={() => void clones.refetch()} refreshing={clones.isFetching} refreshRef={refresh} />}><div className="space-y-5">
     <h2 className="m-0 text-base font-semibold">Managed clones on {serverName}</h2>
     <InlineNotice variant="warning">
       Working-tree changes are not checked. Automatic cleanup can delete uncommitted or unpushed work.
@@ -71,13 +71,12 @@ function RemoteInventory({ baseUrl, serverName }: { baseUrl: string; serverName:
         <p>Busy status covers Legato executions, not every host process.</p>
       </div>
     </details>
-    {clones.dataUpdatedAt > 0 && <p className="text-sm text-lw-text-2">Inventory updated at {date(new Date(clones.dataUpdatedAt).toISOString())}</p>}
     {clones.isPending && <LoadingState label="Loading clones…" size="inline" />}
     {clones.isError && <InlineNotice variant="error">
       Could not load clones: {clones.error.message}. {clones.data && "The inventory below is from the last successful request."}
       <Button variant="outline" disabled={clones.isFetching} onClick={() => void clones.refetch()}>Retry</Button>
     </InlineNotice>}
-    {clones.isSuccess && clones.data.length === 0 && <p>No managed clones on this server.</p>}
+    {clones.isSuccess && clones.data.length === 0 && <EmptyState icon={FolderGit2} level={3} title="No managed clones" />}
     <ul className="space-y-4">
       {clones.data?.map((clone) => <li key={clone.id} aria-label={clone.repo} className="space-y-2 rounded-xl border border-lw-line bg-lw-surface p-4">
         <h3 className="font-semibold">{clone.repo}</h3>
@@ -89,7 +88,7 @@ function RemoteInventory({ baseUrl, serverName }: { baseUrl: string; serverName:
         {clone.remove_after && <p>Scheduled removal: {date(clone.remove_after)}</p>}
         <p>Working-tree changes: not checked</p>
         <p>{clone.problem ? "Cache comparison unavailable" : tips(clone.unpushed)}</p>
-        {clone.problem && <p className="break-words text-amber-300">{clone.problem}</p>}
+        {clone.problem && <p className="break-words text-lw-needs">{clone.problem}</p>}
         <CloneHookDetails clone={clone} />
         <Button variant="outline" aria-label={`Remove ${clone.repo}`} disabled={clone.busy || removal.isPending}
           onClick={() => { removal.reset(); setConfirming(clone) }}>Remove clone</Button>
@@ -112,7 +111,7 @@ function RemoteInventory({ baseUrl, serverName }: { baseUrl: string; serverName:
         </DialogBody>}
         <DialogFooter className="flex-wrap">
           <Button variant="outline" disabled={removal.isPending} onClick={() => setConfirming(null)}>Keep clone</Button>
-          <Button variant="destructive" disabled={Boolean(busy) || unavailable || removal.isPending} onClick={() => {
+          <Button variant="danger-outline" disabled={Boolean(busy) || unavailable || removal.isPending} onClick={() => {
             if (!confirming || unavailable || busy || submitting.current) return
             submitting.current = true
             removal.mutate(confirming.id)
