@@ -6,7 +6,7 @@ sidebar:
 ---
 
 :::caution
-Only part of the knowledge base is built. Agents can create, read, search, edit and append to pages, and a task lists the pages it wrote; workflow steps come in a later release.
+Only part of the knowledge base is built. Agents can create, read, search, edit and append to pages, a task lists the pages it wrote, and workflows can read and search them; a workflow step that writes pages comes in a later release.
 :::
 
 The knowledge base is a set of Markdown pages that your agents and workflows write and read: how a system works, how you deploy, what a past investigation found. Legato keeps the pages in an Obsidian vault on your machine, or in a folder of one, so you can read, link and edit them in Obsidian like any other note.
@@ -35,6 +35,10 @@ The vault cannot be Legato's data folder, hold it, or lie inside it. Legato refu
 ## Agents and the knowledge base
 
 While a knowledge base is set, every agent Legato starts has five [tools](/legato/agent-tools/mcp-tools/): `knowledge_create`, which creates a page, `knowledge_read`, which reads one, `knowledge_search`, which finds pages, `knowledge_edit`, which rewrites the text of a page it read, and `knowledge_append`, which adds a dated section to the end of one. Each agent is also told to search the knowledge base before it starts its work, and to write up what it works out that is worth keeping. Legato never puts a page into an agent's prompt: the agent reads what it needs. An agent gets its tools and this guidance when it starts, so an agent that was running when you set the knowledge base gets them when you restart it. When the vault cannot be reached, the tools are still offered and a call says why.
+
+## Workflows and the knowledge base
+
+A workflow reads a page with the `knowledge.read` step and finds pages with `knowledge.search`. See [Reading the knowledge base](/legato/using/workflows/#reading-the-knowledge-base).
 
 ## Searching
 
