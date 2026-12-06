@@ -4,10 +4,10 @@
 import type { KeyboardEvent, RefObject } from "react"
 import { Link } from "react-router-dom"
 import type { WaitingChange } from "../../lib/pendingRestart"
-import { PageHeader } from "../shell/PageHeader"
-import { Button } from "../ui/Button"
-import { fieldFocus } from "../ui/fieldFocus"
-import { RestartBar } from "./RestartSettings"
+import { PageHeader } from "../../components/shell/PageHeader"
+import { Button } from "../../components/ui/Button"
+import { fieldFocus } from "../../components/ui/fieldFocus"
+import { RestartBar } from "../../components/settings/RestartSettings"
 
 interface Search {
   query: string
