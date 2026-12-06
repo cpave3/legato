@@ -11,7 +11,6 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/obsidianmd"
 	"github.com/cpave3/legato/internal/engine/obsidianvault"
-	"golang.org/x/text/unicode/norm"
 	"gopkg.in/yaml.v3"
 )
 
@@ -25,23 +24,22 @@ const defaultKnowledgeFolder = "general"
 // time with no offset.
 const obsidianDateTime = "2006-01-02T15:04:05"
 
-// newPagePath is Folder/Name.md: Name defaults to Title, kept as typed (in
-// NFC), with one .md (any case) dropped; Folder defaults to general. The
-// vault engine applies the name rules.
-func newPagePath(in CreatePage) (string, error) {
-	name := in.Name
-	if name == "" {
-		name = in.Title
+// newPagePath is Folder/Name.md and the page's name: Name defaults to
+// Title (see pageName), with one .md (any case) dropped; Folder defaults to
+// the actor's repository, else general.
+func newPagePath(actor KnowledgeActor, in CreatePage) (path, name string, err error) {
+	if strings.TrimSpace(trimMD(in.Name)) == "" && strings.TrimSpace(trimMD(in.Title)) == "" {
+		return "", "", knowledgeErr(KnowledgeInvalidInput, "a page needs a title or a name")
 	}
-	name = norm.NFC.String(trimMD(name))
-	if strings.TrimSpace(name) == "" {
-		return "", knowledgeErr(KnowledgeInvalidInput, "a page needs a title or a name")
+	name, err = pageName(in)
+	if err != nil {
+		return "", "", err
 	}
 	folder := strings.TrimSuffix(in.Folder, "/")
 	if folder == "" {
-		folder = defaultKnowledgeFolder
+		folder = defaultPageFolder(actor)
 	}
-	return folder + "/" + name + ".md", nil
+	return folder + "/" + name + ".md", name, nil
 }
 
 // trimMD drops one .md, in any case.
@@ -85,18 +83,23 @@ func isObsidianTag(tag string) bool {
 }
 
 // composePage is a new page: Legato's frontmatter, a blank line, the body.
-// created_by and updated_by are both the writer's.
-func composePage(now time.Time, attribution func() []obsidianmd.KV, tags []string, body string) ([]byte, error) {
+// created_by and updated_by are both the writer's; aliases is left out
+// when there are none.
+func composePage(now time.Time, attribution func() []obsidianmd.KV, tags, aliases []string, body string) ([]byte, error) {
 	stamp := updatedStamp(now)
-	front, err := obsidianmd.EditFrontmatter(nil, []obsidianmd.Field{
+	fields := []obsidianmd.Field{
 		{Key: "created", Value: stamp},
 		{Key: "updated", Value: stamp},
 		{Key: "tags", Value: obsidianmd.List(tags...)},
-		{Key: "legato", Value: obsidianmd.Map(
-			obsidianmd.KV{Key: "created_by", Value: obsidianmd.Map(attribution()...)},
-			obsidianmd.KV{Key: "updated_by", Value: obsidianmd.Map(attribution()...)},
-		)},
-	})
+	}
+	if len(aliases) > 0 {
+		fields = append(fields, obsidianmd.Field{Key: "aliases", Value: obsidianmd.List(aliases...)})
+	}
+	fields = append(fields, obsidianmd.Field{Key: "legato", Value: obsidianmd.Map(
+		obsidianmd.KV{Key: "created_by", Value: obsidianmd.Map(attribution()...)},
+		obsidianmd.KV{Key: "updated_by", Value: obsidianmd.Map(attribution()...)},
+	)})
+	front, err := obsidianmd.EditFrontmatter(nil, fields)
 	if err != nil {
 		return nil, err
 	}

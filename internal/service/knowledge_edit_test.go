@@ -69,7 +69,6 @@ legato:
     task: T1
     execution: ex-1
     agent_tool: claude-code
-    repo: owner/name
   updated_by:
     instance: inst-2
     task: T2

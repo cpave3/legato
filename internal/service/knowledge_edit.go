@@ -58,6 +58,9 @@ func (s *KnowledgeService) Edit(ctx context.Context, actor KnowledgeActor, in Ed
 		}
 		tags = &given
 	}
+	if err := checkBody(in.Body); err != nil {
+		return WrittenPage{}, err
+	}
 	unlock, err := s.lockWrites()
 	if err != nil {
 		return WrittenPage{}, err
@@ -75,6 +78,9 @@ func (s *KnowledgeService) Edit(ctx context.Context, actor KnowledgeActor, in Ed
 	}
 	content, err := s.editedPage(file.Bytes, actor, tags, in.Body)
 	if err != nil {
+		return WrittenPage{}, err
+	}
+	if err := checkPageSize(content); err != nil {
 		return WrittenPage{}, err
 	}
 	written, err := root.driver.Replace(file.Path, content, file.Version)
@@ -274,7 +280,7 @@ func (s *KnowledgeService) Append(ctx context.Context, actor KnowledgeActor, in 
 			page = append(page, nl...)
 		}
 		content = append(page, withLineEnding("\n"+heading+"\n\n"+text+"\n", nl)...)
-		return content, nil
+		return content, checkPageSize(content)
 	})
 	var kerr *KnowledgeError
 	if errors.Is(err, ErrKnowledgeUnstable) || errors.As(err, &kerr) && kerr.Code == KnowledgeVersionConflict {

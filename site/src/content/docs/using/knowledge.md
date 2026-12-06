@@ -41,7 +41,7 @@ While a knowledge base is set, every agent Legato starts has five [tools](/legat
 `knowledge_search` finds pages by words, a folder and tags:
 
 - Each word matches the start of a word, in any form of it and without accents: "roll" finds "rolled" and "rollback", "cafe" finds "café". A page must match every word.
-- A page whose title matches comes first, then one whose tags, headings, path or text match.
+- A page whose title matches comes first, then one whose aliases match, then its tags, headings, path or text.
 - A folder takes the pages in it and in the folders under it: `projects` finds `projects/a/b.md` but not `projects2/x.md`.
 - A tag also finds the tags nested under it: `inbox` finds a page tagged `inbox/to-read` but not one tagged `inboxes`. With several tags, a page must have them all.
 - With no words, the folder and tags list their pages, newest first.
@@ -50,9 +50,21 @@ Search finds the pages Legato has written. A page you write in Obsidian is found
 
 ## What a page looks like
 
-A page is a Markdown file. Legato puts it in a folder of the knowledge root, `general/` unless the writer names another, under the name the writer gives it, as typed. A page of the same name already there, in any case, is never overwritten: the writer is told to edit it, append to it or choose another name.
+A page is a Markdown file. A page of the same name already there, in any case, is never overwritten: the writer is told to edit it, append to it or choose another name.
 
-Each page Legato writes starts with properties that Obsidian shows:
+### Folders
+
+The writer can name a folder of the knowledge root. When it names none, the page goes into a folder for the repository the agent works in, `<owner>/<name>/`, such as `cpave3/legato/`. Legato finds the repository from the agent's job clone, else its card's repository, else the `origin` remote of the folder the agent works in (`git@github.com:o/r.git` gives `o/r/`). It reads `origin` from git's own files, and does not apply `insteadOf` or `include` settings. With no repository, or one whose name cannot be a folder (such as `owner/.github`), the page goes into `general/`.
+
+The repository's name is kept as written. If a folder of that name exists in another case, such as `Owner/Repo/`, Legato uses it rather than make a second one.
+
+### Names and aliases
+
+The page's file name is the name the writer gives it, or else its title, as typed. A name is one part, with none of `/ \ : * ? " < > |`, no control characters, not starting with a dot, not starting or ending with a space and not ending with a dot, and at most 120 characters. These keep the vault syncable to every system Obsidian runs on.
+
+A title such as "Why: rollback?" cannot be a file name, so the writer must give a name too, such as "Why rollback". The title then goes into the page's `aliases`, so Obsidian shows and links the page by it, and search finds it there. Legato never renames a page or changes its aliases after it is created.
+
+Each page Legato writes starts with properties that Obsidian shows. The writer gives the text below them only: a text that opens with a `---` … `---` block of its own is refused, and tags go in the tags argument. A `---` line alone at the top, with no second one, is a horizontal rule and is accepted.
 
 ```yaml
 ---
@@ -60,6 +72,8 @@ created: 2026-12-05T14:03:00
 updated: 2026-12-05T14:03:00
 tags:
   - deploy
+aliases:
+  - 'Why: rollback?'
 legato:
   created_by:
     instance: 6f1c…
@@ -76,6 +90,7 @@ How we deploy the API.
 
 - `created` and `updated` are local time, in Obsidian's date-and-time form.
 - `tags` are the page's tags, without `#`.
+- `aliases` holds the title, when the page has a name of its own.
 - `legato` says which Legato, task, agent and repository wrote the page first, and which wrote it last. A workflow writes its run and step instead of an agent.
 
 Legato also keeps an index of the pages it writes in its database, and a record of each write and who made it.
@@ -101,7 +116,7 @@ Legato will not edit or append to a page whose properties it cannot read (YAML t
 ## Limits
 
 - One vault, or one folder in it, per Legato.
-- A page is at most 1 MiB.
+- A page is at most 1 MiB (1,048,576 bytes), properties included. A create, edit or append that would make it larger is refused, and the page is left as it was.
 - Legato reads and writes only `.md` files under the knowledge root, and never follows a link out of it.
 - Nothing in Legato deletes a page.
 
