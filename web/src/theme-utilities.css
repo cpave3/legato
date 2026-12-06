@@ -14,7 +14,6 @@
 :root[data-theme]:not([data-theme="legato"]) .bg-red-950 { background-color: var(--material-errorSurface); }
 :root[data-theme]:not([data-theme="legato"]) .hover\:bg-red-950:hover,
 :root[data-theme]:not([data-theme="legato"]) .hover\:bg-red-950:hover { background-color: var(--material-errorSurface); }
-:root[data-theme]:not([data-theme="legato"]) .bg-red-500,
 :root[data-theme]:not([data-theme="legato"]) .bg-red-600 { background-color: var(--theme-error); color: var(--theme-canvas); }
 :root[data-theme]:not([data-theme="legato"]) .hover\:bg-red-500:hover { background-color: var(--theme-error); color: var(--theme-canvas); }
 :root[data-theme]:not([data-theme="legato"]) .border-red-800,
@@ -106,17 +105,14 @@
 :root[data-theme]:not([data-theme="legato"]) .hover\:bg-zinc-800:hover,
 :root[data-theme]:not([data-theme="legato"]) .hover\:bg-zinc-800\/60:hover,
 :root[data-theme]:not([data-theme="legato"]) .hover\:bg-zinc-800\/50:hover { background-color: var(--theme-selection); }
-:root[data-theme]:not([data-theme="legato"]) .bg-zinc-700,
 :root[data-theme]:not([data-theme="legato"]) .bg-zinc-700\/70,
 :root[data-theme]:not([data-theme="legato"]) .bg-zinc-900,
-:root[data-theme]:not([data-theme="legato"]) .bg-zinc-900\/40,
 :root[data-theme]:not([data-theme="legato"]) .bg-zinc-900\/50,
-:root[data-theme]:not([data-theme="legato"]) .bg-zinc-900\/60,
 :root[data-theme]:not([data-theme="legato"]) .bg-zinc-900\/80,
 :root[data-theme]:not([data-theme="legato"]) .bg-zinc-900\/90,
 :root[data-theme]:not([data-theme="legato"]) .bg-zinc-900\/95 { background-color: var(--material-panel); }
-:root[data-theme]:not([data-theme="legato"]) .hover\:bg-zinc-700:hover,
-:root[data-theme]:not([data-theme="legato"]) .hover\:bg-zinc-900:hover { background-color: var(--theme-selection); }
+:root[data-theme]:not([data-theme="legato"]) .hover\:bg-zinc-900:hover,
+:root[data-theme]:not([data-theme="legato"]) .hover\:bg-zinc-700:hover { background-color: var(--theme-selection); }
 :root[data-theme]:not([data-theme="legato"]) .active\:bg-zinc-600:active { background-color: var(--theme-selection); }
 :root[data-theme]:not([data-theme="legato"]) .border-zinc-600,
 :root[data-theme]:not([data-theme="legato"]) .border-zinc-700,

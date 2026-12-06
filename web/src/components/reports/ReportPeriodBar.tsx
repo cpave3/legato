@@ -1,5 +1,7 @@
 import { ArrowLeft, ArrowRight } from "lucide-react"
 import type { ReportPeriod, ReportPeriodKind } from "../../lib/report"
+import { cn } from "../../lib/utils"
+import { Button } from "../ui/Button"
 import { formatRange, periodLabels } from "./reportParts"
 
 const kinds: ReportPeriodKind[] = ["day", "week", "month"]
@@ -12,12 +14,13 @@ export function ReportPeriodBar({ shown, period, offset, onPeriod, onStep }: {
   onPeriod: (kind: ReportPeriodKind) => void
   onStep: (step: -1 | 1) => void
 }) {
-  return <div className="flex flex-col gap-3 rounded-xl border border-zinc-800 bg-zinc-900/40 p-3 sm:flex-row sm:items-center sm:justify-between">
-    <div className="flex rounded-lg bg-zinc-950 p-1" aria-label="Report period">{kinds.map(kind => <button key={kind} onClick={() => onPeriod(kind)} aria-pressed={period === kind} className={`min-h-11 rounded-md px-3 py-1.5 text-sm capitalize ${period === kind ? "bg-zinc-700 text-[var(--theme-text,#fff)]" : "text-zinc-500"}`}>{periodLabels[kind]}</button>)}</div>
+  return <div className="flex flex-col gap-3 rounded-xl border border-lw-line bg-lw-surface p-3 sm:flex-row sm:items-center sm:justify-between">
+    <div role="group" aria-label="Report period" className="flex self-start rounded-lg border border-lw-line bg-lw-ground p-1">{kinds.map(kind => <button key={kind} type="button" onClick={() => onPeriod(kind)} aria-pressed={period === kind}
+      className={cn("min-h-9 rounded-md px-3 text-sm transition-colors", period === kind ? "bg-lw-selected font-medium text-lw-text shadow-[var(--shadow-lw-control)]" : "text-lw-text-2 hover:text-lw-text")}>{periodLabels[kind]}</button>)}</div>
     <div className="flex items-center justify-between gap-3">
-      <button aria-label="Previous period" onClick={() => onStep(-1)} className="min-h-11 min-w-11 shrink-0 rounded p-2 hover:bg-zinc-800"><ArrowLeft size={17} /></button>
-      <div className="min-w-0 text-center"><h2 className="font-medium">{shown.label}</h2><p className="mt-0.5 text-xs text-zinc-500">{formatRange(shown.start, shown.end)}</p></div>
-      <button aria-label="Next period" disabled={offset === 0} onClick={() => onStep(1)} className="min-h-11 min-w-11 shrink-0 rounded p-2 hover:bg-zinc-800 disabled:opacity-30"><ArrowRight size={17} /></button>
+      <Button variant="ghost" size="icon" aria-label="Previous period" onClick={() => onStep(-1)}><ArrowLeft aria-hidden="true" size={16} /></Button>
+      <div className="min-w-0 text-center"><h2 className="m-0 text-base font-semibold">{shown.label}</h2><p className="m-0 mt-0.5 text-xs text-lw-text-2">{formatRange(shown.start, shown.end)}</p></div>
+      <Button variant="ghost" size="icon" aria-label="Next period" disabled={offset === 0} onClick={() => onStep(1)}><ArrowRight aria-hidden="true" size={16} /></Button>
     </div>
   </div>
 }

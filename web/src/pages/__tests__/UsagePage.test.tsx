@@ -1,3 +1,4 @@
+import { useEffect } from "react"
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { MemoryRouter, useLocation } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -40,7 +41,7 @@ function reportOf(group: string, apiEquivalent = false) {
 let location = ""
 function Where() {
   const at = useLocation()
-  location = at.pathname + at.search
+  useEffect(() => { location = at.pathname + at.search })
   return null
 }
 
@@ -75,7 +76,7 @@ describe("UsagePage", () => {
     expect(figure("Cache write")).toBe("Cache write20.0k")
     expect(figure("Cache hits")).toBe("Cache hits90%of input")
     expect(figure("Per merged PR")).toBe("Per merged PR650.0k2 merged")
-    expect(figure("Per workflow run")).toBe("Per workflow run350.0kmedian of 4 · p90 900.0k")
+    expect(figure("Per workflow run")).toBe("Per workflow run350.0kmedian of 4, p90 900.0k")
     const split = within(headline.getByRole("list", { name: "Build and review" }))
     expect(split.getByText("60%")).toBeTruthy()
     const shares = within(headline.getByRole("list", { name: "Subscriptions" })).getAllByRole("listitem").map(item => item.textContent)
@@ -88,6 +89,13 @@ describe("UsagePage", () => {
     expect(within(table).getByText("18% of Claude · Work 5-hour")).toBeTruthy()
     expect(within(table).getByText("2.5% of Claude · Work weekly")).toBeTruthy()
     for (const name of ["Tokens", "Input", "Output", "Cache read", "Cache write", "Cache hits"]) expect(within(table).getByRole("columnheader", { name })).toBeTruthy()
+  })
+
+  it("is titled Reports, as its rail label is, with Usage the current tab", async () => {
+    renderPage()
+    await screen.findByRole("table", { name: "Usage by workflow" })
+    expect(screen.getAllByRole("heading", { level: 1 }).map(heading => heading.textContent)).toEqual(["Reports"])
+    expect(screen.getByRole("link", { name: "Usage" }).getAttribute("aria-current")).toBe("page")
   })
 
   it("has no dollars until the API-equivalent column is asked for", async () => {
@@ -104,6 +112,18 @@ describe("UsagePage", () => {
     expect(container.textContent?.match(/\$/g)).toHaveLength(1)
   })
 
+  it("shows the empty state without headline figures when the range has no requests", async () => {
+    const empty = reportOf("workflow")
+    empty.rows = []
+    empty.totals.requests = 0
+    mockedApiFetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => empty } as Response)
+    renderPage()
+    expect(await screen.findByRole("heading", { name: "No usage in this range" })).toBeTruthy()
+    expect(screen.queryByRole("region", { name: "Totals" })).toBeNull()
+    expect(screen.queryByRole("table")).toBeNull()
+    expect(screen.getByRole("button", { name: "30 days" })).toBeTruthy()
+  })
+
   it("drills from a workflow to its runs, steps and executions, and back out", async () => {
     renderPage()
     fireEvent.click(await screen.findByRole("button", { name: /ticket-to-merged-pr/ }))
@@ -114,7 +134,7 @@ describe("UsagePage", () => {
     await screen.findByRole("table", { name: "Usage by step" })
     expect(lastQuery().get("run")).toBe("wr-1")
     fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: /review/ }))
-    await screen.findByText("No usage in this range.")
+    await screen.findByRole("heading", { name: "No usage in this range" })
     expect(lastQuery().get("step")).toBe("ticket-to-merged-pr/review")
     expect(lastQuery().get("group_by")).toBe("execution")
     fireEvent.click(screen.getByRole("button", { name: "Remove Run LEG-731" }))
@@ -143,7 +163,7 @@ describe("UsagePage", () => {
   it("says why it could not be read, and tries again", async () => {
     mockedApiFetch.mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({ error: "token usage is not available" }) } as Response)
     renderPage()
-    expect(await screen.findByText("token usage is not available")).toBeTruthy()
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not load usage: token usage is not available")
     fireEvent.click(screen.getByRole("button", { name: "Retry" }))
     await screen.findByRole("table", { name: "Usage by workflow" })
   })

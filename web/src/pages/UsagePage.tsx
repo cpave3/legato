@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react"
 import { PageFrame } from "../components/shell/PageFrame"
-import { PageHeader } from "../components/shell/PageHeader"
 import { Link, useSearchParams } from "react-router-dom"
-import { ChevronRight, X } from "lucide-react"
+import { BarChart3, ChevronRight, X } from "lucide-react"
 import { ReportTabs } from "../components/ReportTabs"
+import { PageHeader } from "../components/shell/PageHeader"
 import { Button } from "../components/ui/Button"
+import { EmptyState } from "../components/ui/EmptyState"
+import { InlineNotice } from "../components/ui/InlineNotice"
 import { LoadingState } from "../components/ui/LoadingState"
+import { SectionLabel } from "../components/ui/SectionLabel"
 import { useServer } from "../hooks/useServer"
 import {
   fetchUsageReport, formatPercent, formatTokens, formatUsd, ratioText, shareTexts, usageDrill, usageGroupLabels, usageGroups,
@@ -89,8 +92,11 @@ export function UsagePage() {
   return <PageFrame width="wide" header={<PageHeader title="Reports" tabs={<ReportTabs />} />}>
     <div aria-busy={loading}>
       <Ranges range={params.get("range") || "7"} change={change} />
-      {error && <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 text-sm text-lw-error">{error}<Button variant="outline" size="sm" onClick={retry}>Retry</Button></div>}
-      {!report && loading && <LoadingState label="Loading usage…" />}
+      {error && <div className="mt-4 flex flex-wrap items-center gap-3">
+        <InlineNotice variant="error" className="min-w-0 flex-1">Could not load usage: {error}</InlineNotice>
+        <Button variant="outline" size="sm" onClick={retry}>Retry</Button>
+      </div>}
+      {!report && loading && <LoadingState label="Loading usage…" size="inline" className="mt-6" />}
       {report && <Headline report={report} top={filters.length === 0} />}
       <Filters params={params} filters={filters} change={change} />
       <Groups params={params} group={group} change={change} />
@@ -112,7 +118,7 @@ function Filters({ params, filters, change }: { params: URLSearchParams; filters
       const value = params.get(`${name}_name`) || params.get(name) || ""
       return <li key={name}>
         <button type="button" aria-label={`Remove ${usageGroupLabels[name]} ${value}`} onClick={() => change({ [name]: null, [`${name}_name`]: null })}
-          className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-lw-accent bg-lw-selected px-3 text-[13px]">
+          className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-lw-accent bg-lw-selected px-3 text-body-dense">
           <span className="text-lw-text-2">{usageGroupLabels[name]}</span><span className="min-w-0 break-all">{value}</span><X size={13} aria-hidden="true" className="shrink-0" />
         </button>
       </li>
@@ -136,7 +142,7 @@ function Groups({ params, group, change }: { params: URLSearchParams; group: Usa
 }
 
 function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
-  return <label className="flex min-h-9 items-center gap-2 text-[13px] text-lw-text-2">
+  return <label className="flex min-h-9 items-center gap-2 text-body-dense text-lw-text-2">
     <input type="checkbox" checked={checked} onChange={event => onChange(event.target.checked)} />
     {label}
   </label>
@@ -146,7 +152,7 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
 // filter, its drill as the group. A row's name goes with it, for the
 // filter's chip: an ID says nothing.
 function Results({ report, group, priced, change, loading }: { report: UsageReport; group: UsageGroup; priced: boolean; change: Change; loading: boolean }) {
-  if (report.rows.length === 0) return loading ? null : <p className="mt-6 text-sm text-lw-text-2">No usage in this range.</p>
+  if (report.rows.length === 0) return loading ? null : <EmptyState icon={BarChart3} title="No usage in this range" className="mt-3 rounded-lg border border-lw-line bg-lw-surface" />
   const next = usageDrill[group]
   const open = next && ((row: UsageRow) => change({
     [group]: row.key || "none", group: next, [`${group}_name`]: row.label !== row.key ? row.label : null,
@@ -156,7 +162,7 @@ function Results({ report, group, priced, change, loading }: { report: UsageRepo
 
 function Pill({ pressed, onClick, children }: { pressed: boolean; onClick: () => void; children: React.ReactNode }) {
   return <button type="button" aria-pressed={pressed} onClick={onClick}
-    className={cn("inline-flex min-h-9 items-center rounded-full border px-3 text-[13px]", pressed ? "border-lw-accent bg-lw-selected text-lw-text" : "border-lw-line-strong bg-lw-surface text-lw-text-2 hover:text-lw-text")}>
+    className={cn("inline-flex min-h-9 items-center rounded-full border px-3 text-body-dense", pressed ? "border-lw-accent bg-lw-selected text-lw-text" : "border-lw-line-strong bg-lw-surface text-lw-text-2 hover:text-lw-text")}>
     {children}
   </button>
 }
@@ -165,7 +171,7 @@ function Tile({ label, value, detail }: { label: string; value: string; detail?:
   return <div className="min-w-0 rounded-lg border border-lw-line bg-lw-surface p-3">
     <dt className="text-xs text-lw-text-2">{label}</dt>
     <dd className="m-0 mt-1 text-xl font-semibold tabular-nums">{value}</dd>
-    {detail && <dd className="m-0 mt-0.5 text-xs text-lw-faint">{detail}</dd>}
+    {detail && <dd className="m-0 mt-0.5 text-xs text-lw-text-2">{detail}</dd>}
   </div>
 }
 
@@ -182,7 +188,7 @@ function Headline({ report, top }: { report: UsageReport; top: boolean }) {
       <Tile label="Cache read" value={formatTokens(totals.cache_read_tokens)} />
       <Tile label="Cache write" value={formatTokens(totals.cache_write_tokens)} />
       <Tile label="Per merged PR" value={headline.tokens_per_merged_pr === null ? "—" : formatTokens(headline.tokens_per_merged_pr)} detail={`${headline.merged_prs} merged`} />
-      <Tile label="Per workflow run" value={spread.runs === 0 ? "—" : formatTokens(spread.median_tokens)} detail={spread.runs === 0 ? "No runs" : `median of ${spread.runs} · p90 ${formatTokens(spread.p90_tokens)}`} />
+      <Tile label="Per workflow run" value={spread.runs === 0 ? "—" : formatTokens(spread.median_tokens)} detail={spread.runs === 0 ? "No runs" : `median of ${spread.runs}, p90 ${formatTokens(spread.p90_tokens)}`} />
     </dl>
     <Subscriptions totals={totals} />
     <Split headline={headline} />
@@ -201,7 +207,7 @@ function Subscriptions({ totals }: { totals: UsageTotals }) {
   if (subscriptions.length === 0) return null
   return <ul aria-label="Subscriptions" className="mt-3 divide-y divide-lw-line rounded-lg border border-lw-line bg-lw-surface px-3">
     {subscriptions.map(subscription => <li key={subscription.id} className="grid gap-x-5 gap-y-1.5 py-2.5 sm:grid-cols-[14rem_minmax(0,1fr)]">
-      <div className="min-w-0 text-[13px]"><span className="block break-words">{subscription.name}</span><span className="block text-xs text-lw-text-2">{formatTokens(subscription.tokens)} tokens</span></div>
+      <div className="min-w-0 text-body-dense"><span className="block break-words">{subscription.name}</span><span className="block text-xs text-lw-text-2">{formatTokens(subscription.tokens)} tokens</span></div>
       {subscription.windows.length > 0 && <div className="grid min-w-0 gap-x-5 gap-y-1.5 sm:grid-cols-2">
         {subscription.windows.map(window => <div key={window.meter} className="min-w-0">
           <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-lw-idle-soft"><div className="h-full rounded-full bg-lw-accent" style={{ width: `${Math.min(Math.max(window.percent, 1), 100)}%` }} /></div>
@@ -238,8 +244,8 @@ function Split({ headline }: { headline: UsageReport["headline"] }) {
 function Top({ title, rows, link }: { title: string; rows: UsageRow[]; link: (row: UsageRow) => string }) {
   if (rows.length === 0) return null
   return <section className="min-w-0 rounded-lg border border-lw-line bg-lw-surface p-3">
-    <h2 className="text-xs text-lw-text-2">{title}</h2>
-    <ol className="mt-1.5 space-y-1 text-[13px]">
+    <SectionLabel>{title}</SectionLabel>
+    <ol className="mt-1.5 space-y-1 text-body-dense">
       {rows.map(row => <li key={row.key} className="flex items-baseline justify-between gap-3">
         <Link to={link(row)} className="min-w-0 truncate text-lw-link underline-offset-2 hover:underline" title={row.detail}>{row.label}{row.detail && <span className="text-lw-text-2"> {row.detail}</span>}</Link>
         <span className="shrink-0 font-lw-mono text-xs">{formatTokens(row.tokens)}</span>
@@ -274,7 +280,7 @@ function UsageTable({ report, group, priced, onOpen }: { report: UsageReport; gr
 // and its shares of the subscriptions' windows.
 function Detail({ totals, className }: { totals: UsageTotals; className?: string }) {
   return <div className={cn("text-xs text-lw-text-2", className)}>
-    <p className="md:hidden">{formatTokens(totals.input_tokens)} input · {formatTokens(totals.output_tokens)} output · {formatTokens(totals.cache_read_tokens)} cache read · {formatTokens(totals.cache_write_tokens)} cache write · {ratioText(totals.cache_hit_ratio)} hits</p>
+    <p className="md:hidden">{formatTokens(totals.input_tokens)} input, {formatTokens(totals.output_tokens)} output, {formatTokens(totals.cache_read_tokens)} cache read, {formatTokens(totals.cache_write_tokens)} cache write, {ratioText(totals.cache_hit_ratio)} hits</p>
     {shareTexts(totals).map(text => <p key={text}>{text}</p>)}
   </div>
 }
@@ -282,7 +288,7 @@ function Detail({ totals, className }: { totals: UsageTotals; className?: string
 function UsageRows({ row, share, group, priced, onOpen }: { row: UsageRow; share: number; group: UsageGroup; priced: boolean; onOpen?: (row: UsageRow) => void }) {
   return <>
     <tr className="border-t border-lw-line">
-      <td className="min-w-0 py-2 pl-3 pr-2 align-top text-[13px]">
+      <td className="min-w-0 py-2 pl-3 pr-2 align-top text-body-dense">
         <RowName row={row} onOpen={onOpen} />
         <div aria-hidden="true" className="mt-1.5 h-1 rounded-full bg-lw-idle-soft"><div className="h-1 rounded-full bg-lw-accent" style={{ width: `${Math.max(share * 100, share > 0 ? 1 : 0)}%` }} /></div>
         <Detail totals={row} className="mt-1.5" />
@@ -311,7 +317,7 @@ function RowName({ row, onOpen }: { row: UsageRow; onOpen?: (row: UsageRow) => v
 
 function RowSpread({ spread }: { spread: UsageRow["run_spread"] }) {
   if (!spread || spread.runs < 2) return null
-  return <p className="mt-1 text-xs text-lw-faint">{spread.runs} runs · median {formatTokens(spread.median_tokens)} · p90 {formatTokens(spread.p90_tokens)}</p>
+  return <p className="mt-1 text-xs text-lw-text-2">{spread.runs} runs, median {formatTokens(spread.median_tokens)}, p90 {formatTokens(spread.p90_tokens)}</p>
 }
 
 function RowFigures({ totals, priced, className }: { totals: UsageTotals; priced: boolean; className?: string }) {

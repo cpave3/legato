@@ -1,13 +1,15 @@
-import { useState, type ReactNode } from "react"
-import { Check, Clipboard, Clock, RefreshCw } from "lucide-react"
+import { useState } from "react"
+import { Check, Clipboard, Clock } from "lucide-react"
+import { Button } from "../components/ui/Button"
+import { EmptyState } from "../components/ui/EmptyState"
+import { InlineNotice } from "../components/ui/InlineNotice"
+import { LoadingState } from "../components/ui/LoadingState"
 import { PageFrame } from "../components/shell/PageFrame"
 import { PageHeader } from "../components/shell/PageHeader"
-import { EmptyState } from "../components/ui/EmptyState"
-import { Button } from "../components/ui/Button"
-import { InlineNotice } from "../components/ui/InlineNotice"
 import { ReportTabs } from "../components/ReportTabs"
 import { BriefOutcomeCounts } from "../components/BriefOutcomeCounts"
 import { BreakdownTable } from "../components/reports/BreakdownTable"
+import { BreakdownTabs } from "../components/reports/BreakdownTabs"
 import { DailyActivity } from "../components/reports/DailyActivity"
 import { ReportPeriodBar } from "../components/reports/ReportPeriodBar"
 import { SummaryCards } from "../components/reports/SummaryCards"
@@ -16,65 +18,77 @@ import { useCopyMarkdown, useReport, type CopyStatus } from "../components/repor
 import { useServer } from "../hooks/useServer"
 import type { Report, ReportEnvelope, ReportPeriodKind } from "../lib/report"
 
-function ReportSkeleton() {
-  return <div role="status" aria-label="Loading report"><div className="h-8 w-56 animate-pulse rounded-md bg-lw-raised motion-reduce:animate-none" /><div className="mt-6 grid gap-3 sm:grid-cols-3">{Array.from({ length: 6 }, (_, i) => <div key={i} className="h-28 animate-pulse rounded-xl bg-lw-surface motion-reduce:animate-none" />)}</div></div>
-}
-
 function CopyNotice({ status }: { status: CopyStatus }) {
-  if (status === "success") return <p role="status" className="m-0 flex items-center gap-1 text-sm text-lw-live"><Check size={14} aria-hidden="true" />Markdown copied</p>
+  if (status === "success") return <p role="status" className="m-0 flex items-center gap-1 text-sm text-lw-live"><Check aria-hidden="true" size={14} />Markdown copied</p>
   if (status === "error") return <InlineNotice variant="error">Could not copy Markdown</InlineNotice>
   return null
 }
 
-function ReportNotices({ report }: { report: Report }) {
-  return <>
-    {report.activity_epoch && <InlineNotice>Agent activity is recorded from {new Date(report.activity_epoch).toLocaleString()}. Active time is additive across parallel executions, not elapsed wall-clock time: aggregate working adds every agent and sub-agent working at once, while elapsed counts that time once.</InlineNotice>}
-    {(incomplete(report.summary) || report.by_task.some(incomplete)) && <InlineNotice>{incompleteMark} Sub-agent time is not recorded for some of this period: agents from before Legato recorded sub-agents, and agent tools that do not report them (Codex, Chimera without its Legato mod). Those totals are the top-level agents' own time, a lower bound.</InlineNotice>}
-  </>
+// IncompleteNote is the footnote to the † on an aggregate whose sub-agent
+// time is not all recorded.
+function IncompleteNote({ report }: { report: Report }) {
+  if (!incomplete(report.summary) && !report.by_task.some(incomplete)) return null
+  return <p className="m-0 max-w-[65ch] text-xs text-lw-text-2">{incompleteMark} Sub-agent time is not recorded for some of this period: agents from before Legato recorded it, Codex, and Chimera without its Legato mod. Those totals are a lower bound.</p>
 }
 
 function NoActivity() {
-  return <EmptyState icon={Clock} title="No activity recorded for this period" fact="Try an earlier period or a broader range." className="rounded-xl border border-dashed border-lw-line-strong" />
+  return <EmptyState icon={Clock} title="No activity in this period" className="rounded-xl border border-lw-line bg-lw-surface" />
 }
 
 function Breakdowns({ envelope, active, onActive }: { envelope: ReportEnvelope; active: Breakdown; onActive: (tab: Breakdown) => void }) {
-  return <section className="rounded-xl border border-lw-line bg-lw-surface p-4">
-    <div role="tablist" aria-label="Report breakdowns" className="mb-4 flex gap-1 overflow-x-auto border-b border-lw-line">{breakdownTabs(envelope.report).map(tab => <button key={tab.id} role="tab" aria-selected={active === tab.id} onClick={() => onActive(tab.id)} className={`-mb-px min-h-11 whitespace-nowrap border-b-2 px-3 text-sm ${active === tab.id ? "border-lw-accent text-lw-text" : "border-transparent text-lw-text-2 hover:text-lw-text"}`}>{tab.label} <span className="ml-1 rounded-sm bg-lw-raised px-1.5 py-0.5 text-xs tabular-nums">{tab.count}</span></button>)}</div>
-    <BreakdownTable key={active} active={active} envelope={envelope} />
+  return <section aria-label="Breakdowns" className="rounded-xl border border-lw-line bg-lw-surface p-4">
+    <BreakdownTabs tabs={breakdownTabs(envelope.report)} active={active} onActive={onActive} />
+    <div role="tabpanel" id="report-breakdown" aria-labelledby={`report-tab-${active}`}>
+      <BreakdownTable key={active} active={active} envelope={envelope} />
+    </div>
   </section>
+}
+
+// ReportsBody is the Time tab under its header: the report once read, with
+// what loads and what failed in its place before then.
+function ReportsBody({ baseUrl, period, offset, onPeriod, onStep, copyStatus }: {
+  baseUrl: string
+  period: ReportPeriodKind
+  offset: number
+  onPeriod: (kind: ReportPeriodKind) => void
+  onStep: (step: -1 | 1) => void
+  copyStatus: CopyStatus
+}) {
+  const [active, setActive] = useState<Breakdown>("tasks")
+  const { data, loading, error, retry } = useReport(baseUrl, period, offset)
+  const failed = error && <div className="flex flex-wrap items-center gap-3">
+    <InlineNotice variant="error" className="min-w-0 flex-1">Could not load the report: {error}</InlineNotice>
+    <Button variant="outline" size="sm" onClick={retry}>Retry</Button>
+  </div>
+  if (!data && loading) return <LoadingState label="Loading report" />
+  if (!data) return failed || null
+  const { report } = data
+  return <div className="space-y-6" aria-busy={loading}>
+    <CopyNotice status={copyStatus} />
+    {failed}
+    <ReportPeriodBar shown={report.period} period={period} offset={offset} onPeriod={onPeriod} onStep={onStep} />
+    {loading && <LoadingState size="inline" label="Updating report" />}
+    {hasActivity(report.summary)
+      ? <>
+        <div className="space-y-2">
+          <SummaryCards current={report.summary} previous={data.comparison.summary} comparisonAvailable={data.comparison.activity_available} epoch={report.activity_epoch || undefined} />
+          <IncompleteNote report={report} />
+        </div>
+        {report.by_day.length > 0 && <DailyActivity days={report.by_day} />}
+        <Breakdowns envelope={data} active={active} onActive={setActive} />
+      </>
+      : <NoActivity />}
+    <BriefOutcomeCounts baseUrl={baseUrl} />
+  </div>
 }
 
 export function ReportsPage() {
   const { baseUrl } = useServer()
   const [period, setPeriod] = useState<ReportPeriodKind>("week")
   const [offset, setOffset] = useState(0)
-  const [active, setActive] = useState<Breakdown>("tasks")
-  const { data, loading, error, retry } = useReport(baseUrl, period, offset)
   const copy = useCopyMarkdown(baseUrl, period, offset)
-
-  const frame = (body: ReactNode, actions?: ReactNode) => <PageFrame width="wide" header={<PageHeader title="Reports" tabs={<ReportTabs />} actions={actions} />}>{body}</PageFrame>
-  if (!data && loading) return frame(<ReportSkeleton />)
-  if (!data && error) return frame(<InlineNotice variant="error"><p className="m-0">{error}</p><Button variant="outline" size="sm" onClick={retry} className="mt-2">Retry</Button></InlineNotice>)
-  if (!data) return frame(null)
-  const { report } = data
-
-  return frame(<div className="space-y-6" aria-busy={loading}>
-    <div className="space-y-4">
-      <CopyNotice status={copy.status} />
-      {error && <InlineNotice variant="error"><span>{error}</span><Button variant="outline" size="sm" onClick={retry} className="ml-3">Retry</Button></InlineNotice>}
-      <ReportPeriodBar shown={report.period} period={period} offset={offset} onPeriod={kind => { setPeriod(kind); setOffset(0) }} onStep={step => setOffset(value => Math.min(0, value + step))} />
-      {loading && <p role="status" className="m-0 flex items-center gap-2 text-xs text-lw-text-2"><RefreshCw aria-hidden="true" className="animate-spin motion-reduce:animate-none" size={14} />Updating report</p>}
-    </div>
-
-    <ReportNotices report={report} />
-
-    {hasActivity(report.summary)
-      ? <>
-        <SummaryCards current={report.summary} previous={data.comparison.summary} comparisonAvailable={data.comparison.activity_available} />
-        {report.by_day.length > 0 && <DailyActivity days={report.by_day} />}
-        <Breakdowns envelope={data} active={active} onActive={setActive} />
-      </>
-      : <NoActivity />}
-    <BriefOutcomeCounts baseUrl={baseUrl} />
-  </div>, <Button variant="outline" size="sm" onClick={copy.copy}><Clipboard aria-hidden="true" size={14} />Copy Markdown</Button>)
+  return <PageFrame width="wide" header={<PageHeader title="Reports" tabs={<ReportTabs />} actions={<Button variant="outline" size="sm" onClick={copy.copy}><Clipboard aria-hidden="true" size={14} />Copy Markdown</Button>} />}>
+    <ReportsBody baseUrl={baseUrl} period={period} offset={offset} copyStatus={copy.status}
+      onPeriod={kind => { setPeriod(kind); setOffset(0) }} onStep={step => setOffset(value => Math.min(0, value + step))} />
+  </PageFrame>
 }
