@@ -3,7 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Zap } from "lucide-react"
 import { fetchReeveAuto, turnReeveAutoOff, type AutoRun } from "../../lib/reeve"
 import { queryKeys } from "../../lib/query"
-import { SettingsCard, quietButton } from "./SettingsUI"
+import { couldNot } from "../../lib/couldNot"
+import { Button } from "../ui/Button"
+import { SettingsCard } from "./SettingsUI"
 import { useReeveName } from "../../lib/reeveName"
 
 const stateText: Record<string, string> = { queued: "running", running: "running", done: "done", failed: "failed", restarting: "restarting" }
@@ -38,7 +40,7 @@ export function ReeveAutoSettings({ baseUrl }: { baseUrl: string }) {
       await queryClient.invalidateQueries({ queryKey: queryKeys.reeveAuto(baseUrl) })
       await queryClient.invalidateQueries({ queryKey: queryKeys.configSettings(baseUrl) })
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setError(couldNot("turn off running without asking", reason))
     } finally {
       setBusy(false)
     }
@@ -67,7 +69,7 @@ export function ReeveAutoSettings({ baseUrl }: { baseUrl: string }) {
             <p key={key} className="text-xs text-lw-needs">config.yaml sets {key}: edit the file to change it.</p>
           ))}
           <div>
-            <button type="button" className={quietButton} disabled={busy} onClick={() => void turnOff()}>Ask for everything</button>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => void turnOff()}>Ask for everything</Button>
           </div>
         </div>
       ) : (

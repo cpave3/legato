@@ -6,6 +6,7 @@ import { queryKeys } from "../../lib/query"
 import { SettingsRow, SettingsRows, Toggle } from "./SettingsUI"
 import { RegistrySettingRow, SourceChip } from "./RegistrySettings"
 import { useAutoOpen, writeAutoOpen, type AutoOpen } from "../../lib/railAutoOpen"
+import { SectionLabel } from "../ui/SectionLabel"
 
 type RailSwitch = { group: string; title: string; description: string; icon: LucideIcon }
 
@@ -49,7 +50,7 @@ export function RailSettings({ baseUrl, settings }: { baseUrl: string; settings:
   }
   const switches = (label: string, list: RailSwitch[]) => (
     <section role="group" aria-label={label} className="flex flex-col gap-2">
-      <h4 className="font-lw-mono text-[10.5px] uppercase tracking-wider text-lw-text-2">{label}</h4>
+      <SectionLabel as="h4">{label}</SectionLabel>
       <SettingsRows>
         {list.map((item) => {
           const current = setting(item.group)
@@ -71,16 +72,16 @@ export function RailSettings({ baseUrl, settings }: { baseUrl: string; settings:
   const snooze = settings.find((s) => s.key === "web.rail.snooze")
   return (
     <div id="needs-you-rail" className="flex flex-col gap-3">
-      <p className="text-[13px] text-lw-text-2">What Attention, the rail on the right of every page, shows: what agents ask now first, then the decisions of your work as Mission Control ranks them, then alerts. A kind switched off here is off the rail only: Mission Control and the list of every item still have it.</p>
+      <p className="text-body-dense text-lw-text-2">What Attention, the rail on the right of every page, shows: what agents ask now first, then the decisions of your work as Mission Control ranks them, then alerts. A kind switched off here is off the rail only: Mission Control and the list of every item still have it.</p>
       <div className="grid gap-4 lg:grid-cols-2">
         {switches("From agents", fromAgents)}
         {switches("From Legato", fromLegato)}
       </div>
       <section role="group" aria-label="On a phone" className="flex flex-col gap-2">
-        <h4 className="font-lw-mono text-[10.5px] uppercase tracking-wider text-lw-text-2">On a phone</h4>
-        <p className="text-[13px] text-lw-text-2">The rail is a sheet that opens by itself when something waits. It never opens while you type, in focus mode or on the list of every item.</p>
+        <SectionLabel as="h4">On a phone</SectionLabel>
+        <p className="text-body-dense text-lw-text-2">The rail is a sheet that opens by itself when something waits. It never opens while you type, in focus mode or on the list of every item.</p>
         {snooze && <SettingsRows><RegistrySettingRow setting={snooze} baseUrl={baseUrl} /></SettingsRows>}
-        <p className="text-[13px] text-lw-text-2">These two apply to this device only, and each phone or browser keeps its own:</p>
+        <p className="text-body-dense text-lw-text-2">These two apply to this device only, and each phone or browser keeps its own:</p>
         <SettingsRows>
           <SettingsRow icon={Eye} title="For the agent in view" browser
             description="An approval, question, plan, gate or stopped review from the agent whose page you have open opens the sheet too."

@@ -1,8 +1,13 @@
 import type { ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { SettingsCard, quietButton } from "./settings/SettingsUI"
+import { SettingsCard } from "./settings/SettingsUI"
+import { Button } from "./ui/Button"
+import { Chip } from "./ui/Chip"
+import { SectionLabel } from "./ui/SectionLabel"
 import { KeyRound } from "lucide-react"
+import { couldNot } from "../lib/couldNot"
+import { InlineNotice } from "./ui/InlineNotice"
 import { endCredentialGrant, grantLasts, listCredentialAudit, listCredentialGrants, listCredentials, type Credential, type CredentialAuditEntry, type CredentialGrant } from "../lib/credentials"
 
 // CredentialsSettings shows the credentials Legato holds for agents (named
@@ -30,7 +35,7 @@ export function CredentialsSettings({ baseUrl, editors }: { baseUrl: string; edi
       setAudit(a)
     } catch (reason) {
       if (request.current !== id) return
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setError(couldNot("load credentials", reason))
     } finally { if (request.current === id) setLoading(false) }
   }, [baseUrl])
 
@@ -46,7 +51,7 @@ export function CredentialsSettings({ baseUrl, editors }: { baseUrl: string; edi
       await endCredentialGrant(baseUrl, id)
       await load()
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setError(couldNot("end the grant", reason))
     }
   }
 
@@ -54,20 +59,20 @@ export function CredentialsSettings({ baseUrl, editors }: { baseUrl: string; edi
     <SettingsCard id="credentials" label="Credentials" icon={KeyRound} title="Credentials" description="Secrets Legato holds for agents, their access rules, and current grants.">
       <div className="flex flex-col gap-3">
         {loading && <p role="status" className="text-sm text-lw-text-2">Loading credentials…</p>}
-        {error && <div><p role="alert" className="text-sm text-lw-error">{error}{credentials ? " Showing last loaded credentials and grants." : ""}</p><button className={quietButton + " mt-2"} onClick={() => void load()}>Retry credentials</button></div>}
+        {error && <div><InlineNotice variant="error">{error}{credentials ? " Showing the credentials and grants last loaded." : ""}</InlineNotice><Button variant="outline" size="sm" className="mt-2" onClick={() => void load()}>Retry credentials</Button></div>}
         {credentials && credentials.length === 0 && !error && (
-          <p className="text-xs text-zinc-500">No credentials yet. Add one below; store its secret with legato secret add.</p>
+          <p className="text-xs text-lw-text-2">No credentials yet. Add one below; store its secret with legato secret add.</p>
         )}
         {credentials && credentials.length > 0 && (
-          <ul className="divide-y divide-zinc-800 rounded border border-zinc-800">
+          <ul className="divide-y divide-lw-line rounded-lg border border-lw-line">
             {credentials.map((c) => (
               <li key={c.name} className="flex flex-col gap-0.5 px-3 py-2">
                 <div className="flex items-center gap-2">
-                  <span className="text-sm text-zinc-200">{c.name}</span>
-                  <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">{c.profile}</span>
+                  <span className="text-sm text-lw-text">{c.name}</span>
+                  <Chip>{c.profile}</Chip>
                 </div>
-                <span className="truncate font-mono text-xs text-zinc-500" title={c.secret}>{c.secret}</span>
-                <span className="text-[11px] text-zinc-600">{c.rules.map((r) => `${(r.operation ?? ["any"]).join("/")}${r.resource ? " " + r.resource : ""}: ${r.approve}`).join(" · ")}</span>
+                <span className="truncate font-lw-mono text-xs text-lw-text-2" title={c.secret}>{c.secret}</span>
+                <span className="text-xs text-lw-text-2">{c.rules.map((r) => `${(r.operation ?? ["any"]).join("/")}${r.resource ? " " + r.resource : ""}: ${r.approve}`).join("; ")}</span>
               </li>
             ))}
           </ul>
@@ -75,17 +80,16 @@ export function CredentialsSettings({ baseUrl, editors }: { baseUrl: string; edi
 
         {grants.length > 0 && (
           <div>
-            <h3 className="mb-1 text-xs font-medium text-zinc-400">Granted now</h3>
-            <ul className="divide-y divide-zinc-800 rounded border border-zinc-800">
+            <SectionLabel as="h3" className="mb-1">Granted now</SectionLabel>
+            <ul className="divide-y divide-lw-line rounded-lg border border-lw-line">
               {grants.map((g) => (
                 <li key={g.id} className="flex items-center gap-2 px-3 py-2 text-xs">
                   <span className="min-w-0 flex-1">
-                    <span className="text-zinc-200">{g.credential}</span>
-                    <span className="text-zinc-500"> · {g.operations.join(", ")}{g.resources.length > 0 ? " on " + g.resources.join(", ") : ""} · {g.task_id}</span>
-                    <span className="block text-zinc-500">{grantLasts(g)}</span>
+                    <span className="text-lw-text">{g.credential}</span>
+                    <span className="text-lw-text-2">: {g.operations.join(", ")}{g.resources.length > 0 ? " on " + g.resources.join(", ") : ""}, for {g.task_id}</span>
+                    <span className="block text-lw-text-2">{grantLasts(g)}</span>
                   </span>
-                  <button type="button" aria-label={`End grant of ${g.credential} for ${g.task_id}`} onClick={() => void end(g.id)}
-                    className="rounded px-2 py-1 text-zinc-400 hover:bg-zinc-800 hover:text-red-300">End</button>
+                  <Button variant="danger-outline" size="sm" aria-label={`End grant of ${g.credential} for ${g.task_id}`} onClick={() => void end(g.id)}>End</Button>
                 </li>
               ))}
             </ul>
@@ -94,20 +98,20 @@ export function CredentialsSettings({ baseUrl, editors }: { baseUrl: string; edi
 
         {audit.length > 0 && (
           <details>
-            <summary className="cursor-pointer text-xs font-medium text-zinc-400">Latest uses and decisions</summary>
-            <ul className="mt-1 space-y-0.5 font-mono text-[11px] text-zinc-500">
+            <summary className="cursor-pointer text-xs font-medium text-lw-text-2">Latest uses and decisions</summary>
+            <ul className="mt-1 space-y-0.5 font-lw-mono text-xs text-lw-text-2">
               {audit.map((e) => (
                 <li key={e.seq} className="flex gap-2">
-                  <span className="shrink-0 text-zinc-600">{new Date(e.at).toLocaleTimeString()}</span>
-                  <span className="shrink-0 text-zinc-300">{e.event}</span>
-                  <span className="truncate">{[e.credential, e.operation, e.resource, e.task_id, e.approval_id].filter(Boolean).join(" · ")}</span>
+                  <span className="shrink-0 text-lw-faint">{new Date(e.at).toLocaleTimeString()}</span>
+                  <span className="shrink-0 text-lw-text">{e.event}</span>
+                  <span className="flex min-w-0 gap-2 truncate">{[e.credential, e.operation, e.resource, e.task_id, e.approval_id].filter(Boolean).map((part, i) => <span key={i}>{part}</span>)}</span>
                 </li>
               ))}
             </ul>
           </details>
         )}
-        {editors ?? <Link to="/settings#list-credentials" className={quietButton + " w-fit"}>Edit credentials</Link>}
-        <Link to="/audit" className="text-xs text-lw-link hover:underline">Open the audit log →</Link>
+        {editors ?? <Button asChild variant="outline" size="sm" className="w-fit"><Link to="/settings#list-credentials">Edit credentials</Link></Button>}
+        <Link to="/audit" className="text-xs text-lw-link hover:underline">Open the audit log</Link>
       </div>
     </SettingsCard>
   )

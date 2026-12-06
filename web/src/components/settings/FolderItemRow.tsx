@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { Chip } from "../ui/Chip"
 import { Toggle } from "./SettingsUI"
 
 // FolderItemRow is one thing Legato found in a folder on disk (a skill, a
@@ -20,10 +21,10 @@ export function FolderItemRow({ name, error, path, enabled, busy, onToggle, togg
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-lw-mono text-sm text-lw-text">{name}</span>
-          {error && <span className="rounded border border-lw-line px-1.5 py-px font-lw-mono text-[10px] uppercase tracking-wide text-lw-error">error</span>}
+          {error && <Chip tone="error">Error</Chip>}
         </div>
         {error ? <p className="mt-0.5 text-xs text-lw-error">{error}</p> : children}
-        <p className="mt-0.5 truncate font-lw-mono text-[11px] text-lw-faint" title={path}>{path}</p>
+        <p className="mt-0.5 truncate font-lw-mono text-xs text-lw-faint" title={path}>{path}</p>
       </div>
       {!error && <Toggle label={toggleLabel ?? `Give agents ${name}`} on={enabled} disabled={busy} onChange={onToggle} />}
     </li>

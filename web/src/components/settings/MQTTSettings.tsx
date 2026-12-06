@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom"
 import type { ConfigSetting } from "../../lib/configSettings"
 import { RegistrySettings } from "./RegistrySettings"
-import { quietButton } from "./SettingsUI"
+import { Button } from "../ui/Button"
 
 export function MQTTSettings({ settings, baseUrl, loading, error, onRetry }: {
   settings: ConfigSetting[]
@@ -12,7 +12,7 @@ export function MQTTSettings({ settings, baseUrl, loading, error, onRetry }: {
 }) {
   return (
     <section id="mqtt" aria-label="Home Assistant over MQTT" className="scroll-mt-20 lg:scroll-mt-6">
-      <div className="mb-3 space-y-2 text-[13px] leading-relaxed text-lw-text-2">
+      <div className="mb-3 space-y-2 text-body-dense leading-relaxed text-lw-text-2">
         <p>Publishes ten read-only entities to Home Assistant over MQTT, and, if you allow it, lets Home Assistant set this Legato's theme. Set the broker and login before you turn either on.</p>
         <details>
           <summary className="w-fit cursor-pointer text-lw-link hover:underline">Broker, login, theme control and privacy</summary>
@@ -26,11 +26,11 @@ export function MQTTSettings({ settings, baseUrl, loading, error, onRetry }: {
           </div>
         </details>
       </div>
-      <Link to="/settings#list-credentials" className={quietButton + " mb-3"}>Edit MQTT credentials</Link>
+      <Button asChild variant="outline" size="sm" className="mb-3"><Link to="/settings#list-credentials">Edit MQTT credentials</Link></Button>
       {loading && <p role="status" className="text-xs text-lw-text-2">Loading MQTT settings…</p>}
       {error && <div className="mb-3 space-y-2">
         <p role="alert" className="text-xs text-lw-error">Could not load MQTT settings: {error.message}</p>
-        <button type="button" onClick={onRetry} className={quietButton}>Retry settings</button>
+        <Button variant="outline" size="sm" onClick={onRetry}>Retry settings</Button>
       </div>}
       <RegistrySettings settings={settings} baseUrl={baseUrl} prefixes={["integrations.mqtt"]} />
     </section>

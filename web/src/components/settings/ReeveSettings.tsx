@@ -4,7 +4,10 @@ import { Crown, Link2 } from "lucide-react"
 import { deleteReeve, endReeve, fetchReeve, listReevePeers, pairReevePeer, removeReevePeer, resumeReeve, startReeve, type ReevePeer, type ReeveSession } from "../../lib/reeve"
 import { PairDeviceDialog } from "../devices/PairDeviceDialog"
 import { queryKeys } from "../../lib/query"
-import { SettingsCard, primaryButton, quietButton } from "./SettingsUI"
+import { couldNot } from "../../lib/couldNot"
+import { Button } from "../ui/Button"
+import { fieldFocus } from "../ui/fieldFocus"
+import { SettingsCard } from "./SettingsUI"
 import { useReeveName } from "../../lib/reeveName"
 
 const stateLabel: Record<ReeveSession["state"], string> = { running: "Running", suspended: "Suspended", ended: "Ended" }
@@ -19,14 +22,15 @@ export function ReeveSessions({ baseUrl }: { baseUrl: string }) {
   const [model, setModel] = useState("")
   const [busy, setBusy] = useState("")
   const [error, setError] = useState("")
-  const run = async (what: string, action: () => Promise<unknown>) => {
+  // what is the busy key; doing, what a refusal says could not be done.
+  const run = async (what: string, doing: string, action: () => Promise<unknown>) => {
     setBusy(what)
     setError("")
     try {
       await action()
       await queryClient.invalidateQueries({ queryKey: queryKeys.reeve(baseUrl) })
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setError(couldNot(doing, reason))
     } finally {
       setBusy("")
     }
@@ -43,23 +47,23 @@ export function ReeveSessions({ baseUrl }: { baseUrl: string }) {
       description={<>The agent of this Legato itself. It runs in Legato's sandbox, in <code>{data.folder}</code>, and reads freely; every change it proposes comes to you to approve.</>}>
       {current ? (
         <div className="flex flex-wrap items-center gap-2" data-testid="reeve-current">
-          <span className="text-sm text-lw-text">{stateLabel[current.state]} · {current.agent_kind || "default tool"}{current.model ? ` · ${current.model}` : ""}</span>
-          <button type="button" className={quietButton} disabled={busy !== ""} onClick={() => void run("end", () => endReeve(baseUrl, current.task_id))}>End session</button>
+          <span className="flex flex-wrap gap-x-3 text-sm text-lw-text"><span>{stateLabel[current.state]}</span><span className="text-lw-text-2">{current.agent_kind || "Default tool"}</span>{current.model && <span className="font-lw-mono text-xs text-lw-text-2">{current.model}</span>}</span>
+          <Button variant="outline" size="sm" disabled={busy !== ""} onClick={() => void run("end", "end the session", () => endReeve(baseUrl, current.task_id))}>End session</Button>
         </div>
       ) : (
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex flex-col gap-1 text-xs text-lw-text-2">Agent tool (this session)
             <input aria-label="Agent tool for this session" placeholder="the default" value={agent} onChange={(e) => setAgent(e.target.value)}
-              className="min-h-9 w-40 rounded-lg border border-lw-line bg-lw-ground px-2 text-sm text-lw-text" />
+              className={`min-h-9 w-40 rounded-md border border-lw-line-strong bg-lw-ground px-2 text-sm text-lw-text outline-none ${fieldFocus}`} />
           </label>
           <label className="flex flex-col gap-1 text-xs text-lw-text-2">Model (this session)
             <input aria-label="Model for this session" placeholder="the default" value={model} onChange={(e) => setModel(e.target.value)}
-              className="min-h-9 w-40 rounded-lg border border-lw-line bg-lw-ground px-2 text-sm text-lw-text" />
+              className={`min-h-9 w-40 rounded-md border border-lw-line-strong bg-lw-ground px-2 text-sm text-lw-text outline-none ${fieldFocus}`} />
           </label>
-          <button type="button" className={primaryButton} disabled={busy !== ""}
-            onClick={() => void run("start", () => startReeve(baseUrl, { agent: agent.trim() || undefined, model: model.trim() || undefined }))}>
+          <Button size="sm" disabled={busy !== ""}
+            onClick={() => void run("start", `start ${reeve.mid}`, () => startReeve(baseUrl, { agent: agent.trim() || undefined, model: model.trim() || undefined }))}>
             Start {reeve.mid}
-          </button>
+          </Button>
         </div>
       )}
       {error && <p role="alert" className="mt-2 text-xs text-lw-error">{error}</p>}
@@ -70,12 +74,12 @@ export function ReeveSessions({ baseUrl }: { baseUrl: string }) {
             {past.map((s) => (
               <li key={s.task_id} className="flex flex-wrap items-center gap-2 py-2 text-sm" data-testid={`reeve-session-${s.task_id}`}>
                 <span className="text-lw-text">{new Date(s.created_at).toLocaleString()}</span>
-                <span className="text-xs text-lw-text-2">{s.agent_kind || "default tool"} · {stateLabel[s.state]}</span>
+                <span className="flex gap-x-3 text-xs text-lw-text-2"><span>{s.agent_kind || "Default tool"}</span><span>{stateLabel[s.state]}</span></span>
                 <span className="ml-auto flex gap-1">
-                  <button type="button" className={quietButton} disabled={busy !== "" || Boolean(current)}
-                    onClick={() => void run(`resume:${s.task_id}`, () => resumeReeve(baseUrl, s.task_id))}>Resume</button>
-                  <button type="button" className={quietButton} disabled={busy !== ""}
-                    onClick={() => void run(`delete:${s.task_id}`, () => deleteReeve(baseUrl, s.task_id))}>Delete</button>
+                  <Button variant="outline" size="sm" disabled={busy !== "" || Boolean(current)}
+                    onClick={() => void run(`resume:${s.task_id}`, "resume the session", () => resumeReeve(baseUrl, s.task_id))}>Resume</Button>
+                  <Button variant="danger-outline" size="sm" disabled={busy !== ""}
+                    onClick={() => void run(`delete:${s.task_id}`, "delete the session", () => deleteReeve(baseUrl, s.task_id))}>Delete</Button>
                 </span>
               </li>
             ))}
@@ -101,11 +105,11 @@ export function ReevePairings({ baseUrl }: { baseUrl: string }) {
     try {
       setPeers(await listReevePeers(baseUrl))
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setError(couldNot("load the pairings", reason))
     }
   }, [baseUrl])
   useEffect(() => { void load() }, [load])
-  const act = async (action: () => Promise<unknown>) => {
+  const act = async (doing: string, action: () => Promise<unknown>) => {
     setBusy(true)
     setError("")
     try {
@@ -113,14 +117,14 @@ export function ReevePairings({ baseUrl }: { baseUrl: string }) {
       await load()
       return true
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setError(couldNot(doing, reason))
       return false
     } finally {
       setBusy(false)
     }
   }
   const pair = async () => {
-    if (await act(() => pairReevePeer(baseUrl, { address: address.trim(), phrase: phrase.trim() }))) {
+    if (await act("pair", () => pairReevePeer(baseUrl, { address: address.trim(), phrase: phrase.trim() }))) {
       setAddress("")
       setPhrase("")
     }
@@ -138,8 +142,8 @@ export function ReevePairings({ baseUrl }: { baseUrl: string }) {
                 <span className="text-xs text-lw-text-2">{viaLabel[p.via] ?? p.via}</span>
                 <span className="font-lw-mono text-xs text-lw-faint">{p.instance_id}</span>
                 {(p.via === "pairing" || p.via === "prime") && (
-                  <button type="button" className={quietButton + " ml-auto"} disabled={busy} aria-label={`Remove ${p.name}`}
-                    onClick={() => void act(() => removeReevePeer(baseUrl, p.instance_id))}>Remove</button>
+                  <Button variant="danger-outline" size="sm" className="ml-auto" disabled={busy} aria-label={`Remove ${p.name}`}
+                    onClick={() => void act(`remove ${p.name}`, () => removeReevePeer(baseUrl, p.instance_id))}>Remove</Button>
                 )}
               </li>
             ))}
@@ -148,14 +152,14 @@ export function ReevePairings({ baseUrl }: { baseUrl: string }) {
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex flex-col gap-1 text-xs text-lw-text-2">Address
             <input aria-label="Address of the other instance" placeholder="https://nas.lan:3080" value={address} onChange={(e) => setAddress(e.target.value)}
-              className="min-h-9 w-56 rounded-lg border border-lw-line bg-lw-ground px-2 text-sm text-lw-text" />
+              className={`min-h-9 w-56 rounded-md border border-lw-line-strong bg-lw-ground px-2 text-sm text-lw-text outline-none ${fieldFocus}`} />
           </label>
           <label className="flex flex-col gap-1 text-xs text-lw-text-2">Phrase
             <input aria-label="Its phrase" placeholder="four words" value={phrase} onChange={(e) => setPhrase(e.target.value)}
-              className="min-h-9 w-48 rounded-lg border border-lw-line bg-lw-ground px-2 text-sm text-lw-text" />
+              className={`min-h-9 w-48 rounded-md border border-lw-line-strong bg-lw-ground px-2 text-sm text-lw-text outline-none ${fieldFocus}`} />
           </label>
-          <button type="button" className={primaryButton} disabled={busy || !address.trim() || !phrase.trim()} onClick={() => void pair()}>Pair</button>
-          <button type="button" className={quietButton} onClick={() => setShowPair(true)}>Let another instance pair with this one</button>
+          <Button size="sm" disabled={busy || !address.trim() || !phrase.trim()} onClick={() => void pair()}>Pair</Button>
+          <Button variant="outline" size="sm" onClick={() => setShowPair(true)}>Let another instance pair with this one</Button>
         </div>
         {error && <p role="alert" className="text-xs text-lw-error">{error}</p>}
       </div>

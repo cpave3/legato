@@ -64,7 +64,7 @@ describe("MoveSettings", () => {
     expect((screen.getByRole("checkbox", { name: "icons" }) as HTMLInputElement).disabled).toBe(true)
     expect(mockMove).toHaveBeenCalledTimes(1)
     await act(async () => { refuse(new Error("A restart is already pending")) })
-    expect(screen.getByRole("alert").textContent).toContain("A restart is already pending")
+    expect(screen.getByRole("alert").textContent).toBe("Could not move the settings: A restart is already pending")
     expect((screen.getByRole("checkbox", { name: "icons" }) as HTMLInputElement).disabled).toBe(false)
     fireEvent.click(screen.getByRole("button", { name: "Move 3 to the database and restart" }))
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Move and restart" }))

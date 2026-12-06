@@ -1,15 +1,14 @@
 import type { ReactNode } from "react"
 import type { LucideIcon } from "lucide-react"
 import { useGroupTitle } from "./groupTitle"
+import { Chip } from "../ui/Chip"
 
 // The parts the Settings page is built from: groups of cards, cards of rows.
 
 // Marks a setting kept in this browser only, not on the server.
 export function BrowserTag() {
   return (
-    <span className="rounded border border-lw-line px-1.5 py-px font-lw-mono text-[10px] uppercase tracking-wide text-lw-faint" title="Saved in this browser only">
-      this browser
-    </span>
+    <span title="Saved in this browser only"><Chip>This browser</Chip></span>
   )
 }
 

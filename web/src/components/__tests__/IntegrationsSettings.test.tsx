@@ -38,9 +38,9 @@ describe("IntegrationsSettings", () => {
     const tokens = screen.getByRole("region", { name: "Integration tokens" })
     const live = within(tokens).getByText("argus").closest("li") as HTMLElement
     expect(within(live).getByText("attention")).toBeTruthy()
-    expect(within(live).queryByText("revoked")).toBeNull()
+    expect(within(live).queryByText("Revoked")).toBeNull()
     const old = within(tokens).getByText("old").closest("li") as HTMLElement
-    expect(within(old).getByText("revoked")).toBeTruthy()
+    expect(within(old).getByText("Revoked")).toBeTruthy()
     expect(mockFetch).toHaveBeenCalledWith("http://legato")
   })
 
@@ -72,7 +72,7 @@ describe("IntegrationsSettings", () => {
   it("shows an error it could not load", async () => {
     mockFetch.mockRejectedValue(new Error("integrations are not available on this server"))
     render(<IntegrationsSettings baseUrl="" />)
-    expect((await screen.findByRole("alert")).textContent).toContain("not available")
+    expect((await screen.findByRole("alert")).textContent).toContain("Could not load integrations: integrations are not available")
   })
 
   it("points to Settings for Argus's address when it can be set there", async () => {
@@ -110,11 +110,11 @@ describe("IntegrationsSettings", () => {
     render(<IntegrationsSettings baseUrl="" only="tokens" />)
     const tokens = await screen.findByRole("region", { name: "Integration tokens" })
     const made = (iso: string) => new Date(iso).toLocaleString()
-    expect(within(tokens).getByText("fresh").closest("li")?.textContent).toContain(`Made ${made("2026-11-02T03:00:00Z")} · not used yet`)
-    expect(within(tokens).getByText("argus").closest("li")?.textContent).toContain(` · last used ${made("2026-11-01T04:00:00Z")}`)
+    expect(within(tokens).getByText("fresh").closest("li")?.textContent).toContain(`Made ${made("2026-11-02T03:00:00Z")}, not used yet`)
+    expect(within(tokens).getByText("argus").closest("li")?.textContent).toContain(`, last used ${made("2026-11-01T04:00:00Z")}`)
     const old = within(tokens).getByText("old").closest("li") as HTMLElement
     expect(old.className).toContain("opacity-60")
-    expect(old.textContent).toContain(` · revoked ${made("2026-10-31T03:00:00Z")}`)
+    expect(old.textContent).toContain(`, revoked ${made("2026-10-31T03:00:00Z")}`)
     expect(screen.queryByRole("region", { name: "Argus" })).toBeNull()
   })
 

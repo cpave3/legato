@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from "react"
 import { Pencil, Plus, ScrollText, Trash2 } from "lucide-react"
 import { SettingsCard } from "./settings/SettingsUI"
+import { Button } from "./ui/Button"
+import { Chip } from "./ui/Chip"
+import { InlineNotice } from "./ui/InlineNotice"
+import { fieldFocus } from "./ui/fieldFocus"
+import { couldNot } from "../lib/couldNot"
 import { listRepositoryGuidance, removeRepositoryGuidance, saveRepositoryGuidance, type RepositoryGuidance } from "../lib/repositoryGuidance"
 
 // A guidance being written: a new repository's (editing false) or a saved
@@ -27,7 +32,7 @@ export function RepositoryGuidanceSettings({ baseUrl }: { baseUrl: string }) {
       setGuidance(await listRepositoryGuidance(baseUrl))
     } catch (reason) {
       setGuidance([])
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setError(couldNot("load repository guidance", reason))
     }
   }, [baseUrl])
 
@@ -42,7 +47,7 @@ export function RepositoryGuidanceSettings({ baseUrl }: { baseUrl: string }) {
       setDraft(null)
       await load()
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setError(couldNot("save the guidance", reason))
     } finally {
       setSaving(false)
     }
@@ -55,49 +60,47 @@ export function RepositoryGuidanceSettings({ baseUrl }: { baseUrl: string }) {
       setConfirming(null)
       await load()
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setError(couldNot(`remove the guidance for ${repo}`, reason))
     }
   }
 
   const canSave = draft !== null && draft.repo.trim() !== "" && draft.text.trim() !== "" && !saving
-  const input = "rounded border border-zinc-700 bg-zinc-950 px-2 py-2 text-sm text-zinc-200 sm:py-1.5"
+  const input = `min-h-9 rounded-md border border-lw-line-strong bg-lw-ground px-3 py-2 text-sm text-lw-text focus:outline-none ${fieldFocus}`
 
   return (
     <SettingsCard id="repository-guidance" icon={ScrollText} title="Repository guidance"
       description="Instructions for every agent that works in a repository, added to its launch prompt. Legato knows the repository by its origin remote, so the guidance reaches agents in any checkout or worktree of it.">
       <div className="flex flex-col gap-3">
-        {error && <p role="alert" className="rounded border border-red-900 bg-red-950/60 px-2 py-1.5 text-xs text-red-300">{error}</p>}
+        {error && <InlineNotice variant="error">{error}</InlineNotice>}
 
         {guidance && guidance.length > 0 && (
-          <ul className="divide-y divide-zinc-800 rounded border border-zinc-800">
+          <ul className="divide-y divide-lw-line rounded-lg border border-lw-line">
             {guidance.map((entry) => (
               <li key={entry.repo} aria-label={entry.repo} className="flex flex-col gap-1 px-3 py-2">
                 <div className="flex items-center gap-2">
-                  <span className="truncate font-mono text-sm text-zinc-200">{entry.repo}</span>
-                  {entry.configured && <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400" title="Defined in the configuration file">config.yaml</span>}
+                  <span className="truncate font-lw-mono text-sm text-lw-text">{entry.repo}</span>
+                  {entry.configured && <span title="Defined in the configuration file"><Chip>config.yaml</Chip></span>}
                   {!entry.configured && (
                     <span className="ml-auto flex items-center gap-1">
                       {confirming === entry.repo ? (
                         <>
-                          <button type="button" onClick={() => void remove(entry.repo)} className="rounded bg-red-600 px-2 py-1 text-xs text-white hover:bg-red-500">Remove</button>
-                          <button type="button" onClick={() => setConfirming(null)} className="rounded px-2 py-1 text-xs text-zinc-400 hover:bg-zinc-800">Keep</button>
+                          <Button variant="danger-outline" size="sm" onClick={() => void remove(entry.repo)}>Remove</Button>
+                          <Button variant="ghost" size="sm" onClick={() => setConfirming(null)}>Keep</Button>
                         </>
                       ) : (
                         <>
-                          <button type="button" aria-label={`Edit guidance for ${entry.repo}`} onClick={() => { setDraft({ repo: entry.repo, text: entry.text, editing: true }); setError(null) }}
-                            className="flex size-9 items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 sm:size-7">
-                            <Pencil size={14} />
-                          </button>
-                          <button type="button" aria-label={`Remove guidance for ${entry.repo}`} onClick={() => setConfirming(entry.repo)}
-                            className="flex size-9 items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-red-300 sm:size-7">
-                            <Trash2 size={14} />
-                          </button>
+                          <Button variant="ghost" size="icon-sm" aria-label={`Edit guidance for ${entry.repo}`} onClick={() => { setDraft({ repo: entry.repo, text: entry.text, editing: true }); setError(null) }}>
+                            <Pencil size={14} aria-hidden />
+                          </Button>
+                          <Button variant="ghost" size="icon-sm" aria-label={`Remove guidance for ${entry.repo}`} onClick={() => setConfirming(entry.repo)}>
+                            <Trash2 size={14} aria-hidden />
+                          </Button>
                         </>
                       )}
                     </span>
                   )}
                 </div>
-                <p className="whitespace-pre-wrap break-words text-xs text-zinc-400">{entry.text}</p>
+                <p className="whitespace-pre-wrap break-words text-xs text-lw-text-2">{entry.text}</p>
               </li>
             ))}
           </ul>
@@ -105,35 +108,34 @@ export function RepositoryGuidanceSettings({ baseUrl }: { baseUrl: string }) {
 
         {draft ? (
           <form
-            className="flex flex-col gap-3 rounded border border-zinc-700 p-3"
+            className="flex flex-col gap-3 rounded-lg border border-lw-line p-3"
             onSubmit={(event) => { event.preventDefault(); if (canSave) void save() }}
           >
             {draft.editing ? (
-              <p className="font-mono text-xs text-zinc-300">{draft.repo}</p>
+              <p className="font-lw-mono text-xs text-lw-text">{draft.repo}</p>
             ) : (
-              <label className="flex flex-col gap-1 text-xs text-zinc-300">
+              <label className="flex flex-col gap-1 text-xs text-lw-text">
                 Repository
                 <input aria-label="Repository" value={draft.repo} onChange={(event) => setDraft({ ...draft, repo: event.target.value })}
-                  placeholder="owner/name, host/owner/name or a remote address" spellCheck={false} autoCapitalize="off" autoCorrect="off" className={`${input} font-mono`} />
+                  placeholder="owner/name, host/owner/name or a remote address" spellCheck={false} autoCapitalize="off" autoCorrect="off" className={`${input} font-lw-mono`} />
               </label>
             )}
-            <label className="flex flex-col gap-1 text-xs text-zinc-300">
+            <label className="flex flex-col gap-1 text-xs text-lw-text">
               Guidance
               <textarea aria-label="Guidance" value={draft.text} onChange={(event) => setDraft({ ...draft, text: event.target.value })}
                 rows={5} placeholder="When a piece of work is done, run the prove-it skill and show its result." className={input} />
             </label>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => { setDraft(null); setError(null) }} className="rounded px-3 py-1.5 text-sm text-zinc-400 hover:bg-zinc-800">Cancel</button>
-              <button type="submit" disabled={!canSave} className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-indigo-500 disabled:opacity-50">
+              <Button variant="ghost" size="sm" onClick={() => { setDraft(null); setError(null) }}>Cancel</Button>
+              <Button type="submit" size="sm" disabled={!canSave}>
                 {saving ? "Saving…" : "Save"}
-              </button>
+              </Button>
             </div>
           </form>
         ) : (
-          <button type="button" onClick={() => { setDraft({ repo: "", text: "", editing: false }); setError(null) }}
-            className="inline-flex w-fit items-center gap-2 rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-indigo-500">
-            <Plus size={14} /> Add guidance
-          </button>
+          <Button size="sm" className="w-fit" onClick={() => { setDraft({ repo: "", text: "", editing: false }); setError(null) }}>
+            <Plus size={14} aria-hidden /> Add guidance
+          </Button>
         )}
       </div>
     </SettingsCard>

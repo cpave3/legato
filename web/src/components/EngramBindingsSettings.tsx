@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useState } from "react"
 import { Brain } from "lucide-react"
 import { SettingsCard } from "./settings/SettingsUI"
+import { Button } from "./ui/Button"
+import { Chip } from "./ui/Chip"
+import { InlineNotice } from "./ui/InlineNotice"
 import { apiFetch } from "../lib/api"
+import { couldNot } from "../lib/couldNot"
 
 interface EngramBound {
   name: string
@@ -21,8 +25,6 @@ interface EngramBindingsView {
   places: EngramBindingPlace[]
 }
 
-const smallButton = "rounded px-2 py-1 text-xs text-lw-text-2 transition-colors hover:bg-lw-raised hover:text-lw-text"
-
 // EngramBindingsSettings lists the engrams bound to each repository and
 // folder, which the spawn dialog offers first there. Binding happens
 // through the dialog's Remember; here an engram is unbound, made the
@@ -37,7 +39,7 @@ export function EngramBindingsSettings({ baseUrl }: { baseUrl: string }) {
       if (!response.ok) throw new Error(await response.text())
       setView(await response.json())
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setError(couldNot("load engram bindings", reason))
     }
   }, [baseUrl])
 
@@ -50,7 +52,7 @@ export function EngramBindingsSettings({ baseUrl }: { baseUrl: string }) {
       if (!response.ok) throw new Error(await response.text())
       await load()
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setError(couldNot("change the binding", reason))
     }
   }
   const setDefault = (place: string, engram: string | null) =>
@@ -63,7 +65,7 @@ export function EngramBindingsSettings({ baseUrl }: { baseUrl: string }) {
     <SettingsCard id="engram-bindings" icon={Brain} title="Engram bindings"
       description="The engrams the spawn dialog offers first in each repository or folder, and the one it picks there. Tick Remember in the spawn dialog to bind one.">
       <div className="flex flex-col gap-3">
-        {error && <p role="alert" className="rounded border border-lw-danger-line bg-lw-error-soft px-2 py-1.5 text-xs text-lw-danger">{error}</p>}
+        {error && <InlineNotice variant="error">{error}</InlineNotice>}
         {status && (
           <p className="text-xs text-lw-text-2">
             {status.found
@@ -82,20 +84,20 @@ export function EngramBindingsSettings({ baseUrl }: { baseUrl: string }) {
                 <li key={place.key} aria-label={place.label} className="flex flex-col gap-1.5 px-3 py-2">
                   <div className="flex items-center gap-2">
                     <span className="truncate font-lw-mono text-sm text-lw-text">{place.label}</span>
-                    <span className="text-[11px] text-lw-faint">{place.kind}</span>
-                    {hasDefault && <button type="button" className={`${smallButton} ml-auto`} onClick={() => void setDefault(place.key, null)}>Clear the default</button>}
+                    <span className="text-xs text-lw-text-2">{place.kind}</span>
+                    {hasDefault && <Button variant="ghost" size="sm" className="ml-auto" onClick={() => void setDefault(place.key, null)}>Clear the default</Button>}
                   </div>
                   <ul className="flex flex-col gap-1">
                     {place.engrams.map((engram) => (
                       <li key={engram.name} className="flex items-center gap-2 text-sm">
                         <span className={engram.missing ? "text-lw-faint line-through" : "text-lw-text"}>{engram.name}</span>
-                        {engram.default && <span className="rounded bg-lw-selected px-1.5 py-px text-[11px] text-lw-text">default</span>}
-                        {engram.missing && <span className="rounded border border-lw-needs/50 px-1.5 py-px text-[11px] text-lw-needs" title="engram no longer lists this engram">missing</span>}
+                        {engram.default && <Chip>Default</Chip>}
+                        {engram.missing && <span title="engram no longer lists this engram"><Chip tone="needs">Missing</Chip></span>}
                         <span className="ml-auto flex items-center gap-1">
                           {!engram.default && (
-                            <button type="button" aria-label={`Make ${engram.name} the default`} className={smallButton} onClick={() => void setDefault(place.key, engram.name)}>Make default</button>
+                            <Button variant="ghost" size="sm" aria-label={`Make ${engram.name} the default`} onClick={() => void setDefault(place.key, engram.name)}>Make default</Button>
                           )}
-                          <button type="button" aria-label={`Unbind ${engram.name}`} className={smallButton} onClick={() => void unbind(place.key, engram.name)}>Unbind</button>
+                          <Button variant="ghost" size="sm" aria-label={`Unbind ${engram.name}`} onClick={() => void unbind(place.key, engram.name)}>Unbind</Button>
                         </span>
                       </li>
                     ))}

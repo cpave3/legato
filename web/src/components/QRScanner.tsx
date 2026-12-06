@@ -2,6 +2,8 @@ import { useModalLayer } from "./ui/useModalLayer"
 import { useEffect, useRef, useState } from "react"
 import { Html5Qrcode } from "html5-qrcode"
 import { Camera, X } from "lucide-react"
+import { Button } from "./ui/Button"
+import { InlineNotice } from "./ui/InlineNotice"
 
 interface PairData {
   url: string
@@ -52,7 +54,7 @@ export function QRScanner({ onScan, onClose }: QRScannerProps) {
             scanner.stop().catch(() => {})
             onScan(data)
           } else {
-            setError("Not a Legato pairing QR code")
+            setError("This QR code does not pair a Legato.")
             setTimeout(() => setError(""), 2000)
           }
         },
@@ -60,9 +62,9 @@ export function QRScanner({ onScan, onClose }: QRScannerProps) {
       )
       .catch((err) => {
         if (String(err).includes("Permission")) {
-          setError("Camera access denied. Use manual token entry instead.")
+          setError("Could not open the camera: access was denied. Enter the token by hand instead.")
         } else {
-          setError(`Camera error: ${err}`)
+          setError(`Could not open the camera: ${err}`)
         }
       })
 
@@ -73,20 +75,16 @@ export function QRScanner({ onScan, onClose }: QRScannerProps) {
   }, [onScan])
 
   return (
-    <div ref={dialogRef} className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-zinc-950/95 backdrop-blur-sm">
-      <div role="dialog" aria-modal="true" aria-label="Scan Pairing QR Code" className="max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto p-4">
+    <div ref={dialogRef} className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-lw-ground/95 font-lw text-lw-text">
+      <div role="dialog" aria-modal="true" aria-label="Scan a pairing QR code" className="max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto p-4">
         <div className="flex items-center justify-between mb-4 px-2">
-          <div className="flex items-center gap-2 text-zinc-200">
-            <Camera size={20} />
-            <span className="text-sm font-medium">Scan Pairing QR Code</span>
+          <div className="flex items-center gap-2 text-lw-text">
+            <Camera size={20} aria-hidden />
+            <h2 className="m-0 text-sm font-medium">Scan a pairing QR code</h2>
           </div>
-          <button
-            aria-label="Close scanner"
-            onClick={onClose}
-            className="rounded p-1 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300 transition-colors"
-          >
-            <X size={18} />
-          </button>
+          <Button variant="ghost" size="icon-sm" aria-label="Close scanner" onClick={onClose}>
+            <X size={18} aria-hidden />
+          </Button>
         </div>
         <div
           id="qr-reader"
@@ -94,10 +92,10 @@ export function QRScanner({ onScan, onClose }: QRScannerProps) {
           className="rounded-lg overflow-hidden bg-black"
         />
         {error && (
-          <p role="alert" className="mt-3 text-sm text-red-400 text-center">{error}</p>
+          <InlineNotice variant="error" className="mt-3">{error}</InlineNotice>
         )}
-        <p className="mt-3 text-xs text-zinc-500 text-center">
-          Run <code className="text-zinc-400 bg-zinc-800 px-1 rounded">legato pair</code> on the server to show the QR code
+        <p className="mt-3 text-center text-xs text-lw-text-2">
+          Run <code className="rounded-sm bg-lw-raised px-1 font-lw-mono text-lw-text">legato pair</code> on the server to show the QR code
         </p>
       </div>
     </div>

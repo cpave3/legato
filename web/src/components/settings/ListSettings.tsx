@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { List, Lock } from "lucide-react"
+import { List, Lock, X } from "lucide-react"
 import { fetchConfigLists, removeConfigListEntry, saveConfigListEntry, type ConfigList, type ConfigListEntry } from "../../lib/configSettings"
 import { queryKeys } from "../../lib/query"
 import { cn } from "../../lib/utils"
@@ -9,10 +9,14 @@ import {
   asObject, duplicate, entrySummary, entryValue, fieldValue, firstError, parsedValue, resolveField, savedNotice, setEntryField, sortedEntries, tierRows, tierRowsError, tiersOf,
   unusedName, type EntryValue, type TierRow,
 } from "../../lib/listEntry"
+import { couldNot } from "../../lib/couldNot"
 import { reasonText } from "../../lib/nativeAgentView"
-import { SettingsCard, primaryButton, quietButton } from "./SettingsUI"
+import { Button } from "../ui/Button"
+import { Chip } from "../ui/Chip"
+import { fieldFocus } from "../ui/fieldFocus"
+import { SettingsCard } from "./SettingsUI"
 
-const fieldClass = "min-h-9 min-w-0 w-full rounded-lg border border-lw-line-strong bg-lw-ground px-2.5 py-1 text-sm text-lw-text placeholder:text-lw-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lw-accent-ring disabled:opacity-60"
+const fieldClass = `min-h-9 min-w-0 w-full rounded-md border border-lw-line-strong bg-lw-ground px-2.5 py-1 text-sm text-lw-text outline-none placeholder:text-lw-faint disabled:opacity-60 ${fieldFocus}`
 
 // Every field input takes the field, its value, and where to send a new
 // value or the reason it cannot give one back.
@@ -33,16 +37,16 @@ function TiersInput({ value, onChange, onError }: FieldProps) {
   const edit = (i: number, change: Partial<TierRow>) => put(rows.map((r, j) => j === i ? { ...r, ...change } : r))
   return <div className="flex flex-col gap-2">
     {rows.length > 0 && <table className="w-full table-fixed border-separate border-spacing-y-1 text-xs" aria-label="Tiers">
-      <thead className="text-left text-[11px] text-lw-text-2"><tr><th className="w-28 font-normal">Name</th><th className="font-normal">What the conductor is told</th><th className="w-44 font-normal">Launch arguments, one per line</th><th className="w-8" /></tr></thead>
+      <thead className="text-left text-xs text-lw-text-2"><tr><th className="w-28 font-normal">Name</th><th className="font-normal">What the conductor is told</th><th className="w-44 font-normal">Launch arguments, one per line</th><th className="w-10" /></tr></thead>
       <tbody>{rows.map((row, i) => <tr key={i} className="align-top">
         <td className="pr-1.5"><input aria-label={`Tier ${i + 1} name`} value={row.name} onChange={(e) => edit(i, { name: e.target.value })} className={fieldClass} /></td>
         <td className="pr-1.5"><input aria-label={`Tier ${i + 1} description`} value={row.description} onChange={(e) => edit(i, { description: e.target.value })} className={fieldClass} /></td>
         <td className="pr-1.5"><textarea aria-label={`Tier ${i + 1} launch arguments`} rows={2} value={row.args} placeholder={"--model\nopus"}
           onChange={(e) => edit(i, { args: e.target.value })} className={cn(fieldClass, "font-lw-mono text-xs")} /></td>
-        <td><button type="button" aria-label={`Remove tier ${row.name || i + 1}`} onClick={() => put(rows.filter((_, j) => j !== i))} className="text-lw-text-2 hover:text-lw-error">×</button></td>
+        <td><Button variant="ghost" size="icon-sm" aria-label={`Remove tier ${row.name || i + 1}`} onClick={() => put(rows.filter((_, j) => j !== i))}><X size={14} aria-hidden /></Button></td>
       </tr>)}</tbody>
     </table>}
-    <button type="button" className={quietButton + " min-h-8 w-fit px-2.5 text-xs"} onClick={() => put([...rows, { name: unusedName("tier", rows.map((r) => r.name)), description: "", args: "", rest: {} }])}>Add tier</button>
+    <Button variant="outline" size="sm" className="w-fit" onClick={() => put([...rows, { name: unusedName("tier", rows.map((r) => r.name)), description: "", args: "", rest: {} }])}>Add tier</Button>
   </div>
 }
 
@@ -63,9 +67,9 @@ function PairsInput({ field, value, onChange, onError }: FieldProps) {
     {pairs.map(([k, v], i) => <span key={i} className="flex items-center gap-1.5">
       <input aria-label={`${keyLabel} ${i + 1}`} value={k} onChange={(e) => put(pairs.map((p, j) => j === i ? [e.target.value, p[1]] : p))} className={fieldClass} />
       <input aria-label={`${valueLabel} ${i + 1}`} value={v} onChange={(e) => put(pairs.map((p, j) => j === i ? [p[0], e.target.value] : p))} className={fieldClass} />
-      <button type="button" aria-label={`Remove ${k || i + 1}`} onClick={() => put(pairs.filter((_, j) => j !== i))} className="px-1 text-lw-text-2 hover:text-lw-error">×</button>
+      <Button variant="ghost" size="icon-sm" aria-label={`Remove ${k || i + 1}`} onClick={() => put(pairs.filter((_, j) => j !== i))}><X size={14} aria-hidden /></Button>
     </span>)}
-    <button type="button" className={quietButton + " min-h-8 w-fit px-2.5 text-xs"} onClick={() => put([...pairs, ["", ""]])}>Add {keyLabel.toLowerCase()}</button>
+    <Button variant="outline" size="sm" className="w-fit" onClick={() => put([...pairs, ["", ""]])}>Add {keyLabel.toLowerCase()}</Button>
   </div>
 }
 
@@ -159,9 +163,9 @@ function FieldInput({ field, value, onChange, onError = () => {} }: Omit<FieldPr
 
 function Labelled({ field, children }: { field: Pick<FormField, "label" | "help" | "optional">; children: ReactNode }) {
   return <div className="flex min-w-0 flex-col gap-1">
-    <span className="flex items-baseline gap-2 text-xs text-lw-text">{field.label}{field.optional && <span className="text-[11px] text-lw-text-2">Optional</span>}</span>
+    <span className="flex items-baseline gap-2 text-xs text-lw-text">{field.label}{field.optional && <span className="text-xs text-lw-text-2">Optional</span>}</span>
     {children}
-    {field.help && <span className="text-[11.5px] text-lw-text-2">{field.help}</span>}
+    {field.help && <span className="text-xs text-lw-text-2">{field.help}</span>}
   </div>
 }
 
@@ -230,7 +234,7 @@ function useEntrySave(onSave: (name: string, value: unknown) => Promise<void>, s
     try {
       await onSave(out.name, out.value)
     } catch (reason) {
-      setError(reasonText(reason))
+      setError(couldNot(`save ${out.name}`, reason))
     } finally {
       setSaving(false)
     }
@@ -257,8 +261,8 @@ export function EntryForm({ list, form, entry, onSave, onCancel, lists = [], met
         </Labelled>}
       {edit.conflict && <div className="flex flex-wrap items-center gap-2 text-xs text-lw-needs">
         <p role="status">This entry changed elsewhere while you edited it.</p>
-        <button type="button" className={quietButton + " min-h-8 px-2.5 text-xs"} onClick={() => { edit.takeTheirs(); setYaml(null) }}>Use theirs</button>
-        <button type="button" className={quietButton + " min-h-8 px-2.5 text-xs"} onClick={edit.keepMine}>Keep mine</button>
+        <Button variant="outline" size="sm" onClick={() => { edit.takeTheirs(); setYaml(null) }}>Use theirs</Button>
+        <Button variant="outline" size="sm" onClick={edit.keepMine}>Keep mine</Button>
       </div>}
       {message && <p role="alert" className="text-xs text-lw-error">{message}</p>}
       <EntryActions saving={saving} blocked={(!edit.name.trim() && yaml === null) || edit.conflict || Boolean(fieldError)} asYaml={yaml !== null}
@@ -289,9 +293,9 @@ function EntryActions({ saving, blocked, asYaml, onSave, onCancel, onYaml, onFor
   saving: boolean; blocked: boolean; asYaml: boolean; onSave: () => void; onCancel: () => void; onYaml: () => void; onForm: () => void
 }) {
   return <div className="flex flex-wrap items-center gap-2">
-    <button type="button" className={primaryButton + " min-h-9"} onClick={onSave} disabled={saving || blocked}>{saving ? "Saving…" : "Save"}</button>
-    <button type="button" className={quietButton + " min-h-9"} onClick={onCancel}>Cancel</button>
-    <button type="button" className="ml-auto text-xs text-lw-link hover:underline" onClick={asYaml ? onForm : onYaml}>{asYaml ? "Back to the form" : "Edit as YAML"}</button>
+    <Button size="sm" onClick={onSave} disabled={saving || blocked}>{saving ? "Saving…" : "Save"}</Button>
+    <Button variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
+    <Button variant="ghost" size="sm" className="ml-auto" onClick={asYaml ? onForm : onYaml}>{asYaml ? "Back to the form" : "Edit as YAML"}</Button>
   </div>
 }
 
@@ -345,7 +349,7 @@ function useListEntries(baseUrl: string, list: ConfigList, saved: () => void) {
       setNotice(result?.status === "needs_signature" ? "Awaiting approval: approve this removal on your phone or with a passkey." : "Removed.")
       await refresh()
     } catch (reason) {
-      setError(reasonText(reason))
+      setError(couldNot(`remove ${name}`, reason))
     }
   }
   return { error, notice, setNotice, save, remove }
@@ -371,7 +375,7 @@ export function ListCard({ list, baseUrl, lists = [], meters = [] }: { list: Con
       {notice && <p role="status" className="mt-1 text-xs text-lw-text-2">{notice}</p>}
       {error && <p role="alert" className="mt-1 text-xs text-lw-error">{error}</p>}
       {editing === "" ? entryForm()
-        : <button type="button" className={`${quietButton} mt-2 min-h-9`} onClick={() => startEditing("")}>{listFormsAdd(form, list)}</button>}
+        : <Button variant="outline" size="sm" className="mt-2" onClick={() => startEditing("")}>{listFormsAdd(form, list)}</Button>}
     </SettingsCard>
   )
 }
@@ -385,15 +389,15 @@ function EntryRow({ list, form, entry, index, editing, onEdit, onRemove, childre
   const color = list.key === "workspaces" ? asObject(entry.value).color : undefined
   return <li className={form.cards ? "rounded-lg border border-lw-line px-3 py-2.5" : "py-2"} data-testid={`entry-${list.key}-${entry.name}`}>
     <div className="flex flex-wrap items-center gap-2">
-      {form.ordered && <span className="w-5 font-lw-mono text-[11px] text-lw-text-2">{index + 1}</span>}
+      {form.ordered && <span className="w-5 text-xs tabular-nums text-lw-text-2">{index + 1}</span>}
       {typeof color === "string" && <span className="h-2.5 w-2.5 rounded-full" style={{ background: color }} aria-hidden />}
       <span className={cn("text-sm text-lw-text", form.cards && "font-medium")}>{list.key === "adapters" ? agentLabel(entry.name) : entry.name}</span>
       <EntrySource entry={entry} pending={list.pending_entries?.includes(entry.name)} />
       <span className="min-w-0 truncate text-xs text-lw-text-2">{entrySummary(form, entry)}</span>
       {!entry.pinned && !editing && (
         <span className="ml-auto flex gap-1">
-          <button type="button" className={quietButton + " min-h-8 px-2.5 text-xs"} onClick={onEdit} aria-label={`Edit ${entry.name}`}>Edit</button>
-          <button type="button" className={quietButton + " min-h-8 px-2.5 text-xs"} onClick={onRemove} aria-label={`Remove ${entry.name}`}>Remove</button>
+          <Button variant="outline" size="sm" onClick={onEdit} aria-label={`Edit ${entry.name}`}>Edit</Button>
+          <Button variant="danger-outline" size="sm" onClick={onRemove} aria-label={`Remove ${entry.name}`}>Remove</Button>
         </span>
       )}
     </div>
@@ -406,9 +410,9 @@ function EntryRow({ list, form, entry, index, editing, onEdit, onRemove, childre
 function EntrySource({ entry, pending }: { entry: ConfigListEntry; pending?: boolean }) {
   return <>
     {entry.pinned
-      ? <span className="inline-flex items-center gap-1 rounded border border-lw-line bg-lw-raised px-1.5 py-px text-[11px] text-lw-text-2" aria-label="Pinned by config.yaml"><Lock size={10} aria-hidden />config.yaml</span>
-      : entry.source === "database" && <span className="rounded bg-lw-accent-soft px-1.5 py-px text-[11px] text-lw-accent-text">Set here</span>}
-    {pending && <span className="rounded bg-lw-needs-soft px-1.5 py-px text-[11px] text-lw-needs">Restart to apply</span>}
+      ? <span aria-label="Pinned by config.yaml"><Chip icon={Lock}>config.yaml</Chip></span>
+      : entry.source === "database" && <Chip className="bg-lw-accent-soft text-lw-accent-text">Set here</Chip>}
+    {pending && <Chip tone="needs">Restart to apply</Chip>}
   </>
 }
 
@@ -422,9 +426,9 @@ export function ListSettings({ baseUrl, lists, meters = [] }: { baseUrl: string;
   return <>
     {query.isPending && <p role="status" className="text-sm text-lw-text-2">Loading lists…</p>}
     {query.isFetching && query.data && <p role="status" className="text-sm text-lw-text-2">Refreshing lists…</p>}
-    {query.isError && <div role="alert" className="text-sm text-lw-error">
-      <p>{query.error.message}{query.data ? " Showing previously loaded lists; they may be out of date." : ""}</p>
-      <button type="button" className={quietButton} disabled={query.isFetching} onClick={() => void query.refetch()}>Retry</button>
+    {query.isError && <div className="flex flex-col items-start gap-2">
+      <p role="alert" className="text-sm text-lw-error">{couldNot("load the lists", query.error)}{query.data ? " Showing previously loaded lists; they may be out of date." : ""}</p>
+      <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>Retry</Button>
     </div>}
     {query.data?.filter((list) => lists === undefined || lists.includes(list.key)).map((list) => <ListCard key={`${baseUrl}:${list.key}`} list={list} lists={query.data} meters={meters} baseUrl={baseUrl} />)}
   </>

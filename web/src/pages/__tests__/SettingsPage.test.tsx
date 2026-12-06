@@ -18,7 +18,7 @@ const useSettings = vi.fn()
 vi.mock("../../hooks/useServer", () => ({
   useServer: () => ({
     baseUrl: "https://remote.example",
-    servers: [],
+    servers: [{ name: "Remote", url: "https://remote.example" }],
     addServer: vi.fn(),
     removeServer: vi.fn(),
     setActiveServer: vi.fn(),
@@ -130,7 +130,7 @@ describe("SettingsPage hot reload build", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /rebuild and hot reload/i }))
 
-    await waitFor(() => expect(addToast).toHaveBeenCalledWith("a hot reload build is already running", "error"))
+    await waitFor(() => expect(addToast).toHaveBeenCalledWith("Could not start the rebuild: a hot reload build is already running", "error"))
     expect((screen.getByRole("button", { name: /rebuild and hot reload/i }) as HTMLButtonElement).disabled).toBe(false)
   })
 
@@ -141,7 +141,7 @@ describe("SettingsPage hot reload build", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /rebuild and hot reload/i }))
 
-    await waitFor(() => expect(addToast).toHaveBeenCalledWith("network unavailable", "error"))
+    await waitFor(() => expect(addToast).toHaveBeenCalledWith("Could not start the rebuild: network unavailable", "error"))
     expect((screen.getByRole("button", { name: /rebuild and hot reload/i }) as HTMLButtonElement).disabled).toBe(false)
   })
 })
@@ -193,6 +193,7 @@ describe("SettingsPage layout", () => {
     renderPage()
     const groups = within(nav()).getAllByRole("group")
     expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["You", "Agents", "Features", "Services", "Access", "System"])
+    expect(within(nav()).getAllByRole("heading").map((h) => h.textContent)).toEqual(["You", "Agents", "Features", "Services", "Access", "System"])
     const titles = within(nav()).getAllByRole("link").map((link) => link.textContent?.replace(/(On|Off)$/, ""))
     expect(titles).toEqual(expect.arrayContaining(["Appearance", "Attention", "Input and terminal", "Agents", "Usage", "Repositories", "Sandbox", "Macros", "Reeve", "Swarms", "Review passes", "Learn", "Board and tickets", "Integrations", "Security", "Connections", "System"]))
     expect(within(nav()).getByRole("link", { name: "Macros" })).toHaveAttribute("href", "/macros")
@@ -735,11 +736,23 @@ describe("SettingsPage layout", () => {
     expect(scroll.mock.contexts.at(-1)).toBe(document.getElementById("setting-voice.whisper_url"))
   })
 
-  it("marks what is kept in this browser only", () => {
+  it("marks what is kept in this browser only, in sentence case", () => {
     renderPage("/settings#appearance")
-    expect(within(screen.getByText("App theme").parentElement!).getByText(/this browser/i)).toBeVisible()
+    expect(within(screen.getByText("App theme").parentElement!).getByText("This browser")).toBeVisible()
     expect(within(screen.getByText("Tint").parentElement!).queryByText(/this browser/i)).toBeNull()
   })
+
+  it("names the page once, as the rail does", () => {
+    renderPage()
+    expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Settings"])
+  })
+
+  it("marks the server in use in sentence case", () => {
+    renderPage("/settings#connections")
+    const remote = screen.getByRole("button", { name: /^Remote/ })
+    expect(within(remote).getByText("In use")).toBeVisible()
+  })
+
 })
 
 describe("SettingsPage version", () => {
@@ -850,7 +863,7 @@ describe("SettingsPage MQTT", () => {
     })
     renderPage("/settings#mqtt")
     const mqtt = within(screen.getByRole("region", { name: "Home Assistant over MQTT" }))
-    expect(await screen.findByText("Could not load settings: Settings access denied")).toHaveAttribute("role", "alert")
+    expect((await screen.findByText("Could not load settings: Settings access denied")).closest("[role=alert]")).toBeTruthy()
     refused = false
     fireEvent.click(screen.getByRole("button", { name: "Retry settings" }))
     expect(await screen.findByRole("textbox", { name: "MQTT broker" })).toBeTruthy()

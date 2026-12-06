@@ -91,7 +91,7 @@ describe("the Slack and Discord settings cards", () => {
     expect(within(card.getByTestId("setting-integrations.discord.token")).getByText("Stored")).toBeTruthy()
     expect(card.queryByTestId("setting-integrations.slack.bot_token")).toBeNull()
     fireEvent.click(card.getByRole("button", { name: "Reconnect Discord" }))
-    expect(await card.findByText("discord is switched off")).toBeTruthy()
+    expect(await card.findByText("Could not reconnect the Discord bot: discord is switched off")).toBeTruthy()
   })
 
   it("says when another Legato process holds the connection", async () => {

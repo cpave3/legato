@@ -5,7 +5,8 @@ import { Link } from "react-router-dom"
 import { ChevronLeft } from "lucide-react"
 import type { SettingsSection } from "../../lib/settingsCatalog"
 import { GroupLinks } from "./SettingsNav"
-import { quietButton } from "./SettingsUI"
+import { Button } from "../ui/Button"
+import { InlineNotice } from "../ui/InlineNotice"
 
 type LoadProps = { loading: boolean; error: Error | null; stale: boolean; onRetry: () => void }
 
@@ -14,7 +15,10 @@ type LoadProps = { loading: boolean; error: Error | null; stale: boolean; onRetr
 function LoadState({ loading, error, stale, onRetry, words }: LoadProps & { words: { loading: string; failed: string; stale: string; retry: string } }) {
   return <>
     {loading && <p role="status" className="text-sm text-lw-text-2">{words.loading}</p>}
-    {error && <div><p role="alert" className="text-sm text-lw-error">{words.failed}: {error.message}{stale ? ` ${words.stale}` : ""}</p><button className={quietButton + " mt-2"} onClick={onRetry}>{words.retry}</button></div>}
+    {error && <InlineNotice variant="error">
+      <p>{words.failed}: {error.message}{stale ? ` ${words.stale}` : ""}</p>
+      <Button variant="outline" size="sm" className="mt-2" onClick={onRetry}>{words.retry}</Button>
+    </InlineNotice>}
   </>
 }
 
@@ -34,7 +38,7 @@ export function UnavailableTarget({ target }: { target: string }) {
 // the list of sections, then its groups.
 export function PhoneSectionHead({ section, groups, open }: { section: SettingsSection; groups: string[]; open?: string }) {
   return <div className="flex flex-col gap-3">
-    <Link to="/settings" className={quietButton + " w-fit"}><ChevronLeft size={14} aria-hidden />Back to Settings</Link>
+    <Button asChild variant="outline" size="sm" className="w-fit"><Link to="/settings"><ChevronLeft size={14} aria-hidden />Back to Settings</Link></Button>
     <GroupLinks section={section} groups={groups} open={open} look="chips" />
   </div>
 }
@@ -42,8 +46,8 @@ export function PhoneSectionHead({ section, groups, open }: { section: SettingsS
 // SectionElsewhere stands for a section with a page of its own (Macros).
 export function SectionElsewhere({ section, href }: { section: SettingsSection; href: string }) {
   return <section id={`section-${section.id}`} aria-label={section.title} className="flex flex-col gap-3">
-    <h2 className="text-xl font-semibold">{section.title}</h2>
+    <h2 className="text-base font-semibold text-lw-text">{section.title}</h2>
     <p className="text-sm text-lw-text-2">{section.title} has a page of its own.</p>
-    <Link to={href} className={quietButton + " w-fit"}>Open {section.title}</Link>
+    <Button asChild variant="outline" size="sm" className="w-fit"><Link to={href}>Open {section.title}</Link></Button>
   </section>
 }

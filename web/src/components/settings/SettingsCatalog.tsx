@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom"
+import { SectionLabel } from "../ui/SectionLabel"
 import { helpSnippet, marked, queryWords, type SearchGroup } from "../../lib/settingsSearch"
 
 // Mark is text with the parts a query matched highlighted.
@@ -17,7 +18,7 @@ export function SettingsSearch({ query, groups, total, active, onSelect }: {
   return <section aria-label="Search results" className="flex flex-col gap-4">
     <p role="status" className="text-sm text-lw-text-2">{total === 0 ? `No settings match “${query.trim()}”. Try a setting's name, key or value.` : `${total} ${total === 1 ? "setting matches" : "settings match"} “${query.trim()}”`}</p>
     {groups.map((group) => <section key={group.section} aria-label={`${group.title} results`}>
-      <h3 className="mb-1.5 px-1 font-lw-mono text-[10.5px] uppercase tracking-wider text-lw-text-2">{group.title}</h3>
+      <SectionLabel as="h3" className="mb-1.5 px-1">{group.title}</SectionLabel>
       <ul className="divide-y divide-lw-line overflow-hidden rounded-xl border border-lw-line bg-lw-surface">
         {group.results.map((entry) => {
           index++
@@ -28,11 +29,12 @@ export function SettingsSearch({ query, groups, total, active, onSelect }: {
             <span className="min-w-0 flex-1">
               <span className="block text-xs text-lw-text-2">{[group.title, entry.group].filter(Boolean).join(" › ")}</span>
               <span className="block text-sm text-lw-text"><Mark text={entry.title} words={words} /></span>
-              {entry.key && <span className="block truncate font-lw-mono text-[11.5px] text-lw-text-2"><Mark text={entry.key} words={words} />{snippet && <> · “<Mark text={snippet} words={words} />”</>}</span>}
+              {entry.key && <span className="block truncate font-lw-mono text-xs text-lw-text-2"><Mark text={entry.key} words={words} /></span>}
+              {snippet && <span className="block truncate text-xs text-lw-text-2">“<Mark text={snippet} words={words} />”</span>}
             </span>
-            {(entry.value || entry.source) && <span className="shrink-0 text-right text-[13px] text-lw-text-2">
+            {(entry.value || entry.source) && <span className="shrink-0 text-right text-body-dense text-lw-text-2">
               {entry.value && <span className="block"><Mark text={entry.value} words={words} /></span>}
-              {entry.source && <span className="block text-[11px]">{entry.source}</span>}
+              {entry.source && <span className="block text-xs">{entry.source}</span>}
             </span>}
           </Link></li>
         })}

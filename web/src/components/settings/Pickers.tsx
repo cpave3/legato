@@ -4,12 +4,14 @@ import type { ConfigSetting } from "../../lib/configSettings"
 import { cn } from "../../lib/utils"
 import { usePickerData, type AgentPicker, type Picker } from "../../lib/settingPickers"
 import { agentName, agentPartners, agentUnsetLabel, fallbackAgent, planAgent, planSecond, runPlan, secondChoice, secondOptions, type AgentPartners } from "../../lib/agentPicker"
+import { Button } from "../ui/Button"
+import { fieldFocus } from "../ui/fieldFocus"
 
 // Save or reset one key: true once it is saved, false when refused.
 type SaveKey = (key: string, value: unknown) => Promise<boolean>
 type ResetKey = (key: string) => Promise<boolean>
 
-const menu = "min-h-9 max-w-full rounded-lg border border-lw-line-strong bg-lw-ground px-2 text-sm disabled:border-lw-line"
+const menu = "min-h-9 max-w-full rounded-md border border-lw-line-strong bg-lw-ground px-2 text-sm disabled:border-lw-line"
 
 // A menu over known values. A saved value the list lacks stays chosen and
 // is shown as an error, never as a blank.
@@ -100,9 +102,9 @@ export function TagsControl({ setting, disabled, onSet, choices }: { setting: Co
 }
 
 function Tag({ word, missing, onRemove }: { word: string; missing: boolean; onRemove?: () => void }) {
-  return <span className={cn("inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[13px]", missing ? "border-lw-error text-lw-error" : "border-lw-line bg-lw-raised text-lw-text")}>
+  return <span className={"text-body-dense " + cn("inline-flex items-center gap-1 rounded-md border px-2 py-0.5", missing ? "border-lw-error text-lw-error" : "border-lw-line bg-lw-raised text-lw-text")}>
     {word}
-    {onRemove && <button type="button" aria-label={`Remove ${word}`} onClick={onRemove} className="text-lw-text-2 hover:text-lw-text"><X size={12} aria-hidden /></button>}
+    {onRemove && <Button variant="ghost" size="icon-sm" aria-label={`Remove ${word}`} onClick={onRemove} className="-my-1 -mr-1.5 rounded-sm"><X size={12} aria-hidden /></Button>}
   </span>
 }
 
@@ -117,7 +119,7 @@ function TagAdder({ label, choices, draft, onDraft, onAdd }: { label: string; ch
   }
   return <input aria-label={label} value={draft} placeholder="Add" onChange={(e) => onDraft(e.target.value)}
     onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onAdd(draft) } }}
-    className="min-h-8 w-28 rounded-md border border-lw-line-strong bg-lw-ground px-2 text-[13px] text-lw-text placeholder:text-lw-faint" />
+    className={`min-h-8 w-28 rounded-md border border-lw-line-strong bg-lw-ground px-2 text-body-dense text-lw-text placeholder:text-lw-faint focus:outline-none ${fieldFocus}`} />
 }
 
 // PickerControl draws a setting chosen from known values.

@@ -206,6 +206,8 @@ Requests from agents that wait for you (permissions, questions, credentials) are
 
 Settings is split into sections, grouped by what you are doing. On a wide screen the sections stay on the left, and the open section lists its groups under its name so you can jump within it. On a phone, Settings opens on the list of sections; open one, and **Back to Settings** returns to the list. The header shows the server in use (select it to open **Connections**) and the search, which finds a setting by its label, key or help.
 
+On a phone, search sits below the title. **Cancel** clears the search and returns to the section. In Connections, **In use** marks the server this browser shows.
+
 | Group | Sections |
 | --- | --- |
 | You | **Appearance** (app and terminal theme, motion, this Legato's theme and tint, the TUI's theme and icons), **Attention** (what the rail shows, notifications in this browser, on the desktop and by ntfy, and what notifies), **Input and terminal** (the switch key, prompt detection, dictation, the TUI's editor and keys, tmux options) |

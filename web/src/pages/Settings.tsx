@@ -31,7 +31,8 @@ import { MQTTSettings } from "../components/settings/MQTTSettings"
 import { SlackSettings } from "../components/settings/SlackSettings"
 import { DiscordSettings } from "../components/settings/DiscordSettings"
 import { RestartCard } from "../components/settings/RestartSettings"
-import { SettingsCard, quietButton } from "../components/settings/SettingsUI"
+import { SettingsCard } from "../components/settings/SettingsUI"
+import { Button } from "../components/ui/Button"
 import { RegistrySettings } from "../components/settings/RegistrySettings"
 import { ListCard } from "../components/settings/ListSettings"
 import { SettingsSearch } from "../components/settings/SettingsCatalog"
@@ -118,7 +119,7 @@ function pageCards({ baseUrl, registry, lists, settings, refetchSettings, refetc
     "workers": <WorkersSettings baseUrl={baseUrl} />,
     "main-instances": <MainInstancesSettings baseUrl={baseUrl} />,
     "restart": <RestartCard changes={waitingChanges(registry, lists)} baseUrl={baseUrl} />,
-    "web-elsewhere": <SettingsCard id="web-elsewhere" icon={Globe} title="The web server" description="Its port, TLS and public address are in config.yaml only, and shown in Connections."><Link to="#connections/network" className={quietButton}>Open Connections › Network</Link></SettingsCard>,
+    "web-elsewhere": <SettingsCard id="web-elsewhere" icon={Globe} title="The web server" description="Its port, TLS and public address are in config.yaml only, and shown in Connections."><Button asChild variant="outline" size="sm"><Link to="#connections/network">Open Connections › Network</Link></Button></SettingsCard>,
     "updates": <div id="updates"><div id="setting-updates.mode"><UpdatesSettings status={settings ? settings.updates ?? null : undefined} baseUrl={baseUrl} modeSetting={registered("updates.mode")} onChanged={refetchBoth} /></div></div>,
     "move": <MoveSettings baseUrl={baseUrl} />,
     "export": <div id="export"><ExportSettings baseUrl={baseUrl} /></div>,
@@ -141,7 +142,7 @@ export function SettingsPage() {
   const [showPairDevice, setShowPairDevice] = useState(false)
   const pairing = usePairByQR()
   const scroller = useRef<HTMLDivElement>(null)
-  const header = useRef<HTMLElement>(null)
+  const header = useRef<HTMLDivElement>(null)
   const wide = useMediaQuery("(min-width: 1024px)")
   const refetchCatalog = () => void configSettings.refetch()
 

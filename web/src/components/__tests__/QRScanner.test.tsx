@@ -5,9 +5,9 @@ vi.mock("html5-qrcode", () => ({ Html5Qrcode: class {start() { return Promise.re
 it("keeps camera failure and dismissal reachable in the scanner dialog", async () => {
   const close = vi.fn()
   render(<QRScanner onScan={vi.fn()} onClose={close} />)
-  const dialog = screen.getByRole("dialog", {name:"Scan Pairing QR Code"})
+  const dialog = screen.getByRole("dialog", {name:"Scan a pairing QR code"})
   expect(dialog.contains(document.activeElement)).toBe(true)
-  expect((await screen.findByRole("alert")).textContent).toContain("Camera access denied")
+  expect((await screen.findByRole("alert")).textContent).toContain("Could not open the camera: access was denied")
   fireEvent.keyDown(document.activeElement!, {key:"Escape"})
   expect(close).toHaveBeenCalledTimes(1)
 })

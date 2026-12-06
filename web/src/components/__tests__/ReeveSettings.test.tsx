@@ -60,7 +60,7 @@ describe("ReeveSessions", () => {
     mockStart.mockRejectedValue(new Error("the Reeve runs only in Legato's sandbox, which is off here"))
     show()
     fireEvent.click(await screen.findByRole("button", { name: "Start the Reeve" }))
-    expect((await screen.findByRole("alert")).textContent).toContain("sandbox")
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not start the Reeve: the Reeve runs only in Legato's sandbox, which is off here")
   })
 })
 
@@ -105,6 +105,6 @@ describe("ReevePairings", () => {
     fireEvent.change(await screen.findByRole("textbox", { name: "Address of the other instance" }), { target: { value: "https://nas.lan:3080" } })
     fireEvent.change(screen.getByRole("textbox", { name: "Its phrase" }), { target: { value: "x" } })
     fireEvent.click(screen.getByRole("button", { name: "Pair" }))
-    expect((await screen.findByRole("alert")).textContent).toContain("phrase did not match")
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not pair: the phrase did not match")
   })
 })

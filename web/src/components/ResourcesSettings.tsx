@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useId, useState } from "react"
 import { SettingsCard } from "./settings/SettingsUI"
+import { Button } from "./ui/Button"
+import { Chip } from "./ui/Chip"
+import { InlineNotice } from "./ui/InlineNotice"
+import { fieldFocus, fieldFocusWithin } from "./ui/fieldFocus"
+import { couldNot } from "../lib/couldNot"
 import { FolderLock, Pencil, Plus, Trash2, X } from "lucide-react"
 import { accessLabel, deleteResource, listResources, saveResource, type Resource, type ResourcePath } from "../lib/resources"
 
@@ -26,7 +31,7 @@ export function ResourcesSettings({ baseUrl }: { baseUrl: string }) {
       setResources(await listResources(baseUrl))
     } catch (reason) {
       setResources([])
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setError(couldNot("load resources", reason))
     }
   }, [baseUrl])
 
@@ -48,7 +53,7 @@ export function ResourcesSettings({ baseUrl }: { baseUrl: string }) {
       setDraft(null)
       await load()
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setError(couldNot("save the resource", reason))
     } finally {
       setSaving(false)
     }
@@ -61,49 +66,47 @@ export function ResourcesSettings({ baseUrl }: { baseUrl: string }) {
       setConfirming(null)
       await load()
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setError(couldNot("remove the resource", reason))
     }
   }
 
   return (
     <SettingsCard id="resources" icon={FolderLock} title="Resources" description="Files and folders you give agents often. Pick them when you start an agent, or add them to one that is running from its status bar.">
       <div className="flex flex-col gap-3">
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-lw-text-2">
           Chimera is granted each path, to read or to write. Claude Code and Codex are told about them.
         </p>
-        {error && <p role="alert" className="rounded border border-red-900 bg-red-950/60 px-2 py-1.5 text-xs text-red-300">{error}</p>}
+        {error && <InlineNotice variant="error">{error}</InlineNotice>}
 
         {resources && resources.length > 0 && (
-          <ul className="divide-y divide-zinc-800 rounded border border-zinc-800">
+          <ul className="divide-y divide-lw-line rounded-lg border border-lw-line">
             {resources.map((resource) => (
               <li key={resource.name} aria-label={resource.name} className="flex flex-col gap-1 px-3 py-2">
                 <div className="flex items-center gap-2">
-                  <span className="text-sm text-zinc-200">{resource.name}</span>
-                  {resource.configured && <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400" title="Defined in the configuration file">config.yaml</span>}
+                  <span className="text-sm text-lw-text">{resource.name}</span>
+                  {resource.configured && <span title="Defined in the configuration file"><Chip>config.yaml</Chip></span>}
                   {!resource.configured && resource.id ? (
                     <span className="ml-auto flex items-center gap-1">
-                      <button type="button" aria-label={`Edit ${resource.name}`} onClick={() => setDraft({ id: resource.id, name: resource.name, paths: resource.paths.map((p) => ({ ...p })) })}
-                        className="flex size-9 items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 sm:size-7">
-                        <Pencil size={14} />
-                      </button>
+                      <Button variant="ghost" size="icon-sm" aria-label={`Edit ${resource.name}`} onClick={() => setDraft({ id: resource.id, name: resource.name, paths: resource.paths.map((p) => ({ ...p })) })}>
+                        <Pencil size={14} aria-hidden />
+                      </Button>
                       {confirming === resource.id ? (
                         <>
-                          <button type="button" onClick={() => void remove(resource.id!)} className="rounded bg-red-600 px-2 py-1 text-xs text-white hover:bg-red-500">Remove</button>
-                          <button type="button" onClick={() => setConfirming(null)} className="rounded px-2 py-1 text-xs text-zinc-400 hover:bg-zinc-800">Keep</button>
+                          <Button variant="danger-outline" size="sm" onClick={() => void remove(resource.id!)}>Remove</Button>
+                          <Button variant="ghost" size="sm" onClick={() => setConfirming(null)}>Keep</Button>
                         </>
                       ) : (
-                        <button type="button" aria-label={`Remove ${resource.name}`} onClick={() => setConfirming(resource.id!)}
-                          className="flex size-9 items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-red-300 sm:size-7">
-                          <Trash2 size={14} />
-                        </button>
+                        <Button variant="ghost" size="icon-sm" aria-label={`Remove ${resource.name}`} onClick={() => setConfirming(resource.id!)}>
+                          <Trash2 size={14} aria-hidden />
+                        </Button>
                       )}
                     </span>
                   ) : null}
                 </div>
                 {resource.paths.map((path) => (
-                  <div key={path.path} className="flex min-w-0 items-baseline gap-2 text-xs text-zinc-500">
-                    <span className="truncate font-mono" title={path.path}>{path.path}</span>
-                    <span className="shrink-0 text-[10px] text-zinc-600">{accessLabel(path.access)}</span>
+                  <div key={path.path} className="flex min-w-0 items-baseline gap-2 text-xs text-lw-text-2">
+                    <span className="truncate font-lw-mono" title={path.path}>{path.path}</span>
+                    <span className="shrink-0">{accessLabel(path.access)}</span>
                   </div>
                 ))}
               </li>
@@ -114,10 +117,9 @@ export function ResourcesSettings({ baseUrl }: { baseUrl: string }) {
         {draft ? (
           <ResourceForm draft={draft} onChange={setDraft} onSave={() => void save()} onCancel={() => { setDraft(null); setError(null) }} saving={saving} />
         ) : (
-          <button type="button" onClick={() => { setDraft(emptyDraft()); setError(null) }}
-            className="inline-flex w-fit items-center gap-2 rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-indigo-500">
-            <Plus size={14} /> New resource
-          </button>
+          <Button size="sm" className="w-fit" onClick={() => { setDraft(emptyDraft()); setError(null) }}>
+            <Plus size={14} aria-hidden /> New resource
+          </Button>
         )}
       </div>
     </SettingsCard>
@@ -138,13 +140,13 @@ function ResourceForm({ draft, onChange, onSave, onCancel, saving }: {
 
   return (
     <form
-      className="flex flex-col gap-3 rounded border border-zinc-700 p-3"
+      className="flex flex-col gap-3 rounded-lg border border-lw-line p-3"
       onSubmit={(event) => { event.preventDefault(); if (canSave) onSave() }}
     >
-      <label className="flex flex-col gap-1 text-xs text-zinc-300">
+      <label className="flex flex-col gap-1 text-xs text-lw-text">
         Name
         <input value={draft.name} onChange={(event) => onChange({ ...draft, name: event.target.value })} placeholder="Obsidian vault"
-          className="rounded border border-zinc-700 bg-zinc-950 px-2 py-2 text-sm text-zinc-200 sm:py-1.5" />
+          className={`min-h-9 rounded-md border border-lw-line-strong bg-lw-ground px-3 text-sm text-lw-text focus:outline-none ${fieldFocus}`} />
       </label>
       {draft.paths.map((path, index) => (
         <fieldset key={index} className="flex flex-col gap-2">
@@ -152,17 +154,16 @@ function ResourceForm({ draft, onChange, onSave, onCancel, saving }: {
           <div className="flex items-center gap-2">
             <input aria-label={`Path ${index + 1}`} value={path.path} onChange={(event) => setPath(index, { path: event.target.value })}
               placeholder="~/Documents/My Vault" spellCheck={false} autoCapitalize="off" autoCorrect="off"
-              className="min-w-0 flex-1 rounded border border-zinc-700 bg-zinc-950 px-2 py-2 font-mono text-sm text-zinc-200 sm:py-1.5 sm:text-xs" />
+              className={`min-h-9 min-w-0 flex-1 rounded-md border border-lw-line-strong bg-lw-ground px-3 font-lw-mono text-sm text-lw-text focus:outline-none ${fieldFocus}`} />
             {draft.paths.length > 1 && (
-              <button type="button" aria-label={`Remove path ${index + 1}`} onClick={() => onChange({ ...draft, paths: draft.paths.filter((_, i) => i !== index) })}
-                className="flex size-9 shrink-0 items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 sm:size-7">
-                <X size={14} />
-              </button>
+              <Button variant="ghost" size="icon-sm" aria-label={`Remove path ${index + 1}`} onClick={() => onChange({ ...draft, paths: draft.paths.filter((_, i) => i !== index) })}>
+                <X size={14} aria-hidden />
+              </Button>
             )}
           </div>
           <div role="radiogroup" aria-label={`Access for path ${index + 1}`} className="flex gap-1 text-xs">
             {(["read", "write"] as const).map((access) => (
-              <label key={access} className={"relative flex min-h-9 cursor-pointer items-center gap-1.5 rounded border px-3 sm:min-h-0 sm:py-1 " + (path.access === access ? "border-indigo-500 bg-indigo-950 text-indigo-100" : "border-zinc-700 text-zinc-400 hover:bg-zinc-800")}>
+              <label key={access} className={`relative flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md border px-3 transition-colors ${fieldFocusWithin} ` + (path.access === access ? "border-lw-accent bg-lw-accent-soft text-lw-accent-text" : "border-lw-line-strong text-lw-text-2 hover:bg-lw-raised")}>
                 <input type="radio" name={`${id}-access-${index}`} value={access} checked={path.access === access} onChange={() => setPath(index, { access })} className="sr-only" />
                 {access === "read" ? "Read" : "Write"}
               </label>
@@ -170,15 +171,14 @@ function ResourceForm({ draft, onChange, onSave, onCancel, saving }: {
           </div>
         </fieldset>
       ))}
-      <button type="button" onClick={() => onChange({ ...draft, paths: [...draft.paths, { path: "", access: "read" }] })}
-        className="inline-flex w-fit items-center gap-1 text-xs text-indigo-300 hover:text-indigo-200">
-        <Plus size={12} /> Add a path
-      </button>
+      <Button variant="ghost" size="sm" className="w-fit" onClick={() => onChange({ ...draft, paths: [...draft.paths, { path: "", access: "read" }] })}>
+        <Plus size={14} aria-hidden /> Add a path
+      </Button>
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="rounded px-3 py-1.5 text-sm text-zinc-400 hover:bg-zinc-800">Cancel</button>
-        <button type="submit" disabled={!canSave} className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-indigo-500 disabled:opacity-50">
+        <Button variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
+        <Button type="submit" size="sm" disabled={!canSave}>
           {saving ? "Saving…" : "Save"}
-        </button>
+        </Button>
       </div>
     </form>
   )

@@ -5,19 +5,26 @@ import { fetchMovable, moveSettings, resetConfigSetting, setConfigSetting, type 
 import { queryKeys } from "../../lib/query"
 import { cn } from "../../lib/utils"
 import { byteUnit, formatValue, isZero, modeLabel } from "../../lib/settingValues"
-import { SettingsRows, Toggle, primaryButton, quietButton } from "./SettingsUI"
+import { couldNot } from "../../lib/couldNot"
+import { SettingsRows, Toggle } from "./SettingsUI"
+import { Button } from "../ui/Button"
+import { Chip } from "../ui/Chip"
+import { fieldFocus } from "../ui/fieldFocus"
 import { useConfirm } from "../ui/useConfirm"
 import { useShowKeys } from "./showKeys"
 import { PickerControl, TagsControl } from "./Pickers"
 import { partnersOf, settingPickers } from "../../lib/settingPickers"
 
-const chip = "inline-flex items-center gap-1 rounded px-1.5 py-px text-[11px] leading-[18px]"
+// A value set here: the accent's soft wash, until Chip has an accent tone.
+const setHere = "bg-lw-accent-soft text-lw-accent-text"
+// A setting only a signed approval changes: the Reeve's keyword ink.
+const signedLook = "bg-[var(--theme-selection,rgba(139,92,246,0.2))] text-[var(--theme-keyword,#c4b5fd)]"
 
 // The words for where a value comes from, as `legato config show
 // --sources` says them: nothing for the default.
 export function SourceChip({ setting }: { setting: ConfigSetting }) {
-  if (setting.source === "config.yaml") return <span className={cn(chip, "border border-lw-line bg-lw-raised text-lw-text-2")} title="Set in config.yaml: change it there" aria-label="Pinned by config.yaml"><Lock size={10} aria-hidden />config.yaml</span>
-  if (setting.source === "database") return <span className={cn(chip, "bg-lw-accent-soft text-lw-accent-text")}>Set here</span>
+  if (setting.source === "config.yaml") return <span title="Set in config.yaml: change it there" aria-label="Pinned by config.yaml"><Chip icon={Lock}>config.yaml</Chip></span>
+  if (setting.source === "database") return <Chip className={setHere}>Set here</Chip>
   return null
 }
 
@@ -28,7 +35,7 @@ export function SettingSource({ setting, onReset, busy }: { setting: ConfigSetti
     <span className="flex flex-wrap items-center gap-1.5" data-testid={`source-${setting.key}`}>
       <SourceChip setting={setting} />
       {setting.source === "database" && onReset && <ResetButton setting={setting} onReset={onReset} busy={busy} />}
-      {setting.pending_restart && <span className={cn(chip, "bg-lw-needs-soft text-lw-needs")}>Restart to apply</span>}
+      {setting.pending_restart && <Chip tone="needs">Restart to apply</Chip>}
     </span>
   )
 }
@@ -36,10 +43,10 @@ export function SettingSource({ setting, onReset, busy }: { setting: ConfigSetti
 function ResetButton({ setting, onReset, busy }: { setting: ConfigSetting; onReset: () => void; busy?: boolean }) {
   const to = "default" in setting ? formatValue(setting, setting.default) : ""
   const words = to && to !== "none" ? `Reset to ${to}` : "Reset"
-  return <button type="button" className="inline-flex items-center gap-1 rounded px-1 text-[12px] text-lw-text-2 hover:text-lw-text disabled:opacity-50"
+  return <Button variant="ghost" size="sm" className="gap-1 rounded-sm px-1"
     onClick={onReset} disabled={busy} aria-label={`${words}: ${setting.title}`}>
-    <RotateCcw size={11} aria-hidden />{words}
-  </button>
+    <RotateCcw size={12} aria-hidden />{words}
+  </Button>
 }
 
 type Outcome = { kind: "saved" | "signed" | "refused"; text: string }
@@ -128,7 +135,7 @@ function EnumControl({ setting, disabled, onSet }: { setting: ConfigSetting; dis
   return (
     <select aria-label={setting.title} value={String(setting.value ?? "")} disabled={disabled}
       onChange={(e) => onSet(e.target.value)}
-      className={cn("min-h-9 rounded-lg border border-lw-line-strong bg-lw-ground px-2 text-sm disabled:border-lw-line disabled:opacity-100", setting.source === "default" ? "text-lw-text-2" : "text-lw-text")}>
+      className={cn("min-h-9 rounded-md border border-lw-line-strong bg-lw-ground px-2 text-sm outline-none disabled:border-lw-line disabled:opacity-100", fieldFocus, setting.source === "default" ? "text-lw-text-2" : "text-lw-text")}>
       {(setting.enum ?? []).map((option) => <option key={option} value={option}>{option || setting.default_label || "None"}</option>)}
     </select>
   )
@@ -166,13 +173,13 @@ function TextControl({ setting, disabled, onSet }: {
       <TextInput setting={setting} value={draft} unit={unit} disabled={disabled} greyed={setting.source === "default" && !dirty}
         onChange={setDraft} onEnter={() => void commit()} onEscape={dirty ? reload : undefined} />
       {dirty && !setting.pinned && <span className="flex gap-2">
-        <button type="button" className={quietButton + " min-h-9"} disabled={disabled} onClick={reload}>Cancel</button>
-        <button type="button" className={primaryButton + " min-h-9"} disabled={disabled || conflict} onClick={commit}>Save</button>
+        <Button variant="ghost" size="sm" disabled={disabled} onClick={reload}>Cancel</Button>
+        <Button size="sm" disabled={disabled || conflict} onClick={commit}>Save</Button>
       </span>}
       {conflict && <div className="flex w-full flex-wrap items-center justify-end gap-2 text-xs text-lw-needs">
         <p role="status">Changed to {now} while you edited.</p>
-        <button type="button" className={quietButton + " min-h-8 px-2.5 text-xs"} disabled={disabled} onClick={reload}>Use {now}</button>
-        <button type="button" className={quietButton + " min-h-8 px-2.5 text-xs"} disabled={disabled} onClick={keep}>Keep {draft}</button>
+        <Button variant="outline" size="sm" disabled={disabled} onClick={reload}>Use {now}</Button>
+        <Button variant="outline" size="sm" disabled={disabled} onClick={keep}>Keep {draft}</Button>
       </div>}
     </div>
   )
@@ -208,10 +215,10 @@ function TextInput({ setting, value, unit, disabled, greyed, onChange, onEnter, 
           if (e.key === "Enter") { e.preventDefault(); onEnter() }
           if (e.key === "Escape" && onEscape) { e.preventDefault(); onEscape() }
         }}
-        className={cn("min-h-9 rounded-lg border border-lw-line-strong bg-lw-ground px-2.5 text-sm placeholder:text-lw-faint disabled:border-lw-line",
+        className={cn("min-h-9 rounded-md border border-lw-line-strong bg-lw-ground px-2.5 text-sm outline-none placeholder:text-lw-faint disabled:border-lw-line", fieldFocus,
           setting.kind === "int" ? "w-24 text-right" : "w-60 max-w-full",
           greyed ? "text-lw-text-2" : "text-lw-text")} />
-      {unit && <span className="text-[13px] text-lw-text-2">{unit}</span>}
+      {unit && <span className="text-body-dense text-lw-text-2">{unit}</span>}
     </span>
   )
 }
@@ -233,14 +240,15 @@ function PinnedMenu({ setting, baseUrl, onCopy }: { setting: ConfigSetting; base
       await moveSettings(baseUrl, { settings: [setting.key], entries: [] })
       setState("restarting")
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setError(couldNot("move the setting", reason))
       setState("idle")
     }
   }
   return <div className="relative">
-    <button type="button" aria-label={`More for ${setting.title}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}
-      className="flex h-9 w-9 items-center justify-center rounded-lg text-lw-text-2 hover:bg-lw-raised hover:text-lw-text"><MoreHorizontal size={16} aria-hidden /></button>
-    {open && <div role="menu" aria-label={`${setting.title} menu`} className="absolute right-0 top-10 z-20 w-64 overflow-hidden rounded-lg border border-lw-line bg-lw-surface py-1 shadow-lg"
+    <Button variant="ghost" size="icon-sm" aria-label={`More for ${setting.title}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <MoreHorizontal size={16} aria-hidden />
+    </Button>
+    {open && <div role="menu" aria-label={`${setting.title} menu`} className="absolute right-0 top-10 z-20 w-64 overflow-hidden rounded-lg border border-lw-line bg-lw-surface py-1 shadow-[var(--shadow-lw-overlay)]"
       onKeyDown={(e) => { if (e.key === "Escape") setOpen(false) }}>
       {canMove && <button type="button" role="menuitem" disabled={state !== "idle"} onClick={() => void move()} className="flex w-full flex-col px-3 py-2 text-left text-sm hover:bg-lw-raised">
         Move out of config.yaml<span className="text-xs text-lw-text-2">Saves it here and restarts Legato</span>
@@ -276,26 +284,26 @@ function SecretState({ setting }: { setting: ConfigSetting }) {
   return <div className="mt-1.5 flex flex-col gap-1.5">
     <span className="flex flex-wrap items-center gap-2">
       {missing
-        ? <span className={cn(chip, "bg-lw-error-soft text-lw-error")}>Not found</span>
-        : <span className={cn(chip, "bg-lw-live-soft text-lw-live")}>Stored</span>}
-      {!missing && command && !open && <button type="button" className="text-[12px] text-lw-text-2 hover:text-lw-text" onClick={() => setOpen(true)}>Replace</button>}
+        ? <Chip tone="error">Not found</Chip>
+        : <Chip tone="live">Stored</Chip>}
+      {!missing && command && !open && <Button variant="ghost" size="sm" className="px-1" onClick={() => setOpen(true)}>Replace</Button>}
       {missing && !command && <span className="text-xs text-lw-text-2">Legato cannot read it from 1Password.</span>}
     </span>
     {command && (missing || open) && <span className="flex flex-wrap items-center gap-2 text-xs text-lw-text-2">
       {missing ? "Store it on this server with" : "Replace it on this server with"}
       <code className="rounded bg-lw-raised px-1.5 py-0.5 font-lw-mono text-lw-text">{command}</code>
-      <button type="button" aria-label={`Copy ${command}`} className="inline-flex items-center gap-1 text-lw-text-2 hover:text-lw-text"
-        onClick={() => void copyText(command).then(() => setCopied(true), () => setCopied(false))}><Copy size={11} aria-hidden />{copied ? "Copied" : "Copy"}</button>
+      <Button variant="ghost" size="sm" aria-label={`Copy ${command}`} className="gap-1 px-1"
+        onClick={() => void copyText(command).then(() => setCopied(true), () => setCopied(false))}><Copy size={12} aria-hidden />{copied ? "Copied" : "Copy"}</Button>
     </span>}
   </div>
 }
 
 // The key line: shown on hover and focus, or always with Show config keys.
 function KeyLine({ keyName, extra, onCopy }: { keyName: string; extra?: string; onCopy: () => void }) {
-  return <button type="button" onClick={onCopy} aria-label={`Copy key ${keyName}`} title="Copy key"
-    className="mt-1 inline-flex items-center gap-1.5 font-lw-mono text-[11.5px] text-lw-text-2 hover:text-lw-text">
-    <span>{keyName}{extra ? ` · ${extra}` : ""}</span><Copy size={11} aria-hidden />
-  </button>
+  return <Button variant="ghost" size="sm" onClick={onCopy} aria-label={`Copy key ${keyName}`} title="Copy key"
+    className="mt-1 flex-wrap justify-start gap-1.5 px-1 font-normal">
+    <span className="font-lw-mono">{keyName}</span>{extra && <span>{extra}</span>}<Copy size={12} aria-hidden />
+  </Button>
 }
 
 function useRowKey(keyName: string) {
@@ -321,7 +329,7 @@ export function RegistrySettingRow({ setting, baseUrl, actions, showMode }: { se
   // An agent's row speaks for its model or tier too: their refusals show here.
   const partners = [setting.key, ...partnersOf(setting.key)]
   const outcome = partners.map((k) => outcomes[k]).find((o) => o?.kind === "refused") ?? outcomes[setting.key]
-  const defaultWords = "default" in setting && setting.source !== "default" ? `default ${formatValue(setting, setting.default)}` : undefined
+  const defaultWords = "default" in setting && setting.source !== "default" ? `Default ${formatValue(setting, setting.default)}` : undefined
   return (
     <div className="flex min-h-16 flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3.5" id={`setting-${setting.key}`} data-testid={`setting-${setting.key}`} {...key.handlers}>
       <div className="min-w-0 flex-[1_1_16rem]">
@@ -329,11 +337,11 @@ export function RegistrySettingRow({ setting, baseUrl, actions, showMode }: { se
           <p className="text-sm text-lw-text">{setting.title}</p>
           <SourceChip setting={setting} />
           {setting.source === "database" && <ResetButton setting={setting} busy={busy[setting.key]} onReset={() => void reset(setting.key)} />}
-          {setting.pending_restart && <span className={cn(chip, "bg-lw-needs-soft text-lw-needs")}>Restart to apply</span>}
-          {setting.own_rule && <span className={cn(chip, "bg-[var(--theme-selection,rgba(139,92,246,0.2))] text-[var(--theme-keyword,#c4b5fd)]")} title="Changed only with a signed approval">Signed</span>}
-          {showMode && <span className="text-[11px] text-lw-text-2">{modeLabel(setting.mode)}</span>}
+          {setting.pending_restart && <Chip tone="needs">Restart to apply</Chip>}
+          {setting.own_rule && <span title="Changed only with a signed approval"><Chip className={signedLook}>Signed</Chip></span>}
+          {showMode && <span className="text-xs text-lw-text-2">{modeLabel(setting.mode)}</span>}
         </div>
-        {(setting.help ?? setting.description) && <p className="mt-0.5 text-[12.5px] text-lw-text-2">{setting.help ?? setting.description}</p>}
+        {(setting.help ?? setting.description) && <p className="mt-0.5 text-body-dense text-lw-text-2">{setting.help ?? setting.description}</p>}
         {setting.secret && setting.secret_status && <SecretState setting={setting} />}
         {key.shown && <KeyLine keyName={setting.key} extra={defaultWords} onCopy={key.copy} />}
         {key.copied && <p role="status" className="text-xs text-lw-text-2">Key copied.</p>}
@@ -377,9 +385,9 @@ export function FileOnlyRow({ keyName, title, value }: { keyName: string; title:
     <div className="min-w-0 flex-[1_1_16rem]">
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-sm text-lw-text">{title}</p>
-        <span className={cn(chip, "border border-lw-line bg-lw-raised text-lw-text-2")}><Lock size={10} aria-hidden />config.yaml only</span>
+        <Chip icon={Lock}>config.yaml only</Chip>
       </div>
-      <p className="mt-0.5 text-[12.5px] text-lw-text-2">Read-only here. Change it in config.yaml, then restart Legato.</p>
+      <p className="mt-0.5 text-body-dense text-lw-text-2">Read-only here. Change it in config.yaml, then restart Legato.</p>
       {key.shown && <KeyLine keyName={keyName} onCopy={key.copy} />}
     </div>
     <span className="ml-auto break-all font-lw-mono text-sm text-lw-text-2">{value || "not set"}</span>
