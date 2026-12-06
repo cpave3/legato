@@ -111,7 +111,7 @@ function RemoteInventory({ baseUrl, serverName }: { baseUrl: string; serverName:
         </DialogBody>}
         <DialogFooter className="flex-wrap">
           <Button variant="outline" disabled={removal.isPending} onClick={() => setConfirming(null)}>Keep clone</Button>
-          <Button variant="destructive" disabled={Boolean(busy) || unavailable || removal.isPending} onClick={() => {
+          <Button variant="danger-outline" disabled={Boolean(busy) || unavailable || removal.isPending} onClick={() => {
             if (!confirming || unavailable || busy || submitting.current) return
             submitting.current = true
             removal.mutate(confirming.id)

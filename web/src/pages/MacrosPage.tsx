@@ -88,9 +88,8 @@ export function MacrosPage() {
           <span>{appliesLabel(macro)}</span>
           {agentLine && <span className="font-medium text-lw-text">{agentLine}</span>}
         </>}
-        summary={confirming
-          ? <span className="text-lw-text">Delete {macro.name}? Workflows that use it will fail.</span>
-          : <span className="block truncate font-lw-mono text-xs">{macro.keys}</span>}
+        summary={!confirming && <span className="block truncate font-lw-mono text-xs">{macro.keys}</span>}
+        footer={confirming && <p className="m-0 break-words px-4 pb-3 text-sm text-lw-text">Delete {macro.name}? Workflows that use it will fail.</p>}
         actions={macro.pinned
           ? <span className="text-xs text-lw-text-2">Edit in config.yaml</span>
           : confirming

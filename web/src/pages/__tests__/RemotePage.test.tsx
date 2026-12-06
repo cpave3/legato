@@ -77,6 +77,8 @@ it("keeps without deleting, then removes once with warnings and returns focus", 
   fireEvent.click(remove)
   vi.mocked(fetch).mockImplementation(async (_url, init) => init?.method === "DELETE" ? new Response(null, { status: 204 }) : json({ clones: [] }))
   const confirm = screen.getByRole("button", { name: "Remove entire folder" })
+  expect(confirm.className).toContain("bg-transparent")
+  expect(confirm.className).not.toContain("bg-red-600")
   fireEvent.click(confirm)
   fireEvent.click(confirm)
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
