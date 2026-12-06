@@ -2,7 +2,7 @@
 
 The knowledge base is a folder of Markdown pages that agents and workflows write and read: in v1, an Obsidian vault or a folder in one, outside Legato's data folder. Legato writes the pages and keeps an index of them in the database. It is not Learn's ledger, engram's memory or a task's notes. See [`GLOSSARY.md`](../../GLOSSARY.md) for the words: knowledge base, knowledge root, knowledge page, knowledge driver.
 
-What is built: the settings, the schema, the store calls, the driver seam with the Obsidian driver, and `KnowledgeService` (`Create`, `Read`, `Configured`, `Health`, `RootKey`; LEG-835; `Search`, LEG-838), and the agent tools `knowledge_create`, `knowledge_read` (LEG-836) and `knowledge_search` (LEG-838; see § Agent tools). Nothing deletes pages, and there are no attachments.
+What is built: the settings, the schema, the store calls, the driver seam with the Obsidian driver, and `KnowledgeService` (`Create`, `Read`, `Configured`, `Health`, `RootKey`; LEG-835; `Search`, LEG-838; `Edit` and `Append`, LEG-837), and the agent tools `knowledge_create`, `knowledge_read` (LEG-836), `knowledge_search` (LEG-838), `knowledge_edit` and `knowledge_append` (LEG-837; see § Agent tools). Nothing deletes pages, and there are no attachments.
 
 ### Settings
 
@@ -26,7 +26,7 @@ Section `knowledge` of Settings (`config.SectionKnowledge`, right after Learn), 
 | `ErrNotFound` | `page_not_found` |
 | `ErrUnstable` | `ErrKnowledgeUnstable` |
 | `*ExistsError` | `page_exists`, with the existing real path and version |
-| `*ConflictError` | `version_conflict`, with the version and the page now |
+| `*ConflictError` | `version_conflict`, with the version and the page's body now (without its frontmatter, as `Read` gives it) |
 | `*NameError` | its rule: `invalid_path` or `name_too_long` |
 | `*AmbiguousError` | `ambiguous_path` |
 | `*TooLargeError` | `page_too_large` |
@@ -65,15 +65,38 @@ legato:
 
 - `created` and `updated` are local time with no offset, plain scalars: Obsidian's own date-and-time form. `tags: []` when there are none.
 - `KnowledgeActor` is an agent (`Task`, `Execution`, `AgentTool`, `Repo`) or a workflow step (`Run` set): a step's blocks are `instance`, `run`, `step`, `task` (its `RelatedTask`), `repo`, and `Task` is ignored. Empty keys are left out. `instance` is always `KnowledgeOptions.InstanceID`.
-- Later edits (LEG-837) set `updated` and `legato.updated_by` only, never top-level keys of Legato's.
+- Later edits and appends set `updated` and `legato.updated_by` only (§ Editing and appending).
 
 The result is `WrittenPage{Path, Version, URL}`: the real path, `sha256:` of the bytes on disk, and `obsidian://open?vault=<the vault folder's base name>&file=<the path from the vault's top, without .md>`, both escaped as JavaScript's `encodeURIComponent` does. The vault name is the base name after `~/` is expanded, with no links resolved; the file path includes the folder setting, cleaned.
 
 `Read(ctx, path)` resolves the path folded (a case or NFD variant finds the page), with or without `.md`, and reads the file itself, never only the index, so a page written outside Legato reads before any scan. It retries a page that is changing 3 times, 50 ms apart, then gives `knowledge_unavailable` "the page is being written; try again". `KnowledgePageView` has the real path, version, title (the file name without `.md`), every tag's display form (frontmatter then inline), `Frontmatter` as JSON-able values (scalars tagged `!!int`, `!!float`, `!!bool`, `!!null` as numbers, booleans and null; any other scalar, timestamps included, as written) and `Body`: the text after the frontmatter without the one blank line a write puts there, so reading and writing back an unchanged page gives the same bytes. A block that does not parse, or whose aliases refer to the value holding them or expand past 10,000 values (`frontmatterJSON`), gives `Frontmatter` nil and `FrontmatterError`, with the body still after the closing delimiter. Read does not index (LEG-842 adds that).
 
+### Editing and appending
+
+`knowledge_edit.go` (LEG-837). Both run under the write lock, resolve the path as `Read` does (folded, with or without `.md`; an exact byte-for-byte match wins over a case variant; two real files folding alike with no exact match is `ambiguous_path` naming both), act on the real path and return it.
+
+**`Edit(ctx, actor, EditPage{Path, Version, Body, Tags *[]string})`** replaces a page's body at the version it was read at.
+
+- An empty `Version` is `invalid_input`; an empty `Body` empties the body. A missing page is `page_not_found` naming the path asked for, and nothing is made.
+- It reads the page again under the lock. A version other than `Version` is `version_conflict`, "the page changed since you read it", with the real path, the current version and the current body (as `Read` gives it); the file is left alone. The version is the hash of the whole file, so a change to the frontmatter alone (a property edited in Obsidian) is a conflict too. When the engine's `Replace` finds a change even so (Obsidian saved without Legato's lock), the conflict is the same, from the engine's bytes.
+- The new file is the frontmatter, one blank line, then `Body` with a final newline added when it lacks one. Sending back the body `Read` gave leaves the body region byte for byte; the write still happens (new `updated`, an `edit` row, the broadcast): there is no no-op shortcut.
+- `Tags` nil leaves the tags alone; given, it replaces the `tags` value in place (a new key goes last), as a block list (`tags: []` for an empty list), with a leading `#` stripped, empty tags dropped, repeats (folded) dropped keeping the first spelling, and a tag `obsidianmd` would not read refused (`invalid_input`). A legacy `tag` key is left as it is (deleting a key needs `obsidianmd` support it lacks).
+
+**`Append(ctx, actor, AppendPage{Path, Text, Marker})`** adds a section at the end through the engine's `Update`, which reads, changes and writes, retrying on a change (3 attempts in all).
+
+- `Text` empty or white space only is `invalid_input`. A missing page is `page_not_found`, and nothing is created.
+- The file is ended with a newline when it lacks one (blank lines already at the end are kept), then comes `\n## <YYYY-MM-DD HH:MM> · <who>\n\n<text>\n`: `<who>` is the actor's task ID, or the run ID for a workflow step; the time is `KnowledgeOptions.Now` in the location it returns. `Text` loses its trailing line breaks before the one final newline. `Marker`, when given (only the `knowledge.write` step, LEG-845, passes one: `<!-- legato:run=<run id> step=<step path> -->`), ends the heading line after a space.
+- A page that keeps changing through the engine's attempts is `version_conflict` "the page kept changing while appending; try again", with no body.
+
+**Both** refresh the frontmatter through `obsidianmd.EditFrontmatter` (`refreshFrontmatter`): `updated` (local time, as `Create` writes it) and `legato.updated_by`, which is replaced as a whole block, so an agent's keys and a workflow's never mix (the rest of the `legato` block is written with its aliases copied out, `obsidianmd.Materialize`, so an alias of a value this write replaces keeps what it said and the block never names an anchor that is gone); `legato.created_by`, `created`, and every key the operator added keep their order, comments and written form. A page with no frontmatter (made in Obsidian) gets a block of `updated` and `legato.updated_by` only: Legato did not create it. A page whose block does not parse, is not a mapping or repeats a key is `frontmatter_invalid`, and Legato never rewrites it. A `legato` value that is not a mapping is replaced by one holding `updated_by`.
+
+**Line endings.** A file whose first line ends in CRLF gets the body or section in CRLF; in any other file CRLF in `Body` or `Text` becomes LF, so a file never mixes them. The frontmatter's own line ending is `EditFrontmatter`'s, which keeps the file's.
+
+**Afterwards** the page is indexed and the write recorded in the same transaction (`recordWrite`, which `Create` uses too): a `knowledge_writes` row of kind `edit` or `append`, `hash_before` the version the change was made on and `hash_after` the version written. The tool layer broadcasts `knowledge_changed`.
+
 ### Locks and indexing
 
-Each write holds this service's mutex and `<data_dir>/knowledge-write.lock`, a blocking `flock` shared by every Legato process on the data folder and never inside the vault (`lockWrites`). While it holds them, the write indexes the page it wrote through `indexPage` (`knowledge_index.go`), which LEG-839 (links) and LEG-842 (the rescan) extend rather than copy: it parses the bytes with `obsidianmd.Parse` and writes the page row, its tags, its search row and, for Legato's own writes, the `knowledge_writes` row, in one transaction (`store.UpsertKnowledgePage`). When the file was written and that transaction fails, the call is `index_failed` naming the path, and the file stays; the rescan indexes it later.
+Each write holds this service's mutex and `<data_dir>/knowledge-write.lock`, a blocking `flock` shared by every Legato process on the data folder and never inside the vault (`lockWrites`). While it holds them, the write indexes the page it wrote through `indexPage` (`knowledge_index.go`), which LEG-839 (links) and LEG-842 (the rescan) extend rather than copy: it parses the bytes with `obsidianmd.Parse` and writes the page row, its tags, its search row and, for Legato's own writes, the `knowledge_writes` row, in one transaction (`store.UpsertKnowledgePage`). When the file was written and that transaction fails, the call is `index_failed` naming the path and the version written, with the message "the page was written (version <v>); do not repeat the write", so an agent never appends twice; the cause goes to the log, the file stays, and the rescan indexes it later.
 
 Two Legatos creating the same page at once: the lock orders them, and the second finds the page and gets `page_exists`. A create over a row whose file was deleted outside Legato keeps the row's `id` and `first_seen_at`, so links to it stay pointed at it.
 
@@ -91,13 +114,13 @@ Two Legatos creating the same page at once: the lock orders them, and the second
 
 ### Agent tools
 
-`knowledge_create`, `knowledge_read` and `knowledge_search` (`internal/cli/mcp_knowledge.go`, `MCPOptions.Knowledge`, the interface `cli.MCPKnowledge`) are an agent's way in; [Agent tools](agent-mcp.md) has their inputs and results.
+`knowledge_create`, `knowledge_read`, `knowledge_search`, `knowledge_edit` and `knowledge_append` (`internal/cli/mcp_knowledge.go`, `MCPOptions.Knowledge`, the interface `cli.MCPKnowledge`) are an agent's way in; [Agent tools](agent-mcp.md) has their inputs and results.
 
 - **Wiring.** `cmd/legato/knowledge_runtime.go` (`knowledgeFor`) makes one `KnowledgeService` per process and store, over the process's `SettingsService` (`settingsFor`), with the data folder and this Legato's instance ID, read once there (`service.InstanceID`; on failure "" and a log line). The host broker (`hostBrokerDeps`, for sandboxed agents' `mcp.list` and `mcp.call`) and the unsandboxed `legato mcp serve` both pass it.
-- **Listing.** `mcpTools.all()` offers them after `add_task_note` while `Configured` holds, asked on each listing; blind sessions never get them. The host lists them for every `mcp.list`, so a knowledge base saved while Legato runs serves agents started after it. An agent's tool list is fixed when its MCP server starts (the sandbox relay lists once; the unsandboxed server builds its tools once), so an agent started earlier needs a restart. With none configured a call through the broker is `unknown_tool`; configured but unreachable, the tools are listed and a call is `knowledge_unavailable`.
+- **Listing.** `mcpTools.all()` offers all five after `add_task_note` while `Configured` holds, asked on each listing; blind sessions never get them, and `MCPToolNames` names all five always. The host lists them for every `mcp.list`, so a knowledge base saved while Legato runs serves agents started after it. An agent's tool list is fixed when its MCP server starts (the sandbox relay lists once; the unsandboxed server builds its tools once), so an agent started earlier needs a restart. With none configured a call through the broker is `unknown_tool`; configured but unreachable, the tools are listed and a call is `knowledge_unavailable`.
 - **Attribution.** The actor comes from the caller's session, never its input: `Task` and `Execution` from its broker token (`BrokerCaller`, or `MCPOptions.TaskID` and `ExecutionID` unsandboxed), the caller's own task even for a swarm worker; `AgentTool` from `executions.agent_kind`, else the running agent session's `AgentKind`; `Repo` from the live job clone at the execution's working directory (`JobCloneByPath`), else the task's code-context repository, else the swarm parent's. `Run`, `Step` and `RelatedTask` stay empty: a workflow's agent writes as itself.
-- **Refusals.** `<code>: <message>`, then `path: …` and `version: …` for the facts the error carries (`page_not_found` names the path asked for; `KnowledgeError.Body` is printed only for `version_conflict`). An input given empty is `invalid_input` with a `field:` line; an absent one is the schema's own error. Any other error is `internal_error: <err>`.
-- **Change broadcast.** A create that succeeds sends IPC `knowledge_changed` with the caller's task; `handleIPCMessage` (and serve's forward list) publish `events.EventKnowledgeChanged` (`KnowledgeChangedPayload{TaskID}`), and the web server's `StartKnowledgeEvents` sends WebSocket `knowledge_changed` with `task_id`, for the task's activity (LEG-843).
+- **Refusals.** `<code>: <message>`, then `path: …` and `version: …` for the facts the error carries (`page_not_found` names the path asked for). A `version_conflict` with a body then has a blank line, `Current body:` and the body (`knowledgeRefusal`; `KnowledgeError.Error()` stays short). A refusal is text only: `mcpserver` gives an error no Data. An input given empty is `invalid_input` with a `field:` line; an absent one is the schema's own error. Any other error is `internal_error: <err>`.
+- **Change broadcast.** A create, edit or append that succeeds sends IPC `knowledge_changed` with the caller's task; `handleIPCMessage` (and serve's forward list) publish `events.EventKnowledgeChanged` (`KnowledgeChangedPayload{TaskID}`), and the web server's `StartKnowledgeEvents` sends WebSocket `knowledge_changed` with `task_id`, for the task's activity (LEG-843).
 
 ### Schema
 
@@ -105,4 +128,4 @@ One migration, `20261205T125047_knowledge.sql`, holds every table the knowledge 
 
 ### Errors
 
-`*KnowledgeError{Code, Message, Path, Version, Body}` (`page_not_found` from `Read` carries the path asked for): `knowledge_off`, `knowledge_unavailable`, `page_exists`, `page_not_found`, `ambiguous_path`, `invalid_path`, `name_too_long`, `invalid_input`, `index_failed`, `version_conflict`, `page_too_large`. LEG-837 and LEG-840 add more.
+`*KnowledgeError{Code, Message, Path, Version, Body}` (`page_not_found` from `Read` carries the path asked for): `knowledge_off`, `knowledge_unavailable`, `page_exists`, `page_not_found`, `ambiguous_path`, `invalid_path`, `name_too_long`, `invalid_input`, `index_failed`, `version_conflict`, `page_too_large`, `frontmatter_invalid`. LEG-840 adds more.
