@@ -26,9 +26,9 @@ const defaultKnowledgeFolder = "general"
 const obsidianDateTime = "2006-01-02T15:04:05"
 
 // newPagePath is Folder/Name.md: Name defaults to Title, kept as typed (in
-// NFC), with one .md (any case) dropped; Folder defaults to general. The
-// vault engine applies the name rules.
-func newPagePath(in CreatePage) (string, error) {
+// NFC), with one .md (any case) dropped; Folder defaults to the actor's
+// repository, else general. The vault engine applies the name rules.
+func newPagePath(actor KnowledgeActor, in CreatePage) (string, error) {
 	name := in.Name
 	if name == "" {
 		name = in.Title
@@ -39,7 +39,7 @@ func newPagePath(in CreatePage) (string, error) {
 	}
 	folder := strings.TrimSuffix(in.Folder, "/")
 	if folder == "" {
-		folder = defaultKnowledgeFolder
+		folder = defaultPageFolder(actor)
 	}
 	return folder + "/" + name + ".md", nil
 }

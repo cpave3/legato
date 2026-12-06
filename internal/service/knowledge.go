@@ -136,7 +136,7 @@ func (s *KnowledgeService) Create(ctx context.Context, actor KnowledgeActor, in 
 	if err != nil {
 		return WrittenPage{}, err
 	}
-	path, err := newPagePath(in)
+	path, err := newPagePath(actor, in)
 	if err != nil {
 		return WrittenPage{}, err
 	}

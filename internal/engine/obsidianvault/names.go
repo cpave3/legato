@@ -116,3 +116,24 @@ func badChars(name string) string {
 	}
 	return strings.Join(bad, " ")
 }
+
+// CheckPageName applies the rules Create applies to a new page's name,
+// given without ".md", so a caller can check a name before it writes. A
+// name is one segment: a "/" in it is invalid_path.
+func CheckPageName(name string) error {
+	if strings.HasPrefix(name, ".") {
+		return &NameError{Rule: RuleInvalidPath, Detail: fmt.Sprintf("%q starts with a dot", name)}
+	}
+	return checkNewName(norm.NFC.String(name)+".md", true)
+}
+
+// CheckFolderName applies the rules Create applies to a new folder's name.
+func CheckFolderName(name string) error {
+	switch {
+	case name == "":
+		return &NameError{Rule: RuleInvalidPath, Detail: "a folder name is empty"}
+	case strings.HasPrefix(name, "."):
+		return &NameError{Rule: RuleInvalidPath, Detail: fmt.Sprintf("%q starts with a dot", name)}
+	}
+	return checkNewName(norm.NFC.String(name), false)
+}
