@@ -262,6 +262,7 @@ func (m *mcpTools) knowledgeActor(ctx context.Context) service.KnowledgeActor {
 		actor.AgentTool = execution.AgentKind
 		if dir := execution.WorkingDir; dir != "" {
 			sources = append(sources, func() string {
+				// codeeval-ignore lost-errors/error-to-success: no live clone at the folder (or none readable) passes to the next source of the repository.
 				if clone, err := m.opts.Store.JobCloneByPath(ctx, dir); err == nil {
 					return clone.Repo
 				}

@@ -1,12 +1,14 @@
 package service
 
 import (
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/cpave3/legato/internal/engine/obsidianvault"
+	"github.com/cpave3/legato/internal/leaf/regularfile"
 )
 
 // The repository a page with no folder goes under (LEG-840): the writer's
@@ -85,7 +87,22 @@ func ParseRepoRemote(remote string) (owner, name string, ok bool) {
 func RepoFromWorkDir(dir string) string {
 	// codeeval-ignore lost-errors/error-to-success: with no home directory known, the walk stops at the file system's root alone.
 	home, _ := os.UserHomeDir()
-	return repoFromWorkDir(dir, home, os.ReadFile)
+	return repoFromWorkDir(dir, home, readGitFile)
+}
+
+// maxGitFile bounds what is read of one of git's files in a checkout.
+const maxGitFile = 1 << 20
+
+// readGitFile reads one of git's small files in a checkout an agent can
+// write, only when it is a regular file, so a FIFO or a device there
+// cannot hang the call, and at most maxGitFile bytes of it.
+func readGitFile(path string) ([]byte, error) {
+	file, err := regularfile.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	return io.ReadAll(io.LimitReader(file, maxGitFile))
 }
 
 func repoFromWorkDir(dir, home string, readFile func(string) ([]byte, error)) string {
