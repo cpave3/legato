@@ -69,12 +69,13 @@ describe("AttentionPage", () => {
     const { AttentionPage } = await import("../AttentionPage")
     render(<MemoryRouter><AttentionPage /></MemoryRouter>)
 
-    expect(screen.getByRole("heading", { name: /All Attention items/ })).toBeTruthy()
+    const title = screen.getByRole("heading", { level: 1 })
+    expect(title.textContent).toBe("Attention")
     expect(within(screen.getByRole("region", { name: /Also waiting/ })).getByText("Add search")).toBeTruthy()
     expect(within(screen.getByRole("region", { name: /Alerts/ })).getByText("A restart was rolled back")).toBeTruthy()
     expect(within(screen.getByRole("region", { name: /For information/ })).getByText("Review dashboard")).toBeTruthy()
     expect(screen.queryByRole("region", { name: /Asked now|Decisions/ })).toBeNull()
-    expect(screen.getByText("3 items")).toBeTruthy()
+    expect(within(title.parentElement!).getByText("3")).toBeTruthy()
   })
 
   it("lists a signal it does not know", async () => {
@@ -112,15 +113,18 @@ describe("AttentionPage", () => {
         { id: "another_pass", label: "Run another pass", kind: "execute" },
         { id: "end", label: "End", kind: "execute", requires_confirmation: true, confirmation: "End the review loop as stuck?" },
       ] })]
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true)
+    const native = vi.spyOn(window, "confirm")
     const { AttentionPage } = await import("../AttentionPage")
     render(<MemoryRouter><AttentionPage /></MemoryRouter>)
     expect(screen.getByText("Review loop stuck: the review reached its limit of 3 passes")).toBeTruthy()
     expect(screen.getByRole("button", { name: "Run another pass" })).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "End" }))
-    expect(confirm).toHaveBeenCalledWith("End the review loop as stuck?")
+    const asked = screen.getByRole("dialog", { name: "End the review loop as stuck?" })
+    expect(mockExecute).not.toHaveBeenCalled()
+    fireEvent.click(within(asked).getByRole("button", { name: "End" }))
     await waitFor(() => expect(mockExecute).toHaveBeenCalledWith("", "att-loop", "end", "1", { confirmed: true }))
-    confirm.mockRestore()
+    expect(native).not.toHaveBeenCalled()
+    native.mockRestore()
   })
 
   it("executes the primary action and refreshes", async () => {
@@ -274,15 +278,17 @@ describe("AttentionPage", () => {
       navigation: { kind: "task", target: "task-1" },
       actions: [{ id: "take_back", label: "Take back", kind: "execute", requires_confirmation: true, confirmation: "Take back Gone without its results?" }],
     })]
-    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true)
     const { AttentionPage } = await import("../AttentionPage")
     render(<MemoryRouter><AttentionPage /></MemoryRouter>)
     fireEvent.click(screen.getByRole("button", { name: "Take back" }))
-    expect(confirm).toHaveBeenCalledWith("Take back Gone without its results?")
+    const asked = screen.getByRole("dialog", { name: "Take back Gone without its results?" })
+    expect(within(asked).getByText("Gone is lost on vm-1")).toBeTruthy()
+    fireEvent.click(within(asked).getByRole("button", { name: "Cancel" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     expect(mockExecute).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole("button", { name: "Take back" }))
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Take back" }))
     await waitFor(() => expect(mockExecute).toHaveBeenCalledWith("", "att-lost", "take_back", "lost:1", { confirmed: true }))
-    confirm.mockRestore()
   })
 
   it("shows an item's detail as Markdown without raw HTML, folded when long", async () => {
@@ -320,6 +326,7 @@ describe("AttentionPage", () => {
     mockLoading = true
     const loading = render(<MemoryRouter><AttentionPage /></MemoryRouter>)
     expect(screen.getByRole("status", { name: "Loading attention…" })).toBeTruthy()
+    expect(screen.getByRole("heading", { level: 1, name: "Attention" })).toBeTruthy()
     loading.unmount()
 
     mockLoading = false

@@ -4,7 +4,8 @@ import type { WorkItem, WorkSource, WorkView } from "../../lib/workItems"
 import { cn } from "../../lib/utils"
 import { ActSaid, DecisionAction } from "./act/DecisionAction"
 import { panel, useFold } from "./look"
-import { Chip, ItemTitle, More, Section, Why } from "./parts"
+import { Chip } from "../ui/Chip"
+import { ItemTitle, LastKnown, More, Section, Why } from "./parts"
 
 type RowProps = { item: WorkItem; rank: number | null; sources: WorkSource[]; now: number }
 
@@ -53,7 +54,7 @@ function Row({ item, rank, sources, now }: RowProps) {
       </div>
       <div className="col-span-3 row-start-3 @xl:col-span-1 @xl:row-start-auto"><Unblocks item={item} /></div>
       <span className="col-start-3 row-start-1 justify-self-end text-xs text-lw-text-2 @xl:col-start-auto @xl:row-start-auto @xl:justify-self-start">
-        {last ? <Chip>Last known</Chip> : wait && <span className="font-lw-mono"><span className="sr-only">Waiting </span>{wait}</span>}
+        {last ? <LastKnown /> : wait && <span className="font-lw-mono"><span className="sr-only">Waiting </span>{wait}</span>}
       </span>
       <div className="col-span-3 row-start-4 @xl:col-span-1 @xl:row-start-auto">{item.decision && <DecisionAction item={item} decision={last ? { ...item.decision, last_known: true } : item.decision} place="row" />}</div>
     </li>

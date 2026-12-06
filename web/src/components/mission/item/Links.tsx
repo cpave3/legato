@@ -2,7 +2,8 @@ import { clock, laneWords } from "../../../lib/mission"
 import { hasLinks, type WorkItemView } from "../../../lib/workItem"
 import type { WorkCondition, WorkUnblocked } from "../../../lib/workItems"
 import { Button } from "../../ui/Button"
-import { Chip, Why } from "../parts"
+import { Chip } from "../../ui/Chip"
+import { Why } from "../parts"
 import { CardLink, MainSection, Row, Rows } from "./parts"
 
 const declarers: Record<string, string> = { operator: "you", agent: "an agent", steward: "the steward", reeve: "the Reeve" }
@@ -47,7 +48,7 @@ function FreesRow({ freed }: { freed: WorkUnblocked }) {
     <Row className="grid grid-cols-[5.75rem_minmax(0,1fr)_auto] items-baseline">
       <span className="text-lw-text-2">Frees</span>
       <span className="min-w-0 break-words"><CardLink taskId={freed.task_id} card={freed} /> {freed.title}{!freed.direct && <span className="text-xs text-lw-text-2"> · through others</span>}</span>
-      <Chip>{laneWords[freed.lane] ?? freed.lane}</Chip>
+      <Chip tone="idle">{laneWords[freed.lane] ?? freed.lane}</Chip>
     </Row>
   )
 }

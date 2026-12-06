@@ -85,8 +85,11 @@ describe("an item with a decision", () => {
     expect(choices.filter((choice) => choice.className.split(" ").includes("bg-lw-accent"))).toHaveLength(1)
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Mission")
     expect(screen.getAllByRole("heading", { level: 2 })[0]).toHaveTextContent("Advanced editor inspector")
-    expect(screen.getByText("PROP-629 · autopilot-dev/autopilot")).toBeInTheDocument()
-    expect(screen.getByText("Needs you · 4h")).toBeInTheDocument()
+    const band = within(screen.getByRole("heading", { level: 2, name: /^Advanced editor inspector/ }).closest("[data-item-heading]")!)
+    expect(band.getByRole("link", { name: "All work items" })).toHaveAttribute("href", "/mission")
+    expect(band.getByText("autopilot-dev/autopilot")).toBeInTheDocument()
+    expect(band.getByText("Needs you")).toBeInTheDocument()
+    expect(band.getByText("for 4h")).toBeInTheDocument()
   })
 
   it("draws the five passes in order, and its stages with what is ahead", async () => {
@@ -117,7 +120,7 @@ describe("an item with a decision", () => {
       "#2204Listing price range and commission rateBlocked: needs a required review",
       "6 PRs of PROP-608, in the same reviewApproved"])
     expect(rowsOf("Agents")).toEqual(["AuthorPROP-629 Claude Codeidle 1h", expect.stringMatching(/^ReviewerClaude Code · 4 beforeended /)])
-    expect(rowsOf("Workflow runs")).toEqual([expect.stringMatching(/^Ticket to merged pull request · step: .*waiting|running/), expect.stringMatching(/^Review loop · step: Watchstuck$/)])
+    expect(rowsOf("Workflow runs")).toEqual([expect.stringMatching(/^Ticket to merged pull request · step: .*(Waiting|Running)/), expect.stringMatching(/^Review loop · step: WatchStuck$/)])
     expect(rowsOf("Links").join()).toMatch(/FreesPROP-608.*Merges after.*PROP-608.*#2149 to merge/)
     expect(rowsOf("Attention")).toEqual(["Review stopped before pass 6open 4h"])
     expect(within(region("Review brief")).getByText("Written once the review approves")).toBeInTheDocument()

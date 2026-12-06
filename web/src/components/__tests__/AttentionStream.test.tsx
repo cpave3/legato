@@ -191,7 +191,7 @@ describe("the stream", () => {
     await ready("Merge #511: LEG-731, in a new tab")
     acted = () => { items = []; return json({ error: "#511 merged", item: view.items.find((each) => each.task_id === "LEG-731") }, 409) }
     fireEvent.click(screen.getByLabelText("Merge #511: LEG-731, in a new tab"))
-    expect(await within(rail()).findByText("Nothing waits here")).toBeInTheDocument()
+    expect(await within(rail()).findByRole("heading", { name: "Nothing waits here" })).toBeInTheDocument()
     expect(within(rail()).getByText("#511 merged").closest("[role=status]")).toHaveTextContent("LEG-731")
   })
 

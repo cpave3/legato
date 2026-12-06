@@ -84,7 +84,7 @@ If the browser will not store them, they stay on.
 
 ### Acting on an item
 
-Most items have a main action, such as allowing an agent's request, merging a pull request, or opening a plan. An action that cannot be undone, such as ending a review, asks you to confirm first. Others take you to the page where you act. What is asked or decided on a card [away on a worker](/legato/using/handoff/) opens the card in the Away lane, or its worker.
+Most items have a main action, such as allowing an agent's request, merging a pull request, or opening a plan. An action that cannot be undone, such as ending a review, opens Legato’s confirmation dialog first. **Cancel** leaves the item unchanged; the other button names the action. Others take you to the page where you act. What is asked or decided on a card [away on a worker](/legato/using/handoff/) opens the card in the Away lane, or its worker.
 
 In the web UI each item also has **Ask the Reeve**, which starts the [Reeve](/legato/using/reeve/) with what the item is about, so it can find out what is wrong.
 

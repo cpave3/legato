@@ -242,7 +242,7 @@ describe("the Attention rail", () => {
     renderRail("/agents?task=LEG-363")
     const action = await screen.findByRole("article", { name: /to-tickets/ })
     expect(action.getAttribute("data-here")).toBe("true")
-    expect(within(action).getByText("· this agent")).toBeTruthy()
+    expect(within(action).getByText("This agent")).toBeTruthy()
     expect(screen.getByRole("article", { name: /draft PRs/ }).getAttribute("data-here")).toBeNull()
   })
 

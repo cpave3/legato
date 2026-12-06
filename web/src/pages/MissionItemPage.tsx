@@ -1,5 +1,8 @@
+import { ItemHeading } from "../components/shell/ItemHeading"
+import { EmptyState } from "../components/ui/EmptyState"
+import { Chip } from "../components/ui/Chip"
 import { useState } from "react"
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, SearchX } from "lucide-react"
 import { PageColumn } from "../components/shell/PageFrame"
 import { PageHeader } from "../components/shell/PageHeader"
 import { Link, useParams } from "react-router-dom"
@@ -18,8 +21,8 @@ import { DeclareDialog } from "../components/mission/item/WaitDialogs"
 import { WhyThisState } from "../components/mission/item/WhyThisState"
 import { Secondaries, textLink } from "../components/mission/item/parts"
 import { Behind, Stopped } from "../components/mission/Notices"
-import { panel } from "../components/mission/look"
-import { Chip, KeepPlace, RowsSkeleton, Why } from "../components/mission/parts"
+import { chipTone } from "../components/mission/look"
+import { KeepPlace, LastKnown, RowsSkeleton } from "../components/mission/parts"
 import { useAnswered, type Retry } from "../hooks/useAnswered"
 import { useNow } from "../hooks/useNow"
 import { useWorkItem } from "../hooks/useWorkItems"
@@ -72,20 +75,19 @@ function Known({ item, unanswered, now, retry }: { item: WorkItemView; unanswere
   const onAdd = item.worker || item.state === "done" ? undefined : () => setWaits({ adding: true })
   const onClear = (id: number) => setWaits({ clearing: { id, label: item.conditions?.find((each) => each.id === id)?.label ?? "it" } })
   return (
-    <Frame>
+    <Frame band={<Head item={item} now={now} />}>
       <ActsProvider items={[item]} off={late}>
-      <Head item={item} now={now} />
       <Freshness item={item} late={late} unanswered={unanswered} now={now} retry={retry} />
       {item.decision ? <DecisionHead item={item} now={now} /> : <StateHead item={item} off={late} now={now} />}
       <Lifecycle item={item} now={now} />
-      <div className="grid items-start gap-[18px] @4xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-        <div className="flex min-w-0 flex-col gap-[18px]">
+      <div className="grid items-start gap-4 @4xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-4">
           <ReviewLoops item={item} now={now} />
           <PullRequests item={item} now={now} />
           <Links item={item} now={now} off={late} onAdd={onAdd} onClear={onClear} />
           <WhyThisState item={item} now={now} />
         </div>
-        <div className="flex min-w-0 flex-col gap-[18px]">
+        <div className="flex min-w-0 flex-col gap-4">
           <Agents item={item} now={now} />
           <Secondaries>
             <Runs item={item} />
@@ -103,12 +105,12 @@ function Known({ item, unanswered, now, retry }: { item: WorkItemView; unanswere
   )
 }
 
-function Frame({ children }: { children: React.ReactNode }) {
+function Frame({ band, children }: { band?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-lw-ground font-lw text-lw-text">
-      <PageHeader width="list" title="Mission" tabs={<div className="pb-3"><Link to="/mission" className="inline-flex min-h-6 items-center gap-1 text-xs text-lw-text-2 hover:text-lw-text"><ArrowLeft size={14} aria-hidden="true" />All work</Link></div>} />
+      <PageHeader width="list" title="Mission" tabs={band ?? <div className="pb-3"><Link to="/mission" className="inline-flex min-h-6 items-center gap-1 text-xs text-lw-text-2 hover:text-lw-text"><ArrowLeft size={14} aria-hidden="true" />All work items</Link></div>} />
       <KeepPlace className="@container min-h-0 flex-1 overflow-y-auto text-sm">
-        <PageColumn width="list" className="flex flex-col gap-[18px] py-4 md:py-6">
+        <PageColumn width="list" className="flex flex-col gap-4 py-4 md:py-6">
           {children}
         </PageColumn>
       </KeepPlace>
@@ -125,32 +127,21 @@ function Unblocks({ item }: { item: WorkItemView }) {
 
 function Head({ item, now }: { item: WorkItemView; now: number }) {
   const since = age(item.state_since, now)
-  const lane = laneTone[item.lane] ?? "plain"
-  return (
-    <header className="flex flex-wrap items-end gap-x-6 gap-y-2">
-      <div className="flex min-w-0 flex-[1_1_24rem] flex-col gap-0.5">
-        <span className="break-words font-lw-mono text-xs text-lw-text-2">{[item.key, ...item.repos].join(" · ")}</span>
-        <h2 className="m-0 break-words text-lg font-semibold @xl:text-xl">{item.title || item.key}</h2>
-      </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-lw-text-2">
-        <Chip tone={lane}>{stateText(item)}{since && since !== "now" && ` · ${since}`}</Chip>
-        {itemLastKnown(item) && <Chip>Last known</Chip>}
-        {item.worker && <span>on {item.worker.name}{item.worker.as_of && <>, as of <span className="font-lw-mono text-lw-text">{clock(item.worker.as_of, now)}</span></>}</span>}
-        <Unblocks item={item} />
-        <span>As of <time dateTime={item.as_of} className="font-lw-mono text-lw-text">{clock(item.as_of, now, true)}</time></span>
-      </div>
-    </header>
-  )
+  return <ItemHeading back={{ to: "/mission", label: "All work items" }} title={item.title || item.key} meta={<>
+    <span className="font-lw-mono">{item.key}</span>
+    {item.repos.map((repo) => <span key={repo} className="break-all font-lw-mono">{repo}</span>)}
+    <Chip tone={chipTone(laneTone[item.lane])}>{stateText(item)}</Chip>
+    {since && since !== "now" && <span className="font-lw-mono">for {since}</span>}
+    {itemLastKnown(item) && <LastKnown />}
+    {item.worker && <span>on {item.worker.name}{item.worker.as_of && <>, as of <span className="font-lw-mono text-lw-text">{clock(item.worker.as_of, now)}</span></>}</span>}
+    <Unblocks item={item} />
+    <span>As of <time dateTime={item.as_of} className="font-lw-mono text-lw-text">{clock(item.as_of, now, true)}</time></span>
+  </>} />
 }
 
 // NoItem is a card that is no work item: archived, deleted, or none of
 // Legato's to look after.
 function NoItem({ taskId }: { taskId: string }) {
-  return (
-    <div className={cn(panel, "flex flex-col gap-1.5 px-5 py-6")}>
-      <h2 className="m-0 text-base font-semibold">Legato has no work item for {taskId}</h2>
-      <Why>It may be archived or deleted, or not worked out yet.</Why>
-      <Link to={cardPath(taskId)} className={cn(textLink, "inline-flex min-h-11 w-fit items-center")}>Open card</Link>
-    </div>
-  )
+  return <EmptyState icon={SearchX} title={`Legato has no work item for ${taskId}`} fact="It may be archived or deleted, or not worked out yet."
+    action={<Link to={cardPath(taskId)} className={cn(textLink, "inline-flex min-h-11 items-center")}>Open card</Link>} />
 }

@@ -1,5 +1,5 @@
 ---
-title: Mission Control
+title: Mission
 description: Where every piece of work is, what is blocked, and what needs you, on one page of the web UI.
 sidebar:
   order: 35
@@ -46,7 +46,7 @@ On a phone the sections after **Agents** are rows that open.
 
 ## How current it is
 
-The header says how many agents work, how much memory is free and the machine's load, when the states were last worked out, and when GitHub was last read.
+The header says when the page last read the work, with **Refresh**. The line under it says how many agents work, how much memory is free and the machine's load, when the states were last worked out, and when GitHub was last read. The cards in Doing or Review with nothing running are the last row of the lanes, and lead to the board.
 
 - **Something is behind**, such as GitHub: a notice says since when. What rests on it is listed apart under **May need you**, with **Last known** and a **Check** button that reads it now. The count is then a range, such as **1–4**, and the badge says **1+**.
 - **Nothing needs you** is said only when nothing is behind. It also names what likely needs you next.

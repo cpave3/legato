@@ -1,12 +1,13 @@
 import { Link } from "react-router-dom"
-import { AlertTriangle, RefreshCw } from "lucide-react"
+import { AlertTriangle, ChevronRight, RefreshCw } from "lucide-react"
 import { age, clock, itemLastKnown, laneWords, stateText, type MissionGroup } from "../../lib/mission"
 import type { WorkItem } from "../../lib/workItems"
 import { cn } from "../../lib/utils"
 import { NudgeButton } from "./Nudge"
 import { useNudge } from "./useNudge"
-import { panel, useFold, type Tone } from "./look"
-import { Chip, ItemTitle, More, Section, Why } from "./parts"
+import { Chip } from "../ui/Chip"
+import { chipTone, panel, useFold, type Tone } from "./look"
+import { ItemTitle, LastKnown, More, Section, Why } from "./parts"
 
 const rowLook = "flex flex-wrap items-center gap-x-3.5 gap-y-2 border-t border-lw-line px-4 py-3 first:border-t-0"
 
@@ -28,7 +29,7 @@ function StalledRow({ item, now, off }: { item: WorkItem; now: number; off: bool
         {nudging.error && <p role="alert" className="m-0 text-xs text-lw-error">{nudging.error}</p>}
       </div>
       <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs text-lw-text-2">
-        {itemLastKnown(item) && <Chip>Last known</Chip>}
+        {itemLastKnown(item) && <LastKnown />}
         <Chip tone={healing ? "done" : "error"}>{stateText(item)}</Chip>
         {healing && <span>try {healing.try} of {healing.of} at {clock(healing.next_at, now)}</span>}
         <NudgeButton item={item} now={now} off={off} nudging={nudging} />
@@ -57,8 +58,8 @@ function Group({ group }: { group: MissionGroup }) {
   const named = group.key && !group.label.includes(group.key)
   return (
     <li className="border-t border-lw-line first:border-t-0">
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 bg-lw-raised px-4 py-2.5 text-[13px]">
-        <Chip tone={groupTone[group.lane]}>{laneWords[group.lane] ?? "Others"}</Chip>
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 bg-lw-raised px-4 py-2.5 text-body-dense">
+        <Chip tone={chipTone(groupTone[group.lane])}>{laneWords[group.lane] ?? "Others"}</Chip>
         <span className="min-w-0 break-words font-medium text-lw-text">{named && <span className="font-lw-mono text-xs">{group.key}: </span>}{group.label}</span>
         {group.unblocks > 0 && <span className="text-lw-text-2">unblocks {group.unblocks}</span>}
       </div>
@@ -68,7 +69,7 @@ function Group({ group }: { group: MissionGroup }) {
             <span aria-hidden="true" className={cn("absolute top-0 h-5 w-2 rounded-bl border-b border-l border-lw-line-strong", through ? "left-11" : "left-5")} />
             <div className="flex flex-wrap items-baseline justify-between gap-x-2">
               <ItemTitle item={item} />
-              {itemLastKnown(item) && <Chip>Last known</Chip>}
+              {itemLastKnown(item) && <LastKnown />}
             </div>
             <Why>{item.reason}</Why>
           </li>
@@ -96,12 +97,12 @@ function MovingRow({ item, now }: { item: WorkItem; now: number }) {
   const last = age(item.last_progress_at, now)
   return (
     <li className={rowLook}>
-      <span aria-hidden="true" className={cn("shrink-0 font-lw-mono", item.state === "building" ? "text-lw-live" : "text-lw-done")}>●</span>
+      <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", item.state === "building" ? "bg-lw-live" : "bg-lw-done")} />
       <div className="flex min-w-0 flex-[1_1_12rem] flex-col gap-0.5">
         <ItemTitle item={item} />
         <Why><span className="text-lw-text">{stateText(item)}</span>{item.reason && ` · ${item.reason}`}</Why>
       </div>
-      {itemLastKnown(item) && <Chip>Last known</Chip>}
+      {itemLastKnown(item) && <LastKnown />}
       {slow
         ? <span className="shrink-0 font-lw-mono text-xs text-lw-needs">slow {slow}</span>
         : last && <span className="shrink-0 font-lw-mono text-xs text-lw-text-2"><span className="sr-only">Last progress </span>{last}</span>}
@@ -142,7 +143,14 @@ export function DoneLane({ items, now }: { items: WorkItem[]; now: number }) {
   )
 }
 
+// Parked is the cards in Doing or Review that nothing works on: a row of the
+// lanes' layout that opens the board.
 export function Parked({ count }: { count: number }) {
   if (!count) return null
-  return <p className="m-0 text-xs text-lw-text-2"><Link to="/board" className="inline-flex min-h-11 items-center text-lw-link underline underline-offset-2">{count} {count === 1 ? "card" : "cards"} in Doing or Review with nothing running</Link></p>
+  return (
+    <Link to="/board" className={cn(panel, "flex min-h-11 items-center gap-2 px-4 py-2.5 text-body-dense text-lw-text no-underline hover:bg-lw-raised")}>
+      <span className="min-w-0 flex-1">{count} {count === 1 ? "card" : "cards"} in Doing or Review with nothing running</span>
+      <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-lw-text-2" />
+    </Link>
+  )
 }

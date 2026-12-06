@@ -8,6 +8,7 @@ import { externalHref, legatoHref } from "../../lib/navigation"
 import { MacroPickerButton } from "../macros/MacroPicker"
 import { itemHow, needsYouKind, needsYouKinds, shortAge } from "../../lib/needsYou"
 import { Chip } from "../ui/Chip"
+import { useAskFirst } from "./useAskFirst"
 
 // The kind of an item: its word and its own icon, on its tone.
 export function KindTag({ item }: { item: Pick<AttentionItem, "signal_kind" | "tier"> }) {
@@ -20,7 +21,7 @@ export function KindTag({ item }: { item: Pick<AttentionItem, "signal_kind" | "t
 }
 
 // EntryHead leads an entry: its kind, whose it is, with that work's own page,
-// and what is said of when.
+// and what is said of when, side by side with no dots between.
 export function EntryHead({ item, here, when }: { item: Pick<AttentionItem, "signal_kind" | "tier" | "task_id" | "task_key" | "work_href">; here?: boolean; when: ReactNode }) {
   const key = item.task_key ?? item.task_id
   return (
@@ -29,7 +30,7 @@ export function EntryHead({ item, here, when }: { item: Pick<AttentionItem, "sig
       {key && (item.work_href
         ? <Link to={item.work_href} className="break-all font-lw-mono text-lw-text no-underline hover:underline">{key}</Link>
         : <span className="break-all font-lw-mono text-lw-text">{key}</span>)}
-      {here && <span className="text-lw-accent-text">· this agent</span>}
+      {here && <span className="text-lw-accent-text">This agent</span>}
       {when}
     </div>
   )
@@ -63,6 +64,30 @@ export interface NeedsYouRowProps {
   pending?: boolean
 }
 
+// Age is how long ago something was, in the entry's head.
+export function Age({ at }: { at: string }) {
+  return <span className="tabular-nums">{shortAge(at)}</span>
+}
+
+// Executes are an entry's actions that run as pressed; one that says what it
+// confirms asks first.
+function Executes({ item, actions, pending, onAction }: Pick<NeedsYouRowProps, "item" | "pending" | "onAction"> & { actions: AttentionAction[] }) {
+  const { asked, dialog } = useAskFirst(item)
+  const run = async (action: AttentionAction) => {
+    if (pending || !(await asked(action))) return
+    onAction(item, action.id)
+  }
+  return <>
+    {actions.map((action) => (
+      <button key={action.id} type="button" data-keep={`do:${item.id}/${action.id}`} aria-disabled={pending || undefined}
+        className={action.intent === "primary" ? primaryButton : button} onClick={() => void run(action)}>
+        {action.label}
+      </button>
+    ))}
+    {dialog}
+  </>
+}
+
 function Dismiss({ item, pending, onDismiss }: Pick<NeedsYouRowProps, "item" | "pending" | "onDismiss">) {
   if (!onDismiss || item.no_dismiss) return null
   return <button type="button" data-keep={`dismiss:${item.id}`} className={quiet} aria-disabled={pending || undefined} onClick={() => { if (!pending) onDismiss(item) }}>Dismiss</button>
@@ -93,8 +118,8 @@ export function NeedsYouRow({ item, onAction, onDismiss, here, pending }: NeedsY
   return (
     <article aria-label={item.title} data-here={here ? "true" : undefined}
       className={entryCard(here === true)}>
-      <EntryHead item={item} here={here} when={<span>· {shortAge(item.decision?.since ?? item.updated_at)}</span>} />
-      <p className="m-0 text-[13px] font-semibold leading-snug text-lw-text">{item.title}</p>
+      <EntryHead item={item} here={here} when={<Age at={item.decision?.since ?? item.updated_at} />} />
+      <p className="m-0 text-body-dense font-semibold leading-snug text-lw-text">{item.title}</p>
       {item.reason && <p className="m-0 text-xs leading-snug text-lw-text-2">{item.reason}</p>}
       {copy?.text && (
         <div className="flex min-w-0 items-center gap-1.5 rounded-md border border-lw-line bg-lw-rail py-1 pl-2 pr-1 font-lw-mono text-xs text-lw-text">
@@ -112,17 +137,7 @@ export function NeedsYouRow({ item, onAction, onDismiss, here, pending }: NeedsY
         </a>
       )}
       <div className="flex flex-wrap items-center gap-1.5">
-        {executes.map((action) => (
-          <button key={action.id} type="button" data-keep={`do:${item.id}/${action.id}`} aria-disabled={pending || undefined}
-            className={action.intent === "primary" ? primaryButton : button}
-            onClick={() => {
-              if (pending) return
-              if (action.confirmation && !window.confirm(action.confirmation)) return
-              onAction(item, action.id)
-            }}>
-            {action.label}
-          </button>
-        ))}
+        <Executes item={item} actions={executes} pending={pending} onAction={onAction} />
         {picks.map((action) => (
           <MacroPickerButton key={action.id} label={action.label} disabled={pending} className={button}
             targets={["task", "pr"]} onPick={(macro) => onAction(item, action.id, macro.name)} />
