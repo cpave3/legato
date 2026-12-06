@@ -681,3 +681,9 @@ func chimeraHookDir(event string) string {
 // SetReviews says whether agents are told to capture Legato's review tours
 // and handoff packets (agents.reviews). On by default.
 func (a *ChimeraAdapter) SetReviews(on bool) { a.reviewsOff = !on }
+
+// KnowledgeInLaunchPrompt implements service.KnowledgePromptAdapter: only a
+// legacy session that Legato gives its server with --mcp-config is told of
+// the knowledge base in its launch prompt. A mod-enabled one reads the
+// server's instructions, and one without the flag has no knowledge tools.
+func (a *ChimeraAdapter) KnowledgeInLaunchPrompt() bool { return a.mcpConfigFlag() != "" }

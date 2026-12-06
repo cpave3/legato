@@ -146,6 +146,17 @@ type BranchToolsPromptAdapter interface {
 	ToolsPromptFor(base, given string, granted bool) string
 }
 
+// KnowledgePromptAdapter is an optional adapter capability for tools whose
+// sessions have Legato's knowledge tools but whose model is not given the
+// MCP server's instructions, where the knowledge guidance otherwise goes:
+// Codex with its MCP tools on, and a legacy Chimera given Legato's server
+// with --mcp-config. KnowledgeInLaunchPrompt says whether the agent service
+// adds AgentServiceOptions.KnowledgeGuidance to the launch prompt. An
+// adapter without it (Claude Code, a mod-enabled Chimera) counts as false.
+type KnowledgePromptAdapter interface {
+	KnowledgeInLaunchPrompt() bool
+}
+
 // PathGrantingAdapter is an adapter whose tool can be granted files and
 // folders on its command line, as Chimera can with --add-read-path and
 // --add-write-path. PathGrantFlags returns what to append to the launch
