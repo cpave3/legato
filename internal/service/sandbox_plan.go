@@ -87,9 +87,12 @@ type SandboxPlanInput struct {
 	// disk (agents.sandbox.scratch_dir); <DataDir>/sandbox when empty.
 	ScratchDir          string
 	DataDir, ConfigPath string
-	BinaryPath          string
-	BrokerSocket        string
-	SSHSocket           string // the execution's own, when it has one
+	// XDGConfigHome is $XDG_CONFIG_HOME as Legato's own process has it,
+	// raw: forbidden() ignores it unless it is absolute.
+	XDGConfigHome string
+	BinaryPath    string
+	BrokerSocket  string
+	SSHSocket     string // the execution's own, when it has one
 	// DockerSocket is the execution's own Docker API socket, filtered by
 	// Legato's proxy (agents.sandbox.docker); its folder is mounted and
 	// DOCKER_HOST names it.
@@ -309,6 +312,8 @@ var secretVars = []string{
 	"LEGATO_JIRA_TOKEN", "JIRA_API_TOKEN", "LEGATO_GITHUB_PAT", "DBUS_SESSION_BUS_ADDRESS", "DOCKER_HOST",
 	"CONTAINER_HOST", "TMUX", "TMUX_PANE", "TMUX_TMPDIR", "GNOME_KEYRING_CONTROL", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY",
 	"AWS_SESSION_TOKEN", "NPM_TOKEN", "NODE_AUTH_TOKEN",
+	// Obsidian Headless's login, which ob reads in place of its auth_token.
+	"OBSIDIAN_AUTH_TOKEN",
 }
 
 // forbidden are host paths a sandbox never sees: the person's credentials,
@@ -336,7 +341,14 @@ func forbidden(in SandboxPlanInput) []string {
 		// Package managers' registry logins; their caches are mounted.
 		filepath.Join(home, ".yarnrc"), filepath.Join(home, ".yarnrc.yml"), filepath.Join(home, ".gradle/gradle.properties"),
 		filepath.Join(home, ".m2/settings.xml"), filepath.Join(home, ".config/composer/auth.json"), filepath.Join(home, ".composer/auth.json"),
+		// Obsidian Headless's login and its vaults' keys: Linux, then macOS.
+		filepath.Join(home, ".config/obsidian-headless"), filepath.Join(home, ".obsidian-headless"),
 		"/var/run/docker.sock", "/run/docker.sock", "/run/podman",
+	}
+	// ob puts its folder under $XDG_CONFIG_HOME when that is absolute; the
+	// XDG spec ignores a relative one, and ~/.config is listed above.
+	if xdg := filepath.Clean(in.XDGConfigHome); filepath.IsAbs(xdg) && xdg != filepath.Join(home, ".config") {
+		paths = append(paths, filepath.Join(xdg, "obsidian-headless"))
 	}
 	paths = append(paths, in.ProtectedClaudeAccounts...)
 	paths = append(paths, in.AgentState...)
@@ -511,6 +523,9 @@ func withRealPaths(in SandboxPlanInput) SandboxPlanInput {
 		return resolver.Real(p)
 	}
 	in.Home, in.WorkDir, in.DataDir, in.ConfigPath = real(in.Home), real(in.WorkDir), real(in.DataDir), real(in.ConfigPath)
+	if filepath.IsAbs(in.XDGConfigHome) {
+		in.XDGConfigHome = real(in.XDGConfigHome)
+	}
 	in.ScratchDir = real(in.ScratchDir)
 	in.JobDir = real(in.JobDir)
 	in.BinaryPath, in.GitCommonDir, in.AgentFilesDir, in.PastedImagesDir = real(in.BinaryPath), real(in.GitCommonDir), real(in.AgentFilesDir), real(in.PastedImagesDir)

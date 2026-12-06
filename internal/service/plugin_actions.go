@@ -220,7 +220,7 @@ func (s *PluginService) actionInput(ctx context.Context, workTree string) (Sandb
 		return SandboxPlanInput{}, err
 	}
 	in := SandboxPlanInput{
-		Home: base.Home, DataDir: base.DataDir, ConfigPath: base.ConfigPath, RuntimeDir: base.RuntimeDir, ScratchDir: base.ScratchDir,
+		Home: base.Home, DataDir: base.DataDir, ConfigPath: base.ConfigPath, XDGConfigHome: base.XDGConfigHome, RuntimeDir: base.RuntimeDir, ScratchDir: base.ScratchDir,
 		SkillsDir: base.SkillsDir, ManagedHooksDir: base.ManagedHooksDir, PluginsDir: s.dir,
 		AgentState: s.sandbox.agentState(), FS: base.FS,
 		ExecutionID: id, WorkDir: place.Checkout, GitCommonDir: place.GitDir, ReadOnlyCheckout: true, Action: true,

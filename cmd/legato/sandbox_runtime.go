@@ -37,7 +37,7 @@ func sandboxSettings(cfg *config.Config) *service.SandboxSettings {
 		Backend: sandbox.Bwrap{},
 		Base: service.SandboxPlanInput{
 			Home: home, RuntimeDir: runtimeDir, ScratchDir: config.ResolveSandboxScratchDir(cfg),
-			DataDir: config.ResolveDataDir(cfg), ConfigPath: config.ResolveConfigPath(),
+			DataDir: config.ResolveDataDir(cfg), ConfigPath: config.ResolveConfigPath(), XDGConfigHome: os.Getenv("XDG_CONFIG_HOME"),
 			BinaryPath: legatoBinary(), DefaultMounts: cfg.Agents.Sandbox.DefaultMountsOn(), Extra: extra,
 			CredentialWrapperDir: filepath.Join(runtimeDir, wrapperDirName), GHConfigDir: ghConfigDir(cfg, runtimeDir),
 			GitIdentity: gitIdentity(), KnownHosts: cfg.CredentialChannels.SSHAgent.KnownHosts, ToolInstalls: installs,
