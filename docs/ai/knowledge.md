@@ -2,7 +2,7 @@
 
 The knowledge base is a folder of Markdown pages that agents and workflows write and read: in v1, an Obsidian vault or a folder in one, outside Legato's data folder. Legato writes the pages and keeps an index of them in the database. It is not Learn's ledger, engram's memory or a task's notes. See [`GLOSSARY.md`](../../GLOSSARY.md) for the words: knowledge base, knowledge root, knowledge page, knowledge driver.
 
-What is built: the settings, the schema, the store calls, the driver seam with the Obsidian driver, and `KnowledgeService` (`Create`, `Read`, `Configured`, `Health`, `RootKey`; LEG-835), and the agent tools `knowledge_create` and `knowledge_read` (LEG-836; see § Agent tools). Nothing deletes pages, and there are no attachments.
+What is built: the settings, the schema, the store calls, the driver seam with the Obsidian driver, and `KnowledgeService` (`Create`, `Read`, `Configured`, `Health`, `RootKey`; LEG-835; `Search`, LEG-838), and the agent tools `knowledge_create`, `knowledge_read` (LEG-836) and `knowledge_search` (LEG-838; see § Agent tools). Nothing deletes pages, and there are no attachments.
 
 ### Settings
 
