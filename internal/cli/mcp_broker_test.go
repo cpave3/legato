@@ -200,7 +200,7 @@ func TestKnowledgeToolsAreListedFromTheLiveConfiguration(t *testing.T) {
 	_, token := k.agent(t, "abc123", "claude-code", "claude-code", "", nil)
 
 	names := k.listed(t, token)
-	if names["knowledge_create"] || names["knowledge_read"] || !names["add_task_note"] {
+	if names["knowledge_create"] || names["knowledge_read"] || names["knowledge_search"] || !names["add_task_note"] {
 		t.Fatalf("with no knowledge base: %v", names)
 	}
 	if _, err := call(k.h, token, "mcp.call", map[string]any{"name": "knowledge_read", "arguments": map[string]any{"path": "x"}}); code(err) != "unknown_tool" {
@@ -210,12 +210,12 @@ func TestKnowledgeToolsAreListedFromTheLiveConfiguration(t *testing.T) {
 	// Saved after the host started: the next list honours it.
 	k.configure()
 	names = k.listed(t, token)
-	if !names["knowledge_create"] || !names["knowledge_read"] {
+	if !names["knowledge_create"] || !names["knowledge_read"] || !names["knowledge_search"] {
 		t.Fatalf("with a knowledge base: %v", names)
 	}
 
 	k.settings.set(config.KnowledgeConfig{})
-	if names := k.listed(t, token); names["knowledge_create"] || names["knowledge_read"] {
+	if names := k.listed(t, token); names["knowledge_create"] || names["knowledge_read"] || names["knowledge_search"] {
 		t.Fatalf("after the knowledge base was turned off: %v", names)
 	}
 }
@@ -227,12 +227,13 @@ func TestKnowledgeToolsWithTheRootMissingAreListedAndSayItIsUnavailable(t *testi
 	k.settings.set(config.KnowledgeConfig{Driver: "obsidian", Obsidian: config.KnowledgeObsidianConfig{Vault: k.vault, Folder: "Missing"}})
 
 	names := k.listed(t, token)
-	if !names["knowledge_create"] || !names["knowledge_read"] {
+	if !names["knowledge_create"] || !names["knowledge_read"] || !names["knowledge_search"] {
 		t.Fatalf("with the root missing: %v", names)
 	}
 	for tool, arguments := range map[string]map[string]any{
 		"knowledge_create": {"title": "Deploys", "body": "How we deploy."},
 		"knowledge_read":   {"path": "general/Deploys"},
+		"knowledge_search": {"query": "deploys"},
 	} {
 		got := k.call(t, token, tool, arguments)
 		if !got.IsError || !strings.HasPrefix(got.Text, "knowledge_unavailable: ") {
@@ -418,11 +419,62 @@ func TestABlindSessionIsNotOfferedTheKnowledgeTools(t *testing.T) {
 	if err := k.s.SetExecutionBlind(context.Background(), execID); err != nil {
 		t.Fatal(err)
 	}
-	if names := k.listed(t, token); names["knowledge_create"] || names["knowledge_read"] {
+	if names := k.listed(t, token); names["knowledge_create"] || names["knowledge_read"] || names["knowledge_search"] {
 		t.Fatalf("a blind session is offered %v", names)
 	}
 	names := strings.Join(cli.MCPToolNames(), ",")
-	if !strings.Contains(names, "knowledge_create") || !strings.Contains(names, "knowledge_read") {
+	if !strings.Contains(names, "knowledge_create") || !strings.Contains(names, "knowledge_read") || !strings.Contains(names, "knowledge_search") {
 		t.Fatalf("MCPToolNames = %s", names)
+	}
+}
+
+func TestAnAgentSearchesTheKnowledgeBase(t *testing.T) {
+	t.Parallel()
+	k := newKnowledgeHost(t)
+	k.configure()
+	_, token := k.agent(t, "abc123", "claude-code", "claude-code", "", nil)
+	created := k.call(t, token, "knowledge_create", map[string]any{"title": "Deploys", "folder": "ops", "body": "We roll back with the switch.", "tags": []string{"ops", "release"}})
+	if created.IsError {
+		t.Fatalf("knowledge_create = %+v", created)
+	}
+	k.call(t, token, "knowledge_create", map[string]any{"title": "Lunch", "folder": "ops", "body": "Nothing to see."})
+	version := created.Data["version"].(string)
+
+	got := k.call(t, token, "knowledge_search", map[string]any{"query": "rolling", "folder": "ops", "tags": []string{"release"}, "limit": 5})
+	if got.IsError {
+		t.Fatalf("knowledge_search = %+v", got)
+	}
+	var updated string
+	if results, _ := got.Data["results"].([]any); len(results) == 1 {
+		updated, _ = results[0].(map[string]any)["updated"].(string)
+	}
+	want := "1. ops/Deploys.md — Deploys\n   tags: ops, release · updated " + updated + " · version " + version + "\n   We **roll** back with the switch."
+	if updated == "" || got.Text != want {
+		t.Fatalf("text = %q\nwant %q", got.Text, want)
+	}
+	if got.Data["count"] != float64(1) {
+		t.Fatalf("data = %v", got.Data)
+	}
+	result := got.Data["results"].([]any)[0].(map[string]any)
+	if result["path"] != "ops/Deploys.md" || result["title"] != "Deploys" || result["version"] != version ||
+		result["conflicted"] != false || fmt.Sprint(result["tags"]) != "[ops release]" || result["snippet"] != "We **roll** back with the switch." {
+		t.Fatalf("result = %v", result)
+	}
+
+	// A query left out lists by the filters alone; two results are a blank line apart.
+	all := k.call(t, token, "knowledge_search", map[string]any{"folder": "ops"})
+	if all.IsError || all.Data["count"] != float64(2) || strings.Count(all.Text, "\n\n") != 1 || !strings.HasPrefix(strings.Split(all.Text, "\n\n")[1], "2. ") {
+		t.Fatalf("knowledge_search with no query = %+v", all)
+	}
+	none := k.call(t, token, "knowledge_search", map[string]any{"query": "zebra"})
+	if none.IsError || none.Text != "No pages match." || none.Data["count"] != float64(0) {
+		t.Fatalf("knowledge_search with no match = %+v", none)
+	}
+	if results, ok := none.Data["results"].([]any); !ok || len(results) != 0 {
+		t.Fatalf("no results = %v", none.Data)
+	}
+	bad := k.call(t, token, "knowledge_search", map[string]any{"query": "x", "folder": "../up"})
+	if !bad.IsError || !strings.HasPrefix(bad.Text, "invalid_path: ") {
+		t.Fatalf("a folder out of the root = %+v", bad)
 	}
 }
