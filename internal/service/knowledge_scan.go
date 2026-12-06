@@ -231,6 +231,7 @@ func (s *KnowledgeService) preScan(ctx context.Context, rootKey string) error {
 		return nil
 	}
 	rec, err := s.db.KnowledgeScanByRoot(ctx, rootKey)
+	// codeeval-ignore lost-errors/log-and-continue: a search answers from the index when the scan record cannot be read; the loop scans again within 30 seconds.
 	if err != nil {
 		log.Printf("knowledge: read the last scan: %v", err)
 		return nil
