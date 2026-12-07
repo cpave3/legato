@@ -617,7 +617,7 @@ func runServeCmd(args []string) int {
 			Sandbox:        sandboxSettings(cfg),
 			SandboxScratch: sandboxScratch(cfg),
 			Adapter:        defaultAdapter, Adapters: adapters,
-			ClaudeAccounts: cfg.ClaudeAccounts, AccountDataDir: config.ResolveDataDir(cfg), ClaudeManagedSettingsDir: claudeManagedSettingsDir(),
+			ClaudeAccounts: cfg.ClaudeAccounts, AccountDataDir: config.ResolveDataDir(cfg), ClaudeManagedSettingsDir: claudeManagedSettingsDir(), KnowledgeGuidance: knowledgeGuidance(knowledgeFor(cfg, db)),
 			Notifier: notifier, OSNotifier: osNotifier,
 			// Agents starting and ending reach the swarm, attention and
 			// workflow loops of this process, as they do in the TUI's.
@@ -1048,7 +1048,7 @@ func runTUI() int {
 			osNotifier = service.NewOSNotifier()
 		}
 		agentSvc = service.NewAgentService(db, tmuxMgr, wd, withUsageNewWork(service.AgentServiceOptions{
-			ClaudeAccounts: cfg.ClaudeAccounts, AccountDataDir: config.ResolveDataDir(cfg), ClaudeManagedSettingsDir: claudeManagedSettingsDir(),
+			ClaudeAccounts: cfg.ClaudeAccounts, AccountDataDir: config.ResolveDataDir(cfg), ClaudeManagedSettingsDir: claudeManagedSettingsDir(), KnowledgeGuidance: knowledgeGuidance(knowledgeFor(cfg, db)),
 			ToolCheck:         processDoctor(cfg).SpawnCheck,
 			Sandbox:           sandboxSettings(cfg),
 			SandboxScratch:    sandboxScratch(cfg),
@@ -1782,7 +1782,7 @@ func loadSwarmServiceForCLI() (service.SwarmService, *store.Store, int) {
 	}
 	defaultAdapter, adapters := configuredAdapters(cfg, legatoBin)
 	agents := service.NewAgentService(db, tmuxMgr, wd, service.AgentServiceOptions{
-		ClaudeAccounts: cfg.ClaudeAccounts, AccountDataDir: config.ResolveDataDir(cfg), ClaudeManagedSettingsDir: claudeManagedSettingsDir(),
+		ClaudeAccounts: cfg.ClaudeAccounts, AccountDataDir: config.ResolveDataDir(cfg), ClaudeManagedSettingsDir: claudeManagedSettingsDir(), KnowledgeGuidance: knowledgeGuidance(knowledgeFor(cfg, db)),
 		ToolCheck:              processDoctor(cfg).SpawnCheck,
 		Sandbox:                sandboxSettings(cfg),
 		SandboxScratch:         sandboxScratch(cfg),

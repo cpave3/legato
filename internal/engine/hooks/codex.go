@@ -393,3 +393,8 @@ func agentStateScript(legatoBin, activity string) string {
 	b.WriteString("exit 0\n")
 	return b.String()
 }
+
+// KnowledgeInLaunchPrompt implements service.KnowledgePromptAdapter: Codex
+// does not pass the server's instructions to its model, so a session with
+// Legato's tools is told of the knowledge base in its launch prompt.
+func (a *CodexAdapter) KnowledgeInLaunchPrompt() bool { return a.mcpTools }

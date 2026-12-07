@@ -489,6 +489,7 @@ type agentService struct {
 	prSvc                    PRTrackingService
 	checkoutInspector        CheckoutInspector
 	guidance                 RepositoryGuidanceSource
+	knowledgeGuidance        func(context.Context) string
 	prModes                  PullRequestModeSource
 	reeveName                ReeveNameSource
 	repoResources            RepositoryResourceSource
@@ -742,6 +743,12 @@ type AgentServiceOptions struct {
 	// RepositoryGuidance adds the guidance of the repository an agent works
 	// in to its launch prompt. Nil: none.
 	RepositoryGuidance RepositoryGuidanceSource
+	// KnowledgeGuidance is what an agent is told of the knowledge base in
+	// its launch prompt, "" for nothing (no knowledge base is configured).
+	// It is read at each spawn, and reaches only a spawn that is not blind
+	// whose adapter is a KnowledgePromptAdapter that says so (LEG-841).
+	// Nil: none.
+	KnowledgeGuidance func(context.Context) string
 	// PullRequestModes says, in the launch prompt of an agent that works in
 	// a repository, whether it opens pull requests as drafts or ready for
 	// review. Nil: nothing is said.
@@ -876,6 +883,7 @@ func NewAgentService(s *store.Store, tmux TmuxManager, workDir string, opts ...A
 		svc.prSvc = opts[0].PRService
 		svc.checkoutInspector = opts[0].CheckoutInspector
 		svc.guidance = opts[0].RepositoryGuidance
+		svc.knowledgeGuidance = opts[0].KnowledgeGuidance
 		svc.prModes = opts[0].PullRequestModes
 		svc.reeveName = opts[0].ReeveName
 		svc.repoResources = opts[0].RepositoryResources

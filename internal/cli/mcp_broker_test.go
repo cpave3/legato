@@ -560,3 +560,72 @@ func TestAnAgentSearchesTheKnowledgeBase(t *testing.T) {
 		t.Fatalf("a folder out of the root = %+v", bad)
 	}
 }
+
+// instructions is what the host's mcp.list gives the agent's server as its
+// instructions.
+func (k *knowledgeHost) instructions(t *testing.T, token string) string {
+	t.Helper()
+	got, err := call(k.h, token, "mcp.list", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(got)
+	var list struct {
+		Instructions string `json:"instructions"`
+	}
+	_ = json.Unmarshal(raw, &list)
+	return list.Instructions
+}
+
+// The server's instructions tell an agent to use the knowledge base exactly
+// when it is offered the tools: configured, live, and never to a blind
+// session.
+func TestTheKnowledgeGuidanceFollowsTheKnowledgeTools(t *testing.T) {
+	t.Parallel()
+	k := newKnowledgeHost(t)
+	_, token := k.agent(t, "abc123", "claude-code", "claude-code", "", nil)
+
+	if got := k.instructions(t, token); strings.Contains(got, "Knowledge") || strings.Contains(got, "knowledge_") {
+		t.Fatalf("with no knowledge base the instructions mention it: %q", got)
+	}
+
+	k.configure()
+	if got := k.instructions(t, token); strings.Count(got, cli.KnowledgeGuidance) != 1 {
+		t.Fatalf("with a knowledge base the instructions hold the guidance %d times: %q", strings.Count(got, cli.KnowledgeGuidance), got)
+	}
+
+	blindExec, blindToken := k.agent(t, "blind1", "claude-code", "claude-code", "", nil)
+	if err := k.s.SetExecutionBlind(context.Background(), blindExec); err != nil {
+		t.Fatal(err)
+	}
+	if got := k.instructions(t, blindToken); strings.Contains(got, "knowledge_") {
+		t.Fatalf("a blind session's instructions mention the knowledge base: %q", got)
+	}
+
+	k.settings.set(config.KnowledgeConfig{})
+	if got := k.instructions(t, token); strings.Contains(got, "knowledge_") {
+		t.Fatalf("after the knowledge base was turned off: %q", got)
+	}
+}
+
+// What a spawn adds to a launch prompt is the guidance alone, read from the
+// live configuration: never a page of the knowledge base.
+func TestKnowledgeGuidanceForALaunchPromptIsLiveAndHoldsNoPage(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	vault := t.TempDir()
+	if err := os.WriteFile(filepath.Join(vault, "Deploys.md"), []byte("# Deploys\n\nThe staging password is hunter2.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	settings := &liveKnowledge{}
+	knowledge := service.NewKnowledgeService(s, settings, service.KnowledgeOptions{DataDir: t.TempDir()})
+	ctx := context.Background()
+
+	if got := cli.KnowledgeGuidanceFor(ctx, knowledge); got != "" {
+		t.Fatalf("with no knowledge base: %q", got)
+	}
+	settings.set(config.KnowledgeConfig{Driver: "obsidian", Obsidian: config.KnowledgeObsidianConfig{Vault: vault}})
+	if got := cli.KnowledgeGuidanceFor(ctx, knowledge); got != cli.KnowledgeGuidance {
+		t.Fatalf("with a knowledge base: %q", got)
+	}
+}

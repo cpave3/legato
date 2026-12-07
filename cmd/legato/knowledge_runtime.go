@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/cpave3/legato/config"
+	"github.com/cpave3/legato/internal/cli"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
 )
@@ -31,4 +32,11 @@ func knowledgeFor(cfg *config.Config, db *store.Store) *service.KnowledgeService
 	})
 	actual, _ := processKnowledge.LoadOrStore(db, k)
 	return actual.(*service.KnowledgeService)
+}
+
+// knowledgeGuidance is what a spawn adds to the launch prompt of an agent
+// tool that takes it (LEG-841): the knowledge guidance while a knowledge
+// base is configured, read at each spawn, else "".
+func knowledgeGuidance(k *service.KnowledgeService) func(context.Context) string {
+	return func(ctx context.Context) string { return cli.KnowledgeGuidanceFor(ctx, k) }
 }
