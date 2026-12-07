@@ -39,6 +39,8 @@ var compactTools = map[string]struct {
 	"claude-code": {name: "Claude Code", takesFocus: true},
 	"codex":       {name: "Codex", takesFocus: false},
 	"chimera":     {name: "Chimera", takesFocus: false},
+	// Its bridge sends agy's own /compact as a prompt, between turns.
+	"antigravity": {name: "Antigravity", takesFocus: false},
 }
 
 // CanCompact says whether Legato can compact agents of a tool, once they

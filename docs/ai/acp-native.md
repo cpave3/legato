@@ -73,7 +73,9 @@ agy keeps its Google login in the OS keyring (Secret Service over D-Bus) unless 
 | Survives a Legato restart, open requests included | yes |
 | Handoff advert (`agy` installed), `legato doctor`, setup | yes |
 | Resume (session/load), Reload, interrupted agents | yes: `SupportsTaskResume`, `nativeResume` (no brief, no role prompt file), `LEGATO_SESSION_POLICY=resume` and `LEGATO_RESUME_SESSION_ID` read by `legato agent acp`; a session agy no longer has (-32002) starts anew with a notice |
-| Models, tiers, modes from the panel; `/compact`; review-loop reviewer | not yet |
+| Models (config option `model`), effort (`thought_level`), modes (`session/set_mode`) from the panel; tiers (`--model`/`--mode` set over ACP at open) | yes (agy 1.5.25 offers 8 models, 4 thought levels, modes `default`, `accept-edits`, `plan`) |
+| `/compact` | yes: `Profile.CompactCommand` sends agy's `/compact` as a prompt between turns, framed by `compaction_started`/`compaction_finished`; no focus words (`compactTools`) |
+| Review-loop reviewer | yes: `review_passes.reviewer.agent: antigravity` (advertised by `review_passes_runtime.go`); it reports with `submit_review` through Legato's MCP server |
 | Subscription usage | not yet |
 | Managed skills and managed hooks, the hook gate | not yet: agy has skills and plugins of its own, their format not researched |
 | Accounts | no: one Google login per home |
@@ -82,6 +84,7 @@ agy keeps its Google login in the OS keyring (Secret Service over D-Bus) unless 
 
 ### Known limits of Antigravity
 
+- `/compact` relies on agy expanding the slash command in a prompt; that it compacts was not checked against a long session.
 - A resumed session is opened with `session/load`, which takes no `_meta`: whether agy keeps the role prompt it was given at `session/new` is not documented. The resume skips the role prompt, as Codex's does.
 - The lockfile is per task, as Codex's: a named slot's Antigravity agent (a reviewer) would share it with the task's main agent.
 - `internal/server/chimera_stream.go` refreshes stream bindings for the main slot only (LEG-875), so a reviewer slot's panel loses its stream after a Legato restart.
