@@ -24,6 +24,7 @@ type MCPKnowledge interface {
 	Configured(ctx context.Context) bool
 	Create(ctx context.Context, actor service.KnowledgeActor, in service.CreatePage) (service.WrittenPage, error)
 	Read(ctx context.Context, path string) (service.KnowledgePageView, error)
+	Search(ctx context.Context, q service.SearchQuery) ([]service.SearchResult, error)
 }
 
 // IPCKnowledgeChanged tells running Legatos that a task wrote a page.
@@ -35,7 +36,7 @@ func (m *mcpTools) knowledgeTools() []mcpserver.Tool {
 	if m.opts.Knowledge == nil || !m.opts.Knowledge.Configured(context.Background()) {
 		return nil
 	}
-	return []mcpserver.Tool{m.knowledgeCreate(), m.knowledgeRead()}
+	return []mcpserver.Tool{m.knowledgeCreate(), m.knowledgeRead(), m.knowledgeSearch()}
 }
 
 type knowledgeCreateInput struct {
@@ -126,6 +127,61 @@ func (m *mcpTools) knowledgeRead() mcpserver.Tool {
 			},
 		}, nil
 	})
+}
+
+type knowledgeSearchInput struct {
+	Query  string   `json:"query,omitempty" jsonschema:"words to find; each matches as a prefix, in any form of the word (rolling finds rolled), without accents; every word must match. Search syntax is read as plain words. Empty: list pages by folder and tags alone, newest first"`
+	Folder string   `json:"folder,omitempty" jsonschema:"only pages under this folder of the knowledge root, at any depth, such as projects or projects/legato"`
+	Tags   []string `json:"tags,omitempty" jsonschema:"only pages with every one of these tags, without # (a leading # is stripped); a tag also matches the tags nested under it, so inbox matches inbox/to-read"`
+	Limit  int      `json:"limit,omitempty" jsonschema:"the most pages to return; default 10, at most 50"`
+}
+
+// knowledgeSearchResults is knowledge_search's data.
+type knowledgeSearchResults struct {
+	Results []service.SearchResult `json:"results"`
+	Count   int                    `json:"count"`
+}
+
+func (m *mcpTools) knowledgeSearch() mcpserver.Tool {
+	return mcpserver.NewTool(mcpserver.Definition{
+		Name:  "knowledge_search",
+		Title: "Search the knowledge base",
+		Description: "Searches the pages of the knowledge base this Legato is configured with (an Obsidian vault the operator and other agents share). " +
+			"Search before you start work, to find what is already written about it, and before knowledge_create, to add to a page rather than write a second one. " +
+			"Matches in a page's title rank first, then its tags, headings, path and body. Each result gives the page's path (for knowledge_read), title, tags, when it last changed, its version and a snippet of its body.",
+		ReadOnly: true,
+	}, func(ctx context.Context, in knowledgeSearchInput) (mcpserver.Result, error) {
+		results, err := m.opts.Knowledge.Search(ctx, service.SearchQuery{Query: in.Query, Folder: in.Folder, Tags: in.Tags, Limit: in.Limit})
+		if err != nil {
+			return mcpserver.Result{}, knowledgeRefusal(err)
+		}
+		return mcpserver.Result{Text: searchText(results), Data: knowledgeSearchResults{Results: results, Count: len(results)}}, nil
+	})
+}
+
+// searchText is knowledge_search's results as the model reads them: one
+// numbered block per page, a blank line apart.
+func searchText(results []service.SearchResult) string {
+	if len(results) == 0 {
+		return "No pages match."
+	}
+	blocks := make([]string, len(results))
+	for i, r := range results {
+		var facts []string
+		if len(r.Tags) > 0 {
+			facts = append(facts, "tags: "+strings.Join(r.Tags, ", "))
+		}
+		facts = append(facts, "updated "+r.Updated, "version "+r.Version)
+		if r.Conflicted {
+			facts = append(facts, "conflicted copy")
+		}
+		block := fmt.Sprintf("%d. %s — %s\n   %s", i+1, r.Path, r.Title, strings.Join(facts, " · "))
+		if r.Snippet != "" {
+			block += "\n   " + strings.ReplaceAll(r.Snippet, "\n", "\n   ")
+		}
+		blocks[i] = block
+	}
+	return strings.Join(blocks, "\n\n")
 }
 
 // knowledgeActor is who the caller is, from its own session (its broker

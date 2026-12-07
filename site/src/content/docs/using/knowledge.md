@@ -6,7 +6,7 @@ sidebar:
 ---
 
 :::caution
-Only part of the knowledge base is built. Agents can create pages and read them; searching, editing and appending, and workflow steps, come in a later release.
+Only part of the knowledge base is built. Agents can create, read and search pages; editing and appending, and workflow steps, come in a later release.
 :::
 
 The knowledge base is a set of Markdown pages that your agents and workflows write and read: how a system works, how you deploy, what a past investigation found. Legato keeps the pages in an Obsidian vault on your machine, or in a folder of one, so you can read, link and edit them in Obsidian like any other note.
@@ -34,7 +34,19 @@ The vault cannot be Legato's data folder, hold it, or lie inside it. Legato refu
 
 ## Agents and the knowledge base
 
-While a knowledge base is set, every agent Legato starts has two [tools](/legato/agent-tools/mcp-tools/): `knowledge_create`, which creates a page, and `knowledge_read`, which reads one. An agent gets its tools when it starts, so an agent that was running when you set the knowledge base gets them when you restart it. When the vault cannot be reached, the tools are still offered and a call says why.
+While a knowledge base is set, every agent Legato starts has three [tools](/legato/agent-tools/mcp-tools/): `knowledge_create`, which creates a page, `knowledge_read`, which reads one, and `knowledge_search`, which finds pages. An agent gets its tools when it starts, so an agent that was running when you set the knowledge base gets them when you restart it. When the vault cannot be reached, the tools are still offered and a call says why.
+
+## Searching
+
+`knowledge_search` finds pages by words, a folder and tags:
+
+- Each word matches the start of a word, in any form of it and without accents: "roll" finds "rolled" and "rollback", "cafe" finds "café". A page must match every word.
+- A page whose title matches comes first, then one whose tags, headings, path or text match.
+- A folder takes the pages in it and in the folders under it: `projects` finds `projects/a/b.md` but not `projects2/x.md`.
+- A tag also finds the tags nested under it: `inbox` finds a page tagged `inbox/to-read` but not one tagged `inboxes`. With several tags, a page must have them all.
+- With no words, the folder and tags list their pages, newest first.
+
+Search finds the pages Legato has written. A page you write in Obsidian is found once Legato reads the vault again, which comes in a later release.
 
 ## What a page looks like
 
