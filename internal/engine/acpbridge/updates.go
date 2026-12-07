@@ -1,0 +1,221 @@
+package acpbridge
+
+import (
+	"encoding/json"
+	"strconv"
+	"strings"
+)
+
+// applyUpdate folds one session/update into the conversation and returns the
+// native events it makes. Variants the bridge does not know are ignored, as
+// ACP asks. The caller holds b.mu.
+func (b *Bridge) applyUpdate(raw json.RawMessage) []nativeEvent {
+	var update struct {
+		SessionUpdate string          `json:"sessionUpdate"`
+		Content       json.RawMessage `json:"content"`
+	}
+	if json.Unmarshal(raw, &update) != nil {
+		return nil
+	}
+	s := b.session
+	switch update.SessionUpdate {
+	case "agent_message_chunk":
+		return append(s.settleReplayedUser(), s.chunk(itemAssistant, blockText(update.Content))...)
+	case "agent_thought_chunk":
+		return append(s.settleReplayedUser(), s.chunk(itemReasoning, blockText(update.Content))...)
+	case "user_message_chunk":
+		// The bridge is the session's only client, and shows what it sends
+		// as it sends it. A user message is news only in a replayed history.
+		if !s.replaying {
+			return nil
+		}
+		return s.replayedUser(blockText(update.Content))
+	case "tool_call", "tool_call_update":
+		var fields toolFields
+		if json.Unmarshal(raw, &fields) != nil || fields.ToolCallID == "" {
+			return nil
+		}
+		out := append(s.closeOpen(), s.settleReplayedUser()...)
+		return append(out, s.applyTool(fields, b.now().UnixMilli())...)
+	case "plan":
+		var plan struct {
+			Entries []planEntry `json:"entries"`
+		}
+		if json.Unmarshal(raw, &plan) != nil {
+			return nil
+		}
+		out := append(s.closeOpen(), s.settleReplayedUser()...)
+		return append(out, s.applyPlan(plan.Entries, b.now().UnixMilli())...)
+	case "usage_update":
+		var usage struct {
+			Used int `json:"used"`
+			Size int `json:"size"`
+		}
+		if json.Unmarshal(raw, &usage) != nil {
+			return nil
+		}
+		return s.applyUsage(usage.Used, usage.Size)
+	case "current_mode_update":
+		var mode struct {
+			CurrentModeID string `json:"currentModeId"`
+		}
+		if json.Unmarshal(raw, &mode) != nil || mode.CurrentModeID == "" || mode.CurrentModeID == s.modes.current {
+			return nil
+		}
+		s.modes.current = mode.CurrentModeID
+		return []nativeEvent{{"type": "mode_changed", "mode": mode.CurrentModeID}}
+	case "config_option_update":
+		var options struct {
+			ConfigOptions []configOption `json:"configOptions"`
+		}
+		if json.Unmarshal(raw, &options) != nil || options.ConfigOptions == nil {
+			return nil
+		}
+		return b.applyOptions(options.ConfigOptions)
+	case "available_commands_update":
+		var commands struct {
+			AvailableCommands []struct {
+				Name        string `json:"name"`
+				Description string `json:"description"`
+			} `json:"availableCommands"`
+		}
+		if json.Unmarshal(raw, &commands) != nil {
+			return nil
+		}
+		b.commands = b.commands[:0]
+		for _, command := range commands.AvailableCommands {
+			if command.Name != "" {
+				b.commands = append(b.commands, commandInfo{Name: command.Name, Description: command.Description, Source: b.profile.Kind})
+			}
+		}
+	}
+	return nil
+}
+
+// applyOptions takes the agent's config options as they now stand, and
+// announces a change of model or of its settings. The caller holds b.mu.
+func (b *Bridge) applyOptions(options []configOption) []nativeEvent {
+	s := b.session
+	before, beforeSettings := s.modelID(), s.settingsState(b.profile.ModelProvider).Effective[effortSetting]
+	s.options = options
+	switch {
+	case s.modelID() != before:
+		return b.modelChanged()
+	case s.settingsState(b.profile.ModelProvider).Effective[effortSetting] != beforeSettings:
+		return []nativeEvent{b.settingsChanged()}
+	}
+	return nil
+}
+
+func (b *Bridge) modelChanged() []nativeEvent {
+	return []nativeEvent{{"type": "model_changed", "to": b.session.modelRef(b.profile.ModelProvider)}, b.settingsChanged()}
+}
+
+func (b *Bridge) settingsChanged() nativeEvent {
+	return nativeEvent{"type": "model_settings_changed", "settingsState": b.session.settingsState(b.profile.ModelProvider)}
+}
+
+// blockText is the text of a content block; other blocks (images, links)
+// are not shown.
+func blockText(raw json.RawMessage) string {
+	var block contentBlock
+	if json.Unmarshal(raw, &block) != nil || block.Type != "text" {
+		return ""
+	}
+	return block.Text
+}
+
+// applyTool folds a tool_call or tool_call_update into the conversation.
+// A call the bridge has not seen opens as it is described; once it is over,
+// its result is reported, and any request still open on it was answered.
+func (s *session) applyTool(fields toolFields, now int64) []nativeEvent {
+	index, known := s.byID[fields.ToolCallID]
+	var out []nativeEvent
+	if !known || s.items[index].tool == nil {
+		call := &toolCall{callID: fields.ToolCallID, startedAt: now}
+		call.acp.merge(fields)
+		call.name, call.args, call.summary = call.acp.native()
+		index = s.add(item{kind: itemTool, id: fields.ToolCallID, tool: call, settled: true})
+		out = append(out, nativeEvent{
+			"type": "tool_call_start", "callId": call.callID, "name": call.name, "args": call.args,
+			"display": map[string]any{"summary": call.summary},
+		})
+	} else {
+		call := s.items[index].tool
+		call.acp.merge(fields)
+		if call.result == nil {
+			// What the call is grows as it is drafted; the panel reads it
+			// from the snapshot.
+			_, call.args, call.summary = call.acp.native()
+		}
+	}
+	call := s.items[index].tool
+	if call.result != nil || !call.acp.settled() {
+		return out
+	}
+	call.result = call.acp.result()
+	call.endedAt = now
+	out = append(out, s.expireRequestsFor(call.callID)...)
+	return append(out, nativeEvent{
+		"type": "tool_call_result", "callId": call.callID, "result": call.result,
+		"display": map[string]any{"summary": call.summary},
+	})
+}
+
+// expireRequestsFor closes the requests open on one tool call: it is over,
+// so the agent no longer waits on them.
+func (s *session) expireRequestsFor(toolCallID string) []nativeEvent {
+	var out []nativeEvent
+	kept := s.pending[:0]
+	for _, pending := range s.pending {
+		if pending.toolCallID != "" && pending.toolCallID == toolCallID {
+			out = append(out, pending.timeoutEvent())
+			continue
+		}
+		kept = append(kept, pending)
+	}
+	s.pending = kept
+	return out
+}
+
+type planEntry struct {
+	Content  string `json:"content"`
+	Priority string `json:"priority"`
+	Status   string `json:"status"`
+}
+
+// applyPlan shows the agent's plan, which each update replaces whole, as a
+// settled call named plan with the list as its output. A plan sent again
+// unchanged is not shown twice.
+func (s *session) applyPlan(entries []planEntry, now int64) []nativeEvent {
+	var text strings.Builder
+	done := 0
+	for _, entry := range entries {
+		mark := "[ ]"
+		switch entry.Status {
+		case "completed":
+			mark = "[x]"
+			done++
+		case "in_progress":
+			mark = "[~]"
+		}
+		text.WriteString("- " + mark + " " + entry.Content + "\n")
+	}
+	rendered := strings.TrimRight(text.String(), "\n")
+	if rendered == s.plan {
+		return nil
+	}
+	s.plan = rendered
+	s.planSeq++
+	id := "plan-" + strconv.Itoa(s.planSeq)
+	summary := "Plan: " + strconv.Itoa(done) + " of " + strconv.Itoa(len(entries)) + " done"
+	args := map[string]any{"entries": entries}
+	result := map[string]any{"output": rendered}
+	s.add(item{kind: itemTool, id: id, settled: true, tool: &toolCall{
+		callID: id, name: "plan", args: args, summary: summary, result: result, startedAt: now, endedAt: now,
+	}})
+	return []nativeEvent{
+		{"type": "tool_call_start", "callId": id, "name": "plan", "args": args, "display": map[string]any{"summary": summary}},
+		{"type": "tool_call_result", "callId": id, "result": result, "display": map[string]any{"summary": summary}},
+	}
+}
