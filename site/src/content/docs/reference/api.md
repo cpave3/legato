@@ -338,6 +338,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | Method | Route | Class | What it does | Body |
 | --- | --- | --- | --- | --- |
 | `GET` | `/api/knowledge/health` | read | Read the knowledge base's health |  |
+| `POST` | `/api/knowledge/sync/retry` | change | Try Obsidian Sync again |  |
 
 ## Workflows and swarms
 
