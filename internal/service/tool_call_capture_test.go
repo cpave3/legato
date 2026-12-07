@@ -225,8 +225,8 @@ func TestEveryToolCallIsCapturedFromTheFirstEventOfTheStream(t *testing.T) {
 		t.Fatalf("c2 = %+v", c2)
 	}
 	c3 := calls["c3"]
-	if c3.RawName != "mcp__plugin_legato-tools_legato__report_stage" || c3.Name != "plugin_legato-tools_legato/report_stage" ||
-		c3.MCPServer != "plugin_legato-tools_legato" || c3.Outcome != store.ToolCallError || c3.Path != nil {
+	if c3.RawName != "mcp__plugin_legato-tools_legato__report_stage" || c3.Name != "legato/report_stage" ||
+		c3.MCPServer != "legato" || c3.Outcome != store.ToolCallError || c3.Path != nil {
 		t.Fatalf("c3 = %+v", c3)
 	}
 	c4 := calls["c4"]
@@ -414,13 +414,30 @@ func TestToolNamesAreNormalizedKeepingTheMCPServer(t *testing.T) {
 	for _, test := range []struct{ raw, name, server string }{
 		{"Bash", "bash", ""},
 		{"spawn_agent", "spawn_agent", ""},
-		{"mcp__plugin_legato-tools_legato__report_stage", "plugin_legato-tools_legato/report_stage", "plugin_legato-tools_legato"},
+		// Legato's own server is legato whatever name the tool host gives it
+		// (LEG-935: a plugin's server is plugin_<plugin>_<server>), so a
+		// scorer's legato/report_stage reads every agent tool's calls.
+		{"mcp__plugin_legato-tools_legato__report_stage", "legato/report_stage", "legato"},
+		{"mcp__legato__message_reeve", "legato/message_reeve", "legato"},
+		{"mcp__plugin_x_notlegato__report_stage", "plugin_x_notlegato/report_stage", "plugin_x_notlegato"},
 		{"mcp__Burnlite__get_task", "burnlite/get_task", "burnlite"},
 		{"mcp__broken", "mcp__broken", ""},
 	} {
 		name, server := NormalizeToolName(test.raw)
 		if name != test.name || server != test.server {
 			t.Errorf("NormalizeToolName(%q) = %q, %q; want %q, %q", test.raw, name, server, test.name, test.server)
+		}
+	}
+	// A name stored before that (a row captured or imported earlier) reads
+	// the same.
+	for stored, want := range map[string]string{
+		"plugin_legato-tools_legato/report_stage": "legato/report_stage",
+		"legato/report_stage":                     "legato/report_stage",
+		"burnlite/get_task":                       "burnlite/get_task",
+		"bash":                                    "bash",
+	} {
+		if got := CanonicalToolName(stored); got != want {
+			t.Errorf("CanonicalToolName(%q) = %q, want %q", stored, got, want)
 		}
 	}
 }

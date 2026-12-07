@@ -495,7 +495,7 @@ func (r *TraceReader) toolCalls(ctx context.Context, out *AttemptTrace, executio
 			continue
 		}
 		counts.Total++
-		counts.ByName[call.Name]++
+		counts.ByName[CanonicalToolName(call.Name)]++
 		if call.Outcome == store.ToolCallError {
 			counts.Errors++
 		}
