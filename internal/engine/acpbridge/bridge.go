@@ -292,10 +292,28 @@ func (b *Bridge) Start(ctx context.Context) error {
 
 // open starts the session, or loads the one to resume.
 func (b *Bridge) open(ctx context.Context) error {
-	servers := b.opts.MCPServers
-	if servers == nil {
-		servers = []MCPServer{}
+	servers := b.mcpServers()
+	if resume := b.opts.ResumeSessionID; resume != "" {
+		loaded, err := b.load(ctx, resume, servers)
+		if loaded || err != nil {
+			return err
+		}
+		b.notice(fmt.Sprintf("%s no longer has the conversation to resume (%s); this is a new session.", b.label(), resume))
 	}
+	return b.openNew(ctx, servers)
+}
+
+// openedSession is what session/new and session/load answer.
+type openedSession struct {
+	SessionID     string         `json:"sessionId"`
+	Modes         *modeSet       `json:"modes"`
+	ConfigOptions []configOption `json:"configOptions"`
+}
+
+// mcpServers are the session's MCP servers, every list present: ACP wants
+// args and env even when empty.
+func (b *Bridge) mcpServers() []MCPServer {
+	servers := append([]MCPServer{}, b.opts.MCPServers...)
 	for index := range servers {
 		if servers[index].Args == nil {
 			servers[index].Args = []string{}
@@ -304,48 +322,52 @@ func (b *Bridge) open(ctx context.Context) error {
 			servers[index].Env = []EnvVariable{}
 		}
 	}
-	var opened struct {
-		SessionID     string          `json:"sessionId"`
-		Modes         *modeSet        `json:"modes"`
-		ConfigOptions []configOption  `json:"configOptions"`
-		Models        json.RawMessage `json:"models"`
-	}
+	return servers
+}
+
+// load resumes a session with session/load, which replays its history. It
+// reports false, with no error, when the agent cannot load one or no
+// longer has it: a new session is then opened.
+func (b *Bridge) load(ctx context.Context, resume string, servers []MCPServer) (bool, error) {
 	b.mu.Lock()
 	canLoad := b.capabilities.LoadSession
-	b.mu.Unlock()
-	if resume := b.opts.ResumeSessionID; resume != "" {
-		if canLoad {
-			b.mu.Lock()
-			b.session.id, b.session.replaying = resume, true
-			b.mu.Unlock()
-			load := map[string]any{"sessionId": resume, "cwd": b.opts.CWD, "mcpServers": servers}
-			err := b.conn.call(ctx, "session/load", load, &opened)
-			b.mu.Lock()
-			b.session.replaying = false
-			b.publish(b.session.closeOpen())
-			b.publish(b.session.settleReplayedUser())
-			if err == nil {
-				b.resumed = true
-				b.session.setModes(opened.Modes)
-				if opened.ConfigOptions != nil {
-					b.session.options = opened.ConfigOptions
-				}
-				b.mu.Unlock()
-				return nil
-			}
-			// What a failed load replayed is not this session's history.
-			b.session = newSession(b.opts.CWD)
-			b.publish([]nativeEvent{{"type": "run_finished", "reason": "reset"}})
-			b.mu.Unlock()
-			if IsCode(err, CodeAuthRequired) {
-				return b.signIn(err)
-			}
-			if !IsCode(err, CodeNotFound) {
-				return b.failed(fmt.Errorf("resuming %s session %s: %w", b.label(), resume, err))
-			}
-		}
-		b.notice(fmt.Sprintf("%s no longer has the conversation to resume (%s); this is a new session.", b.label(), resume))
+	if canLoad {
+		b.session.id, b.session.replaying = resume, true
 	}
+	b.mu.Unlock()
+	if !canLoad {
+		return false, nil
+	}
+	var opened openedSession
+	err := b.conn.call(ctx, "session/load", map[string]any{"sessionId": resume, "cwd": b.opts.CWD, "mcpServers": servers}, &opened)
+	b.mu.Lock()
+	b.session.replaying = false
+	b.publish(b.session.closeOpen())
+	b.publish(b.session.settleReplayedUser())
+	if err == nil {
+		b.resumed = true
+		b.session.setModes(opened.Modes)
+		if opened.ConfigOptions != nil {
+			b.session.options = opened.ConfigOptions
+		}
+		b.mu.Unlock()
+		return true, nil
+	}
+	// What a failed load replayed is not this session's history.
+	b.session = newSession(b.opts.CWD)
+	b.publish([]nativeEvent{{"type": "run_finished", "reason": "reset"}})
+	b.mu.Unlock()
+	switch {
+	case IsCode(err, CodeAuthRequired):
+		return false, b.signIn(err)
+	case IsCode(err, CodeNotFound):
+		return false, nil
+	}
+	return false, b.failed(fmt.Errorf("resuming %s session %s: %w", b.label(), resume, err))
+}
+
+// openNew opens a session with session/new.
+func (b *Bridge) openNew(ctx context.Context, servers []MCPServer) error {
 	params := map[string]any{"cwd": b.opts.CWD, "mcpServers": servers}
 	if len(b.opts.AdditionalDirectories) > 0 {
 		params["additionalDirectories"] = b.opts.AdditionalDirectories
@@ -353,6 +375,7 @@ func (b *Bridge) open(ctx context.Context) error {
 	if b.opts.SystemPrompt != "" && b.profile.SystemPromptMeta != nil {
 		params["_meta"] = b.profile.SystemPromptMeta(b.opts.SystemPrompt)
 	}
+	var opened openedSession
 	if err := b.conn.call(ctx, "session/new", params, &opened); err != nil {
 		if IsCode(err, CodeAuthRequired) {
 			return b.signIn(err)
