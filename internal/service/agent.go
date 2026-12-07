@@ -21,6 +21,7 @@ import (
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/acpbridge"
 	"github.com/cpave3/legato/internal/engine/chimera"
+	"github.com/cpave3/legato/internal/engine/sandbox"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/engine/swarm"
 	enginetmux "github.com/cpave3/legato/internal/engine/tmux"
@@ -979,6 +980,11 @@ func NewAgentService(s *store.Store, tmux TmuxManager, workDir string, opts ...A
 		SetAnswerGuard(func(string, string) error)
 	}); ok {
 		guarded.SetAnswerGuard(svc.verifyPromptAnswer)
+	}
+	// A sandboxed agent's pane has bwrap in front, not the tool: the guards
+	// are told what bwrap runs (LEG-874).
+	if wrapped, ok := tmux.(interface{ SetForegroundWrappers(...string) }); ok {
+		wrapped.SetForegroundWrappers(sandbox.Bwrap{}.Name())
 	}
 	svc.chimeraAdapter = NewChimeraInteractionAdapter(s, nil)
 	return svc

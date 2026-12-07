@@ -350,3 +350,81 @@ esac
 		t.Fatalf("keys emitted with another foreground: %q, %v", after, err)
 	}
 }
+
+// A sandboxed agent's pane shows bwrap in front, not the tool: the pane's
+// shell starts bwrap with job control, and bwrap forks a second one in its
+// PID namespace. The answer guard looks through both to the tool, so a
+// native agent's terminal prompt is answered (an option, typed text and
+// Esc), while plain keys stay refused (LEG-874).
+func TestASandboxedNativeAgentsTerminalPromptIsAnsweredThroughBwrap(t *testing.T) {
+	_, s, _ := newTestAgentService(t)
+	ctx := context.Background()
+	createTask(t, s, "sandboxed-answer")
+	dir := t.TempDir()
+	sentFile := filepath.Join(dir, "sent")
+	script := filepath.Join(dir, "tmux")
+	body := fmt.Sprintf(`#!/bin/sh
+case "$1 $5" in
+ "display-message #{pane_pid}") echo 10 ;;
+ display-message*) echo '%%7 bwrap' ;;
+ send-keys*) printf '%%s\n' "$*" >> %q ;;
+ *) exit 1 ;;
+esac
+`, sentFile)
+	if err := os.WriteFile(script, []byte(body), 0700); err != nil {
+		t.Fatal(err)
+	}
+	var table []enginetmux.Process
+	manager, err := enginetmux.New(enginetmux.Options{
+		LookPath:  func(string) (string, error) { return script, nil },
+		Processes: func() ([]enginetmux.Process, error) { return table, nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.InsertAgentSession(ctx, store.AgentSession{TaskID: "sandboxed-answer", TmuxSession: "legato-sandboxed-answer", AgentKind: "claude-code", Status: "running", Sandboxed: true, StartedAt: "2000-01-01 00:00:00"}); err != nil {
+		t.Fatal(err)
+	}
+	_ = NewAgentService(s, manager, dir)
+	if err := s.UpdateChimeraDiscovery(ctx, "sandboxed-answer", "native-answer", "http://127.0.0.1:1"); err != nil {
+		t.Fatal(err)
+	}
+	table = []enginetmux.Process{{PID: 10, PPID: 1, Name: "zsh"}, {PID: 11, PPID: 10, Name: "bwrap"}, {PID: 12, PPID: 11, Name: "bwrap"}, {PID: 13, PPID: 12, Name: "claude"}, {PID: 14, PPID: 13, Name: "legato"}}
+
+	if err := manager.AnswerPrompt("legato-sandboxed-answer", []string{"Down"}, "", false); err != nil {
+		t.Fatalf("option refused: %v", err)
+	}
+	if err := manager.AnswerPrompt("legato-sandboxed-answer", []string{"Down", "Down"}, "Purple", true); err != nil {
+		t.Fatalf("typed answer refused: %v", err)
+	}
+	if err := manager.AnswerPrompt("legato-sandboxed-answer", []string{"Escape"}, "", false); err != nil {
+		t.Fatalf("Esc refused: %v", err)
+	}
+	if err := manager.SendKey("legato-sandboxed-answer", "Enter"); err == nil {
+		t.Fatal("a sandboxed native agent took raw keys")
+	}
+	want := "send-keys -t %7 Down\n" +
+		"send-keys -t %7 Down\nsend-keys -t %7 Down\nsend-keys -t %7 -l -- Purple\nsend-keys -t %7 Enter\n" +
+		"send-keys -t %7 Escape\n"
+	sent, err := os.ReadFile(sentFile)
+	if err != nil || string(sent) != want {
+		t.Fatalf("sent = %q, %v; want %q", sent, err, want)
+	}
+
+	// What bwrap runs must be the tool itself: a shell under it (clone
+	// setup), two children, none, or no table, and nothing is answered.
+	for name, procs := range map[string][]enginetmux.Process{
+		"a shell under bwrap": {{PID: 10, PPID: 1, Name: "zsh"}, {PID: 11, PPID: 10, Name: "bwrap"}, {PID: 12, PPID: 11, Name: "bwrap"}, {PID: 13, PPID: 12, Name: "sh"}},
+		"two children":        {{PID: 10, PPID: 1, Name: "zsh"}, {PID: 11, PPID: 10, Name: "bwrap"}, {PID: 12, PPID: 11, Name: "claude"}, {PID: 13, PPID: 11, Name: "claude"}},
+		"no child":            {{PID: 10, PPID: 1, Name: "zsh"}, {PID: 11, PPID: 10, Name: "bwrap"}},
+		"no table":            nil,
+	} {
+		table = procs
+		if err := manager.AnswerPrompt("legato-sandboxed-answer", []string{"Enter"}, "", false); err == nil {
+			t.Fatalf("%s: an answer was delivered", name)
+		}
+	}
+	if sent, _ := os.ReadFile(sentFile); string(sent) != want {
+		t.Fatalf("keys sent with no tool in front: %q", sent)
+	}
+}
