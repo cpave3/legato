@@ -1628,6 +1628,17 @@
       "mode": "live"
     },
     {
+      "key": "knowledge.obsidian.desktop_confirmed",
+      "title": "App confirmed for this vault",
+      "section": "knowledge",
+      "group": "Obsidian Sync",
+      "help": "The vault you confirmed the Obsidian app on this machine will not also sync. Legato asks again when the vault changes.",
+      "description": "The vault you confirmed the Obsidian app on this machine will not also sync. Legato asks again when the vault changes.",
+      "kind": "string",
+      "class": "risky",
+      "mode": "live"
+    },
+    {
       "key": "engram.enabled",
       "title": "Offer engrams",
       "section": "agents",

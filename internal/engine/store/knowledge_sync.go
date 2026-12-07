@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -19,6 +20,19 @@ type KnowledgeSyncRecord struct {
 	AuthFailingSince *time.Time
 	LastSyncedAt     *time.Time
 	RetryRequestedAt *time.Time
+	// Duplicate is another sync of the vault the supervisor found (LEG-849),
+	// or nil.
+	Duplicate *KnowledgeSyncDuplicate
+}
+
+// KnowledgeSyncDuplicate is another sync of the vault, kept as JSON in
+// knowledge_sync.duplicate: Kind is ob, native, flatpak, snap or
+// unsupported; Path what was found there ("" for unsupported); DetectedAt
+// when, to the second, in UTC.
+type KnowledgeSyncDuplicate struct {
+	Kind       string    `json:"kind"`
+	Path       string    `json:"path"`
+	DetectedAt time.Time `json:"detected_at"`
 }
 
 type knowledgeSyncRow struct {
@@ -29,12 +43,13 @@ type knowledgeSyncRow struct {
 	AuthFailingSince sql.NullString `db:"auth_failing_since"`
 	LastSyncedAt     sql.NullString `db:"last_synced_at"`
 	RetryRequestedAt sql.NullString `db:"retry_requested_at"`
+	Duplicate        sql.NullString `db:"duplicate"`
 }
 
 // KnowledgeSync reads the row; before any write it is the zero record.
 func (s *Store) KnowledgeSync(ctx context.Context) (KnowledgeSyncRecord, error) {
 	var row knowledgeSyncRow
-	err := s.db.GetContext(ctx, &row, `SELECT state, detail, since, pid, auth_failing_since, last_synced_at, retry_requested_at FROM knowledge_sync WHERE id = 1`)
+	err := s.db.GetContext(ctx, &row, `SELECT state, detail, since, pid, auth_failing_since, last_synced_at, retry_requested_at, duplicate FROM knowledge_sync WHERE id = 1`)
 	if errors.Is(err, sql.ErrNoRows) {
 		return KnowledgeSyncRecord{}, nil
 	}
@@ -56,23 +71,41 @@ func (s *Store) KnowledgeSync(ctx context.Context) (KnowledgeSyncRecord, error) 
 			return KnowledgeSyncRecord{}, fmt.Errorf("knowledge_sync.%s: %w", f.name, err)
 		}
 	}
+	if row.Duplicate.Valid && row.Duplicate.String != "" {
+		var dup KnowledgeSyncDuplicate
+		if err := json.Unmarshal([]byte(row.Duplicate.String), &dup); err != nil {
+			return KnowledgeSyncRecord{}, fmt.Errorf("knowledge_sync.duplicate: %w", err)
+		}
+		rec.Duplicate = &dup
+	}
 	return rec, nil
 }
 
-// PutKnowledgeSync writes the state, its detail, since, the PID and the
-// sign-in and synced times, leaving duplicate (LEG-849) alone. It clears
+// PutKnowledgeSync writes the state, its detail, since, the PID, the
+// sign-in and synced times and the duplicate (LEG-849). It clears
 // retry_requested_at only when it is still consumed, the request the
 // writer acted on, so one asked for since is kept for the next tick.
 func (s *Store) PutKnowledgeSync(ctx context.Context, rec KnowledgeSyncRecord, consumed *time.Time) error {
+	var dup any
+	if rec.Duplicate != nil {
+		d := *rec.Duplicate
+		d.DetectedAt = d.DetectedAt.UTC().Truncate(time.Second)
+		b, err := json.Marshal(d)
+		if err != nil {
+			return err
+		}
+		dup = string(b)
+	}
 	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO knowledge_sync (id, state, detail, since, pid, auth_failing_since, last_synced_at)
-		VALUES (1, ?, ?, ?, ?, ?, ?)
+		INSERT INTO knowledge_sync (id, state, detail, since, pid, auth_failing_since, last_synced_at, duplicate)
+		VALUES (1, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET
 			state = excluded.state, detail = excluded.detail, since = excluded.since, pid = excluded.pid,
 			auth_failing_since = excluded.auth_failing_since, last_synced_at = excluded.last_synced_at,
+			duplicate = excluded.duplicate,
 			retry_requested_at = CASE WHEN knowledge_sync.retry_requested_at = ? THEN NULL ELSE knowledge_sync.retry_requested_at END`,
 		rec.State, rec.Detail, syncStamp(rec.Since), nullPID(rec.PID), syncStamp(rec.AuthFailingSince), syncStamp(rec.LastSyncedAt),
-		syncStamp(consumed))
+		dup, syncStamp(consumed))
 	return err
 }
 

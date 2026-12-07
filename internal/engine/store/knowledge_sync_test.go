@@ -76,3 +76,33 @@ func TestARetryRequestIsClearedOnlyByTheWriteThatConsumedIt(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+// The duplicate (LEG-849) is kept as JSON {kind, path, detected_at} and
+// written with the rest of the row: a write without one clears it.
+func TestKnowledgeSyncKeepsTheDuplicateAsJSON(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	at := time.Date(2026, 12, 7, 4, 0, 0, 0, time.UTC)
+	dup := &KnowledgeSyncDuplicate{Kind: "flatpak", Path: "/home/x/vault", DetectedAt: at}
+	if err := s.PutKnowledgeSync(ctx, KnowledgeSyncRecord{State: "another_sync", Since: &at, Duplicate: dup}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var raw string
+	if err := s.db.GetContext(ctx, &raw, `SELECT duplicate FROM knowledge_sync WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if raw != `{"kind":"flatpak","path":"/home/x/vault","detected_at":"2026-12-07T04:00:00Z"}` {
+		t.Fatalf("duplicate = %s", raw)
+	}
+	got, err := s.KnowledgeSync(ctx)
+	if err != nil || got.Duplicate == nil || *got.Duplicate != *dup {
+		t.Fatalf("got %+v, %v", got.Duplicate, err)
+	}
+	if err := s.PutKnowledgeSync(ctx, KnowledgeSyncRecord{State: "running", Since: &at}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.KnowledgeSync(ctx); got.Duplicate != nil {
+		t.Fatalf("duplicate kept: %+v", got.Duplicate)
+	}
+}

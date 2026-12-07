@@ -245,6 +245,7 @@ var registry = []Setting{
 	{Key: "knowledge.obsidian.vault", Title: "Obsidian vault", Help: "The vault's folder on this machine (an absolute path, or one starting with ~/). Legato never creates it.", Kind: KindString, Class: ClassRisky, Mode: ModeLive, Check: checkKnowledgeVault},
 	{Key: "knowledge.obsidian.folder", Title: "Folder in the vault", Help: "A folder inside the vault that holds the pages. Empty uses the whole vault.", Kind: KindString, Class: ClassRisky, Mode: ModeLive, Check: checkKnowledgeFolder},
 	{Key: "knowledge.obsidian.run_sync", Title: "Legato runs Obsidian Sync", Help: "Runs `ob sync` for the vault on this machine. Only where neither the Obsidian app nor another sync already syncs it (a headless server).", Kind: KindBool, Class: ClassRisky, Mode: ModeLive},
+	{Key: "knowledge.obsidian.desktop_confirmed", Title: "App confirmed for this vault", Help: "The vault you confirmed the Obsidian app on this machine will not also sync. Legato asks again when the vault changes.", Kind: KindString, Class: ClassRisky, Mode: ModeLive},
 
 	// Engram.
 	{Key: "engram.enabled", Title: "Offer engrams", Help: "auto offers engrams when the engram command answers; on does too and logs when it does not; off hides them.", Kind: KindEnum, Enum: []string{"auto", "on", "off"}, Class: ClassChange, Mode: ModeLive},
