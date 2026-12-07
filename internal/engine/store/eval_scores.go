@@ -81,7 +81,9 @@ const evalScoreColumns = `id, run_id, step_path, attempt, scorer_name, scorer_di
 // wrote. Its tries count up. A scored row of the key is never replaced:
 // writers that raced to score it (the sweep, a re-score, another process)
 // leave the first, and are told written false. Nor does it write over the
-// operator's score (SetHumanEvalScore) with one that is not. A pending,
+// operator's score (SetHumanEvalScore) with one that is not, nor writes a
+// row beside it at another digest (an edited human scorer's waiting row:
+// the operator's score stays the current one). A pending,
 // unknown, error or skipped row is replaced.
 func (s *Store) PutEvalScore(ctx context.Context, score EvalScore) (bool, error) {
 	now := time.Now().UnixMilli()
@@ -96,7 +98,9 @@ func (s *Store) PutEvalScore(ctx context.Context, score EvalScore) (bool, error)
 	result, err := s.db.ExecContext(ctx, `INSERT INTO eval_scores (run_id, step_path, attempt, scorer_name, scorer_digest, scorer_kind,
 		eval_name, eval_digest, subject_digest, status, score_type, unit, value, label, pass, error_code, reason, evidence_json,
 		coverage_json, observed_variant_json, scored_by, judge_execution, tries, pending_since_ms, scored_ms, created_ms, updated_ms)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?
+		WHERE ? = 'human' OR NOT EXISTS (SELECT 1 FROM eval_scores h WHERE h.run_id = ? AND h.step_path = ? AND h.eval_name = ?
+			AND h.scorer_name = ? AND h.scored_by = 'human' AND h.superseded_at_ms IS NULL)
 		ON CONFLICT (run_id, step_path, attempt, scorer_name, scorer_digest) WHERE superseded_at_ms IS NULL DO UPDATE SET
 			scorer_kind = excluded.scorer_kind, eval_name = excluded.eval_name, eval_digest = excluded.eval_digest,
 			subject_digest = excluded.subject_digest, status = excluded.status, score_type = excluded.score_type, unit = excluded.unit,
@@ -110,7 +114,8 @@ func (s *Store) PutEvalScore(ctx context.Context, score EvalScore) (bool, error)
 		score.RunID, score.StepPath, score.Attempt, score.ScorerName, score.ScorerDigest, score.ScorerKind,
 		score.EvalName, score.EvalDigest, score.SubjectDigest, score.Status, score.Type, score.Unit, score.Value, score.Label,
 		score.Pass, score.ErrorCode, score.Reason, score.EvidenceJSON, score.CoverageJSON, score.ObservedVariantJSON,
-		score.By, score.JudgeExecution, pendingSince(score.Status, now), scoredAt(score.Status, now), now, now)
+		score.By, score.JudgeExecution, pendingSince(score.Status, now), scoredAt(score.Status, now), now, now,
+		score.By, score.RunID, score.StepPath, score.EvalName, score.ScorerName)
 	if err != nil {
 		return false, err
 	}
@@ -186,14 +191,15 @@ const runEndedAt = `COALESCE(r.completed_at, (SELECT MAX(s.completed_at) FROM wo
 // RunsToScore are the runs of a workflow that ended (succeeded, failed,
 // cancelled or stopped) at or after sinceMs, or that an eval bound a
 // variant to (always scored by it), with no live score of the scorer at
-// that digest: the oldest first, at most limit.
+// that digest, nor the operator's at any (a human scorer edited after the
+// operator scored waits on nothing): the oldest first, at most limit.
 func (s *Store) RunsToScore(ctx context.Context, workflow, evalName, scorerName, scorerDigest string, sinceMs int64, limit int) ([]string, error) {
 	since := time.UnixMilli(sinceMs).UTC().Format("2006-01-02 15:04:05")
 	var out []string
 	err := s.db.SelectContext(ctx, &out, `SELECT r.id FROM workflow_runs r
 		WHERE r.workflow_name = ? AND r.status IN ('succeeded', 'failed', 'cancelled', 'stopped')
 		AND (`+runEndedAt+` >= ? OR (r.variant_json <> '' AND json_valid(r.variant_json) AND json_extract(r.variant_json, '$.eval') = ?))
-		AND NOT EXISTS (SELECT 1 FROM eval_scores e WHERE e.run_id = r.id AND e.scorer_name = ? AND e.scorer_digest = ?
+		AND NOT EXISTS (SELECT 1 FROM eval_scores e WHERE e.run_id = r.id AND e.scorer_name = ? AND (e.scorer_digest = ? OR e.scored_by = 'human')
 			AND e.eval_name = ? AND e.superseded_at_ms IS NULL)
 		ORDER BY `+runEndedAt+`, r.id LIMIT ?`, workflow, since, evalName, scorerName, scorerDigest, evalName, limit)
 	return out, err

@@ -74,7 +74,7 @@ func (s *Store) PureTrialRunsToScore(ctx context.Context, evalName, scorerName, 
 	var out []string
 	err := s.db.SelectContext(ctx, &out, `SELECT r.id FROM eval_trials t JOIN workflow_runs r ON r.id = t.run_id
 		WHERE t.eval_name = ? AND t.mode = 'pure' AND r.status IN `+runEnded+`
-		AND NOT EXISTS (SELECT 1 FROM eval_scores e WHERE e.run_id = r.id AND e.scorer_name = ? AND e.scorer_digest = ?
+		AND NOT EXISTS (SELECT 1 FROM eval_scores e WHERE e.run_id = r.id AND e.scorer_name = ? AND (e.scorer_digest = ? OR e.scored_by = 'human')
 			AND e.eval_name = ? AND e.superseded_at_ms IS NULL)
 		ORDER BY t.created_ms, t.id LIMIT ?`, evalName, scorerName, scorerDigest, evalName, limit)
 	return out, err

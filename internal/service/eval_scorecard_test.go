@@ -281,3 +281,38 @@ func TestAMixedTrialOrOneThatRanAnotherVariantIsShownAndNotCounted(t *testing.T)
 		t.Fatalf("live only: not counted = %+v", live.NotCounted)
 	}
 }
+
+func TestTheOperatorsHumanScoreStaysOnTheScorecardAfterTheHumanScorerIsEdited(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newScorecardFixture(t)
+	f.scoring.Sweep(ctx)
+	// A trial is always scored, so a new digest would wait on it again.
+	trial := f.run(t, store.TrialShadow).Run.ID
+	f.scoring.Sweep(ctx)
+	if _, err := f.scoring.SetHumanScore(ctx, HumanScore{RunID: trial, Eval: "health", Scorer: "operator", Label: "good"}); err != nil {
+		t.Fatal(err)
+	}
+	old := f.digest(t, "operator")
+	f.writeEval(t, strings.Replace(scoredEval, "labels: [good, bad]", "labels: [good, bad, mixed]", 1))
+	if f.digest(t, "operator") == old {
+		t.Fatal("the edit kept the digest")
+	}
+	f.scoring.Sweep(ctx)
+
+	// No row waits for the operator where they have scored.
+	scores, err := f.db.ListEvalScores(ctx, store.EvalScoreFilter{RunID: trial, ScorerName: "operator"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(scores) != 1 || scores[0].By != store.ScoredByHuman {
+		t.Fatalf("operator rows = %+v; want only the operator's", scores)
+	}
+	card, err := f.cards.Scorecard(ctx, "health", EvalScorecardFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cell := cellOf(t, card.Totals, "operator"); cell.N != 1 || cell.Passed != 1 || cell.Pending != 0 {
+		t.Fatalf("operator = %+v; want the operator's score counted", cell)
+	}
+}
