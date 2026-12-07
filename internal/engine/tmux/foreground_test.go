@@ -56,6 +56,23 @@ func TestThroughWrappersNamesTheProgramASandboxRuns(t *testing.T) {
 			pane:  10,
 		},
 		{
+			name:  "three bwraps: nesting is followed to any depth",
+			procs: []Process{{10, 1, "zsh"}, {11, 10, "bwrap"}, {12, 11, "bwrap"}, {13, 12, "bwrap"}, {14, 13, "claude"}},
+			pane:  10,
+			want:  "claude", ok: true,
+		},
+		{
+			name:  "the tool exited and left a shell under bwrap",
+			procs: []Process{{10, 1, "zsh"}, {11, 10, "bwrap"}, {12, 11, "bwrap"}, {13, 12, "bash"}},
+			pane:  10,
+			want:  "bash", ok: true,
+		},
+		{
+			name:  "the inner bwrap has two children",
+			procs: []Process{{10, 1, "zsh"}, {11, 10, "bwrap"}, {12, 11, "bwrap"}, {13, 12, "claude"}, {14, 12, "bash"}},
+			pane:  10,
+		},
+		{
 			name:  "bwrap with no child",
 			procs: []Process{{10, 1, "zsh"}, {11, 10, "bwrap"}},
 			pane:  10,
