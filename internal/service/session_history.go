@@ -563,6 +563,9 @@ func (h *SessionHistoryService) RestoreOnAccount(ctx context.Context, id int64, 
 			r.LastRanAt = *latest.EndedAt
 		}
 	}
+	if reason := trialAgentRefusal(ctx, h.store, e.TaskID, r.ExecutionID, ""); reason != "" {
+		return "", &RestoreRefusal{Reason: reason}
+	}
 	if target == RestoreIntoNewTask {
 		return h.restoreIntoNewTask(ctx, r, e, row)
 	}
@@ -645,6 +648,10 @@ func (h *SessionHistoryService) StartFresh(ctx context.Context, id int64, target
 	f := FreshStart{AgentKind: e.AgentKind, WorkingDir: folder, Handover: handoverNote(detail)}
 	if n := len(detail.Runs); n > 0 {
 		f.ExecutionID, f.Sandboxed = detail.Runs[n-1].ExecutionID, detail.Runs[n-1].Sandboxed
+	}
+	// Refused before a new task is made for it.
+	if reason := trialAgentRefusal(ctx, h.store, e.TaskID, f.ExecutionID, ""); reason != "" {
+		return "", &RestoreRefusal{Reason: reason}
 	}
 	if target == RestoreIntoTask {
 		f.TaskID = e.TaskID

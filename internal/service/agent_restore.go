@@ -67,6 +67,9 @@ func (a *agentService) StartFresh(ctx context.Context, f FreshStart) error {
 	if err := RefuseAway(ctx, a.store, f.TaskID); err != nil {
 		return &RestoreRefusal{Reason: err.Error()}
 	}
+	if reason := trialAgentRefusal(ctx, a.store, f.TaskID, f.ExecutionID, ""); reason != "" {
+		return &RestoreRefusal{Reason: reason}
+	}
 	if session, err := a.store.GetAgentSessionInSlot(ctx, f.TaskID, store.SlotMain); err == nil && session.Status == "running" {
 		return &RestoreRefusal{Reason: "the task's agent is running: stop it first, or start fresh in a new task", NewTaskPossible: true}
 	}
@@ -100,6 +103,9 @@ func (a *agentService) StartFresh(ctx context.Context, f FreshStart) error {
 func (a *agentService) RestoreConversation(ctx context.Context, r ConversationRestore) error {
 	if err := RefuseAway(ctx, a.store, r.TaskID); err != nil {
 		return &RestoreRefusal{Reason: err.Error()}
+	}
+	if reason := trialAgentRefusal(ctx, a.store, r.TaskID, r.ExecutionID, ""); reason != "" {
+		return &RestoreRefusal{Reason: reason}
 	}
 	if session, err := a.store.GetAgentSessionInSlot(ctx, r.TaskID, store.SlotMain); err == nil && session.Status == "running" {
 		return &RestoreRefusal{Reason: "the task's agent is running: stop it first, or restore into a new task", NewTaskPossible: true}

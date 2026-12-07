@@ -116,6 +116,9 @@ func (a *agentService) restartAgentWith(ctx context.Context, taskID string, reso
 	if err != nil {
 		return false, err
 	}
+	if reason := trialAgentRefusal(ctx, a.store, taskID, session.ExecutionID, session.WorkflowRunID); reason != "" {
+		return false, fmt.Errorf("%w: %s", ErrAgentNotRestartable, reason)
+	}
 	if handedOff := a.handedOffAgents(); handedOff != nil {
 		main, ok, err := handedOff.HandedOffFrom(ctx, taskID)
 		if err != nil {
@@ -382,4 +385,32 @@ func (a *agentService) restartConversation(ctx context.Context, task *store.Task
 		return nil, fmt.Errorf("%w: the %s session has not reported its conversation yet, so a restart would lose it", ErrAgentNotRestartable, kind)
 	}
 	return saved, nil
+}
+
+// trialAgentRefusal is the reason Legato will not start a trial's agent
+// again ("" when it is no trial's): its execution carries an eval mark,
+// or its task or run is an eval's. A restart, a sandbox switch, a restore
+// or a fresh start would start it without the mark, the trial's checks
+// and its unattended, read-only, throwaway setup, so each is refused: a
+// trial ends when its agent is lost (spec LEG-905). A mark that cannot be
+// read refuses too.
+func trialAgentRefusal(ctx context.Context, db *store.Store, taskID, executionID, runID string) string {
+	const reason = "it is an eval trial's agent, which Legato never starts again: a trial ends when its agent is lost"
+	if executionID != "" {
+		if mark, err := db.ExecutionEvalMark(ctx, executionID); err != nil || mark != "" {
+			return reason
+		}
+	}
+	if marked, err := db.TaskEvalMarked(ctx, taskID); err != nil || marked {
+		return reason
+	}
+	if runID != "" {
+		if marked, err := db.RunEvalMarked(ctx, runID); err != nil || marked {
+			return reason
+		}
+		if view, err := db.GetWorkflowRun(ctx, runID); err == nil && view.Run.TrialMode != "" {
+			return reason
+		}
+	}
+	return ""
 }
