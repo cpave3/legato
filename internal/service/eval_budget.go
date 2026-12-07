@@ -269,6 +269,22 @@ func (b *EvalBudgets) ShadowCheck() EvalTrialCheck {
 	}
 }
 
+// RotateCheck is the budget's check of a rotate trial's variant (LEG-925,
+// EvalRotateOptions.Hold): rotate adds no runs, so the eval's own caps do
+// not apply, only the meters the variant draws on (meter_ceiling and
+// latched usage rules), which force the baseline. The baseline is never
+// held: it is the run as it would have run.
+func (b *EvalBudgets) RotateCheck() EvalTrialCheck {
+	return func(ctx context.Context, candidate EvalTrialCandidate) (string, error) {
+		bound, err := parseRunVariant(candidate.Trial.VariantJSON)
+		if err != nil || bound == nil || bound.Variant.IsBaseline() {
+			return "", err
+		}
+		return b.Check(ctx, EvalBudgetAsk{Eval: candidate.Eval.Eval, Spend: EvalSpendTrial,
+			Draws: []EvalDraw{VariantDraw(bound.Variant)}, OverBudget: true})
+	}
+}
+
 // VariantDraw is what a variant's agents draw on.
 func VariantDraw(v workflowengine.Variant) EvalDraw {
 	return EvalDraw{Agent: v.Agent, Account: v.Account, Profile: v.Profile}

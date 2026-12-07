@@ -467,7 +467,7 @@ One workflow run that an eval scores: one the eval started, or a real run of a l
 _Avoid_: eval run, repeat, pass, round
 
 **Rotate**:
-A live eval's mode that gives each real run of its workflow one variant, whose effects are real.
+A live eval's mode that gives each real run of its workflow one variant, whose effects are real: the variant with the fewest trials, the baseline included, or the baseline while a usage rule or meter holds the variant back.
 _Avoid_: A/B test, round robin
 
 **Shadow run**:

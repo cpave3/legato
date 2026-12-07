@@ -6,7 +6,7 @@ sidebar:
 ---
 
 :::caution
-Only part of evals is built. Legato finds, checks and lists your eval files, gives any workflow run's trace, scores live evals' runs with check, trace and threshold scorers, re-scores past runs with `legato eval score`, and takes your own score on the run page. It does not start shadow or pure trials, rotate variants or run model scorers yet.
+Only part of evals is built. Legato finds, checks and lists your eval files, gives any workflow run's trace, scores live evals' runs with check, trace and threshold scorers, re-scores past runs with `legato eval score`, takes your own score on the run page, starts shadow runs and rotates variants. It does not start pure trials or run model scorers yet.
 :::
 
 An eval measures a [workflow](/legato/using/workflows/) by scoring its runs. Run status says only that a run ended; an eval says how good the result was: whether the output had the right shape, whether the agent reported its stages, how many tokens it took, and what you thought of it.
@@ -219,6 +219,23 @@ A shadow is skipped, with its reason, when its eval's budget is spent (`budget`)
 **On the run pages.** A shadow's run page says at the top **Shadow of wr-… — nothing sent**, linking the real run, with the eval and variant. Each step it captured has a **Captured** badge, and the **Captured effects** card shows what it would have sent beside what the real run's same step sent: a Slack message as Slack would show it, its buttons drawn but disabled. A step whose agent was refused something lists it under **Refused without asking**. The real run's page lists its shadows, and why one was skipped.
 
 **Elsewhere.** The Runs tab leaves the runs an eval started out unless you turn on **Eval trials**. Agent lists in the web UI and the TUI tag an eval's agents **Eval**. Nothing offers a nudge on an eval's task, and the Reeve cannot nudge one either.
+
+## Rotating variants
+
+A live eval with `mode: rotate` gives each real run of its workflow one of its variants, whether you start the run or a trigger does. The run's effects are real: it is your run, under that variant. The run takes the variant with the fewest rotate trials so far, the baseline included (ties go in the order you listed them), so the variants stay even; two runs started at once never take the same turn by mistake. Only runs started directly are rotated, not runs another workflow calls.
+
+While a [usage rule](/legato/using/usage/) on the meter that variant uses has latched, or the meter is at or above the eval's `meter_ceiling`, the run takes the baseline instead, and its trial says why (`usage_rule_latched`, `meter_ceiling`). The eval's own trial and token caps do not apply: rotate adds no runs.
+
+## Variants that cannot run
+
+Before a shadow or rotate trial, Legato checks each variant's agent tool as `legato doctor` does. A variant that cannot run is skipped, with the reason, and a rotated run takes the next variant:
+
+- `not_configured`: the variant's usage profile no longer exists, Legato has no such agent tool, or the account is not one the tool can use.
+- `unknown_tier`: the tier is no longer in the tool's `adapters.<agent>.tiers`.
+- `not_installed`: the tool is missing or does not run.
+- `not_signed_in`: the tool has no credentials.
+
+So a variant with no trials shows why on the eval's trials. An agent that fails to start after the check passed is `unscored`: `infra`.
 
 ## Budgets
 

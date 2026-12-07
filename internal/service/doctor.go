@@ -402,6 +402,20 @@ func (d *Doctor) CheckTool(ctx context.Context, id string) (DoctorCheck, bool) {
 	return DoctorCheck{}, false
 }
 
+// CheckAgentTool runs the full check of one tool, by check ID (an agent
+// tool's adapter name): installed and runnable, then signed in where the
+// tool has a sign-in, as `legato doctor` runs it offline. False for a tool
+// the doctor does not know. The eval availability preflight asks it of
+// each variant's tool (LEG-925).
+func (d *Doctor) CheckAgentTool(ctx context.Context, id string) ([]DoctorCheck, bool) {
+	for _, tool := range doctorTools() {
+		if tool.id == id {
+			return d.checkTool(ctx, tool, false), true
+		}
+	}
+	return nil, false
+}
+
 func (d *Doctor) checkTool(ctx context.Context, tool doctorTool, online bool) []DoctorCheck {
 	path, installed := d.checkInstalled(ctx, tool)
 	checks := []DoctorCheck{installed}
