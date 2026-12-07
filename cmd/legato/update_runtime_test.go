@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -45,7 +46,7 @@ func TestHowAnUpdatedLegatoRestarts(t *testing.T) {
 	}
 }
 
-func TestRuntimeLooksAfterSTChimeraAndClaudeCode(t *testing.T) {
+func TestRuntimeLooksAfterSTChimeraClaudeCodeAndOb(t *testing.T) {
 	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "updates.db"))
 	if err != nil {
@@ -56,8 +57,19 @@ func TestRuntimeLooksAfterSTChimeraAndClaudeCode(t *testing.T) {
 	cfg.DataDir = t.TempDir()
 	updates := newUpdateService(cfg, db, nil, nil, nil)
 	got := updates.Status(context.Background()).Tools
-	if len(got) != 3 || got[0].Name != "st" || got[1].Name != "chimera" || got[2].Name != "claude" {
+	if len(got) != 4 || got[0].Name != "st" || got[1].Name != "chimera" || got[2].Name != "claude" || got[3].Name != "ob" {
 		t.Fatalf("runtime tools = %+v", got)
+	}
+	// ob waits for the operator's word, and is quiet until Legato runs
+	// Obsidian Sync, read live from the settings.
+	if ob := got[3]; !ob.RequiresConsent || !ob.Quiet {
+		t.Fatalf("ob = %+v", ob)
+	}
+	if err := settingsFor(db).Set(context.Background(), "knowledge.obsidian.run_sync", json.RawMessage("true"), "test"); err != nil {
+		t.Fatal(err)
+	}
+	if ob := updates.Status(context.Background()).Tools[3]; ob.Quiet {
+		t.Fatalf("ob with run_sync on = %+v", ob)
 	}
 }
 

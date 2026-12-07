@@ -254,6 +254,7 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/settings/tint", s.tintHandler())
 	mux.HandleFunc("GET /api/knowledge/health", s.knowledgeHealthHandler())
 	mux.HandleFunc("POST /api/knowledge/sync/retry", s.knowledgeSyncRetryHandler())
+	mux.HandleFunc("POST /api/knowledge/ob/install", s.knowledgeObInstallHandler())
 	mux.HandleFunc("/api/settings/theme", s.themePreferenceHandler())
 	mux.HandleFunc("/api/engrams", s.engramsHandler())
 	mux.HandleFunc("/api/engram-bindings", s.engramBindingsHandler())

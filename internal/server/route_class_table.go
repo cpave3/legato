@@ -66,6 +66,7 @@ var routeClassTable = []routeClassEntry{
 	{"PUT", "/api/settings/tint", ClassChange, "Set this Legato's tint"},
 	{"GET", "/api/knowledge/health", ClassRead, "Read the knowledge base's health"},
 	{"POST", "/api/knowledge/sync/retry", ClassChange, "Try Obsidian Sync again"},
+	{"POST", "/api/knowledge/ob/install", ClassNever, "Install ob for Obsidian Sync with npm"},
 	{"GET", "/api/settings/theme", ClassRead, "Read this server's preferred theme"},
 	{"PUT", "/api/settings/theme", ClassChange, "Set this server's preferred theme"},
 	{"GET", "/api/settings/mcp/connections", ClassRead, "List the MCP connections"},

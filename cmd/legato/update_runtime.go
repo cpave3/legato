@@ -79,11 +79,13 @@ func newUpdateService(cfg *config.Config, db *store.Store, bus *events.Bus, agen
 		Store: service.StringSetting{Settings: settingsFor(db)}, Bus: bus, Current: version.String(), Executable: exe,
 		Releases: selfupdate.Client{Repo: releaseRepo, HTTP: &http.Client{Timeout: 10 * time.Minute}},
 		// Release builds on Legato's PATH are kept current beside Legato,
-		// and so is Legato's own Claude Code.
+		// and so is Legato's own Claude Code. ob is kept on the version this
+		// Legato was tested with, only when the operator asks.
 		Tools: []service.ManagedTool{
 			service.NewSTUpdater(service.ToolUpdaterOptions{}),
 			service.NewChimeraUpdater(service.ToolUpdaterOptions{}),
 			newClaudeTool(cfg, db),
+			newObTool(cfg, db),
 		},
 		// An automatic update waits for agents mid-turn and for a review
 		// pass mid-post, wherever in this instance it runs.

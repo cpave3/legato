@@ -41,6 +41,10 @@ func knowledgeHealthServerWith(t *testing.T, path string, k config.KnowledgeConf
 	}
 	t.Cleanup(func() { db.Close() })
 	opts.DataDir = t.TempDir()
+	if opts.Ob == nil {
+		// No ob, npm or node: the host's are never asked.
+		opts.Ob = service.NewObsidianHeadless(service.ObOptions{Path: t.TempDir()})
+	}
 	svc := service.NewKnowledgeService(db, knowledgeConfig(k), opts)
 	srv := New(nil, nil, nil, ":0")
 	srv.SetAuthToken("secret")

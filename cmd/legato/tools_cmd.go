@@ -26,6 +26,7 @@ var cliTools = func() ([]service.ManagedTool, func(), error) {
 		service.NewSTUpdater(service.ToolUpdaterOptions{}),
 		service.NewChimeraUpdater(service.ToolUpdaterOptions{}),
 		newClaudeTool(cfg, db),
+		newObTool(cfg, db),
 	}, func() { db.Close() }, nil
 }
 

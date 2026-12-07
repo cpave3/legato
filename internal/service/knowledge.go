@@ -78,6 +78,9 @@ type KnowledgeOptions struct {
 	// know that the health asks the operator to confirm (LEG-849); nil asks
 	// nothing of the host. The runtime passes HostDesktopApps.
 	DesktopApps func() ([]obsidianvault.DesktopApp, error)
+	// Ob is how ob, npm and node are found and run, for the health route
+	// and Install ob; nil is Legato's own PATH.
+	Ob *ObsidianHeadless
 }
 
 // KnowledgeActor is who writes a page: an agent (Task, Execution,
@@ -145,6 +148,10 @@ type KnowledgeService struct {
 	lastPartialScanAt time.Time
 	// preScanDeadline bounds a search's scan.
 	preScanDeadline time.Duration
+	// obMu guards what the health route last found of ob, and when.
+	obMu     sync.Mutex
+	obCached ObReport
+	obAt     time.Time
 }
 
 // NewKnowledgeService makes the knowledge service.
@@ -154,6 +161,9 @@ func NewKnowledgeService(db *store.Store, settings KnowledgeSettings, opts Knowl
 	}
 	if opts.Driver == nil {
 		opts.Driver = newObsidianDriver
+	}
+	if opts.Ob == nil {
+		opts.Ob = NewObsidianHeadless(ObOptions{})
 	}
 	return &KnowledgeService{db: db, settings: settings, opts: opts, preScanDeadline: knowledgePreScanDeadline}
 }
