@@ -47,3 +47,41 @@ The snapshot (`GET /v1/sessions/{id}`) carries every open permission and questio
 
 - Elicitation URL mode, `session/fork`, HTTP MCP servers, and ACP's `fs/*` and `terminal/*` client methods are not supported.
 - A tool call's arguments as the agent completes them reach the panel through the snapshot; the live card shows them as the call opened.
+
+## Antigravity
+
+Antigravity (`agy acp`, agy 1.5.25) is the first ACP tool, kind `antigravity`. Its profile (`cli.ACPTools["antigravity"]`) gives the role prompt in `session/new`'s `_meta.antigravity.systemPrompt.append` (agy ignores a `systemPrompt` without `append`), steers a running turn with a further `session/prompt` (agy's changelog), names its models `google/<model>`, and tells the person to run `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy acp --login` when `session/new` answers `-32000`.
+
+### Launch
+
+`AntigravityAdapter.LaunchCommand` types `<legato> agent acp --tool antigravity [--system-prompt-file "$LEGATO_ROLE_PROMPT_FILE"] [--mcp] [--model m] [--mode m] -- <agy> acp <launch_args> <tier args>`. `--model` and `--mode`, from the spawn or a tier, are the bridge's to set through ACP (`agy acp` has no such flags); every other argument is agy's. The adapter is a `NativeBindingAdapter`: the brief kickoff and the launch messages go over the endpoint, which holds them until the session is open. It has no hooks, no send-keys and no `InterruptAdapter` (interrupt is `session/cancel`). `agentForeground` is false for the kind, so a message is never typed into the pane, where the bridge would read it as the operator's line. Unattended agents get `--dangerously-skip-permissions` (`PromptsOffArgs`).
+
+`legato agent acp` is the pane's foreground process, so the bridge and agy survive a Legato restart; Legato binds the agent again from `<runtime>/acp-bridge/<task>.json` (`discoverACPBridge`, from `DiscoverChimera` and `RecoverNativeEndpoints`). It binds before `session/new`, so the panel shows the start and any sign-in error.
+
+### Sign-in and the sandbox
+
+agy keeps its Google login in the OS keyring (Secret Service over D-Bus) unless `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` is set. The sandbox hides the session bus (`DBUS_SESSION_BUS_ADDRESS` is unset) and `~/.local/share/keyrings`, so every agy Legato starts gets `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` (`ACPTool.Env`), sandboxed or not, and the operator signs in once with the same variable. The sandbox mounts `~/.gemini` (conversations under `antigravity-cli/`, settings under `config/`) and `~/.config/antigravity` (plugins' secrets) read-write (`agentState["antigravity"]`), and agy's binary read-only (`ToolInstalls`). agy's own `--sandbox` is never added. `legato doctor`'s `antigravity` check runs `env -u DBUS_SESSION_BUS_ADDRESS AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy usage --json`, then plain `agy usage --json` to tell a keyring-only login (warned, with the command) from none; it reads no file.
+
+### What each surface does
+
+| Surface | Antigravity |
+|---|---|
+| Spawn dialog, TUI, API, workflows (`agent: antigravity`), swarm roles, usage profiles, `agents.default_tool`, Argus delegations | yes |
+| Native panel: conversation, thinking, tool calls, diffs, plan, permissions, questions, messages, interrupt, context fill | yes |
+| Activity, progress clock, stages (from native `bash` and `patch` calls) | yes; no `background` |
+| Legato's MCP tools (`legato mcp serve` in `mcpServers`, every `LEGATO_*` variable passed) | yes |
+| Survives a Legato restart, open requests included | yes |
+| Handoff advert (`agy` installed), `legato doctor`, setup | yes |
+| Resume (session/load), Reload, interrupted agents | not yet |
+| Models, tiers, modes from the panel; `/compact`; review-loop reviewer | not yet |
+| Subscription usage | not yet |
+| Managed skills and managed hooks, the hook gate | not yet: agy has skills and plugins of its own, their format not researched |
+| Accounts | no: one Google login per home |
+| Session history | listed; transcripts not read (`transcript.ErrUnsupported`): agy's store is not documented |
+| Engram, blind sessions, sub-agent time | not yet |
+
+### Known limits of Antigravity
+
+- The lockfile is per task, as Codex's: a named slot's Antigravity agent (a reviewer) would share it with the task's main agent.
+- `internal/server/chimera_stream.go` refreshes stream bindings for the main slot only (LEG-875), so a reviewer slot's panel loses its stream after a Legato restart.
+- On macOS, Seatbelt mounts the same state folders; untried.

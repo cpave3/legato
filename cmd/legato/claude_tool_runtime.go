@@ -60,6 +60,13 @@ func newClaudeTool(cfg *config.Config, db *store.Store) *service.ClaudeCodeTool 
 func claudeDoctorCommand(cfg *config.Config) func(id string) (string, string) {
 	launch, folder := claudeLaunch(cfg), claudeToolFolder(cfg)
 	return func(id string) (string, string) {
+		if id == "antigravity" {
+			// agy may be off Legato's PATH, in ~/.local/bin.
+			if command := antigravityCommand(cfg); filepath.IsAbs(command) {
+				return command, ""
+			}
+			return "", ""
+		}
 		if id != "claude-code" {
 			return "", ""
 		}

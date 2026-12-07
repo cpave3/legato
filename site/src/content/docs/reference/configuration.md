@@ -189,7 +189,7 @@ How Legato runs the agents it starts. See [Agents](/legato/using/agents/).
 
 | Setting | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `agents.default_tool` | string | `swarm.worker.agent`, then `claude-code` | The agent tool Legato starts when you name none: `claude-code`, `codex` or `chimera`. `legato doctor` requires it to be installed and signed in. Takes effect at restart. |
+| `agents.default_tool` | string | `swarm.worker.agent`, then `claude-code` | The agent tool Legato starts when you name none: `claude-code`, `codex`, `chimera` or `antigravity`. `legato doctor` requires it to be installed and signed in. Takes effect at restart. |
 | `agents.escape_key` | string | `ctrl+]` | The key that detaches you from an agent's terminal after you attach to it from the TUI. `ctrl+<key>` is turned into tmux's `C-<key>`; other values go to tmux as written. |
 | `agents.tmux_options` | map of strings | none | tmux options set on each agent's session, such as `mouse: "on"` or `history-limit: "50000"`. |
 | `agents.sparkline_window` | duration | `10m` | The stretch of time each agent's activity sparkline covers, in the TUI and the web UI. A value Legato cannot read falls back to `10m`. |
@@ -242,6 +242,7 @@ Settings for each agent tool, keyed by its name: `claude-code`, `codex` or `chim
 | `adapters.<tool>.tiers.<tier>.launch_args` | list of strings | none | Flags added after the tool's own `launch_args` for a sub-task of this tier, so a tier's `--model` wins. |
 | `adapters.<tool>.modes` | map of strings | none | Chimera only. Maps a swarm role (`conductor`, `worker`, or a role of your own) to a Chimera mode, passed as `--mode`. A role with no entry of its own takes the `worker` entry. Legato ships no modes. |
 | `adapters.<tool>.native_bridge` | bool | `true` | Claude Code, Codex and Chimera. Connects each session to Legato beyond its terminal, so Legato can message it, interrupt it and answer its permission requests directly, and the web UI can show its conversation. `false` keeps Claude Code and Codex in tmux; Chimera uses legacy hooks and endpoint discovery instead of its mod. |
+| `adapters.<tool>.command` | string | `agy` on `PATH`, else `~/.local/bin/agy` | Antigravity only. The agy executable to start, when it is elsewhere. See [Antigravity](/legato/agent-tools/antigravity/#set-up). |
 | `adapters.<tool>.models` | list of strings | none | Claude Code only. Model IDs the web UI offers for a session, beside the model it runs. Write full IDs, such as `claude-sonnet-5-5`, not aliases. |
 
 Tier names are yours to choose. A swarm plan that names a tier its tool does not have is refused.

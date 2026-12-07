@@ -57,6 +57,15 @@ See [Web UI](web-ui.md) § Background shell tiles.
   reports a turn that ended `interrupted` or `failed` as `TurnEnded`
   (`codexbridge.Options.OnTurnEnded`), which moves a session still `working` or
   `waiting` to idle or `error`.
+- **Antigravity (ACP):** no hooks. The bridge (`internal/engine/acpbridge`,
+  hosted by `legato agent acp`) reports the activity itself through
+  `BridgeHost.Activity` (the store's `AgentState`, or the broker's
+  `agent.state`): `working` once a `session/prompt` is sent, `waiting` while a
+  permission or question is open, `""` (idle) when the last prompt is
+  answered, and `error` when agy is not signed in. A turn that ended other
+  than `end_turn` is also reported as `TurnEnded` (`interrupted`, `failed`).
+  agy keeps a turn open while its background tasks run, so there is no
+  `background`. See [ACP native integration](acp-native.md).
 - **Chimera with the mod:** the ordered mod stream reaches `ParseChimeraHook`
   and `ApplyChimeraHook`, through broker op `agent.hook` with `kind: chimera`
   inside the sandbox, or directly through the store outside it. The first main
@@ -182,6 +191,7 @@ When an agent last called a tool, for the progress clock ([Work items](work-item
 | --- | --- | --- |
 | Claude Code | `PostToolUse`, the main loop's or a subagent's, and its bridge | its bridge |
 | Codex with its bridge | its bridge | its bridge |
+| Antigravity | its bridge | its bridge |
 | Chimera with the mod | each model request it reports (`agent.usage`): its mod names no tool call | not known |
 | Any other | not known: its activity's changes | not known |
 

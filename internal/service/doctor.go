@@ -222,6 +222,11 @@ func doctorTools() []doctorTool {
 			signIn: func(ctx context.Context, d *Doctor, path string) DoctorCheck {
 				return d.exitCodeSignIn(ctx, path, []string{"login", "status"}, "Run codex login.")
 			}},
+		{id: "antigravity", command: "agy", title: "Antigravity (agy)", args: []string{"--version"},
+			install: "Install the Antigravity CLI (agy), or name it in adapters.antigravity.command when it is off Legato's PATH.",
+			signIn: func(ctx context.Context, d *Doctor, path string) DoctorCheck {
+				return d.antigravitySignIn(ctx, path)
+			}},
 		{id: "chimera", command: "chimera", title: "Chimera", args: []string{"version", "--json"},
 			install: "Install Chimera: https://github.com/cpave3/chimera",
 			verify:  verifyChimeraModAPI,
@@ -517,6 +522,35 @@ func (d *Doctor) exitCodeSignIn(ctx context.Context, path string, args []string,
 		return DoctorCheck{Result: DoctorNotSignedIn, Detail: fmt.Sprintf("`%s` says not signed in", call), Fix: fix}
 	}
 	return DoctorCheck{Result: DoctorOK, Detail: credentialsPresent}
+}
+
+// AntigravitySignIn is the command that signs agy in with its login kept in
+// a file, which a sandboxed agent can use: the sandbox hides the OS keyring.
+const AntigravitySignIn = "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy acp --login"
+
+// antigravitySignIn asks agy for its quota as a sandboxed agent would: its
+// login read from a file (AGY_CLI_FORCE_FILE_TOKEN_STORAGE) and no session
+// bus to reach a keyring. When that fails it asks again as the host, to
+// tell a login kept only in the keyring from none. It reads no file.
+func (d *Doctor) antigravitySignIn(ctx context.Context, path string) DoctorCheck {
+	fix := "Run " + AntigravitySignIn + " once on this machine."
+	env, err := d.opts.LookPath("env")
+	if err != nil {
+		return d.exitCodeSignIn(ctx, path, []string{"usage", "--json"}, fix)
+	}
+	_, err = d.run(ctx, env, "-u", "DBUS_SESSION_BUS_ADDRESS", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1", path, "usage", "--json")
+	switch {
+	case err == nil:
+		return DoctorCheck{Result: DoctorOK, Detail: "signed in, with the login kept in a file a sandboxed agent can read"}
+	case errors.Is(err, context.DeadlineExceeded):
+		return DoctorCheck{Result: DoctorFailed, Detail: fmt.Sprintf("`agy usage --json` did not answer within %s", d.opts.Timeout), Fix: fix}
+	}
+	if _, err := d.run(ctx, path, "usage", "--json"); err == nil {
+		return DoctorCheck{Result: DoctorNotSignedIn,
+			Detail: "agy is signed in with its login in the OS keyring only, which Legato's sandbox hides: a sandboxed agent would answer 'Authentication required'",
+			Fix:    fix}
+	}
+	return DoctorCheck{Result: DoctorNotSignedIn, Detail: "`agy usage --json` says not signed in", Fix: fix}
 }
 
 // chimeraSignIn reads Chimera's config: a provider and a default model,

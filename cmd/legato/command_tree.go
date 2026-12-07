@@ -331,6 +331,15 @@ func commandTree() *commandDef {
 			[]argumentDef{optionalArg("task-id", "Defaults to LEGATO_TASK_ID")},
 			[]commandFlag{valueFlag("execution-id", "id", "Owning Legato execution ID; defaults to LEGATO_EXECUTION_ID")},
 			"legato agent codex-bridge <task-id> --execution-id <id>"),
+		leaf("acp", "Run an ACP agent tool (Antigravity) for an agent session with its native bridge", runAgentACPContract,
+			[]argumentDef{optionalArg("task-id", "Defaults to LEGATO_TASK_ID")},
+			[]commandFlag{valueFlag("tool", "antigravity", "Required; the ACP agent tool"),
+				valueFlag("execution-id", "id", "Owning Legato execution ID; defaults to LEGATO_EXECUTION_ID"),
+				valueFlag("system-prompt-file", "path", "The role prompt to give the session"),
+				valueFlag("model", "model", "The model to choose as the session opens"),
+				valueFlag("mode", "mode", "The mode to choose as the session opens"),
+				boolFlag("mcp", "Give the session Legato's MCP server")},
+			"legato agent acp --tool antigravity -- agy acp"),
 		leaf("bridge", "Serve a Claude Code session to Legato's native panel", runAgentBridgeContract,
 			[]argumentDef{optionalArg("task-id", "Defaults to LEGATO_TASK_ID")},
 			[]commandFlag{valueFlag("execution-id", "id", "Owning Legato execution ID; defaults to LEGATO_EXECUTION_ID")},
@@ -348,7 +357,7 @@ func commandTree() *commandDef {
 	)
 	agent.Children[1].Capabilities.Integration = true
 	for _, child := range agent.Children {
-		if child.Name == "bridge" || child.Name == "codex" || child.Name == "codex-bridge" {
+		if child.Name == "bridge" || child.Name == "codex" || child.Name == "codex-bridge" || child.Name == "acp" {
 			child.Capabilities = commandCapabilities{Integration: true, LongRunning: true}
 		}
 		if child.Name == "managed-hooks" {
@@ -639,7 +648,6 @@ Put a one-paragraph "note" (Markdown, at most 2000 characters) on any frame whos
   {"id": "cart", "name": "Cart", "entry": "cart.html", "width": 390, "height": 844, "note": "The total sticks to the bottom."}
 
 legato design show and feedback --json give back the sections and notes as submitted.`
-
 
 func reviewCommandFlags() []commandFlag {
 	names := []string{"task", "name", "review-pass", "risk", "order", "hunk", "lines", "feedback", "narration-file", "file", "include", "finding"}

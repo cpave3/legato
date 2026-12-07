@@ -121,9 +121,9 @@ type Options struct {
 	// OnTools is told when the agent last called a tool, and since when a
 	// call runs, at most every 30 seconds. It must not block.
 	OnTools func(toolclock.Report)
-	// OnEvent is told each native event as it is published, for a plain
-	// transcript. It is called with the bridge's lock held: it must not
-	// block or call the bridge.
+	// OnEvent is told each native event as it is published, decoded from its
+	// JSON, for a plain transcript. It is called with the bridge's lock
+	// held: it must not block or call the bridge.
 	OnEvent func(map[string]any)
 	// Now overrides the clock in tests.
 	Now func() time.Time

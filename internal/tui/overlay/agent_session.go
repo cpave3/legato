@@ -62,6 +62,8 @@ func (m AgentSessionOverlay) View() string {
 		label = "Codex"
 	case "chimera":
 		label = "Chimera"
+	case "antigravity":
+		label = "Antigravity"
 	}
 	title := lipgloss.NewStyle().Bold(true).Foreground(theme.TextPrimary).Render(fmt.Sprintf("Existing %s session", label))
 	text := lipgloss.NewStyle().Foreground(theme.TextSecondary).Render(fmt.Sprintf("Task %s is linked to %s", m.spawn.TaskID, m.id))

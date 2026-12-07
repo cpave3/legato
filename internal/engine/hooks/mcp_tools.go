@@ -21,6 +21,17 @@ var mcpServerEnv = []string{
 // mcpServerArgs are the arguments that make the Legato binary an MCP server.
 var mcpServerArgs = []string{"mcp", "serve"}
 
+// MCPServerName is the name every agent tool knows Legato's MCP server by.
+const MCPServerName = mcpServerName
+
+// MCPServerArgs are the arguments that make the Legato binary an MCP server.
+func MCPServerArgs() []string { return append([]string(nil), mcpServerArgs...) }
+
+// MCPServerEnv names what `legato mcp serve` needs from the session's
+// environment, for an agent tool that is given the server's environment
+// whole (an ACP agent's mcpServers).
+func MCPServerEnv() []string { return append([]string(nil), mcpServerEnv...) }
+
 // tomlString writes s as a TOML basic string.
 func tomlString(s string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`

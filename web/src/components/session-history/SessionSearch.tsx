@@ -5,7 +5,7 @@ import { cn } from "../../lib/utils"
 import type { SessionSearchValues } from "./useSessionSearch"
 
 // Each menu's options, the first ("") for any.
-const TOOLS: [string, string][] = [["", "Any tool"], ["claude-code", "Claude Code"], ["codex", "Codex"], ["chimera", "Chimera"]]
+const TOOLS: [string, string][] = [["", "Any tool"], ["claude-code", "Claude Code"], ["codex", "Codex"], ["chimera", "Chimera"], ["antigravity", "Antigravity"]]
 const STATES: [string, string][] = [["", "Any state"], ["running", "Running"], ["interrupted", "Interrupted"], ["ended", "Ended"], ["away", "Away"]]
 
 const control = "min-h-9 rounded-md border border-lw-line-strong bg-lw-ground px-2 text-sm text-lw-text"

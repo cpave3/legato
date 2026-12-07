@@ -12,6 +12,8 @@ const agentKinds: Record<string, AgentKind> = {
   "claude-code": { label: "Claude Code", binary: "claude", tone: "border-orange-800/60 bg-orange-950/40 text-orange-300" },
   chimera: { label: "Chimera", binary: "chimera", tone: "border-violet-800/60 bg-violet-950/40 text-violet-300" },
   codex: { label: "Codex", binary: "codex", tone: "border-sky-800/60 bg-sky-950/40 text-sky-300" },
+  // The pane runs Legato's ACP bridge, not agy: the binary is legato.
+  antigravity: { label: "Antigravity", binary: "legato", tone: "border-teal-800/60 bg-teal-950/40 text-teal-300" },
   shell: { label: "Shell", tone: neutralTone },
 }
 
@@ -48,7 +50,7 @@ export function agentKindTone(kind: string | undefined): string {
 
 // The agent tools Legato can drive through a native endpoint beside their
 // terminal: Chimera serves one itself, the others through Legato's bridges.
-const nativeKinds = new Set(["chimera", "claude-code", "codex"])
+const nativeKinds = new Set(["chimera", "claude-code", "codex", "antigravity"])
 
 export function canBeNative(kind: string | undefined): boolean {
   return kind !== undefined && nativeKinds.has(kind)

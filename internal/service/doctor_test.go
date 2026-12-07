@@ -36,7 +36,7 @@ func healthyMachine() *fakeMachine {
 		env:     map[string]string{"PATH": "/usr/bin:/home/op/.local/bin", "SHELL": "/bin/bash", "HOME": "/home/op", "ANTHROPIC_API_KEY": "k"},
 		files:   map[string]string{"/home/op/.chimera/config.json": `{"providers":{"anthropic":{"baseUrl":"https://api.anthropic.com","apiKey":"env:ANTHROPIC_API_KEY"}},"defaultModel":"anthropic/claude"}`},
 	}
-	for _, tool := range []string{"tmux", "git", "claude", "codex", "chimera", "gh", "st", "yg", "bwrap"} {
+	for _, tool := range []string{"tmux", "git", "claude", "codex", "chimera", "agy", "env", "gh", "st", "yg", "bwrap"} {
 		m.paths[tool] = "/usr/bin/" + tool
 	}
 	m.answer("tmux -V", "tmux 3.4", nil)
@@ -46,6 +46,8 @@ func healthyMachine() *fakeMachine {
 	m.answer("codex --version", "codex-cli 0.169.0", nil)
 	m.answer("codex login status", "Logged in using ChatGPT", nil)
 	m.answer("chimera version --json", `{"version":"v1.4.0","release":true,"modApi":[1]}`, nil)
+	m.answer("agy --version", "1.5.25", nil)
+	m.answer("env -u DBUS_SESSION_BUS_ADDRESS AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 /usr/bin/agy usage --json", `{"quota_buckets":[]}`, nil)
 	m.answer("gh --version", "gh version 2.93.0 (2026-05-27)", nil)
 	m.answer("gh auth token", "gho_x", nil)
 	m.answer("gh auth status", "Logged in to github.com", nil)
@@ -126,6 +128,23 @@ func findCheck(t *testing.T, r DoctorReport, id string) DoctorCheck {
 	}
 	t.Fatalf("no check %q in %+v", id, r.Checks)
 	return DoctorCheck{}
+}
+
+// Antigravity's login must be one a sandboxed agent can read: in a file,
+// not only in the keyring the sandbox hides.
+func TestDoctorTellsAKeyringOnlyAgyLogin(t *testing.T) {
+	m := healthyMachine()
+	m.answer("env -u DBUS_SESSION_BUS_ADDRESS AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 /usr/bin/agy usage --json", "", errors.New("exit status 1"))
+	m.answer("agy usage --json", "{}", nil)
+	c := findCheck(t, runDoctor(t, m, DoctorConfig{DefaultAgent: "antigravity"}, false), "antigravity.auth")
+	if c.Result != DoctorNotSignedIn || !strings.Contains(c.Detail, "keyring") || !strings.Contains(c.Fix, AntigravitySignIn) {
+		t.Errorf("keyring only: %+v", c)
+	}
+	m.answer("agy usage --json", "", errors.New("exit status 1"))
+	c = findCheck(t, runDoctor(t, m, DoctorConfig{DefaultAgent: "antigravity"}, false), "antigravity.auth")
+	if c.Result != DoctorNotSignedIn || !strings.Contains(c.Fix, AntigravitySignIn) {
+		t.Errorf("not signed in: %+v", c)
+	}
 }
 
 func TestDoctorOnAHealthyMachineEveryCheckIsOK(t *testing.T) {

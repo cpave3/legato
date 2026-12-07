@@ -19,7 +19,9 @@ func configuredAdapters(cfg *config.Config, legatoBin string) (service.AIToolAda
 	claude := hooks.NewClaudeCodeAdapter(legatoBin)
 	chimera := hooks.NewChimeraAdapter(legatoBin)
 	codex := hooks.NewCodexAdapter(legatoBin)
+	antigravity := hooks.NewAntigravityAdapter(legatoBin, antigravityCommand(cfg))
 	claude.SetReviews(cfg.Agents.Reviews)
+	antigravity.SetReviews(cfg.Agents.Reviews)
 	// Every Claude Code agent, whatever its account, launches the claude
 	// Legato keeps (or the operator's own, updates.claude.command).
 	claude.SetCommand(claudeLaunch(cfg))
@@ -34,6 +36,13 @@ func configuredAdapters(cfg *config.Config, legatoBin string) (service.AIToolAda
 	}
 	if overrides := buildAdapterRoleOverrides(cfg, codex.Name()); overrides != nil {
 		codex.SetRoleOverrides(overrides)
+	}
+	if overrides := buildAdapterRoleOverrides(cfg, antigravity.Name()); overrides != nil {
+		antigravity.SetRoleOverrides(overrides)
+	}
+	if configured, ok := cfg.Adapters[antigravity.Name()]; ok {
+		antigravity.SetLaunchArgs(configured.LaunchArgs)
+		antigravity.SetTiers(adapterTierLaunchArgs(configured))
 	}
 	if configured, ok := cfg.Adapters[claude.Name()]; ok {
 		claude.SetLaunchArgs(configured.LaunchArgs)
@@ -73,12 +82,14 @@ func configuredAdapters(cfg *config.Config, legatoBin string) (service.AIToolAda
 			claude.SetToolsModDir(mods.claudeTools)
 		}
 		codex.SetMCPTools(true)
+		antigravity.SetMCPTools(true)
 		chimera.SetMCPTools(true, cli.MCPToolNames())
 		// Mod-enabled Chimera receives the server's instructions itself.
 		// Keep credential/branch guidance separate so it still reaches the
 		// launch prompt without repeating the MCP tools instructions.
 		toolsPrompt := "## Legato tools\n\n" + cli.MCPGuidance + credentialPromptGuidance(cfg, hostStackSupport(), service.SessionBranches{})
 		codex.SetToolsPrompt(toolsPrompt)
+		antigravity.SetToolsPrompt(toolsPrompt)
 		chimera.SetToolsPrompt("## Legato tools\n\n" + cli.MCPGuidance)
 		chimera.SetCredentialPrompt(credentialPromptGuidance(cfg, hostStackSupport(), service.SessionBranches{}), func(base, given string, granted bool) string {
 			return credentialPromptGuidance(cfg, hostStackSupport(), service.SessionBranches{Base: base, Given: given, Granted: granted})
@@ -89,6 +100,7 @@ func configuredAdapters(cfg *config.Config, legatoBin string) (service.AIToolAda
 			return "## Legato tools\n\n" + cli.MCPGuidance + credentialPromptGuidance(cfg, hostStackSupport(), service.SessionBranches{Base: base, Given: given, Granted: granted})
 		}
 		codex.SetToolsPromptFor(toolsPromptFor)
+		antigravity.SetToolsPromptFor(toolsPromptFor)
 		if chimeraMCPConfigProbe != nil {
 			chimera.SetMCPConfigProbe(chimeraMCPConfigProbe)
 		}
@@ -98,6 +110,9 @@ func configuredAdapters(cfg *config.Config, legatoBin string) (service.AIToolAda
 		claude.Name():  claude,
 		chimera.Name(): chimera,
 		codex.Name():   codex,
+		// Registered whether or not agy is installed, as the others are:
+		// `legato doctor` says when it is missing.
+		antigravity.Name(): antigravity,
 	}
 	defaultAdapter := service.AIToolAdapter(claude)
 	if configured := adapters[cfg.DefaultAgentTool()]; configured != nil {

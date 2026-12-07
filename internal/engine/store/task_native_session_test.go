@@ -373,3 +373,17 @@ func TestNewestTaskNativeSessionIsSlotScopedAndDeterministic(t *testing.T) {
 		t.Fatalf("newest = %+v, %v", saved, err)
 	}
 }
+
+func TestTaskNativeSessionKeepsAnAntigravityConversation(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := newTestStore(t)
+	createTestTask(t, s, "native-task")
+	id := nativeSessionOwner(t, s, "native-task", "antigravity", "exec-1", nil)
+	if changed, err := s.RecordTaskNativeSession(ctx, "native-task", id, "exec-1", "antigravity", "agy-session", "/repo", "/home/me/.gemini/antigravity-cli"); !changed || err != nil {
+		t.Fatalf("record = %v, %v", changed, err)
+	}
+	if _, err := s.RecordTaskNativeSession(ctx, "native-task", id, "exec-1", "someday", "x", "/repo", ""); err == nil {
+		t.Error("an unknown tool's conversation is refused")
+	}
+}

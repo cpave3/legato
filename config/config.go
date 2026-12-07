@@ -243,6 +243,9 @@ type AdapterConfig struct {
 	// `/model` accepts: a choice is applied to each request as it is sent,
 	// where the engine no longer resolves aliases.
 	Models []string `yaml:"models"`
+	// Command is the tool's executable, for a tool installed off PATH. Only
+	// `antigravity` reads it: unset, agy on PATH, else ~/.local/bin/agy.
+	Command string `yaml:"command"`
 }
 
 // TierConfig describes a single named launch profile for an adapter — see
@@ -880,6 +883,7 @@ var supportedSwarmAgents = map[string]struct{}{
 	"claude-code": {},
 	"chimera":     {},
 	"codex":       {},
+	"antigravity": {},
 }
 
 func validateRemovedSwarmKeys(data []byte) error {

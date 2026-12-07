@@ -5,7 +5,7 @@ import type { AgentPicker, PickerData } from "./settingPickers"
 // of the agent's models or tiers held in one partner key (modelOrTier) or
 // two (tier and model). These derive the menus and plan each choice.
 
-const agentNames: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", chimera: "Chimera" }
+const agentNames: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", chimera: "Chimera", antigravity: "Antigravity" }
 export const agentName = (id: string) => agentNames[id] ?? id
 
 // unsetAgent is what an agent setting's empty choice says: the default

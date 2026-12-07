@@ -304,6 +304,10 @@ var agentState = map[string][]string{
 	"claude-code": {".claude", ".claude.json", ".cache/claude", ".local/share/claude", ".local/state/claude"},
 	"codex":       {".codex"},
 	"chimera":     {".chimera", ".config/chimera", ".local/share/chimera"},
+	// agy's conversations and file-stored login (~/.gemini/antigravity-cli),
+	// its settings (~/.gemini/config) and its plugins' secrets. ~/.gemini is
+	// shared with Gemini CLI, whose login there is then seen too.
+	"antigravity": {".gemini", ".config/antigravity"},
 }
 
 // secretVars are left out of a sandbox's environment whatever the pane holds.

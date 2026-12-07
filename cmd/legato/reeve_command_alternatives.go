@@ -44,6 +44,7 @@ var legatoCommandAlternatives = map[string]string{
 	"agent session-created":     "an agent tool's hooks record this when a session starts",
 	"agent broadcast":           "message each agent with legato agent message <task> or POST /api/tasks/<id>/agent {\"prompt\": …}",
 	"agent codex":               "POST /api/tasks/<id>/agent {\"agent_kind\": \"codex\"} starts Codex on a task",
+	"agent acp":                 "POST /api/tasks/<id>/agent {\"agent_kind\": \"antigravity\"} starts Antigravity on a task",
 	"agent codex-bridge":        "Legato starts a Codex session's bridge itself",
 	"agent bridge":              "Legato starts a Claude Code session's bridge itself",
 	"agent link chimera":        "Legato's Chimera mod starts its link itself",

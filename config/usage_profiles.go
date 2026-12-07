@@ -120,9 +120,9 @@ func usageName(seen map[string]bool, name, path string) error {
 
 func usageAgent(cfg *Config, agent, tier, path string) error {
 	switch agent {
-	case "claude-code", "codex", "chimera":
+	case "claude-code", "codex", "chimera", "antigravity":
 	default:
-		return fmt.Errorf("%s.agent %q must be claude-code, codex, or chimera", path, agent)
+		return fmt.Errorf("%s.agent %q must be claude-code, codex, chimera, or antigravity", path, agent)
 	}
 	if tier != "" {
 		if _, ok := cfg.Adapters[agent].Tiers[tier]; !ok {

@@ -81,6 +81,7 @@ var legatoCommandClasses = map[string]legatoCommandClass{
 	"agent summary":             {"read", "Summarize the agent sessions"},
 	"agent status":              {"read", "Show an agent's status"},
 	"agent codex":               {"never", "Start Codex with its bridge"},
+	"agent acp":                 {"never", "Start an ACP agent tool (Antigravity) with its bridge"},
 	"agent codex-bridge":        {"never", "Serve a Codex session"},
 	"agent bridge":              {"never", "Serve a Claude Code session"},
 	"agent link chimera":        {"never", "Connect a Chimera mod"},

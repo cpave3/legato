@@ -236,7 +236,7 @@ func TestFormsBecomeQuestionsAndTheirAnswersAreTyped(t *testing.T) {
 			"tags":  map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []any{"a", "b"}}},
 		}}})
 	raised := h.event("question_request", nil)
-	questions := raised["questions"].([]question)
+	questions := decodeQuestions(t, raised["questions"])
 	var ids []string
 	for _, asked := range questions {
 		ids = append(ids, asked.ID)
@@ -265,7 +265,7 @@ func TestFormsBecomeQuestionsAndTheirAnswersAreTyped(t *testing.T) {
 	h.agent.ask(4, "elicitation/create", map[string]any{"sessionId": "sess-1", "mode": "form", "message": "Name?",
 		"requestedSchema": map[string]any{"type": "object", "properties": map[string]any{"name": map[string]any{"type": "string"}}}})
 	asked := h.event("question_request", func(e map[string]any) bool { return e["requestId"] == "question-4" })
-	if q := asked["questions"].([]question)[0]; q.Question != "Name?" {
+	if q := decodeQuestions(t, asked["questions"])[0]; q.Question != "Name?" {
 		t.Errorf("a one-field form asks its message: %+v", q)
 	}
 	h.post("/questions/question-4", map[string]any{"dismissed": true})

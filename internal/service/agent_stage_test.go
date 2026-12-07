@@ -357,7 +357,7 @@ const withStage = "\n\n---\n\n" + stagePrompt
 // The launch prompt of Claude Code, Codex and Chimera agents asks them to
 // report their stage; a reviewer slot's does not.
 func TestTheLaunchPromptAsksForTheStage(t *testing.T) {
-	for _, name := range []string{"claude-code", "codex", "chimera"} {
+	for _, name := range []string{"claude-code", "codex", "chimera", "antigravity"} {
 		t.Run(name, func(t *testing.T) {
 			db := newServiceTestStore(t)
 			ctx := context.Background()
