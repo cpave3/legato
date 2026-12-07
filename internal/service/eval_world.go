@@ -129,6 +129,11 @@ func (w *EvalWorlds) make(ctx context.Context, req EvalWorldRequest) (EvalWorld,
 	if world.TaskID, err = w.makeTask(ctx, req); err != nil {
 		return world, err
 	}
+	// The Reeve stand-in answers from the broker process, so the script
+	// is kept in the store (LEG-928).
+	if err = SetEvalReeveScript(ctx, w.opts.Store, req.Trial, world.Reeve); err != nil {
+		return world, fmt.Errorf("keep the Reeve script: %w", err)
+	}
 	if world.KnowledgeRoot, err = w.makeKnowledge(ctx, req); err != nil {
 		return world, err
 	}
@@ -348,5 +353,7 @@ func (w *EvalWorlds) TearDown(ctx context.Context, trial string) error {
 	if w.opts.DataDir != "" {
 		errs = append(errs, os.RemoveAll(filepath.Join(w.opts.DataDir, EvalKnowledgeFolder, trial)))
 	}
+	// The script goes; the questions asked are kept.
+	errs = append(errs, w.opts.Store.RemoveEvalReeveScript(ctx, trial))
 	return errors.Join(errs...)
 }

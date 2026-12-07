@@ -2123,6 +2123,18 @@ func (a *agentService) resolveAgentAddress(ctx context.Context, address string) 
 	return ctx, execution.ExecutionTaskID, nil
 }
 
+// QueueMessageTo queues a message, as it is, for the agent an address names
+// (a task ID for its main slot, or a running execution's ID), as
+// SendPeerMessage delivers: the message carries its own tag. The Reeve
+// stand-in (EvalReeve) answers through it.
+func (a *agentService) QueueMessageTo(ctx context.Context, address, message string) error {
+	recipientCtx, recipientTaskID, err := a.resolveAgentAddress(ctx, address)
+	if err != nil {
+		return err
+	}
+	return a.QueueMessage(recipientCtx, recipientTaskID, message)
+}
+
 // formatPeerMessage frames another agent's words for delivery. The opening
 // `[legato peer <sender>]` tag tells them from Legato's own `[legato ...]`
 // messages and from what a person typed; the footer tells the recipient how

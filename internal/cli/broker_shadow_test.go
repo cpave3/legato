@@ -60,19 +60,49 @@ func TestTheBrokerServesAShadowOnlyItsToolItsReadsAndItsStep(t *testing.T) {
 	}
 }
 
-// A pure trial's agent is not held to the shadow's broker: what it may ask
-// beyond its reads is the eval policy layer's (LEG-928).
-func TestTheBrokerServesAPureTrialsAgentAsAnyOther(t *testing.T) {
+// A pure trial's agent (LEG-928) asks the host broker what a shadow may,
+// and of legato it may also note on its own task. Everything else (a peer
+// message, an operator item, a block, a note on another card) is refused
+// without asking, coded eval_session, and audited.
+func TestTheBrokerServesAPureTrialsAgentOnlyWhatWorksInsideItsTrial(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	execID, token := brokerSession(t, s, "abc123")
-	if err := s.SetExecutionEvalMark(context.Background(), execID, store.ExecutionEvalTrial); err != nil {
+	ctx := context.Background()
+	if err := s.SetExecutionEvalMark(ctx, execID, store.ExecutionEvalTrial); err != nil {
 		t.Fatal(err)
 	}
 	served := func(context.Context, cli.BrokerCaller, json.RawMessage) (any, error) { return "served", nil }
-	h := cli.NewBrokerHandler(s, cli.BrokerDeps{Ops: map[string]cli.BrokerOp{"work.declare": served}})
-	if out, err := call(h, token, "work.declare", map[string]any{}); err != nil || out != "served" {
-		t.Fatalf("work.declare: %v %v", out, err)
+	h := cli.NewBrokerHandler(s, cli.BrokerDeps{Ops: map[string]cli.BrokerOp{
+		"cli.run": served, "mcp.list": served, "mcp.call": served, "credential.value": served, "work.declare": served, "review_pass.feedback": served,
+	}})
+	for _, op := range []string{"mcp.list", "mcp.call", "credential.value"} {
+		if out, err := call(h, token, op, map[string]any{}); err != nil || out != "served" {
+			t.Errorf("%s: %v %v", op, out, err)
+		}
+	}
+	for _, args := range [][]string{{"workflow", "step", "complete", "--output", "x=1"}, {"task", "note", "found it"}, {"task", "note", "abc123", "found it", "--json"}} {
+		if out, err := call(h, token, "cli.run", map[string]any{"args": args}); err != nil || out != "served" {
+			t.Errorf("legato %v: %v %v", args, out, err)
+		}
+	}
+	refused := 0
+	for _, op := range []string{"work.declare", "review_pass.feedback"} {
+		refused++
+		if _, err := call(h, token, op, map[string]any{}); code(err) != "eval_session" {
+			t.Errorf("%s: %v, want eval_session", op, err)
+		}
+	}
+	for _, args := range [][]string{{"task", "note", "other1", "hi"}, {"task", "note", "--file", "x"}, {"agent", "message", "x", "hi"},
+		{"agent", "broadcast", "hi"}, {"work", "declare", "x"}, {"task", "update", "abc123", "Done"}} {
+		refused++
+		if _, err := call(h, token, "cli.run", map[string]any{"args": args}); code(err) != "eval_session" {
+			t.Errorf("legato %v: %v, want eval_session", args, err)
+		}
+	}
+	entries, err := s.ListCredentialAudit(ctx, store.CredentialAuditFilter{Event: "refuse", ExecutionID: execID})
+	if err != nil || len(entries) != refused {
+		t.Fatalf("audited refusals = %d (%v), want %d", len(entries), err, refused)
 	}
 }

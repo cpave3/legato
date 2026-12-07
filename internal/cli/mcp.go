@@ -73,6 +73,10 @@ type MCPOptions struct {
 	// Reeve serves the Reeve's own tools (docs, instance_status, read_logs,
 	// legato_api), offered only to a session of the Reeve.
 	Reeve *MCPReeve
+	// EvalReeve is the Reeve stand-in a pure trial's agent's message_reeve
+	// reaches (LEG-928). Without it such an agent is not offered
+	// message_reeve: it never reaches the real Reeve.
+	EvalReeve MCPEvalReeve
 }
 
 // LibrettoProbe asks the installed libretto what it can do.
@@ -135,6 +139,12 @@ func MCPServerOptions(opts MCPOptions) mcpserver.Options {
 		}),
 	}
 	server.Instructions = MCPGuidance
+	// A pure trial's agent (LEG-928) reads and writes only its trial's
+	// knowledge root; with none it is given no knowledge base at all.
+	if tools.evalSession() {
+		// codeeval-ignore lost-errors/error-to-success: a trial whose root cannot be found is offered no knowledge tools, never the operator's
+		tools.opts.Knowledge, _ = evalKnowledge(context.Background(), opts.Store, opts.ExecutionID, opts.Knowledge)
+	}
 	// A handed-off task's session names its branches after the main's task.
 	branches, _ := service.HandoffSessionBranches(context.Background(), opts.Store, opts.TaskID)
 	if opts.Credentials != nil {
@@ -229,6 +239,10 @@ func (m *mcpTools) all() []mcpserver.Tool {
 			tools = append(tools, m.knowledgeRead(), m.knowledgeSearch())
 		}
 		return tools
+	}
+	// A pure trial's agent (LEG-928) gets what works inside its trial.
+	if m.evalSession() {
+		return m.evalTools()
 	}
 	tools := []mcpserver.Tool{
 		m.showArtifact(), m.showCard(), m.showComponents(), m.showVideo(), m.showStudio(),

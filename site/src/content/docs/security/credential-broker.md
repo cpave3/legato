@@ -164,6 +164,8 @@ See the [configuration reference](/legato/reference/configuration/) for every cr
 
 An agent that an [eval](/legato/using/evals/) starts (a shadow run's, or a pure trial's) never asks you. It can use a credential only to read (operations such as `read`, `search`, `git.read` and `api.read`), and only where the rule is `auto`. Everything else is refused at once: a write or a push whatever its rule, an SSH login, and a read whose rule would ask. Each refusal is in the audit log and in the run's trace, and none shows in Attention.
 
+The same goes for what such an agent asks of Legato itself: a Legato command or tool it may not use (a message to another agent, a post for you, a block on a card) is refused at once and recorded in the audit log under the credential `legato`.
+
 ## Grants
 
 When you allow a use, you choose how far it goes. The approval offers the rule's mode and every stricter one: a `session` rule offers **For this session**, **For 30 minutes** and **Once**.

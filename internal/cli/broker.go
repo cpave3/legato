@@ -76,6 +76,8 @@ func NewBrokerHandler(db *store.Store, deps BrokerDeps) broker.Handler {
 	// and credential values, which the credential broker lets it only read.
 	shadowAllowed := maps.Clone(blindAllowed)
 	shadowAllowed["credential.value"] = true
+	// A pure trial's agent (LEG-928) may ask the same; of legato it may
+	// also note on its own task (trialCommand).
 	return func(ctx context.Context, req broker.Request) (out any, runErr error) {
 		// Broker ownership can move during authentication as well as during a
 		// long poll. Do not turn host shutdown into a permanent relay failure.
@@ -112,7 +114,7 @@ func NewBrokerHandler(db *store.Store, deps BrokerDeps) broker.Handler {
 		if !ok {
 			return nil, refuse("unknown_op", "no such operation: "+req.Op)
 		}
-		if err := refuseShadow(ctx, db, caller, req, shadowAllowed); err != nil {
+		if err := refuseTrial(ctx, db, caller, req, shadowAllowed); err != nil {
 			return nil, err
 		}
 		return serveBlindAware(ctx, db, execution.ID, req, blindAllowed, func() (any, error) { return op(ctx, caller, req.Args) })
@@ -297,31 +299,74 @@ func callBroker(ctx context.Context, socket, token, op string, args, out any) er
 	return broker.Call(ctx, socket, token, op, args, out)
 }
 
-// refuseShadow refuses a shadow run's agent (LEG-921) what it may not ask:
-// any operation but those allowed, and any legato command but workflow step
-// complete and fail. It fails closed: one whose mark cannot be read is
-// refused. Each refusal is audited as the credential broker audits its
-// own, so the trace counts it (broker_refusals), and none asks anyone.
-func refuseShadow(ctx context.Context, db *store.Store, caller BrokerCaller, req broker.Request, allowed map[string]bool) error {
+// refuseTrial refuses a trial's agent what it may not ask: a shadow run's
+// (LEG-921) or a pure trial's (LEG-928). Of the operations, only those
+// allowed; of legato, only workflow step complete and fail, and for a pure
+// trial a note on its own task (trialCommand). It fails closed: one whose
+// mark cannot be read is refused as a shadow's. Each refusal is audited
+// (auditTrialRefusal), so the trace counts it, and none asks anyone.
+func refuseTrial(ctx context.Context, db *store.Store, caller BrokerCaller, req broker.Request, allowed map[string]bool) error {
 	mark, err := db.ExecutionEvalMark(ctx, caller.ExecutionID)
-	if err == nil && mark != store.ExecutionEvalShadow {
+	if err == nil && mark == "" {
 		return nil
+	}
+	if err != nil {
+		mark = store.ExecutionEvalShadow
 	}
 	operation := req.Op
 	switch {
 	case err != nil, !allowed[req.Op]:
-	case req.Op == "cli.run" && !blindCommand(req.Args):
+	case req.Op == "cli.run" && !trialCommand(mark, caller, req.Args):
 		operation = "legato " + strings.Join(commandArgs(req.Args, 2), " ")
 	default:
 		return nil
 	}
-	message := "this agent is a shadow run's: it may only read, so " + operation + " is refused without asking"
+	return refuseForTrial(ctx, db, caller, mark, operation)
+}
+
+// trialCommand says whether a forwarded legato command is one a trial's
+// agent may run: completing or failing its step, and for a pure trial a
+// note on its own task (task note <text>, or task note <its task> <text>).
+func trialCommand(mark string, caller BrokerCaller, raw json.RawMessage) bool {
+	if blindCommand(raw) {
+		return true
+	}
+	if mark != store.ExecutionEvalTrial {
+		return false
+	}
+	var in struct {
+		Args []string `json:"args"`
+	}
+	if err := json.Unmarshal(raw, &in); err != nil || len(in.Args) < 3 || in.Args[0] != "task" || in.Args[1] != "note" {
+		return false
+	}
+	var positionals []string
+	for _, arg := range in.Args[2:] {
+		switch {
+		case arg == "--json":
+		case strings.HasPrefix(arg, "-"):
+			return false
+		default:
+			positionals = append(positionals, arg)
+		}
+	}
+	return len(positionals) == 1 || len(positionals) == 2 && positionals[0] == caller.TaskID
+}
+
+// refuseForTrial refuses a trial's agent an operation, auditing it as the
+// credential broker audits its own refusals, so the trace counts it
+// (broker_refusals). Its code is shadow_session or eval_session.
+func refuseForTrial(ctx context.Context, db *store.Store, caller BrokerCaller, mark, operation string) error {
+	code, message := "shadow_session", "this agent is a shadow run's: it may only read, so "+operation+" is refused without asking"
+	if mark == store.ExecutionEvalTrial {
+		code, message = "eval_session", "this agent is an eval trial's: it may act only inside its trial, so "+operation+" is refused without asking"
+	}
 	if _, auditErr := db.AppendCredentialAudit(ctx, store.CredentialAuditEntry{Event: "refuse", ExecutionID: caller.ExecutionID, TaskID: caller.TaskID,
 		Credential: shadowAuditCredential, Operation: operation, Detail: message}); auditErr != nil {
 		// codeeval-ignore lost-errors/log-and-continue: the refusal stands whether or not it is recorded; a row not written is one the trace does not count, as with the credential broker's own audit
-		log.Printf("broker: auditing a shadow's refusal: %v", auditErr)
+		log.Printf("broker: auditing a trial's refusal: %v", auditErr)
 	}
-	return refuse("shadow_session", message)
+	return refuse(code, message)
 }
 
 // shadowAuditCredential is what an audited refusal of the host broker names

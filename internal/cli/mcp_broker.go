@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/cpave3/legato/internal/engine/mcpserver"
+	"github.com/cpave3/legato/internal/engine/store"
 )
 
 // MCPBrokerOps serve Legato's MCP tools over the broker: `legato mcp serve`
@@ -27,7 +28,7 @@ func MCPBrokerOps(build func(BrokerCaller) MCPOptions) map[string]BrokerOp {
 				specs = append(specs, tool.Spec())
 			}
 			instructions := opts.Instructions
-			if built.Upstream != nil && caller.TaskID != "" && !MCPSessionBlind(ctx, built.Store, caller.ExecutionID) && !MCPSessionShadow(ctx, built.Store, caller.ExecutionID) {
+			if built.Upstream != nil && caller.TaskID != "" && !MCPSessionBlind(ctx, built.Store, caller.ExecutionID) && mcpTrialMark(ctx, built.Store, caller.ExecutionID) == "" {
 				upstream, guidance := upstreamSpecs(ctx, built.Upstream, caller, opts.Tools)
 				specs = append(specs, upstream...)
 				instructions += guidance
@@ -46,10 +47,10 @@ func MCPBrokerOps(build func(BrokerCaller) MCPOptions) map[string]BrokerOp {
 			// whatever list the session holds.
 			if isUpstreamName(args.Name) {
 				built := build(caller)
-				if up := built.Upstream; up != nil && caller.TaskID != "" && !MCPSessionBlind(ctx, built.Store, caller.ExecutionID) && !MCPSessionShadow(ctx, built.Store, caller.ExecutionID) {
+				if up := built.Upstream; up != nil && caller.TaskID != "" && !MCPSessionBlind(ctx, built.Store, caller.ExecutionID) && mcpTrialMark(ctx, built.Store, caller.ExecutionID) == "" {
 					return callUpstream(ctx, up, caller, args.Name, args.Arguments), nil
 				}
-				return nil, refuse("unknown_tool", "this session has no tool named "+args.Name)
+				return nil, refuseUnknownTool(ctx, build(caller).Store, caller, args.Name)
 			}
 			for _, tool := range server(caller).Tools {
 				if tool.Name != args.Name {
@@ -63,9 +64,20 @@ func MCPBrokerOps(build func(BrokerCaller) MCPOptions) map[string]BrokerOp {
 				}
 				return map[string]any{"text": result.Text, "data": result.Data, "images": result.Images}, nil
 			}
-			return nil, refuse("unknown_tool", "this session has no tool named "+args.Name)
+			return nil, refuseUnknownTool(ctx, build(caller).Store, caller, args.Name)
 		},
 	}
+}
+
+// refuseUnknownTool refuses a call of a tool the session was not offered.
+// A trial's agent (a shadow's or a pure trial's) is refused it as its
+// policy layer refuses, audited so the trace counts it (LEG-928); any
+// other session's is simply unknown.
+func refuseUnknownTool(ctx context.Context, db *store.Store, caller BrokerCaller, name string) error {
+	if mark := mcpTrialMark(ctx, db, caller.ExecutionID); mark != "" {
+		return refuseForTrial(ctx, db, caller, mark, "mcp "+name)
+	}
+	return refuse("unknown_tool", "this session has no tool named "+name)
 }
 
 // MCPRelay is a server whose tools are the host's, relayed through the
