@@ -110,6 +110,10 @@ type AgentSession struct {
 	CardTaskID string
 	// Reeve is true for the agent of this Legato itself.
 	Reeve bool
+	// Eval is true for an eval's agent (LEG-923): one whose execution an
+	// eval marked, or that runs on or concerns an eval task (IsEval). Agent
+	// lists tag it "Eval".
+	Eval bool
 	// ReeveName is the Reeve's name (reeve.name) on the Reeve's agent, ""
 	// when it has none; its Title is then the name.
 	ReeveName string
@@ -1508,6 +1512,8 @@ func (a *agentService) ListAgents(ctx context.Context) ([]AgentSession, error) {
 	result := make([]AgentSession, len(sessions))
 	// Read once, when an agent waits on the Reeve.
 	reeveReachable := sync.OnceValue(func() bool { return reeveReachableIn(ctx, a.store, a.reeveWakes) })
+	// The eval marks, read once for the list; unread, no agent is tagged.
+	evalMarks, _ := ReadEvalMarks(ctx, a.store)
 	for i, s := range sessions {
 		startedAt, err := time.Parse("2006-01-02 15:04:05", s.StartedAt)
 		if err != nil {
@@ -1579,6 +1585,7 @@ func (a *agentService) ListAgents(ctx context.Context) ([]AgentSession, error) {
 			Slot:              s.Slot,
 			CardTaskID:        s.TaskID,
 			Reeve:             IsReeveTask(ctx, a.store, s.TaskID),
+			Eval:              evalMarks.IsEvalExecution(s.ExecutionID) || evalMarks.IsEval(s.TaskID),
 			WorkingDir:        s.WorkingDir,
 			CloneID:           s.CloneID,
 			CloneRepo:         s.CloneRepo,

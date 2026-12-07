@@ -476,6 +476,7 @@ func (s *WorkflowService) Show(ctx context.Context, runID string) (*store.Workfl
 	s.addDetails(ctx, view)
 	addOutputWarnings(view)
 	s.addTrialRefusals(ctx, view)
+	s.addShadowView(ctx, view)
 	s.addRunOutputs(ctx, view)
 	s.addAttemptAgents(ctx, view)
 	s.addResumable(ctx, view)

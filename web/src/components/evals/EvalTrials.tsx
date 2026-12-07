@@ -3,6 +3,7 @@
 // or not scored, and its run.
 import { Link } from "react-router-dom"
 import type { EvalTrial } from "../../lib/evalScorecard"
+import { trialReason } from "../../lib/evalTrials"
 import { Chip, type ChipTone } from "../ui/Chip"
 import { EmptyLine, ListRow, ListRows, ListSection } from "../shell/ListParts"
 
@@ -21,8 +22,17 @@ function TrialRow({ trial, now }: { trial: EvalTrial; now: number }) {
   return <ListRow label={trial.id}
     meta={<><Chip>{trial.mode}</Chip><Chip tone={state.tone}>{state.label}</Chip><span title={new Date(trial.created_ms).toLocaleString()}>{when}</span></>}
     title={<>Variant {trial.variant}</>}
-    summary={trial.reason && <span className="text-lw-text-2">{trial.reason}</span>}
-    actions={trial.run_id && <Link to={`/workflows/runs/${encodeURIComponent(trial.run_id)}`} className="px-4 font-lw-mono text-xs text-lw-link hover:underline">Run {trial.run_id}</Link>} />
+    summary={trial.reason && <ReasonLine reason={trial.reason} />}
+    actions={trial.run_id && <Link to={`/workflows/runs/${encodeURIComponent(trial.run_id)}`} className="px-4 font-lw-mono text-xs text-lw-link hover:underline">Run {trial.run_id}</Link>}
+    footer={trial.primary_run_id && <p className="m-0 px-4 pb-3 text-xs text-lw-text-2">Beside <Link to={`/workflows/runs/${encodeURIComponent(trial.primary_run_id)}`} className="font-lw-mono text-lw-link hover:underline">{trial.primary_run_id}</Link></p>} />
+}
+
+// ReasonLine says why a trial was skipped, waits or was not scored, in
+// words, with its code and details after them (LEG-923).
+function ReasonLine({ reason }: { reason: string }) {
+  const { words, code, details } = trialReason(reason)
+  if (!words) return <span className="font-lw-mono text-xs">{reason}</span>
+  return <span>{words}{details && <>: {details}</>} <span className="font-lw-mono text-xs text-lw-faint">{code}</span></span>
 }
 
 export function EvalTrials({ trials, error, now }: { trials: EvalTrial[] | null; error: string | null; now: number }) {

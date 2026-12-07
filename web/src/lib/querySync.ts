@@ -74,7 +74,7 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
       exact(queryKeys.navigationSummary(baseUrl))
       break
     case "workflow_changed":
-      exact(queryKeys.workflowRuns(baseUrl))
+      prefix(queryKeys.workflowRuns(baseUrl))
       prefix([baseUrl, "workflow-stats"])
       prefix([baseUrl, "workflow-runs-of"])
       // A run's change refreshes that run's page, never every run's.
@@ -159,7 +159,7 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
       exact(queryKeys.shipping(baseUrl))
       prefix([baseUrl, "board"])
       prefix([baseUrl, "task"])
-      exact(queryKeys.workflowRuns(baseUrl))
+      prefix(queryKeys.workflowRuns(baseUrl))
       prefix([baseUrl, "workflow-stats"])
       prefix([baseUrl, "workflow-runs-of"])
       prefix([baseUrl, "workflow-run"])

@@ -24,9 +24,14 @@ export type ScheduleState = { description:string; timezone:string; next:string[]
 export type WorkflowTriggerState = { trigger:string; file_enabled:boolean; enabled:boolean; overridden:boolean; max_runs_per_day?:number; schedule?:ScheduleState | null }
 export type WorkflowDiscovery = { definitions:WorkflowDefinition[] | null; errors:{path:string;error:string}[] | null; repositories?:WorkflowRepositoryPreset[] | null; trigger_states?:Record<string,WorkflowTriggerState[]> | null; folders?:WorkflowFolder[] | null }
 export type WorkflowRunStepSummary = { step_id:string; title:string; status:string; trigger?:string }
-export type WorkflowRun = { id:string; workflow_name:string; workflow_title:string; definition_source:string; definition_digest:string; definition_json?:string; inputs_json:string; status:string; current_step_id:string; task_id?:string; related_task_id?:string; related_task_title?:string; steps?:WorkflowRunStepSummary[]; error?:string; needs_attention?:boolean; attention_reason?:string; attention_last_known?:boolean; waiting_at?:"gate"|"manual"|"paused"|""; output_warning?:string; parent_run_id?:string; parent_step_path?:string; outputs_json?:string; created_at:string; started_at?:string; completed_at?:string }
+export type WorkflowRun = { id:string; workflow_name:string; workflow_title:string; definition_source:string; definition_digest:string; definition_json?:string; inputs_json:string; status:string; current_step_id:string; task_id?:string; related_task_id?:string; related_task_title?:string; steps?:WorkflowRunStepSummary[]; error?:string; needs_attention?:boolean; attention_reason?:string; attention_last_known?:boolean; waiting_at?:"gate"|"manual"|"paused"|""; output_warning?:string; parent_run_id?:string; parent_step_path?:string; outputs_json?:string; trial_mode?:"shadow"|"pure"|""; trial_refusals?:number; created_at:string; started_at?:string; completed_at?:string }
 // path keys a step instance in its run (each/2/build in a loop's pass, LEG-490); step_id is its ID alone.
-export type WorkflowStepRun = { run_id:string; step_id:string; path?:string; parent_path?:string; pass?:number|null; step_order:number; title:string; executor_type:string; definition_json?:string; resolved_inputs_json:string; outputs_json:string; status:string; latest_attempt:number; error?:string; error_code?:string; error_link?:string; output_warning?:string; child_run_id?:string; started_at?:string; completed_at?:string }
+export type WorkflowStepRun = { run_id:string; step_id:string; path?:string; parent_path?:string; pass?:number|null; step_order:number; title:string; executor_type:string; definition_json?:string; resolved_inputs_json:string; outputs_json:string; status:string; latest_attempt:number; error?:string; error_code?:string; error_link?:string; output_warning?:string; child_run_id?:string; trial_refusals?:string[]|null; captured?:CapturedStepEffect; started_at?:string; completed_at?:string }
+// A trial step's captured effect (LEG-923): what it would have sent, beside
+// the primary run's same step, which really sent.
+export type CapturedStepEffect = { effect:string; provider?:string; payload?:unknown; captured_at:string; primary?:{ run_id:string; status:string; resolved_inputs_json?:string; outputs_json?:string } }
+// A shadow trial between a primary run and its shadow (LEG-923).
+export type RunTrialLink = { trial_id:string; eval:string; variant?:string; status:string; reason?:string; primary_run_id:string; run_id?:string }
 /** GateDetails is what a gate step asks (a run view's details, by step). */
 // plan and design are what the gate decides on, by ID (its plan or design
 // field); subject is that design or plan as it stands now, and verdicts the
@@ -65,11 +70,13 @@ export type ReviewRunDetails = { phase:string; pass:number; summary:string; bloc
 // what says whether the run needs the operator (an older server sends none).
 // graph is the workflow graph of the run's own copy of its definition;
 // definition_changed and definition_missing compare that copy with the file.
-export type WorkflowRunView = { run:WorkflowRun; steps:WorkflowStepRun[] | null; attempts:WorkflowAttempt[] | null; artifacts:WorkflowArtifact[] | null; details?:Record<string,unknown> | null; trigger_kind?:string; resume_task_id?:string; resume_agent_state?:"" | "running" | "waiting"; can_resume_agent?:boolean; graph?:WorkflowGraphModel | null; definition_changed?:boolean; definition_missing?:boolean; output_warnings?:string[] | null; work?:RunWork }
+export type WorkflowRunView = { run:WorkflowRun; steps:WorkflowStepRun[] | null; attempts:WorkflowAttempt[] | null; artifacts:WorkflowArtifact[] | null; details?:Record<string,unknown> | null; trigger_kind?:string; resume_task_id?:string; resume_agent_state?:"" | "running" | "waiting"; can_resume_agent?:boolean; graph?:WorkflowGraphModel | null; definition_changed?:boolean; definition_missing?:boolean; output_warnings?:string[] | null; work?:RunWork; shadow_of?:RunTrialLink; shadows?:RunTrialLink[] | null }
 
 async function decode<T>(response:Response):Promise<T> { if (!response.ok) throw new Error(await response.text()); return response.json() }
 export const fetchWorkflows=(baseUrl:string)=>apiFetch(baseUrl,"/api/workflows").then(decode<WorkflowDiscovery>)
-export const fetchWorkflowRuns=(baseUrl:string)=>apiFetch(baseUrl,"/api/workflow-runs").then(decode<WorkflowRun[]>)
+// The runs list leaves out the runs an eval started unless trials is on
+// (LEG-923); then it lists them too.
+export const fetchWorkflowRuns=(baseUrl:string,trials=false)=>apiFetch(baseUrl,`/api/workflow-runs?trials=${trials?"all":"exclude"}`).then(decode<WorkflowRun[]>)
 // WorkflowStats is each workflow's newest run and its runs and failures on
 // each of days, the last 7 dates of the viewer's zone, oldest first.
 export type WorkflowDayCount = { runs:number; failed:number }

@@ -27,8 +27,9 @@ function useReeveWait(agent: AgentInfo, label: string): string {
 
 // AgentRowMarks are the exceptions of an agent's row, as icons after its
 // key (LEG-873): an error or what needs the operator, a wait on the Reeve,
-// a context window 70% full or more, sub-agents still running, the sandbox
-// left open, notifications, and a note to read. Nothing when all is usual.
+// a context window 70% full or more, sub-agents still running, the Eval tag
+// of an eval's agent (LEG-923), the sandbox left open, notifications, and a
+// note to read. Nothing when all is usual.
 export function AgentRowMarks({ agent, contextShare, size = 12 }: { agent: AgentInfo; contextShare?: number; size?: number }) {
   const reeve = useReeveName()
   const needs = needsYouWords(agent)
@@ -45,6 +46,7 @@ export function AgentRowMarks({ agent, contextShare, size = 12 }: { agent: Agent
         <Mark label={`Context ${contextShare}% full`} className={contextShare >= 85 ? "text-lw-error" : "text-lw-needs"}><Gauge {...icon} /></Mark>
       )}
       {subagents && <Mark label={subagents} className="text-lw-live"><Bot {...icon} /></Mark>}
+      {agent.eval && <span title="An eval's agent: a trial or a judge, not your work" className="shrink-0 rounded-sm bg-lw-raised px-1 text-[0.6875rem] font-medium leading-4 text-lw-text-2">Eval</span>}
       {agent.unsandboxed && <Mark label="Outside Legato's sandbox: it sees your whole home folder" className="text-lw-needs"><ShieldOff {...icon} /></Mark>}
       {agent.docker_host_network && <Mark label="Its containers may use the host's network" className="text-lw-needs"><Network {...icon} /></Mark>}
       {agent.notify_enabled && <Mark label="Notifications on" className="text-lw-link"><Bell {...icon} /></Mark>}

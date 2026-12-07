@@ -28,6 +28,8 @@ type AgentCompact struct {
 	DockerHostNetwork bool      `json:"docker_host_network,omitempty"`
 	StartedAt         time.Time `json:"started_at"`
 	Reeve             bool      `json:"reeve,omitempty"`
+	// Eval: an eval's agent (LEG-923).
+	Eval bool `json:"eval,omitempty"`
 	// BackgroundJobs is what the agent started that still runs.
 	BackgroundJobs []store.BackgroundJob `json:"background_jobs,omitempty"`
 	// HookGate is what a held Stop waits on ("checking codeeval").
@@ -48,6 +50,7 @@ func (s *Server) compactAgents(ctx context.Context, agents []service.AgentSessio
 			TaskID: a.TaskID, CardTaskID: resp.CardTaskID, Slot: resp.Slot, Title: a.Title, Group: a.Group,
 			Status: a.Status, Activity: a.Activity, OpenItems: a.OpenItems, Sandboxed: a.Sandboxed, DockerHostNetwork: a.DockerHostNetwork, StartedAt: a.StartedAt,
 			Reeve:            a.Reeve,
+			Eval:             a.Eval,
 			BackgroundJobs:   a.BackgroundJobs,
 			HookGate:         a.HookGate,
 			WorkingDir:       a.WorkingDir,

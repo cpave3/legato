@@ -280,7 +280,7 @@ var workflowInputKeyPattern = regexp.MustCompile(`^[^[:cntrl:].\[\]$]+$`)
 
 func parseWorkflowRunFilter(r *http.Request) (store.WorkflowRunFilter, error) {
 	query := r.URL.Query()
-	for _, name := range []string{"status", "workflow_name", "limit"} {
+	for _, name := range []string{"status", "workflow_name", "limit", "trials"} {
 		if len(query[name]) > 1 {
 			return store.WorkflowRunFilter{}, fmt.Errorf("query parameter %q must not be repeated", name)
 		}
@@ -290,6 +290,14 @@ func parseWorkflowRunFilter(r *http.Request) (store.WorkflowRunFilter, error) {
 		WorkflowName: query.Get("workflow_name"),
 		Inputs:       map[string]string{},
 		Limit:        100,
+	}
+	switch trials := query.Get("trials"); trials {
+	case "", "all":
+		filter.Trials = store.RunTrialsAll
+	case store.RunTrialsExclude, store.RunTrialsOnly:
+		filter.Trials = trials
+	default:
+		return filter, fmt.Errorf("trials must be all, exclude or only")
 	}
 	if raw := query.Get("limit"); raw != "" {
 		limit, err := strconv.Atoi(raw)

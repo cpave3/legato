@@ -177,6 +177,45 @@ type WorkflowStep struct {
 	// Moot says that a stopped step's pull request no longer needs it, so
 	// it does not need the operator (LEG-733); the service fills it.
 	Moot bool `db:"-" json:"moot,omitempty"`
+	// Captured is what a trial's step would have sent and did not, beside
+	// what the primary's same step did (LEG-923); the service fills it.
+	Captured *CapturedStepEffect `db:"-" json:"captured,omitempty"`
+}
+
+// CapturedStepEffect is a trial step's captured effect as its run page shows
+// it: the effect (the step type), its provider, what it would have sent
+// (Payload, JSON) and when, and Primary, the same step of the run it
+// shadows, nil when the run shadows none or that step never ran.
+type CapturedStepEffect struct {
+	Effect     string             `json:"effect"`
+	Provider   string             `json:"provider,omitempty"`
+	Payload    json.RawMessage    `json:"payload,omitempty"`
+	CapturedAt string             `json:"captured_at"`
+	Primary    *PrimaryStepEffect `json:"primary,omitempty"`
+}
+
+// PrimaryStepEffect is the step of a shadow's primary run at the same path:
+// what it was given (its resolved inputs: a chat message's text, its
+// buttons) and what it gave back (its outputs: the message's ID).
+type PrimaryStepEffect struct {
+	RunID              string `json:"run_id"`
+	Status             string `json:"status"`
+	ResolvedInputsJSON string `json:"resolved_inputs_json,omitempty"`
+	OutputsJSON        string `json:"outputs_json,omitempty"`
+}
+
+// RunTrialLink ties a shadow run and the run it shadows, through their
+// trial (LEG-923): its eval, variant and state, the reason a skipped or
+// unscored one has, the primary run and the shadow's run ("" for one that
+// never started).
+type RunTrialLink struct {
+	TrialID      string `json:"trial_id"`
+	Eval         string `json:"eval"`
+	Variant      string `json:"variant,omitempty"`
+	Status       string `json:"status"`
+	Reason       string `json:"reason,omitempty"`
+	PrimaryRunID string `json:"primary_run_id"`
+	RunID        string `json:"run_id,omitempty"`
 }
 
 type WorkflowStepAttempt struct {
@@ -282,6 +321,12 @@ type WorkflowRunView struct {
 	ResumeTaskID     string   `json:"resume_task_id,omitempty"`
 	ResumeAgentState string   `json:"resume_agent_state,omitempty"`
 	CanResumeAgent   bool     `json:"can_resume_agent,omitempty"`
+	// ShadowOf is the run a shadow run shadows (a child of a shadow: the
+	// primary's child at the same step), nil for any other run; Shadows
+	// are a primary's shadow trials, started or skipped. The service fills
+	// them (LEG-923).
+	ShadowOf *RunTrialLink  `json:"shadow_of,omitempty"`
+	Shadows  []RunTrialLink `json:"shadows,omitempty"`
 }
 
 // RetitleWorkflowRun gives a run, and its task when it has one, a new title:
@@ -1177,7 +1222,18 @@ type WorkflowRunFilter struct {
 	// WithSteps fills each run's Steps. The runs list asks for it; callers
 	// that only count or scan runs do not.
 	WithSteps bool
+	// Trials says which runs an eval started (a trial mode) are listed:
+	// RunTrialsAll (every run, the default), RunTrialsExclude or
+	// RunTrialsOnly.
+	Trials string
 }
+
+// Which eval trials a runs list keeps (WorkflowRunFilter.Trials).
+const (
+	RunTrialsAll     = ""
+	RunTrialsExclude = "exclude"
+	RunTrialsOnly    = "only"
+)
 
 func (s *Store) ListWorkflowRuns(ctx context.Context, filter WorkflowRunFilter) ([]WorkflowRun, error) {
 	if filter.Limit <= 0 {
@@ -1194,6 +1250,12 @@ func (s *Store) ListWorkflowRuns(ctx context.Context, filter WorkflowRunFilter) 
 	if filter.WorkflowName != "" {
 		conditions = append(conditions, "workflow_name = ?")
 		args = append(args, filter.WorkflowName)
+	}
+	switch filter.Trials {
+	case RunTrialsExclude:
+		conditions = append(conditions, "trial_mode = ''")
+	case RunTrialsOnly:
+		conditions = append(conditions, "trial_mode != ''")
 	}
 	keys := make([]string, 0, len(filter.Inputs))
 	for key := range filter.Inputs {

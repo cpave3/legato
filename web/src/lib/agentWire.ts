@@ -145,6 +145,8 @@ export interface AgentInfo {
   context_window?: number
   // The agent of this Legato itself, pinned first.
   reeve?: boolean
+  // An eval's agent (a trial's, a judge's): agent lists tag it Eval.
+  eval?: boolean
   // What the agent started that still runs and will wake it; absent for
   // none. See docs/ai/agent-states.md.
   background_jobs?: BackgroundJob[]

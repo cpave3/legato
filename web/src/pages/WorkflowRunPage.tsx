@@ -24,6 +24,7 @@ import { WorkflowItemHeader } from "../components/workflow-canvas/WorkflowItemHe
 import { InlineNotice } from "../components/ui/InlineNotice"
 import { RunHeader } from "../components/workflow-run/RunHeader"
 import { RunScoresCard } from "../components/workflow-run/RunScores"
+import { CapturedEffects, ShadowNotice } from "../components/workflow-run/RunShadow"
 import { NowFold } from "../components/workflow-run/nowState"
 import { Now } from "../components/workflow-run/RunNow"
 import { AuthorLeftRunning } from "../components/workflow-run/RunReviewLoop"
@@ -37,7 +38,8 @@ const live = new Set(["running", "waiting", "suspended"])
 
 // Notices are what the page says about the run beside what it shows: a
 // refresh that failed, a definition that changed, why an ended run ended.
-type Notices = { refreshFailed: ReactNode; changed: ReactNode; ended: ReactNode }
+// A trial's banner, or a primary's shadows (LEG-923), lead them.
+type Notices = { refreshFailed: ReactNode; changed: ReactNode; ended: ReactNode; shadow: ReactNode }
 
 function runNotices(view: WorkflowRunView, secrets: string[], fetch: { error: string | null; refreshing: boolean; refresh: () => Promise<void> }): Notices {
   const run = view.run
@@ -51,6 +53,7 @@ function runNotices(view: WorkflowRunView, secrets: string[], fetch: { error: st
       <span>{view.definition_missing ? "This workflow's file is gone." : "This workflow has changed since this run."}</span> <span>The graph is the run's own copy.</span>
     </p>,
     ended: endedQuietly && run.error && <p className="text-body-dense text-lw-text-2">{redact(run.error, secrets)}</p>,
+    shadow: <ShadowNotice view={view} />,
   }
 }
 
@@ -76,11 +79,12 @@ function RunList({ page, onGraph, needsYou }: { page: RunPage; onGraph?: () => v
   const { view, now, secrets, notices } = page
   const run = view.run
   return <DetailPage header={<RunHeader view={view} now={now} where={page.where} actions={<>{page.goTo}{page.cancel}</>} />}
-    notices={<>{notices.ended}{notices.refreshFailed}{notices.changed}</>}>
+    notices={<>{notices.shadow}{notices.ended}{notices.refreshFailed}{notices.changed}</>}>
         {page.nowPanel}
         <AuthorLeftRunning key={`author:${page.graphKey}`} view={view} />
         {needsYou}
         <RunScoresCard runId={page.runId} now={now} />
+        <CapturedEffects view={view} secrets={secrets} />
         {onGraph && <div className="mt-7 flex justify-end">
           <Button variant="outline" size="sm" aria-pressed={false} onClick={onGraph}>Graph</Button>
         </div>}
@@ -127,6 +131,7 @@ function RunCanvas({ page, graph, selection, narrow, onList }: { page: RunPage; 
     <AuthorLeftRunning key={`author:${page.graphKey}`} view={view} />
     <NeedsYouList rows={graph.needsYou} steps={steps} runId={page.runId} refresh={page.refresh} onFocus={focusNode} card={{ folded: folds.folded("needs"), onFold: () => folds.toggle("needs") }} />
     <RunScoresCard runId={page.runId} now={page.now} card={{ folded: folds.folded("scores"), onFold: () => folds.toggle("scores") }} />
+    <CapturedEffects view={view} secrets={secrets} card={{ folded: folds.folded("captured"), onFold: () => folds.toggle("captured") }} />
     {page.inputs.length > 0 && <DockCard label="Inputs" folded={folds.folded("inputs")} onFold={() => folds.toggle("inputs")} heading={<h2 className={cardTitle}>Inputs<span className="font-normal tabular-nums text-lw-text-2">{page.inputs.length}</span></h2>}>
       <ValueList secrets={secrets} values={page.inputs} clamp className="px-4 pb-3" />
     </DockCard>}
@@ -134,8 +139,9 @@ function RunCanvas({ page, graph, selection, narrow, onList }: { page: RunPage; 
       <StepOutline steps={steps} run={run} now={page.now} selected={selected} onPick={focusNode} />
     </DockCard>}
   </>
-  const anyNotice = notices.refreshFailed || notices.changed || notices.ended
-  const shownNotices = anyNotice && <>{notices.refreshFailed}{notices.changed}{notices.ended && <div className="rounded-lg border border-lw-line bg-lw-surface px-3 py-2">{notices.ended}</div>}</>
+  const trial = Boolean(view.shadow_of || view.run.trial_mode || (view.shadows ?? []).length > 0)
+  const anyNotice = notices.refreshFailed || notices.changed || notices.ended || trial
+  const shownNotices = anyNotice && <>{trial && notices.shadow}{notices.refreshFailed}{notices.changed}{notices.ended && <div className="rounded-lg border border-lw-line bg-lw-surface px-3 py-2">{notices.ended}</div>}</>
   return <main className="flex min-h-0 flex-1 flex-col overflow-hidden font-lw text-lw-text">
     <RunHeader view={view} now={page.now} where={page.where} actions={<>
       {page.goTo}

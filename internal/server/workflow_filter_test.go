@@ -39,6 +39,22 @@ func TestWorkflowRunsEndpointForwardsGenericFilters(t *testing.T) {
 	}
 }
 
+// The Runs tab leaves eval trials out unless its Eval trials filter is on
+// (LEG-923); an API caller that names nothing gets every run.
+func TestWorkflowRunsEndpointForwardsTheTrialsFilter(t *testing.T) {
+	t.Parallel()
+	for query, want := range map[string]string{"": store.RunTrialsAll, "trials=exclude": store.RunTrialsExclude, "trials=only": store.RunTrialsOnly, "trials=all": store.RunTrialsAll} {
+		workflows := &filteringWorkflowService{}
+		s := New(nil, nil, nil, "")
+		s.SetWorkflowService(workflows, "", "")
+		rec := httptest.NewRecorder()
+		s.server.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/workflow-runs?"+query, nil))
+		if rec.Code != http.StatusOK || workflows.filter.Trials != want {
+			t.Errorf("%q: status=%d trials=%q, want %q", query, rec.Code, workflows.filter.Trials, want)
+		}
+	}
+}
+
 func TestWorkflowRunsEndpointReturnsAnEmptyCollectionWhenNoRunsMatch(t *testing.T) {
 	t.Parallel()
 	s := New(nil, nil, nil, "")
@@ -68,6 +84,8 @@ func TestWorkflowRunsEndpointRejectsMalformedFilters(t *testing.T) {
 		"status=running&status=failed",
 		"workflow_name=one&workflow_name=two",
 		"limit=1&limit=2",
+		"trials=some",
+		"trials=only&trials=exclude",
 	} {
 		t.Run(query, func(t *testing.T) {
 			s := New(nil, nil, nil, "")

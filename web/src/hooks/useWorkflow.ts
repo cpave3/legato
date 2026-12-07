@@ -58,11 +58,13 @@ export function useEvalJudges() {
   }))
 }
 
-export function useWorkflowRuns() {
+// useWorkflowRuns is the newest runs, without those an eval started unless
+// trials is on (the Runs tab's Eval trials filter, LEG-923).
+export function useWorkflowRuns(trials = false) {
   const { baseUrl } = useServer()
   return queryState(useQuery<WorkflowRun[], Error>({
-    queryKey: queryKeys.workflowRuns(baseUrl),
-    queryFn: () => fetchWorkflowRuns(baseUrl),
+    queryKey: trials ? queryKeys.workflowRunsWithTrials(baseUrl) : queryKeys.workflowRuns(baseUrl),
+    queryFn: () => fetchWorkflowRuns(baseUrl, trials),
   }))
 }
 
