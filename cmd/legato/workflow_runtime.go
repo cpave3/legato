@@ -10,9 +10,11 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/config"
+	"github.com/cpave3/legato/internal/cli"
 	"github.com/cpave3/legato/internal/engine/chimera"
 	"github.com/cpave3/legato/internal/engine/events"
 	gitengine "github.com/cpave3/legato/internal/engine/git"
+	"github.com/cpave3/legato/internal/engine/ipc"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/engine/tmux"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
@@ -43,7 +45,8 @@ type workflowRuntimeOptions struct {
 	// Presets are the repositories runs pick from, read for each run;
 	// the configuration's alone when nil.
 	Presets *service.RepositoryPresetService
-	// Knowledge is the knowledge base the knowledge steps read: the
+	// Knowledge is the knowledge base the knowledge steps read, and
+	// knowledge.write writes when it is also a KnowledgeWriter: the
 	// process's one service (knowledgeFor). Left nil, their steps fail
 	// knowledge_off.
 	Knowledge service.KnowledgeReader
@@ -154,6 +157,17 @@ func buildWorkflowService(db *store.Store, cfg *config.Config, opts workflowRunt
 	// knowledge.read and knowledge.search (LEG-844), registered whatever the
 	// configuration: a step asks whether a knowledge base is set when it runs.
 	executors = append(executors, service.NewKnowledgeReadExecutor(opts.Knowledge), service.NewKnowledgeSearchExecutor(opts.Knowledge))
+	// knowledge.write (LEG-845) writes through the same service, which
+	// *service.KnowledgeService is; one that cannot write is none, and its
+	// steps fail knowledge_off.
+	writer, _ := opts.Knowledge.(service.KnowledgeWriter)
+	knowledgeWrite := service.NewKnowledgeWriteExecutor(writer, db)
+	// A write tells running Legatos, as an agent's does, so the related
+	// task's Knowledge tab shows it.
+	knowledgeWrite.SetChanged(func(taskID string) {
+		ipc.Broadcast(ipc.Message{Type: cli.IPCKnowledgeChanged, TaskID: taskID})
+	})
+	executors = append(executors, knowledgeWrite)
 	executors = append(executors, learningWorkflowExecutors(db, learningSvc, runner, binary)...)
 	var moveSync service.CardMoveSync
 	if configured, ok := opts.Sync.(service.CardMoveSync); ok {

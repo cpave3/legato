@@ -15,7 +15,7 @@ var acceptedStepTypes = []string{
 	"burnlite.task.close", "chat.message.send", "chat.reaction.add", "chat.reaction.remove", "chat.thread.read", "chimera.session.remove", "file.remove",
 	"gate",
 	"github.pr.prepare", "github.pr.ready", "github.pr.review.brief", "github.pr.review.close", "github.pr.review.confirm", "github.pr.review.open", "github.pr.review.pass", "github.pr.review.wait", "github.pr.review_passes", "github.pr.wait", "handoff.agent",
-	"knowledge.read", "knowledge.search",
+	"knowledge.read", "knowledge.search", "knowledge.write",
 	"learning.packet.prepare", "learning.proposals.submit", "plan.publish", "plan.read",
 	"refine.answer", "refine.close", "refine.critique", "refine.draft", "refine.open",
 	"repo.ensure", "task.context", "task.metadata.set", "task.move", "task.note",

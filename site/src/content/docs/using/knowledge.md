@@ -6,7 +6,7 @@ sidebar:
 ---
 
 :::caution
-Only part of the knowledge base is built. Agents can create, read, search, edit and append to pages, a task lists the pages it wrote, and workflows can read and search them; a workflow step that writes pages comes in a later release.
+Only part of the knowledge base is built. Agents can create, read, search, edit and append to pages, a task lists the pages it wrote, and workflows can read, search and write them.
 :::
 
 The knowledge base is a set of Markdown pages that your agents and workflows write and read: how a system works, how you deploy, what a past investigation found. Legato keeps the pages in an Obsidian vault on your machine, or in a folder of one, so you can read, link and edit them in Obsidian like any other note.
@@ -52,7 +52,7 @@ Obsidian does not say how it chooses between pages of the same name, so for such
 
 ## Workflows and the knowledge base
 
-A workflow reads a page with the `knowledge.read` step and finds pages with `knowledge.search`. See [Reading the knowledge base](/legato/using/workflows/#reading-the-knowledge-base).
+A workflow reads a page with the `knowledge.read` step and finds pages with `knowledge.search`. See [Reading the knowledge base](/legato/using/workflows/#reading-the-knowledge-base). It writes pages without an agent with `knowledge.write`: it creates a page, adds a dated section to one, or replaces one's text. A step that is retried never writes twice. See [Writing to the knowledge base](/legato/using/workflows/#writing-to-the-knowledge-base).
 
 ## Searching
 

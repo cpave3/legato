@@ -23,7 +23,7 @@ func TestTheKnowledgeStepsAreTheirOwnGroupBetweenLearnAndCleanup(t *testing.T) {
 			types = append(types, spec.Type)
 		}
 	}
-	if !slices.Equal(types, []string{"knowledge.read", "knowledge.search"}) {
+	if !slices.Equal(types, []string{"knowledge.read", "knowledge.search", "knowledge.write"}) {
 		t.Fatalf("Knowledge lists %v", types)
 	}
 }
@@ -81,5 +81,40 @@ steps:
 `))
 	if err == nil || !strings.Contains(err.Error(), "path") {
 		t.Fatalf("err = %v, want path required", err)
+	}
+}
+
+// A write's body is body or body_path, not both: the file alone can tell a
+// literal clash (LEG-845). The rest of its rules are checked when it runs.
+func TestKnowledgeWriteRefusesBodyAndBodyPathTogetherWhenTheFileLoads(t *testing.T) {
+	t.Parallel()
+	file := func(with string) []byte {
+		return []byte(`schema_version: 2
+name: write
+title: Write
+steps:
+  - id: page
+    title: Write a page
+    type: knowledge.write
+    with: {` + with + `}
+`)
+	}
+	for _, good := range []string{
+		`title: Deploys, body: Roll forward.`,
+		`mode: append, path: ops/Deploys, body_path: /data/out.md`,
+		`mode: replace, path: ops/Deploys, version: "sha256:a", body: x, tags: [ops]`,
+	} {
+		if _, err := workflow.Parse("write.yaml", file(good)); err != nil {
+			t.Errorf("%s: %v", good, err)
+		}
+	}
+	for field, bad := range map[string]string{
+		"body_path": `title: Deploys, body: x, body_path: /data/out.md`,
+		"mode":      `mode: delete, title: Deploys, body: x`,
+		"tags":      `title: Deploys, body: x, tags: [ops, 3]`,
+	} {
+		if _, err := workflow.Parse("write.yaml", file(bad)); err == nil || !strings.Contains(err.Error(), field) {
+			t.Errorf("%s: %v, want refused for %s", bad, err, field)
+		}
 	}
 }

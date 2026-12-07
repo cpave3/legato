@@ -2,6 +2,7 @@ package service
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"strings"
@@ -28,9 +29,12 @@ const (
 
 // EditPage replaces a page's body. Version is the one the page was read
 // at. Tags, when not nil, replaces the tags list (an empty list clears it).
+// Kind is the write's kind in knowledge_writes: edit when empty, replace
+// for the knowledge.write step's (LEG-845).
 type EditPage struct {
 	Path, Version, Body string
 	Tags                *[]string
+	Kind                string
 }
 
 // AppendPage adds a section to the end of a page. Marker, when given, ends
@@ -93,7 +97,7 @@ func (s *KnowledgeService) Edit(ctx context.Context, actor KnowledgeActor, in Ed
 		return WrittenPage{}, err
 	}
 	written.Bytes = content
-	return s.recordWrite(ctx, root, actor, "edit", file.Version, written)
+	return s.recordWrite(ctx, root, actor, cmp.Or(in.Kind, "edit"), file.Version, written)
 }
 
 // editedPage is a page with its frontmatter refreshed and its body

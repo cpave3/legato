@@ -15,6 +15,12 @@ describe("a step row's summary", () => {
     expect(stepSummary({ type: "agent.run", with: null })).toBe("")
   })
 
+  it("says a knowledge write's mode and its page", () => {
+    expect(stepSummary({ type: "knowledge.write", with: { title: "Deploys", body: "x" } })).toBe("create Deploys")
+    expect(stepSummary({ type: "knowledge.write", with: { mode: "append", path: "ops/Log", title: "unused" } })).toBe("append ops/Log")
+    expect(stepSummary({ type: "knowledge.write", with: { mode: "replace" } })).toBe("replace")
+  })
+
   it("says what a wait waits for", () => {
     expect(stepSummary({ type: "wait", with: { for: "1h" } })).toBe("1h")
   })
