@@ -172,7 +172,7 @@ With a `manticore:` block in the configuration, Legato loads a second mod, `lega
 
 ## Tool calls
 
-With the native panel on, Legato records each tool call an agent makes: its name, when it started and ended, and whether it failed. It never keeps what the call was given, only a hash and size of it, and for a file tool the file's path. These records follow `usage.retention.event_days`. Without the native panel, tool calls are not recorded.
+With the native panel on, Legato records each tool call an agent makes: its name, when it started and ended, and whether it failed. It never keeps what the call was given, only a hash and size of it, and for a file tool the file's path. These records follow `usage.retention.event_days`. Without the native panel, tool calls are not recorded as they happen; `legato eval import-tool-calls` reads them back from the transcripts of agents that have ended (see [CLI](/legato/reference/cli/#evals)).
 
 ## Limits
 

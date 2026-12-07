@@ -40,7 +40,14 @@ const (
 	// ToolCaptureRingOverflow: events were lost between two the capture
 	// read, as the stream's replay ring had let them go.
 	ToolCaptureRingOverflow = "ring_overflow"
+	// ToolCaptureUnreadableLines: a transcript the calls were imported from
+	// held lines that could not be read (LEG-907).
+	ToolCaptureUnreadableLines = "unreadable_lines"
 )
+
+// ErrNativeToolCapture: the execution's calls are captured from its native
+// stream, which an import never replaces.
+var ErrNativeToolCapture = errors.New("the execution's tool calls are captured from its native stream")
 
 // AgentToolCall is one tool call of an execution (LEG-906). Its arguments
 // are never kept: only their hash and size.
@@ -219,6 +226,66 @@ func upsertToolCall(ctx context.Context, tx *sqlx.Tx, call AgentToolCall, now in
 			args_size = COALESCE(agent_tool_calls.args_size, excluded.args_size),
 			path = COALESCE(agent_tool_calls.path, excluded.path)`, call)
 	return err
+}
+
+// ImportTranscriptToolCalls writes the calls of an execution read from its
+// transcripts (source transcript, LEG-907) and its capture record (captured,
+// or partial for reason; began when the transcript does), in one
+// transaction. An execution whose capture began from any other source is
+// refused with ErrNativeToolCapture, and none of its rows is touched. Calls
+// written before only have what is not known yet filled in, and a record
+// that says the same is not written again, so importing twice changes
+// nothing. added is how many calls are new.
+func (s *Store) ImportTranscriptToolCalls(ctx context.Context, executionID string, calls []AgentToolCall, began time.Time, reason string) (added int, err error) {
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	var source sql.NullString
+	err = tx.GetContext(ctx, &source, `SELECT source FROM agent_tool_captures WHERE execution_id = ? AND began_ms IS NOT NULL`, executionID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, err
+	}
+	if err == nil && source.String != ToolCallSourceTranscript {
+		return 0, ErrNativeToolCapture
+	}
+	var native int
+	if err := tx.GetContext(ctx, &native, `SELECT COUNT(*) FROM agent_tool_calls WHERE execution_id = ? AND source <> ?`, executionID, ToolCallSourceTranscript); err != nil {
+		return 0, err
+	}
+	if native > 0 {
+		return 0, ErrNativeToolCapture
+	}
+	var before int
+	if err := tx.GetContext(ctx, &before, `SELECT COUNT(*) FROM agent_tool_calls WHERE execution_id = ?`, executionID); err != nil {
+		return 0, err
+	}
+	now := time.Now().UnixMilli()
+	for _, call := range calls {
+		call.ExecutionID, call.Source = executionID, ToolCallSourceTranscript
+		if err := upsertToolCall(ctx, tx, call, now); err != nil {
+			return 0, err
+		}
+	}
+	var after int
+	if err := tx.GetContext(ctx, &after, `SELECT COUNT(*) FROM agent_tool_calls WHERE execution_id = ?`, executionID); err != nil {
+		return 0, err
+	}
+	state := ToolCaptureCaptured
+	if reason != "" {
+		state = ToolCapturePartial
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO agent_tool_captures (execution_id, state, reason, source, began_ms, updated_ms)
+		VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT (execution_id) DO UPDATE SET state = excluded.state, reason = excluded.reason, source = excluded.source,
+			began_ms = excluded.began_ms, updated_ms = excluded.updated_ms
+		WHERE agent_tool_captures.state IS NOT excluded.state OR agent_tool_captures.reason IS NOT excluded.reason
+			OR agent_tool_captures.source IS NOT excluded.source OR agent_tool_captures.began_ms IS NOT excluded.began_ms`,
+		executionID, state, reason, ToolCallSourceTranscript, began.UnixMilli(), now); err != nil {
+		return 0, err
+	}
+	return after - before, tx.Commit()
 }
 
 // ListToolCalls returns an execution's tool calls, in the order they started.

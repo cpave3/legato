@@ -1,12 +1,16 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/service"
 	"github.com/cpave3/legato/internal/storetest"
 )
 
@@ -86,5 +90,64 @@ func TestEvalListAndShow(t *testing.T) {
 	}
 	if code := runCLI([]string{"eval", "show", "nothing"}); code != exitNotFound {
 		t.Fatalf("show nothing = %d", code)
+	}
+}
+
+// The import reads a scratch instance's database and the transcripts under
+// the home the test binary isolates: it fills an ended Claude Code
+// execution's calls, says what it read, and a second run adds nothing.
+func TestEvalImportToolCallsFillsAnEndedExecution(t *testing.T) {
+	dir := evalInstance(t)
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := filepath.Join(home, ".claude", "projects", "-eval-import", "session.jsonl")
+	if err := os.MkdirAll(filepath.Dir(session), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(session, []byte(`{"type":"assistant","timestamp":"2026-11-06T02:00:02Z","isSidechain":false,"message":{"content":[{"type":"tool_use","id":"toolu_1","name":"Bash","input":{"command":"ls"}}]}}
+{"type":"user","timestamp":"2026-11-06T02:00:03Z","isSidechain":false,"message":{"content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"a"}]}}
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db, err := store.New(filepath.Join(dir, "legato.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	started := time.Date(2026, 11, 6, 2, 0, 0, 0, time.UTC)
+	ended := started.Add(time.Hour)
+	if err := db.CreateExecution(ctx, store.Execution{ID: "ex-import", Kind: store.ExecutionInteractive, Status: store.ExecutionSucceeded,
+		AgentKind: "claude-code", StartedAt: started, EndedAt: &ended}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AddUsageTranscript(ctx, session, "ex-import", "", started); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	type importOutput struct {
+		OK   bool                         `json:"ok"`
+		Data service.ToolCallImportReport `json:"data"`
+	}
+	run := func() importOutput {
+		out := captureStdout(t, func() int { return runCLI([]string{"eval", "import-tool-calls", "--json"}) })
+		var got importOutput
+		if err := json.Unmarshal([]byte(out), &got); err != nil || !got.OK {
+			t.Fatalf("output = %s (%v)", out, err)
+		}
+		return got
+	}
+	first := run()
+	if first.Data.ExecutionsFilled != 1 || first.Data.CallsAdded != 1 || first.Data.TranscriptsRead != 1 {
+		t.Fatalf("first import = %+v", first.Data)
+	}
+	if second := run(); second.Data.CallsAdded != 0 || second.Data.ExecutionsFilled != 1 {
+		t.Fatalf("second import = %+v", second.Data)
+	}
+	text := captureStdout(t, func() int { return runCLI([]string{"eval", "import-tool-calls"}) })
+	if !strings.Contains(text, "1 execution filled") {
+		t.Fatalf("text = %s", text)
 	}
 }

@@ -29,6 +29,14 @@ var legatoSpeakTool = regexp.MustCompile(`^mcp__(?:.*[^a-zA-Z0-9])?legato__speak
 // model read the whole result; the panel only needs enough to inspect.
 const resultTextLimit = 64 * 1024
 
+// NativeToolCall is the name and arguments a session's bridge reports on its
+// native stream for a Claude Code tool call, so a call read elsewhere (a
+// transcript, LEG-907) is named and hashed as the stream's is.
+func NativeToolCall(tool string, input map[string]any) (name string, args map[string]any) {
+	name, args, _ = nativeToolCall(tool, input)
+	return name, args
+}
+
 // nativeToolCall converts a Claude Code tool call into the name, arguments and
 // summary the native panel renders.
 func nativeToolCall(tool string, input map[string]any) (name string, args map[string]any, summary string) {

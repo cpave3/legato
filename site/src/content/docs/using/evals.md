@@ -82,6 +82,14 @@ legato eval show prod-errors --json
 
 `validate` prints each problem as `file:line:column: severity: message`.
 
+To score runs from before Legato recorded tool calls, import them from the agents' transcripts once:
+
+```sh
+legato eval import-tool-calls
+```
+
+It reads the transcripts of agent tools whose transcripts keep their tool calls (today Claude Code, which keeps them about 30 days), for agents that have ended, and never replaces calls recorded as an agent ran. It says what it read, what it filled and what it skipped, with why; running it again changes nothing. Agents of other tools from before stay without tool calls.
+
 In the web UI, the **Evals** tab on the Workflows page lists every eval: those that do not load first, with their errors, then the live and the pure ones, each with its kind, subject, variants, tags and warnings.
 
 Internals: [docs/ai/evals.md on GitHub](https://github.com/cpave3/legato/blob/main/docs/ai/evals.md).

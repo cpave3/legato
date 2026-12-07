@@ -357,6 +357,7 @@ See [Evals](/legato/using/evals/). Each takes `--json`.
 - `legato eval list [--tag <tag>] [--json]`: list every eval, valid or not, with its kind, subject, variants, tags and how many errors and warnings it has; `--tag` keeps those with the tag.
 - `legato eval show <name> [--json]`: print an eval: its file, kind, subject, variants, scorers, references, budget, cases, schedule, digest and problems.
 - `legato eval validate [<name-or-file>] [--json]`: check every eval, or one by name or file. Each problem is printed as `file:line:col: severity: message`, and each eval as `name: valid` or `name: invalid`. When one does not load it exits with status 2; with `--json` the evals are in `error.details.evals`.
+- `legato eval import-tool-calls [--json]`: import the tool calls of past agents from their transcripts, so runs from before tool calls were recorded can be scored. Only agent tools whose transcripts keep their tool calls are read (today Claude Code, whose transcripts last about 30 days), only for agents that have ended, and never for one whose calls were recorded as it ran. It prints what it read, what it filled and what it skipped, with why. Running it again changes nothing. It runs on the host only.
 
 ## Learning
 

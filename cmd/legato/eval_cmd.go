@@ -7,6 +7,7 @@ import (
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/cli"
+	"github.com/cpave3/legato/internal/engine/hooks"
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
 	"github.com/cpave3/legato/internal/service"
@@ -156,4 +157,51 @@ func runEvalValidateContract(args []string) int {
 		return renderCommandError(command, &commandError{Code: "eval_invalid", Message: fmt.Sprintf("%d of %d evals do not load", invalid, len(loaded)), Exit: exitUsage, Details: map[string]any{"evals": summaries}}, jsonMode)
 	}
 	return writeCommandSuccess(command, map[string]any{"evals": summaries}, cli.EvalValidateText(loaded), jsonMode)
+}
+
+// transcriptAdapters are the agent adapters by name, as bare as they come:
+// the import reads only whether each declares TranscriptToolCalls, so none
+// of their mods is installed for it.
+func transcriptAdapters() map[string]service.AIToolAdapter {
+	adapters := map[string]service.AIToolAdapter{}
+	for _, adapter := range []service.AIToolAdapter{hooks.NewClaudeCodeAdapter("legato"), hooks.NewChimeraAdapter("legato"), hooks.NewCodexAdapter("legato")} {
+		adapters[adapter.Name()] = adapter
+	}
+	return adapters
+}
+
+// runEvalImportToolCallsContract is `legato eval import-tool-calls`: the
+// one-off backfill of agents' tool calls from their transcripts (LEG-907),
+// so past runs can be trace-scored. It reads the transcripts and writes
+// only the executions they fill.
+func runEvalImportToolCallsContract(args []string) int {
+	const command = "eval.import-tool-calls"
+	parsed, parseErr := parseCommandArgs(args, commandFlagSpecs("eval", "import-tool-calls"))
+	jsonMode := parsed.Present["json"]
+	if parseErr != nil {
+		return renderCommandError(command, parseErr, jsonMode)
+	}
+	if len(parsed.Positionals) != 0 {
+		return renderCommandError(command, usageError("unexpected_argument", "eval import-tool-calls accepts no arguments"), jsonMode)
+	}
+	if sandboxed() {
+		return renderCommandError(command, &commandError{Code: "host_only", Message: "eval import-tool-calls runs on the host: the sandbox cannot reach the database or the transcripts", Exit: exitEnvironment}, jsonMode)
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return renderCommandError(command, &commandError{Code: "config_invalid", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
+	}
+	db, err := openStore(cfg)
+	if err != nil {
+		return renderCommandError(command, &commandError{Code: "database_unavailable", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
+	}
+	defer db.Close()
+	home, _ := os.UserHomeDir()
+	report, err := service.ImportTranscriptToolCalls(context.Background(), service.ToolCallImportOptions{
+		Store: db, Adapters: transcriptAdapters(), Roots: claudeUsageRoots(cfg, os.Getenv, home),
+	})
+	if err != nil {
+		return renderCommandError(command, &commandError{Code: "import_failed", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
+	}
+	return writeCommandSuccess(command, report, cli.ToolCallImportText(report), jsonMode)
 }
