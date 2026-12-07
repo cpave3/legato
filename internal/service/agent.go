@@ -461,6 +461,7 @@ type agentService struct {
 	claudeManagedSettingsDir string
 	accountDataDir           string
 	toolCheck                func(ctx context.Context, tool string) error
+	toolVersion              func(ctx context.Context, tool string) string
 	capabilities             CapabilitySource
 	managedHooks             HookSource
 	capabilityFolders        CapabilityFolders
@@ -710,6 +711,10 @@ type AgentServiceOptions struct {
 	// agent tool (its adapter name) can start; an error refuses the spawn
 	// before anything is made. Doctor.SpawnCheck is the runtime's.
 	ToolCheck func(ctx context.Context, tool string) error
+	// ToolVersion, when set, is the version of an agent tool (its adapter
+	// name) as Legato last read it, "" when it cannot tell; each new
+	// execution records it. Doctor.ToolVersion is the runtime's.
+	ToolVersion func(ctx context.Context, tool string) string
 	// Adapter is the default AI tool adapter used when AgentSpawnOptions
 	// doesn't specify an AgentKind, or when the requested AgentKind isn't
 	// in the Adapters registry.
@@ -901,6 +906,7 @@ func NewAgentService(s *store.Store, tmux TmuxManager, workDir string, opts ...A
 		}
 		svc.notifier = opts[0].Notifier
 		svc.toolCheck = opts[0].ToolCheck
+		svc.toolVersion = opts[0].ToolVersion
 		svc.osNotifier = opts[0].OSNotifier
 		svc.learning = opts[0].LearningPromptProvider
 		svc.learningMaxItems = opts[0].LearningPromptMaxItems

@@ -481,3 +481,27 @@ func TestDoctorNamesEachGitHubProfileOverrideThatNamesNoApp(t *testing.T) {
 		}
 	})
 }
+
+// The version of an agent tool a spawn records (LEG-908) is what its last
+// check read: none before a check, and none once the tool stopped running.
+func TestTheToolVersionIsWhatTheLastCheckRead(t *testing.T) {
+	m := healthyMachine()
+	d := NewDoctor(m.options())
+	ctx := context.Background()
+	if got := d.ToolVersion(ctx, "claude-code"); got != "" {
+		t.Fatalf("version before any check = %q", got)
+	}
+	for tool, want := range map[string]string{"claude-code": "2.1.328", "codex": "0.169.0", "chimera": "v1.4.0", "aider": ""} {
+		if err := d.SpawnCheck(ctx, tool); err != nil {
+			t.Fatal(err)
+		}
+		if got := d.ToolVersion(ctx, tool); got != want {
+			t.Errorf("%s version = %q, want %q", tool, got, want)
+		}
+	}
+	m.answer("codex --version", "", errExit1)
+	d.CheckTool(ctx, "codex")
+	if got := d.ToolVersion(ctx, "codex"); got != "" {
+		t.Fatalf("version of a tool that fails = %q", got)
+	}
+}

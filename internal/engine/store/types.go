@@ -381,9 +381,15 @@ type Execution struct {
 	// SubagentTelemetry is whether the agent tool reports its sub-agents to
 	// Legato (subagent_activity), so the execution's totals cover its whole
 	// agent tree. See docs/ai/database.md § Sub-agent time.
-	SubagentTelemetry bool       `db:"subagent_telemetry"`
-	StartedAt         time.Time  `db:"started_at"`
-	EndedAt           *time.Time `db:"ended_at"`
+	SubagentTelemetry bool `db:"subagent_telemetry"`
+	// LaunchTier is the tier its agent was launched at, "" for the base
+	// launch arguments; ToolVersion its agent tool's version at spawn. Nil
+	// when not recorded: an execution from before they were, or a version
+	// Legato could not read.
+	LaunchTier  *string    `db:"launch_tier"`
+	ToolVersion *string    `db:"tool_version"`
+	StartedAt   time.Time  `db:"started_at"`
+	EndedAt     *time.Time `db:"ended_at"`
 }
 
 // ExecutionPeer is a live, routable execution linked to an agent session.
@@ -851,6 +857,10 @@ type Plan struct {
 	// Source is who delivers its verdicts: agent (Legato's plan messages)
 	// or workflow (the plan.publish step that published it).
 	Source string `db:"source" json:"source"`
+	// ExecutionID is the execution whose agent proposed it (its latest
+	// revision that came from one), nil for a plan proposed from outside
+	// an agent or before plans recorded it.
+	ExecutionID *string `db:"execution_id" json:"execution_id,omitempty"`
 }
 
 // The kinds of a plan.
@@ -887,6 +897,9 @@ type PlanRevision struct {
 	// them: the path the Markdown names and the stored copy's file name.
 	Images    string `db:"images" json:"-"`
 	CreatedAt string `db:"created_at" json:"created_at"`
+	// ExecutionID is the execution whose agent submitted this revision,
+	// nil when none did.
+	ExecutionID *string `db:"execution_id" json:"execution_id,omitempty"`
 }
 
 type PlanQuestion struct {

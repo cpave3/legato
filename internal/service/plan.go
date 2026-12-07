@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -160,6 +161,10 @@ type PlanOriginInput struct {
 	ReviewPassID   string   `json:"review_pass_id"`
 	FindingIDs     []string `json:"finding_ids"`
 	ClaimantTaskID string   `json:"claimant_task_id,omitempty"`
+	// ExecutionID is the execution of the agent that submits the plan
+	// (LEGATO_EXECUTION_ID), recorded on the plan and its revision when
+	// Legato knows it; "" outside an agent.
+	ExecutionID string `json:"execution_id,omitempty"`
 }
 
 func (p *PlanService) Submit(ctx context.Context, taskID, name, bundleDir string) (*PlanView, error) {
@@ -304,6 +309,9 @@ func (p *PlanService) storeRevision(ctx context.Context, draft planDraft) (*Plan
 	revision := store.PlanRevision{ID: revisionID, PlanID: planID, Revision: revisionNumber,
 		Markdown: draft.markdown, ManifestJSON: draft.manifestJSON, Images: keptImages}
 	origin := draft.origin
+	if executionID := p.proposingExecution(ctx, origin.ExecutionID); executionID != nil {
+		plan.ExecutionID, revision.ExecutionID = executionID, executionID
+	}
 	if err := p.store.InsertPlanRevisionWithOrigins(ctx, plan, revision, questions, origin.ReviewPassID, origin.FindingIDs); err != nil {
 		p.images.discard(planID, addedImages)
 		return nil, err
@@ -321,6 +329,24 @@ func (p *PlanService) storeRevision(ctx context.Context, draft planDraft) (*Plan
 	}
 	p.publish(plan, revisionID, PlanSubmittedKind(plan))
 	return p.Plan(ctx, planID)
+}
+
+// proposingExecution is the execution a submission names, when Legato
+// knows it: a name it does not know is not recorded (unknown, never a
+// guess).
+func (p *PlanService) proposingExecution(ctx context.Context, executionID string) *string {
+	executionID = strings.TrimSpace(executionID)
+	if executionID == "" {
+		return nil
+	}
+	execution, err := p.store.GetExecution(ctx, executionID)
+	if err != nil {
+		if !errors.Is(err, store.ErrNotFound) {
+			log.Printf("plans: reading the proposing execution %s: %v", executionID, err)
+		}
+		return nil
+	}
+	return &execution.ID
 }
 
 // checkPlanDraft checks a draft's Markdown (its visuals and images), kind

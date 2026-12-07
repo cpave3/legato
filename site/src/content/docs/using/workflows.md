@@ -1063,6 +1063,8 @@ A few steps wait on Legato itself rather than on an agent or on you: their statu
 
 A run keeps its own definition and normalized inputs, including the task and repository input snapshots. Editing, upgrading, replacing or deleting the source file does not rewrite that run; retrying a step still uses its recorded definition. The run page tells you when the file has changed or gone. `${{ workflow.task }}` is different: it reads the execution task as it is when the step resolves.
 
+A retried step keeps what each attempt produced: `legato workflow show <run-id> --json` lists every attempt with its own outputs (`outputs_json`: a completion's outputs, or a failure's error), while the step shows the latest attempt's. Each attempt of an agent step also records the tier its agent was launched at, whether the step started that agent or reused one already running, and Legato records the agent tool's version when it starts the agent. Runs from before Legato kept these show no earlier outputs, no tier and no version.
+
 A child `workflow.run` selects the called workflow when it first starts the child; that child then keeps its own snapshot. Retrying a failed child resumes that child, not a newly edited definition. A cancelled or stopped child is replaced on retry. A macro is read when its agent step runs, not frozen with the parent definition. These snapshots do not freeze external permissions, repository contents or GitHub state.
 
 Review loops also keep their selected reviewer, model/tier, skill and pass limit when opened, plus their `ready`, `steward` and re-entry budget. Changing a file or the defaults is not a way to enable steward on an already-open loop. See [Delivery defaults](/legato/using/delivery/#choose-what-you-enable).

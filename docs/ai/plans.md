@@ -12,6 +12,8 @@ Legato plans are distinct from [designs](designs.md) (canvases of live HTML fram
 
 Lifecycle statuses: `proposed`, `changes_requested`, `approved`, `rejected` (reopened back to proposed), `completed`, and `published` for a plan whose `approval` is `none`. Approval stores the cleanup choice (`PlanService.Approve(ctx, planID, cleanupAfterImplementation)`); `legato plan complete` then validates the bundle path (`validatePlanBundleForCleanup`) before removing it and records `cleaned_up`.
 
+A plan an agent proposes records its execution (LEG-908): `legato plan submit` passes `LEGATO_EXECUTION_ID` (the broker sets it from the verified caller for a sandboxed agent) as `PlanOriginInput.ExecutionID`, and `PlanService` keeps it on the revision (`plan_revisions.execution_id`) and the plan (`plans.execution_id`, the latest revision's that had one) when Legato knows that execution; one it does not know, or a submission from outside an agent, records none (null).
+
 CLI mutations broadcast `plan_changed` over the IPC bus; the web server forwards it as the `plan_changed` WebSocket message. Q&A and verdict notifications reach the agent by the same delivery as review tours (`[legato plan] …` messages through the agent service). Messages are persisted even when the agent is offline; the web API then answers with a warning rather than losing the question. `legato plan claim` and `legato plan inbox` use the shared artifact claim and interaction queue (`ArtifactClaim`, `ArtifactInteraction`) that review tours also use.
 
 ### Kinds, published plans and the document surface (LEG-766)

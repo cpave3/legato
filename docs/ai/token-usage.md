@@ -66,12 +66,13 @@ One execution does several kinds of work, so a span begins:
 | A review pass starts its reviewer | `passUsage` | role `reviewer`, the loop, the pass, the pass step. A pass after an author's round starts in the tick that ends the wait, before its step waits, so the step is filled in when it does (`PlaceUsageSpan`). |
 | A loop waits for its author, or tells it something | `noteAuthorUsage` | the wait step, the loop and pass; role `author`, or `steward` once the steward watches |
 | A loop closes | `noteAuthorDone` | what the author was on before |
+| A step attempt ends (completes or fails) | `endAttemptUsage`, in the store's transaction | each execution whose newest span is the attempt's (a kept or reused agent) goes on in a span with the same task, place, role and loop but no run, attempt or step, written as it is (never filled). Its later requests are not the step's (LEG-908). |
 
 The profile is recorded for an agent whose tool or account it chose; a review pass's agent has none.
 
 Roles: `author`, `reviewer`, `briefer`, `steward`, `reeve`, `hook`, a named slot's name (`triage`, `critic`), or a swarm role. A review loop's task is its author's, else its linked task, never the run's host task.
 
-An execution from before this (or whose spawn could not record one) gets a span from what the store knows when its first event is recorded.
+An execution from before this (or whose spawn could not record one) gets a span from what the store knows when its first event is recorded. `fillUsageSpan` fills a span's run and attempt from its execution only while the attempt that started it has not ended (`attempt_ended`), so a span begun later for a kept agent never names its first step again.
 
 ## Reports
 

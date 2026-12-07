@@ -239,7 +239,7 @@ func runPlanCmd(args []string) int {
 		}
 		_, noApproval := flags["no-approval"]
 		opts := service.PlanSubmitOptions{Kind: flags["kind"], NoApproval: noApproval}
-		if err := cli.PlanSubmit(svc, taskID, name, positional[0], service.PlanOriginInput{ReviewPassID: reviewPassID, FindingIDs: findingIDs, ClaimantTaskID: agentTaskID}, opts, os.Stdout); err != nil {
+		if err := cli.PlanSubmit(svc, taskID, name, positional[0], service.PlanOriginInput{ReviewPassID: reviewPassID, FindingIDs: findingIDs, ClaimantTaskID: agentTaskID, ExecutionID: os.Getenv("LEGATO_EXECUTION_ID")}, opts, os.Stdout); err != nil {
 			return fail(err)
 		}
 	case "claim":
@@ -615,6 +615,7 @@ func runServeCmd(args []string) int {
 		}
 		agentSvc = service.NewAgentService(db, mgr, wd, withUsageNewWork(service.AgentServiceOptions{
 			ToolCheck:      processDoctor(cfg).SpawnCheck,
+			ToolVersion:    processDoctor(cfg).ToolVersion,
 			Sandbox:        sandboxSettings(cfg, db),
 			SandboxScratch: sandboxScratch(cfg),
 			Adapter:        defaultAdapter, Adapters: adapters,
@@ -1057,6 +1058,7 @@ func runTUI() int {
 		agentSvc = service.NewAgentService(db, tmuxMgr, wd, withUsageNewWork(service.AgentServiceOptions{
 			ClaudeAccounts: cfg.ClaudeAccounts, AccountDataDir: config.ResolveDataDir(cfg), ClaudeManagedSettingsDir: claudeManagedSettingsDir(), KnowledgeGuidance: knowledgeGuidance(knowledgeFor(cfg, db)),
 			ToolCheck:         processDoctor(cfg).SpawnCheck,
+			ToolVersion:       processDoctor(cfg).ToolVersion,
 			Sandbox:           sandboxSettings(cfg, db),
 			SandboxScratch:    sandboxScratch(cfg),
 			Adapter:           defaultAdapter,
@@ -1793,6 +1795,7 @@ func loadSwarmServiceForCLI() (service.SwarmService, *store.Store, int) {
 	agents := service.NewAgentService(db, tmuxMgr, wd, service.AgentServiceOptions{
 		ClaudeAccounts: cfg.ClaudeAccounts, AccountDataDir: config.ResolveDataDir(cfg), ClaudeManagedSettingsDir: claudeManagedSettingsDir(), KnowledgeGuidance: knowledgeGuidance(knowledgeFor(cfg, db)),
 		ToolCheck:              processDoctor(cfg).SpawnCheck,
+		ToolVersion:            processDoctor(cfg).ToolVersion,
 		Sandbox:                sandboxSettings(cfg, db),
 		SandboxScratch:         sandboxScratch(cfg),
 		Adapter:                defaultAdapter,

@@ -38,6 +38,9 @@ type DoctorCheck struct {
 	Result     DoctorResult `json:"result"`
 	Detail     string       `json:"detail,omitempty"`
 	Fix        string       `json:"fix,omitempty"`
+	// version is what an installed-and-runnable check read as the tool's
+	// version, "" when it read none.
+	version string
 }
 
 // Failed reports whether the check is not ok. A skipped check has not
@@ -488,6 +491,39 @@ func (d *Doctor) SpawnCheck(ctx context.Context, tool string) error {
 	}
 }
 
+// ToolVersion is the version of a tool (by check ID, which for an agent
+// tool is its adapter name) its last installed-and-runnable check read: ""
+// before any check, after a failed one, or when it printed none. A spawn's
+// SpawnCheck runs that check when the last is older than SpawnMaxAge.
+func (d *Doctor) ToolVersion(_ context.Context, tool string) string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	last, ok := d.installed[tool]
+	if !ok || last.check.Result != DoctorOK {
+		return ""
+	}
+	return last.check.version
+}
+
+// toolVersionOf reads a version command's output: a JSON object's
+// "version", else the first word of its first line that looks like a
+// version (2.1.328, v1.4.0), else "".
+func toolVersionOf(out []byte) string {
+	var object struct {
+		Version string `json:"version"`
+	}
+	if json.Unmarshal(out, &object) == nil {
+		return strings.TrimSpace(object.Version)
+	}
+	for _, word := range strings.Fields(doctorLine(string(out))) {
+		digits := strings.TrimPrefix(word, "v")
+		if digits != "" && digits[0] >= '0' && digits[0] <= '9' && strings.Contains(digits, ".") {
+			return strings.TrimRight(word, ",;")
+		}
+	}
+	return ""
+}
+
 func (d *Doctor) checkInstalled(ctx context.Context, tool doctorTool) (string, DoctorCheck) {
 	path, c := d.runInstalled(ctx, tool)
 	d.mu.Lock()
@@ -534,7 +570,7 @@ func (d *Doctor) runTool(ctx context.Context, tool doctorTool) (string, DoctorCh
 		c.Result, c.Detail = DoctorFailed, fmt.Sprintf("%s is at %s but `%s` failed: %s", tool.command, path, call, doctorLine(err.Error()))
 		c.Fix = "Reinstall or upgrade it. " + tool.install
 	default:
-		c.Result, c.Detail = DoctorOK, doctorLine(string(out))
+		c.Result, c.Detail, c.version = DoctorOK, doctorLine(string(out)), toolVersionOf(out)
 		if c.Detail == "" || tool.pathDetail || strings.HasPrefix(c.Detail, "{") {
 			c.Detail = path
 		}
