@@ -11,6 +11,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/chimera"
 	"github.com/cpave3/legato/internal/engine/codexbridge"
 	"github.com/cpave3/legato/internal/engine/ipc"
+	"github.com/cpave3/legato/internal/leaf/bridgelock"
 )
 
 // codexAgentKind is the adapter name of Codex agents.
@@ -25,18 +26,25 @@ const codexAgentKind = "codex"
 // bridge speaks the native protocol Chimera endpoints speak and is bound in
 // the same columns, which is why the rest of Legato cannot tell them apart.
 func (a *agentService) discoverCodexBridge(ctx context.Context, taskID string, agentSessionID int) error {
-	lockfile, err := codexbridge.ReadLockfile(ipc.SocketDir(), taskID)
+	return a.discoverBridge(ctx, taskID, agentSessionID, "Codex", codexbridge.ReadLockfile)
+}
+
+// discoverBridge binds an agent to the bridge a lockfile in Legato's runtime
+// directory advertises for its task, once it checks that the endpoint is
+// loopback, alive and serving that task.
+func (a *agentService) discoverBridge(ctx context.Context, taskID string, agentSessionID int, kind string, read func(runtimeDir, taskID string) (bridgelock.Lockfile, error)) error {
+	lockfile, err := read(ipc.SocketDir(), taskID)
 	if errors.Is(err, fs.ErrNotExist) {
 		return ErrChimeraDiscoveryNotFound
 	}
 	if err != nil {
-		return fmt.Errorf("reading the Codex bridge lockfile: %w", err)
+		return fmt.Errorf("reading the %s bridge lockfile: %w", kind, err)
 	}
 	if !isLoopbackHTTPURL(lockfile.URL) || !nativeEndpointServes(ctx, lockfile.URL, lockfile.SessionID, taskID) {
 		return ErrChimeraDiscoveryNotFound
 	}
 	if err := a.bindBridge(ctx, agentSessionID, lockfile.SessionID, lockfile.URL); err != nil {
-		return fmt.Errorf("persisting Codex bridge discovery: %w", err)
+		return fmt.Errorf("persisting %s bridge discovery: %w", kind, err)
 	}
 	if a.bus != nil {
 		a.bus.PublishAgentChimeraDiscovered(taskID)
