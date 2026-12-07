@@ -1,17 +1,46 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react"
 import { apiFetch } from "../lib/api"
 import {
   catalogError, catalogItems, catalogStatus, listOrEmpty, slashItemsOf, startCatalog,
   type Catalog, type CatalogKind, type MacroInfo, type ModeInfo, type ModelInfo,
 } from "../lib/nativeCatalog"
 
-// A list an agent endpoint answers; nothing when it fails.
-function fetchList<T>(baseUrl: string, path: string, set: (list: T[]) => void) {
+export interface CatalogRefreshOptions {
+  models?: boolean
+  modes?: boolean
+  emptyCommands?: boolean
+  onlyIfEmpty?: boolean
+}
+
+interface ListTrack {
+  gen: number
+  count: number
+  inFlight: boolean
+}
+
+// A list an agent endpoint answers; nothing when it fails, ignored if a newer
+// load for the same list (or a new agent) has started since.
+function fetchList<T>(
+  baseUrl: string,
+  path: string,
+  track: MutableRefObject<ListTrack>,
+  set: (list: T[]) => void,
+) {
+  const generation = ++track.current.gen
+  track.current.inFlight = true
   // codeeval-ignore lost-errors/empty-handler: a list the agent cannot give (an older agent tool) leaves its picker empty, as when it has none
   apiFetch(baseUrl, path)
     .then((r) => r.ok ? r.json() : [])
-    .then((data: unknown) => set(listOrEmpty<T>(data)))
+    .then((data: unknown) => {
+      if (track.current.gen !== generation) return
+      const items = listOrEmpty<T>(data)
+      track.current.count = items.length
+      set(items)
+    })
     .catch(() => {})
+    .finally(() => {
+      if (track.current.gen === generation) track.current.inFlight = false
+    })
 }
 
 function fetchMacros(baseUrl: string, set: (macros: MacroInfo[]) => void) {
@@ -48,13 +77,41 @@ export function useAgentCatalog(agentId: string, baseUrl: string) {
   const [catalog, setCatalog] = useState<Catalog>({ key: catalogKey, commands: [], skills: [], loading: true, errors: [] })
   const [catalogAttempt, setCatalogAttempt] = useState(0)
 
-  useEffect(() => {
-    fetchList(baseUrl, `/api/agents/${agentId}/chimera/modes`, setModes)
+  const modesTrackRef = useRef<ListTrack>({ gen: 0, count: 0, inFlight: false })
+  const modelsTrackRef = useRef<ListTrack>({ gen: 0, count: 0, inFlight: false })
+  const commandsEmptyRef = useRef(true)
+  const catalogLoadingRef = useRef(true)
+  const pendingRefreshRef = useRef<{ models: boolean; modes: boolean; emptyCommands: boolean; onlyIfEmpty: boolean } | null>(null)
+  const activeKeyRef = useRef(catalogKey)
+
+  activeKeyRef.current = catalogKey
+  commandsEmptyRef.current = catalog.key !== catalogKey || catalog.commands.length === 0
+  catalogLoadingRef.current = catalog.key !== catalogKey || catalog.loading
+
+  const loadModes = useCallback(() => {
+    fetchList(baseUrl, `/api/agents/${agentId}/chimera/modes`, modesTrackRef, setModes)
+  }, [agentId, baseUrl])
+
+  const loadModels = useCallback(() => {
+    fetchList(baseUrl, `/api/agents/${agentId}/chimera/models`, modelsTrackRef, setModels)
   }, [agentId, baseUrl])
 
   useEffect(() => {
-    fetchList(baseUrl, `/api/agents/${agentId}/chimera/models`, setModels)
-  }, [agentId, baseUrl])
+    const modesTrack = modesTrackRef.current
+    const modelsTrack = modelsTrackRef.current
+    modesTrack.count = 0
+    modelsTrack.count = 0
+    pendingRefreshRef.current = null
+    loadModes()
+    loadModels()
+    return () => {
+      modesTrack.gen++
+      modesTrack.inFlight = false
+      modelsTrack.gen++
+      modelsTrack.inFlight = false
+      pendingRefreshRef.current = null
+    }
+  }, [loadModes, loadModels])
 
   useEffect(() => {
     let current = true
@@ -82,5 +139,41 @@ export function useAgentCatalog(agentId: string, baseUrl: string) {
   const slashItems = useMemo(() => slashItemsOf(catalog, catalogKey), [catalog, catalogKey])
   const retryCatalog = useCallback(() => setCatalogAttempt((attempt) => attempt + 1), [])
 
-  return { modes, models, macros, catalogKey, catalog: catalogStatus(catalog, catalogKey), slashItems, retryCatalog }
+  // Re-fetches session lists that may have populated after mount (for example,
+  // an ACP session whose session/new finishes after the panel opens), coalesced
+  // per microtask so a burst of startup events triggers one fetch per list.
+  const refreshCatalog = useCallback((options: CatalogRefreshOptions = {}) => {
+    const wantModels = options.models ?? true
+    const wantModes = options.modes ?? true
+    const wantEmptyCommands = options.emptyCommands ?? true
+    const onlyIfEmpty = options.onlyIfEmpty ?? false
+    if (!wantModels && !wantModes && !wantEmptyCommands) return
+
+    const existing = pendingRefreshRef.current
+    if (existing) {
+      existing.models ||= wantModels
+      existing.modes ||= wantModes
+      existing.emptyCommands ||= wantEmptyCommands
+      existing.onlyIfEmpty &&= onlyIfEmpty
+      return
+    }
+    const key = catalogKey
+    pendingRefreshRef.current = { models: wantModels, modes: wantModes, emptyCommands: wantEmptyCommands, onlyIfEmpty }
+    queueMicrotask(() => {
+      const request = pendingRefreshRef.current
+      pendingRefreshRef.current = null
+      if (!request || activeKeyRef.current !== key) return
+      if (request.models && (!request.onlyIfEmpty || (!modelsTrackRef.current.inFlight && modelsTrackRef.current.count === 0))) {
+        loadModels()
+      }
+      if (request.modes && (!request.onlyIfEmpty || (!modesTrackRef.current.inFlight && modesTrackRef.current.count === 0))) {
+        loadModes()
+      }
+      if (request.emptyCommands && commandsEmptyRef.current && !catalogLoadingRef.current) {
+        retryCatalog()
+      }
+    })
+  }, [catalogKey, loadModels, loadModes, retryCatalog])
+
+  return { modes, models, macros, catalogKey, catalog: catalogStatus(catalog, catalogKey), slashItems, retryCatalog, refreshCatalog }
 }

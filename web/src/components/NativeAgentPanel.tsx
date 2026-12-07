@@ -248,7 +248,7 @@ export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, 
   const { syncState, syncStateRef, replaceSyncState, failWith, modelRequestRef, workingUnconfirmedRef, loading, syncing, mode, setMode } = sync
   const scroll = useConversationScroll(loading, syncState.items)
   const { draft, setDraft, textareaRef, appendWords, insertImage, focusBox } = useDraft(agentId, composerEnabled)
-  const { modes, models, macros, catalogKey, catalog, slashItems, retryCatalog } = useAgentCatalog(agentId, baseUrl)
+  const { modes, models, macros, catalogKey, catalog, slashItems, retryCatalog, refreshCatalog } = useAgentCatalog(agentId, baseUrl)
   const { isScrolledUp, scrollToBottom, scrollToBottomAfterRender, followLatest, restartInitialScroll } = scroll
   const { items, busy, error, contextUsage, model } = syncState
   const blocks = useMemo(() => conversationBlocks(items), [items])
@@ -280,7 +280,19 @@ export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, 
   const { handleModeChange, handleModelChange, handleEffortChange, efforts, effort } = useSessionSettings({
     agentId, baseUrl, syncState, syncStateRef, replaceSyncState, modelRequestRef, setMode, closeModes,
   })
-  const resync = useSnapshotResync(agentId, baseUrl, sync, scroll, resyncRef)
+  const handleResync = useCallback((snapshot: { model?: { modelId?: string }; mode?: string }, initialHydration: boolean) => {
+    if (!initialHydration) {
+      refreshCatalog({ models: true, modes: true, emptyCommands: true })
+      return
+    }
+    refreshCatalog({
+      models: Boolean(snapshot.model?.modelId),
+      modes: Boolean(snapshot.mode),
+      emptyCommands: false,
+      onlyIfEmpty: true,
+    })
+  }, [refreshCatalog])
+  const resync = useSnapshotResync(agentId, baseUrl, sync, scroll, resyncRef, handleResync)
 
   const bang = useBangCommands({ agentId, baseUrl, busy, resync, failWith, scrollToBottomAfterRender, setDraft, textareaRef })
   const { runOrQueue: runOrQueueBang, runNext: runNextBang } = bang
@@ -294,7 +306,7 @@ export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, 
   const queuedEntries: QueuedEntry[] = [...queue.entries, ...bang.entries]
 
   const { compaction } = useNativeAgentFeed({
-    agentId, agentKind, following, send, subscribe, sync, resync, restartInitialScroll, followLatest,
+    agentId, agentKind, following, send, subscribe, sync, resync, refreshCatalog, restartInitialScroll, followLatest,
     onTerminalMessage: terminal.onMessage, settleMessage: settle, failByWords, commandRefused, runNextBang,
   })
 
