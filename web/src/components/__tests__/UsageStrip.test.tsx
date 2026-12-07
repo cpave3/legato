@@ -100,6 +100,15 @@ describe("the one line of the agent list (LEG-873)", () => {
     expect(within(card()).getByText("Codex")).toBeTruthy()
   })
 
+  it("tells readers that could not read from readers that are off", async () => {
+    const providers = (usage as { providers: Record<string, unknown>[] }).providers
+    usage = { ...(usage as Record<string, unknown>), providers: providers.map((p) => ({ ...p, state: "unavailable", reason: "logged_out", windows: [] })) }
+    renderIt("/agents", { line: true })
+    const line = await screen.findByRole("button", { name: /subscription usage/i })
+    expect(within(line).getByText("Unavailable")).toBeTruthy()
+    expect(within(line).queryByText(/readers are off/)).toBeNull()
+  })
+
   it("says a failed profile switch on the line", async () => {
     usage = { ...(usage as Record<string, unknown>), policy: {
       active: { profile: { name: "Economy", agent: "codex" }, reason: { text: "Fallback" }, since: NOW.toISOString(), error: "codex is not installed" },

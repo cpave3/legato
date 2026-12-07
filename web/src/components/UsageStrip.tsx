@@ -300,7 +300,7 @@ function UsageSummaryLine({ data, open, triggerRef, onToggle }: { data: Subscrip
       <span className="shrink-0 text-lw-text">Usage</span>
       {failed
         ? <span className="min-w-0 flex-1 truncate text-lw-error">Switch failed</span>
-        : <span className="min-w-0 flex-1 truncate">{top?.name ?? "Usage readers are off"}</span>}
+        : <span className="min-w-0 flex-1 truncate">{top?.name ?? (data.providers.length > 0 ? "Unavailable" : "Usage readers are off")}</span>}
       {top && !failed && (
         <span className="flex shrink-0 items-center gap-1.5">
           <span aria-hidden="true" className="flex h-1 w-10 overflow-hidden rounded-sm bg-lw-track-off">

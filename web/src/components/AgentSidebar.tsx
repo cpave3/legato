@@ -12,6 +12,7 @@ import { agentGroupLayout, type AgentGroupBlock } from "../lib/agentGroups";
 import { filterByStage, glanceSection, needsYouOutside, stageLabel, type GlanceSection, type WorkStage } from "../lib/agentStage";
 import { StageMenu } from "./StageMenu";
 import { useTaskCollapse, type TaskCollapse } from "./agent-groups/useTaskCollapse";
+import { useStatusFold, type StatusFold } from "./agent-groups/useStatusFold";
 import { NumberBadge, SwarmEntryMenu, TaskGroupEntry, UnseenBadge } from "./AgentSidebarTask";
 import { AGENT_DRAG_TYPE, agentContextShare, agentRowTitle, contextMenuHandler, dragHandlers, type AgentMenuHandler } from "../lib/agentRows";
 
@@ -94,6 +95,10 @@ export function AgentSidebar({
   // The agent being dragged to another group.
   const [dragging, setDragging] = useState<string | null>(null);
   const ownTasks = useTaskCollapse(counted);
+  // Held with the grouping when there is one, so the number keys skip what
+  // is folded too.
+  const ownFold = useStatusFold();
+  const statusFold = grouping ? { isFolded: grouping.isStatusFolded, fold: grouping.foldStatus } : ownFold;
   const tasks = grouping?.tasks ?? ownTasks;
 
   const entry = entryRenderer({
@@ -192,7 +197,7 @@ export function AgentSidebar({
             </button>
           </>
         ) : (
-          <StatusList sections={taskSections(listed)} renderEntry={entry} />
+          <StatusList sections={taskSections(listed)} renderEntry={entry} fold={statusFold} />
         )}
       </div>
     </div>
@@ -260,17 +265,12 @@ function clockTime(date: Date): string {
   return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-// StatusList is the status groups in order, each of which folds away for
-// this visit.
-function StatusList({ sections, renderEntry }: { sections: TaskSection[]; renderEntry: (entry: TaskEntry) => ReactNode }) {
-  const [folded, setFolded] = useState<ReadonlySet<GlanceSection>>(new Set());
-  const fold = (section: GlanceSection) => setFolded((current) => {
-    const next = new Set(current);
-    if (!next.delete(section)) next.add(section);
-    return next;
-  });
+// StatusList is the status groups in order, each of which folds away. The
+// fold is held above the list, so a fold draws the whole list again and its
+// rows are numbered afresh.
+function StatusList({ sections, renderEntry, fold }: { sections: TaskSection[]; renderEntry: (entry: TaskEntry) => ReactNode; fold: StatusFold }) {
   return sections.map((section) => (
-    <StatusSection key={section.section} section={section} renderEntry={renderEntry} folded={folded.has(section.section)} onFold={() => fold(section.section)} />
+    <StatusSection key={section.section} section={section} renderEntry={renderEntry} folded={fold.isFolded(section.section)} onFold={() => fold.fold(section.section)} />
   ));
 }
 

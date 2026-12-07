@@ -85,6 +85,14 @@ describe("AgentSidebar rows (LEG-873)", () => {
     expect(within(row("loose")).getByRole("img", { name: /host's network/ })).toBeTruthy()
   })
 
+  it("numbers only the rows a fold leaves showing", () => {
+    sidebar([agent("busy-one"), agent("idle-one", { activity: "" })], { modifierHeld: true })
+    expect(within(row("idle-one")).getByText("1")).toBeTruthy()
+    expect(within(row("busy-one")).getByText("2")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Your turn, 1" }))
+    expect(within(row("busy-one")).getByText("1")).toBeTruthy()
+  })
+
   it("names its groups in sentence case with a count, and folds one away", () => {
     sidebar([agent("busy-one"), agent("idle-one", { activity: "" })])
     expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual(["Your turn, 1", "Working, 1"])

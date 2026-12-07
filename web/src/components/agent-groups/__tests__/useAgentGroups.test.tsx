@@ -53,6 +53,18 @@ describe("useAgentGroups", () => {
     expect(second.result.current.grouping.isCollapsed("Tickets")).toBe(false)
   })
 
+  it("leaves a folded status group out of the numbers, as the list leaves out its rows (LEG-873)", () => {
+    const idle = { ...agent("idle-one"), activity: "" }
+    const busy = agent("busy-one")
+    const { result } = renderHook(() => useAgentGroups({ agents: [idle, busy], onChanged: () => {} }))
+    expect(result.current.listOrder([idle, busy]).map((a) => a.task_id)).toEqual(["idle-one", "busy-one"])
+    act(() => result.current.grouping.foldStatus("your-turn"))
+    expect(result.current.grouping.isStatusFolded("your-turn")).toBe(true)
+    expect(result.current.listOrder([idle, busy]).map((a) => a.task_id)).toEqual(["busy-one"])
+    act(() => result.current.grouping.foldStatus("your-turn"))
+    expect(result.current.listOrder([idle, busy]).map((a) => a.task_id)).toEqual(["idle-one", "busy-one"])
+  })
+
   it("remembers a collapsed task, forgetting tasks no longer listed, and numbers it as one row", () => {
     const main = { ...agent("c"), card_task_id: "c", slot: "main" }
     const reviewer = { ...agent("c_reviewer"), card_task_id: "c", slot: "reviewer", activity: "waiting" }

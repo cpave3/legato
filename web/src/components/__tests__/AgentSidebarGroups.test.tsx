@@ -29,6 +29,8 @@ function grouping(overrides: Partial<AgentGrouping> = {}): AgentGrouping {
     renameGroup: vi.fn(),
     deleteGroup: vi.fn(),
     tasks: { isCollapsed: () => false, toggle: vi.fn() },
+    isStatusFolded: () => false,
+    foldStatus: vi.fn(),
     ...overrides,
   }
 }

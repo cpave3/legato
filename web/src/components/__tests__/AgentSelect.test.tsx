@@ -137,6 +137,7 @@ describe("AgentSelect grouped", () => {
           mode: "group", setMode: vi.fn(), known: [], defaults: [],
           isCollapsed: (name) => name === "Tooling", toggle, collapseOthers: vi.fn(), move: vi.fn(),
           newGroup: vi.fn(), renameGroup: vi.fn(), deleteGroup: vi.fn(), tasks: { isCollapsed: () => false, toggle: vi.fn() },
+          isStatusFolded: () => false, foldStatus: vi.fn(),
         }}
       />,
     )
