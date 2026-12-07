@@ -388,13 +388,15 @@ func (s *EvalShadows) unscored(ctx context.Context, trial store.EvalTrial, cause
 	return cause
 }
 
-// RunEnded ends a shadow trial whose run ended (WorkflowRunEndedListener):
-// a failure with an infrastructure code ends it unscored: infra, the Ended
-// hooks are told (its artifacts kept, then its skill_check scorers,
+// RunEnded ends a shadow trial whose run ended (WorkflowRunEndedListener),
+// and no other (a pure trial's end is EvalPure.RunEnded's): a failure
+// with an infrastructure code ends it unscored: infra, the Ended hooks
+// are told (its artifacts kept, then its skill_check scorers,
 // LEG-929), then its engram copy is removed. It is idempotent.
 func (s *EvalShadows) RunEnded(ctx context.Context, end WorkflowRunEnd) {
 	trial, err := s.db.EvalTrialOfRun(ctx, end.RunID)
-	if err != nil {
+	if err != nil || trial.Mode != store.TrialShadow {
+		// A pure trial's end is EvalPure's, which tells the same hooks.
 		return
 	}
 	defer s.removeCopy(trial.ID)
