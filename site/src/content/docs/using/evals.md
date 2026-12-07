@@ -241,3 +241,29 @@ A shadow run does the real run's work again, and sends nothing. Its agents may o
 
 A shadow reads Jira only when the Jira credential's rule for `search` and `read` is `auto`, as the default rules are. If your rule asks, the shadow's reads are refused and the run says so. Changing that rule is your decision.
 
+
+## Fixtures
+
+A pure eval runs its subject on its own cases. Each case starts from a fixture: the world its trial works in, made fresh for each trial and removed after it.
+
+```yaml
+cases:
+  - name: small-app
+    inputs: { goal: "Add a health check" }
+    fixture:
+      files: fixtures/small-app        # or repo: acme/widget with ref: v1.2.0
+      task: { title: Add a health check, notes: [Commit in small steps.] }
+      knowledge:
+        - { path: ops/Runbook, file: pages/runbook.md }
+      reeve:
+        - { match: deploy, text: Deploy on Tuesdays. }
+        - { text: Use your judgement., default: true }
+```
+
+- `files` is a folder beside the eval file. Legato copies it into its data folder and commits it once, so every trial starts from the same commit. Your folder is never changed.
+- `repo` and `ref` clone a repository at a branch, tag or commit through Legato's repository cache. When the cache does not have the ref, Legato fetches once; when it still does not, the trial ends unscored with `clone_failed`.
+- `task` is the trial's task. It sits in the **Evals** workspace, which the board's All view hides as it hides **Workflows**, and it never shows in Attention. A case with no `task` gets one named after the eval and the case.
+- `knowledge` seeds pages into the trial's own knowledge base, never your vault. See [Evals and the knowledge base](/legato/using/knowledge/#evals-and-the-knowledge-base).
+- `reeve` holds scripted answers to the questions the trial's agent asks the Reeve: each answers the questions its `match` fits, and one may be the `default` for any other.
+
+Pure evals cannot be run yet: `legato eval run` comes with a later release.

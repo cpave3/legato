@@ -22,6 +22,9 @@ type knowledgeRoot struct {
 	// vault is the vault's absolute path, links not resolved: links that
 	// land outside the root are looked for there.
 	vault string
+	// trial says the root is an eval trial's (LEG-926), bound by the
+	// caller: a scan of it keeps every other root's rows.
+	trial bool
 }
 
 // knowledge_unavailable when no driver can be made: its message, and the
@@ -40,6 +43,9 @@ var (
 // longest prefix that exists. It works for a path that does not exist, and
 // is "" when no vault is set or the configuration cannot be read.
 func (s *KnowledgeService) RootKey(ctx context.Context) string {
+	if dir, ok := boundKnowledgeRoot(ctx); ok {
+		return trialRootKey(dir)
+	}
 	cfg, err := s.settings.Effective(ctx)
 	if err != nil {
 		return ""
@@ -58,6 +64,9 @@ func knowledgeRootKey(k config.KnowledgeConfig) string {
 // root reads the configuration and makes the driver for one call, or says
 // why there is none.
 func (s *KnowledgeService) root(ctx context.Context) (knowledgeRoot, error) {
+	if dir, ok := boundKnowledgeRoot(ctx); ok {
+		return s.trialRoot(ctx, dir)
+	}
 	cfg, err := s.settings.Effective(ctx)
 	if err != nil {
 		return knowledgeRoot{}, knowledgeErr(KnowledgeUnavailable, err.Error())

@@ -221,3 +221,9 @@ func (s *Store) MarkJobCloneRemoved(ctx context.Context, id int64, at time.Time)
 	}
 	return expectOneRow(result)
 }
+
+// LiveJobClonesOfExecution lists the live clones made for an execution (or
+// for an eval trial, whose ID a fixture's clone is made under).
+func (s *Store) LiveJobClonesOfExecution(ctx context.Context, executionID string) ([]JobClone, error) {
+	return s.liveJobClones(ctx, ` AND execution_id = ? ORDER BY id`, executionID)
+}

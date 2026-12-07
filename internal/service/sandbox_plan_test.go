@@ -912,6 +912,39 @@ func TestTheSandboxSeesItsOwnWorkflowScratchFolderOnly(t *testing.T) {
 	}
 }
 
+// A pure trial's files fixture is a repository in Legato's data folder
+// (LEG-926): the trial's agent sees its own, and neither another trial's
+// nor any trial's knowledge root, which only the knowledge tools reach.
+func TestTheSandboxSeesItsOwnEvalScratchFolderOnly(t *testing.T) {
+	t.Parallel()
+	in := debianInput()
+	scratch := "/home/me/.local/share/legato/eval-scratch/et-1"
+	in.WorkDir, in.JobDir = scratch, ""
+	fs := debianFS()
+	for _, dir := range []string{"/home/me/.local/share/legato/eval-scratch", scratch, "/home/me/.local/share/legato/eval-scratch/et-2",
+		"/home/me/.local/share/legato/eval-knowledge", "/home/me/.local/share/legato/eval-knowledge/et-1"} {
+		fs[dir] = "dir"
+	}
+	in.FS = fs
+	plan, err := BuildSandboxPlan(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, ok := mounted(plan)[scratch]
+	if !ok || m.Kind != sandbox.ReadWrite {
+		t.Fatalf("scratch folder mount = %+v, %v", m, ok)
+	}
+	for _, other := range []string{"/home/me/.local/share/legato/eval-scratch/et-2", "/home/me/.local/share/legato/eval-knowledge/et-1"} {
+		if _, ok := mounted(plan)[other]; ok {
+			t.Fatalf("%s is mounted", other)
+		}
+	}
+	in.WorkDir = "/home/me/.local/share/legato/eval-knowledge/et-1"
+	if _, err := BuildSandboxPlan(in); err == nil {
+		t.Fatal("a trial's knowledge root was allowed as a working directory")
+	}
+}
+
 // The operator's own JIRA_API_TOKEN, inherited by the pane, never reaches
 // the sandbox; a jira credential's placeholder of that name, which Legato
 // sets for the session itself, does, with Legato's value whatever the pane

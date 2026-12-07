@@ -436,16 +436,18 @@ func allowedInside(in SandboxPlanInput, path string) bool {
 }
 
 // workflowScratchDir is the working directory when it is a workflow step's
-// scratch folder (<data_dir>/workflow-scratch/<attempt>), else "": the
+// scratch folder (<data_dir>/workflow-scratch/<attempt>) or a pure trial's
+// files fixture (<data_dir>/eval-scratch/<trial>, LEG-926), else "": the
 // session sees its own, and neither the others nor the folder of them all.
 func workflowScratchDir(in SandboxPlanInput) string {
 	if in.DataDir == "" || in.WorkDir == "" {
 		return ""
 	}
-	if filepath.Dir(filepath.Clean(in.WorkDir)) != filepath.Join(in.DataDir, WorkflowScratchFolder) {
-		return ""
+	switch filepath.Dir(filepath.Clean(in.WorkDir)) {
+	case filepath.Join(in.DataDir, WorkflowScratchFolder), filepath.Join(in.DataDir, EvalScratchFolder):
+		return in.WorkDir
 	}
-	return in.WorkDir
+	return ""
 }
 
 func chimeraProtectedDirs(in SandboxPlanInput) []string {

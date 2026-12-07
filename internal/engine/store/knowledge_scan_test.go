@@ -40,7 +40,7 @@ func TestAKnowledgePageIsDeletedOnlyWhileItsKeyIsTheOneRead(t *testing.T) {
 	}
 }
 
-func TestPagesAndScanRecordsOfOtherRootsAreDeletedButWritesKept(t *testing.T) {
+func TestPagesAndScanRecordsOfOtherOperatorRootsAreDeletedButWritesKept(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
@@ -56,7 +56,7 @@ func TestPagesAndScanRecordsOfOtherRootsAreDeletedButWritesKept(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := s.DeleteKnowledgePagesOutsideRoot(ctx, "/vault/new"); err != nil {
+	if err := s.DropOtherOperatorRoots(ctx, "/vault/new"); err != nil {
 		t.Fatal(err)
 	}
 	keys, err := s.KnowledgePageKeys(ctx, "/vault/old")

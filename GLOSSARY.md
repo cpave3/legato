@@ -455,7 +455,7 @@ One fixture plus the inputs a pure eval gives its subject.
 _Avoid_: test case, sample, scenario
 
 **Fixture**:
-The world a case starts in: a repository at a commit or a scratch folder, plus seeded Legato state.
+The world a case starts in: a repository at a ref (cloned through the repository cache) or a folder of files committed once in scratch, plus seeded Legato state: the trial's task in the hidden Evals workspace, pages in the trial's own knowledge root, and the Reeve's scripted answers.
 _Avoid_: seed, setup, environment
 
 **Variant**:

@@ -132,6 +132,10 @@ A workflow reads a page with the `knowledge.read` step and finds pages with `kno
 
 Search finds the pages Legato has written and the pages you write in Obsidian, or that Obsidian Sync brings from another machine, once Legato has read the vault again (see [Pages written outside Legato](#pages-written-outside-legato)).
 
+## Evals and the knowledge base
+
+An [eval](/legato/using/evals/) that runs its subject on its own cases gives each trial a knowledge base of its own: a folder in Legato's data folder, holding only the pages the case seeds. The trial's agent reads, searches and writes that folder, never your vault. Your vault's pages and the trial's are indexed apart, so reading your vault again never drops a trial's pages, and a trial's never drops yours. The folder and its index go when the trial ends.
+
 ## Pages written outside Legato
 
 Legato reads the knowledge root again every 30 seconds and indexes the pages that are new, changed or gone. A search also reads it first when the last read is more than 10 seconds old, for at most 2 seconds, so a page you saved a moment ago is usually found at once. Reading a page by its path always gives the file as it is on disk.

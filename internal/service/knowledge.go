@@ -138,14 +138,11 @@ type KnowledgeService struct {
 	opts     KnowledgeOptions
 	// mu serialises this process's writes; the lock file, every process's.
 	mu sync.Mutex
-	// scanMu lets one scan run at a time in this process; lastSkipped,
-	// what the last scan passed over, is read and written under it.
-	scanMu      sync.Mutex
-	lastSkipped string
-	// partialMu guards lastPartialScanAt: when a search's scan was last
-	// cut off at its deadline.
-	partialMu         sync.Mutex
-	lastPartialScanAt time.Time
+	// states is each root's scan state in this process (rootScanState):
+	// its scan lock, what its last scan passed over, and when a search's
+	// scan of it was last cut off. statesMu guards the map and partialAt.
+	statesMu sync.Mutex
+	states   map[string]*rootScanState
 	// preScanDeadline bounds a search's scan.
 	preScanDeadline time.Duration
 	// obMu guards what the health route last found of ob, and when.
@@ -242,6 +239,9 @@ func (s *KnowledgeService) Read(ctx context.Context, path string) (KnowledgePage
 // live configuration on each call: a driver is set, whether or not its
 // vault can be used now. A configuration that cannot be read has none.
 func (s *KnowledgeService) Configured(ctx context.Context) bool {
+	if _, ok := boundKnowledgeRoot(ctx); ok {
+		return true
+	}
 	cfg, err := s.settings.Effective(ctx)
 	return err == nil && cfg.Knowledge.Driver != ""
 }
@@ -249,6 +249,9 @@ func (s *KnowledgeService) Configured(ctx context.Context) bool {
 // Health says whether the knowledge base can be used now, and if not, why.
 // Its detail is the message knowledge_unavailable gives for the same cause.
 func (s *KnowledgeService) Health(ctx context.Context) KnowledgeHealth {
+	if dir, ok := boundKnowledgeRoot(ctx); ok {
+		return s.trialHealth(ctx, dir)
+	}
 	cfg, err := s.settings.Effective(ctx)
 	if err != nil {
 		return KnowledgeHealth{State: "error", Detail: err.Error()}
