@@ -23,7 +23,14 @@ func streamOf(t *testing.T, db *store.Store, work AttentionWork) *AttentionServi
 	attention := NewAttentionService(db, nil)
 	attention.SetWork(work)
 	approvals := NewApprovalService(db, ApprovalServiceOptions{})
-	for _, producer := range []AttentionProducer{NewWorkAttentionAdapter(work, db), NewApprovalAttentionAdapter(approvals), NewOperatorItemsAttentionAdapter(db)} {
+	adapter := NewWorkAttentionAdapter(work, db)
+	// One clock, as a running Legato has: a fixture's engine's fake now, not
+	// the wall clock, or a window such as how long a failed run is listed
+	// runs out a week after the dates a test wrote.
+	if engine, ok := work.(*WorkEngine); ok && engine.opts.Now != nil {
+		adapter.Now = engine.opts.Now
+	}
+	for _, producer := range []AttentionProducer{adapter, NewApprovalAttentionAdapter(approvals), NewOperatorItemsAttentionAdapter(db)} {
 		if err := attention.RegisterProducer(producer); err != nil {
 			t.Fatal(err)
 		}
