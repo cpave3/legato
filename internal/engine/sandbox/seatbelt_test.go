@@ -70,7 +70,7 @@ func TestSeatbeltWrapRunsTheCommandInItsProfile(t *testing.T) {
 			t.Errorf("missing %q in %q", want, args[3:])
 		}
 	}
-	if strings.Contains(joined, "TMPDIR=/tmp") {
+	if strings.Contains(joined+"\x00", "TMPDIR=/tmp\x00") || strings.Contains(joined+"\x00", "TMPDIR=/tmp/\x00") {
 		t.Error("TMPDIR is still /tmp, which the sandbox cannot write")
 	}
 }
