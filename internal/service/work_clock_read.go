@@ -51,7 +51,7 @@ func workAgentState(s store.AgentSession) string {
 // noStarts says nothing tells since when a session's tool call runs: no
 // bridge is bound, or the tool is one whose own endpoint does not say.
 func noStarts(s store.AgentSession) bool {
-	return s.ChimeraEndpoint == nil || (s.AgentKind != "claude-code" && s.AgentKind != "codex")
+	return s.ChimeraEndpoint == nil || (s.AgentKind != "claude-code" && s.AgentKind != "codex" && !isACPAgentKind(s.AgentKind))
 }
 
 // sessionSince is since when a session does what it does.

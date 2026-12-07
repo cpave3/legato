@@ -90,7 +90,7 @@ var burnliteProjectPattern = regexp.MustCompile(`^[A-Z]{2,6}[0-9]{0,4}$`)
 
 var registry = []Setting{
 	// Agents.
-	{Key: "agents.default_tool", Title: "Default agent", Help: "The agent tool Legato starts when you name none. Unset, the workers' agent of swarms, else Claude Code.", DefaultLabel: "Workers' agent, else claude-code", Kind: KindEnum, Enum: []string{"", "claude-code", "codex", "chimera"}, Class: ClassChange, Mode: ModeRestart},
+	{Key: "agents.default_tool", Title: "Default agent", Help: "The agent tool Legato starts when you name none. Unset, the workers' agent of swarms, else Claude Code.", DefaultLabel: "Workers' agent, else claude-code", Kind: KindEnum, Enum: []string{"", "claude-code", "codex", "chimera", "antigravity"}, Class: ClassChange, Mode: ModeRestart},
 	{Key: "agents.escape_key", Title: "Key to leave an agent's terminal", Help: "Detaches you from an agent's terminal after you attach to it from the TUI, written as ctrl+].", Kind: KindString, Class: ClassChange, Mode: ModeRestart},
 	{Key: "agents.sparkline_window", Title: "Activity bar covers", Help: "The stretch of time each agent's activity bar shows, in the TUI and the web UI.", Kind: KindDuration, Class: ClassChange, Mode: ModeRestart},
 	{Key: "agents.peer_awareness", Title: "Tell agents about each other", Help: "Tells an agent when others work in the same folder. Off, no notices; agents can still message each other.", Kind: KindBool, Class: ClassChange, Mode: ModeRestart},

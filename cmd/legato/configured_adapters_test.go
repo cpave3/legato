@@ -26,7 +26,7 @@ func TestConfiguredAdaptersUsesWorkerDefaultAndConfiguredLaunchSettings(t *testi
 		},
 	}
 	defaultAdapter, adapters := configuredAdapters(cfg, "legato")
-	if defaultAdapter.Name() != "chimera" || len(adapters) != 3 {
+	if defaultAdapter.Name() != "chimera" || len(adapters) != 4 {
 		t.Fatalf("default = %q, adapters = %d", defaultAdapter.Name(), len(adapters))
 	}
 	launcher := adapters["chimera"].(service.LaunchCommandAdapter)

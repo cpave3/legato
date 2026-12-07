@@ -54,7 +54,7 @@ func sandboxSettings(cfg *config.Config, db *store.Store) *service.SandboxSettin
 	// mount, and other agents have no business in that checkout.
 	installs := map[string][]string{}
 	claude, _ := claudeLaunch(cfg)()
-	for kind, command := range map[string]string{"claude-code": claude, "codex": "codex", "chimera": "chimera"} {
+	for kind, command := range map[string]string{"claude-code": claude, "codex": "codex", "chimera": "chimera", "antigravity": antigravityCommand(cfg)} {
 		installs[kind] = toolInstallPaths([]string{command})
 	}
 	return &service.SandboxSettings{

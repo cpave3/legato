@@ -37,6 +37,10 @@ type BridgeHost interface {
 	// ToolCalls reports when the agent last called a tool, and since when a
 	// call runs, zero for none (the progress clock).
 	ToolCalls(ctx context.Context, at, since time.Time) error
+	// Activity reports what the agent does ("working", "waiting", "error",
+	// "" between turns) and where, for an agent tool with no hooks of its
+	// own to report it (an ACP agent).
+	Activity(ctx context.Context, activity, workingDir string) error
 }
 
 // BridgeSession is the running agent session a bridge serves.
@@ -56,10 +60,23 @@ type storeBridgeHost struct {
 	s       *store.Store
 	taskID  string
 	session *store.AgentSession
+	// push and os tell the person of an agent that waits, as
+	// `legato agent state` does; nil tells nobody.
+	push, os service.Notifier
 }
 
 // StoreBridgeHost is the host as reached through the store.
 func StoreBridgeHost(s *store.Store) BridgeHost { return &storeBridgeHost{s: s} }
+
+// WithNotifiers makes a host reached through the store tell the person of
+// the activity it reports, as `legato agent state` does. A host reached
+// through the broker is returned as it is: the broker tells them.
+func WithNotifiers(host BridgeHost, push, os service.Notifier) BridgeHost {
+	if stored, ok := host.(*storeBridgeHost); ok {
+		stored.push, stored.os = push, os
+	}
+	return host
+}
 
 func (h *storeBridgeHost) Session(ctx context.Context, taskID, executionID string) (BridgeSession, error) {
 	session, err := h.s.GetRunningAgentSession(ctx, taskID, executionID)
@@ -131,6 +148,10 @@ func (h *storeBridgeHost) ToolCalls(_ context.Context, at, since time.Time) erro
 	return ApplyClaudeHook(h.s, ClaudeHookReport{TaskID: h.taskID, ExecutionID: h.session.ExecutionID, Hook: toolCallsHook(at, since)}, nil, nil)
 }
 
+func (h *storeBridgeHost) Activity(_ context.Context, activity, workingDir string) error {
+	return AgentState(h.s, AgentStateReport{TaskID: h.taskID, ExecutionID: h.session.ExecutionID, Activity: activity, WorkingDir: workingDir}, h.push, h.os)
+}
+
 // brokerBridgeHost is the host as reached through the broker.
 type brokerBridgeHost struct{ socket, token string }
 
@@ -181,6 +202,10 @@ func (h *brokerBridgeHost) OperatorTurn(ctx context.Context, text string) error 
 
 func (h *brokerBridgeHost) ToolCalls(ctx context.Context, at, since time.Time) error {
 	return h.call(ctx, "agent.hook", map[string]any{"hook": toolCallsHook(at, since)}, nil)
+}
+
+func (h *brokerBridgeHost) Activity(ctx context.Context, activity, workingDir string) error {
+	return h.call(ctx, "agent.state", map[string]string{"activity": activity, "working_dir": workingDir}, nil)
 }
 
 // reportToolCalls reports a bridge's tool calls to its host, without waiting.

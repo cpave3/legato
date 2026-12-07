@@ -35,7 +35,11 @@ func (b *Bridge) publish(events []nativeEvent) {
 		}
 		b.stream.Publish(id, data)
 		if b.opts.OnEvent != nil {
-			b.opts.OnEvent(event)
+			// The event as a client reads it: JSON's own types.
+			var decoded map[string]any
+			if json.Unmarshal(data, &decoded) == nil {
+				b.opts.OnEvent(decoded)
+			}
 		}
 	}
 }

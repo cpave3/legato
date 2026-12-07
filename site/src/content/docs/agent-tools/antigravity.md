@@ -1,0 +1,102 @@
+---
+title: Antigravity
+description: How Legato starts Google's Antigravity CLI (agy), drives it over the Agent Client Protocol, and shows it in the web UI's native panel.
+sidebar:
+  order: 25
+---
+
+Legato can start Google's Antigravity CLI, `agy`, as an agent for a task. It drives agy over the [Agent Client Protocol](https://agentclientprotocol.com) (ACP), which `agy acp` speaks, so the whole session goes through Legato: you read and drive the conversation in the web UI's native panel, and you answer agy's permission requests and questions from Legato, your phone or the TUI.
+
+Pick **Antigravity** in the spawn dialog, or name it where a setting takes an agent tool: `agents.default_tool: antigravity`, `agent: antigravity` in a [workflow](/legato/using/workflows/)'s `agent.run`, a [swarm](/legato/using/swarms/) role, or a usage profile.
+
+## Set up
+
+1. Install agy. Legato looks for it on its own `PATH`, then in `~/.local/bin`, where agy's installer puts it. A service's `PATH` often lacks `~/.local/bin`, which is why Legato also looks there. If agy is anywhere else, name it:
+
+   ```yaml
+   adapters:
+     antigravity:
+       command: /opt/agy/bin/agy
+   ```
+
+2. Sign in once on the machine Legato runs on, with the login kept in a file:
+
+   ```bash
+   AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy acp --login
+   ```
+
+   agy keeps its Google login in the OS keyring by default. Legato's [sandbox](/legato/security/sandbox/) hides the keyring and the session bus that reaches it, so a keyring login works when you run agy yourself, but every sandboxed agent answers **Authentication required**. With `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, agy keeps the login in a file under its own state folders, which the sandbox mounts. Legato starts every agy agent with that variable set.
+
+3. Run `legato doctor`. Its **Antigravity (agy)** check says whether agy is found, whether it is signed in, and whether the login is in a file a sandboxed agent can read. It asks agy for its quota as a sandboxed agent would, without the session bus, and reads no file. When the login is only in the keyring, it says so and gives the command above.
+
+If an agent starts while agy is not signed in, the panel and the agent's terminal both give the same command, and the agent shows an error until you stop it.
+
+## How Legato starts Antigravity
+
+When you start an agent, Legato opens a tmux session in the agent's folder and runs:
+
+```bash
+legato agent acp --tool antigravity -- agy acp <arguments>
+```
+
+`legato agent acp` is the pane's own process. It starts `agy acp` as its child and is its ACP client: it opens the session, sends the brief as the first message, and serves the session to Legato. Because both live in the pane, not in Legato, they keep running when Legato restarts, and Legato finds them again.
+
+The pane shows a plain transcript: what you and the agent said, each tool call, and what waits for you in Legato. A line you type there and send with Enter goes to the agent as a message. Everything else happens in Legato.
+
+- Legato's launch prompt (the role prompt of a swarm part, the guidance about [Legato's tools](/legato/agent-tools/mcp-tools/), your [resources](/legato/agent-tools/resources/)) is added to agy's own system prompt.
+- [Legato's tools](/legato/agent-tools/mcp-tools/) are given to the session as an MCP server, `legato mcp serve`, for this session only. Nothing is written to agy's own configuration.
+- `adapters.antigravity.launch_args` are added to `agy acp`. Useful ones are `--disable-telemetry` and `--add-dir <folder>`.
+
+```yaml
+adapters:
+  antigravity:
+    launch_args: ["--disable-telemetry"]
+```
+
+Legato never adds agy's own `--sandbox`: it cannot run inside Legato's sandbox. `--dangerously-skip-permissions` is added only for an agent nobody watches, such as a task handed off to a worker, which always runs in Legato's sandbox. Telemetry stays at agy's default.
+
+## The native panel
+
+The web UI shows an Antigravity agent in the native panel from the moment it starts. In the panel you can:
+
+- Read the conversation as it streams, with agy's thinking.
+- See each tool call. A command is a shell card, a file change a card with a diff for each file, and agy's plan a checklist that updates as it goes.
+- Send a message. During a turn, a message steers that turn: agy reads it before its next step.
+- Interrupt the turn.
+- See how full the context window is.
+
+### Permissions and questions
+
+When agy asks for permission to run a tool, Legato raises an approval: in the web UI's rail, in [Attention](/legato/using/attention/), in the TUI (press `!`), and on your phone. It offers agy's own choices, such as **Allow** and **Always allow**. If you deny with a note, Legato sends the note as your next message.
+
+When agy asks you something, the panel shows each question of its form as a card: a choice where it lists options, Yes or No where it asks a yes-or-no question, and a box where it wants your own words. Your answers go back typed as agy asked for them. **Dismiss** declines the form.
+
+An interrupt cancels every request still open.
+
+## What the card shows
+
+| Card | Meaning |
+| --- | --- |
+| `⠹ running` (green) | agy is working on a turn. |
+| `◆ needs you` (amber) | agy waits for a permission or an answer. |
+| `○ idle` (dim) | The turn is over, and nothing will wake agy but a message. |
+| `error` (red) | The turn failed, or agy is not signed in. |
+
+agy keeps a turn open while its background tasks and subagents run, so the card shows `running` for that time, not `background`.
+
+## Not yet
+
+- **Resume** of a conversation after a restart of the agent.
+- **Models and modes** from the panel, and tiers.
+- **Subscription usage** in Settings › Usage.
+- [Skills](/legato/agent-tools/skills/) and [managed hooks](/legato/agent-tools/managed-hooks/): agy has skills and plugins of its own, which Legato does not write into.
+- **Claude accounts** do not apply: agy has one Google login per machine.
+- **Session history** lists Antigravity conversations, but cannot read their transcripts, which agy keeps in a form of its own.
+- [Engrams](/legato/agent-tools/engrams/), [blind sessions](/legato/security/sandbox/) and the report of sub-agents' time.
+
+## Limits
+
+- agy's state folder `~/.gemini` is shared with Google's Gemini CLI. An Antigravity agent's sandbox mounts it, so a Gemini CLI login kept there is visible to the agent too.
+- On macOS, the sandbox mounts the same folders. It has not been tried there.
+
+For how the bridge works inside, see [ACP native integration](https://github.com/cpave3/legato/blob/main/docs/ai/acp-native.md).

@@ -29,7 +29,7 @@ func TestSpawnAgent_RepositoryGuidanceIsInTheLaunchPrompt(t *testing.T) {
 		{Repo: "github.com/acme/web-app", Text: "Run the prove-it skill when the work is done."},
 		{Repo: "github.com/acme/other", Text: "OTHER REPOSITORY GUIDANCE"},
 	}
-	for _, name := range []string{"claude-code", "codex", "chimera"} {
+	for _, name := range []string{"claude-code", "codex", "chimera", "antigravity"} {
 		t.Run(name, func(t *testing.T) {
 			db := newServiceTestStore(t)
 			ctx := context.Background()

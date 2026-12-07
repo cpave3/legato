@@ -43,7 +43,7 @@ export interface ListForm {
   summary?: (name: string, value: Record<string, unknown>) => string
 }
 
-const agentLabels: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", chimera: "Chimera" }
+const agentLabels: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", chimera: "Chimera", antigravity: "Antigravity" }
 export const agentLabel = (name: string) => agentLabels[name] ?? name
 
 function adapterSummary(name: string, value: Record<string, unknown>): string {
@@ -147,19 +147,20 @@ export const listForms: Record<string, ListForm> = {
     empty: "No credential sources.", add: "Add a vault",
   },
   adapters: {
-    name: { label: "Agent", placeholder: "claude-code", help: "claude-code, codex or chimera." },
+    name: { label: "Agent", placeholder: "claude-code", help: "claude-code, codex, chimera or antigravity." },
     fields: [
       { key: "launch_args", label: "Launch arguments", kind: "lines", optional: true, placeholder: "--permission-mode auto", help: "One per line, added to every start of this agent." },
       { key: "tiers", label: "Tiers", kind: "tiers", optional: true, help: "Named launch profiles, picked per macro, per swarm part, and for the Reeve and reviewers. The conductor reads what each is for." },
       { key: "models", label: "Models in the model menu", kind: "lines", optional: true, only: ["claude-code"], placeholder: "claude-opus-5-5", help: "Full model IDs, one per line." },
       { key: "native_bridge", label: "Connect to Legato", kind: "bool", optional: true, only: ["claude-code", "codex"], unsetLabel: "On (default)", help: "Lets Legato message, interrupt and approve directly. Off, the agent is a terminal only." },
+      { key: "command", label: "Command", kind: "text", optional: true, only: ["antigravity"], placeholder: "/opt/agy/bin/agy", help: "The agy to start, when it is not on Legato's PATH or in ~/.local/bin." },
       { key: "modes", label: "Modes", kind: "pairs", optional: true, only: ["chimera"], pairLabels: ["Role", "Mode"], help: "Chimera's --mode for each role: conductor, worker, or a role of a plan." },
     ],
     empty: "No agent set up here: each runs as installed.", add: "Set up an agent", cards: true, summary: adapterSummary,
   },
   "swarm.prompts": {
     name: { label: "Role", placeholder: "backend", help: "conductor, worker, or a role a plan names." },
-    fields: ["claude-code", "codex", "chimera"].map((agent) => ({
+    fields: ["claude-code", "codex", "chimera", "antigravity"].map((agent) => ({
       key: agent, label: `${agentLabel(agent)}'s prompt`, kind: "textarea" as const, optional: true,
       help: `Replaces the built-in prompt for this role when the agent is ${agentLabel(agent)}.`,
     })),

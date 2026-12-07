@@ -11,7 +11,7 @@ import (
 
 // agentCommands are the commands each agent tool runs, which the advert
 // looks for on PATH.
-var agentCommands = map[string]string{"claude-code": "claude", "chimera": "chimera", "codex": "codex"}
+var agentCommands = map[string]string{"claude-code": "claude", "chimera": "chimera", "codex": "codex", "antigravity": "agy"}
 
 // handoffAdvertSources are where a worker's advert to its mains comes from:
 // the agent tools on PATH and their tiers, the Legato tools setting, the MCP
@@ -26,8 +26,11 @@ func handoffAdvertSources(cfg *config.Config, db *store.Store, credentials *serv
 			if !ok {
 				command = kind
 			}
-			if kind == "claude-code" {
+			switch kind {
+			case "claude-code":
 				command, _ = claudeLaunch(cfg)()
+			case "antigravity":
+				command = antigravityCommand(cfg)
 			}
 			_, err := exec.LookPath(command)
 			return err == nil

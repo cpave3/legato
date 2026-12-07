@@ -24,6 +24,7 @@ var legacyFixes = []legacyFix{
 	{named("089_agent_slots.sql"), agentSlotsWhereSourcesExist},
 	{named("133_agent_conversation_workspace.sql"), conversationWorkspaceWithoutTasks},
 	{named("131_agent_conversations.sql"), conversationsWithoutBackfillSources},
+	{suffixed("_antigravity_agent_kind.sql"), agentKindsWhereTablesAreShaped},
 	{suffixed("_plan_kinds_critic_comments.sql"), onlyWithTables("plans", "plan_comments")},
 	{named("060_review_hunk_note_metadata.sql"), onlyWithTables("review_hunk_notes")},
 	{named("103_reeve_peers.sql"), withoutStatementUnlessTable("integration_tokens",
@@ -349,4 +350,36 @@ SET remote_description_md = description_md,
 WHERE provider IS NOT NULL;`, "", 1)
 	}
 	return migrationSQL, false, nil
+}
+
+// agentKindsWhereTablesAreShaped makes again only the tables a legacy
+// database built in part has in the shape the migration copies: the resume
+// records with their slot (089), the session history with its workspace and
+// its runs' sandbox (131 to 133).
+func agentKindsWhereTablesAreShaped(q migrationQueryer, _, migrationSQL string) (string, bool, error) {
+	head, history, found := strings.Cut(migrationSQL, "-- The session history.")
+	if !found {
+		return migrationSQL, false, nil
+	}
+	preamble, records, _ := strings.Cut(head, "-- The resume records.")
+	out := preamble
+	slot, err := hasColumn(q, "task_native_sessions", "slot")
+	if err != nil {
+		return "", false, err
+	}
+	if slot {
+		out += records
+	}
+	workspace, err := hasColumn(q, "agent_conversations", "workspace_id")
+	if err != nil {
+		return "", false, err
+	}
+	sandboxed, err := hasColumn(q, "agent_conversation_runs", "sandboxed")
+	if err != nil {
+		return "", false, err
+	}
+	if workspace && sandboxed {
+		out += history
+	}
+	return out, false, nil
 }

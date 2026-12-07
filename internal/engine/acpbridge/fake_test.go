@@ -430,3 +430,13 @@ func normalJSON(t *testing.T, text string) string {
 	}
 	return mustJSON(t, value)
 }
+
+// decodeQuestions reads the questions of a question_request event.
+func decodeQuestions(t *testing.T, raw any) []question {
+	t.Helper()
+	var out []question
+	if err := json.Unmarshal([]byte(mustJSON(t, raw)), &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}

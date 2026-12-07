@@ -99,6 +99,10 @@ func agentForeground(kind, command string) bool {
 		return command == "chimera"
 	case "codex":
 		return command == "codex"
+	case antigravityAgentKind:
+		// The pane runs Legato's bridge, which reads what is typed there as
+		// a message: never type into it while the bridge is bound.
+		return false
 	case "shell", "":
 		// A manually started tool may live in a shell session. The shell itself
 		// is never a message receiver.

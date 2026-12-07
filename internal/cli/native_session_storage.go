@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 )
@@ -8,9 +9,18 @@ import (
 // Pin the provider's storage root so a later launch does not select another
 // configuration directory when the parent process's environment changes.
 func nativeSessionStorageDir(kind string) (string, error) {
-	key, directory := "CODEX_HOME", ".codex"
-	if kind == "claude-code" {
+	if tool, ok := ACPTools[kind]; ok {
+		return tool.StorageDir()
+	}
+	var key, directory string
+	switch kind {
+	case "claude-code":
 		key, directory = "CLAUDE_CONFIG_DIR", ".claude"
+	case "codex":
+		key, directory = "CODEX_HOME", ".codex"
+	default:
+		// Any other answer would be another tool's folder.
+		return "", fmt.Errorf("no session storage is known for agent tool %q", kind)
 	}
 	if path := os.Getenv(key); path != "" {
 		return filepath.Abs(path)

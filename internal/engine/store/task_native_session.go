@@ -181,7 +181,7 @@ func ownsTaskConversation(ctx context.Context, q sqlx.QueryerContext, taskID str
 // input returns a descriptive error. An identical record returns false, nil and
 // leaves UpdatedAt unchanged; ownership changes count as record changes.
 func (s *Store) RecordTaskNativeSession(ctx context.Context, taskID string, agentSessionID int, executionID, agentKind, providerSessionID, cwd, storageDir string) (bool, error) {
-	if agentKind != "claude-code" && agentKind != "codex" && agentKind != "chimera" {
+	if agentKind != "claude-code" && agentKind != "codex" && agentKind != "chimera" && agentKind != "antigravity" {
 		return false, fmt.Errorf("unsupported native session agent kind %q", agentKind)
 	}
 	if strings.TrimSpace(taskID) == "" || agentSessionID <= 0 || strings.TrimSpace(executionID) == "" || strings.TrimSpace(providerSessionID) == "" || strings.TrimSpace(cwd) == "" {
