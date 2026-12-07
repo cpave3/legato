@@ -309,6 +309,16 @@ var scorerKindChecks = map[string]func(e *Eval, at string, s Scorer) []*PathErro
 	ScorerKindThreshold:  (*Eval).thresholdScorerProblems,
 	ScorerKindSkillCheck: (*Eval).skillCheckScorerProblems,
 	ScorerKindModel:      (*Eval).modelScorerProblems,
+	ScorerKindHuman:      humanScorerProblems,
+}
+
+// humanScorerProblems: the operator chooses a human score from a set, a
+// label scorer's labels or pass and fail.
+func humanScorerProblems(_ *Eval, at string, s Scorer) []*PathError {
+	if s.Type != ScoreLabel && s.Type != ScorePass {
+		return scorerFail(at+".type", "scorer %q: a human scorer's type is label or pass, not %q", s.Name, s.Type)
+	}
+	return nil
 }
 
 func scorerFail(path string, format string, args ...any) []*PathError {

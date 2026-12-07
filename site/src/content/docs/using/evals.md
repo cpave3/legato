@@ -6,7 +6,7 @@ sidebar:
 ---
 
 :::caution
-Only part of evals is built. Legato finds, checks and lists your eval files, in the Evals tab and with `legato eval`, and gives any workflow run's trace. It does not score runs, start trials or try variants yet.
+Only part of evals is built. Legato finds, checks and lists your eval files, gives any workflow run's trace, scores live evals' runs with check, trace and threshold scorers, re-scores past runs with `legato eval score`, and takes your own score on the run page. It does not start shadow or pure trials, rotate variants or run model scorers yet.
 :::
 
 An eval measures a [workflow](/legato/using/workflows/) by scoring its runs. Run status says only that a run ended; an eval says how good the result was: whether the output had the right shape, whether the agent reported its stages, how many tokens it took, and what you thought of it.
@@ -118,7 +118,7 @@ In the web UI, the **Evals** tab on the Workflows page lists every eval: those t
 
 ## Scoring live runs
 
-A live eval scores its workflow's runs by itself: each run that ends after the eval (or one of its scorers) was first loaded gets its scores, with nothing to ask. Runs that ended before get none. Editing a scorer makes it a new version: runs after the edit get its new scores, and earlier scores stay as they were. `check` and `trace` scores come as the run ends; a `threshold` score comes a little later, once Legato has read the run's token usage. `human`, `model` and `skill_check` scores wait as `pending`.
+A live eval scores its workflow's runs by itself: each run that ends after the eval (or one of its scorers) was first loaded gets its scores, with nothing to ask. Runs that ended before get none. Editing a scorer makes it a new version: runs after the edit get its new scores, and earlier scores stay as they were. `check` and `trace` scores come as the run ends; a `threshold` score comes a little later, once Legato has read the run's token usage. `model` and `skill_check` scores wait as `pending`, and a `human` score waits for you (see [Your own score](#your-own-score)).
 
 Each score is `scored`, or says why not: `unknown` (something it needs was not recorded, such as the tool calls of an agent tool that does not report them, or a run that failed for an infrastructure reason), `error` (`bad_path` when a path reads nothing, `timeout`, retried once) or `skipped` (its step never ran). None of these counts as a fail. A scorer `at: { step: <id> }` scores the step's last attempt, once for each pass of a loop.
 
@@ -148,6 +148,12 @@ scorers:
 ```
 
 Scores show up without a reload: whichever Legato process scores a run, every web page open on that Legato hears of it and reads the run's scores again. A run's scores, with each one's reason, evidence, coverage and the variant the run ran, are at `GET /api/workflow-runs/{run_id}/scores` (see the [API reference](/legato/reference/api/)).
+
+### Your own score
+
+A run's page has a Scores card: each score of the run, with why, how much of what it read was recorded, and what it rests on (the attempt, the agent's session). A `human` scorer's row has its labels as buttons, or Pass and Fail for a `type: pass` scorer: press one to score the run, or the step at that pass, and press another to change it. The earlier choice is kept and listed under it. Your score stays when you edit the scorer; if you remove the label you chose, it is marked stale until you choose again. A `human` scorer's `type` is `label` or `pass`.
+
+Only you set a human score, from the web UI with its own token. The Reeve and agents can read scores but are refused if they try to set one, and a human score never puts anything in Attention.
 
 Internals: [docs/ai/evals.md on GitHub](https://github.com/cpave3/legato/blob/main/docs/ai/evals.md).
 

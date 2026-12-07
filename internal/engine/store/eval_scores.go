@@ -78,6 +78,8 @@ const evalScoreColumns = `id, run_id, step_path, attempt, scorer_name, scorer_di
 
 // PutEvalScore writes a score over the live row of its key (run, step path,
 // attempt, scorer name and digest), or as a new one. Its tries count up.
+// It never writes over the operator's score (SetHumanEvalScore) with one
+// that is not: a sweep that raced the operator leaves theirs.
 func (s *Store) PutEvalScore(ctx context.Context, score EvalScore) error {
 	now := time.Now().UnixMilli()
 	if score.By == "" {
@@ -100,7 +102,8 @@ func (s *Store) PutEvalScore(ctx context.Context, score EvalScore) error {
 			observed_variant_json = excluded.observed_variant_json, scored_by = excluded.scored_by, judge_execution = excluded.judge_execution,
 			tries = eval_scores.tries + 1,
 			pending_since_ms = CASE WHEN excluded.status = 'pending' THEN COALESCE(eval_scores.pending_since_ms, excluded.pending_since_ms) END,
-			scored_ms = excluded.scored_ms, updated_ms = excluded.updated_ms`,
+			scored_ms = excluded.scored_ms, updated_ms = excluded.updated_ms
+		WHERE eval_scores.scored_by <> 'human' OR excluded.scored_by = 'human'`,
 		score.RunID, score.StepPath, score.Attempt, score.ScorerName, score.ScorerDigest, score.ScorerKind,
 		score.EvalName, score.EvalDigest, score.SubjectDigest, score.Status, score.Type, score.Unit, score.Value, score.Label,
 		score.Pass, score.ErrorCode, score.Reason, score.EvidenceJSON, score.CoverageJSON, score.ObservedVariantJSON,

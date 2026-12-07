@@ -14,6 +14,8 @@ mockReactFlow()
 const { fetchRun, fetchTrace } = vi.hoisted(() => ({ fetchRun: vi.fn(), fetchTrace: vi.fn() }))
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
 vi.mock("../../lib/workflow", async importOriginal => ({ ...(await importOriginal<typeof import("../../lib/workflow")>()), fetchWorkflowRun: fetchRun }))
+// The run's eval scores (LEG-915): none here, so the Scores card stays out of the way.
+vi.mock("../../lib/evalScores", async importOriginal => ({ ...(await importOriginal<typeof import("../../lib/evalScores")>()), fetchRunScores: async () => ({ run_id: "wr-1", scores: [] }) }))
 vi.mock("../../lib/evalTrace", async importOriginal => ({ ...(await importOriginal<typeof import("../../lib/evalTrace")>()), fetchRunTrace: fetchTrace }))
 
 const run = { id: "wr-1", workflow_name: "plan-task", workflow_title: "Plan jgek1vt3", definition_source: "/w/plan-task.yaml", definition_digest: "d", definition_json: JSON.stringify({ title: "Plan a task" }), inputs_json: "{}", related_task_id: "jgek1vt3", status: "succeeded", created_at: "2026-12-07T10:00:00Z", started_at: "2026-12-07T10:00:00Z", completed_at: "2026-12-07T10:10:00Z" }

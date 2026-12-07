@@ -23,6 +23,7 @@ import { WorkflowCanvas } from "../components/workflow-canvas/WorkflowCanvas"
 import { WorkflowItemHeader } from "../components/workflow-canvas/WorkflowItemHeader"
 import { InlineNotice } from "../components/ui/InlineNotice"
 import { RunHeader } from "../components/workflow-run/RunHeader"
+import { RunScoresCard } from "../components/workflow-run/RunScores"
 import { NowFold } from "../components/workflow-run/nowState"
 import { Now } from "../components/workflow-run/RunNow"
 import { AuthorLeftRunning } from "../components/workflow-run/RunReviewLoop"
@@ -79,6 +80,7 @@ function RunList({ page, onGraph, needsYou }: { page: RunPage; onGraph?: () => v
         {page.nowPanel}
         <AuthorLeftRunning key={`author:${page.graphKey}`} view={view} />
         {needsYou}
+        <RunScoresCard runId={page.runId} now={now} />
         {onGraph && <div className="mt-7 flex justify-end">
           <Button variant="outline" size="sm" aria-pressed={false} onClick={onGraph}>Graph</Button>
         </div>}
@@ -124,6 +126,7 @@ function RunCanvas({ page, graph, selection, narrow, onList }: { page: RunPage; 
     <NowFold.Provider value={{ folded: folds.folded("now"), toggle: () => folds.toggle("now") }}>{page.nowPanel}</NowFold.Provider>
     <AuthorLeftRunning key={`author:${page.graphKey}`} view={view} />
     <NeedsYouList rows={graph.needsYou} steps={steps} runId={page.runId} refresh={page.refresh} onFocus={focusNode} card={{ folded: folds.folded("needs"), onFold: () => folds.toggle("needs") }} />
+    <RunScoresCard runId={page.runId} now={page.now} card={{ folded: folds.folded("scores"), onFold: () => folds.toggle("scores") }} />
     {page.inputs.length > 0 && <DockCard label="Inputs" folded={folds.folded("inputs")} onFold={() => folds.toggle("inputs")} heading={<h2 className={cardTitle}>Inputs<span className="font-normal tabular-nums text-lw-text-2">{page.inputs.length}</span></h2>}>
       <ValueList secrets={secrets} values={page.inputs} clamp className="px-4 pb-3" />
     </DockCard>}
