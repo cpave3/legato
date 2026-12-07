@@ -681,7 +681,7 @@ func runServeCmd(args []string) int {
 	addr := ":" + port
 	srv := server.NewWithSwarm(boardSvc, agentSvc, tmuxMgr, addr, swarmSvc, bus, wd)
 	srv.SetAgentsOff(agentsOff)
-	doctorReports := startDoctorReports(cfg)
+	doctorReports := startDoctorReports(cfg, db)
 	srv.SetDoctor(doctorReports)
 	srv.SetWorkspaceDefaults(workspaceDefaults.Task, workspaceDefaults.Import)
 	srv.SetHotReloadBuildTrigger(configuredHotReloadBuildTrigger())
@@ -1195,7 +1195,7 @@ func runTUI() int {
 		} else {
 			webSrv = server.NewWithSwarm(boardSvc, agentSvc, tmuxMgr, ln.Addr().String(), swarmSvc, bus, wd)
 			webSrv.SetAgentsOff(agentsOff)
-			webDoctor := startDoctorReports(cfg)
+			webDoctor := startDoctorReports(cfg, db)
 			webSrv.SetDoctor(webDoctor)
 			webSrv.SetWorkspaceDefaults(workspaceDefaults.Task, workspaceDefaults.Import)
 			webSrv.SetHotReloadBuildTrigger(configuredHotReloadBuildTrigger())

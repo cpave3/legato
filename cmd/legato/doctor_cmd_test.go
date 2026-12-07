@@ -15,6 +15,7 @@ import (
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/workflow"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // withDoctorReport makes legato doctor report r, recording whether it was
@@ -135,8 +136,41 @@ func TestDoctorRequiresWhatTheSettingsUse(t *testing.T) {
 			t.Errorf("%s not required: %+v", id, got.RequiredBy)
 		}
 	}
-	if plain := doctorConfig(&config.Config{}, nil); len(plain.RequiredBy) != 0 {
-		t.Errorf("defaults require %+v", plain.RequiredBy)
+	if plain := doctorConfig(&config.Config{}, nil); len(plain.RequiredBy) != 0 || plain.ObsidianRunSync {
+		t.Errorf("defaults require %+v", plain)
+	}
+}
+
+func TestDoctorRequiresObWhileLegatoRunsObsidianSync(t *testing.T) {
+	t.Parallel()
+	cfg := &config.Config{}
+	cfg.Knowledge.Obsidian.RunSync = true
+	got := doctorConfig(cfg, nil)
+	if !got.ObsidianRunSync || !strings.Contains(got.RequiredBy["ob"], "knowledge.obsidian.run_sync") {
+		t.Fatalf("config = %+v", got)
+	}
+}
+
+// The Settings doctor reads the live settings at each report, not the
+// configuration Legato started with.
+func TestTheWebDoctorReadsTheEffectiveSettings(t *testing.T) {
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "doctor.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	cfg := config.Defaults()
+	cfg.DataDir = t.TempDir()
+	configFor := doctorReportsConfig(cfg, db)
+	if configFor().ObsidianRunSync {
+		t.Fatal("run_sync on before it was set")
+	}
+	if err := settingsFor(db).Set(context.Background(), "knowledge.obsidian.run_sync", json.RawMessage("true"), "test"); err != nil {
+		t.Fatal(err)
+	}
+	if got := configFor(); !got.ObsidianRunSync || got.RequiredBy["ob"] == "" {
+		t.Fatalf("config after run_sync went on = %+v", got)
 	}
 }
 

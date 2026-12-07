@@ -92,6 +92,9 @@ type DoctorConfig struct {
 	// ClaudeModDir is the folder Legato installs its Claude Code plugins
 	// in: notices older than the newest file there are not counted.
 	ClaudeModDir string
+	// ObsidianRunSync is knowledge.obsidian.run_sync: the ob check runs
+	// only while it is on, and is skipped otherwise.
+	ObsidianRunSync bool
 }
 
 // DoctorOptions are the doctor's ways of looking at the machine; tests give
@@ -204,7 +207,27 @@ type doctorTool struct {
 	verify func(out []byte) error
 	// signIn checks credentials; nil for a tool with none.
 	signIn func(ctx context.Context, d *Doctor, path string) DoctorCheck
+	// timeout bounds its command instead of DoctorOptions.Timeout; 0 keeps
+	// that.
+	timeout time.Duration
+	// skip says why the check is not run under cfg; "" runs it. nil always
+	// runs it.
+	skip func(cfg DoctorConfig) string
+	// pathDetail reports the tool's path when it is ok, not its output.
+	pathDetail bool
 }
+
+// skipped is the tool's check when cfg does not run it.
+func (t doctorTool) skipped(cfg DoctorConfig) (DoctorCheck, bool) {
+	if t.skip == nil {
+		return DoctorCheck{}, false
+	}
+	why := t.skip(cfg)
+	return DoctorCheck{ID: t.id, Title: t.title, Result: DoctorSkipped, Detail: why}, why != ""
+}
+
+// DoctorObTimeout is how long ob --help may take.
+const DoctorObTimeout = 10 * time.Second
 
 func doctorTools() []doctorTool {
 	return []doctorTool{
@@ -241,12 +264,21 @@ func doctorTools() []doctorTool {
 		{id: "st", command: "st", title: "Staccato (st)", args: []string{"version", "--json"},
 			install: "Install Staccato: https://github.com/cpave3/staccato"},
 		{id: "yg", command: "yg", title: "Yggdrasil (yg)", args: []string{"--help"},
-			install: "Install Yggdrasil: https://github.com/cpave3/yggdrasil"},
+			install: "Install Yggdrasil: https://github.com/cpave3/yggdrasil", pathDetail: true},
 		{id: "bwrap", command: "bwrap", title: "bubblewrap (sandbox)", args: []string{"--version"},
 			install: "Install bubblewrap (apt install bubblewrap), or turn the sandbox off (agents.sandbox.enabled)."},
 		// Runs a command in one of macOS's own profiles: the sandbox works.
 		{id: "seatbelt", command: "sandbox-exec", title: "Seatbelt (sandbox)", args: []string{"-n", "no-network", "/usr/bin/true"},
 			install: "sandbox-exec is part of macOS; turn the sandbox off (agents.sandbox.enabled) if it cannot run."},
+		{id: "ob", command: "ob", title: "Obsidian Headless (ob)", args: []string{"--help"},
+			install: "Install it with " + ObInstallCommand + " (needs Node 22 or newer), or from Settings › Knowledge.",
+			timeout: DoctorObTimeout, pathDetail: true,
+			skip: func(cfg DoctorConfig) string {
+				if cfg.ObsidianRunSync {
+					return ""
+				}
+				return "Legato does not run Obsidian Sync (knowledge.obsidian.run_sync is off)"
+			}},
 	}
 }
 
@@ -304,6 +336,10 @@ func (d *Doctor) Check(ctx context.Context, cfg DoctorConfig, online bool) Docto
 	groups := make([][]DoctorCheck, len(tools)+1)
 	var wg sync.WaitGroup
 	for i, tool := range tools {
+		if skipped, ok := tool.skipped(cfg); ok {
+			groups[i] = []DoctorCheck{skipped}
+			continue
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -482,20 +518,24 @@ func (d *Doctor) runTool(ctx context.Context, tool doctorTool) (string, DoctorCh
 		return "", c
 	}
 	call := strings.Join(append([]string{tool.command}, tool.args...), " ")
-	out, err := d.run(ctx, path, tool.args...)
+	timeout := d.opts.Timeout
+	if tool.timeout > 0 {
+		timeout = tool.timeout
+	}
+	out, err := d.runFor(ctx, timeout, path, tool.args...)
 	if err == nil && tool.verify != nil {
 		err = tool.verify(out)
 	}
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
-		c.Result, c.Detail = DoctorFailed, fmt.Sprintf("%s is at %s but `%s` did not answer within %s", tool.command, path, call, d.opts.Timeout)
+		c.Result, c.Detail = DoctorFailed, fmt.Sprintf("%s is at %s but `%s` did not answer within %s", tool.command, path, call, timeout)
 		c.Fix = "Reinstall it. " + tool.install
 	case err != nil:
 		c.Result, c.Detail = DoctorFailed, fmt.Sprintf("%s is at %s but `%s` failed: %s", tool.command, path, call, doctorLine(err.Error()))
 		c.Fix = "Reinstall or upgrade it. " + tool.install
 	default:
 		c.Result, c.Detail = DoctorOK, doctorLine(string(out))
-		if c.Detail == "" || tool.id == "yg" || strings.HasPrefix(c.Detail, "{") {
+		if c.Detail == "" || tool.pathDetail || strings.HasPrefix(c.Detail, "{") {
 			c.Detail = path
 		}
 	}
@@ -503,7 +543,11 @@ func (d *Doctor) runTool(ctx context.Context, tool doctorTool) (string, DoctorCh
 }
 
 func (d *Doctor) run(ctx context.Context, path string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, d.opts.Timeout)
+	return d.runFor(ctx, d.opts.Timeout, path, args...)
+}
+
+func (d *Doctor) runFor(ctx context.Context, timeout time.Duration, path string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	return d.opts.Run(ctx, path, args...)
 }

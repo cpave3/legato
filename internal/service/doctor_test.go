@@ -36,7 +36,7 @@ func healthyMachine() *fakeMachine {
 		env:     map[string]string{"PATH": "/usr/bin:/home/op/.local/bin", "SHELL": "/bin/bash", "HOME": "/home/op", "ANTHROPIC_API_KEY": "k"},
 		files:   map[string]string{"/home/op/.chimera/config.json": `{"providers":{"anthropic":{"baseUrl":"https://api.anthropic.com","apiKey":"env:ANTHROPIC_API_KEY"}},"defaultModel":"anthropic/claude"}`},
 	}
-	for _, tool := range []string{"tmux", "git", "claude", "codex", "chimera", "agy", "env", "gh", "st", "yg", "bwrap"} {
+	for _, tool := range []string{"tmux", "git", "claude", "codex", "chimera", "agy", "env", "gh", "st", "yg", "bwrap", "ob"} {
 		m.paths[tool] = "/usr/bin/" + tool
 	}
 	m.answer("tmux -V", "tmux 3.4", nil)
@@ -54,6 +54,7 @@ func healthyMachine() *fakeMachine {
 	m.answer("st version --json", `{"version":"v0.1.0","release":true}`, nil)
 	m.answer("yg --help", "yg manages worktrees", nil)
 	m.answer("bwrap --version", "bubblewrap 0.9.0", nil)
+	m.answer("ob --help", "Usage: ob [options] [command]", nil)
 	m.answer("/bin/bash -lc printf %s \"$PATH\"", "/usr/bin:/home/op/.local/bin", nil)
 	return m
 }
@@ -148,7 +149,7 @@ func TestDoctorTellsAKeyringOnlyAgyLogin(t *testing.T) {
 }
 
 func TestDoctorOnAHealthyMachineEveryCheckIsOK(t *testing.T) {
-	r := runDoctor(t, healthyMachine(), DoctorConfig{DefaultAgent: "claude-code"}, false)
+	r := runDoctor(t, healthyMachine(), DoctorConfig{DefaultAgent: "claude-code", ObsidianRunSync: true}, false)
 	for _, c := range r.Checks {
 		if c.Result != DoctorOK {
 			t.Errorf("%s: %s (%s)", c.ID, c.Result, c.Detail)

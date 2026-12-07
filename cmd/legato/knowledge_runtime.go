@@ -70,6 +70,7 @@ func newObTool(cfg *config.Config, db *store.Store) *service.ObsidianHeadless {
 		settings := settingsFor(db)
 		runSync = func() bool {
 			effective, err := settings.Effective(context.Background())
+			// codeeval-ignore lost-errors/error-to-success: run_sync as Legato started is the fallback; Settings reports a settings read that fails on its own.
 			if err != nil {
 				return cfg.Knowledge.Obsidian.RunSync
 			}
