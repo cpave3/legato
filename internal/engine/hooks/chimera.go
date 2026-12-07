@@ -86,6 +86,12 @@ func (a *ChimeraAdapter) BindsNativeEndpoint() bool { return a.modDir != "" }
 // (an endpoint found by its lockfile), which Legato records (LEG-906).
 func (a *ChimeraAdapter) ToolCallStream() bool { return true }
 
+// Judge implements service.JudgeAdapter: a Chimera judge gets no skills,
+// commands or agents, but Legato cannot yet hide Chimera's own state
+// folders, so it could read its other conversations: only partly blind
+// (LEG-931; hiding them is a sandbox follow-up, LEG-872).
+func (a *ChimeraAdapter) Judge() (blind, reason string) { return "partial", "state_folders_visible" }
+
 // ReportsSubagents implements service.SubagentReportingAdapter: the Legato
 // mod reports agent.spawn and agent.finish.
 func (a *ChimeraAdapter) ReportsSubagents() bool { return a.modDir != "" }

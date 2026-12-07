@@ -2,7 +2,7 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query"
 import { fetchWorkflowRun, fetchWorkflowRuns, fetchWorkflowRunsOf, fetchWorkflowStats, fetchWorkflows, type WorkflowDiscovery, type WorkflowRun, type WorkflowRunView, type WorkflowStats } from "../lib/workflow"
 import { queryKeys } from "../lib/query"
 import { fetchWorkflowMap, type WorkflowMap } from "../lib/workflowMap"
-import { fetchEvals, type EvalSummary } from "../lib/evals"
+import { fetchEvalJudges, fetchEvals, type EvalJudge, type EvalSummary } from "../lib/evals"
 import { useServer } from "./useServer"
 import { useNow } from "./useNow"
 
@@ -43,6 +43,18 @@ export function useEvals() {
   return queryState(useQuery<EvalSummary[], Error>({
     queryKey: queryKeys.evals(baseUrl),
     queryFn: () => fetchEvals(baseUrl),
+  }))
+}
+
+// useEvalJudges is the agent tools that can judge a model scorer, with
+// their blindness, for the judge picker (LEG-931). They change only with a
+// new Legato, so they are read once.
+export function useEvalJudges() {
+  const { baseUrl } = useServer()
+  return queryState(useQuery<EvalJudge[], Error>({
+    queryKey: queryKeys.evalJudges(baseUrl),
+    queryFn: () => fetchEvalJudges(baseUrl),
+    staleTime: Infinity,
   }))
 }
 

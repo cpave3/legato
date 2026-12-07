@@ -82,6 +82,8 @@ legato eval show prod-errors --json
 
 `validate` prints each problem as `file:line:column: severity: message`.
 
+A `model` scorer's `judge.agent` must be an agent tool that can run a blind judge: one that sees only what the scorer shows it and can do nothing but return its score. Claude Code judges fully blind. Chimera judges partly blind, since Legato cannot yet hide Chimera's own state folders from it (so it could read its other conversations): its scores are marked *not fully blind* when the run it judged also ran on Chimera. `validate` refuses a judge on a tool that cannot judge, and a scorer that says `judge: { blind: full }` with a partly blind tool, each with the reason. Where the web UI asks you for a judge, it lists only the tools that can judge, with how blind each is.
+
 To score runs from before Legato recorded tool calls, import them from the agents' transcripts once:
 
 ```sh

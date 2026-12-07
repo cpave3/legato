@@ -162,6 +162,10 @@ Chimera's own commands can still read the server secret from its process environ
 
 Legato records each tool call a Chimera agent makes: its name, when it started and ended, and whether it failed. It never keeps what the call was given, only a hash and size of it, and for a file tool the file's path. These records follow `usage.retention.event_days`. An agent in a named slot (a reviewer) is not recorded yet.
 
+## Judging evals
+
+Chimera can be the judge of an eval's model scorer, but only partly blind: it gets no skills, commands or agents, yet Legato cannot hide Chimera's own state folders from it, so it could read its other conversations. Its scores are marked *not fully blind* when the run it judged also ran on Chimera, and a scorer that requires `judge: { blind: full }` refuses it. See [Evals](/legato/using/evals/).
+
 ## Limits
 
 - Legato connects to Chimera's endpoint only on the same machine.
