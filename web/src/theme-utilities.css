@@ -37,14 +37,12 @@
 :root[data-theme]:not([data-theme="legato"]) .text-amber-300,
 :root[data-theme]:not([data-theme="legato"]) .text-amber-400,
 :root[data-theme]:not([data-theme="legato"]) .text-amber-500,
-:root[data-theme]:not([data-theme="legato"]) .text-yellow-300,
-:root[data-theme]:not([data-theme="legato"]) .text-orange-300 { color: var(--theme-warning); }
+:root[data-theme]:not([data-theme="legato"]) .text-yellow-300 { color: var(--theme-warning); }
 :root[data-theme]:not([data-theme="legato"]) .bg-amber-900\/10,
 :root[data-theme]:not([data-theme="legato"]) .bg-amber-950,
 :root[data-theme]:not([data-theme="legato"]) .bg-amber-950\/20,
 :root[data-theme]:not([data-theme="legato"]) .bg-amber-950\/40,
 :root[data-theme]:not([data-theme="legato"]) .bg-amber-950\/60,
-:root[data-theme]:not([data-theme="legato"]) .bg-orange-950\/40,
 :root[data-theme]:not([data-theme="legato"]) .bg-yellow-950 { background-color: var(--material-warningSurface); }
 :root[data-theme]:not([data-theme="legato"]) .hover\:bg-amber-900\/40:hover { background-color: var(--material-warningSurface); }
 :root[data-theme]:not([data-theme="legato"]) .bg-amber-500,
@@ -64,7 +62,6 @@
 :root[data-theme]:not([data-theme="legato"]) .accent-sky-500 { accent-color: var(--theme-focus); }
 :root[data-theme]:not([data-theme="legato"]) .text-teal-400 { color: var(--theme-notice); }
 :root[data-theme]:not([data-theme="legato"]) .text-purple-300,
-:root[data-theme]:not([data-theme="legato"]) .text-violet-300,
 :root[data-theme]:not([data-theme="legato"]) .text-indigo-100,
 :root[data-theme]:not([data-theme="legato"]) .text-indigo-300,
 :root[data-theme]:not([data-theme="legato"]) .text-indigo-400 { color: var(--theme-keyword); }
@@ -74,8 +71,7 @@
 :root[data-theme]:not([data-theme="legato"]) .bg-indigo-950\/20,
 :root[data-theme]:not([data-theme="legato"]) .bg-indigo-950\/40,
 :root[data-theme]:not([data-theme="legato"]) .bg-indigo-950\/50,
-:root[data-theme]:not([data-theme="legato"]) .bg-purple-950,
-:root[data-theme]:not([data-theme="legato"]) .bg-violet-950\/40 { background-color: var(--material-identitySurface); }
+:root[data-theme]:not([data-theme="legato"]) .bg-purple-950 { background-color: var(--material-identitySurface); }
 :root[data-theme]:not([data-theme="legato"]) .hover\:bg-indigo-900\/50:hover,
 :root[data-theme]:not([data-theme="legato"]) .hover\:bg-indigo-900\/60:hover { background-color: var(--material-identitySurface); }
 :root[data-theme]:not([data-theme="legato"]) .bg-indigo-500,

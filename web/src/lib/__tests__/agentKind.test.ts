@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { accountLabel, canBeNative, nativeToolName } from "../agentKind"
+import { accountLabel, agentKindTone, canBeNative, nativeToolName } from "../agentKind"
 
 describe("agent kinds and the native panel", () => {
   it("knows which agent tools Legato can drive through a native endpoint", () => {
@@ -15,6 +15,20 @@ describe("agent kinds and the native panel", () => {
     expect(nativeToolName(undefined)).toBe("Chimera")
     // An adapter this build does not know keeps its own name.
     expect(nativeToolName("aider")).toBe("aider")
+  })
+
+  it("gives each agent tool a distinct semantic lw-* tone apart from shell", () => {
+    const tools = ["claude-code", "chimera", "codex", "antigravity"]
+    const shellTone = agentKindTone("shell")
+    const tones = tools.map((kind) => agentKindTone(kind))
+    expect(new Set(tones).size).toBe(tools.length)
+    for (const tone of [...tones, shellTone]) {
+      expect(tone).toMatch(/\btext-lw-/)
+      expect(tone).not.toMatch(/\b(?:border|bg|text)-(?:zinc|orange|violet|sky)-/)
+    }
+    for (const tone of tones) {
+      expect(tone).not.toBe(shellTone)
+    }
   })
 })
 

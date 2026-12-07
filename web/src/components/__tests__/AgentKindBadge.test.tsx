@@ -9,11 +9,31 @@ describe("AgentKindBadge", () => {
     ["claude-code", "Claude Code"],
     ["chimera", "Chimera"],
     ["codex", "Codex"],
+    ["antigravity", "Antigravity"],
     ["shell", "Shell"],
   ])("names a %s session as %s", (kind, name) => {
     render(<AgentKindBadge kind={kind} isNative={false} />)
 
     expect(screen.getByText(name)).not.toBeNull()
+  })
+
+  it("gives Antigravity its own badge colour distinct from shell and other tools", () => {
+    render(
+      <>
+        <AgentKindBadge kind="antigravity" isNative />
+        <AgentKindBadge kind="claude-code" isNative />
+        <AgentKindBadge kind="chimera" isNative />
+        <AgentKindBadge kind="codex" isNative />
+        <AgentKindBadge kind="shell" isNative={false} />
+      </>,
+    )
+
+    const classesOf = (label: string) => screen.getByLabelText(label).className
+    const antigravity = classesOf("Antigravity, native session")
+    expect(antigravity).not.toBe(classesOf("Shell, terminal session"))
+    expect(antigravity).not.toBe(classesOf("Claude Code, native session"))
+    expect(antigravity).not.toBe(classesOf("Chimera, native session"))
+    expect(antigravity).not.toBe(classesOf("Codex, native session"))
   })
 
   it("says whether the session is driven natively or through its terminal", () => {

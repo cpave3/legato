@@ -6,15 +6,14 @@ interface AgentKind {
   tone: string
 }
 
-const neutralTone = "border-zinc-700 bg-zinc-900 text-zinc-400"
+const neutralTone = "border-lw-line bg-lw-raised text-lw-text-2"
 
 const agentKinds: Record<string, AgentKind> = {
-  "claude-code": { label: "Claude Code", binary: "claude", tone: "border-orange-800/60 bg-orange-950/40 text-orange-300" },
-  chimera: { label: "Chimera", binary: "chimera", tone: "border-violet-800/60 bg-violet-950/40 text-violet-300" },
-  codex: { label: "Codex", binary: "codex", tone: "border-sky-800/60 bg-sky-950/40 text-sky-300" },
-  // The pane runs Legato's ACP bridge, not agy: the binary is legato. No new
-  // raw palette colour (DESIGN.md's design ratchet): the label sets it apart.
-  antigravity: { label: "Antigravity", binary: "legato", tone: neutralTone },
+  "claude-code": { label: "Claude Code", binary: "claude", tone: "border-lw-needs/40 bg-lw-needs-soft text-lw-needs" },
+  chimera: { label: "Chimera", binary: "chimera", tone: "border-lw-accent/40 bg-lw-accent-soft text-lw-accent-text" },
+  codex: { label: "Codex", binary: "codex", tone: "border-lw-done/40 bg-lw-done-soft text-lw-done" },
+  // The pane runs Legato's ACP bridge, not agy: the binary is legato.
+  antigravity: { label: "Antigravity", binary: "legato", tone: "border-lw-live/40 bg-lw-live-soft text-lw-live" },
   shell: { label: "Shell", tone: neutralTone },
 }
 
