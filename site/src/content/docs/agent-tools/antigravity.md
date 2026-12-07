@@ -64,6 +64,22 @@ The web UI shows an Antigravity agent in the native panel from the moment it sta
 - Send a message. During a turn, a message steers that turn: agy reads it before its next step.
 - Interrupt the turn.
 - See how full the context window is.
+- Pick a model and how hard it thinks. The selector lists the models agy offers on your account, and a choice applies at once.
+- Switch agy's mode: `default`, `accept-edits` (file edits without asking) or `plan`.
+- Type `/compact` to have agy compact its conversation with its own command, between turns.
+
+To start agents on a model or in a mode, name it in a tier, which the conductor of a [swarm](/legato/using/swarms/), a usage profile or a reviewer can pick:
+
+```yaml
+adapters:
+  antigravity:
+    tiers:
+      pro:
+        description: The strongest model, for hard work.
+        launch_args: ["--model", "<a model agy lists>"]
+```
+
+`--model` and `--mode` in a tier are set through ACP as the session opens; any other argument goes to `agy acp`.
 
 ### Permissions and questions
 
@@ -72,6 +88,10 @@ When agy asks for permission to run a tool, Legato raises an approval: in the we
 When agy asks you something, the panel shows each question of its form as a card: a choice where it lists options, Yes or No where it asks a yes-or-no question, and a box where it wants your own words. Your answers go back typed as agy asked for them. **Dismiss** declines the form.
 
 An interrupt cancels every request still open.
+
+## As a reviewer
+
+An Antigravity agent can review pull requests in a [review loop](/legato/using/review-passes/): set `review_passes.reviewer.agent: antigravity`, with a tier if you like. The reviewer reports through Legato's tools, which every Antigravity agent has while `agents.mcp.enabled` is on.
 
 ## What the card shows
 
@@ -96,7 +116,6 @@ A restart of Legato itself needs none of this: the agent runs on in its pane, an
 
 ## Not yet
 
-- **Models and modes** from the panel, and tiers.
 - **Subscription usage** in Settings › Usage.
 - [Skills](/legato/agent-tools/skills/) and [managed hooks](/legato/agent-tools/managed-hooks/): agy has skills and plugins of its own, which Legato does not write into.
 - **Claude accounts** do not apply: agy has one Google login per machine.

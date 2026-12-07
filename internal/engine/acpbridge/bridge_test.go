@@ -653,3 +653,33 @@ func TestLockfileRoundTrip(t *testing.T) {
 		t.Error("not removed")
 	}
 }
+
+func TestCompactSendsTheAgentsOwnCommandBetweenTurns(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, func(o *Options) { o.Profile.CompactCommand = "/compact" })
+	h.agent.holdPrompts()
+	h.start()
+	h.bridge.Send("work")
+	first := h.agent.turn()
+	if resp := h.post("/compact", map[string]any{}); resp.StatusCode != http.StatusConflict {
+		t.Errorf("compact during a turn: %d", resp.StatusCode)
+	}
+	h.agent.endTurn(first, "end_turn")
+	h.event("run_finished", nil)
+	if resp := h.post("/compact", map[string]any{}); resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("compact: %d", resp.StatusCode)
+	}
+	compact := h.agent.turn()
+	if got := promptTexts(h.agent.called("session/prompt").Params); !reflect.DeepEqual(got, []string{"/compact"}) {
+		t.Errorf("prompt = %v", got)
+	}
+	h.event("compaction_started", func(e map[string]any) bool { return e["reason"] == "manual" })
+	h.agent.endTurn(compact, "end_turn")
+	h.event("compaction_finished", nil)
+
+	plain := newHarness(t, nil)
+	plain.start()
+	if resp := plain.post("/compact", map[string]any{}); resp.StatusCode != http.StatusNotImplemented {
+		t.Errorf("a profile without a command: %d", resp.StatusCode)
+	}
+}

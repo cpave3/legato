@@ -56,6 +56,8 @@ var ACPTools = map[string]ACPTool{
 			SteerWhileBusy: true,
 			SignInHint: "run `" + AntigravitySignIn + "` once on the host (Legato's sandbox hides the OS keyring, " +
 				"so agy must keep its login in a file), then start the agent again",
+			// agy expands slash commands in a prompt, /compact among them.
+			CompactCommand: "/compact",
 		},
 		Env:        []string{AntigravityTokenEnv},
 		StorageDir: func() (string, error) { return homeDir(".gemini", "antigravity-cli") },
