@@ -46,6 +46,9 @@ type ToolCallObserver interface {
 	Attach(ctx context.Context, agent WatchedAgent, snapshot *chimera.SessionSnapshot, since string)
 	// Observe is given each event of the stream, replayed ones included.
 	Observe(ctx context.Context, agent WatchedAgent, event chimera.EventEnvelope)
+	// Detach says the execution's stream is no longer followed: its watch
+	// ended and no other follows it.
+	Detach(executionID string)
 }
 
 // ToolCallCapture records the tool calls of every execution whose adapter
@@ -100,6 +103,14 @@ func (c *ToolCallCapture) Attach(ctx context.Context, agent WatchedAgent, snapsh
 	if err := c.db.UpsertToolCalls(ctx, calls); err != nil {
 		log.Printf("tool calls: recording %s's calls from its snapshot: %v", agent.ExecutionID, err)
 	}
+}
+
+// Detach forgets an execution whose stream is no longer followed; what it
+// recorded stays, and an Attach follows it again.
+func (c *ToolCallCapture) Detach(executionID string) {
+	c.mu.Lock()
+	delete(c.attached, executionID)
+	c.mu.Unlock()
 }
 
 func (c *ToolCallCapture) Observe(ctx context.Context, agent WatchedAgent, event chimera.EventEnvelope) {
@@ -390,4 +401,11 @@ func snapshotToolCalls(executionID string, raw json.RawMessage) []store.AgentToo
 		}
 	}
 	return calls
+}
+
+// followed is how many executions the capture holds a stream's state for.
+func (c *ToolCallCapture) followed() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.attached)
 }
