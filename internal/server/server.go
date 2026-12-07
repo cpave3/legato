@@ -89,6 +89,7 @@ type Server struct {
 	workflows             WorkflowService
 	reviewRuns            ReviewRuns
 	workflowTriggers      *service.WorkflowTriggerCoordinator
+	evals                 EvalService
 	attention             *service.AttentionService
 	approvals             *service.ApprovalService
 	devices               *service.DeviceService
@@ -396,6 +397,8 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/learning-prompt-manifests/{id}", s.learningPromptManifestHandler())
 	mux.HandleFunc("/api/workflows", s.workflowsHandler())
 	mux.HandleFunc("/api/workflows/graph", s.workflowMapHandler())
+	mux.HandleFunc("/api/evals", s.evalsHandler())
+	mux.HandleFunc("/api/evals/{name}", s.evalHandler())
 	mux.HandleFunc("/api/workflows/{name}/runs", s.workflowStartHandler())
 	mux.HandleFunc("/api/workflows/{name}/file", s.workflowFileHandler())
 	mux.HandleFunc("/api/workflows/{name}/copy", s.workflowCopyHandler())

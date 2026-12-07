@@ -48,6 +48,8 @@ The browser extension starts `review-pr` and `discuss-pr` with the repository an
 
 Legato also reads `~/.legato/workflows` for compatibility. Precedence is legacy global, XDG global, each repository's folder in the order the presets are listed, then project-local. A folder that is more than one of these is read once, at its highest precedence. A later definition overrides an earlier definition with the same `name`. The Workflows tab shows only the one that wins, with a note that it replaces the others. The selected source path is stored on every run.
 
+An `evals` folder beside each workflows folder holds the [evals](/legato/using/evals/) that measure your workflows; the **Evals** tab lists them.
+
 ## Describing a workflow
 
 A workflow's `description` is how people and agents choose it, as a skill's description is: the [Reeve](/legato/using/reeve/) and other agents search the workflows by what they are for, and read the description to decide whether one fits. Write it as the answer to "when should I run this?":

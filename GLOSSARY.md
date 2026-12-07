@@ -414,14 +414,6 @@ A step that failed under `on_failure: pause`. Its run waits for the operator to 
 An `agent.run` step whose agent was interrupted. It is still open: resuming the agent goes on with it, on the same attempt. Its run is suspended too. Not a failed step.
 _Avoid_: paused step, interrupted step
 
-**Captured effect**:
-A side effect a shadow or pure trial would have made, recorded and shown instead of sent: a step effect in state `captured`, with its payload and provider.
-_Avoid_: held, suppressed, mocked
-
-**Stand-in**:
-What an eval gives in place of something real: a captured effect's placeholder (`captured:<run>/<step path>`), the Reeve's scripted answers, a trial's own knowledge root.
-_Avoid_: mock, fake, stub
-
 ### Knowledge base
 
 **Knowledge base**:
@@ -439,6 +431,76 @@ _Avoid_: note, entry, article, artifact
 **Knowledge driver**:
 What stores the pages (Obsidian in v1).
 _Avoid_: provider (ticket providers), backend, adapter (agent tools)
+
+### Evals
+
+**Eval**:
+A named measure of one subject: its scorers, variants and budget, plus for a pure eval its cases, repeats and schedule.
+_Avoid_: suite, benchmark, experiment
+
+**Pure eval**:
+An eval that runs its subject on its own cases, isolated, with no effects outside its fixtures.
+_Avoid_: offline eval, synthetic eval
+
+**Live eval**:
+An eval that scores the real runs of a workflow, and may try variants on them by rotate or shadow.
+_Avoid_: online eval, production eval, monitor
+
+**Subject**:
+The workflow an eval measures, and the step in it that variants change.
+_Avoid_: target, system under test
+
+**Case**:
+One fixture plus the inputs a pure eval gives its subject.
+_Avoid_: test case, sample, scenario
+
+**Fixture**:
+The world a case starts in: a repository at a commit or a scratch folder, plus seeded Legato state.
+_Avoid_: seed, setup, environment
+
+**Variant**:
+One choice of agent tool and tier (and account), or of usage profile, that a subject runs under. The baseline variant changes nothing.
+_Avoid_: arm, config, model
+
+**Trial**:
+One workflow run that an eval scores: one the eval started, or a real run of a live eval's workflow.
+_Avoid_: eval run, repeat, pass, round
+
+**Rotate**:
+A live eval's mode that gives each real run of its workflow one variant, whose effects are real.
+_Avoid_: A/B test, round robin
+
+**Shadow run**:
+An extra run of a variant that an eval starts beside a real run, on the same inputs, whose side effects are captured, not sent.
+_Avoid_: dry run, replay, held run
+
+**Captured effect**:
+A side effect a shadow or pure trial would have made, recorded and shown instead of sent: a step effect in state `captured`, with its payload and provider.
+_Avoid_: held, suppressed, mocked
+
+**Stand-in**:
+What an eval gives in place of something real: a captured effect's placeholder (`captured:<run>/<step path>`), the Reeve's scripted answers, a trial's own knowledge root.
+_Avoid_: mock, fake, stub
+
+**Scorer**:
+A named rule that reads a trial's outputs and trace and gives a score, for the run or for one step.
+_Avoid_: judge, grader, check, metric
+
+**Model scorer**:
+A scorer whose score comes from a blind agent judging a prepared view against a rubric.
+_Avoid_: judge, LLM-as-judge, critic
+
+**Score**:
+One scorer's result for one trial or step, at one scorer version: a pass, a ratio, a label or an amount, with a reason.
+_Avoid_: grade, verdict, ruling, finding
+
+**Scorecard**:
+An eval's scores as observed variant × scorer, for each subject version.
+_Avoid_: report, leaderboard
+
+**Trace**:
+A trial's step-by-step record, built when read: inputs, outputs, agent, model, tokens, time, tool calls and effects, each with its coverage.
+_Avoid_: log, transcript, history
 
 ### Neighbouring terms
 

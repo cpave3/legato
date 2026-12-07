@@ -2,6 +2,7 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query"
 import { fetchWorkflowRun, fetchWorkflowRuns, fetchWorkflowRunsOf, fetchWorkflowStats, fetchWorkflows, type WorkflowDiscovery, type WorkflowRun, type WorkflowRunView, type WorkflowStats } from "../lib/workflow"
 import { queryKeys } from "../lib/query"
 import { fetchWorkflowMap, type WorkflowMap } from "../lib/workflowMap"
+import { fetchEvals, type EvalSummary } from "../lib/evals"
 import { useServer } from "./useServer"
 import { useNow } from "./useNow"
 
@@ -33,6 +34,15 @@ export function useWorkflowMap(enabled = true) {
     queryKey: queryKeys.workflowMap(baseUrl),
     queryFn: () => fetchWorkflowMap(baseUrl),
     enabled,
+  }))
+}
+
+// useEvals is every eval file, valid or not, for the Evals tab (LEG-911).
+export function useEvals() {
+  const { baseUrl } = useServer()
+  return queryState(useQuery<EvalSummary[], Error>({
+    queryKey: queryKeys.evals(baseUrl),
+    queryFn: () => fetchEvals(baseUrl),
   }))
 }
 

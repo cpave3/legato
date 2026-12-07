@@ -42,6 +42,8 @@ export const queryKeys = {
   // The map of every workflow and the calls between them (GET /api/workflows/graph).
   workflowMap: (baseUrl: string) => [baseUrl, "workflow-map"] as const,
   workflowRuns: (baseUrl: string) => [baseUrl, "workflow-runs"] as const,
+  // Every eval file, valid or not (GET /api/evals).
+  evals: (baseUrl: string) => [baseUrl, "evals"] as const,
   // day is the viewer's local date, so the 7 days move on at midnight.
   workflowStats: (baseUrl: string, day: string) => [baseUrl, "workflow-stats", day] as const,
   // One workflow's runs, as its page lists them; every one refreshes on
