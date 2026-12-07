@@ -7,6 +7,8 @@ import (
 	"os"
 	"slices"
 	"strings"
+
+	"github.com/cpave3/legato/internal/leaf/jsonreply"
 )
 
 // registerDescriptionRoutes serves the read-only parts of the native protocol
@@ -18,24 +20,24 @@ func (b *Bridge) registerDescriptionRoutes(mux *http.ServeMux) {
 		b.mu.Lock()
 		cwd := b.session.cwd
 		b.mu.Unlock()
-		writeJSON(w, http.StatusOK, map[string]any{"pid": os.Getpid(), "cwd": cwd, "version": protocolVersion, "sandboxMode": ""})
+		jsonreply.Write(w, http.StatusOK, map[string]any{"pid": os.Getpid(), "cwd": cwd, "version": protocolVersion, "sandboxMode": ""})
 	})
 	mux.HandleFunc("GET /v1/sessions/{id}/context", func(w http.ResponseWriter, r *http.Request) {
 		b.mu.Lock()
 		usage := b.session.context
 		b.mu.Unlock()
-		writeJSON(w, http.StatusOK, map[string]any{"contextWindow": usage.window, "lastPromptTokens": usage.tokens})
+		jsonreply.Write(w, http.StatusOK, map[string]any{"contextWindow": usage.window, "lastPromptTokens": usage.tokens})
 	})
 	mux.HandleFunc("GET /v1/sessions/{id}/models", b.handleModels)
 	mux.HandleFunc("GET /v1/sessions/{id}/model", b.handleModelSettings)
 	mux.HandleFunc("POST /v1/sessions/{id}/model", b.handleModelChange)
 	for _, list := range []string{"skills", "modes", "commands", "subagents"} {
 		mux.HandleFunc("GET /v1/sessions/{id}/"+list, func(w http.ResponseWriter, r *http.Request) {
-			writeJSON(w, http.StatusOK, []any{})
+			jsonreply.Write(w, http.StatusOK, []any{})
 		})
 	}
 	mux.HandleFunc("POST /v1/sessions/{id}/mode", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "Codex sessions have no Legato-selectable modes."})
+		jsonreply.Write(w, http.StatusConflict, map[string]any{"error": "Codex sessions have no Legato-selectable modes."})
 	})
 	// Chimera grants sandbox access per attached path. Codex decides file
 	// access by its own sandbox and approvals, so there is nothing to grant.
@@ -109,14 +111,14 @@ func (b *Bridge) handleModels(w http.ResponseWriter, r *http.Request) {
 		add(model.ID, false)
 	}
 	add(inUse, false)
-	writeJSON(w, http.StatusOK, entries)
+	jsonreply.Write(w, http.StatusOK, entries)
 }
 
 func (b *Bridge) handleModelSettings(w http.ResponseWriter, r *http.Request) {
 	b.mu.Lock()
 	state := b.session.settingsState(b.models)
 	b.mu.Unlock()
-	writeJSON(w, http.StatusOK, state)
+	jsonreply.Write(w, http.StatusOK, state)
 }
 
 // handleModelChange records a model or effort chosen in Legato. Codex takes
@@ -126,7 +128,7 @@ func (b *Bridge) handleModelSettings(w http.ResponseWriter, r *http.Request) {
 func (b *Bridge) handleModelChange(w http.ResponseWriter, r *http.Request) {
 	var body map[string]json.RawMessage
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil || body == nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid model settings JSON"})
+		jsonreply.Write(w, http.StatusBadRequest, map[string]any{"error": "invalid model settings JSON"})
 		return
 	}
 	var expected string
@@ -137,7 +139,7 @@ func (b *Bridge) handleModelChange(w http.ResponseWriter, r *http.Request) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if expected != "" && expected != b.session.modelRef() {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "The model changed. Reopen its settings."})
+		jsonreply.Write(w, http.StatusConflict, map[string]any{"error": "The model changed. Reopen its settings."})
 		return
 	}
 
@@ -146,7 +148,7 @@ func (b *Bridge) handleModelChange(w http.ResponseWriter, r *http.Request) {
 		var ref string
 		if string(raw) != "null" {
 			if err := json.Unmarshal(raw, &ref); err != nil {
-				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "model must be a string or null"})
+				jsonreply.Write(w, http.StatusBadRequest, map[string]any{"error": "model must be a string or null"})
 				return
 			}
 		}
@@ -161,12 +163,12 @@ func (b *Bridge) handleModelChange(w http.ResponseWriter, r *http.Request) {
 	if raw, present := body["settings"]; present {
 		var settings map[string]json.RawMessage
 		if err := json.Unmarshal(raw, &settings); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "settings must be an object"})
+			jsonreply.Write(w, http.StatusBadRequest, map[string]any{"error": "settings must be an object"})
 			return
 		}
 		for name, value := range settings {
 			if name != effortSetting {
-				writeJSON(w, http.StatusBadRequest, map[string]any{"error": name + " cannot be adjusted for a Codex session"})
+				jsonreply.Write(w, http.StatusBadRequest, map[string]any{"error": name + " cannot be adjusted for a Codex session"})
 				return
 			}
 			effort = ""
@@ -174,7 +176,7 @@ func (b *Bridge) handleModelChange(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			if err := json.Unmarshal(value, &effort); err != nil || effort == "" {
-				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "effort must be a string or null"})
+				jsonreply.Write(w, http.StatusBadRequest, map[string]any{"error": "effort must be a string or null"})
 				return
 			}
 			chosen := model
@@ -182,7 +184,7 @@ func (b *Bridge) handleModelChange(w http.ResponseWriter, r *http.Request) {
 				chosen = b.session.model
 			}
 			if levels := b.effortsOf(chosen); len(levels) > 0 && !slices.Contains(levels, effort) {
-				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "effort must be one of " + strings.Join(levels, ", ")})
+				jsonreply.Write(w, http.StatusBadRequest, map[string]any{"error": "effort must be one of " + strings.Join(levels, ", ")})
 				return
 			}
 		}
@@ -196,7 +198,7 @@ func (b *Bridge) handleModelChange(w http.ResponseWriter, r *http.Request) {
 	case effortChanged:
 		b.publish([]nativeEvent{b.settingsChanged()})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"to": b.session.modelRef(), "settingsState": b.session.settingsState(b.models)})
+	jsonreply.Write(w, http.StatusOK, map[string]any{"to": b.session.modelRef(), "settingsState": b.session.settingsState(b.models)})
 }
 
 // effortsOf lists the effort levels a model takes, when the server said.

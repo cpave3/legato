@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/cpave3/legato/internal/leaf/toolsummary"
 )
 
 // request is something the Codex app server asked its clients to decide: an
@@ -188,14 +190,14 @@ func describeChanges(args map[string]any) string {
 		case "delete":
 			out.WriteString("Delete " + path + "\n" + prefixLines("-", diff))
 		default:
-			out.WriteString("Update " + path + "\n" + strings.TrimRight(truncate(diff, 4000), "\n"))
+			out.WriteString("Update " + path + "\n" + strings.TrimRight(toolsummary.Truncate(diff, 4000), "\n"))
 		}
 	}
 	return out.String()
 }
 
 func prefixLines(prefix, text string) string {
-	lines := strings.Split(strings.TrimRight(truncate(text, 4000), "\n"), "\n")
+	lines := strings.Split(strings.TrimRight(toolsummary.Truncate(text, 4000), "\n"), "\n")
 	for index, line := range lines {
 		lines[index] = prefix + line
 	}

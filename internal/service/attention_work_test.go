@@ -20,10 +20,19 @@ import (
 // the work, and the records it has of its own.
 func streamOf(t *testing.T, db *store.Store, work AttentionWork) *AttentionService {
 	t.Helper()
+	return streamAt(t, db, work, time.Now)
+}
+
+// streamAt is streamOf on a clock of the test's: what the work adapter
+// lists for a while (a failed run, a week) is measured from now.
+func streamAt(t *testing.T, db *store.Store, work AttentionWork, now func() time.Time) *AttentionService {
+	t.Helper()
 	attention := NewAttentionService(db, nil)
 	attention.SetWork(work)
 	approvals := NewApprovalService(db, ApprovalServiceOptions{})
-	for _, producer := range []AttentionProducer{NewWorkAttentionAdapter(work, db), NewApprovalAttentionAdapter(approvals), NewOperatorItemsAttentionAdapter(db)} {
+	adapter := NewWorkAttentionAdapter(work, db)
+	adapter.Now = now
+	for _, producer := range []AttentionProducer{adapter, NewApprovalAttentionAdapter(approvals), NewOperatorItemsAttentionAdapter(db)} {
 		if err := attention.RegisterProducer(producer); err != nil {
 			t.Fatal(err)
 		}
@@ -64,7 +73,7 @@ type streamFixture struct {
 func newStreamFixture(t *testing.T) *streamFixture {
 	t.Helper()
 	f := newEngineFixture(t)
-	return &streamFixture{engineFixture: f, attention: streamOf(t, f.db, f.engine)}
+	return &streamFixture{engineFixture: f, attention: streamAt(t, f.db, f.engine, func() time.Time { return f.now })}
 }
 
 // stream is what is listed after a sweep.
@@ -535,7 +544,7 @@ func TestUntiedThreadsThatWait(t *testing.T) {
 	f.exec(`INSERT INTO plans (id, task_id, title, status) VALUES ('pl-1', 'own-wr-works', 'The plan', 'proposed')`)
 	f.sweepAll()
 	f.exec(`UPDATE work_links SET task_id = NULL`)
-	items := reconciled(t, streamOf(t, f.db, f.engine))
+	items := reconciled(t, streamAt(t, f.db, f.engine, func() time.Time { return f.now }))
 	byKey := map[string]AttentionItem{}
 	for _, item := range items {
 		byKey[item.SourceKey] = item

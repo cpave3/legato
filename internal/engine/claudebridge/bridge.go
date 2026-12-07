@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cpave3/legato/internal/leaf/jsonreply"
 	"github.com/cpave3/legato/internal/leaf/replaystream"
 	"github.com/cpave3/legato/internal/leaf/toolclock"
 )
@@ -318,13 +319,7 @@ func (b *Bridge) handleSnapshot(w http.ResponseWriter, r *http.Request) {
 	b.mu.Lock()
 	snap := b.session.snapshot(b.taskID)
 	b.mu.Unlock()
-	writeJSON(w, http.StatusOK, snap)
-}
-
-func writeJSON(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(value)
+	jsonreply.Write(w, http.StatusOK, snap)
 }
 
 func randomHex(bytes int) string {

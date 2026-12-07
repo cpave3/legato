@@ -1,0 +1,49 @@
+# ACP native integration
+
+Some agent tools speak the [Agent Client Protocol](https://agentclientprotocol.com) (ACP): Google's Antigravity CLI does (`agy acp`). Legato drives such a tool as an ACP client and serves the session to its native panel, the same way it serves Chimera, Claude Code and Codex. The client is `internal/engine/acpbridge`. It is generic: what differs between ACP agents is in a `Profile`.
+
+The bridge targets ACP v1 (schema `v1.35.0`). ACP v2 is in preview with a different turn model, and the bridge does not speak it.
+
+## The protocol, as the bridge uses it
+
+ACP is JSON-RPC 2.0 over the agent's stdin and stdout, one message per line. stderr is the agent's log. Both sides make requests.
+
+| Legato | ACP |
+|---|---|
+| Starts | `initialize {protocolVersion: 1, clientCapabilities: {elicitation: {form: {}}}, clientInfo}`. No `fs` and no `terminal`: the agent reads, writes and runs commands itself, inside Legato's sandbox, so it never asks the client to do them. |
+| Opens the session | `session/new {cwd, mcpServers, additionalDirectories?, _meta?}`. The role prompt goes where the profile says (`Profile.SystemPromptMeta`, a `_meta` object); a profile without one sends it ahead of the first prompt. |
+| Resumes | `session/load {sessionId, cwd, mcpServers}` when the agent advertises `loadSession`. The agent replays the history as `session/update`s before it answers, and the panel shows it again. A session the agent no longer has (`-32002`) starts anew, and the panel says so. |
+| Sends a message | `session/prompt {sessionId, prompt: [text blocks]}`. The answer (`stopReason`) ends the turn. During a turn, a profile with `SteerWhileBusy` sends the message at once (the agent folds it into the turn, and the turn ends when every prompt is answered); otherwise it waits and opens the next turn. |
+| Interrupts | `session/cancel`, and every request still open answered cancelled, as ACP requires. |
+| Stops | `session/cancel`, `session/close` (if advertised), then the agent's stdin closed, which tells it to save and exit. |
+| Model, effort, mode | `session/set_config_option` for the config options of category `model` and `thought_level`; `session/set_mode`. |
+
+`session/update` variants:
+
+- `agent_message_chunk` and `agent_thought_chunk`: a reply and a thought, streamed (`assistant_text_delta`, `reasoning_text_delta`). Any other update closes the text it was joining.
+- `user_message_chunk`: shown only while `session/load` replays. Live, the bridge is the only client and shows what it sends as it sends it.
+- `tool_call` and `tool_call_update`: a native tool call. An update sends only what changed, and its `content` and `locations` replace the earlier ones. The kind decides the card: `execute` is `bash` (the command from `rawInput.command`, else the title), `edit`, `delete` and `move` are `patch` (each `diff` content as a unified diff, the whole text for a file made or removed), `read` is `read`, and a call titled `server.tool` or `mcp__server__tool` is that MCP tool (`legato.speak` is `speak`). Other kinds keep their name (`search`, `fetch`, `think`, `other`) with the title as the summary. `failed` gives an error result. A call that settles closes any request still open on it.
+- `plan`: the whole list each time, shown as a settled `plan` call with the checklist as its output, once per change.
+- `usage_update {used, size}`: the context fill.
+- `current_mode_update`, `config_option_update`: the panel's mode, model and effort.
+- `available_commands_update`: the agent's slash commands, listed at `/commands`.
+- Anything else is ignored, as ACP asks.
+
+Requests from the agent:
+
+- `session/request_permission` becomes a native permission card. The `allow_*` options are its ways to allow, once before always; a denial takes `reject_once` (else `reject_always`, else cancels). The answer is `{outcome: {outcome: "selected", optionId}}`.
+- `elicitation/create` in form mode becomes a native question card, one question per property of the form: `enum`, `oneOf` and `anyOf` are options, `boolean` is Yes/No, `array` is multiple choice, anything else is typed. The answer is `{action: "accept", content}` with each value of the type its schema asks for; Dismiss is `decline`; an interrupt is `cancel`. URL mode is declined.
+- Anything else is refused with `-32601`.
+
+## Activity
+
+ACP has no hooks. The bridge reports the agent's activity through `Options.OnActivity` as it changes: `working` once a prompt is sent, `waiting` while a permission or question is open, `idle` when the last prompt is answered. A turn that ends other than cleanly (`cancelled`, `refusal`, `max_tokens`, `max_turn_requests`, an error) is also told to `OnTurnEnded` as `interrupted` or `failed`. A turn stays open while the agent's background work runs, so such work shows as `working`, never `background`.
+
+## Snapshot and restarts
+
+The snapshot (`GET /v1/sessions/{id}`) carries every open permission and question. A Legato that restarts finds the bridge again from its lockfile (`<runtime>/acp-bridge/<task>.json`), reads the snapshot and shows the open requests again; answering them reaches the agent, since the bridge and the agent live in the agent's pane, not in Legato (LEG-875's lesson).
+
+## Known limits
+
+- Elicitation URL mode, `session/fork`, HTTP MCP servers, and ACP's `fs/*` and `terminal/*` client methods are not supported.
+- A tool call's arguments as the agent completes them reach the panel through the snapshot; the live card shows them as the call opened.

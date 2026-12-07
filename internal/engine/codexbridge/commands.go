@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/cpave3/legato/internal/leaf/jsonreply"
 )
 
 // textInput is one piece of text in a turn's input.
@@ -170,7 +172,7 @@ func (b *Bridge) handleCompact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.TrimSpace(body.Instructions) != "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "Codex compacts with its own prompt and takes no focus instructions"})
+		jsonreply.Write(w, http.StatusBadRequest, map[string]any{"error": "Codex compacts with its own prompt and takes no focus instructions"})
 		return
 	}
 	b.mu.Lock()
@@ -180,11 +182,11 @@ func (b *Bridge) handleCompact(w http.ResponseWriter, r *http.Request) {
 	}
 	b.mu.Unlock()
 	if threadID == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "the session has no conversation to compact yet"})
+		jsonreply.Write(w, http.StatusBadRequest, map[string]any{"error": "the session has no conversation to compact yet"})
 		return
 	}
 	if busy {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "run already in progress"})
+		jsonreply.Write(w, http.StatusConflict, map[string]any{"error": "run already in progress"})
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)

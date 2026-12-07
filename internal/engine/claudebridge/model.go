@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+
+	"github.com/cpave3/legato/internal/leaf/jsonreply"
 )
 
 // effortLevels are the efforts a Claude Code request can ask for, lowest first.
@@ -106,14 +108,14 @@ func (b *Bridge) handleModels(w http.ResponseWriter, r *http.Request) {
 		add(model, false)
 	}
 	add(inUse, false)
-	writeJSON(w, http.StatusOK, entries)
+	jsonreply.Write(w, http.StatusOK, entries)
 }
 
 func (b *Bridge) handleModelSettings(w http.ResponseWriter, r *http.Request) {
 	b.mu.Lock()
 	state := b.session.settingsState()
 	b.mu.Unlock()
-	writeJSON(w, http.StatusOK, state)
+	jsonreply.Write(w, http.StatusOK, state)
 }
 
 // handleModelChange applies a model or effort chosen in Legato. Neither is
@@ -122,7 +124,7 @@ func (b *Bridge) handleModelSettings(w http.ResponseWriter, r *http.Request) {
 func (b *Bridge) handleModelChange(w http.ResponseWriter, r *http.Request) {
 	var body map[string]json.RawMessage
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil || body == nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid model settings JSON"})
+		jsonreply.Write(w, http.StatusBadRequest, map[string]any{"error": "invalid model settings JSON"})
 		return
 	}
 	var expected string
@@ -133,7 +135,7 @@ func (b *Bridge) handleModelChange(w http.ResponseWriter, r *http.Request) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if expected != "" && expected != b.session.modelRef() {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "The model changed. Reopen its settings."})
+		jsonreply.Write(w, http.StatusConflict, map[string]any{"error": "The model changed. Reopen its settings."})
 		return
 	}
 
@@ -142,7 +144,7 @@ func (b *Bridge) handleModelChange(w http.ResponseWriter, r *http.Request) {
 		var ref string
 		if string(raw) != "null" {
 			if err := json.Unmarshal(raw, &ref); err != nil {
-				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "model must be a string or null"})
+				jsonreply.Write(w, http.StatusBadRequest, map[string]any{"error": "model must be a string or null"})
 				return
 			}
 		}
@@ -157,18 +159,18 @@ func (b *Bridge) handleModelChange(w http.ResponseWriter, r *http.Request) {
 	if raw, present := body["settings"]; present {
 		var settings map[string]json.RawMessage
 		if err := json.Unmarshal(raw, &settings); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "settings must be an object"})
+			jsonreply.Write(w, http.StatusBadRequest, map[string]any{"error": "settings must be an object"})
 			return
 		}
 		for name, value := range settings {
 			if name != effortSetting {
-				writeJSON(w, http.StatusBadRequest, map[string]any{"error": name + " cannot be adjusted for a Claude Code session"})
+				jsonreply.Write(w, http.StatusBadRequest, map[string]any{"error": name + " cannot be adjusted for a Claude Code session"})
 				return
 			}
 			effort = ""
 			if string(value) != "null" {
 				if err := json.Unmarshal(value, &effort); err != nil || !slices.Contains(effortLevels, effort) {
-					writeJSON(w, http.StatusBadRequest, map[string]any{"error": "effort must be one of " + strings.Join(effortLevels, ", ")})
+					jsonreply.Write(w, http.StatusBadRequest, map[string]any{"error": "effort must be one of " + strings.Join(effortLevels, ", ")})
 					return
 				}
 			}
@@ -178,14 +180,14 @@ func (b *Bridge) handleModelChange(w http.ResponseWriter, r *http.Request) {
 	modelChanged, effortChanged := model != b.session.modelOverride, effort != b.session.effortOverride
 	if modelChanged {
 		if err := b.send(map[string]any{"type": "model", "model": nullable(model)}); err != nil {
-			writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
+			jsonreply.Write(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
 			return
 		}
 		b.session.modelOverride = model
 	}
 	if effortChanged {
 		if err := b.send(map[string]any{"type": "effort", "effort": nullable(effort)}); err != nil {
-			writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
+			jsonreply.Write(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
 			return
 		}
 		b.session.effortOverride = effort
@@ -196,7 +198,7 @@ func (b *Bridge) handleModelChange(w http.ResponseWriter, r *http.Request) {
 	case effortChanged:
 		b.publish([]nativeEvent{b.session.settingsChanged()})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"to": b.session.modelRef(), "settingsState": b.session.settingsState()})
+	jsonreply.Write(w, http.StatusOK, map[string]any{"to": b.session.modelRef(), "settingsState": b.session.settingsState()})
 }
 
 // nullable is the JSON form of a value that may be cleared: null when empty.
