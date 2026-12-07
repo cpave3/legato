@@ -160,11 +160,12 @@ func (s *Store) EvalTrialOfRun(ctx context.Context, runID string) (EvalTrial, er
 // runEnded is a run status that is final.
 const runEnded = `('succeeded', 'failed', 'cancelled', 'stopped')`
 
-// ActiveEvalTrials counts the trials that hold a place: pending, or whose
+// ActiveEvalTrials counts the trials that hold a place: queued (pending
+// with no reason; one pending on a budget waits outside, LEG-920), or whose
 // run has not ended.
 func (s *Store) ActiveEvalTrials(ctx context.Context) (int, error) {
 	var n int
-	err := s.db.GetContext(ctx, &n, `SELECT COUNT(*) FROM eval_trials t WHERE t.status = 'pending'
+	err := s.db.GetContext(ctx, &n, `SELECT COUNT(*) FROM eval_trials t WHERE (t.status = 'pending' AND t.reason = '')
 		OR (t.status IN ('applied', 'mixed') AND EXISTS (SELECT 1 FROM workflow_runs r WHERE r.id = t.run_id AND r.status NOT IN `+runEnded+`))`)
 	return n, err
 }
