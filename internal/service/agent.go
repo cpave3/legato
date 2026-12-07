@@ -515,6 +515,7 @@ type agentService struct {
 	// launchOwner names this service as the deliverer of the launch
 	// messages it keeps in launch_messages (launch_messages.go).
 	launchOwner      string
+	launchBeat       launchBeat
 	launchDeliveries sync.Map
 	// launchWG counts the deliveries running in the background, so tests
 	// can wait for them before closing the store (waitLaunchDeliveries).

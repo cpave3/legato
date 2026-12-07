@@ -140,6 +140,14 @@ func (a *agentService) waitForCloneSetup(taskID, status string) {
 	a.setups[taskID] = status
 }
 
+// pendingCloneSetup is the status file of the setup the task's agent waits
+// for, "" for none.
+func (a *agentService) pendingCloneSetup(taskID string) string {
+	a.setupsMu.Lock()
+	defer a.setupsMu.Unlock()
+	return a.setups[taskID]
+}
+
 // AwaitCloneSetup returns once the setup of the clone the task's agent was
 // just started in has ended: at once when there is none, else when the
 // pane's shell has written how it ended, or the agent's pane has gone. It

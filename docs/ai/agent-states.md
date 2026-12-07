@@ -263,7 +263,9 @@ receive automated messages. Deliberate operator terminal attachment is separate
 from automated key delivery.
 
 Bound sessions and adapters expecting a native binding never fall back to keys.
-Native errors are reported; launch messages stay pending until accepted and
+Native errors are reported; launch messages stay pending until accepted (and
+are adopted by a running Legato when the process that launched the agent
+exits first: [Database](database.md) § Launch messages) and
 artifact interactions keep their existing outbox. Raw native prompt-bar keys
 are refused (text submissions and interrupts use the native route); TUI native
 macros submit text only. Native voice drafts cannot be typed into the terminal.
