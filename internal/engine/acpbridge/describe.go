@@ -9,6 +9,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/cpave3/legato/internal/leaf/jsonreply"
 )
 
 // commandInfo is a slash command the agent offers, in the shape the native
@@ -44,20 +46,20 @@ func (b *Bridge) registerDescriptionRoutes(mux *http.ServeMux) {
 		b.mu.Lock()
 		cwd := b.session.cwd
 		b.mu.Unlock()
-		writeJSON(w, http.StatusOK, map[string]any{"pid": os.Getpid(), "cwd": cwd, "version": ProtocolVersion, "sandboxMode": ""})
+		jsonreply.Write(w, http.StatusOK, map[string]any{"pid": os.Getpid(), "cwd": cwd, "version": ProtocolVersion, "sandboxMode": ""})
 	})
 	mux.HandleFunc("GET /v1/sessions/{id}/context", func(w http.ResponseWriter, r *http.Request) {
 		b.mu.Lock()
 		usage := b.session.context
 		b.mu.Unlock()
-		writeJSON(w, http.StatusOK, map[string]any{"contextWindow": usage.window, "lastPromptTokens": usage.tokens})
+		jsonreply.Write(w, http.StatusOK, map[string]any{"contextWindow": usage.window, "lastPromptTokens": usage.tokens})
 	})
 	mux.HandleFunc("GET /v1/sessions/{id}/models", b.handleModels)
 	mux.HandleFunc("GET /v1/sessions/{id}/model", func(w http.ResponseWriter, r *http.Request) {
 		b.mu.Lock()
 		state := b.session.settingsState(b.profile.ModelProvider)
 		b.mu.Unlock()
-		writeJSON(w, http.StatusOK, state)
+		jsonreply.Write(w, http.StatusOK, state)
 	})
 	mux.HandleFunc("POST /v1/sessions/{id}/model", b.handleModelChange)
 	mux.HandleFunc("GET /v1/sessions/{id}/modes", func(w http.ResponseWriter, r *http.Request) {
@@ -67,14 +69,14 @@ func (b *Bridge) registerDescriptionRoutes(mux *http.ServeMux) {
 			modes = append(modes, modeListEntry{Name: mode.ID, Description: firstNonEmpty(mode.Description, mode.Name)})
 		}
 		b.mu.Unlock()
-		writeJSON(w, http.StatusOK, modes)
+		jsonreply.Write(w, http.StatusOK, modes)
 	})
 	mux.HandleFunc("POST /v1/sessions/{id}/mode", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Mode string `json:"mode"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil || body.Mode == "" {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "mode required"})
+			jsonreply.Write(w, http.StatusBadRequest, map[string]any{"error": "mode required"})
 			return
 		}
 		ctx, stop := context.WithTimeout(r.Context(), 10*time.Second)
@@ -84,7 +86,7 @@ func (b *Bridge) registerDescriptionRoutes(mux *http.ServeMux) {
 			if errors.Is(err, errNoOption) {
 				status = http.StatusConflict
 			}
-			writeJSON(w, status, map[string]any{"error": err.Error()})
+			jsonreply.Write(w, status, map[string]any{"error": err.Error()})
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -93,11 +95,11 @@ func (b *Bridge) registerDescriptionRoutes(mux *http.ServeMux) {
 		b.mu.Lock()
 		commands := append([]commandInfo{}, b.commands...)
 		b.mu.Unlock()
-		writeJSON(w, http.StatusOK, commands)
+		jsonreply.Write(w, http.StatusOK, commands)
 	})
 	for _, list := range []string{"skills", "subagents"} {
 		mux.HandleFunc("GET /v1/sessions/{id}/"+list, func(w http.ResponseWriter, r *http.Request) {
-			writeJSON(w, http.StatusOK, []any{})
+			jsonreply.Write(w, http.StatusOK, []any{})
 		})
 	}
 	// Chimera grants sandbox access per attached path. An ACP agent decides
@@ -114,7 +116,7 @@ func (b *Bridge) handleModels(w http.ResponseWriter, r *http.Request) {
 	entries := []modelListEntry{}
 	model, ok := b.session.option(categoryModel)
 	if !ok {
-		writeJSON(w, http.StatusOK, entries)
+		jsonreply.Write(w, http.StatusOK, entries)
 		return
 	}
 	provider := b.profile.ModelProvider
@@ -134,7 +136,7 @@ func (b *Bridge) handleModels(w http.ResponseWriter, r *http.Request) {
 	for _, choice := range model.Choices {
 		add(choice.Value, false)
 	}
-	writeJSON(w, http.StatusOK, entries)
+	jsonreply.Write(w, http.StatusOK, entries)
 }
 
 // handleModelChange sets a model, or how hard it thinks, through the agent's
@@ -142,7 +144,7 @@ func (b *Bridge) handleModels(w http.ResponseWriter, r *http.Request) {
 func (b *Bridge) handleModelChange(w http.ResponseWriter, r *http.Request) {
 	var body map[string]json.RawMessage
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil || body == nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid model settings JSON"})
+		jsonreply.Write(w, http.StatusBadRequest, map[string]any{"error": "invalid model settings JSON"})
 		return
 	}
 	provider := b.profile.ModelProvider
@@ -152,14 +154,14 @@ func (b *Bridge) handleModelChange(w http.ResponseWriter, r *http.Request) {
 	current := b.session.modelRef(provider)
 	b.mu.Unlock()
 	if expected != "" && expected != current {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "The model changed. Reopen its settings."})
+		jsonreply.Write(w, http.StatusConflict, map[string]any{"error": "The model changed. Reopen its settings."})
 		return
 	}
 	ctx, stop := context.WithTimeout(r.Context(), 10*time.Second)
 	defer stop()
 	for _, apply := range []func(context.Context, map[string]json.RawMessage) (int, error){b.chooseModel, b.chooseEffort} {
 		if status, err := apply(ctx, body); err != nil {
-			writeJSON(w, status, map[string]any{"error": err.Error()})
+			jsonreply.Write(w, status, map[string]any{"error": err.Error()})
 			return
 		}
 	}
@@ -167,7 +169,7 @@ func (b *Bridge) handleModelChange(w http.ResponseWriter, r *http.Request) {
 	state := b.session.settingsState(provider)
 	to := b.session.modelRef(provider)
 	b.mu.Unlock()
-	writeJSON(w, http.StatusOK, map[string]any{"to": to, "settingsState": state})
+	jsonreply.Write(w, http.StatusOK, map[string]any{"to": to, "settingsState": state})
 }
 
 // chooseModel sets the model a change names, if it names one.

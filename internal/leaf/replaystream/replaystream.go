@@ -16,6 +16,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"sync"
 	"time"
 )
 
@@ -166,4 +167,24 @@ func (s *Subscriber) Serve(ctx context.Context, w http.ResponseWriter, flusher h
 			flusher.Flush()
 		}
 	}
+}
+
+// ServeRequest serves one request for the stream as Server-Sent Events, from
+// the cursor its since parameter names, for an owner that guards the stream
+// with lock. It returns once the subscriber is done and unsubscribed.
+func ServeRequest(w http.ResponseWriter, r *http.Request, s *Stream, lock sync.Locker, closed <-chan struct{}, heartbeat time.Duration) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+	lock.Lock()
+	subscriber, _ := s.Subscribe(r.URL.Query().Get("since"))
+	lock.Unlock()
+	defer func() {
+		lock.Lock()
+		s.Unsubscribe(subscriber)
+		lock.Unlock()
+	}()
+	subscriber.Serve(r.Context(), w, flusher, closed, heartbeat)
 }

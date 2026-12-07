@@ -28,6 +28,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cpave3/legato/internal/leaf/jsonreply"
 	"github.com/cpave3/legato/internal/leaf/replaystream"
 	"github.com/cpave3/legato/internal/leaf/toolclock"
 )
@@ -797,7 +798,7 @@ func (b *Bridge) handleSnapshot(w http.ResponseWriter, r *http.Request) {
 	b.mu.Lock()
 	snap := b.session.snapshot(b.opts.TaskID, b.profile.ModelProvider)
 	b.mu.Unlock()
-	writeJSON(w, http.StatusOK, snap)
+	jsonreply.Write(w, http.StatusOK, snap)
 }
 
 // handleMessage delivers a message from Legato. An explicit append holds
@@ -859,18 +860,18 @@ func (b *Bridge) handleCompact(w http.ResponseWriter, r *http.Request) {
 	}
 	command := b.profile.CompactCommand
 	if command == "" {
-		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": b.label() + " cannot be compacted from Legato"})
+		jsonreply.Write(w, http.StatusNotImplemented, map[string]any{"error": b.label() + " cannot be compacted from Legato"})
 		return
 	}
 	b.mu.Lock()
 	id, busy := b.session.id, b.session.busy()
 	b.mu.Unlock()
 	if id == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "the session has no conversation to compact yet"})
+		jsonreply.Write(w, http.StatusBadRequest, map[string]any{"error": "the session has no conversation to compact yet"})
 		return
 	}
 	if busy {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "run already in progress"})
+		jsonreply.Write(w, http.StatusConflict, map[string]any{"error": "run already in progress"})
 		return
 	}
 	if focus := strings.TrimSpace(body.Instructions); focus != "" {
@@ -882,12 +883,6 @@ func (b *Bridge) handleCompact(w http.ResponseWriter, r *http.Request) {
 	b.mu.Unlock()
 	b.prompt([]string{command})
 	w.WriteHeader(http.StatusAccepted)
-}
-
-func writeJSON(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(value)
 }
 
 func randomHex(bytes int) string {

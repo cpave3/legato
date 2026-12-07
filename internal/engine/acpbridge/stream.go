@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"time"
+
+	"github.com/cpave3/legato/internal/leaf/replaystream"
 )
 
 const (
@@ -39,18 +41,5 @@ func (b *Bridge) publish(events []nativeEvent) {
 }
 
 func (b *Bridge) handleEvents(w http.ResponseWriter, r *http.Request) {
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
-		return
-	}
-	b.mu.Lock()
-	subscriber, _ := b.stream.Subscribe(r.URL.Query().Get("since"))
-	b.mu.Unlock()
-	defer func() {
-		b.mu.Lock()
-		b.stream.Unsubscribe(subscriber)
-		b.mu.Unlock()
-	}()
-	subscriber.Serve(r.Context(), w, flusher, b.closed, heartbeatEvery)
+	replaystream.ServeRequest(w, r, b.stream, &b.mu, b.closed, heartbeatEvery)
 }

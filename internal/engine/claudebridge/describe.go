@@ -3,6 +3,8 @@ package claudebridge
 import (
 	"net/http"
 	"os"
+
+	"github.com/cpave3/legato/internal/leaf/jsonreply"
 )
 
 // protocolVersion names the bridge to Legato in GET /v1/instance.
@@ -17,13 +19,13 @@ func (b *Bridge) registerDescriptionRoutes(mux *http.ServeMux) {
 		b.mu.Lock()
 		cwd := b.session.cwd
 		b.mu.Unlock()
-		writeJSON(w, http.StatusOK, map[string]any{"pid": os.Getpid(), "cwd": cwd, "version": protocolVersion, "sandboxMode": ""})
+		jsonreply.Write(w, http.StatusOK, map[string]any{"pid": os.Getpid(), "cwd": cwd, "version": protocolVersion, "sandboxMode": ""})
 	})
 	mux.HandleFunc("GET /v1/sessions/{id}/context", func(w http.ResponseWriter, r *http.Request) {
 		b.mu.Lock()
 		usage := b.session.context
 		b.mu.Unlock()
-		writeJSON(w, http.StatusOK, map[string]any{"contextWindow": usage.Window, "lastPromptTokens": usage.Tokens})
+		jsonreply.Write(w, http.StatusOK, map[string]any{"contextWindow": usage.Window, "lastPromptTokens": usage.Tokens})
 	})
 	mux.HandleFunc("GET /v1/sessions/{id}/models", b.handleModels)
 	mux.HandleFunc("GET /v1/sessions/{id}/model", b.handleModelSettings)
@@ -40,15 +42,15 @@ func (b *Bridge) registerDescriptionRoutes(mux *http.ServeMux) {
 				"name": command.Name, "description": command.Description, "path": "", "source": command.Source,
 			})
 		}
-		writeJSON(w, http.StatusOK, skills)
+		jsonreply.Write(w, http.StatusOK, skills)
 	})
 	for _, list := range []string{"modes", "commands", "subagents"} {
 		mux.HandleFunc("GET /v1/sessions/{id}/"+list, func(w http.ResponseWriter, r *http.Request) {
-			writeJSON(w, http.StatusOK, []any{})
+			jsonreply.Write(w, http.StatusOK, []any{})
 		})
 	}
 	mux.HandleFunc("POST /v1/sessions/{id}/mode", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "Claude Code sessions have no Legato-selectable modes."})
+		jsonreply.Write(w, http.StatusConflict, map[string]any{"error": "Claude Code sessions have no Legato-selectable modes."})
 	})
 	// Chimera grants sandbox access per attached path. Claude Code decides
 	// file access by its own permission rules, so there is nothing to grant.

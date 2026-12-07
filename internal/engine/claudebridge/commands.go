@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/cpave3/legato/internal/leaf/jsonreply"
 )
 
 // send writes one command for the mod as a JSON line. The mod reads the
@@ -105,7 +107,7 @@ func (b *Bridge) handleCompact(w http.ResponseWriter, r *http.Request) {
 	busy := b.session.busy || b.session.compacting || starting
 	b.mu.Unlock()
 	if busy {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "run already in progress"})
+		jsonreply.Write(w, http.StatusConflict, map[string]any{"error": "run already in progress"})
 		return
 	}
 	command := map[string]any{"type": "compact"}
@@ -176,7 +178,7 @@ func (b *Bridge) handleModPermission(w http.ResponseWriter, r *http.Request) {
 	if answer, ok := b.parked[body.RequestID]; ok {
 		delete(b.parked, body.RequestID)
 		b.mu.Unlock()
-		writeJSON(w, http.StatusOK, answer)
+		jsonreply.Write(w, http.StatusOK, answer)
 		return
 	}
 	if waiter := b.waiters[body.RequestID]; waiter != nil {
@@ -190,7 +192,7 @@ func (b *Bridge) handleModPermission(w http.ResponseWriter, r *http.Request) {
 	}
 	if b.stream.Viewers() == 0 {
 		b.mu.Unlock()
-		writeJSON(w, http.StatusOK, askInTerminal)
+		jsonreply.Write(w, http.StatusOK, askInTerminal)
 		return
 	}
 	if len(b.requestInputs) >= 10000 {
@@ -201,7 +203,7 @@ func (b *Bridge) handleModPermission(w http.ResponseWriter, r *http.Request) {
 	events := b.session.requestPermission(body.RequestID, body.Tool, body.Input, body.Reason, body.Suggestions)
 	if events == nil {
 		b.mu.Unlock()
-		writeJSON(w, http.StatusOK, askInTerminal)
+		jsonreply.Write(w, http.StatusOK, askInTerminal)
 		return
 	}
 	b.requestInputs[body.RequestID] = fingerprint
@@ -219,15 +221,15 @@ func (b *Bridge) awaitPermission(w http.ResponseWriter, r *http.Request, request
 	defer hold.Stop()
 	select {
 	case answer := <-waiter:
-		writeJSON(w, http.StatusOK, answer)
+		jsonreply.Write(w, http.StatusOK, answer)
 	case <-b.closed:
-		writeJSON(w, http.StatusOK, askInTerminal)
+		jsonreply.Write(w, http.StatusOK, askInTerminal)
 	case <-hold.C:
 		// Answer before Claude Code ends the call; the mod asks again.
 		b.mu.Lock()
 		b.detach(requestID, waiter)
 		b.mu.Unlock()
-		writeJSON(w, http.StatusOK, permissionAnswer{Decision: "wait"})
+		jsonreply.Write(w, http.StatusOK, permissionAnswer{Decision: "wait"})
 	case <-r.Context().Done():
 		b.mu.Lock()
 		defer b.mu.Unlock()
