@@ -237,7 +237,7 @@ What an eval does is never shown to the operator as their work (LEG-916, spec LE
 
 A mark that is there and neither null nor false marks its task; `EvalMarkOf` reads one from metadata. Task metadata under `legato.` cannot be set through the generic metadata path (`ValidateTaskMetadataPath`), so only Legato marks.
 
-**Runs.** `WithEvalRun(ctx, key, mark)` makes each run `WorkflowService` starts under `ctx` an eval run: `createRun` marks its own task as it makes it, before any step starts. A child run (`workflow.run`) is marked as its parent's task is (`markRunTask` copies the marks), and the predicates follow `parent_run_id` too, so a run an eval run called is an eval run even if its task was made unmarked.
+**Runs.** `WithEvalRun(ctx, key, mark)` makes each run `WorkflowService` starts under `ctx` an eval run: `createRun` makes its own task with the mark in its metadata (`runTaskMarks`), so the task is never committed unmarked and a mark that cannot be written makes no task. A child run (`workflow.run`) is marked as its parent's task is (`runTaskMarks` copies the marks), and the predicates follow `parent_run_id` too, so a run an eval run called is an eval run even if its task was made unmarked.
 
 **One predicate, `IsEval`**, in its forms:
 

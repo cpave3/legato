@@ -110,3 +110,29 @@ func TestAChildRunOfAMarkedRunIsMarked(t *testing.T) {
 		t.Errorf("child task metadata = %v, want the shadow mark", metadata)
 	}
 }
+
+// A run's own task is made with its eval mark, never marked after it is
+// committed: a mark that cannot be written leaves no task behind, unmarked
+// (review of LEG-916).
+func TestARunWhoseEvalMarkCannotBeWrittenLeavesNoTask(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newCallFixture(t, shipMilestone)
+	before, err := f.store.ListAllTasks(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = f.svc.Start(WithEvalRun(ctx, EvalMarkKey, EvalMark{}), f.definition(t, "ship-milestone"), map[string]string{"milestone": "M-1", "repo": customRepo})
+
+	if err == nil {
+		t.Fatal("a run with a mark naming no eval started")
+	}
+	after, err := f.store.ListAllTasks(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after) != len(before) {
+		t.Fatalf("tasks %d before, %d after a refused run: %+v", len(before), len(after), after)
+	}
+}
