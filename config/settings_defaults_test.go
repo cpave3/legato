@@ -31,7 +31,8 @@ func TestANilSettingReportsTheDefaultTheRuntimeUses(t *testing.T) {
 		// UsageProviderConfig.IsEnabled: nil is on.
 		"usage.claude.enabled": true, "usage.codex.enabled": true,
 		// UsageOpenCodeConfig.IsEnabled: nil is off (opt-in).
-		"usage.opencode.enabled": false,
+		"usage.opencode.enabled":    false,
+		"usage.antigravity.enabled": false,
 	}
 	cfg := Defaults()
 	for _, s := range Settings() {

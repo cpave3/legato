@@ -45,7 +45,7 @@ Codex: unavailable (the codex command is not installed)
 	if got := formatSubscriptionUsage(unavailable, now); got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 	}
-	if got := formatSubscriptionUsage(service.SubscriptionUsage{}, now); got != "Subscription usage is off (usage.claude.enabled, usage.codex.enabled and usage.opencode.enabled).\n" {
+	if got := formatSubscriptionUsage(service.SubscriptionUsage{}, now); got != "Subscription usage is off (usage.claude.enabled, usage.codex.enabled, usage.opencode.enabled and usage.antigravity.enabled).\n" {
 		t.Fatalf("none: %q", got)
 	}
 }

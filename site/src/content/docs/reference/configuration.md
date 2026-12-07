@@ -415,6 +415,7 @@ Read your Claude, Codex and OpenCode Go subscriptions' usage limits and select d
 | --- | --- | --- | --- |
 | `usage.claude.enabled` | bool | `true` | Reads your Claude subscription's 5-hour and weekly limits with Claude Code's login, on the machine Legato runs on. Off, Legato never asks. |
 | `usage.codex.enabled` | bool | `true` | Reads your ChatGPT account's Codex limits through the `codex` command, else from Codex's session logs. Off, Legato never asks. |
+| `usage.antigravity.enabled` | bool | `false` | Reads the 5-hour and weekly quota of the Google account agy is signed in with, by running `agy usage --json` on the machine Legato runs on. agy's answer suggests it runs a model turn to answer, so each poll may use a little quota. A changed value applies at restart. See [Antigravity](/legato/agent-tools/antigravity/). |
 | `usage.opencode.enabled` | bool | `false` | Reads your OpenCode Go subscription's 5-hour, weekly and monthly limits with the API key named by `usage.opencode.api_key`. On, it asks OpenCode from the machine Legato runs on; a changed value applies at restart. |
 | `usage.opencode.api_key` | secret name | none | The name of a secret holding your OpenCode Go API key, such as `legato://opencode-go`; store it with `legato secret add`. Replacing the key's value in the secret store applies when Legato restarts, not before. |
 | `usage.poll_interval` | duration | `5m` | How often each subscription's usage is read. At least `2m`. |

@@ -5,7 +5,7 @@ sidebar:
   order: 25
 ---
 
-Subscription usage shows how much of your Claude, Codex and OpenCode Go subscriptions' usage limits you have used. It shows the same windows as Claude Code's `/usage` view: Claude's 5-hour and weekly limits, and the weekly limit of a model when your plan has one. It also shows your Codex limits, and OpenCode Go's 5-hour, weekly and monthly limits. Each window says when it resets. Use it to see which subscription has room before you start an agent.
+Subscription usage shows how much of your Claude, Codex, OpenCode Go and Antigravity subscriptions' usage limits you have used. It shows the same windows as Claude Code's `/usage` view: Claude's 5-hour and weekly limits, and the weekly limit of a model when your plan has one. It also shows your Codex limits, and OpenCode Go's 5-hour, weekly and monthly limits. Each window says when it resets. Use it to see which subscription has room before you start an agent.
 
 Legato reads Claude's and Codex's usage on the machine it runs on, with the logins those tools already keep. OpenCode Go is read with its API key, which you store once as a Legato secret and name in Settings; the reading is your account's, so it counts the calls every client of that key makes — including calls another harness like Manticore makes — not only Legato's own.
 
@@ -44,6 +44,8 @@ A bar turns amber at 75% and red at 90%.
   - Store the key first: `legato secret add opencode-go` (paste the key, it is never printed), then name the secret in Settings, `legato://opencode-go`. The row shows **Stored**, never the key.
   - The reading is your account's allowance: 5-hour, weekly and monthly, each as a percent and a reset time exactly as OpenCode reports it. No OpenCode inference needs to run on Legato.
   - Replacing the key's value in the secret store applies when Legato restarts; the setting says so, and so does a refused key.
+
+- **Antigravity:** Legato runs `agy usage --json` on the machine it runs on, with agy's own login, and shows the 5-hour and weekly quota of the Google account: for each, the quota closest to running out. Antigravity is off until you turn it on in Settings › Usage, because agy's answer suggests it runs a model turn to answer, so each poll may use a little of the quota it reports.
 
 No login or key is ever sent to an agent, shown in the UI or written to a log. An agent in Legato's sandbox can run `legato usage`, but it only gets the readings.
 

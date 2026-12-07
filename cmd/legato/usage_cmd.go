@@ -111,7 +111,7 @@ func formatSubscriptionUsage(snap service.SubscriptionUsage, now time.Time) stri
 		}
 	}
 	if len(snap.Providers) == 0 {
-		b.WriteString("Subscription usage is off (usage.claude.enabled, usage.codex.enabled and usage.opencode.enabled).\n")
+		b.WriteString("Subscription usage is off (usage.claude.enabled, usage.codex.enabled, usage.opencode.enabled and usage.antigravity.enabled).\n")
 		return b.String()
 	}
 	for _, p := range snap.Providers {

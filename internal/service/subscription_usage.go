@@ -24,6 +24,8 @@ const (
 	UsageProviderClaude   = "claude"
 	UsageProviderCodex    = "codex"
 	UsageProviderOpenCode = "opencode"
+	// UsageProviderAntigravity is the Google account agy is signed in with.
+	UsageProviderAntigravity = "antigravity"
 )
 
 // The usage meters: a window of a provider's limits.
@@ -56,6 +58,8 @@ const (
 	UsageReasonLoginExpired             = "login_expired"
 	UsageReasonNoSubscription           = "no_subscription"
 	UsageReasonCodexMissing             = "codex_missing"
+	// UsageReasonAgyMissing: Antigravity's usage is on, but agy is not here.
+	UsageReasonAgyMissing = "agy_missing"
 	// UsageReasonMissingKey: OpenCode Go is on but names no API key.
 	UsageReasonMissingKey = "missing_key"
 	// UsageReasonInvalidKey: the endpoint refused the API key.
@@ -615,6 +619,8 @@ func UsageReasonText(reason string) string {
 		return "this account has no subscription limits"
 	case UsageReasonCodexMissing:
 		return "the codex command is not installed"
+	case UsageReasonAgyMissing:
+		return "agy is not installed, or not where adapters.antigravity.command says"
 	case UsageReasonMissingKey:
 		return "name its API key in Settings › Usage"
 	case UsageReasonInvalidKey:

@@ -3,8 +3,9 @@ package service
 import (
 	"context"
 	"errors"
-	"github.com/cpave3/legato/config"
 
+	"github.com/cpave3/legato/config"
+	"github.com/cpave3/legato/internal/engine/agyusage"
 	"github.com/cpave3/legato/internal/engine/claudeusage"
 	"github.com/cpave3/legato/internal/engine/codexusage"
 	"github.com/cpave3/legato/internal/engine/opencodeusage"
@@ -210,4 +211,35 @@ func opencodeUsageError(err error) error {
 		return &UsageUnavailableError{Reason: UsageReasonRateLimited, RetryAfter: limited.RetryAfter}
 	}
 	return usageError(err, opencodeUsageReasons)
+}
+
+// AntigravityUsageReader reads the quota of the Google account agy is signed
+// in with (engine/agyusage): each window's most used bucket is its meter.
+type AntigravityUsageReader struct {
+	Runner agyusage.Runner
+}
+
+func (r *AntigravityUsageReader) Provider() string { return UsageProviderAntigravity }
+
+func (r *AntigravityUsageReader) Read(ctx context.Context) (ProviderUsage, error) {
+	reading, err := r.Runner.Read(ctx)
+	if err != nil {
+		return ProviderUsage{}, usageError(err, antigravityUsageReasons)
+	}
+	usage := ProviderUsage{Source: "agy"}
+	for _, window := range []struct{ agy, meter string }{{agyusage.WindowFiveHour, UsageMeterFiveHour}, {agyusage.WindowWeekly, UsageMeterWeekly}} {
+		if bucket, ok := reading.MostIn(window.agy); ok {
+			usage.Windows = append(usage.Windows, UsageWindow{Meter: window.meter, UsedPercent: bucket.UsedPercent, ResetsAt: bucket.ResetsAt})
+		}
+	}
+	if len(usage.Windows) == 0 {
+		return ProviderUsage{}, &UsageUnavailableError{Reason: UsageReasonNoData}
+	}
+	return usage, nil
+}
+
+var antigravityUsageReasons = []usageErrorReason{
+	{agyusage.ErrNotInstalled, UsageReasonAgyMissing},
+	{agyusage.ErrNotSignedIn, UsageReasonNotSignedIn},
+	{agyusage.ErrUnknownShape, UsageReasonEndpointChanged},
 }

@@ -105,7 +105,7 @@ func TestOpenCodeUsageFlowsFromTheEndpointToTheAPIBesideTheOthers(t *testing.T) 
 
 	// The catalog names the provider and its meters for the surfaces.
 	catalog, _ := body["catalog"].([]any)
-	if len(catalog) != 3 {
+	if len(catalog) != 4 {
 		t.Fatalf("catalog = %v", body["catalog"])
 	}
 	opencodeCatalog := catalog[2].(map[string]any)

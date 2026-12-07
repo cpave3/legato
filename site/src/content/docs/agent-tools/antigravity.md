@@ -93,6 +93,10 @@ An interrupt cancels every request still open.
 
 An Antigravity agent can review pull requests in a [review loop](/legato/using/review-passes/): set `review_passes.reviewer.agent: antigravity`, with a tier if you like. The reviewer reports through Legato's tools, which every Antigravity agent has while `agents.mcp.enabled` is on.
 
+## Usage
+
+Turn on `usage.antigravity.enabled` in Settings › Usage to see the 5-hour and weekly quota of agy's Google account beside your other subscriptions, and to use `antigravity.five_hour` and `antigravity.weekly` in usage rules and profiles. It is off by default, because each read may run a short model turn. See [Subscription usage](/legato/using/usage/).
+
 ## What the card shows
 
 | Card | Meaning |
@@ -116,7 +120,6 @@ A restart of Legato itself needs none of this: the agent runs on in its pane, an
 
 ## Not yet
 
-- **Subscription usage** in Settings › Usage.
 - [Skills](/legato/agent-tools/skills/) and [managed hooks](/legato/agent-tools/managed-hooks/): agy has skills and plugins of its own, which Legato does not write into.
 - **Claude accounts** do not apply: agy has one Google login per machine.
 - **Session history** lists Antigravity conversations, but cannot read their transcripts, which agy keeps in a form of its own.

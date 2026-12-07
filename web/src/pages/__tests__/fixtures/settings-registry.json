@@ -380,6 +380,17 @@
       "mode": "restart"
     },
     {
+      "key": "usage.antigravity.enabled",
+      "title": "Antigravity",
+      "section": "usage",
+      "group": "Subscription usage",
+      "help": "Reads how much of your Google account's Antigravity quota you have used (5-hour and weekly), by asking agy on this machine. agy's answer suggests it runs a model turn to answer, so it may use a little quota each poll. Off (the default), Legato never asks. Applies at restart.",
+      "description": "Reads how much of your Google account's Antigravity quota you have used (5-hour and weekly), by asking agy on this machine. agy's answer suggests it runs a model turn to answer, so it may use a little quota each poll. Off (the default), Legato never asks. Applies at restart.",
+      "kind": "bool",
+      "class": "change",
+      "mode": "restart"
+    },
+    {
       "key": "usage.opencode.enabled",
       "title": "OpenCode Go",
       "section": "usage",

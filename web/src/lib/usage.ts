@@ -135,6 +135,7 @@ export function reasonPhrase(reason?: string): string {
     case "missing_key": return "no API key named"
     case "invalid_key": return "API key refused"
     case "codex_missing": return "codex not installed"
+    case "agy_missing": return "agy not installed"
     case "no_data": return "nothing reported yet"
     case "endpoint_changed": return "its usage report changed"
     case "rate_limited": return "asked too often; waiting"
@@ -143,7 +144,7 @@ export function reasonPhrase(reason?: string): string {
   }
 }
 
-const providerTools = new Map([["claude", "Claude Code"], ["codex", "Codex"], ["opencode", "OpenCode Go"]])
+const providerTools = new Map([["claude", "Claude Code"], ["codex", "Codex"], ["opencode", "OpenCode Go"], ["antigravity", "Antigravity"]])
 
 export function reasonSentence(provider: string, reason?: string, accountLabel?: string): string {
   const tool = accountLabel || (providerTools.get(provider) ?? provider)
@@ -156,6 +157,7 @@ export function reasonSentence(provider: string, reason?: string, accountLabel?:
     case "missing_key": return "Name its API key in Settings › Usage."
     case "invalid_key": return `${tool}'s API key was refused; replace the key's secret and restart.`
     case "codex_missing": return "The codex command is not installed on this machine."
+    case "agy_missing": return "agy is not installed on this machine, or not where adapters.antigravity.command says."
     case "no_data": return `${tool} has not reported any usage yet.`
     case "endpoint_changed": return `${tool}'s usage report has changed and Legato cannot read it.`
     case "rate_limited": return "Asked too often; Legato is waiting before it asks again."

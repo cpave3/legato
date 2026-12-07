@@ -175,7 +175,7 @@ func TestProviderAndMeterWordsComeFromTheTable(t *testing.T) {
 func TestUsageCatalogNamesProvidersAndMeters(t *testing.T) {
 	t.Parallel()
 	catalog := UsageCatalog()
-	if len(catalog) != 3 {
+	if len(catalog) != 4 {
 		t.Fatalf("catalog = %+v", catalog)
 	}
 	if catalog[0].Provider != UsageProviderClaude || catalog[2].Provider != UsageProviderOpenCode {
@@ -221,7 +221,7 @@ func TestTheSnapshotCarriesTheCatalog(t *testing.T) {
 		t.Fatal(err)
 	}
 	catalog, ok := body["catalog"].([]any)
-	if !ok || len(catalog) != 3 {
+	if !ok || len(catalog) != 4 {
 		t.Fatalf("catalog = %v", body["catalog"])
 	}
 	opencode := catalog[2].(map[string]any)

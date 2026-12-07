@@ -76,7 +76,8 @@ agy keeps its Google login in the OS keyring (Secret Service over D-Bus) unless 
 | Models (config option `model`), effort (`thought_level`), modes (`session/set_mode`) from the panel; tiers (`--model`/`--mode` set over ACP at open) | yes (agy 1.5.25 offers 8 models, 4 thought levels, modes `default`, `accept-edits`, `plan`) |
 | `/compact` | yes: `Profile.CompactCommand` sends agy's `/compact` as a prompt between turns, framed by `compaction_started`/`compaction_finished`; no focus words (`compactTools`) |
 | Review-loop reviewer | yes: `review_passes.reviewer.agent: antigravity` (advertised by `review_passes_runtime.go`); it reports with `submit_review` through Legato's MCP server |
-| Subscription usage | not yet |
+| Subscription usage | yes, opt in (`usage.antigravity.enabled`): `agyusage` reads `agy usage --json`, meters `antigravity.five_hour` and `antigravity.weekly` (see [Subscription usage](usage.md)) |
+| Token usage report | not yet: the `session/prompt` result carries `usage`, which could be reported as Chimera's `agent.usage` is |
 | Managed skills and managed hooks, the hook gate | not yet: agy has skills and plugins of its own, their format not researched |
 | Accounts | no: one Google login per home |
 | Session history | listed; transcripts not read (`transcript.ErrUnsupported`): agy's store is not documented |

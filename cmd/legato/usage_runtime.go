@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/config"
+	"github.com/cpave3/legato/internal/cli"
+	"github.com/cpave3/legato/internal/engine/agyusage"
 	"github.com/cpave3/legato/internal/engine/claudeusage"
 	"github.com/cpave3/legato/internal/engine/codexusage"
 	"github.com/cpave3/legato/internal/engine/credential"
@@ -53,6 +55,12 @@ func usageReaders(cfg *config.Config, db *store.Store) []service.SubscriptionUsa
 			AppServer:   codexusage.AppServer{Command: "codex"},
 			SessionsDir: codexusage.SessionsDir(os.Getenv, home),
 		})
+	}
+	if cfg.Usage.Antigravity.IsEnabled() {
+		// As a sandboxed agent would: the login kept in a file.
+		readers = append(readers, &service.AntigravityUsageReader{Runner: agyusage.Runner{
+			Command: antigravityCommand(cfg), Env: append(os.Environ(), cli.AntigravityTokenEnv),
+		}})
 	}
 	if cfg.Usage.OpenCode.IsEnabled() {
 		readers = append(readers, &service.OpenCodeUsageReader{Client: &opencodeusage.Client{
