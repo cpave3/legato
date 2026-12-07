@@ -277,6 +277,15 @@ func TestASkillCheckIsUnknownWhenNothingWasCheckedOrTheSkillIsOff(t *testing.T) 
 	}
 }
 
+func TestASkillCheckOfATrialThatChangedNoFileIsUnknown(t *testing.T) {
+	t.Parallel()
+	f := newSkillCheckFixture(t)
+	cell := f.trial(t, func(string) {})
+	if score := f.score(t, *cell.RunID); score.Status != workflowengine.ScoreUnknown || score.Pass != nil || !strings.HasPrefix(score.Reason, EvalSkillCheckNothingChecked) {
+		t.Fatalf("score %s pass %v: %q", score.Status, score.Pass, score.Reason)
+	}
+}
+
 func TestAfterATrialItsArtifactsAreKeptAndItsWorldCleanedUp(t *testing.T) {
 	t.Parallel()
 	f := newSkillCheckFixture(t)
@@ -341,7 +350,7 @@ func TestSkillCheckOutcomeReadsTheSlopScansOutput(t *testing.T) {
 			0, workflowengine.ScoreScored, false, "4 candidate(s): C2 (3), V1 (1)"},
 		{"no candidates", "slop-scan: 1 file(s) scanned with ripgrep 14.1.0.\n\nslop-scan: no candidates. Run the manual checks in references/slop.md.\n",
 			0, workflowengine.ScoreScored, true, "no candidates"},
-		{"no UI files", "slop-scan: no UI files to scan.\n", 0, workflowengine.ScoreScored, true, "no candidates"},
+		{"no UI files", "slop-scan: no UI files to scan.\n", 0, workflowengine.ScoreUnknown, false, EvalSkillCheckNothingChecked},
 		{"no ripgrep", "slop-scan: ripgrep (rg) is not on PATH, so NO signal was checked.\nslop-scan: install ripgrep, or check every signal in references/slop.md by hand.\n",
 			0, workflowengine.ScoreUnknown, false, EvalSkillCheckNothingChecked},
 		{"checks not run", "slop-scan: 1 file(s) scanned with ripgrep 11.0.\n\nslop-scan: ripgrep failed on these checks, so they were NOT run; check them by hand:\n  C6: regex parse error\nslop-scan: no candidates. Run the manual checks in references/slop.md.\n",

@@ -329,5 +329,5 @@ scorers:
 
 - The script runs from your skills folder, in a sandbox of its own: it reads the trial's kept files and the skill, read-only, with no network and none of your credentials. It is given each changed file by its path.
 - No candidates is a pass. Candidates are a fail, and the score's reason says how many, by signal.
-- The score is `unknown`, never a pass or a fail, when the script says it checked no signal (the slop scan without ripgrep), when the skill is off, missing or broken, when the trial's changed files were over 2 MiB and not all kept, and for a run no eval started (a live run keeps no files).
+- The score is `unknown`, never a pass or a fail, when the script says it checked no signal (the slop scan without ripgrep) or found no file it checks, when the trial changed no file to check, when the skill is off, missing or broken, when the trial's changed files were over 2 MiB and not all kept, and for a run no eval started (a live run keeps no files).
 - It reads the kept files, so a re-score gives the same result after the trial is gone. Changing the script makes the scorer a new version.

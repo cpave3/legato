@@ -357,9 +357,9 @@ Spec LEG-905 § Pure evals, After the run (LEG-929). When an eval-started trial'
 
 - No trial for the run: `unknown (not_a_trial)` (a live run has no kept files). Artifacts not kept yet while the world stands: `pending (awaiting_trial_artifacts)`; none kept and no world: `unknown (no_artifacts_kept)`; a set with a reason (`no_checkout`, `changes_unreadable`): `unknown` with it; files not all kept: `unknown (changed_files_not_kept)`.
 - The skill (by folder name, from `SkillService.List`) off, missing or in error: `unknown (skill_unusable: …)`. The script is a regular file in the skill's folder, a path inside it.
-- No changed file left to check (all deleted, or links): a pass ("the trial changed no file to check").
+- No changed file left to check (none changed, all deleted, or links): `unknown (nothing_checked)`: a check that checked nothing is no pass (story 28).
 - Otherwise the kept files are written to `<data_dir>/eval-scratch/skillcheck-<id>` and the script runs on them, given each by its path, in a plugin action's sandbox (`BuildSandboxPlan` with `Action`: no network, no broker, no credential, an empty home and `/tmp`, none of the operator's environment; the files read-only), from the skills folder, never an execution's copy: the skill mounted read-only at `/legato/skill`. Its folder and scratch are removed after. It runs at most `EvalSkillCheckTimeout` (25 s); past it, `error (timeout)`.
-- Its output (`SkillCheckOutcome`, the slop scan's contract): `NO signal was checked` is `unknown (nothing_checked)`; `== <ID> <title> (<n>) ==` groups are candidates: a fail, its reason `N candidate(s): C1 (2), V1 (1)`; a check it could not run (`NOT run`) with no candidate is `unknown`; `no candidates` (or no UI files to scan) is a pass; a non-zero exit or any other output is `unknown (script_failed: …)`.
+- Its output (`SkillCheckOutcome`, the slop scan's contract): `NO signal was checked` is `unknown (nothing_checked)`; `== <ID> <title> (<n>) ==` groups are candidates: a fail, its reason `N candidate(s): C1 (2), V1 (1)`; a check it could not run (`NOT run`) with no candidate is `unknown`; `no candidates` is a pass; `no UI files to scan` is `unknown (nothing_checked)`; a non-zero exit or any other output is `unknown (script_failed: …)`.
 
 ## References
 
