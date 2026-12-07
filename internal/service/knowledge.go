@@ -74,6 +74,10 @@ type KnowledgeOptions struct {
 	// Driver makes the driver for a vault and a folder inside it, on each
 	// call; nil is the Obsidian driver. Tests pass a slow or failing one.
 	Driver func(vault, folder string) KnowledgeDriver
+	// DesktopApps lists the Obsidian app's installs, for the vaults they
+	// know that the health asks the operator to confirm (LEG-849); nil asks
+	// nothing of the host. The runtime passes HostDesktopApps.
+	DesktopApps func() ([]obsidianvault.DesktopApp, error)
 }
 
 // KnowledgeActor is who writes a page: an agent (Task, Execution,

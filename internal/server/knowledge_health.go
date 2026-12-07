@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
 )
 
@@ -40,13 +41,42 @@ type knowledgeHealthResponse struct {
 
 // knowledgeSyncResponse is how Obsidian Sync stands (LEG-848); its times
 // are null until set. RetryOffered says whether to offer Try again.
+// LEG-849: Vault is the vault as typed, which Confirm saves; Duplicate is
+// another sync found, or null; NeedsConfirmation says whether to ask the
+// operator to confirm the desktop app, naming Known (empty otherwise).
 type knowledgeSyncResponse struct {
-	Enabled      bool       `json:"enabled"`
-	State        string     `json:"state"`
-	Detail       string     `json:"detail"`
-	Since        *time.Time `json:"since"`
-	LastSyncedAt *time.Time `json:"last_synced_at"`
-	RetryOffered bool       `json:"retry_offered"`
+	Enabled           bool                          `json:"enabled"`
+	State             string                        `json:"state"`
+	Detail            string                        `json:"detail"`
+	Since             *time.Time                    `json:"since"`
+	LastSyncedAt      *time.Time                    `json:"last_synced_at"`
+	RetryOffered      bool                          `json:"retry_offered"`
+	Vault             string                        `json:"vault"`
+	Duplicate         *store.KnowledgeSyncDuplicate `json:"duplicate"`
+	NeedsConfirmation bool                          `json:"needs_confirmation"`
+	Known             []knowledgeSyncKnownResponse  `json:"known"`
+}
+
+// knowledgeSyncKnownResponse is an install of the Obsidian app that knows a
+// vault overlapping Legato's: path is the vault as it lists it, or its
+// config folder when error says its vaults cannot be read.
+type knowledgeSyncKnownResponse struct {
+	Kind         string `json:"kind"`
+	Path         string `json:"path"`
+	Unresolvable bool   `json:"unresolvable"`
+	Error        string `json:"error"`
+}
+
+func knowledgeSyncResponseOf(r service.KnowledgeSyncReport) knowledgeSyncResponse {
+	known := make([]knowledgeSyncKnownResponse, 0, len(r.Known))
+	for _, k := range r.Known {
+		known = append(known, knowledgeSyncKnownResponse{Kind: k.Kind, Path: k.Path, Unresolvable: k.Unresolvable, Error: k.Err})
+	}
+	return knowledgeSyncResponse{
+		Enabled: r.Enabled, State: r.State, Detail: r.Detail, Since: r.Since, LastSyncedAt: r.LastSyncedAt,
+		RetryOffered: r.RetryOffered, Vault: r.Vault, Duplicate: r.Duplicate, NeedsConfirmation: r.NeedsConfirmation,
+		Known: known,
+	}
 }
 
 // knowledgeHealthHandler serves GET /api/knowledge/health: the state
@@ -67,7 +97,7 @@ func (s *Server) knowledgeHealthHandler() http.HandlerFunc {
 			State: h.State, Detail: h.Detail,
 			LastScanAt: h.LastScanAt, PageCount: h.PageCount, Conflicted: h.Conflicted,
 			UnavailableSince: h.UnavailableSince, Error: h.ScanError,
-			Sync: knowledgeSyncResponse(h.Sync),
+			Sync: knowledgeSyncResponseOf(h.Sync),
 		})
 	}
 }

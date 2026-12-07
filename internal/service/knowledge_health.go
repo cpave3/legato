@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 	"time"
+
+	"github.com/cpave3/legato/config"
+	"github.com/cpave3/legato/internal/engine/store"
 )
 
 // KnowledgeHealthReport is the knowledge base's health with what the last
@@ -25,13 +28,23 @@ type KnowledgeHealthReport struct {
 // the switch from the live settings, the rest from the knowledge_sync row,
 // stopped before any process has written it. RetryOffered says whether the
 // state waits for Try again.
+//
+// LEG-849: Vault is knowledge.obsidian.vault as typed, what a confirmation
+// saves; Duplicate is another sync as the row stores it; NeedsConfirmation
+// says whether the card asks the operator to confirm the desktop app, in
+// the state needs_confirmation or while ob runs, with Known the installs
+// and vaults it names (read from the app now, empty otherwise).
 type KnowledgeSyncReport struct {
-	Enabled      bool
-	State        string
-	Detail       string
-	Since        *time.Time
-	LastSyncedAt *time.Time
-	RetryOffered bool
+	Enabled           bool
+	State             string
+	Detail            string
+	Since             *time.Time
+	LastSyncedAt      *time.Time
+	RetryOffered      bool
+	Vault             string
+	Duplicate         *store.KnowledgeSyncDuplicate
+	NeedsConfirmation bool
+	Known             []KnowledgeSyncKnown
 }
 
 // HealthReport is Health with the scan record of its root. With no driver
@@ -69,16 +82,37 @@ func (s *KnowledgeService) syncReport(ctx context.Context) (KnowledgeSyncReport,
 	}
 	report := KnowledgeSyncReport{
 		State: rec.State, Detail: rec.Detail, Since: rec.Since, LastSyncedAt: rec.LastSyncedAt,
-		RetryOffered: KnowledgeSyncWaitsForRetry(rec),
+		RetryOffered: KnowledgeSyncWaitsForRetry(rec), Duplicate: rec.Duplicate, Known: []KnowledgeSyncKnown{},
 	}
 	if report.State == "" {
 		report.State = KnowledgeSyncStopped
 	}
 	// codeeval-ignore lost-errors/error-to-success: the report's Health already says the configuration cannot be read, with its error; the switch is shown off meanwhile.
 	if cfg, err := s.settings.Effective(ctx); err == nil {
-		report.Enabled = cfg.Knowledge.Obsidian.RunSync
+		o := cfg.Knowledge.Obsidian
+		report.Enabled, report.Vault = o.RunSync, o.Vault
+		s.askConfirmation(&report, o)
 	}
 	return report, nil
+}
+
+// askConfirmation fills NeedsConfirmation and Known: in the state
+// needs_confirmation, or while ob runs on a vault the app knows, until the
+// operator confirms the vault as typed now. A host that cannot be asked
+// names nothing; the supervisor refuses to start on it.
+func (s *KnowledgeService) askConfirmation(report *KnowledgeSyncReport, o config.KnowledgeObsidianConfig) {
+	waiting := report.State == KnowledgeSyncNeedsConfirmation
+	up := report.Enabled && (report.State == KnowledgeSyncRunning || report.State == KnowledgeSyncSynced)
+	if KnowledgeDesktopConfirmed(o) || o.Vault == "" || (!waiting && !up) {
+		return
+	}
+	if s.opts.DesktopApps != nil {
+		// codeeval-ignore lost-errors/error-to-success: an error listing the installs is the supervisor's another_sync (kind unsupported), which refuses the start; the card has nothing to name for it.
+		if apps, err := s.opts.DesktopApps(); err == nil {
+			report.Known = desktopSyncs(expandHome(o.Vault), apps, nil, s.opts.Now()).known
+		}
+	}
+	report.NeedsConfirmation = waiting || len(report.Known) > 0
 }
 
 // RetrySync asks the process that runs ob to try again (Try again); it acts

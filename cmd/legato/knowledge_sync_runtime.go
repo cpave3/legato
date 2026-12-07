@@ -13,7 +13,10 @@ import (
 // Obsidian Sync run by Legato (LEG-848): the one process of a data folder
 // that holds knowledge-sync.lock supervises ob; another tries to take the
 // lock over each minute. Stopping the supervisor stops ob and writes
-// stopped.
+// stopped. Once it holds the lock, the supervisor waits 6 seconds before
+// it looks for another sync, so a lock of an earlier Legato's ob is never
+// taken for one (LEG-849); it checks this host's Obsidian app
+// (service.HostDesktopApps).
 
 // knowledgeSyncClaimRetry is how often a process that does not supervise ob
 // tries to take the lock over.

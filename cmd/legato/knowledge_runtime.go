@@ -29,6 +29,8 @@ func knowledgeFor(cfg *config.Config, db *store.Store) *service.KnowledgeService
 	}
 	k := service.NewKnowledgeService(db, settingsFor(db), service.KnowledgeOptions{
 		DataDir: config.ResolveDataDir(cfg), InstanceID: instance,
+		// The health names the vaults the Obsidian app here knows (LEG-849).
+		DesktopApps: service.HostDesktopApps,
 	})
 	actual, _ := processKnowledge.LoadOrStore(db, k)
 	return actual.(*service.KnowledgeService)
