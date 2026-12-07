@@ -50,6 +50,36 @@ func (s *WorkflowService) placeInTrialWorld(ctx context.Context, run store.Workf
 	return nil
 }
 
+// readsKnowledgeInWorld are the step types that read the knowledge base,
+// which a pure trial reads in its own root.
+var readsKnowledgeInWorld = map[string]bool{KnowledgeReadStepType: true, KnowledgeSearchStepType: true}
+
+// bindTrialKnowledge binds a pure trial's knowledge steps to its trial's
+// knowledge root (LEG-926), so they never read the operator's vault; a
+// trial with no root refuses them. A shadow's read the real vault, as its
+// shadow mode says, and so does every other run.
+func (s *WorkflowService) bindTrialKnowledge(ctx context.Context, run store.WorkflowRun, step ResolvedWorkflowStep) (context.Context, error) {
+	if run.TrialMode != store.TrialPure || !readsKnowledgeInWorld[step.Type] {
+		return ctx, nil
+	}
+	refused := func(why string) error {
+		return &WorkflowStepError{Code: WorkflowStepShadowRefused,
+			Message: fmt.Sprintf("%s in a pure trial reads only the trial's own knowledge root, and %s", step.Type, why)}
+	}
+	trial, err := trialOfRun(ctx, s.store, run.ID)
+	if err != nil {
+		return ctx, refused("this run's trial cannot be found: " + err.Error())
+	}
+	roots, err := s.store.KnowledgeRootsOfTrial(ctx, trial.ID)
+	if err != nil {
+		return ctx, refused("its root cannot be read: " + err.Error())
+	}
+	if len(roots) == 0 {
+		return ctx, refused("trial " + trial.ID + " has none")
+	}
+	return WithKnowledgeRoot(ctx, roots[0].Root), nil
+}
+
 // insideFolder says whether path is folder or inside it.
 func insideFolder(folder, path string) bool {
 	rel, err := filepath.Rel(filepath.Clean(folder), filepath.Clean(path))

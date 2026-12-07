@@ -163,6 +163,10 @@ func (s *WorkflowService) startStep(ctx context.Context, run store.WorkflowRun, 
 	if err := s.placeInTrialWorld(ctx, run, &step); err != nil {
 		return WorkflowExecutionResult{}, err
 	}
+	ctx, err := s.bindTrialKnowledge(ctx, run, step)
+	if err != nil {
+		return WorkflowExecutionResult{}, err
+	}
 	mode := declaration.Mode
 	for _, field := range declaration.CardFields {
 		owned, err := s.trialOwns(ctx, run, step.With[field])
