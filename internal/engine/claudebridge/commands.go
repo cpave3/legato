@@ -141,6 +141,11 @@ type permissionAnswer struct {
 
 var askInTerminal = permissionAnswer{Decision: "ask"}
 
+// bridgeClosing tells the hook that this bridge is going away (Legato is
+// stopping or restarting), not that nobody watches: the hook asks the next
+// bridge. An older hook reads it as no decision, as it read "ask".
+var bridgeClosing = permissionAnswer{Decision: "closed"}
+
 // handleModPermission holds the mod's request open until a person decides.
 //
 // The mod waits here rather than in its hook because a hook's own waiting is
@@ -156,9 +161,15 @@ func (b *Bridge) handleModPermission(w http.ResponseWriter, r *http.Request) {
 		// Suggestions are the permission changes the engine would make for
 		// its own "don't ask again".
 		Suggestions []json.RawMessage `json:"suggestions"`
+		// Resumed marks a request asked again after the bridge that held it
+		// went away: it was open in the terminal all along.
+		Resumed bool `json:"resumed"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<20)).Decode(&body); err != nil || body.RequestID == "" {
 		http.Error(w, "requestId, tool and input are required", http.StatusBadRequest)
+		return
+	}
+	if body.Resumed && !b.awaitDescribed(w, r) {
 		return
 	}
 	immutable, _ := json.Marshal(struct {
@@ -190,7 +201,8 @@ func (b *Bridge) handleModPermission(w http.ResponseWriter, r *http.Request) {
 		b.awaitPermission(w, r, body.RequestID, waiter)
 		return
 	}
-	if b.stream.Viewers() == 0 {
+	unwatched := b.stream.Viewers() == 0
+	if unwatched && !body.Resumed {
 		b.mu.Unlock()
 		jsonreply.Write(w, http.StatusOK, askInTerminal)
 		return
@@ -210,6 +222,9 @@ func (b *Bridge) handleModPermission(w http.ResponseWriter, r *http.Request) {
 	waiter := make(chan permissionAnswer, 1)
 	b.waiters[body.RequestID] = waiter
 	b.publish(events)
+	if unwatched {
+		b.awaitViewer(body.RequestID, waiter)
+	}
 	b.mu.Unlock()
 	b.awaitPermission(w, r, body.RequestID, waiter)
 }
@@ -223,7 +238,7 @@ func (b *Bridge) awaitPermission(w http.ResponseWriter, r *http.Request, request
 	case answer := <-waiter:
 		jsonreply.Write(w, http.StatusOK, answer)
 	case <-b.closed:
-		jsonreply.Write(w, http.StatusOK, askInTerminal)
+		jsonreply.Write(w, http.StatusOK, bridgeClosing)
 	case <-hold.C:
 		// Answer before Claude Code ends the call; the mod asks again.
 		b.mu.Lock()
@@ -235,6 +250,42 @@ func (b *Bridge) awaitPermission(w http.ResponseWriter, r *http.Request, request
 		defer b.mu.Unlock()
 		b.detach(requestID, waiter)
 	}
+}
+
+// awaitDescribed holds a request asked again after a restart until the mod
+// has described the session to this bridge: its hello starts the
+// conversation over and would drop a request raised before it. It answers
+// the call itself, and returns false, when the bridge closes or the mod is
+// slow ("wait": the hook asks again).
+func (b *Bridge) awaitDescribed(w http.ResponseWriter, r *http.Request) bool {
+	hold := time.NewTimer(b.holdFor)
+	defer hold.Stop()
+	select {
+	case <-b.described:
+		return true
+	case <-b.closed:
+		jsonreply.Write(w, http.StatusOK, bridgeClosing)
+	case <-hold.C:
+		jsonreply.Write(w, http.StatusOK, permissionAnswer{Decision: "wait"})
+	case <-r.Context().Done():
+	}
+	return false
+}
+
+// awaitViewer gives a request asked again after a restart resumedViewerWait
+// for a viewer to come: after a restart Legato's viewers find the new bridge
+// some seconds after it starts. With still nobody watching, the request goes
+// back to the terminal. The caller holds b.mu.
+func (b *Bridge) awaitViewer(requestID string, waiter chan permissionAnswer) {
+	time.AfterFunc(b.resumedViewerWait, func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		if b.stream.Viewers() > 0 || b.waiters[requestID] != waiter {
+			return
+		}
+		b.publish(b.session.expirePermission(requestID))
+		b.deliver(requestID, waiter, askInTerminal)
+	})
 }
 
 // detach keeps a held request open for b.grace after its call ended, for the
