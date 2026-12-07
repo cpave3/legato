@@ -33,6 +33,7 @@ type Stream struct {
 	limit       int
 	buffer      int
 	sequence    int64
+	last        string
 	retained    []Event
 	subscribers map[*Subscriber]struct{}
 }
@@ -53,10 +54,18 @@ func (s *Stream) NextID() string {
 	return fmt.Sprintf("%s-%d", s.prefix, s.sequence)
 }
 
+// LastID is the ID of the newest event published, "" before the first. A
+// snapshot taken under the owner's lock names it, so a subscriber since it
+// is given what follows the snapshot and nothing the snapshot holds.
+func (s *Stream) LastID() string {
+	return s.last
+}
+
 // Publish keeps the event for replay and hands it to every subscriber. A
 // subscriber whose backlog is full is dropped and its channel closed; the
 // publisher never waits.
 func (s *Stream) Publish(id string, data []byte) {
+	s.last = id
 	published := Event{ID: id, Data: data}
 	s.retained = append(s.retained, published)
 	if len(s.retained) > s.limit {

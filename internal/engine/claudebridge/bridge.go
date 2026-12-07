@@ -350,6 +350,7 @@ func (b *Bridge) disconnect() {
 func (b *Bridge) handleSnapshot(w http.ResponseWriter, r *http.Request) {
 	b.mu.Lock()
 	snap := b.session.snapshot(b.taskID)
+	snap.LastEventID = b.stream.LastID()
 	b.mu.Unlock()
 	jsonreply.Write(w, http.StatusOK, snap)
 }

@@ -81,6 +81,11 @@ func (a *ChimeraAdapter) SetModDir(dir string) { a.modDir = dir }
 // the session before Legato delivers launch-time messages.
 func (a *ChimeraAdapter) BindsNativeEndpoint() bool { return a.modDir != "" }
 
+// ToolCallStream implements service.ToolCallStreamAdapter: Chimera's server
+// reports each tool call on its native stream, with the mod or without it
+// (an endpoint found by its lockfile), which Legato records (LEG-906).
+func (a *ChimeraAdapter) ToolCallStream() bool { return true }
+
 // ReportsSubagents implements service.SubagentReportingAdapter: the Legato
 // mod reports agent.spawn and agent.finish.
 func (a *ChimeraAdapter) ReportsSubagents() bool { return a.modDir != "" }

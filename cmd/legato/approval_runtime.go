@@ -156,6 +156,9 @@ func startApprovals(ctx context.Context, cfg *config.Config, db *store.Store, bu
 	}
 	rt.watcher = service.NewApprovalWatcher(rt.approvals, agents, service.ApprovalWatcherOptions{
 		Sessions: db.ListAgentSessions,
+		// Every native agent's tool calls, from the first event of its
+		// stream, into agent_tool_calls (LEG-906).
+		ToolCalls: service.NewToolCallCapture(db),
 		TaskTitle: func(ctx context.Context, taskID string) string {
 			if task, err := db.GetTask(ctx, taskID); err == nil {
 				return task.Title

@@ -161,9 +161,12 @@ type item struct {
 // toolCall is one tool call as the native panel draws it.
 type toolCall struct {
 	// key is the call as Claude Code named it (see callKey).
-	key       string
-	callID    string
-	name      string
+	key    string
+	callID string
+	name   string
+	// rawName is the tool's name as Claude Code gave it, which name maps
+	// onto the panel's vocabulary (Bash is bash).
+	rawName   string
 	args      map[string]any
 	summary   string
 	result    map[string]any
@@ -842,7 +845,7 @@ func (s *session) applyAssistantRow(event modEvent, now time.Time) []nativeEvent
 			}
 			call := s.addToolCall(block.ID, block.Name, block.Input, now)
 			out = append(out, nativeEvent{
-				"type": "tool_call_start", "callId": call.callID, "name": call.name,
+				"type": "tool_call_start", "callId": call.callID, "name": call.name, "rawName": call.rawName,
 				"args": call.args, "display": map[string]any{"summary": call.summary},
 			})
 		}
@@ -852,7 +855,7 @@ func (s *session) applyAssistantRow(event modEvent, now time.Time) []nativeEvent
 
 func (s *session) addToolCall(id, tool string, input map[string]any, now time.Time) *toolCall {
 	name, args, summary := nativeToolCall(tool, input)
-	call := &toolCall{key: callKey(tool, input), callID: id, name: name, args: args, summary: summary, startedAt: now.UnixMilli()}
+	call := &toolCall{key: callKey(tool, input), callID: id, name: name, rawName: tool, args: args, summary: summary, startedAt: now.UnixMilli()}
 	s.tools[id] = call
 	s.items = append(s.items, item{kind: itemTool, tool: call})
 	return call
@@ -951,8 +954,10 @@ type snapshotMessage struct {
 }
 
 type snapshotToolCall struct {
-	CallID    string            `json:"callId"`
-	Name      string            `json:"name"`
+	CallID string `json:"callId"`
+	Name   string `json:"name"`
+	// RawName is the name Claude Code gave the tool (Name is the panel's).
+	RawName   string            `json:"rawName,omitempty"`
 	Args      map[string]any    `json:"args"`
 	Result    map[string]any    `json:"result,omitempty"`
 	StartedAt int64             `json:"startedAt,omitempty"`
@@ -1016,6 +1021,10 @@ type sessionSnapshot struct {
 	// for a reader that polls the snapshot, such as the glasses. Always
 	// present, so a reader can tell "nothing" from a host that does not say.
 	Streaming []snapshotStream `json:"streaming"`
+	// LastEventID is the newest event published when the snapshot was
+	// taken: a subscriber since it gets what follows the snapshot and
+	// nothing it holds. "" before the first event. Set by the bridge.
+	LastEventID string `json:"lastEventId,omitempty"`
 }
 
 // snapshotStream is a block being written: "reasoning" or "text", under the
@@ -1081,7 +1090,7 @@ func (s *session) snapshot(taskID string) sessionSnapshot {
 		case itemTool:
 			open = append(open, snapshotPart{Type: "tool-call"})
 			toolCalls = append(toolCalls, snapshotToolCall{
-				CallID: entry.tool.callID, Name: entry.tool.name, Args: entry.tool.args,
+				CallID: entry.tool.callID, Name: entry.tool.name, RawName: entry.tool.rawName, Args: entry.tool.args,
 				Result: entry.tool.result, StartedAt: entry.tool.startedAt, EndedAt: entry.tool.endedAt,
 				Display: snapshotDisplay{Summary: entry.tool.summary}, Subagent: entry.tool.subagent.snapshot(),
 			})

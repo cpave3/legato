@@ -95,6 +95,10 @@ Which part of Legato owns each fact, what else holds a copy or a view of it, and
 
 `EventAgentOutput` was declared and never published or read; LEG-780 removed it.
 
+### Tool calls (LEG-906)
+
+An agent's tool calls are owned by `agent_tool_calls`, and whether they are complete by the execution's capture record (`agent_tool_captures`); see [Database](database.md) § Agent tool calls. One writer: `service.ToolCallCapture`, a `ToolCallObserver` of the `ApprovalWatcher`, which holds one stream per running native agent in each Legato process. Each watch reads the endpoint's snapshot (the calls made before) and then the stream from the snapshot's `lastEventId`; a reattach to an execution captured before (after a restart) replays the ring from the record's `last_event_id`, and the replayed events reach only the capture, as the other listeners had them already. Two processes watching the same agent write the same rows (unique on execution and call ID). Readers (the trace, LEG-909) read the rows and the record; nothing keeps a copy. A Chimera agent in a named slot is not watched until LEG-878 binds its stream, so its record stays `not_captured (not_attached)`.
+
 ### Bound gates (LEG-780)
 
 A gate with `design:` or `plan:` is that subject's decision. See [Workflows internals](workflows.md) § Gates bound to a design or plan for the behaviour; in brief:

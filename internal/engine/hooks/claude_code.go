@@ -134,6 +134,13 @@ func (a *ClaudeCodeAdapter) ReportsSubagents() bool {
 	return a.stateModDir != ""
 }
 
+// ToolCallStream implements service.ToolCallStreamAdapter: with the mod, a
+// session's bridge reports each tool call on its native stream, which Legato
+// records (LEG-906).
+func (a *ClaudeCodeAdapter) ToolCallStream() bool {
+	return a.modDir != ""
+}
+
 // BindsNativeEndpoint implements service.NativeBindingAdapter: with the mod
 // loaded, a session's bridge binds itself moments after Claude Code starts,
 // so messages sent at launch wait for it rather than being typed.

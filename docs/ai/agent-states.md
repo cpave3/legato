@@ -547,6 +547,12 @@ Gaps in what is recorded:
   execution's end, so its span can run long.
 - **A Chimera subagent's waits** count as working.
 
+## Tool calls
+
+Every execution's tool calls are recorded from its native stream (LEG-906) when its adapter reports the `ToolCallStream` capability (`service.ToolCallStreamAdapter`): Claude Code with its bridge (`SetModDir`) and Chimera, with or without the mod. Codex does not report it (its bridge's events were not checked for tool calls), nor Claude Code without the bridge: their executions' tool calls are `not_captured (no_capability)`. The capture reads the events `tool_call_start`, `tool_call_result`, `tool_call_error` and the same inside `subagent_event`, plus the snapshot's `toolCalls` (with a bridge subagent's kept `events`) at every attach. See [Database](database.md) § Agent tool calls and [State wiring](state-wiring.md) § Tool calls.
+
+Limits: a gap in event IDs is seen only on a stream whose IDs count up (`<prefix>-<n>`: the Claude Code bridge's ring, 2000 events); Chimera's ULIDs tell no order, so a Chimera reattach whose cursor left its ring (1000 events) loses its sub-agents' calls in between without marking the capture partial (its own calls come back from the snapshot). Claude Code sends a sub-agent's successful call no result event, so such calls stay `running`. Chimera's MCP tools are named `mcp_<server>_<tool>`, which cannot be split without the server's name, so they are only lower-cased.
+
 ## Gaps left
 
 

@@ -89,6 +89,10 @@ LEG-686's host-owned operator-key boundary is Claude-first; it does not fix this
 
 With `agents.mcp.enabled`, the mod manifest bundles `legato mcp serve` using the concrete binary path from `LEGATO_BIN`, its trusted tool names and an explicit Legato environment map. A tools-disabled installation has no `mcpServers`. A mod launch neither probes `chimera --help` nor adds `--mcp-config`; an operator's own flag remains untouched. MCP server instructions supply the tool guidance instead of the launch prompt. With the mod disabled, the legacy flag/probe/guidance path remains. See [Agent tools](agent-mcp.md).
 
+## Tool calls
+
+`ChimeraAdapter` reports the `ToolCallStream` capability (`ToolCallStream()` is always true: Chimera's server streams `tool_call_start`, `tool_call_result` and `tool_call_error` with or without the mod), so every Chimera execution's tool calls are recorded in `agent_tool_calls` from its snapshot's `toolCalls` and its stream (LEG-906; see [Agent states](agent-states.md) § Tool calls). Chimera's event IDs are ULIDs and its snapshot names no last event, so a watch subscribes with no cursor after reading the snapshot and no gap can be seen; its ring keeps 1000 events and an unknown cursor replays nothing. A Chimera agent in a named slot is not captured until LEG-878 binds its stream: its capture record stays `not_captured (not_attached)`.
+
 ## Testing and evidence
 
 The public seam is `RunChimeraLink` consuming NDJSON against a real temporary SQLite database, both directly and through the real broker. Installer, adapter and sandbox-plan tests cover their existing public seams. Native harness tests in the mod's `tests` folder export `async test(h)` and use the host's fake `$`, `emit` and recorded calls; run them with `chimera mod test internal/engine/hooks/chimeramod/legato` on a mod-capable Chimera. Separate queue/failure mock tests run with `node --test internal/engine/hooks/chimeramod/mock.test.mjs`. Neither test suite is installed.

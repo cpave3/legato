@@ -274,3 +274,15 @@ func TestServeEndsWhenTheConnectionFailsOnALiveEvent(t *testing.T) {
 	publish(s, "1")
 	ends(t, done, "when writing a live event failed")
 }
+
+func TestLastIDIsTheNewestEventPublished(t *testing.T) {
+	s := New("p", 10, 10)
+	if s.LastID() != "" {
+		t.Fatalf("LastID before any event = %q", s.LastID())
+	}
+	id := publish(s, "a")
+	s.NextID() // spent, never published
+	if s.LastID() != id {
+		t.Fatalf("LastID = %q, want %q", s.LastID(), id)
+	}
+}

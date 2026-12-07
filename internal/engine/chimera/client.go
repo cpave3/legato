@@ -100,6 +100,11 @@ type SessionSnapshot struct {
 	UsedContextTokens      int             `json:"usedContextTokens,omitempty"`
 	UserModelOverride      *string         `json:"userModelOverride"`
 	ModelSettingsOverrides json.RawMessage `json:"modelSettingsOverrides,omitempty"`
+	// LastEventID is the newest event the snapshot includes, from an
+	// endpoint that says (Claude Code's bridge): subscribing since it gives
+	// every event after the snapshot and none before. "" from one that
+	// does not.
+	LastEventID string `json:"lastEventId,omitempty"`
 }
 
 // PendingPermission is an unresolved permission request in a live Chimera session.
