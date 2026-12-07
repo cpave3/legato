@@ -49,7 +49,7 @@ func (f *scorecardFixture) score(t *testing.T, runID, digest, variant, status st
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.db.PutEvalScore(context.Background(), store.EvalScore{RunID: runID, ScorerName: "issues", ScorerDigest: digest, ScorerKind: "check",
+	if _, err := f.db.PutEvalScore(context.Background(), store.EvalScore{RunID: runID, ScorerName: "issues", ScorerDigest: digest, ScorerKind: "check",
 		EvalName: "health", SubjectDigest: view.Run.DefinitionDigest, Status: status, Type: "amount", Unit: "count", Value: value, Pass: pass,
 		ObservedVariantJSON: variant}); err != nil {
 		t.Fatal(err)

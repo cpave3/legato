@@ -95,7 +95,11 @@ func TestTheOperatorSetsAndChangesAHumanScoreAndTheEarlierIsKept(t *testing.T) {
 		ScorerKind: "human", EvalName: "health", Status: workflowengine.ScorePending, Type: "label", Reason: "awaiting_human"}); err != nil {
 		t.Fatal(err)
 	}
-	scoresTold(t, told)
+	select {
+	case ev := <-told:
+		t.Fatalf("a write kept out was told: %+v", ev)
+	default:
+	}
 	if again := onlyView(t, humanViews(t, f, view.Run.ID, "operator")); again.Label != "bad" || again.Status != workflowengine.ScoreScored {
 		t.Fatalf("a waiting row wrote over the operator's: %+v", again)
 	}

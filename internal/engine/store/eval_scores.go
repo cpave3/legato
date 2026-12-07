@@ -77,10 +77,13 @@ const evalScoreColumns = `id, run_id, step_path, attempt, scorer_name, scorer_di
 	observed_variant_json, scored_by, judge_execution, tries, pending_since_ms, scored_ms, superseded_at_ms, created_ms, updated_ms`
 
 // PutEvalScore writes a score over the live row of its key (run, step path,
-// attempt, scorer name and digest), or as a new one. Its tries count up.
-// It never writes over the operator's score (SetHumanEvalScore) with one
-// that is not: a sweep that raced the operator leaves theirs.
-func (s *Store) PutEvalScore(ctx context.Context, score EvalScore) error {
+// attempt, scorer name and digest), or as a new one, and says whether it
+// wrote. Its tries count up. A scored row of the key is never replaced:
+// writers that raced to score it (the sweep, a re-score, another process)
+// leave the first, and are told written false. Nor does it write over the
+// operator's score (SetHumanEvalScore) with one that is not. A pending,
+// unknown, error or skipped row is replaced.
+func (s *Store) PutEvalScore(ctx context.Context, score EvalScore) (bool, error) {
 	now := time.Now().UnixMilli()
 	if score.By == "" {
 		score.By = "auto"
@@ -90,7 +93,7 @@ func (s *Store) PutEvalScore(ctx context.Context, score EvalScore) error {
 			*field = "{}"
 		}
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO eval_scores (run_id, step_path, attempt, scorer_name, scorer_digest, scorer_kind,
+	result, err := s.db.ExecContext(ctx, `INSERT INTO eval_scores (run_id, step_path, attempt, scorer_name, scorer_digest, scorer_kind,
 		eval_name, eval_digest, subject_digest, status, score_type, unit, value, label, pass, error_code, reason, evidence_json,
 		coverage_json, observed_variant_json, scored_by, judge_execution, tries, pending_since_ms, scored_ms, created_ms, updated_ms)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
@@ -103,12 +106,16 @@ func (s *Store) PutEvalScore(ctx context.Context, score EvalScore) error {
 			tries = eval_scores.tries + 1,
 			pending_since_ms = CASE WHEN excluded.status = 'pending' THEN COALESCE(eval_scores.pending_since_ms, excluded.pending_since_ms) END,
 			scored_ms = excluded.scored_ms, updated_ms = excluded.updated_ms
-		WHERE eval_scores.scored_by <> 'human' OR excluded.scored_by = 'human'`,
+		WHERE eval_scores.status <> 'scored' AND (eval_scores.scored_by <> 'human' OR excluded.scored_by = 'human')`,
 		score.RunID, score.StepPath, score.Attempt, score.ScorerName, score.ScorerDigest, score.ScorerKind,
 		score.EvalName, score.EvalDigest, score.SubjectDigest, score.Status, score.Type, score.Unit, score.Value, score.Label,
 		score.Pass, score.ErrorCode, score.Reason, score.EvidenceJSON, score.CoverageJSON, score.ObservedVariantJSON,
 		score.By, score.JudgeExecution, pendingSince(score.Status, now), scoredAt(score.Status, now), now, now)
-	return err
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n > 0, err
 }
 
 func pendingSince(status string, now int64) *int64 {

@@ -397,8 +397,14 @@ func (s *EvalScoring) putAs(ctx context.Context, score store.EvalScore, policy s
 	if len(score.Reason) > maxScoreReason {
 		score.Reason = score.Reason[:maxScoreReason]
 	}
-	if err := s.db.PutEvalScore(ctx, score); err != nil {
+	written, err := s.db.PutEvalScore(ctx, score)
+	if err != nil {
 		return err
+	}
+	if !written {
+		// Another writer scored this key first: its score stands, and this
+		// one is neither tallied nor told.
+		return nil
 	}
 	if policy.written != nil {
 		policy.written.add(score.RunID, score.EvalName)

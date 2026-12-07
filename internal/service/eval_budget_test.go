@@ -348,7 +348,7 @@ func TestBudgetWaitsExpireAfterSevenDays(t *testing.T) {
 
 	put := func(run, reason string) {
 		t.Helper()
-		if err := db.PutEvalScore(ctx, store.EvalScore{RunID: run, ScorerName: "judged", ScorerDigest: "d", ScorerKind: "model", EvalName: "nightly",
+		if _, err := db.PutEvalScore(ctx, store.EvalScore{RunID: run, ScorerName: "judged", ScorerDigest: "d", ScorerKind: "model", EvalName: "nightly",
 			EvalDigest: "e", Status: workflowengine.ScorePending, Type: "pass", Reason: reason}); err != nil {
 			t.Fatal(err)
 		}
