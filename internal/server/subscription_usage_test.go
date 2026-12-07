@@ -98,7 +98,7 @@ func TestGetUsageWithoutTheServiceIsEmptyNotAnError(t *testing.T) {
 	}
 	// The catalog is still there: it says what exists, not what was read.
 	catalog, ok := body["catalog"].([]any)
-	if !ok || len(catalog) != 3 {
+	if !ok || len(catalog) != 4 {
 		t.Fatalf("catalog = %v", body["catalog"])
 	}
 }

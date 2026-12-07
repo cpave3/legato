@@ -221,7 +221,7 @@ func TestTheSnapshotCarriesTheCatalog(t *testing.T) {
 		t.Fatal(err)
 	}
 	catalog, ok := body["catalog"].([]any)
-	if !ok || len(catalog) != 3 {
+	if !ok || len(catalog) != 4 {
 		t.Fatalf("catalog = %v", body["catalog"])
 	}
 	opencode := catalog[2].(map[string]any)

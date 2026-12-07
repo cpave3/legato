@@ -619,6 +619,8 @@ func UsageReasonText(reason string) string {
 		return "this account has no subscription limits"
 	case UsageReasonCodexMissing:
 		return "the codex command is not installed"
+	case UsageReasonAgyMissing:
+		return "agy is not installed, or not where adapters.antigravity.command says"
 	case UsageReasonMissingKey:
 		return "name its API key in Settings › Usage"
 	case UsageReasonInvalidKey:
