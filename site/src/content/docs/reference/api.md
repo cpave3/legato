@@ -333,6 +333,12 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `POST` | `/api/scope/pins/{id}/withdraw` | change | Withdraw a pin no agent has been told of |  |
 | `GET` | `/api/scope/pins/{id}/screenshot` | read | Read a pin's screenshot |  |
 
+## Knowledge
+
+| Method | Route | Class | What it does | Body |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/knowledge/health` | read | Read the knowledge base's health |  |
+
 ## Workflows and swarms
 
 | Method | Route | Class | What it does | Body |

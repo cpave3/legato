@@ -708,6 +708,7 @@ func runServeCmd(args []string) int {
 	srv.SetSkillService(skillService(cfg, db))
 	srv.SetManagedHookService(managedHookService(cfg, db))
 	srv.SetTintService(service.NewTintService(service.StringSetting{Settings: settingsFor(db)}))
+	srv.SetKnowledge(knowledgeFor(cfg, db))
 	defer wireServerTheme(srv, db, bus)()
 	usage := subscriptionUsageFor(cfg, db, bus)
 	if usage != nil {
@@ -1243,6 +1244,7 @@ func runTUI() int {
 			webSrv.SetSkillService(skillService(cfg, db))
 			webSrv.SetManagedHookService(managedHookService(cfg, db))
 			webSrv.SetTintService(service.NewTintService(service.StringSetting{Settings: settingsFor(db)}))
+			webSrv.SetKnowledge(knowledgeFor(cfg, db))
 			defer wireServerTheme(webSrv, db, bus)()
 			if subscriptionUsage != nil {
 				webSrv.SetSubscriptionUsage(subscriptionUsage)
