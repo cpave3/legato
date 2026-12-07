@@ -79,12 +79,37 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function renderIt(path = "/agents", props: { sheet?: boolean; compact?: boolean } = {}) {
+function renderIt(path = "/agents", props: { sheet?: boolean; compact?: boolean; line?: boolean } = {}) {
   render(<QueryClientProvider client={createQueryClient()}><MemoryRouter initialEntries={[path]}><UsageStrip {...props} /></MemoryRouter></QueryClientProvider>)
 }
 
 const card = () => screen.getByRole("dialog", { name: "Subscription usage" })
 const row = (strip: HTMLElement, provider: string) => strip.querySelector<HTMLElement>(`[data-provider="${provider}"]`)!
+
+describe("the one line of the agent list (LEG-873)", () => {
+  it("names only the account nearest its limit, with its bar, and opens the same card", async () => {
+    renderIt("/agents", { line: true })
+    const line = await screen.findByRole("button", { name: /subscription usage/i })
+    expect(line.querySelectorAll("[data-provider]")).toHaveLength(0)
+    expect(within(line).getByText("Usage")).toBeTruthy()
+    expect(within(line).getByText("Claude")).toBeTruthy()
+    expect(within(line).getByText("91% wk")).toBeTruthy()
+    expect(within(line).queryByText("Codex")).toBeNull()
+    expect(line.getAttribute("aria-label")).toMatch(/Codex weekly 5%, stale/)
+    fireEvent.click(line)
+    expect(within(card()).getByText("Codex")).toBeTruthy()
+  })
+
+  it("says a failed profile switch on the line", async () => {
+    usage = { ...(usage as Record<string, unknown>), policy: {
+      active: { profile: { name: "Economy", agent: "codex" }, reason: { text: "Fallback" }, since: NOW.toISOString(), error: "codex is not installed" },
+      profiles: [{ name: "Economy", agent: "codex" }], switches: [],
+    } }
+    renderIt("/agents", { line: true })
+    const line = await screen.findByRole("button", { name: /subscription usage/i })
+    expect(within(line).getByText("Switch failed")).toBeTruthy()
+  })
+})
 
 describe("the collapsed card", () => {
   it("shows each provider's tightest window, with a bar for every window", async () => {

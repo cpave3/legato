@@ -21,6 +21,7 @@ import { AgentChatHeader, type AgentChatState, type SidePanelsProps } from "./Ag
 import { buildAgentMenu } from "./nativeAgentMenu"
 import { agentChatState, awaitsRequest, isBangText, isChimeraKind, isRecoveryReply, terminalAsks } from "../lib/nativeAgentView"
 import type { AgentStageInfo } from "./AgentStageChip"
+import type { CardWork } from "../lib/card-work-types"
 import type { QueuedEntry } from "./Composer"
 import { currentStep } from "../lib/composer"
 import { useTurnClock } from "../hooks/useTurnClock"
@@ -173,6 +174,8 @@ function PermissionCard({
 
 interface NativeAgentPanelProps {
   agentId: string
+  // The state of the agent's work item and its decision, for its header.
+  work?: CardWork
   // Where the agent's work stands, for its header; none for the Reeve.
   stage?: AgentStageInfo
   // The agent of this Legato itself: its status bar says so.
@@ -233,7 +236,7 @@ interface NativeAgentPanelProps {
   backgroundJobs?: BackgroundJob[]
 }
 
-export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, onMoveToGroup, onShowInfo, resyncRef, onReload, switchSandbox, switchHostNetwork, switchAccount, onDisconnect, onDowngradeChimera, ntfyConfigured, notifyEnabled, onToggleNotify, voiceEnabled, agentKind, engram, openItems = 0, composerEnabled = true, onOpenUIItem, panels, title, activity, stateTime, hookGate, pullRequest, workflowRun, backgroundShells, backgroundJobs, stage }: NativeAgentPanelProps) {
+export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, onMoveToGroup, onShowInfo, resyncRef, onReload, switchSandbox, switchHostNetwork, switchAccount, onDisconnect, onDowngradeChimera, ntfyConfigured, notifyEnabled, onToggleNotify, voiceEnabled, agentKind, engram, openItems = 0, composerEnabled = true, onOpenUIItem, panels, title, activity, stateTime, hookGate, pullRequest, workflowRun, backgroundShells, backgroundJobs, stage, work }: NativeAgentPanelProps) {
   const { send, subscribe, connected, connectionGeneration } = useWebSocket()
   // Out of view the panel stops following the agent and catches up from its
   // cursor on return, so a phone with its screen off does not keep receiving
@@ -350,6 +353,7 @@ export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, 
         askReeve={askReeveAbout(reeve, name, agentId, agentKind, error)}
         menu={menu}
         stage={stage}
+        work={work}
         notes={<HeaderNotes reeve={reeve} baseUrl={baseUrl} mode={mode} syncing={syncing} error={error} />}
       />
       <SubagentDeck subagents={subagents} beside={false} />

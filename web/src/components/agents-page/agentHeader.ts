@@ -57,5 +57,6 @@ export function nativePanelFacts(agent: AgentInfo) {
     hookGate: agent.hook_gate,
     backgroundShells: agent.background_shells,
     backgroundJobs: agent.background_jobs,
+    work: agent.work,
   }
 }

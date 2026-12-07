@@ -41,7 +41,7 @@ describe("AgentSelect task groups", () => {
     expect(header().getAttribute("aria-expanded")).toBe("true")
     const slot = screen.getByRole("treeitem", { name: "reviewer, LEG-742_reviewer" })
     expect(slot.getAttribute("aria-current")).toBe("true")
-    expect(within(slot).getByText("Codex")).toBeTruthy()
+    expect(slot.title.split("\n")).toContain("Codex, terminal session")
     expect(within(screen.getByRole("tree")).getAllByText("Group agents")).toHaveLength(1)
   })
 
@@ -52,7 +52,7 @@ describe("AgentSelect task groups", () => {
     fireEvent.click(within(header()).getByTestId("task-chevron"))
     expect(header().getAttribute("aria-expanded")).toBe("false")
     expect(screen.queryByRole("treeitem", { name: /reviewer, / })).toBeNull()
-    expect(within(header()).getByText("◆ reviewer · Waiting for your answer")).toBeTruthy()
+    expect(within(header()).getByRole("img", { name: "reviewer: Waiting for your answer" })).toBeTruthy()
     expect(JSON.parse(localStorage.getItem("legato:agent-tasks:collapsed")!)).toEqual(["LEG-742"])
     fireEvent.click(header())
     expect(onSelect).toHaveBeenCalledWith("LEG-742_reviewer")

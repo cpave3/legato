@@ -2,20 +2,19 @@ import { useCallback, useState, useRef, useEffect, type KeyboardEvent, type Reac
 import type { AgentInfo } from "../lib/agentWire"
 import { cn } from "../lib/utils"
 import { ChevronDown, ChevronRight, LayoutGrid, Plus } from "lucide-react"
-import { AgentKindBadge, HostNetworkBadge, UnsandboxedBadge } from "./AgentKindBadge"
-import { agentToolLabel, isAgentToolInForeground } from "../lib/agentKind"
+import { agentToolLabel } from "../lib/agentKind"
 import { formatAgentTime, stateSeconds } from "../lib/agentList"
 import { taskEntries, taskGroupOf, taskSections, type TaskEntry, type TaskGroup, type TaskSlot } from "../lib/agentTasks"
-import { AgentDot } from "./AgentDot"
-import { NeedsPill, SwarmChip } from "./AgentSidebarTask"
-import { taskGroupName, useCollapsedReason } from "../lib/agentRows"
+import { AgentCount, GroupNeedsMark, SlotLabel, SlotMark } from "./AgentSidebarTask"
+import { AgentRowMarks } from "./AgentRowMarks"
+import { ActivityBar } from "./AgentMeters"
+import { agentContextShare, agentRowTitle, taskGroupName, taskGroupTitle } from "../lib/agentRows"
+import { mergeTimelines } from "../lib/agentActivity"
 import { useTaskCollapse, type TaskCollapse } from "./agent-groups/useTaskCollapse"
 import { isTypeAhead, treeMove, typeAheadTarget, type TreeNav } from "../lib/treeNav"
-import { filterByStage, glanceLabels, glanceSection, needsYouOutside, stageLabel, unreadDone, type GlanceSection, type WorkStage } from "../lib/agentStage"
-import { FinishedReason, NeedsYouLine, ReeveWaitLine, StageLine, StageTrack } from "./StageTrack"
+import { filterByStage, glanceLabels, glanceSection, needsYouOutside, stageLabel, type GlanceSection, type WorkStage } from "../lib/agentStage"
+import { StageTrack } from "./StageTrack"
 import { StageMenu } from "./StageMenu"
-import { WorkLine } from "./WorkLine"
-import { subagentsLabel } from "../lib/agentGlance"
 import { reeveWash } from "./ReeveEntry"
 import { agentGroupLayout } from "../lib/agentGroups"
 import type { AgentGrouping } from "./agent-groups/useAgentGroups"
@@ -91,32 +90,15 @@ interface AgentSelectProps {
 function RoleBadge({ agent }: { agent: AgentInfo }) {
   if (agent.role === "conductor") {
     return (
-      <span className="inline-flex items-center rounded bg-lw-accent/20 px-1.5 py-0.5 text-[10px] font-medium uppercase text-lw-link">
+      <span className="inline-flex shrink-0 items-center rounded bg-lw-accent-soft px-1.5 text-xs font-medium text-lw-accent-text">
         Conductor
       </span>
     )
   }
   if (!agent.parent_task_id || !agent.role) return null
   return (
-    <span className="inline-flex items-center rounded bg-lw-raised px-1.5 py-0.5 text-[10px] font-medium uppercase text-lw-text-2">
+    <span className="inline-flex shrink-0 items-center rounded bg-lw-raised px-1.5 text-xs font-medium text-lw-text-2">
       {agent.role}
-    </span>
-  )
-}
-
-// A row's last line: the tool, the sandbox, a command other than the
-// tool's, and the time in its state.
-function AgentRowFoot({ agent }: { agent: AgentInfo }) {
-  const time = formatAgentTime(stateSeconds(agent))
-  return (
-    <span className="flex min-w-0 items-center gap-1.5 pl-4">
-      <AgentKindBadge kind={agent.agent_kind} engram={agent.engram} isNative={!!agent.has_chimera_endpoint} />
-      {agent.unsandboxed && <UnsandboxedBadge />}
-      {agent.docker_host_network && <HostNetworkBadge />}
-      {!isAgentToolInForeground(agent.agent_kind, agent.command) && (
-        <span className="min-w-0 truncate font-mono text-xs text-lw-text-2">{agent.command}</span>
-      )}
-      {time && <span className="ml-auto shrink-0 font-lw-mono text-xs text-lw-text-2">{time}</span>}
     </span>
   )
 }
@@ -144,44 +126,38 @@ function SelectedBar() {
   return <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-lw-accent" />
 }
 
+// AgentRow is an agent in two lines (LEG-873): a swarm role, its key, its
+// marks and its recent activity; then its title and time. The stage, the
+// work and the tool are in its tooltip and the conversation's header.
 function AgentRow({ agent, selected, onSelect, ...item }: { agent: AgentInfo; selected: boolean; onSelect: (taskId: string) => void } & ItemProps) {
-  const finished = glanceSection(agent) === "finished"
-  const unread = unreadDone(agent)
-  const subagents = subagentsLabel(agent.background_jobs)
+  const time = formatAgentTime(stateSeconds(agent))
+  const share = agentContextShare(agent)
   return (
     <div
       {...itemAttrs(item)}
       data-open={agent.task_id}
       data-search={`${agent.task_id} ${agent.task_title}`.toLowerCase()}
       aria-current={selected ? "true" : undefined}
+      title={agentRowTitle(agent, share)}
       onClick={() => onSelect(agent.task_id)}
       className={cn(
-        "relative flex w-full cursor-pointer flex-col gap-1 border-b border-lw-line px-3 py-2.5 text-left transition-colors last:border-b-0",
+        "relative flex min-h-11 w-full cursor-pointer flex-col justify-center gap-0.5 border-b border-lw-line px-3 py-2 text-left transition-colors last:border-b-0",
         focusRing,
-        selected ? "bg-lw-raised text-lw-text" : "text-lw-text-2 hover:bg-zinc-800/60 hover:text-lw-text",
+        selected ? "bg-lw-raised text-lw-text" : "text-lw-text hover:bg-lw-raised",
         agent.reeve && reeveWash,
       )}
     >
-      {unread && <span aria-label="Unread: finished with a note for you" title="Finished with a note for you" className="absolute inset-y-1 left-0 w-[3px] rounded-r bg-lw-done" />}
-      <div className="flex items-center gap-2">
-        <ActivityDot activity={agent.activity} />
+      {selected && <SelectedBar />}
+      <span className="flex min-w-0 items-center gap-1.5">
         <RoleBadge agent={agent} />
-        <span className="text-sm font-mono truncate">{agent.task_id}</span>
-      </div>
-
-      {agent.task_title && (
-        <span className="truncate pl-4 text-sm text-lw-text">{agent.task_title}</span>
-      )}
-      {/* Under Finished the group names the stage: a row gives only why. */}
-      {finished ? <FinishedReason agent={agent} unread={unread} className="pl-4" /> : <StageLine agent={agent} className="pl-4" />}
-      <WorkLine work={agent.work} className="pl-4" />
-      <NeedsYouLine agent={agent} className="pl-4" />
-      <ReeveWaitLine agent={agent} className="pl-4" />
-      {subagents && (
-        // The row is a tree item: the tree opens in the agent's header.
-        <span className="truncate pl-4 text-[11px] text-lw-live">◌ {subagents}</span>
-      )}
-      <AgentRowFoot agent={agent} />
+        <span className="min-w-0 truncate font-lw-mono text-xs text-lw-text-2">{agent.task_id}</span>
+        <AgentRowMarks agent={agent} contextShare={share} />
+        <ActivityBar quiet states={agent.state_timeline} className="ml-auto" />
+      </span>
+      <span className="flex min-w-0 items-baseline gap-2">
+        <span className="min-w-0 flex-1 truncate text-sm">{agent.task_title}</span>
+        {time && <span className="shrink-0 font-lw-mono text-xs tabular-nums text-lw-text-2">{time}</span>}
+      </span>
     </div>
   )
 }
@@ -207,6 +183,7 @@ function TaskGroupRows({ group, collapsed, onToggle, selectedId, onSelect, activ
         aria-expanded={!collapsed}
         aria-label={`${taskGroupName(group)}: ${group.title}`}
         aria-current={marked ? "true" : undefined}
+        title={taskGroupTitle(group)}
         onClick={() => onSelect(group.openTarget.task_id)}
         className={cn(
           "relative flex min-h-11 w-full cursor-pointer items-stretch border-t border-lw-line text-left first:border-t-0",
@@ -236,33 +213,32 @@ function TaskGroupRows({ group, collapsed, onToggle, selectedId, onSelect, activ
   )
 }
 
-// A task header's lines in the picker: key, count (a dot per agent and the
-// needs-you pill when collapsed), title, and when collapsed who needs the
-// operator and why.
+// A task header's lines in the picker (LEG-873): key, how many agents, what
+// needs the operator and, collapsed, one strip for all of them; then the
+// title and the longest time.
 function PickerTaskLines({ group, collapsed }: { group: TaskGroup; collapsed: boolean }) {
-  const reason = useCollapsedReason(group)
   return (
-    <span className="flex min-w-0 flex-1 flex-col justify-center py-1.5 pr-3">
+    <span className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 py-2 pr-3">
       <span className="flex min-w-0 items-center gap-1.5">
-        <span className="min-w-0 truncate font-lw-mono text-xs font-medium text-lw-text">{group.displayKey}</span>
-        {group.swarm && <SwarmChip />}
-        {collapsed
-          ? <span className="flex shrink-0 items-center gap-1">{group.slots.map((slot) => <AgentDot key={slot.agent.task_id} agent={slot.agent} />)}</span>
-          : <span className="shrink-0 text-xs text-lw-text-2">{group.slots.length} agents</span>}
-        {collapsed && <NeedsPill group={group} className="ml-auto h-5 min-w-5 text-[11px]" />}
+        <span className="min-w-0 truncate font-lw-mono text-xs text-lw-text-2">{group.displayKey}</span>
+        <AgentCount group={group} />
+        <GroupNeedsMark group={group} />
+        {collapsed && <ActivityBar quiet states={mergeTimelines(group.slots.map((slot) => slot.agent.state_timeline))} className="ml-auto" />}
       </span>
-      {group.title && <span className="truncate text-[13px] text-lw-text">{group.title}</span>}
-      {collapsed && reason && <span className={cn("truncate text-xs", reason.tone)}>{reason.text}</span>}
+      <span className="flex min-w-0 items-baseline gap-2">
+        <span className="min-w-0 flex-1 truncate text-sm text-lw-text">{group.title}</span>
+        {group.time && <span className="shrink-0 font-lw-mono text-xs tabular-nums text-lw-text-2">{group.time}</span>}
+      </span>
     </span>
   )
 }
 
-// One agent of a task group: its slot, tool and time, then its state.
+// One agent of a task group, in one line: its slot, its marks, its
+// activity and its time, or a check when done.
 function SlotRow({ slot, taskKey, selected, onSelect, active }: { slot: TaskSlot; taskKey: string; selected: boolean; onSelect: (taskId: string) => void; active: string | null }) {
   const agent = slot.agent
   const section = glanceSection(agent)
-  const finished = section === "finished"
-  const time = formatAgentTime(stateSeconds(agent))
+  const share = agentContextShare(agent)
   return (
     <div
       {...itemAttrs({ itemId: `agent:${agent.task_id}`, active })}
@@ -271,25 +247,19 @@ function SlotRow({ slot, taskKey, selected, onSelect, active }: { slot: TaskSlot
       data-search={`${slot.label} ${agent.task_id}`.toLowerCase()}
       aria-label={`${slot.label}, ${agent.task_id}`}
       aria-current={selected ? "true" : undefined}
+      title={agentRowTitle(agent, share)}
       onClick={() => onSelect(agent.task_id)}
       className={cn(
-        "relative flex min-h-11 w-full cursor-pointer flex-col justify-center gap-0.5 border-t border-lw-line/60 py-1.5 pl-[34px] pr-3 text-left",
+        "relative flex min-h-11 w-full cursor-pointer items-center gap-1.5 border-t border-lw-line/60 py-1.5 pl-[44px] pr-3 text-left",
         focusRing,
-        selected ? "bg-lw-raised" : "hover:bg-zinc-800/60",
+        selected ? "bg-lw-raised" : "hover:bg-lw-raised",
       )}
     >
       {selected && <SelectedBar />}
-      <span className="flex min-w-0 items-center gap-2">
-        <AgentDot agent={agent} />
-        <span className={cn("min-w-0 truncate text-[13px] font-medium", finished || section === "ended" ? "text-lw-text-2" : "text-lw-text")}>{slot.label}</span>
-        <span className="shrink-0 text-xs text-lw-text-2">{agentToolLabel(agent.agent_kind, agent.engram)}</span>
-        {agent.unsandboxed && <UnsandboxedBadge />}
-        {agent.docker_host_network && <HostNetworkBadge />}
-        {time && <span className="ml-auto shrink-0 font-lw-mono text-xs text-lw-text-2">{time}</span>}
-      </span>
-      {section === "needs-you"
-        ? <NeedsYouLine agent={agent} className="pl-4" />
-        : finished ? <FinishedReason agent={agent} unread={unreadDone(agent)} className="pl-4" /> : <StageLine agent={agent} className="pl-4" />}
+      <SlotLabel slot={slot} muted={section === "finished" || section === "ended"} />
+      <AgentRowMarks agent={agent} contextShare={share} />
+      <ActivityBar quiet states={agent.state_timeline} className="ml-auto" />
+      <SlotMark agent={agent} number={null} />
     </div>
   )
 }
@@ -501,8 +471,10 @@ function SectionedAgents({ agents, reeveAgent, tasks, selectedId, onSelect, acti
     {reeveAgent && <AgentRow agent={reeveAgent} selected={selectedId === reeveAgent.task_id} onSelect={onSelect} itemId={`agent:${reeveAgent.task_id}`} active={active} />}
     {taskSections(agents).map(({ section, entries, count }) => (
       <div role="group" key={section} aria-label={glanceLabels[section]}>
-        <h3 className={cn("m-0 px-3 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-[1px]", groupTone[section], section === "your-turn" && "pl-6 opacity-80")}>
-          {glanceLabels[section]} · {count}
+        <h3 aria-label={`${glanceLabels[section]}, ${count}`} className={cn("m-0 flex items-center gap-1.5 px-3 pb-1 pt-3 text-xs font-semibold", groupTone[section])}>
+          <span>{glanceLabels[section]}</span>
+          <span className="sr-only">, </span>
+          <span className="font-normal tabular-nums text-lw-text-2">{count}</span>
         </h3>
         {entries.map((entry) => (
           <EntryRows key={entry.kind === "single" ? entry.agent.task_id : `task:${entry.key}`} entry={entry} tasks={tasks} selectedId={selectedId} onSelect={onSelect} active={active} />

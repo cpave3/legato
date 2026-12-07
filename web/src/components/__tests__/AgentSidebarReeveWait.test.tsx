@@ -23,10 +23,10 @@ describe("AgentSidebar waiting on the Reeve", () => {
       agent({ id: 2, task_id: "LEG-614", task_title: "Unanswered", glance: "your_turn", waiting_on: "reeve", waiting_since: new Date(Date.now() - 20 * 60_000).toISOString() }),
     ]} selectedId={null} onSelect={() => {}} onSpawn={() => {}} />)
     const headings = screen.getAllByRole("heading").map((h) => h.textContent)
-    expect(headings).toEqual(["Your turn · 1", "Working · 1"])
+    expect(headings).toEqual(["Your turn, 1", "Working, 1"])
     const waiting = screen.getByRole("button", { name: /LEG-613/ })
-    expect(within(waiting).getByText("◈ Waiting on the Reeve · 4m")).toBeTruthy()
+    expect(within(waiting).getByRole("img", { name: "Waiting on the Reeve for 4m" })).toBeTruthy()
     const unanswered = screen.getByRole("button", { name: /LEG-614/ })
-    expect(within(unanswered).getByText("◈ Waiting on the Reeve · 20m")).toBeTruthy()
+    expect(within(unanswered).getByRole("img", { name: "Waiting on the Reeve for 20m" })).toBeTruthy()
   })
 })

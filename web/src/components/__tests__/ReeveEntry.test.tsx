@@ -134,6 +134,17 @@ describe("ReeveEntry", () => {
     expect(status.textContent).not.toContain("no engram")
   })
 
+  it("draws the compact entry of the agent lists on one line: the Reeve, the instance, its state and time (LEG-873)", async () => {
+    mockFetch.mockResolvedValue({ ...overview, current: { task_id: "rv1", state: "running" } })
+    render(wrap(<ReeveEntry baseUrl="" compact agent={agent({ task_id: "rv1", reeve: true, activity: "", working_seconds: 780, state_timeline: ["working", ""], has_chimera_endpoint: true })} selected={false} onSelect={vi.fn()} />))
+    const entry = await screen.findByTestId("reeve-entry")
+    expect(entry.textContent).toContain("legato-1")
+    expect(entry.textContent).toContain("Idle 13m")
+    expect(entry.textContent).toContain("2 to approve")
+    expect(entry.textContent).not.toContain("Claude Code")
+    expect(within(entry).queryByRole("img", { name: /^Recent activity/ })).toBeNull()
+  })
+
   it("offers the voice ring on the phone's compact entry too", async () => {
     mockFetch.mockResolvedValue({ ...overview, current: { task_id: "rv1", state: "running" } })
     vi.stubGlobal("isSecureContext", true)

@@ -44,27 +44,25 @@ describe("the phone picker's stages", () => {
     expect(track?.nextElementSibling?.textContent).toBe("Implementing")
   })
 
-  it("lists the agents in the same groups as the desktop, each with its stage", () => {
+  it("lists the agents in the same groups as the desktop, each with its stage in its tooltip", () => {
     render(<Picker />)
     fireEvent.click(screen.getByRole("button", { name: /^Agent:/ }))
     const list = screen.getByRole("group", { name: "Running agents" })
-    expect(within(list).getAllByRole("heading").map((h) => h.textContent)).toEqual(["Needs you · 2", "Your turn · 1", "Working · 2", "Finished · 2"])
+    expect(within(list).getAllByRole("heading").map((h) => h.textContent)).toEqual(["Needs you, 2", "Your turn, 1", "Working, 2", "Finished, 2"])
     const row = within(list).getByRole("treeitem", { name: /Settings registry/ })
-    expect(within(row).getByText("Implementing")).toBeTruthy()
-    expect(within(row).getByText(/fixing review feedback · pass 2/)).toBeTruthy()
-    expect(within(within(list).getByRole("treeitem", { name: /Card header/ })).getByText("◆ Plan to approve")).toBeTruthy()
+    expect(row.title.split("\n")).toContain("Implementing: fixing review feedback · pass 2")
+    expect(within(row).queryByText("Implementing")).toBeNull()
+    expect(within(within(list).getByRole("treeitem", { name: /Card header/ })).getByRole("img", { name: "Plan to approve" })).toBeTruthy()
   })
 
-  it("gives a Finished row only its reason, with the unread bar", () => {
+  it("puts a Finished row's reason in its tooltip, and marks a note to read", () => {
     render(<Picker />)
     fireEvent.click(screen.getByRole("button", { name: /^Agent:/ }))
     const finished = screen.getByRole("group", { name: "Finished" })
     const merged = within(finished).getByRole("treeitem", { name: /Macros by PR/ })
-    expect(within(merged).queryByText("Finished")).toBeNull()
-    expect(within(merged).getByText("PR #212 merged")).toBeTruthy()
-    const noted = within(finished).getByRole("treeitem", { name: /Away review counts/ })
-    expect(within(noted).getByText("both bugs fixed · a note for you")).toBeTruthy()
-    expect(within(finished).getAllByLabelText("Unread: finished with a note for you")).toHaveLength(1)
+    expect(merged.title.split("\n")).toContain("Finished: PR #212 merged")
+    expect(within(merged).queryByText("PR #212 merged")).toBeNull()
+    expect(within(finished).getAllByRole("img", { name: "Unread: finished with a note for you" })).toHaveLength(1)
   })
 
   it("puts a Stage menu beside the Reeve, with no chips, and counts without the Reeve", () => {
@@ -87,13 +85,13 @@ describe("the phone picker's stages", () => {
     expect(within(menu).getByRole("menuitemradio", { name: /Reviewing/ }).textContent).toBe("Reviewing2")
     fireEvent.click(within(menu).getByRole("menuitemradio", { name: /Reviewing/ }))
     const list = screen.getByRole("group", { name: "Running agents" })
-    expect(within(list).getAllByRole("heading").map((h) => h.textContent)).toEqual(["Working · 2"])
+    expect(within(list).getAllByRole("heading").map((h) => h.textContent)).toEqual(["Working, 2"])
     expect(within(list).getByText("2 of 7 agents")).toBeTruthy()
     expect(within(list).getByRole("button", { name: "Filter by stage: Reviewing" })).toBeTruthy()
     const notice = within(list).getByRole("status")
     expect(notice.textContent).toContain("2 need you outside this filter")
     fireEvent.click(within(notice).getByRole("button", { name: "Show" }))
-    expect(within(list).getAllByRole("heading")[0].textContent).toBe("Needs you · 2")
+    expect(within(list).getAllByRole("heading")[0].textContent).toBe("Needs you, 2")
     expect(within(list).queryByRole("button", { name: "Clear stage filter" })).toBeNull()
   })
 })

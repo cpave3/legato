@@ -84,15 +84,53 @@ function ReeveCard({ data, agent, selected, compact, starting, error, onPick }: 
   const reeve = useReeveName()
   const suspended = data.current?.state === "suspended"
   const live = Boolean(agent)
+  if (compact) return <ReeveLine data={data} agent={agent} selected={selected} starting={starting} error={error} onPick={onPick} />
   return (
-    <div data-testid="reeve-entry" className={cn("relative rounded-md", compact ? "" : "mb-1", reeveWash, selected && "shadow-[inset_0_0_0_1px] shadow-lw-accent-ring", !live && "opacity-70")}>
+    <div data-testid="reeve-entry" className={cn("relative rounded-md", "mb-1", reeveWash, selected && "shadow-[inset_0_0_0_1px] shadow-lw-accent-ring", !live && "opacity-70")}>
       <button type="button" onClick={onPick} disabled={starting} aria-label={live ? reeve.start : `Start ${reeve.mid}`}
         className={cn("flex w-full min-w-0 flex-col gap-[3px] px-2.5 py-2 text-left", live ? "text-lw-text" : "text-lw-text-2")}>
         <ReeveHeadline instance={data.instance} toApprove={data.to_approve} />
         <ReeveStateLine word={reeveStateWord(starting, agent, suspended)} agent={agent} suspended={suspended} />
-        {agent && !compact && <ActivityBar states={agent.state_timeline} />}
+        {agent && <ActivityBar states={agent.state_timeline} />}
       </button>
-      <VoiceButton className={cn("absolute right-1.5 rounded-full p-0.5 hover:bg-white/5", compact ? "top-1/2 -translate-y-1/2" : "bottom-1.5")} />
+      <VoiceButton className={"absolute bottom-1.5 right-1.5 rounded-full p-0.5 hover:bg-white/5"} />
+      <StartError error={error} />
+    </div>
+  )
+}
+
+// ReeveLine is the entry in one line, as the agent lists draw it
+// (LEG-873): the Reeve, this instance, what waits for approval, and its state
+// and time, or how picking it would start one. The tool and the activity
+// are in its conversation.
+function ReeveLine({ data, agent, selected, starting, error, onPick }: {
+  data: ReeveOverview
+  agent?: AgentInfo
+  selected: boolean
+  starting: boolean
+  error: string
+  onPick: () => void
+}) {
+  const reeve = useReeveName()
+  const suspended = data.current?.state === "suspended"
+  const live = Boolean(agent)
+  const time = agent ? formatAgentTime(stateSeconds(agent)) : ""
+  const state = agent ? `${reeveStateWord(starting, agent, suspended)}${time ? ` ${time}` : ""}` : `${reeveStateWord(starting, agent, suspended)}, pick to ${suspended ? "resume" : "start"}`
+  return (
+    <div data-testid="reeve-entry" className={cn("relative rounded-md", reeveWash, selected && "shadow-[inset_0_0_0_1px] shadow-lw-accent-ring", !live && "opacity-70")}>
+      <div className="flex min-h-8 items-center gap-1 pr-1">
+        <button type="button" onClick={onPick} disabled={starting} aria-label={live ? reeve.start : `Start ${reeve.mid}`}
+          className={cn("flex min-h-8 min-w-0 flex-1 items-center gap-1.5 py-1 pl-2.5 text-left", live ? "text-lw-text" : "text-lw-text-2")}>
+          <Crown size={12} aria-hidden="true" className="shrink-0 text-[var(--theme-keyword,#a78bfa)]" />
+          <span className="shrink-0 font-semibold">{reeve.label}</span>
+          <span className="min-w-0 truncate text-xs text-lw-text-2">{data.instance}</span>
+          {data.to_approve > 0 && (
+            <span className="shrink-0 rounded-full bg-lw-needs-soft px-1.5 text-xs text-lw-needs" title={`Approvals ${reeve.mid} waits on`}>{data.to_approve} to approve</span>
+          )}
+          <span className="ml-auto shrink-0 text-xs tabular-nums text-lw-text-2">{state}</span>
+        </button>
+        <VoiceButton className="shrink-0 rounded-full p-0.5 hover:bg-white/5" />
+      </div>
       <StartError error={error} />
     </div>
   )

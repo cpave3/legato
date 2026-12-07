@@ -78,11 +78,11 @@ An ephemeral agent belongs to no card. Press `s` in the agents view, or **Spawn 
 
 ## Account names
 
-For a named Claude account, the web sidebar shows the account label you configured instead of **Claude Code**. If you left the label blank, it shows the account name. Right-click the agent and choose **Agent info** to see its **Account** and **Agent tool** separately; a Claude Code agent on the default login shows **Default account** there. The unnamed default account keeps the **Claude Code** label in the sidebar. A workflow run's page names each agent step's account beside its tool, and a task away on a worker shows the tool and account the worker started it with.
+For a named Claude account, the web UI shows the account label you configured instead of **Claude Code**, in a row's tooltip and in the agent's conversation header. If you left the label blank, it shows the account name. Right-click the agent and choose **Agent info** to see its **Account** and **Agent tool** separately; a Claude Code agent on the default login shows **Default account** there. The unnamed default account keeps the **Claude Code** label. A workflow run's page names each agent step's account beside its tool, and a task away on a worker shows the tool and account the worker started it with.
 
 ## The Reeve in the list
 
-The [Reeve](/legato/using/reeve/), the agent of your Legato itself, is pinned first in the web UI's Agents list, above the groups, with a violet edge. It shows this instance's name and how many of its changes wait for your approval. When no session runs it stays in the list, quieter; picking it starts one, or resumes the one that was suspended. On a phone it leads the agent picker. Its conversation's status bar says it runs in the sandbox, and on which instance.
+The [Reeve](/legato/using/reeve/), the agent of your Legato itself, is pinned first in the web UI's Agents list, above the groups, with a violet edge. It takes one line: its name, this instance's name, how many of its changes wait for your approval, and what it is doing and for how long. When no session runs it stays in the list, quieter; picking it starts one, or resumes the one that was suspended. On a phone it leads the agent picker. Its conversation's status bar says it runs in the sandbox, and on which instance.
 
 In the TUI the Reeve is on the first row of the agents view, above the groups, with a violet wash. Press `R` in any view to open it: Legato goes to its session, resuming or starting one. In the agents view `R` still reloads the selected agent; there, `a` asks the Reeve about the selected agent instead, with a brief of what it is and what it is doing.
 
@@ -102,14 +102,20 @@ Legato works the stage out for itself. An edit in the agent's working folder or 
 
 In the web UI's Agents list, agents are grouped so you see at a glance which need you:
 
-- **Needs you**: waiting for your answer, stopped on an error, with something it posted for you, or with a plan waiting for your approval. The row says which.
-- **Your turn**, under it and quieter: idle, with its work not finished. It stopped mid-work and waits for your reply.
-- **Working**: working, or waiting on work it started. An agent that asked [the Reeve](/legato/using/reeve/) a question and ended its turn is here too, as **◈ Waiting on the Reeve** (or on its name, when you named it) with how long it has waited. It does not need you while it waits. If the Reeve has not answered 15 minutes after it was told of the question (an hour after the agent asked, if the Reeve was too busy to be told), or no Reeve is running to answer, it moves to **Your turn**, still saying how long it has waited on the Reeve: `◈ Waiting on the Reeve · 20m`. A message to the Reeve never puts an agent in **Needs you**. The wait ends when the Reeve answers or you write to the agent.
-- **Finished**: its stage is Finished. A done note it left marks it unread, with a blue edge.
+- **Needs you**: waiting for your answer, stopped on an error, with something it posted for you, or with a plan waiting for your approval. A mark beside its ID says which: point at it to read it.
+- **Your turn**: idle, with its work not finished. It stopped mid-work and waits for your reply.
+- **Working**: working, or waiting on work it started. An agent that asked [the Reeve](/legato/using/reeve/) a question and ended its turn is here too, marked with the Reeve's crown, **Waiting on the Reeve** (or on its name, when you named it) with how long it has waited. It does not need you while it waits. If the Reeve has not answered 15 minutes after it was told of the question (an hour after the agent asked, if the Reeve was too busy to be told), or no Reeve is running to answer, it moves to **Your turn**, still saying how long it has waited on the Reeve: **Waiting on the Reeve for 20m**. A message to the Reeve never puts an agent in **Needs you**. The wait ends when the Reeve answers or you write to the agent.
+- **Finished**: its stage is Finished. A done note it left marks it unread, with a blue dot.
 
-A row also says the state of the work the agent belongs to, as its card does: `◆ Needs you · Asks you: Which key?`, `▸ Review pass 2`. It can differ from the agent's own group: an agent can be working on something that needs you.
+Click a group's heading to fold it away.
 
-Each row has a stage line: the stage's **track**, five small bars lit up to the stage (one for Exploring, up to all five, in blue, for Finished), with the stage's name and why. Blue is kept for finished work: an agent working in the background is green, as a working one is. Under **Finished**, a row gives only why it finished, such as `PR #212 merged · a note for you`, since its group already says Finished. **Stage ▾** in the header filters the list by stage: it lists every stage with how many agents are at it, and while a filter is on it shows that stage, with ✕ to clear it, and the header says `Agents 1 of 3`. The Reeve is left out of every count. Your choice is kept in this browser and in the address (`?stage=reviewing`), so a link opens the same filter. While a filter is on, a notice says how many agents need you outside it, so a filter never hides urgent work. The chat header shows the stage too; click it for the agent's stage history. On a phone, the agent picker at the top reads the agent's group, stage and time, such as `Needs you · Implementing · 42m`, with the stage's track before its name, and its list, as wide as the screen, has the same groups. The phone has no **Stage** filter: its list shows every agent, whatever stage you chose on a wider screen.
+Each row takes two lines: the agent's ID, its marks and a strip of its recent activity, then its title and how long it has been in its state. The strip has a cell for each stretch of the last few minutes, green for work, amber for waiting and red for an error; the newest stretch is in full colour, the others paler. The marks are small icons for what is out of the ordinary: something that needs you, a context window 70% full or more, sub-agents still running, an agent outside the sandbox, notifications on, a note to read. Point at a mark to read it.
+
+Point at a row for the rest: its stage and why, the state of the work it belongs to, its tool and account, and how full its context is. The selected agent's conversation header shows them too, with the work's decision as a button, such as **Review #2379**. The work's state can differ from the agent's own group: an agent can be working on something that needs you.
+
+A card with several agents (its author and a reviewer, or a swarm) is one entry: the card's ID, how many agents it has and what needs you, then its title. Under it, each agent takes one line: its slot, its marks, its strip and its time. Fold the card with its chevron, and its strip shows all its agents at once: each stretch in the most pressing colour of any of them.
+
+The chat header shows the stage as its **track**, five small bars lit up to the stage (one for Exploring, up to all five, in blue, for Finished), with the stage's name and why. Blue is kept for finished work: an agent working in the background is green, as a working one is. **Stage ▾** in the header filters the list by stage: it lists every stage with how many agents are at it, and while a filter is on it shows that stage, with ✕ to clear it, and the header says `Agents 1 of 3`. The Reeve is left out of every count. Your choice is kept in this browser and in the address (`?stage=reviewing`), so a link opens the same filter. While a filter is on, a notice says how many agents need you outside it, so a filter never hides urgent work. Click the stage in the chat header for the agent's stage history. On a phone, the agent picker at the top reads the agent's group, stage and time, such as `Needs you · Implementing · 42m`, with the stage's track before its name, and its list, as wide as the screen, has the same groups and rows. The phone has no **Stage** filter: its list shows every agent, whatever stage you chose on a wider screen.
 
 ## The agents view
 
@@ -374,7 +380,7 @@ See [Keyboard shortcuts](/legato/reference/keyboard/) for the rest.
 
 ## Subscription usage
 
-The head of the agents list shows how much of your Claude and Codex subscriptions' usage limits you have used, and when each resets. In the TUI it is at the foot of the agent list. See [Subscription usage](/legato/using/usage/).
+The head of the agents list shows, in one line, the subscription closest to its usage limit; click it for every subscription and when each resets. In the TUI it is at the foot of the agent list. See [Subscription usage](/legato/using/usage/).
 
 ## Token usage
 

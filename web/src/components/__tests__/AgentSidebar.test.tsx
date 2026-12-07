@@ -29,9 +29,9 @@ describe("AgentSidebar", () => {
       { ...longAgent, task_id: "work", agent_kind: "claude-code", account: "work", account_label: "Work subscription", has_chimera_endpoint: true },
       { ...longAgent, id: 2, task_id: "default", agent_kind: "claude-code", has_chimera_endpoint: true },
     ]} selectedId={null} onSelect={() => {}} onSpawn={() => {}} />)
-    expect(screen.getByText("Work subscription")).toBeTruthy()
-    expect(screen.getByLabelText("Work subscription, Claude Code, native session")).toBeTruthy()
-    expect(screen.getByLabelText("Claude Code, native session")).toBeTruthy()
+    // The tool is in the row's tooltip, not on the row (LEG-873).
+    expect(screen.getByRole("button", { name: /^work/ }).title.split("\n")).toContain("Work subscription, Claude Code, native session")
+    expect(screen.getByRole("button", { name: /^default/ }).title.split("\n")).toContain("Claude Code, native session")
   })
 
   it("marks an agent that showed artifacts the person has not seen", () => {
@@ -67,12 +67,12 @@ describe("AgentSidebar", () => {
     const headings = screen.getAllByRole("heading").map((heading) => heading.textContent)
     // An idle agent whose work is not finished is the operator's turn, under
     // those that need them.
-    expect(headings).toEqual(["Needs you · 2", "Your turn · 1", "Working · 1"])
+    expect(headings).toEqual(["Needs you, 2", "Your turn, 1", "Working, 1"])
     const order = screen.getAllByRole("button", { name: /-one/ }).map((button) => button.getAttribute("data-agent"))
     expect(order).toEqual(["asks-one", "failed-one", "idle-one", "busy-one"])
   })
 
-  it("shows how long an agent has been in its state, its tool, and how full its context is", () => {
+  it("shows how long an agent has been in its state, and how full its context is from 70%", () => {
     render(
       <AgentSidebar
         agents={[{ ...longAgent, task_id: "busy", activity: "working", working_seconds: 5 * 3600 + 44 * 60, agent_kind: "claude-code", has_chimera_endpoint: true }]}
@@ -84,7 +84,8 @@ describe("AgentSidebar", () => {
     )
     const entry = screen.getByRole("button", { name: /busy/ })
     expect(within(entry).getByText("5h 44m")).toBeTruthy()
-    expect(within(entry).getByLabelText("Context 73% full").textContent).toContain("73%")
+    expect(within(entry).getByRole("img", { name: "Context 73% full" })).toBeTruthy()
+    expect(entry.title.split("\n")).toContain("Context 73% full")
   })
 
   it("draws its recent activity as a row of slanted cells, one for each stretch of time", () => {
@@ -96,12 +97,12 @@ describe("AgentSidebar", () => {
         onSpawn={() => {}}
       />,
     )
-    const bar = screen.getByLabelText("Recent activity")
+    const bar = screen.getByRole("img", { name: /^Recent activity/ })
     expect([...bar.querySelectorAll("[data-state]")].map((cell) => cell.getAttribute("data-state"))).toEqual(["working", "waiting", "error", ""])
     expect(bar.querySelector('[data-state="working"]')!.className).toContain("-skew-x")
   })
 
-  it("marks an agent outside the sandbox after its recent activity, apart from its tool", () => {
+  it("marks an agent outside the sandbox beside its key, apart from its tool", () => {
     render(
       <AgentSidebar
         agents={[{ ...longAgent, agent_kind: "claude-code", has_chimera_endpoint: true, unsandboxed: true, state_timeline: ["working", ""] }]}
@@ -110,20 +111,17 @@ describe("AgentSidebar", () => {
         onSpawn={() => {}}
       />,
     )
-    const mark = screen.getByText("unsandboxed")
-    expect(screen.getByLabelText("Claude Code, native session").contains(mark)).toBe(false)
-    expect(screen.getByLabelText("Recent activity").nextElementSibling).toBe(mark)
+    expect(screen.getByRole("img", { name: /^Outside Legato's sandbox/ })).toBeTruthy()
   })
 
   it("marks an agent whose containers may use the host network", () => {
     render(<AgentSidebar agents={[{ ...longAgent, sandboxed: true, docker_host_network: true, state_timeline: ["working"] }]} selectedId={longAgent.task_id} onSelect={() => {}} onSpawn={() => {}} />)
-    expect(screen.getByText("host network")).toBeTruthy()
+    expect(screen.getByRole("img", { name: /host's network/ })).toBeTruthy()
   })
 
   it("shows no sandbox mark for an agent inside the sandbox", () => {
     render(<AgentSidebar agents={[{ ...longAgent, state_timeline: ["working"] }]} selectedId={longAgent.task_id} onSelect={() => {}} onSpawn={() => {}} />)
-    expect(screen.queryByText("unsandboxed")).toBeNull()
-    expect(screen.queryByText("host network")).toBeNull()
+    expect(screen.queryByRole("img", { name: /sandbox|network/ })).toBeNull()
   })
 
   it("constrains long agent metadata to the fixed sidebar width", () => {
@@ -157,8 +155,8 @@ describe("AgentSidebar", () => {
       />,
     )
 
-    expect(within(screen.getByRole("button", { name: /task-claude/ })).getByLabelText("Claude Code, native session")).not.toBeNull()
-    expect(within(screen.getByRole("button", { name: /task-codex/ })).getByLabelText("Codex, terminal session")).not.toBeNull()
+    expect(screen.getByRole("button", { name: /task-claude/ }).title.split("\n")).toContain("Claude Code, native session")
+    expect(screen.getByRole("button", { name: /task-codex/ }).title.split("\n")).toContain("Codex, terminal session")
   })
 
   it("names the foreground process only when it is not the agent tool itself", () => {
@@ -176,8 +174,8 @@ describe("AgentSidebar", () => {
 
     // "claude" beside a Claude Code badge says nothing; "zsh" says the tool
     // is not what is running in that pane.
-    expect(within(screen.getByRole("button", { name: /task-running/ })).queryByText("claude")).toBeNull()
-    expect(within(screen.getByRole("button", { name: /task-exited/ })).getByText("zsh")).not.toBeNull()
+    expect(screen.getByRole("button", { name: /task-running/ }).title).not.toContain("Running")
+    expect(screen.getByRole("button", { name: /task-exited/ }).title.split("\n")).toContain("Running zsh")
   })
 
   it("reports the right-clicked agent without changing left-click selection", () => {
@@ -213,7 +211,7 @@ describe("AgentSidebar", () => {
       />,
     )
     // Not the operator's turn: a shell it started is still running.
-    expect(screen.getByRole("heading", { name: "Working · 1" })).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Working, 1" })).toBeTruthy()
     expect(screen.queryByRole("heading", { name: /Your turn/ })).toBeNull()
   })
 

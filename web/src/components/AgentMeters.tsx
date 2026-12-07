@@ -1,4 +1,5 @@
 import { cn } from "../lib/utils"
+import { activityLabel } from "../lib/agentActivity"
 
 const cellTone: Record<string, string> = {
   working: "bg-lw-live",
@@ -6,20 +7,35 @@ const cellTone: Record<string, string> = {
   error: "bg-lw-error",
 }
 
+// The quiet strip of the agent lists (LEG-873): each colour mixed toward the
+// panel, errors less, and an idle stretch barely there. Its newest stretch
+// keeps the full colour, so what the agent does now still reads.
+const quietTone: Record<string, string> = {
+  working: "bg-[color-mix(in_srgb,var(--color-lw-live)_42%,var(--color-lw-surface))]",
+  waiting: "bg-[color-mix(in_srgb,var(--color-lw-needs)_50%,var(--color-lw-surface))]",
+  error: "bg-[color-mix(in_srgb,var(--color-lw-error)_70%,var(--color-lw-surface))]",
+}
+
 // An agent's recent activity, one slanted cell for each stretch of time, as
 // the TUI draws it with ▰ and ▱: lit for a stretch it worked, waited or
-// failed, dark for one it was idle.
-export function ActivityBar({ states, className }: { states?: string[]; className?: string }) {
+// failed, dark for one it was idle. Its name says the same in words. Quiet,
+// it is smaller and paler, but for its newest stretch.
+export function ActivityBar({ states, className, quiet }: { states?: string[]; className?: string; quiet?: boolean }) {
   if (!states?.length) return null
+  const label = activityLabel(states)
   return (
-    <div aria-label="Recent activity" role="img" className={cn("flex items-center gap-[3px] px-0.5", className)}>
-      {states.map((state, index) => (
-        <span
-          key={index}
-          data-state={state}
-          className={cn("h-2.5 w-[7px] shrink-0 -skew-x-[20deg] rounded-[1px]", cellTone[state] ?? "bg-lw-line-strong")}
-        />
-      ))}
+    <div aria-label={label} title={label} role="img" className={cn("flex shrink-0 items-center px-0.5", quiet ? "gap-[2px]" : "gap-[3px]", className)}>
+      {states.map((state, index) => {
+        const newest = index === states.length - 1
+        const tone = quiet && !newest ? quietTone[state] ?? "bg-lw-line" : cellTone[state] ?? (quiet ? "bg-lw-line" : "bg-lw-line-strong")
+        return (
+          <span
+            key={index}
+            data-state={state}
+            className={cn("shrink-0 -skew-x-[20deg] rounded-[1px]", quiet ? "h-2 w-[5px]" : "h-2.5 w-[7px]", tone)}
+          />
+        )
+      })}
     </div>
   )
 }

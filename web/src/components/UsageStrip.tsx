@@ -50,7 +50,9 @@ const SUMMARY_LINES = 4
 // the profile and its pin, and the recent switches. Compact, for a phone's
 // picker bar, it is only a button (marked when an account nears its limit
 // or the profile switch failed) that opens the sheet.
-export function UsageStrip({ className, sheet = false, compact = false }: { className?: string; sheet?: boolean; compact?: boolean }) {
+// As a line (LEG-873), the agent list's: one button naming the account
+// nearest its limit, which opens the same popout.
+export function UsageStrip({ className, sheet = false, compact = false, line = false }: { className?: string; sheet?: boolean; compact?: boolean; line?: boolean }) {
   const { baseUrl } = useServer()
   const query = useQuery({
     queryKey: queryKeys.subscriptionUsage(baseUrl),
@@ -107,7 +109,9 @@ export function UsageStrip({ className, sheet = false, compact = false }: { clas
   </>
   return (
     <div className={cn("flex flex-col", className)}>
-      <UsageSummary data={data} now={now} open={open} triggerRef={triggerRef} onToggle={toggle} />
+      {line
+        ? <UsageSummaryLine data={data} open={open} triggerRef={triggerRef} onToggle={toggle} />
+        : <UsageSummary data={data} now={now} open={open} triggerRef={triggerRef} onToggle={toggle} />}
       {details}
     </div>
   )
@@ -253,6 +257,60 @@ function UsageSummary({ data, now, open, triggerRef, onToggle }: { data: Subscri
         {providers.length === 0 && <span className="text-lw-text-2">Usage readers are off.</span>}
       </button>
     </div>
+  )
+}
+
+// The account nearest its limit among those read: its name, its tightest
+// window and that window's short name.
+function tightestAccount(data: SubscriptionUsage): { name: string; window: UsageWindow; meter: string } | null {
+  let best: { name: string; window: UsageWindow; meter: string } | null = null
+  for (const usage of data.providers) {
+    const top = usage.state === "unavailable" ? undefined : tightestWindow(usage.windows)
+    if (top && (!best || top.used_percent > best.window.used_percent)) {
+      best = { name: catalogProviderName(data.catalog, usage.provider), window: top, meter: catalogMeterLabel(data.catalog, top.meter, "short") }
+    }
+  }
+  return best
+}
+
+// UsageSummaryLine is the usage as one line of the agent list: the account
+// nearest its limit with its bar, or that the profile switch failed. Its
+// name says every account, as the card's does.
+function UsageSummaryLine({ data, open, triggerRef, onToggle }: { data: SubscriptionUsage; open: boolean; triggerRef: RefObject<HTMLButtonElement | null>; onToggle: () => void }) {
+  const top = tightestAccount(data)
+  const failed = Boolean(data.policy?.active.error)
+  const tone: Tone = top ? usageTone(top.window.used_percent) : "calm"
+  const percent = top ? Math.round(top.window.used_percent) : 0
+  return (
+    <button
+      ref={triggerRef}
+      type="button"
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      aria-label={summaryLabel(data)}
+      onClick={onToggle}
+      className={cn(
+        "flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-xs text-lw-text-2 transition-colors hover:bg-lw-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lw-accent-ring",
+        open && "bg-lw-raised",
+      )}
+    >
+      {failed
+        ? <OctagonAlert size={12} aria-hidden="true" className="shrink-0 text-lw-error" />
+        : <Gauge size={12} aria-hidden="true" className="shrink-0" />}
+      <span className="shrink-0 text-lw-text">Usage</span>
+      {failed
+        ? <span className="min-w-0 flex-1 truncate text-lw-error">Switch failed</span>
+        : <span className="min-w-0 flex-1 truncate">{top?.name ?? "Usage readers are off"}</span>}
+      {top && !failed && (
+        <span className="flex shrink-0 items-center gap-1.5">
+          <span aria-hidden="true" className="flex h-1 w-10 overflow-hidden rounded-sm bg-lw-track-off">
+            <span className={cn("rounded-sm", toneFill[tone])} style={{ width: `${Math.min(100, percent)}%` }} />
+          </span>
+          <span className={cn("tabular-nums", toneText[tone])}>{percent}% {top.meter}</span>
+        </span>
+      )}
+      <ChevronRight size={12} aria-hidden="true" className="shrink-0" />
+    </button>
   )
 }
 

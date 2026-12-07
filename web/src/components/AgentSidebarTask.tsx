@@ -1,18 +1,16 @@
 import { useState } from "react";
-import { Bell, ChevronDown, ChevronRight } from "lucide-react";
+import { Bot, Check, ChevronDown, ChevronRight, Diamond, Layers, TriangleAlert } from "lucide-react";
 import type { AgentInfo } from "../lib/agentWire";
 import type { TaskGroup, TaskSlot } from "../lib/agentTasks";
+import type { AgentContext } from "../hooks/useAgentContexts";
 import { formatAgentTime, stateSeconds } from "../lib/agentList";
-import { glanceSection, unreadDone } from "../lib/agentStage";
-import { contextMenuHandler, dragHandlers, taskGroupName, useCollapsedReason, type AgentMenuHandler } from "../lib/agentRows";
-import { hookGateText } from "../lib/agentManagedHooks";
+import { glanceSection } from "../lib/agentStage";
+import { agentContextShare, agentRowTitle, contextMenuHandler, dragHandlers, groupNeedsWords, taskGroupName, taskGroupTitle, type AgentMenuHandler } from "../lib/agentRows";
+import { mergeTimelines } from "../lib/agentActivity";
 import { cn } from "../lib/utils";
 import { AgentActionMenu } from "./AgentActionMenu";
-import { AgentKindBadge, HostNetworkBadge, UnsandboxedBadge } from "./AgentKindBadge";
-import { AgentDot } from "./AgentDot";
-import { FinishedReason, NeedsYouLine, ReeveWaitLine, StageLine } from "./StageTrack";
-import { SubagentsLine } from "./SubagentTree";
-import { WorkLine } from "./WorkLine";
+import { ActivityBar } from "./AgentMeters";
+import { AgentRowMarks, Mark } from "./AgentRowMarks";
 
 export function UnseenBadge({ unseen }: { unseen: number }) {
   if (unseen <= 0) return null;
@@ -32,14 +30,6 @@ export function NumberBadge({ index }: { index: number }) {
   return <span className="ml-auto flex h-5 w-5 shrink-0 items-center justify-center rounded bg-lw-accent text-[10px] font-bold text-[var(--theme-canvas,#fff)]">{index + 1}</span>;
 }
 
-// What a working agent's held stop waits on while its managed stop hooks run:
-// "working · checking codeeval".
-export function HookGateLine({ agent }: { agent: AgentInfo }) {
-  const gate = hookGateText(agent);
-  if (!gate) return null;
-  return <span className="truncate text-[11px] text-lw-live">working · {gate}</span>;
-}
-
 // A swarm agent's menu: message, close or finish (AgentActionMenu).
 export function SwarmEntryMenu({ agent }: { agent: AgentInfo }) {
   return (
@@ -54,24 +44,6 @@ export function SwarmEntryMenu({ agent }: { agent: AgentInfo }) {
   );
 }
 
-export function SwarmChip() {
-  return <span title="Swarm" className="shrink-0 rounded bg-lw-accent/20 px-1 text-[9px] font-semibold uppercase tracking-[0.5px] text-lw-link">Swarm</span>;
-}
-
-// The count of a collapsed task's slots that need the operator: red when one
-// is in error.
-export function NeedsPill({ group, className }: { group: TaskGroup; className?: string }) {
-  if (group.needsYou <= 0) return null;
-  return (
-    <span
-      aria-hidden="true"
-      className={cn("flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-semibold text-black", group.hasError ? "bg-lw-error" : "bg-lw-needs", className)}
-    >
-      {group.needsYou}
-    </span>
-  );
-}
-
 interface TaskGroupEntryProps {
   group: TaskGroup;
   collapsed: boolean;
@@ -82,6 +54,7 @@ interface TaskGroupEntryProps {
   onSelect: (taskId: string) => void;
   modifierHeld?: boolean;
   unseenArtifacts?: Record<string, number>;
+  contexts?: Record<string, AgentContext>;
   onAgentContextMenu?: AgentMenuHandler;
   // Makes the header draggable to another group, carrying the primary.
   onDragStart?: (taskId: string) => void;
@@ -99,6 +72,7 @@ export function TaskGroupEntry({
   onSelect,
   modifierHeld,
   unseenArtifacts,
+  contexts,
   onAgentContextMenu,
   onDragStart,
   onDragEnd,
@@ -126,7 +100,7 @@ export function TaskGroupEntry({
           aria-expanded={!collapsed}
           aria-label={`${collapsed ? "Expand" : "Collapse"} ${name}`}
           onClick={onToggle}
-          className="mt-2 flex h-5 w-4 shrink-0 items-center justify-center rounded text-lw-text-2 hover:text-lw-text"
+          className="mt-[7px] flex h-5 w-4 shrink-0 items-center justify-center rounded text-lw-text-2 hover:text-lw-text"
         >
           {collapsed ? <ChevronRight size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
         </button>
@@ -134,19 +108,20 @@ export function TaskGroupEntry({
           type="button"
           data-task-header={group.key}
           aria-label={`${taskGroupName(group)}: ${group.title}`}
+          title={taskGroupTitle(group)}
           onClick={() => onSelect(group.openTarget.task_id)}
-          className="flex min-w-0 flex-1 flex-col gap-[3px] overflow-hidden pb-1 pl-1 pr-2.5 pt-2 text-left text-lw-text"
+          className="flex min-w-0 flex-1 flex-col gap-0.5 overflow-hidden pb-1 pl-1 pr-2.5 pt-[7px] text-left text-lw-text"
         >
           <TaskHeaderLines group={group} collapsed={collapsed} number={collapsed && modifierHeld && index < 9 ? index : null} />
         </button>
       </div>
-      {!collapsed && <TaskSlots group={group} index={index} selectedId={selectedId} onSelect={onSelect} modifierHeld={modifierHeld} unseenArtifacts={unseenArtifacts} onAgentContextMenu={onAgentContextMenu} />}
+      {!collapsed && <TaskSlots group={group} index={index} selectedId={selectedId} onSelect={onSelect} modifierHeld={modifierHeld} unseenArtifacts={unseenArtifacts} contexts={contexts} onAgentContextMenu={onAgentContextMenu} />}
     </div>
   );
 }
 
 // An open task's agents, on a guide line under its header.
-function TaskSlots({ group, index, selectedId, onSelect, modifierHeld, unseenArtifacts, onAgentContextMenu }: Pick<TaskGroupEntryProps, "group" | "index" | "selectedId" | "onSelect" | "modifierHeld" | "unseenArtifacts" | "onAgentContextMenu">) {
+function TaskSlots({ group, index, selectedId, onSelect, modifierHeld, unseenArtifacts, contexts, onAgentContextMenu }: Pick<TaskGroupEntryProps, "group" | "index" | "selectedId" | "onSelect" | "modifierHeld" | "unseenArtifacts" | "contexts" | "onAgentContextMenu">) {
   return (
     <div className="ml-[11px] flex flex-col gap-0.5 border-l border-lw-line pl-1.5">
       {group.slots.map((slot, offset) => (
@@ -158,6 +133,7 @@ function TaskSlots({ group, index, selectedId, onSelect, modifierHeld, unseenArt
           selected={slot.agent.task_id === selectedId}
           modifierHeld={modifierHeld}
           unseen={unseenArtifacts?.[slot.agent.task_id] ?? 0}
+          context={contexts?.[slot.agent.task_id]}
           onSelect={onSelect}
           onAgentContextMenu={onAgentContextMenu}
         />
@@ -166,131 +142,108 @@ function TaskSlots({ group, index, selectedId, onSelect, modifierHeld, unseenArt
   );
 }
 
-// What the right of a task's first line shows: its number while the switch
-// modifier is held (collapsed), how many need the operator (collapsed), else
-// the time.
-function TaskHeaderMark({ group, collapsed, number }: { group: TaskGroup; collapsed: boolean; number: number | null }) {
-  if (number !== null) return <NumberBadge index={number} />;
-  if (collapsed && group.needsYou > 0) return <NeedsPill group={group} className="ml-auto" />;
-  if (!group.time) return null;
-  return <span className="ml-auto shrink-0 font-lw-mono text-[11px] text-lw-text-2">{group.time}</span>;
+// How many agents a task has, a swarm's with the swarm's icon.
+export function AgentCount({ group }: { group: TaskGroup }) {
+  const label = `${group.swarm ? "Swarm of " : ""}${group.slots.length} agents`;
+  const Icon = group.swarm ? Layers : Bot;
+  return (
+    <Mark label={label} className="gap-[3px] text-xs text-lw-text-2">
+      <Icon size={12} aria-hidden="true" /><span className="tabular-nums">{group.slots.length}</span>
+    </Mark>
+  );
 }
 
-// A task header's lines: key, count (a dot per agent when collapsed) and
-// mark; title; work line, or when collapsed who needs the operator and why.
+// What a task needs of the operator, as a mark: red when a slot is in error.
+export function GroupNeedsMark({ group }: { group: TaskGroup }) {
+  const needs = groupNeedsWords(group);
+  if (!needs) return null;
+  return (
+    <Mark label={needs} className={group.hasError ? "text-lw-error" : "text-lw-needs"}>
+      {group.hasError ? <TriangleAlert size={12} aria-hidden="true" /> : <Diamond size={12} aria-hidden="true" />}
+    </Mark>
+  );
+}
+
+// A task header's two lines (LEG-873): key, how many agents, what needs the
+// operator, and, collapsed, one strip for all of them; then the title and
+// the longest time of a slot still running, or its number while the switch
+// modifier is held.
 function TaskHeaderLines({ group, collapsed, number }: { group: TaskGroup; collapsed: boolean; number: number | null }) {
-  const reason = useCollapsedReason(group);
   return (
     <>
       <span className="flex min-w-0 items-center gap-1.5">
-        <span className="min-w-0 truncate font-lw-mono text-xs font-medium">{group.displayKey}</span>
-        {group.swarm && <SwarmChip />}
-        {collapsed
-          ? <span className="flex shrink-0 items-center gap-1">{group.slots.map((slot) => <AgentDot key={slot.agent.task_id} agent={slot.agent} />)}</span>
-          : <span className="shrink-0 text-[11px] text-lw-text-2">{group.slots.length} agents</span>}
-        <TaskHeaderMark group={group} collapsed={collapsed} number={number} />
+        <span className="min-w-0 truncate font-lw-mono text-xs text-lw-text-2">{group.displayKey}</span>
+        <AgentCount group={group} />
+        <GroupNeedsMark group={group} />
+        {collapsed && <ActivityBar quiet states={mergeTimelines(group.slots.map((slot) => slot.agent.state_timeline))} className="ml-auto" />}
       </span>
-      {group.title && <span className="truncate text-[13px]">{group.title}</span>}
-      {collapsed && reason
-        ? <span className={cn("truncate text-[11px]", reason.tone)}>{reason.text}</span>
-        : <WorkLine work={group.work} />}
+      <span className="flex min-w-0 items-baseline gap-2">
+        <span className="min-w-0 flex-1 truncate">{group.title}</span>
+        {number !== null
+          ? <NumberBadge index={number} />
+          : group.time && <span className="shrink-0 font-lw-mono text-xs tabular-nums text-lw-text-2">{group.time}</span>}
+      </span>
     </>
   );
 }
 
-// What the right of a slot's first line shows: its number while the switch
-// modifier is held, "ended", "done", else its time.
-function SlotMark({ agent, number }: { agent: AgentInfo; number: number | null }) {
+// What ends a slot's line: its number while the switch modifier is held,
+// "ended", a check when done, else its time.
+export function SlotMark({ agent, number }: { agent: AgentInfo; number: number | null }) {
   if (number !== null) return <NumberBadge index={number} />;
   const section = glanceSection(agent);
-  if (section === "ended") return <span className="ml-auto shrink-0 text-[11px] text-lw-text-2">ended</span>;
-  if (section === "finished") return <span className="ml-auto shrink-0 text-[11px] text-lw-done">done</span>;
+  if (section === "ended") return <span className="shrink-0 text-xs text-lw-text-2">ended</span>;
+  if (section === "finished") return <Mark label="Done" className="text-lw-done"><Check size={12} aria-hidden="true" /></Mark>;
   const time = formatAgentTime(stateSeconds(agent));
-  return time ? <span className="ml-auto shrink-0 font-lw-mono text-[11px] text-lw-text-2">{time}</span> : null;
+  return time ? <span className="shrink-0 text-right font-lw-mono text-xs tabular-nums text-lw-text-2">{time}</span> : null;
 }
 
-// A slot's second line: why it needs the operator, why it finished, else
-// its stage. An ended slot has none.
-function SlotStateLine({ agent, unread }: { agent: AgentInfo; unread: boolean }) {
-  switch (glanceSection(agent)) {
-    case "ended":
-      return null;
-    case "needs-you":
-      return <NeedsYouLine agent={agent} className="text-[11px]" />;
-    case "finished":
-      return <FinishedReason agent={agent} unread={unread} className="text-[11px]" />;
-    default:
-      return <StageLine agent={agent} className="text-[11px]" />;
-  }
-}
-
-function SandboxMarks({ agent }: { agent: AgentInfo }) {
-  if (!agent.unsandboxed && !agent.docker_host_network) return null;
-  return (
-    <span className="flex items-center gap-2">
-      {agent.unsandboxed && <UnsandboxedBadge />}
-      {agent.docker_host_network && <HostNetworkBadge />}
-    </span>
-  );
-}
-
-function SlotLabel({ slot, muted }: { slot: TaskSlot; muted: boolean }) {
+export function SlotLabel({ slot, muted }: { slot: TaskSlot; muted: boolean }) {
   if (slot.label === "conductor") {
-    return <span title="Swarm conductor" className="shrink-0 rounded bg-lw-accent/20 px-1.5 text-[10px] font-medium uppercase text-lw-link">◆ conductor</span>;
+    return <span title="Swarm conductor" className="shrink-0 rounded bg-lw-accent-soft px-1.5 text-xs font-medium text-lw-accent-text">Conductor</span>;
   }
   return <span className={cn("max-w-[9rem] shrink-0 truncate text-xs font-medium", muted && "text-lw-text-2")}>{slot.label}</span>;
 }
 
-// SlotRow is one agent of a task group: what the header says is left out.
-function SlotRow({ slot, swarm, index, selected, modifierHeld, unseen, onSelect, onAgentContextMenu }: {
+// SlotRow is one agent of a task group, in one line (LEG-873): its slot, its
+// marks, its activity and its time. The rest is in its tooltip.
+function SlotRow({ slot, swarm, index, selected, modifierHeld, unseen, context, onSelect, onAgentContextMenu }: {
   slot: TaskSlot;
   swarm: boolean;
   index: number;
   selected: boolean;
   modifierHeld?: boolean;
   unseen: number;
+  context?: AgentContext;
   onSelect: (taskId: string) => void;
   onAgentContextMenu?: AgentMenuHandler;
 }) {
   const agent = slot.agent;
   const section = glanceSection(agent);
-  const finished = section === "finished";
-  const ended = section === "ended";
-  const unread = unreadDone(agent);
+  const share = agentContextShare(agent, context);
 
   return (
     <div
       onContextMenu={contextMenuHandler(agent, onAgentContextMenu)}
       className={cn(
-        "group relative flex min-w-0 max-w-full flex-wrap items-start overflow-hidden rounded-md transition-colors",
-        selected ? "bg-lw-selected shadow-[inset_0_0_0_1px] shadow-lw-accent-ring" : "hover:bg-lw-surface",
+        "group relative flex min-w-0 max-w-full items-center overflow-hidden rounded-md transition-colors",
+        selected ? "bg-lw-selected shadow-[inset_0_0_0_1px] shadow-lw-accent-ring" : "hover:bg-lw-raised",
       )}
     >
-      {unread && <span aria-label="Unread: finished with a note for you" title="Finished with a note for you" className="absolute inset-y-1 left-0 w-[3px] rounded-r bg-lw-done" />}
       <button
         data-agent={agent.task_id}
         aria-label={`${slot.label}, ${agent.task_id}`}
+        title={agentRowTitle(agent, share)}
         onClick={() => onSelect(agent.task_id)}
-        className="flex min-w-0 max-w-full flex-1 flex-col gap-[3px] overflow-hidden px-2 py-1.5 text-left text-lw-text"
+        className="flex min-h-7 min-w-0 max-w-full flex-1 items-center gap-1.5 overflow-hidden px-2 py-1 text-left text-lw-text"
       >
-        <span className="flex min-w-0 items-center gap-1.5">
-          <AgentDot agent={agent} />
-          <SlotLabel slot={slot} muted={finished || ended} />
-          {/* The slot keeps its name; the tool gives way to it and to the time. */}
-          <span className="flex min-w-0 flex-1 items-center overflow-hidden text-[11px] text-lw-text-2">
-            <AgentKindBadge kind={agent.agent_kind} accountLabel={agent.account_label || agent.account} isNative={!!agent.has_chimera_endpoint} />
-          </span>
-          {agent.notify_enabled && <Bell size={10} aria-label="Notifications on" className="shrink-0 text-lw-link" />}
-          <UnseenBadge unseen={unseen} />
-          <SlotMark agent={agent} number={modifierHeld && index < 9 ? index : null} />
-        </span>
-        <SlotStateLine agent={agent} unread={unread} />
-        <ReeveWaitLine agent={agent} className="text-[11px]" />
-        <HookGateLine agent={agent} />
-        <SandboxMarks agent={agent} />
+        <SlotLabel slot={slot} muted={section === "finished" || section === "ended"} />
+        <AgentRowMarks agent={agent} contextShare={share} />
+        <UnseenBadge unseen={unseen} />
+        <ActivityBar quiet states={agent.state_timeline} className="ml-auto" />
+        <SlotMark agent={agent} number={modifierHeld && index < 9 ? index : null} />
       </button>
       {swarm && <SwarmEntryMenu agent={agent} />}
-      <SubagentsLine jobs={agent.background_jobs} className="-mt-1 basis-full px-2 pb-1.5" />
     </div>
   );
 }

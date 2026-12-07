@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react"
+import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { AgentSidebar } from "../AgentSidebar"
 import type { AgentInfo } from "../../lib/agentWire"
@@ -17,8 +17,9 @@ afterEach(cleanup)
 describe("AgentSidebar while a stop is held", () => {
   it("says what the gate checks, and nothing once it is released", () => {
     const { rerender } = render(<AgentSidebar agents={[agent({ task_id: "LEG-1", glance: "working", hook_gate: "checking codeeval" })]} selectedId={null} onSelect={() => {}} onSpawn={() => {}} />)
-    expect(within(screen.getByRole("button", { name: /LEG-1/ })).getByText("working · checking codeeval")).toBeTruthy()
+    // In the row's tooltip since LEG-873.
+    expect(screen.getByRole("button", { name: /LEG-1/ }).title.split("\n")).toContain("Working: checking codeeval")
     rerender(<AgentSidebar agents={[agent({ task_id: "LEG-1", glance: "working" })]} selectedId={null} onSelect={() => {}} onSpawn={() => {}} />)
-    expect(screen.queryByText(/checking codeeval/)).toBeNull()
+    expect(screen.getByRole("button", { name: /LEG-1/ }).title).not.toContain("checking codeeval")
   })
 })

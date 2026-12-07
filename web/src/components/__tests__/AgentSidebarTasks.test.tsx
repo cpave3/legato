@@ -34,12 +34,14 @@ describe("AgentSidebar task groups", () => {
   it("names the task once in a header and lists each agent by its slot, the primary first", () => {
     sidebar([reviewer(), author()])
     expect(within(header()).getByText("LEG-742")).toBeTruthy()
-    expect(within(header()).getByText("2 agents")).toBeTruthy()
+    expect(within(header()).getByRole("img", { name: "2 agents" })).toBeTruthy()
     expect(screen.getAllByText("Group agents by task")).toHaveLength(1)
     const slots = screen.getAllByRole("button").map((button) => button.getAttribute("data-agent")).filter(Boolean)
     expect(slots).toEqual(["LEG-742", "LEG-742_reviewer"])
     const review = screen.getByRole("button", { name: "reviewer, LEG-742_reviewer" })
-    expect(within(review).getByLabelText("Codex, terminal session")).toBeTruthy()
+    // One line a slot (LEG-873): its name, marks, activity and time; the tool in its tooltip.
+    expect(within(review).getByText("reviewer")).toBeTruthy()
+    expect(review.title.split("\n")).toContain("Codex, terminal session")
   })
 
   it("draws a task with one agent as it always has", () => {
@@ -47,16 +49,16 @@ describe("AgentSidebar task groups", () => {
     expect(screen.queryByRole("button", { name: /agents/ })).toBeNull()
     const row = screen.getByRole("button", { name: /^solo/ })
     expect(within(row).getByText("Title of solo")).toBeTruthy()
-    expect(within(row).getByText("for LEG-5")).toBeTruthy()
+    expect(row.title.split("\n")).toContain("For LEG-5: Card")
   })
 
   it("places the task under its most pressing agent's state, counting agents by their own", () => {
     sidebar([author(), reviewer({ activity: "waiting", waiting_seconds: 180 }), agent("solo")])
     const needs = screen.getByRole("region", { name: "Needs you" })
-    expect(within(needs).getByRole("heading").textContent).toBe("Needs you · 1")
+    expect(within(needs).getByRole("heading").textContent).toBe("Needs you, 1")
     expect(within(needs).getByRole("button", { name: /^LEG-742, 2 agents, 1 needs you/ })).toBeTruthy()
     const working = screen.getByRole("region", { name: "Working" })
-    expect(within(working).getByRole("heading").textContent).toBe("Working · 2")
+    expect(within(working).getByRole("heading").textContent).toBe("Working, 2")
     expect(within(working).queryByRole("button", { name: /^LEG-742/ })).toBeNull()
   })
 
@@ -71,13 +73,17 @@ describe("AgentSidebar task groups", () => {
     expect(onSelect).toHaveBeenLastCalledWith("LEG-742")
   })
 
-  it("collapses to the header with a dot per agent, a pill and who needs the operator, remembered", () => {
-    sidebar([author(), reviewer({ activity: "error", error_seconds: 240 })], { selectedId: "LEG-742" })
+  it("collapses to the header with one merged strip and who needs the operator, remembered", () => {
+    sidebar([
+      author({ state_timeline: ["working", "", "working"] }),
+      reviewer({ activity: "error", error_seconds: 240, state_timeline: ["", "waiting", "error"] }),
+    ], { selectedId: "LEG-742" })
+    expect(within(header()).queryByRole("img", { name: /^Recent activity/ })).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Collapse LEG-742" }))
     expect(screen.queryByRole("button", { name: "reviewer, LEG-742_reviewer" })).toBeNull()
-    expect(within(header()).getAllByTestId("agent-dot")).toHaveLength(2)
-    expect(within(header()).getByText("1").className).toContain("bg-lw-error")
-    expect(within(header()).getByText("✕ reviewer: error · 4m")).toBeTruthy()
+    const strip = within(header()).getByRole("img", { name: /^Recent activity/ })
+    expect([...strip.querySelectorAll("[data-state]")].map((cell) => cell.getAttribute("data-state"))).toEqual(["working", "waiting", "error"])
+    expect(within(header()).getByRole("img", { name: "reviewer: Stopped on an error" }).className).toContain("text-lw-error")
     // The agent in view is inside: the header shows it.
     expect(header().parentElement?.className).toContain("bg-lw-selected")
     expect(JSON.parse(localStorage.getItem("legato:agent-tasks:collapsed")!)).toEqual(["LEG-742"])
@@ -87,10 +93,14 @@ describe("AgentSidebar task groups", () => {
     expect(screen.getByRole("button", { name: "Expand LEG-742" }).getAttribute("aria-expanded")).toBe("false")
   })
 
-  it("shows the work line under the header, not on each agent", () => {
+  it("puts the task's work in the header's tooltip, and marks a decision there", () => {
     sidebar([author(), reviewer({ work })])
-    expect(screen.getAllByTestId("work-line")).toHaveLength(1)
-    expect(within(header()).getByTestId("work-line")).toBeTruthy()
+    expect(screen.queryAllByTestId("work-line")).toHaveLength(0)
+    expect(header().title.split("\n")).toContain("moving")
+    cleanup()
+    const review = { ...work, state: "needs_review", lane: "needs_you", reason: "#12 waits only on you" } as CardWork
+    sidebar([author({ activity: "idle", glance: "your_turn", work: review }), reviewer()])
+    expect(within(header()).getByRole("img", { name: "Needs your review: #12 waits only on you" })).toBeTruthy()
   })
 
   it("numbers each agent of an open task and a collapsed task once", () => {
@@ -113,7 +123,7 @@ describe("AgentSidebar task groups", () => {
       agent("P", { parent_task_id: "P", role: "conductor", task_title: "Swarm task" }),
     ])
     const swarm = screen.getByRole("button", { name: /^P, 2 agents/ })
-    expect(within(swarm).getByText("Swarm")).toBeTruthy()
+    expect(within(swarm).getByRole("img", { name: "Swarm of 2 agents" })).toBeTruthy()
     const order = screen.getAllByRole("button").map((button) => button.getAttribute("data-agent")).filter(Boolean)
     // Placed where its pressing agent (the conductor, both working) came.
     expect(order).toEqual(["solo", "P", "worker-a"])
