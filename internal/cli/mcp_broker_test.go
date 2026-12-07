@@ -384,7 +384,7 @@ func TestAnAgentReadsAKnowledgePageBack(t *testing.T) {
 	if got.IsError {
 		t.Fatalf("knowledge_read = %+v", got)
 	}
-	if got.Text != "general/Deploys.md\nversion: "+version+"\n\nHow we deploy.\n" {
+	if got.Text != "general/Deploys.md\nversion: "+version+"\n\nHow we deploy.\n\nLinks:\n(none)\nBacklinks:\n(none)" {
 		t.Fatalf("text = %q", got.Text)
 	}
 	frontmatter, _ := got.Data["frontmatter"].(map[string]any)
@@ -402,6 +402,71 @@ func TestAnAgentReadsAKnowledgePageBack(t *testing.T) {
 	if !exists.IsError || !strings.HasPrefix(exists.Text, "page_exists: ") ||
 		!strings.Contains(exists.Text, "\npath: general/Deploys.md\nversion: "+version) {
 		t.Fatalf("a page that exists = %q", exists.Text)
+	}
+}
+
+// knowledge_read gives a page's links, resolved or not, and the links to
+// it, in its text and its data.
+func TestAnAgentReadsAKnowledgePagesLinksAndBacklinks(t *testing.T) {
+	t.Parallel()
+	k := newKnowledgeHost(t)
+	k.configure()
+	_, token := k.agent(t, "abc123", "claude-code", "claude-code", "", nil)
+	for _, page := range []map[string]any{
+		{"title": "Deploys", "body": "See [[Rollback#Steps|how]] and [[Nowhere]]."},
+		{"title": "Rollback", "body": "Back to [[Deploys]]."},
+	} {
+		if created := k.call(t, token, "knowledge_create", page); created.IsError {
+			t.Fatalf("knowledge_create = %+v", created)
+		}
+	}
+	deploys := k.call(t, token, "knowledge_read", map[string]any{"path": "general/Deploys"})
+	links, _ := deploys.Data["links"].([]any)
+	if len(links) != 2 {
+		t.Fatalf("links = %v", deploys.Data["links"])
+	}
+	first, second := links[0].(map[string]any), links[1].(map[string]any)
+	if first["kind"] != "wikilink" || first["raw"] != "[[Rollback#Steps|how]]" || first["target"] != "Rollback" || first["subpath"] != "Steps" ||
+		first["display"] != "how" || first["path"] != "general/Rollback.md" || first["resolved"] != true || first["line"] == nil {
+		t.Fatalf("the first link = %v", first)
+	}
+	if path, ok := second["path"]; !ok || path != nil || second["resolved"] != false {
+		t.Fatalf("an unresolved link = %v", second)
+	}
+	if deploys.Data["backlinks_total"] != float64(1) || deploys.Data["backlinks_truncated"] != false {
+		t.Fatalf("data = %v", deploys.Data)
+	}
+	back, _ := deploys.Data["backlinks"].([]any)
+	if len(back) != 1 || back[0].(map[string]any)["path"] != "general/Rollback.md" || back[0].(map[string]any)["raw"] != "[[Deploys]]" {
+		t.Fatalf("backlinks = %v", deploys.Data["backlinks"])
+	}
+	line, backLine := int(first["line"].(float64)), int(back[0].(map[string]any)["line"].(float64))
+	if !strings.HasSuffix(deploys.Text, fmt.Sprintf("\n\nLinks:\n- [[Rollback#Steps|how]] (line %d) → general/Rollback.md\n- [[Nowhere]] (line %d) → unresolved\nBacklinks:\n- general/Rollback.md:%d", line, line, backLine)) {
+		t.Fatalf("text = %q", deploys.Text)
+	}
+}
+
+// Past 200 backlinks, the text and the data say how many were left out.
+func TestKnowledgeReadSaysHowManyBacklinksItLeftOut(t *testing.T) {
+	t.Parallel()
+	k := newKnowledgeHost(t)
+	k.configure()
+	_, token := k.agent(t, "abc123", "claude-code", "claude-code", "", nil)
+	for _, page := range []map[string]any{
+		{"title": "Hub", "body": "hub"},
+		{"title": "Many", "body": strings.Repeat("[[Hub]]\n", 203)},
+	} {
+		if created := k.call(t, token, "knowledge_create", page); created.IsError {
+			t.Fatalf("knowledge_create = %+v", created)
+		}
+	}
+	hub := k.call(t, token, "knowledge_read", map[string]any{"path": "general/Hub"})
+	back, _ := hub.Data["backlinks"].([]any)
+	if len(back) != 200 || hub.Data["backlinks_total"] != float64(203) || hub.Data["backlinks_truncated"] != true {
+		t.Fatalf("%d backlinks, data %v %v", len(back), hub.Data["backlinks_total"], hub.Data["backlinks_truncated"])
+	}
+	if !strings.HasSuffix(hub.Text, "\n… and 3 more") || strings.Count(hub.Text, "\n- general/Many.md:") != 200 {
+		t.Fatalf("text ends %q", hub.Text[len(hub.Text)-80:])
 	}
 }
 

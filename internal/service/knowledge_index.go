@@ -44,16 +44,15 @@ func (s *KnowledgeService) lockWrites() (func(), error) {
 	}, nil
 }
 
-// indexPage indexes a page Legato has the bytes of: its row, tags and
-// search row, and the write's row when write is not nil, in one
-// transaction. The rescan (LEG-842) and links (LEG-839) extend it rather
-// than copy it. A failure is index_failed naming the page and its version,
+// indexPage indexes a page Legato has the bytes of: its row, tags, links
+// and search row, and the write's row when write is not nil, in one
+// transaction that also resolves again the links to its name (LEG-839). A failure is index_failed naming the page and its version,
 // whose file stays.
 func (s *KnowledgeService) indexPage(ctx context.Context, root knowledgeRoot, file KnowledgeFile, write *store.KnowledgeWrite) error {
 	page, err := indexedPage(root.key, file)
 	if err == nil {
 		page.IndexedAt = s.opts.Now()
-		err = s.db.UpsertKnowledgePage(ctx, page, write)
+		err = s.db.UpsertKnowledgePage(ctx, page, write, root.resolver())
 	}
 	if err != nil {
 		// The cause is the operator's to read; the agent is told only that
@@ -83,6 +82,7 @@ func indexedPage(rootKey string, file KnowledgeFile) (store.KnowledgePage, error
 		ChangeKey:    file.Key.String,
 		Version:      file.Version,
 		Body:         pageBody(doc, file.Bytes),
+		Links:        pageLinks(doc),
 	}
 	if original := conflictOf(file.Path); original != "" {
 		page.ConflictOf = sql.NullString{String: original, Valid: true}

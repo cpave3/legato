@@ -19,6 +19,9 @@ type knowledgeRoot struct {
 	// folder is the root's folder inside the vault, cleaned, "" for the
 	// vault.
 	folder string
+	// vault is the vault's absolute path, links not resolved: links that
+	// land outside the root are looked for there.
+	vault string
 }
 
 // knowledge_unavailable when no driver can be made: its message, and the
@@ -81,6 +84,7 @@ func (s *KnowledgeService) rootFor(k config.KnowledgeConfig) (knowledgeRoot, err
 		key:       knowledgeRootKey(k),
 		vaultName: filepath.Base(vault),
 		folder:    folder,
+		vault:     vault,
 	}, nil
 }
 

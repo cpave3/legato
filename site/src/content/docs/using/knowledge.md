@@ -36,6 +36,20 @@ The vault cannot be Legato's data folder, hold it, or lie inside it. Legato refu
 
 While a knowledge base is set, every agent Legato starts has five [tools](/legato/agent-tools/mcp-tools/): `knowledge_create`, which creates a page, `knowledge_read`, which reads one, `knowledge_search`, which finds pages, `knowledge_edit`, which rewrites the text of a page it read, and `knowledge_append`, which adds a dated section to the end of one. Each agent is also told to search the knowledge base before it starts its work, and to write up what it works out that is worth keeping. Legato never puts a page into an agent's prompt: the agent reads what it needs. An agent gets its tools and this guidance when it starts, so an agent that was running when you set the knowledge base gets them when you restart it. When the vault cannot be reached, the tools are still offered and a call says why.
 
+## Links between pages
+
+When an agent reads a page, it also gets the page's links, each with the page it leads to, and the pages that link to it (at most 200), so it can follow related pages. Legato counts the links Obsidian draws: `[[Note]]`, `![[Note]]`, `[text](Note.md)` and `[[Note]]` in a property. A heading or block after `#` is kept apart; the link leads to the page.
+
+Legato finds the page a link names in this order:
+
+- `[[Note]]`, a name alone: the page of that name anywhere in the knowledge base. With several, the one in the linking page's own folder, else the one with the shortest path; two of the same length leave the link unresolved.
+- `[[sub/Note]]`: from the top of the vault, then from the linking page's folder, then any page whose path ends in `sub/Note.md`.
+- `[[/sub/Note]]` only from the top of the vault; `[[./Note]]` and `[[../Note]]` only from the linking page's folder.
+
+A link to a page in the vault but outside the knowledge base's folder is unresolved: Legato does not serve that page. When you create a page that a link was waiting for, the link leads to it at once, and a page you delete in Obsidian leaves the links to it unresolved after Legato next reads the vault.
+
+Obsidian does not say how it chooses between pages of the same name, so for such a link Legato may pick a different page from the one Obsidian opens. On macOS, where file names ignore case, a link to a file outside the knowledge base's folder may be counted differently.
+
 ## Workflows and the knowledge base
 
 A workflow reads a page with the `knowledge.read` step and finds pages with `knowledge.search`. See [Reading the knowledge base](/legato/using/workflows/#reading-the-knowledge-base).

@@ -9,6 +9,7 @@ import (
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/obsidianmd"
+	"github.com/cpave3/legato/internal/engine/obsidianvault"
 	"github.com/cpave3/legato/internal/engine/store"
 )
 
@@ -97,13 +98,19 @@ type WrittenPage struct {
 
 // KnowledgePageView is a page as read: Body without the frontmatter, Frontmatter as
 // JSON-able values (nil when the block does not parse, with
-// FrontmatterError saying why).
+// FrontmatterError saying why). Links are in line order; Backlinks by the
+// linking page's path then line, at most knowledgeBacklinkLimit of
+// BacklinksTotal.
 type KnowledgePageView struct {
 	Path, Version, Title string
 	Tags                 []string
 	Frontmatter          map[string]any
 	FrontmatterError     string
 	Body                 string
+	Links                []KnowledgeLinkView
+	Backlinks            []KnowledgeBacklink
+	BacklinksTotal       int
+	BacklinksTruncated   bool
 }
 
 // KnowledgeHealth is whether the knowledge base can be used now. State is
@@ -188,7 +195,8 @@ func (s *KnowledgeService) Create(ctx context.Context, actor KnowledgeActor, in 
 // without regard to case or normalisation, with or without .md. A page
 // whose file differs from its row is indexed again before the answer, and
 // one that is gone leaves the index (LEG-842), both over the row's key
-// from before the read.
+// from before the read. Its links and backlinks come from the index after
+// that (LEG-839).
 func (s *KnowledgeService) Read(ctx context.Context, path string) (KnowledgePageView, error) {
 	root, err := s.root(ctx)
 	if err != nil {
@@ -201,13 +209,17 @@ func (s *KnowledgeService) Read(ctx context.Context, path string) (KnowledgePage
 	file, err := readSteady(root.driver, path)
 	var kerr *KnowledgeError
 	if errors.As(err, &kerr) && kerr.Code == KnowledgePageNotFound {
-		s.forgetRead(ctx, before)
+		s.forgetRead(ctx, root, before)
 	}
 	if err != nil {
 		return KnowledgePageView{}, namedAsAsked(err, path)
 	}
 	s.refreshRead(ctx, root, before, file)
-	return viewOf(file), nil
+	links, err := s.db.KnowledgeLinksOf(ctx, root.key, obsidianvault.Fold(file.Path), knowledgeBacklinkLimit)
+	if err != nil {
+		return KnowledgePageView{}, fmt.Errorf("read the page's links: %w", err)
+	}
+	return withLinks(viewOf(file), links), nil
 }
 
 // Configured says whether this instance has a knowledge base, read from the

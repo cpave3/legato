@@ -23,7 +23,7 @@ func TestAKnowledgePageIsWrittenWithItsTagsSearchRowAndWrite(t *testing.T) {
 	ctx := context.Background()
 	page := knowledgePageFixture("sha256:a", "1:2:3:4")
 	write := &KnowledgeWrite{Kind: "create", HashAfter: "sha256:a", TaskID: "T1", WrittenAt: page.IndexedAt}
-	if err := s.UpsertKnowledgePage(ctx, page, write); err != nil {
+	if err := s.UpsertKnowledgePage(ctx, page, write, nil); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.KnowledgePageByKey(ctx, "/vault/pages", "general/café.md")
@@ -51,7 +51,7 @@ func TestAKnowledgePageWrittenAgainKeepsItsIDAndFirstSeen(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
 	first := knowledgePageFixture("sha256:a", "1:2:3:4")
-	if err := s.UpsertKnowledgePage(ctx, first, nil); err != nil {
+	if err := s.UpsertKnowledgePage(ctx, first, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	before, _ := s.KnowledgePageByKey(ctx, first.Root, first.PathKey)
@@ -59,7 +59,7 @@ func TestAKnowledgePageWrittenAgainKeepsItsIDAndFirstSeen(t *testing.T) {
 	second.Tags = nil
 	second.Body = "Grinding\n"
 	second.IndexedAt = first.IndexedAt.Add(time.Hour)
-	if err := s.UpsertKnowledgePage(ctx, second, nil); err != nil {
+	if err := s.UpsertKnowledgePage(ctx, second, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	after, err := s.KnowledgePageByKey(ctx, first.Root, first.PathKey)
@@ -81,18 +81,18 @@ func TestAConditionalKnowledgeUpsertWritesOnlyOverTheKeyItKnew(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
 	page := knowledgePageFixture("sha256:a", "1:2:3:4")
-	if wrote, err := s.UpsertKnowledgePageIf(ctx, page, ""); err != nil || !wrote {
+	if wrote, err := s.UpsertKnowledgePageIf(ctx, page, "", nil); err != nil || !wrote {
 		t.Fatalf("first: wrote %v, %v", wrote, err)
 	}
 	// A second "no row yet" loses: the row exists now.
-	if wrote, err := s.UpsertKnowledgePageIf(ctx, page, ""); err != nil || wrote {
+	if wrote, err := s.UpsertKnowledgePageIf(ctx, page, "", nil); err != nil || wrote {
 		t.Fatalf("again with no key: wrote %v, %v", wrote, err)
 	}
 	next := knowledgePageFixture("sha256:b", "5:6:7:8")
-	if wrote, err := s.UpsertKnowledgePageIf(ctx, next, "0:0:0:0"); err != nil || wrote {
+	if wrote, err := s.UpsertKnowledgePageIf(ctx, next, "0:0:0:0", nil); err != nil || wrote {
 		t.Fatalf("stale key: wrote %v, %v", wrote, err)
 	}
-	if wrote, err := s.UpsertKnowledgePageIf(ctx, next, "1:2:3:4"); err != nil || !wrote {
+	if wrote, err := s.UpsertKnowledgePageIf(ctx, next, "1:2:3:4", nil); err != nil || !wrote {
 		t.Fatalf("current key: wrote %v, %v", wrote, err)
 	}
 	got, _ := s.KnowledgePageByKey(ctx, page.Root, page.PathKey)

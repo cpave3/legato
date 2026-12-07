@@ -76,7 +76,7 @@ func indexRow(t *testing.T, f *knowledgeFixture, page store.KnowledgePage) {
 	page.PathKey = obsidianvault.Fold(page.Path)
 	page.BaseKey = page.PathKey
 	page.ChangeKey, page.Version, page.IndexedAt = "k", "sha256:"+page.Path, knowledgeNow
-	if err := f.db.UpsertKnowledgePage(context.Background(), page, nil); err != nil {
+	if err := f.db.UpsertKnowledgePage(context.Background(), page, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 }

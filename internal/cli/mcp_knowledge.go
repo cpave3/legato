@@ -178,15 +178,21 @@ type knowledgeReadInput struct {
 	Path string `json:"path" jsonschema:"the page's path from the knowledge root, such as general/Deploys; with or without .md, in any case"`
 }
 
-// knowledgePage is knowledge_read's data.
+// knowledgePage is knowledge_read's data. Links are in line order;
+// backlinks by the linking page's path then line, at most 200 of
+// backlinks_total (LEG-839).
 type knowledgePage struct {
-	Path             string         `json:"path"`
-	Version          string         `json:"version"`
-	Title            string         `json:"title"`
-	Tags             []string       `json:"tags"`
-	Frontmatter      map[string]any `json:"frontmatter"`
-	FrontmatterError string         `json:"frontmatter_error,omitempty"`
-	Body             string         `json:"body"`
+	Path               string                      `json:"path"`
+	Version            string                      `json:"version"`
+	Title              string                      `json:"title"`
+	Tags               []string                    `json:"tags"`
+	Frontmatter        map[string]any              `json:"frontmatter"`
+	FrontmatterError   string                      `json:"frontmatter_error,omitempty"`
+	Body               string                      `json:"body"`
+	Links              []service.KnowledgeLinkView `json:"links"`
+	Backlinks          []service.KnowledgeBacklink `json:"backlinks"`
+	BacklinksTotal     int                         `json:"backlinks_total"`
+	BacklinksTruncated bool                        `json:"backlinks_truncated"`
 }
 
 func (m *mcpTools) knowledgeRead() mcpserver.Tool {
@@ -194,6 +200,7 @@ func (m *mcpTools) knowledgeRead() mcpserver.Tool {
 		Name:  "knowledge_read",
 		Title: "Read a knowledge page",
 		Description: "Reads a page of the knowledge base this Legato is configured with: its real path, its version (which knowledge_edit needs), its title, tags and frontmatter, and its body without the frontmatter. " +
+			"It also gives the page's links, each with the path of the page it resolves to (read that page with knowledge_read), or unresolved when no page of the knowledge base matches; and its backlinks, the pages that link to it, at most 200. " +
 			"The path is matched in any case, with or without .md. Find pages with knowledge_search.",
 		ReadOnly: true,
 	}, func(ctx context.Context, in knowledgeReadInput) (mcpserver.Result, error) {
@@ -205,13 +212,46 @@ func (m *mcpTools) knowledgeRead() mcpserver.Tool {
 			return mcpserver.Result{}, knowledgeRefusal(err)
 		}
 		return mcpserver.Result{
-			Text: fmt.Sprintf("%s\nversion: %s\n\n%s", page.Path, page.Version, page.Body),
+			Text: fmt.Sprintf("%s\nversion: %s\n\n%s", page.Path, page.Version, page.Body) + linksText(page),
 			Data: knowledgePage{
 				Path: page.Path, Version: page.Version, Title: page.Title, Tags: page.Tags,
 				Frontmatter: page.Frontmatter, FrontmatterError: page.FrontmatterError, Body: page.Body,
+				Links: page.Links, Backlinks: page.Backlinks, BacklinksTotal: page.BacklinksTotal, BacklinksTruncated: page.BacklinksTruncated,
 			},
 		}, nil
 	})
+}
+
+// linksText is what follows a read page's body: a Links: section and a
+// Backlinks: section, a line each, (none) when empty, and how many more
+// backlinks there are when they were cut.
+func linksText(page service.KnowledgePageView) string {
+	var text strings.Builder
+	if !strings.HasSuffix(page.Body, "\n") {
+		text.WriteString("\n")
+	}
+	text.WriteString("\nLinks:")
+	if len(page.Links) == 0 {
+		text.WriteString("\n(none)")
+	}
+	for _, link := range page.Links {
+		target := "unresolved"
+		if link.Path != nil {
+			target = *link.Path
+		}
+		fmt.Fprintf(&text, "\n- %s (line %d) → %s", link.Raw, link.Line, target)
+	}
+	text.WriteString("\nBacklinks:")
+	if len(page.Backlinks) == 0 {
+		text.WriteString("\n(none)")
+	}
+	for _, back := range page.Backlinks {
+		fmt.Fprintf(&text, "\n- %s:%d", back.Path, back.Line)
+	}
+	if more := page.BacklinksTotal - len(page.Backlinks); more > 0 {
+		fmt.Fprintf(&text, "\n… and %d more", more)
+	}
+	return text.String()
 }
 
 type knowledgeSearchInput struct {
