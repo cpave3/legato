@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Without it, WKWebView gives a server's page no navigator.mediaDevices, even over trusted HTTPS, and dictation says the page needs HTTPS. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Legato records your voice for dictation and for talking to the Reeve.</string>
+</dict>
+</plist>
