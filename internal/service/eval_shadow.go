@@ -24,12 +24,12 @@ import (
 // and primary, so a reconcile never starts a second.
 
 // ShadowStartEnabled is the one gate on shadow runs. While it is false no
-// trial is made and no shadow starts, whatever evals are loaded: a shadow
-// must not run before its engram boots in a copy (LEG-922), which is
-// blocked by budgets (LEG-920) and the read-only shadow agent (LEG-921).
-// LEG-922 turns it on. `legato eval show` says "shadow start not enabled
-// yet" while it is off.
-const ShadowStartEnabled = false
+// trial is made and no shadow starts, whatever evals are loaded, and
+// `legato eval show` says "shadow start not enabled yet". It was off until
+// a shadow was contained: its budget and meter checks (LEG-920), its
+// read-only agent (LEG-921) and its engram booted in a copy (LEG-922),
+// which turned it on.
+const ShadowStartEnabled = true
 
 // ShadowStartDisabledNote is what a shadow eval says while
 // ShadowStartEnabled is off.
@@ -63,8 +63,9 @@ type EvalTrialCandidate struct {
 // EvalTrialCheck is a pre-start check of a shadow trial: it returns the
 // reason to skip it ("" to go on). An error skips the trial too
 // (EvalSkipCheckFailed): a check that cannot tell never lets a shadow
-// start. Budgets and the meter ceiling (LEG-920) and the engram copy
-// (LEG-922) are checks; the sandbox and evals.max_concurrent are built in.
+// start. Budgets and the meter ceiling (LEG-920) are checks; the sandbox
+// and evals.max_concurrent are built in, and the engram copy (LEG-922,
+// EvalShadowOptions.Engrams) comes after them all.
 type EvalTrialCheck func(ctx context.Context, candidate EvalTrialCandidate) (skip string, err error)
 
 // EvalShadowOptions are what shadow start reads, each on every call.

@@ -11,9 +11,10 @@ import (
 
 // startShadows makes shadow trials of the runs this process starts, and in
 // the process that serves the broker starts their shadow runs off the
-// schedule tick (LEG-919). While service.ShadowStartEnabled is off, which it
-// is until LEG-922's engram copy, it does nothing at all: no trial is made
-// and no shadow starts, whatever evals are loaded. It returns what stops it.
+// schedule tick (LEG-919), each shadow's engram copied first (LEG-922).
+// Were service.ShadowStartEnabled off it would do nothing at all: no trial
+// made and no shadow started, whatever evals are loaded. It returns what
+// stops it.
 func (rt *approvalRuntime) startShadows(cfg *config.Config, db *store.Store, workflows *service.WorkflowService) (stop func()) {
 	if !service.ShadowStartEnabled || rt == nil || rt.brokerOwner == nil || workflows == nil || db == nil {
 		return func() {}

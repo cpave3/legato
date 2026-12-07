@@ -16,8 +16,8 @@ import (
 // Shadow start (LEG-919, spec LEG-905 § Shadow): a primary run of a
 // workflow a loaded shadow eval covers gets one shadow trial, which starts
 // a shadow run of the same definition, inputs and schedule time off the
-// schedule tick. Tests drive it with fake triggers and executors; no live
-// trigger reaches it until ShadowStartEnabled.
+// schedule tick. Tests drive it with fake triggers and executors; live
+// triggers reach it while ShadowStartEnabled is on.
 
 const shadowedWorkflow = `schema_version: 2
 name: morning
@@ -314,12 +314,17 @@ func TestEditingTheEvalAfterATrialStartsChangesNotThatTrial(t *testing.T) {
 	}
 }
 
-// Fail closed: until the gate is on (ShadowStartEnabled, which LEG-922
-// turns on), a loaded shadow eval makes no trial and starts no shadow.
-func TestNoShadowStartsUntilShadowStartIsEnabled(t *testing.T) {
+// Live shadows are on (LEG-922, once the budget, the read-only agent and
+// the engram copy were in place), and the gate still fails closed: with
+// shadow start off, a loaded shadow eval makes no trial and starts no
+// shadow.
+func TestShadowsStartOnlyWhileShadowStartIsOn(t *testing.T) {
 	t.Parallel()
-	if ShadowStartEnabled {
-		t.Fatal("ShadowStartEnabled is on before LEG-922's engram copy")
+	if !ShadowStartEnabled {
+		t.Fatal("ShadowStartEnabled is off: live triggers start no shadow")
+	}
+	if note := EvalShadowStartNote(&workflowengine.Eval{Mode: workflowengine.EvalModeShadow}); note != "" {
+		t.Fatalf("a shadow eval still says %q", note)
 	}
 	f := newShadowStartFixture(t, false)
 	f.due(t, time.Date(2026, 11, 23, 9, 0, 0, 0, time.UTC))
