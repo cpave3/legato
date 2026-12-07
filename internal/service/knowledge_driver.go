@@ -88,11 +88,11 @@ func newObsidianDriver(vault, folder string) KnowledgeDriver {
 func (d obsidianDriver) Scan(known map[string]string) (KnowledgeScan, error) {
 	keys := make(map[string]obsidianvault.ChangeKey, len(known))
 	for path, s := range known {
-		key, err := obsidianvault.ParseChangeKey(s)
-		if err != nil {
-			return KnowledgeScan{}, err
+		// A key that does not parse (a row whose key was never known) is
+		// left out, so its page comes back as new.
+		if key, err := obsidianvault.ParseChangeKey(s); err == nil {
+			keys[path] = key
 		}
-		keys[path] = key
 	}
 	result, err := d.vault.Scan(keys)
 	if err != nil {
