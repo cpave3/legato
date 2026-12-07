@@ -231,3 +231,57 @@ func runEvalTraceContract(args []string) int {
 	}
 	return writeCommandSuccess(command, trace, cli.EvalTraceText(trace), jsonMode)
 }
+
+// runEvalScoreContract is `legato eval score <eval>`: a live eval's
+// scorers over the runs of its subject that ended in a window of local
+// time (LEG-913). It prints what it will write, then scores; a scored row
+// of the same digest is never replaced, so a second call changes nothing.
+func runEvalScoreContract(args []string) int {
+	const command = "eval.score"
+	parsed, parseErr := parseCommandArgs(args, commandFlagSpecs("eval", "score"))
+	jsonMode := parsed.Present["json"]
+	if parseErr != nil {
+		return renderCommandError(command, parseErr, jsonMode)
+	}
+	if len(parsed.Positionals) != 1 {
+		return renderCommandError(command, usageError("usage", "usage: legato eval score <eval> [--since <time>] [--until <time>] [--scorer <name>] [--retry-errors] [--over-budget]"), jsonMode)
+	}
+	if sandboxed() {
+		return renderCommandError(command, &commandError{Code: "host_only", Message: "eval score runs on the host: the sandbox cannot reach the database", Exit: exitEnvironment}, jsonMode)
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return renderCommandError(command, &commandError{Code: "config_invalid", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
+	}
+	db, err := openStore(cfg)
+	if err != nil {
+		return renderCommandError(command, &commandError{Code: "database_unavailable", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
+	}
+	defer db.Close()
+	req := service.EvalRescoreRequest{Eval: parsed.Positionals[0], Since: parsed.Values["since"], Until: parsed.Values["until"],
+		Scorer: parsed.Values["scorer"], RetryErrors: parsed.Present["retry-errors"], OverBudget: parsed.Present["over-budget"]}
+	scoring := evalRescorerFor(cfg, db, nil)
+	ctx := context.Background()
+	plan, err := scoring.PreviewRescore(ctx, req)
+	if err != nil {
+		return renderEvalRescoreError(command, err, jsonMode)
+	}
+	if !jsonMode {
+		fmt.Print(cli.EvalRescorePlanText(plan))
+	}
+	result, err := scoring.Rescore(ctx, req)
+	if err != nil {
+		return renderEvalRescoreError(command, err, jsonMode)
+	}
+	return writeCommandSuccess(command, result, cli.EvalRescoreText(result), jsonMode)
+}
+
+func renderEvalRescoreError(command string, err error, jsonMode bool) int {
+	switch {
+	case errors.Is(err, service.ErrEvalNotFound):
+		return renderCommandError(command, &commandError{Code: "eval_not_found", Message: err.Error(), Exit: exitNotFound}, jsonMode)
+	case errors.Is(err, service.ErrEvalRescoreRequest):
+		return renderCommandError(command, usageError("invalid_request", err.Error()), jsonMode)
+	}
+	return renderCommandError(command, &commandError{Code: "score_failed", Message: err.Error(), Exit: exitInternal}, jsonMode)
+}

@@ -236,3 +236,56 @@ func TestEvalValidateChecksAJudgesToolByItsCapability(t *testing.T) {
 		t.Errorf("code %d", code)
 	}
 }
+
+// AC 12: legato eval score prints the count first, scores each run of the
+// window, and a second call changes nothing.
+func TestEvalScoreRescoresTheRunsOfAWindowOnce(t *testing.T) {
+	dir := evalInstance(t)
+	for name, data := range map[string]string{
+		"workflows/posted.workflow.yaml": "schema_version: 2\nname: posted\ntitle: Posted\noutputs:\n  posted: {type: boolean, value: true}\nsteps:\n  - {id: post, title: Post, type: agent.run, with: {prompt: post}}\n",
+		"evals/posted.eval.yaml":         "name: posted\nkind: live\nsubject: { workflow: posted }\nscorers:\n  - { name: posted, kind: check, at: run, type: pass, check: { field: outputs.posted, equals: true } }\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx := context.Background()
+	db, err := store.New(filepath.Join(dir, "legato.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, ended := range map[string]string{"run-in": "2026-11-15 12:00:00", "run-out": "2026-10-01 12:00:00"} {
+		if err := db.CreateWorkflowRun(ctx, store.WorkflowRun{ID: id, WorkflowName: "posted", WorkflowTitle: "Posted", DefinitionJSON: "{}", InputsJSON: "{}", OutputsJSON: `{"posted": true}`, Status: "succeeded"},
+			[]store.WorkflowStep{{RunID: id, Path: "post", StepID: "post", Title: "Post", ExecutorType: "agent.run", DefinitionJSON: "{}", ResolvedInputsJSON: "{}", OutputsJSON: "{}", Status: "succeeded"}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.DB().Exec(`UPDATE workflow_runs SET status = 'succeeded', outputs_json = '{"posted": true}', completed_at = ? WHERE id = ?`, ended, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+
+	text := captureStdout(t, func() int {
+		return runCLI([]string{"eval", "score", "posted", "--since", "2026-11-10", "--until", "2026-11-20"})
+	})
+	plan, wrote, _ := strings.Cut(text, "Wrote")
+	if !strings.Contains(plan, "1 run") || !strings.Contains(plan, "Will write 1 score") || !strings.Contains(wrote, "1 scored") {
+		t.Fatalf("first score =\n%s", text)
+	}
+	out := captureStdout(t, func() int {
+		return runCLI([]string{"eval", "score", "posted", "--since", "2026-11-10", "--until", "2026-11-20", "--json"})
+	})
+	var got struct {
+		OK   bool                      `json:"ok"`
+		Data service.EvalRescoreResult `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil || !got.OK || got.Data.Plan.Runs != 1 || got.Data.Plan.Scores != 0 || got.Data.Plan.Kept != 1 || got.Data.Scored != 0 {
+		t.Fatalf("second score = %s (%v)", out, err)
+	}
+	if code := runCLI([]string{"eval", "score", "nothing"}); code != exitNotFound {
+		t.Fatalf("score nothing = %d", code)
+	}
+	if code := runCLI([]string{"eval", "score", "posted", "--since", "someday"}); code != exitUsage {
+		t.Fatalf("score with a bad since = %d", code)
+	}
+}

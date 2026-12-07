@@ -183,3 +183,92 @@ func TestASchemaCheckValidatesTheValueAtItsPath(t *testing.T) {
 		t.Fatalf("a boolean against a string schema scored %+v", got)
 	}
 }
+
+// withLedger is a score input with a reference snapshot: a ledger of
+// issues, one of them resolved.
+func withLedger() workflow.ScoreInput {
+	in := scoreInput()
+	delete(in.Unknown, "reference")
+	in.Roots["reference"] = map[string]any{"ledger": []any{
+		map[string]any{"id": "m1", "tags": []any{"issue"}, "data": map[string]any{"key": "a", "status": "open"}},
+		map[string]any{"id": "m2", "tags": []any{"issue"}, "data": map[string]any{"key": "c", "status": "open"}},
+		map[string]any{"id": "m3", "tags": []any{"issue"}, "data": map[string]any{"key": "b", "status": "resolved"}},
+	}}
+	return in
+}
+
+func TestAnOverlapScoresTheShareOfTheReferencesKeysFoundInTheOutputs(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, scorer string
+		value        float64
+		pass         *bool
+		words        string
+	}{
+		{"open issues only", `{ name: s, kind: check, at: run, type: ratio, check: { overlap: { reference: ledger, reference_key: data.key, of: outputs.issues, key: id, where: { field: data.status, not_equals: resolved } } } }`, 0.5, nil, "1 of 2"},
+		{"every issue", `{ name: s, kind: check, at: run, type: ratio, check: { overlap: { reference: ledger, reference_key: data.key, of: outputs.issues, key: id } } }`, 2.0 / 3, nil, "2 of 3"},
+		{"a threshold derives the pass", `{ name: s, kind: check, at: run, type: ratio, threshold: { gte: 0.5 }, check: { overlap: { reference: ledger, reference_key: data.key, of: outputs.issues, key: id, where: { field: data.status, not_equals: resolved } } } }`, 0.5, ptrBool(true), "1 of 2"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			got := workflow.ScoreScorer(scorer(t, c.scorer), withLedger())
+			if got.Status != workflow.ScoreScored || got.Value == nil || *got.Value != c.value || !strings.Contains(got.Reason, c.words) {
+				t.Fatalf("score = %+v (value %v); want %v saying %q", got, got.Value, c.value, c.words)
+			}
+			if (c.pass == nil) != (got.Pass == nil) || c.pass != nil && *c.pass != *got.Pass {
+				t.Fatalf("pass = %v; want %v", got.Pass, c.pass)
+			}
+			// Consistency with a baseline is never called recall.
+			if strings.Contains(strings.ToLower(got.Reason), "recall") {
+				t.Fatalf("reason %q says recall", got.Reason)
+			}
+		})
+	}
+}
+
+func ptrBool(b bool) *bool { return &b }
+
+func TestAnOverlapThatCannotBeComputedIsNeverAFail(t *testing.T) {
+	t.Parallel()
+	const keyed = `{ name: s, kind: check, at: run, type: ratio, check: { overlap: { reference: ledger, reference_key: data.key, of: outputs.issues, key: id, where: { field: data.status, equals: nothing } } } }`
+	cases := []struct {
+		name, scorer string
+		change       func(*workflow.ScoreInput)
+		status, code string
+		words        string
+	}{
+		{"no snapshot", keyed, func(in *workflow.ScoreInput) { in.Unknown["reference.ledger"] = "no_reference_snapshot" }, workflow.ScoreUnknown, "", "no_reference_snapshot"},
+		{"a snapshot gone", keyed, func(in *workflow.ScoreInput) {
+			in.Unreadable = map[string]string{"reference.ledger": "the copy is gone"}
+		}, workflow.ScoreError, workflow.ScoreErrorReferenceUnreadable, "the copy is gone"},
+		{"no keys to find", keyed, func(*workflow.ScoreInput) {}, workflow.ScoreUnknown, "", "no keys"},
+		{"a reference item with no key", `{ name: s, kind: check, at: run, type: ratio, check: { overlap: { reference: ledger, reference_key: data.nope, of: outputs.issues, key: id } } }`, func(*workflow.ScoreInput) {}, workflow.ScoreError, workflow.ScoreErrorBadPath, "data.nope"},
+		{"outputs not a list", `{ name: s, kind: check, at: run, type: ratio, check: { overlap: { reference: ledger, reference_key: data.key, of: outputs.posted } } }`, func(*workflow.ScoreInput) {}, workflow.ScoreError, workflow.ScoreErrorBadPath, "not a list"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			in := withLedger()
+			c.change(&in)
+			got := workflow.ScoreScorer(scorer(t, c.scorer), in)
+			if got.Status != c.status || got.Code != c.code || got.Pass != nil || got.Value != nil || !strings.Contains(got.Reason, c.words) {
+				t.Fatalf("score = %+v; want %s %s saying %q", got, c.status, c.code, c.words)
+			}
+		})
+	}
+}
+
+func TestLoadRefusesAnOverlapWhoseWhereIsNotACondition(t *testing.T) {
+	t.Parallel()
+	_, diagnostics := workflow.CheckEval("e.eval.yaml", []byte("name: e\nkind: live\nsubject: { workflow: w }\nreferences: { ledger: { file: l.json } }\nscorers:\n  - { name: s, kind: check, at: run, type: ratio, check: { overlap: { reference: ledger, of: outputs.issues, where: { field: status } } } }\n"))
+	found := false
+	for _, d := range diagnostics {
+		if strings.Contains(d.Path, "where") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("diagnostics = %v; want one at where", diagnostics)
+	}
+}

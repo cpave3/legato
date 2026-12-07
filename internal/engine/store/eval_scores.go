@@ -206,3 +206,24 @@ func (s *Store) TokenUsagePassBegan(ctx context.Context) (ms int64, ok bool, err
 	}
 	return ms, err == nil, err
 }
+
+// RunsEndedBetween are the runs of a workflow that ended (succeeded,
+// failed, cancelled or stopped) at or after since and before until, each
+// optional: the oldest first. A re-score reads them, whether or not any
+// eval was loaded when they ended.
+func (s *Store) RunsEndedBetween(ctx context.Context, workflow string, since, until *time.Time) ([]string, error) {
+	query := `SELECT r.id FROM workflow_runs r WHERE r.workflow_name = ? AND r.status IN ('succeeded', 'failed', 'cancelled', 'stopped')
+		AND datetime(` + runEndedAt + `) IS NOT NULL`
+	args := []any{workflow}
+	if since != nil {
+		query += ` AND datetime(` + runEndedAt + `) >= datetime(?)`
+		args = append(args, since.UTC().Format("2006-01-02 15:04:05"))
+	}
+	if until != nil {
+		query += ` AND datetime(` + runEndedAt + `) < datetime(?)`
+		args = append(args, until.UTC().Format("2006-01-02 15:04:05"))
+	}
+	var out []string
+	err := s.db.SelectContext(ctx, &out, query+` ORDER BY datetime(`+runEndedAt+`), r.id`, args...)
+	return out, err
+}

@@ -121,6 +121,10 @@ type WorkflowService struct {
 	// workflow_run_ended.go).
 	endedMu        sync.Mutex
 	endedListeners []WorkflowRunEndedListener
+	// startedListeners are told of every run's start, before its first
+	// step (OnRunStarted, workflow_run_started.go).
+	startedMu        sync.Mutex
+	startedListeners []WorkflowRunStartedListener
 	// agentOutputSources fill agent steps' outputs at their signal
 	// (workflow_agent_wait.go).
 	agentOutputSources AgentOutputSources
@@ -362,6 +366,7 @@ func (s *WorkflowService) createRun(ctx context.Context, definition *workfloweng
 		}
 	}
 	s.changed(ctx, runID, "", WorkflowChangeRunStarted)
+	s.tellRunStarted(ctx, run)
 	return createdRun{RunID: runID, TaskID: taskID, Inputs: inputs, Created: true}, nil
 }
 

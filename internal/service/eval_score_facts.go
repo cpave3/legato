@@ -88,7 +88,6 @@ func derefString(s *string) string {
 // input is what a target's scorer reads.
 func (f *scoreFacts) input(view *store.WorkflowRunView, target scoreTarget) workflowengine.ScoreInput {
 	trace, unknown := f.traceRoot(target)
-	unknown["reference"] = "no_reference_snapshot"
 	in := workflowengine.ScoreInput{
 		Roots: map[string]any{
 			"inputs":  scoreJSONObject(view.Run.InputsJSON),

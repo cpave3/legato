@@ -237,6 +237,10 @@ func buildWorkflowService(db *store.Store, cfg *config.Config, opts workflowRunt
 	if interrupted, ok := agentSvc.(service.InterruptedAgents); ok {
 		workflows.SetInterruptedAgents(interrupted)
 	}
+	// A run of a workflow a live eval covers snapshots the eval's
+	// references before its first step, in whichever process starts it
+	// (LEG-913).
+	workflows.OnRunStarted(evalReferencesFor(cfg, db))
 	return workflows, nil
 }
 

@@ -39,7 +39,7 @@ func (rt *approvalRuntime) scoreEvals(cfg *config.Config, db *store.Store, bus *
 // whether this process scores; nil scores always.
 func evalScoringFor(ctx context.Context, cfg *config.Config, db *store.Store, bus *events.Bus, owner func() bool) *service.EvalScoring {
 	return service.NewEvalScoring(db, service.EvalScoringOptions{Evals: evalServiceFor(cfg, db).List, Owner: owner,
-		Bus: bus, Tell: evalScoresTeller(ctx, db, broadcastWorkItems)})
+		References: evalReferencesFor(cfg, db), Bus: bus, Tell: evalScoresTeller(ctx, db, broadcastWorkItems)})
 }
 
 // scoreInBackground scores an ended run beside the advance loop that ended
@@ -55,4 +55,34 @@ func (b scoreInBackground) RunEnded(_ context.Context, end service.WorkflowRunEn
 
 func (b scoreInBackground) RunsHeld(ctx context.Context) ([]string, error) {
 	return b.scoring.RunsHeld(ctx)
+}
+
+// evalReferencesFor takes and reads the reference snapshots of this
+// Legato's evals: copies under the data folder, engram's memories through
+// the engram service (off when engram is), command references run on this
+// host (LEG-913).
+func evalReferencesFor(cfg *config.Config, db *store.Store) *service.EvalReferences {
+	evals := evalServiceFor(cfg, db)
+	return service.NewEvalReferences(db, service.EvalReferenceOptions{
+		Evals:   evals.List,
+		DataDir: config.ResolveDataDir(cfg),
+		Memories: func(ctx context.Context) (service.EvalMemories, error) {
+			client, err := engramsFor(db).In(ctx, "")
+			if err != nil {
+				return nil, err
+			}
+			return client, nil
+		},
+	})
+}
+
+// evalRescorerFor re-scores this Legato's live evals over history, for
+// legato eval score and the web routes. It scores in the calling process,
+// whether or not it serves the broker: a kind only the broker's scorer
+// has (a model judgement) is written pending, and the broker's sweep
+// takes it from there.
+// What it writes is told as every score write is (bus may be nil, as in
+// the CLI).
+func evalRescorerFor(cfg *config.Config, db *store.Store, bus *events.Bus) *service.EvalScoring {
+	return evalScoringFor(context.Background(), cfg, db, bus, nil)
 }

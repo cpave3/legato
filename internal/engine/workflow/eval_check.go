@@ -456,6 +456,23 @@ func (e *Eval) overlapCheckProblems(at string, s Scorer) []*PathError {
 	if _, ok := e.References[o.Reference]; !ok {
 		return scorerFail(at+".check.overlap.reference", "scorer %q: reference %q is not declared under references", s.Name, o.Reference)
 	}
+	for field, path := range map[string]string{"reference_key": o.ReferenceKey, "key": o.Key} {
+		if path == "" {
+			continue
+		}
+		if _, err := ParsePath(path); err != nil {
+			return scorerFail(at+".check.overlap."+field, "scorer %q: %s is a path in each item: %v", s.Name, field, err)
+		}
+	}
+	if o.Where != nil {
+		err := o.Where.validate(func(field string) error {
+			_, err := ParsePath(field)
+			return err
+		})
+		if err != nil {
+			return scorerFail(at+".check.overlap.where", "scorer %q: where is a condition over each reference item: %v", s.Name, err)
+		}
+	}
 	return nil
 }
 
