@@ -72,7 +72,7 @@ agy keeps its Google login in the OS keyring (Secret Service over D-Bus) unless 
 | Legato's MCP tools (`legato mcp serve` in `mcpServers`, every `LEGATO_*` variable passed) | yes |
 | Survives a Legato restart, open requests included | yes |
 | Handoff advert (`agy` installed), `legato doctor`, setup | yes |
-| Resume (session/load), Reload, interrupted agents | not yet |
+| Resume (session/load), Reload, interrupted agents | yes: `SupportsTaskResume`, `nativeResume` (no brief, no role prompt file), `LEGATO_SESSION_POLICY=resume` and `LEGATO_RESUME_SESSION_ID` read by `legato agent acp`; a session agy no longer has (-32002) starts anew with a notice |
 | Models, tiers, modes from the panel; `/compact`; review-loop reviewer | not yet |
 | Subscription usage | not yet |
 | Managed skills and managed hooks, the hook gate | not yet: agy has skills and plugins of its own, their format not researched |
@@ -82,6 +82,7 @@ agy keeps its Google login in the OS keyring (Secret Service over D-Bus) unless 
 
 ### Known limits of Antigravity
 
+- A resumed session is opened with `session/load`, which takes no `_meta`: whether agy keeps the role prompt it was given at `session/new` is not documented. The resume skips the role prompt, as Codex's does.
 - The lockfile is per task, as Codex's: a named slot's Antigravity agent (a reviewer) would share it with the task's main agent.
 - `internal/server/chimera_stream.go` refreshes stream bindings for the main slot only (LEG-875), so a reviewer slot's panel loses its stream after a Legato restart.
 - On macOS, Seatbelt mounts the same state folders; untried.
