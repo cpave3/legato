@@ -145,7 +145,7 @@ func (e *AgentRunExecutor) startOnTask(ctx context.Context, step ResolvedWorkflo
 	}
 	trialSpawnOptions(step.TrialMode, &opts)
 	if session, err = e.agents.SpawnWorkflowAgent(ctx, taskID, "", opts); err != nil {
-		return WorkflowExecutionResult{}, fmt.Errorf("start the agent of task %s: %w", taskID, err)
+		return WorkflowExecutionResult{}, trialSpawnError(step.TrialMode, fmt.Errorf("start the agent of task %s: %w", taskID, err))
 	}
 	e.grantBranch(ctx, step, taskID, opts, session)
 	return taskAgentResult(session, taskID, workingDir, true, wait), nil

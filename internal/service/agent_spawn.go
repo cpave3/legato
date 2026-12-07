@@ -294,13 +294,17 @@ func (s *agentSpawn) checkAllowed() error {
 
 // checkTrial refuses a trial's agent (LEG-921) what would let it change
 // what is real, be asked, or be watched: it fails closed.
+// ErrTrialNeedsSandbox refuses a trial's agent with Legato's sandbox off:
+// its step fails with code sandbox_off (trialSpawnError).
+var ErrTrialNeedsSandbox = errors.New("a trial's agent runs only in Legato's sandbox, which is off here (agents.sandbox.enabled)")
+
 func (s *agentSpawn) checkTrial() error {
 	a, opt := s.a, s.opt
 	switch {
 	case opt.EvalMark != store.ExecutionEvalShadow && opt.EvalMark != store.ExecutionEvalTrial:
 		return fmt.Errorf("an agent's eval mark is %s or %s, not %q", store.ExecutionEvalShadow, store.ExecutionEvalTrial, opt.EvalMark)
 	case a.sandbox == nil:
-		return errors.New("a trial's agent runs only in Legato's sandbox, which is off here (agents.sandbox.enabled)")
+		return ErrTrialNeedsSandbox
 	case opt.EvalMark == store.ExecutionEvalTrial:
 		return nil
 	case !opt.Unattended:

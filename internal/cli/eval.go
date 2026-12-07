@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
 	"github.com/cpave3/legato/internal/service"
 )
@@ -222,4 +223,38 @@ func sortedNames[V any](values map[string]V) []string {
 	}
 	slices.Sort(names)
 	return names
+}
+
+// EvalTrialsText lists an eval's trials for `legato eval show`: the note on
+// its shadows' start, then each trial with its mode, variant, state,
+// reason and run. readable is false when the database could not be read
+// (as inside a sandbox).
+func EvalTrialsText(trials []store.EvalTrial, readable bool, shadowNote string) string {
+	var b strings.Builder
+	if shadowNote != "" {
+		fmt.Fprintf(&b, "  shadows: %s\n", shadowNote)
+	}
+	switch {
+	case !readable:
+		b.WriteString("  trials: not readable here\n")
+		return b.String()
+	case len(trials) == 0:
+		b.WriteString("  trials: none\n")
+		return b.String()
+	}
+	b.WriteString("  trials:\n")
+	for _, t := range trials {
+		line := fmt.Sprintf("    %s  %s %s  %s", t.ID, t.Mode, t.VariantName, t.Status)
+		if t.Reason != "" {
+			line += " (" + t.Reason + ")"
+		}
+		if t.RunID != nil {
+			line += "  run " + *t.RunID
+		}
+		if t.PrimaryRunID != "" {
+			line += "  shadow of " + t.PrimaryRunID
+		}
+		b.WriteString(line + "\n")
+	}
+	return b.String()
 }

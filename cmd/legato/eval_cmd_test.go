@@ -289,3 +289,39 @@ func TestEvalScoreRescoresTheRunsOfAWindowOnce(t *testing.T) {
 		t.Fatalf("score with a bad since = %d", code)
 	}
 }
+
+// legato eval show lists a shadow eval's trials with their state and
+// reason, and says its shadows do not start yet (LEG-919).
+func TestEvalShowListsTrialsAndThatShadowStartIsNotEnabled(t *testing.T) {
+	dir := evalInstance(t)
+	shadowEval := "name: shadowed\nkind: live\nsubject: { workflow: health, step: check }\nmode: shadow\nvariants: [{ name: baseline }, { name: fallback, profile: Fallback }]\nscorers:\n  - { name: operator, kind: human, at: run, type: pass }\n"
+	if err := os.WriteFile(filepath.Join(dir, "evals", "shadowed.eval.yaml"), []byte(shadowEval), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db, err := store.New(filepath.Join(dir, "legato.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.InsertEvalTrial(context.Background(), store.EvalTrial{ID: "et-1", EvalName: "shadowed", EvalJSON: "{}", EvalDigest: "d",
+		Mode: store.TrialShadow, VariantName: "fallback", PrimaryRunID: "wr-1", Status: store.EvalTrialSkipped, Reason: service.EvalSkipSandboxOff}); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	text := captureStdout(t, func() int { return runCLI([]string{"eval", "show", "shadowed"}) })
+	if !strings.Contains(text, "shadows: shadow start not enabled yet") || !strings.Contains(text, "et-1  shadow fallback  skipped (sandbox_off)  shadow of wr-1") {
+		t.Fatalf("show =\n%s", text)
+	}
+	out := captureStdout(t, func() int { return runCLI([]string{"eval", "show", "shadowed", "--json"}) })
+	var got struct {
+		Data struct {
+			ShadowStart string `json:"shadow_start"`
+			Trials      []struct {
+				ID, Status, Reason string
+			} `json:"trials"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil || got.Data.ShadowStart != service.ShadowStartDisabledNote || len(got.Data.Trials) != 1 || got.Data.Trials[0].Reason != "sandbox_off" {
+		t.Fatalf("show --json = %s (%v)", out, err)
+	}
+}

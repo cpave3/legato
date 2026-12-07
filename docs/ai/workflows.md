@@ -8,6 +8,10 @@ The user guide, with the YAML schema, executors, templates, triggers and CLI, is
 - A `task` input's selected task is stored on the run as `related_task_id`. Agent sessions use the execution task, so an existing task's active agent session is not replaced, except for an `agent.run` step with `with.task`, whose agent is that task's own (below). `GET /api/tasks/{id}/activity` lists the runs a task takes part in and their managed artifacts (`taskRuns`, `internal/service/work_links_read.go`, LEG-662, LEG-737): those that are its work (see [Database](database.md) § Links), a child run that names no card below one of them among them; related to it, its own run (the run's `task_id`), a run with a step attempt whose `task_id` is the task (`agent.run` with `task` or `on:`, so a card made by `ticket.import` too) or whose agent session's task it is (an interview's borrowed agent), and every ancestor of those through `parent_run_id`. `agent.dispatch` records no task on its attempt, so it does not link a run.
 - Deterministic steps execute synchronously until an agent step starts; the run then advances when that agent completes or fails its step through the CLI callback (§ Agent completion).
 
+### The run-created hook
+
+`WorkflowService.OnRunCreated(listener)` (`workflow_run_created.go`, LEG-919) tells a `WorkflowRunCreatedListener` of each top-level run that is no trial (`Start`, `StartTriggered`, a rotate run of `StartEvalRun`), once it is recorded and before its first step, with the raw inputs it was started with. Child runs and trials are not told. A listener never fails the run. It is where a shadow trial is queued (`EvalShadows`; [Evals](evals.md) § Shadow start). `EvalRunOptions.Recorded` (`startRunWith`) is the same point for one run its caller starts.
+
 ### The run-ended hook
 
 One subscription hears every run end, whatever its terminal status: `succeeded`, `failed`, `cancelled` or `stopped` (spec LEG-559 B3; LEG-581, built for LEG-489's parent reconcile, which reuses it: § Calling a workflow; `workflow_run_ended.go`). `WorkflowRunTerminal` says which statuses are ends; only a `failed` run runs again (Retry).

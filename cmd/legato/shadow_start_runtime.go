@@ -1,0 +1,61 @@
+package main
+
+import (
+	"context"
+	"time"
+
+	"github.com/cpave3/legato/config"
+	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/service"
+)
+
+// startShadows makes shadow trials of the runs this process starts, and in
+// the process that serves the broker starts their shadow runs off the
+// schedule tick (LEG-919). While service.ShadowStartEnabled is off, which it
+// is until LEG-922's engram copy, it does nothing at all: no trial is made
+// and no shadow starts, whatever evals are loaded. It returns what stops it.
+func (rt *approvalRuntime) startShadows(cfg *config.Config, db *store.Store, workflows *service.WorkflowService) (stop func()) {
+	if !service.ShadowStartEnabled || rt == nil || rt.brokerOwner == nil || workflows == nil || db == nil {
+		return func() {}
+	}
+	evals := evalServiceFor(cfg, db)
+	wake := make(chan struct{}, 1)
+	shadows := service.NewEvalShadows(db, workflows, service.EvalShadowOptions{
+		Evals:   evals.List,
+		Enabled: func() bool { return service.ShadowStartEnabled },
+		// The sandbox this process spawns in is built when it starts.
+		SandboxOn: func(context.Context) bool { return cfg.Agents.Sandbox.Enabled },
+		MaxConcurrent: func(ctx context.Context) int {
+			effective, err := settingsFor(db).Effective(ctx)
+			if err != nil {
+				return cfg.Evals.MaxConcurrentTrials()
+			}
+			return effective.Evals.MaxConcurrentTrials()
+		},
+		Queued: func() {
+			select {
+			case wake <- struct{}{}:
+			default:
+			}
+		},
+	})
+	workflows.OnRunCreated(shadows)
+	workflows.OnRunEnded(shadows)
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		ticker := time.NewTicker(service.EvalShadowStartEvery)
+		defer ticker.Stop()
+		for {
+			if rt.brokerOwner() {
+				shadows.StartPending(ctx)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-wake:
+			case <-ticker.C:
+			}
+		}
+	}()
+	return cancel
+}

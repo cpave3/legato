@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/cpave3/legato/internal/engine/store"
@@ -20,6 +21,31 @@ func trialSpawnOptions(trialMode string, opts *AgentSpawnOptions) {
 	case store.TrialPure:
 		opts.EvalMark, opts.Unattended = store.ExecutionEvalTrial, true
 	}
+}
+
+// The codes a trial's step fails with when infrastructure refused its
+// agent (LEG-919): a trial whose run fails with one ends unscored: infra,
+// and its scores are unknown (infra) (EvalInfraCodes).
+const (
+	WorkflowStepSandboxOff   = "sandbox_off"
+	WorkflowStepNoBroker     = "no_broker"
+	WorkflowStepSpawnRefused = "spawn_refused"
+)
+
+// trialSpawnError is a trial's refused spawn as its step's failure, coded
+// for its cause; a run that is no trial's keeps the error as it is.
+func trialSpawnError(trialMode string, err error) error {
+	if trialMode == "" || err == nil {
+		return err
+	}
+	code := WorkflowStepSpawnRefused
+	switch {
+	case errors.Is(err, ErrTrialNeedsSandbox):
+		code = WorkflowStepSandboxOff
+	case errors.Is(err, ErrSandboxNoBroker):
+		code = WorkflowStepNoBroker
+	}
+	return &WorkflowStepError{Code: code, Err: err}
 }
 
 // addTrialRefusals says, on each step of a trial run it shows, what the
