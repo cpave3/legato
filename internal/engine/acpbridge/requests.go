@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/cpave3/legato/internal/leaf/toolsummary"
 )
 
 // request is something the agent asked the person: leave to run a tool
@@ -207,7 +209,7 @@ func describeChanges(args map[string]any) string {
 		case "delete":
 			out.WriteString("Delete " + path)
 		default:
-			out.WriteString("Update " + path + "\n" + strings.TrimRight(truncate(diff, 4000), "\n"))
+			out.WriteString("Update " + path + "\n" + strings.TrimRight(toolsummary.Truncate(diff, 4000), "\n"))
 		}
 	}
 	return strings.TrimRight(out.String(), "\n")
@@ -217,7 +219,7 @@ func prefixLines(prefix, text string) string {
 	if text == "" {
 		return ""
 	}
-	lines := strings.Split(strings.TrimRight(truncate(text, 4000), "\n"), "\n")
+	lines := strings.Split(strings.TrimRight(toolsummary.Truncate(text, 4000), "\n"), "\n")
 	for index, line := range lines {
 		lines[index] = prefix + line
 	}

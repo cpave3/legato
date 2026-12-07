@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/cpave3/legato/internal/leaf/linediff"
+	"github.com/cpave3/legato/internal/leaf/toolsummary"
 )
 
 // The native panel has dedicated cards for a handful of tool names. ACP's
@@ -154,14 +154,14 @@ func (t acpTool) native() (name string, args map[string]any, summary string) {
 	if server, tool, ok := t.mcpName(); ok {
 		args := t.input()
 		if server == LegatoServer && tool == nativeSpeak {
-			return nativeSpeak, args, toolSummary(args)
+			return nativeSpeak, args, toolsummary.FromArgs(args)
 		}
-		return server + "." + tool, args, toolSummary(args)
+		return server + "." + tool, args, toolsummary.FromArgs(args)
 	}
 	switch t.Kind {
 	case "execute":
 		command := t.command()
-		return nativeBash, map[string]any{"command": command}, firstLine(command)
+		return nativeBash, map[string]any{"command": command}, toolsummary.FirstLine(command)
 	case "edit", "delete", "move":
 		changes := t.changes()
 		names := make([]string, 0, len(changes))
@@ -169,7 +169,7 @@ func (t acpTool) native() (name string, args map[string]any, summary string) {
 			path, _ := change["path"].(string)
 			names = append(names, filepath.Base(path))
 		}
-		summary := summarizeNames(names)
+		summary := toolsummary.Names(names)
 		if summary == "" {
 			summary = t.Title
 		}
@@ -182,7 +182,7 @@ func (t acpTool) native() (name string, args map[string]any, summary string) {
 	if kind == "" {
 		kind = "other"
 	}
-	return kind, t.input(), truncate(firstLine(t.Title), 160)
+	return kind, t.input(), toolsummary.Truncate(toolsummary.FirstLine(t.Title), 160)
 }
 
 // command is the command an execute call runs, from its raw input when the
@@ -239,11 +239,11 @@ func (t acpTool) changes() []map[string]any {
 		var change map[string]any
 		switch {
 		case t.Kind == "delete" || (diff.NewText == "" && old != ""):
-			change = map[string]any{"path": diff.Path, "kind": "delete", "diff": truncate(old, outputLimit)}
+			change = map[string]any{"path": diff.Path, "kind": "delete", "diff": toolsummary.Truncate(old, outputLimit)}
 		case diff.OldText == nil || old == "":
-			change = map[string]any{"path": diff.Path, "kind": "add", "diff": truncate(diff.NewText, outputLimit)}
+			change = map[string]any{"path": diff.Path, "kind": "add", "diff": toolsummary.Truncate(diff.NewText, outputLimit)}
 		default:
-			change = map[string]any{"path": diff.Path, "kind": "update", "diff": truncate(hunks(old, diff.NewText), outputLimit)}
+			change = map[string]any{"path": diff.Path, "kind": "update", "diff": toolsummary.Truncate(hunks(old, diff.NewText), outputLimit)}
 		}
 		changes = append(changes, change)
 	}
@@ -281,7 +281,7 @@ func (t acpTool) result() map[string]any {
 	if output == "" {
 		output = rawText(t.RawOutput)
 	}
-	output = truncate(output, outputLimit)
+	output = toolsummary.Truncate(output, outputLimit)
 	name, _, _ := t.native()
 	switch name {
 	case nativeBash:
@@ -294,7 +294,7 @@ func (t acpTool) result() map[string]any {
 				}
 			}
 			if stdout, _ := raw["stdout"].(string); stdout != "" && t.text() == "" {
-				output = truncate(stdout, outputLimit)
+				output = toolsummary.Truncate(stdout, outputLimit)
 			}
 		}
 		if failed && code == 0 {
@@ -346,34 +346,6 @@ func rawText(raw json.RawMessage) string {
 	return string(raw)
 }
 
-// summaryKeys are the arguments that best say what a call is about, in the
-// order tried.
-var summaryKeys = []string{"description", "pattern", "query", "url", "file_path", "path", "command", "prompt", "subject", "name", "text"}
-
-func toolSummary(args map[string]any) string {
-	for _, key := range summaryKeys {
-		if value, _ := args[key].(string); value != "" {
-			return truncate(firstLine(value), 160)
-		}
-	}
-	return ""
-}
-
-func summarizeNames(names []string) string {
-	const shown = 3
-	if len(names) <= shown {
-		return strings.Join(names, ", ")
-	}
-	return strings.Join(names[:shown], ", ") + " +" + strconv.Itoa(len(names)-shown) + " more"
-}
-
-func firstLine(text string) string {
-	if index := strings.IndexByte(text, '\n'); index >= 0 {
-		return text[:index]
-	}
-	return text
-}
-
 func firstNonEmpty(values ...string) string {
 	for _, value := range values {
 		if value != "" {
@@ -381,11 +353,4 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
-}
-
-func truncate(text string, limit int) string {
-	if len(text) <= limit {
-		return text
-	}
-	return text[:limit] + "\n… (truncated)"
 }

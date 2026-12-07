@@ -6,87 +6,126 @@ import (
 	"strings"
 )
 
+// updateHandlers fold one session/update variant each into the
+// conversation. Variants not here are ignored, as ACP asks. Each runs with
+// b.mu held.
+var updateHandlers = map[string]func(b *Bridge, update sessionUpdate) []nativeEvent{
+	"agent_message_chunk": func(b *Bridge, u sessionUpdate) []nativeEvent {
+		return append(b.session.settleReplayedUser(), b.session.chunk(itemAssistant, blockText(u.Content))...)
+	},
+	"agent_thought_chunk": func(b *Bridge, u sessionUpdate) []nativeEvent {
+		return append(b.session.settleReplayedUser(), b.session.chunk(itemReasoning, blockText(u.Content))...)
+	},
+	// The bridge is the session's only client, and shows what it sends as
+	// it sends it. A user message is news only in a replayed history.
+	"user_message_chunk": func(b *Bridge, u sessionUpdate) []nativeEvent {
+		if !b.session.replaying {
+			return nil
+		}
+		return b.session.replayedUser(blockText(u.Content))
+	},
+	"tool_call":                 (*Bridge).toolUpdate,
+	"tool_call_update":          (*Bridge).toolUpdate,
+	"plan":                      (*Bridge).planUpdate,
+	"usage_update":              (*Bridge).usageUpdate,
+	"current_mode_update":       (*Bridge).modeUpdate,
+	"config_option_update":      (*Bridge).optionsUpdate,
+	"available_commands_update": (*Bridge).commandsUpdate,
+}
+
+// sessionUpdate is one update: its variant, its content when it has one,
+// and the whole of it for the variant's own fields.
+type sessionUpdate struct {
+	SessionUpdate string          `json:"sessionUpdate"`
+	Content       json.RawMessage `json:"content"`
+	raw           json.RawMessage
+}
+
 // applyUpdate folds one session/update into the conversation and returns the
-// native events it makes. Variants the bridge does not know are ignored, as
-// ACP asks. The caller holds b.mu.
+// native events it makes. The caller holds b.mu.
 func (b *Bridge) applyUpdate(raw json.RawMessage) []nativeEvent {
-	var update struct {
-		SessionUpdate string          `json:"sessionUpdate"`
-		Content       json.RawMessage `json:"content"`
-	}
+	var update sessionUpdate
 	if json.Unmarshal(raw, &update) != nil {
 		return nil
 	}
-	s := b.session
-	switch update.SessionUpdate {
-	case "agent_message_chunk":
-		return append(s.settleReplayedUser(), s.chunk(itemAssistant, blockText(update.Content))...)
-	case "agent_thought_chunk":
-		return append(s.settleReplayedUser(), s.chunk(itemReasoning, blockText(update.Content))...)
-	case "user_message_chunk":
-		// The bridge is the session's only client, and shows what it sends
-		// as it sends it. A user message is news only in a replayed history.
-		if !s.replaying {
-			return nil
-		}
-		return s.replayedUser(blockText(update.Content))
-	case "tool_call", "tool_call_update":
-		var fields toolFields
-		if json.Unmarshal(raw, &fields) != nil || fields.ToolCallID == "" {
-			return nil
-		}
-		out := append(s.closeOpen(), s.settleReplayedUser()...)
-		return append(out, s.applyTool(fields, b.now().UnixMilli())...)
-	case "plan":
-		var plan struct {
-			Entries []planEntry `json:"entries"`
-		}
-		if json.Unmarshal(raw, &plan) != nil {
-			return nil
-		}
-		out := append(s.closeOpen(), s.settleReplayedUser()...)
-		return append(out, s.applyPlan(plan.Entries, b.now().UnixMilli())...)
-	case "usage_update":
-		var usage struct {
-			Used int `json:"used"`
-			Size int `json:"size"`
-		}
-		if json.Unmarshal(raw, &usage) != nil {
-			return nil
-		}
-		return s.applyUsage(usage.Used, usage.Size)
-	case "current_mode_update":
-		var mode struct {
-			CurrentModeID string `json:"currentModeId"`
-		}
-		if json.Unmarshal(raw, &mode) != nil || mode.CurrentModeID == "" || mode.CurrentModeID == s.modes.current {
-			return nil
-		}
-		s.modes.current = mode.CurrentModeID
-		return []nativeEvent{{"type": "mode_changed", "mode": mode.CurrentModeID}}
-	case "config_option_update":
-		var options struct {
-			ConfigOptions []configOption `json:"configOptions"`
-		}
-		if json.Unmarshal(raw, &options) != nil || options.ConfigOptions == nil {
-			return nil
-		}
-		return b.applyOptions(options.ConfigOptions)
-	case "available_commands_update":
-		var commands struct {
-			AvailableCommands []struct {
-				Name        string `json:"name"`
-				Description string `json:"description"`
-			} `json:"availableCommands"`
-		}
-		if json.Unmarshal(raw, &commands) != nil {
-			return nil
-		}
-		b.commands = b.commands[:0]
-		for _, command := range commands.AvailableCommands {
-			if command.Name != "" {
-				b.commands = append(b.commands, commandInfo{Name: command.Name, Description: command.Description, Source: b.profile.Kind})
-			}
+	update.raw = raw
+	handle, known := updateHandlers[update.SessionUpdate]
+	if !known {
+		return nil
+	}
+	return handle(b, update)
+}
+
+// opening closes the text a non-text update interrupts, and a replayed user
+// message it follows.
+func (s *session) opening() []nativeEvent {
+	return append(s.closeOpen(), s.settleReplayedUser()...)
+}
+
+func (b *Bridge) toolUpdate(u sessionUpdate) []nativeEvent {
+	var fields toolFields
+	if json.Unmarshal(u.raw, &fields) != nil || fields.ToolCallID == "" {
+		return nil
+	}
+	return append(b.session.opening(), b.session.applyTool(fields, b.now().UnixMilli())...)
+}
+
+func (b *Bridge) planUpdate(u sessionUpdate) []nativeEvent {
+	var plan struct {
+		Entries []planEntry `json:"entries"`
+	}
+	if json.Unmarshal(u.raw, &plan) != nil {
+		return nil
+	}
+	return append(b.session.opening(), b.session.applyPlan(plan.Entries, b.now().UnixMilli())...)
+}
+
+func (b *Bridge) usageUpdate(u sessionUpdate) []nativeEvent {
+	var usage struct {
+		Used int `json:"used"`
+		Size int `json:"size"`
+	}
+	if json.Unmarshal(u.raw, &usage) != nil {
+		return nil
+	}
+	return b.session.applyUsage(usage.Used, usage.Size)
+}
+
+func (b *Bridge) modeUpdate(u sessionUpdate) []nativeEvent {
+	var mode struct {
+		CurrentModeID string `json:"currentModeId"`
+	}
+	if json.Unmarshal(u.raw, &mode) != nil || mode.CurrentModeID == "" || mode.CurrentModeID == b.session.modes.current {
+		return nil
+	}
+	b.session.modes.current = mode.CurrentModeID
+	return []nativeEvent{{"type": "mode_changed", "mode": mode.CurrentModeID}}
+}
+
+func (b *Bridge) optionsUpdate(u sessionUpdate) []nativeEvent {
+	var options struct {
+		ConfigOptions []configOption `json:"configOptions"`
+	}
+	if json.Unmarshal(u.raw, &options) != nil || options.ConfigOptions == nil {
+		return nil
+	}
+	return b.applyOptions(options.ConfigOptions)
+}
+
+func (b *Bridge) commandsUpdate(u sessionUpdate) []nativeEvent {
+	var commands struct {
+		AvailableCommands []struct {
+			Name        string `json:"name"`
+			Description string `json:"description"`
+		} `json:"availableCommands"`
+	}
+	if json.Unmarshal(u.raw, &commands) != nil {
+		return nil
+	}
+	b.commands = b.commands[:0]
+	for _, command := range commands.AvailableCommands {
+		if command.Name != "" {
+			b.commands = append(b.commands, commandInfo{Name: command.Name, Description: command.Description, Source: b.profile.Kind})
 		}
 	}
 	return nil

@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/cpave3/legato/internal/leaf/toolsummary"
 )
 
 // The native panel has dedicated cards for a handful of tool names. Codex's
@@ -117,19 +119,19 @@ func nativeTool(item threadItem) (name string, args map[string]any, summary stri
 	switch item.Type {
 	case "commandExecution":
 		command := shellCommand(item.Command)
-		return nativeBash, map[string]any{"command": command}, firstLine(command), true
+		return nativeBash, map[string]any{"command": command}, toolsummary.FirstLine(command), true
 	case "fileChange":
 		changes := make([]map[string]any, 0, len(item.Changes))
 		names := make([]string, 0, len(item.Changes))
 		for _, change := range item.Changes {
-			entry := map[string]any{"path": change.Path, "kind": change.Kind.Type, "diff": truncate(change.Diff, outputLimit)}
+			entry := map[string]any{"path": change.Path, "kind": change.Kind.Type, "diff": toolsummary.Truncate(change.Diff, outputLimit)}
 			if change.Kind.MovePath != nil && *change.Kind.MovePath != "" {
 				entry["movePath"] = *change.Kind.MovePath
 			}
 			changes = append(changes, entry)
 			names = append(names, filepath.Base(change.Path))
 		}
-		return nativePatch, map[string]any{"changes": changes}, summarizeNames(names), true
+		return nativePatch, map[string]any{"changes": changes}, toolsummary.Names(names), true
 	case "mcpToolCall", "dynamicToolCall":
 		tool := item.toolName()
 		if tool == "" {
@@ -148,9 +150,9 @@ func nativeTool(item threadItem) (name string, args map[string]any, summary stri
 				args["arguments"] = json.RawMessage(item.Arguments)
 			}
 		}
-		return tool, args, toolSummary(args), true
+		return tool, args, toolsummary.FromArgs(args), true
 	case "webSearch":
-		return nativeWebSearch, map[string]any{"query": item.Query}, truncate(firstLine(item.Query), 160), true
+		return nativeWebSearch, map[string]any{"query": item.Query}, toolsummary.Truncate(toolsummary.FirstLine(item.Query), 160), true
 	}
 	return "", nil, "", false
 }
@@ -161,7 +163,7 @@ func nativeResult(item threadItem) map[string]any {
 	case "commandExecution":
 		output := ""
 		if item.AggregatedOutput != nil {
-			output = truncate(*item.AggregatedOutput, outputLimit)
+			output = toolsummary.Truncate(*item.AggregatedOutput, outputLimit)
 		}
 		if item.Status == "declined" {
 			return map[string]any{"stderr": "Declined: the command was not run.", "exit_code": 1}
@@ -187,11 +189,11 @@ func nativeResult(item threadItem) map[string]any {
 				Message string `json:"message"`
 			}
 			if json.Unmarshal(item.Error, &failure) == nil && failure.Message != "" {
-				return map[string]any{"error": truncate(failure.Message, outputLimit)}
+				return map[string]any{"error": toolsummary.Truncate(failure.Message, outputLimit)}
 			}
-			return map[string]any{"error": truncate(string(item.Error), outputLimit)}
+			return map[string]any{"error": toolsummary.Truncate(string(item.Error), outputLimit)}
 		}
-		return map[string]any{"output": truncate(resultText(item.Result), outputLimit)}
+		return map[string]any{"output": toolsummary.Truncate(resultText(item.Result), outputLimit)}
 	}
 	return map[string]any{"ok": true}
 }
@@ -240,39 +242,4 @@ func shellCommand(command string) string {
 		}
 	}
 	return inner
-}
-
-// summaryKeys are the arguments that best say what a call is about, in the
-// order tried.
-var summaryKeys = []string{"description", "pattern", "query", "url", "file_path", "path", "command", "prompt", "subject", "name", "text"}
-
-func toolSummary(args map[string]any) string {
-	for _, key := range summaryKeys {
-		if value, _ := args[key].(string); value != "" {
-			return truncate(firstLine(value), 160)
-		}
-	}
-	return ""
-}
-
-func summarizeNames(names []string) string {
-	const shown = 3
-	if len(names) <= shown {
-		return strings.Join(names, ", ")
-	}
-	return strings.Join(names[:shown], ", ") + " +" + strconv.Itoa(len(names)-shown) + " more"
-}
-
-func firstLine(text string) string {
-	if index := strings.IndexByte(text, '\n'); index >= 0 {
-		return text[:index]
-	}
-	return text
-}
-
-func truncate(text string, limit int) string {
-	if len(text) <= limit {
-		return text
-	}
-	return text[:limit] + "\n… (truncated)"
 }

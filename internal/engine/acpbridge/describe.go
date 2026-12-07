@@ -157,42 +157,10 @@ func (b *Bridge) handleModelChange(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, stop := context.WithTimeout(r.Context(), 10*time.Second)
 	defer stop()
-	if raw, chosen := body["model"]; chosen && string(raw) != "null" {
-		var ref string
-		if err := json.Unmarshal(raw, &ref); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "model must be a string or null"})
+	for _, apply := range []func(context.Context, map[string]json.RawMessage) (int, error){b.chooseModel, b.chooseEffort} {
+		if status, err := apply(ctx, body); err != nil {
+			writeJSON(w, status, map[string]any{"error": err.Error()})
 			return
-		}
-		if model := strings.TrimPrefix(strings.TrimSpace(ref), provider+"/"); model != "" {
-			if err := b.setModel(ctx, model); err != nil {
-				writeJSON(w, optionStatus(err), map[string]any{"error": err.Error()})
-				return
-			}
-		}
-	}
-	if raw, present := body["settings"]; present {
-		var settings map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &settings); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "settings must be an object"})
-			return
-		}
-		for name, value := range settings {
-			if name != effortSetting {
-				writeJSON(w, http.StatusBadRequest, map[string]any{"error": name + " cannot be adjusted for this session"})
-				return
-			}
-			if string(value) == "null" {
-				continue
-			}
-			var level string
-			if err := json.Unmarshal(value, &level); err != nil || level == "" {
-				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "effort must be a string or null"})
-				return
-			}
-			if err := b.setOption(ctx, categoryThought, level); err != nil {
-				writeJSON(w, optionStatus(err), map[string]any{"error": err.Error()})
-				return
-			}
 		}
 	}
 	b.mu.Lock()
@@ -200,6 +168,54 @@ func (b *Bridge) handleModelChange(w http.ResponseWriter, r *http.Request) {
 	to := b.session.modelRef(provider)
 	b.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{"to": to, "settingsState": state})
+}
+
+// chooseModel sets the model a change names, if it names one.
+func (b *Bridge) chooseModel(ctx context.Context, body map[string]json.RawMessage) (int, error) {
+	raw, chosen := body["model"]
+	if !chosen || string(raw) == "null" {
+		return 0, nil
+	}
+	var ref string
+	if err := json.Unmarshal(raw, &ref); err != nil {
+		return http.StatusBadRequest, errors.New("model must be a string or null")
+	}
+	model := strings.TrimPrefix(strings.TrimSpace(ref), b.profile.ModelProvider+"/")
+	if model == "" {
+		return 0, nil
+	}
+	if err := b.setModel(ctx, model); err != nil {
+		return optionStatus(err), err
+	}
+	return 0, nil
+}
+
+// chooseEffort sets how hard the model thinks, if the change says.
+func (b *Bridge) chooseEffort(ctx context.Context, body map[string]json.RawMessage) (int, error) {
+	raw, present := body["settings"]
+	if !present {
+		return 0, nil
+	}
+	var settings map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &settings); err != nil {
+		return http.StatusBadRequest, errors.New("settings must be an object")
+	}
+	for name, value := range settings {
+		if name != effortSetting {
+			return http.StatusBadRequest, errors.New(name + " cannot be adjusted for this session")
+		}
+		if string(value) == "null" {
+			continue
+		}
+		var level string
+		if err := json.Unmarshal(value, &level); err != nil || level == "" {
+			return http.StatusBadRequest, errors.New("effort must be a string or null")
+		}
+		if err := b.setOption(ctx, categoryThought, level); err != nil {
+			return optionStatus(err), err
+		}
+	}
+	return 0, nil
 }
 
 func optionStatus(err error) int {
