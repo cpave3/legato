@@ -6,7 +6,7 @@ sidebar:
 ---
 
 :::caution
-Only part of the knowledge base is built. Agents can create, read and search pages; editing and appending, and workflow steps, come in a later release.
+Only part of the knowledge base is built. Agents can create, read, search, edit and append to pages; workflow steps come in a later release.
 :::
 
 The knowledge base is a set of Markdown pages that your agents and workflows write and read: how a system works, how you deploy, what a past investigation found. Legato keeps the pages in an Obsidian vault on your machine, or in a folder of one, so you can read, link and edit them in Obsidian like any other note.
@@ -34,7 +34,7 @@ The vault cannot be Legato's data folder, hold it, or lie inside it. Legato refu
 
 ## Agents and the knowledge base
 
-While a knowledge base is set, every agent Legato starts has three [tools](/legato/agent-tools/mcp-tools/): `knowledge_create`, which creates a page, `knowledge_read`, which reads one, and `knowledge_search`, which finds pages. An agent gets its tools when it starts, so an agent that was running when you set the knowledge base gets them when you restart it. When the vault cannot be reached, the tools are still offered and a call says why.
+While a knowledge base is set, every agent Legato starts has five [tools](/legato/agent-tools/mcp-tools/): `knowledge_create`, which creates a page, `knowledge_read`, which reads one, `knowledge_search`, which finds pages, `knowledge_edit`, which rewrites the text of a page it read, and `knowledge_append`, which adds a dated section to the end of one. An agent gets its tools when it starts, so an agent that was running when you set the knowledge base gets them when you restart it. When the vault cannot be reached, the tools are still offered and a call says why.
 
 ## Searching
 
@@ -79,6 +79,24 @@ How we deploy the API.
 - `legato` says which Legato, task, agent and repository wrote the page first, and which wrote it last. A workflow writes its run and step instead of an agent.
 
 Legato also keeps an index of the pages it writes in its database, and a record of each write and who made it.
+
+## Edits and appends
+
+An agent that edits a page sends the page's new text with the version it read. If the page changed since, because you edited it in Obsidian (even a property alone) or another agent wrote it, the edit is refused and the agent is given the page as it is now, to make its change again. Nothing you wrote is overwritten.
+
+An edit replaces the text below the properties and keeps every property, including those you added, with their order and comments. Legato changes only `updated` and `legato.updated_by`, and `tags` when the agent gives new ones.
+
+An append adds a section to the end of a page that exists, under a heading with the date, the time and the agent's task:
+
+```markdown
+## 2026-12-06 09:30 · k3j9x2ab
+
+Deployed v2 to production.
+```
+
+An append never creates a page. A page whose line endings are Windows-style (CRLF) keeps them.
+
+Legato will not edit or append to a page whose properties it cannot read (YAML that does not parse): fix them in Obsidian first. A page made in Obsidian, with no properties, gets `updated` and `legato.updated_by` on its first edit, and no `created`.
 
 ## Limits
 

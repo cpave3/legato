@@ -169,10 +169,25 @@ func markAll(n *yaml.Node, set map[*yaml.Node]bool) {
 // nested in aliases cannot grow a small block into a huge one.
 const maxCopied = 10000
 
-// aliasCopier replaces each alias to a node of a replaced value with a copy
-// of that node without anchors, so the block never names an anchor it no
-// longer has. An alias inside the node it refers to cannot be copied.
+// Materialize is a copy of a node, to set as a field's value, with every
+// alias in it replaced by a copy of what it refers to and no anchors, so
+// it names no anchor of the block it came from. The node is not changed.
+// An alias inside its own anchor, or a copy of over 10,000 nodes, is an
+// error.
+func Materialize(n *yaml.Node) (*yaml.Node, error) {
+	holder := &yaml.Node{Content: []*yaml.Node{unanchored(n)}}
+	if err := (&aliasCopier{all: true, path: map[*yaml.Node]bool{}}).expand(holder); err != nil {
+		return nil, err
+	}
+	return holder.Content[0], nil
+}
+
+// aliasCopier replaces each alias to a node of a replaced value (or, with
+// all, every alias) with a copy of that node without anchors, so the block
+// never names an anchor it no longer has. An alias inside the node it
+// refers to cannot be copied.
 type aliasCopier struct {
+	all     bool
 	dropped map[*yaml.Node]bool
 	path    map[*yaml.Node]bool // the targets being copied, outermost first
 	copied  int
@@ -180,7 +195,7 @@ type aliasCopier struct {
 
 func (a *aliasCopier) expand(n *yaml.Node) error {
 	for i, c := range n.Content {
-		if c.Kind != yaml.AliasNode || !a.dropped[c.Alias] {
+		if c.Kind != yaml.AliasNode || !a.all && !a.dropped[c.Alias] {
 			if err := a.expand(c); err != nil {
 				return err
 			}

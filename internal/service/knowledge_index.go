@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"path"
 	"path/filepath"
@@ -45,7 +46,8 @@ func (s *KnowledgeService) lockWrites() (func(), error) {
 // indexPage indexes a page Legato has the bytes of: its row, tags and
 // search row, and the write's row when write is not nil, in one
 // transaction. The rescan (LEG-842) and links (LEG-839) extend it rather
-// than copy it. A failure is index_failed naming the page, whose file stays.
+// than copy it. A failure is index_failed naming the page and its version,
+// whose file stays.
 func (s *KnowledgeService) indexPage(ctx context.Context, root knowledgeRoot, file KnowledgeFile, write *store.KnowledgeWrite) error {
 	page, err := indexedPage(root.key, file)
 	if err == nil {
@@ -53,7 +55,10 @@ func (s *KnowledgeService) indexPage(ctx context.Context, root knowledgeRoot, fi
 		err = s.db.UpsertKnowledgePage(ctx, page, write)
 	}
 	if err != nil {
-		return &KnowledgeError{Code: KnowledgeIndexFailed, Message: fmt.Sprintf("the page was written but not indexed: %v", err), Path: file.Path, Version: file.Version}
+		// The cause is the operator's to read; the agent is told only that
+		// the write happened, so it never makes it twice.
+		log.Printf("knowledge: %s was written but not indexed: %v", file.Path, err)
+		return &KnowledgeError{Code: KnowledgeIndexFailed, Message: fmt.Sprintf("the page was written (version %s); do not repeat the write", file.Version), Path: file.Path, Version: file.Version}
 	}
 	return nil
 }

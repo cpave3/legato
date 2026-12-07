@@ -25,6 +25,8 @@ type MCPKnowledge interface {
 	Create(ctx context.Context, actor service.KnowledgeActor, in service.CreatePage) (service.WrittenPage, error)
 	Read(ctx context.Context, path string) (service.KnowledgePageView, error)
 	Search(ctx context.Context, q service.SearchQuery) ([]service.SearchResult, error)
+	Edit(ctx context.Context, actor service.KnowledgeActor, in service.EditPage) (service.WrittenPage, error)
+	Append(ctx context.Context, actor service.KnowledgeActor, in service.AppendPage) (service.WrittenPage, error)
 }
 
 // IPCKnowledgeChanged tells running Legatos that a task wrote a page.
@@ -36,7 +38,7 @@ func (m *mcpTools) knowledgeTools() []mcpserver.Tool {
 	if m.opts.Knowledge == nil || !m.opts.Knowledge.Configured(context.Background()) {
 		return nil
 	}
-	return []mcpserver.Tool{m.knowledgeCreate(), m.knowledgeRead(), m.knowledgeSearch()}
+	return []mcpserver.Tool{m.knowledgeCreate(), m.knowledgeRead(), m.knowledgeSearch(), m.knowledgeEdit(), m.knowledgeAppend()}
 }
 
 type knowledgeCreateInput struct {
@@ -47,8 +49,8 @@ type knowledgeCreateInput struct {
 	Tags   []string `json:"tags,omitempty" jsonschema:"tags for the page, without # (a leading # is stripped)"`
 }
 
-// knowledgeWritten is knowledge_create's data. Version is a string
-// (sha256:<hex>).
+// knowledgeWritten is the data of knowledge_create, knowledge_edit and
+// knowledge_append. Version is a string (sha256:<hex>).
 type knowledgeWritten struct {
 	Path    string `json:"path"`
 	Version string `json:"version"`
@@ -69,24 +71,80 @@ func (m *mcpTools) knowledgeCreate() mcpserver.Tool {
 			}
 		},
 	}, func(ctx context.Context, in knowledgeCreateInput) (mcpserver.Result, error) {
-		for _, field := range []struct{ name, value string }{{"title", in.Title}, {"body", in.Body}} {
-			if strings.TrimSpace(field.value) == "" {
-				return mcpserver.Result{}, invalidKnowledgeInput(field.name)
-			}
+		if err := requireKnowledgeInputs(knowledgeInput{"title", in.Title}, knowledgeInput{"body", in.Body}); err != nil {
+			return mcpserver.Result{}, err
 		}
 		written, err := m.opts.Knowledge.Create(ctx, m.knowledgeActor(ctx), service.CreatePage{
 			Title: in.Title, Body: in.Body, Folder: in.Folder, Name: in.Name, Tags: in.Tags,
 		})
-		if err != nil {
-			return mcpserver.Result{}, knowledgeRefusal(err)
-		}
-		ipc.Broadcast(ipc.Message{Type: IPCKnowledgeChanged, TaskID: m.opts.TaskID})
-		text := fmt.Sprintf("Created %s (version %s).", written.Path, written.Version)
-		if written.URL != "" {
-			text += " Open in Obsidian: " + written.URL
-		}
-		return mcpserver.Result{Text: text, Data: knowledgeWritten{Path: written.Path, Version: written.Version, URL: written.URL}}, nil
+		return m.knowledgeWrote("Created", written, err)
 	})
+}
+
+type knowledgeEditInput struct {
+	Path    string    `json:"path" jsonschema:"the page's path from the knowledge root, as knowledge_read gave it; with or without .md, in any case"`
+	Version string    `json:"version" jsonschema:"the version knowledge_read returned for the page: the edit is refused if the page has changed since"`
+	Body    string    `json:"body" jsonschema:"the page's whole new body, as Markdown, without frontmatter: it replaces the body; the frontmatter is kept and Legato updates its own keys"`
+	Tags    *[]string `json:"tags,omitempty" jsonschema:"when given, replaces the page's tags (an empty list clears them); left out, the tags stay as they are"`
+}
+
+func (m *mcpTools) knowledgeEdit() mcpserver.Tool {
+	return mcpserver.NewTool(mcpserver.Definition{
+		Name:  "knowledge_edit",
+		Title: "Edit a knowledge page",
+		Description: "Rewrites the body of a page of the knowledge base, at the version knowledge_read gave you. " +
+			"Read the page first, change its body, and send the whole new body with that version. If the page changed since (the operator or another agent wrote it), the edit is refused with version_conflict and the page's current version and body: apply your change to that body and edit again with that version. " +
+			"The page's frontmatter is kept, every property the operator added included; Legato updates its own keys. tags, when given, replaces the page's tags. " +
+			"To add to a log-like page without rewriting it, use knowledge_append.",
+		Normalize: func(args map[string]any) {
+			if tag, ok := args["tags"].(string); ok {
+				args["tags"] = []any{tag}
+			}
+		},
+	}, func(ctx context.Context, in knowledgeEditInput) (mcpserver.Result, error) {
+		if err := requireKnowledgeInputs(knowledgeInput{"path", in.Path}, knowledgeInput{"version", in.Version}); err != nil {
+			return mcpserver.Result{}, err
+		}
+		written, err := m.opts.Knowledge.Edit(ctx, m.knowledgeActor(ctx), service.EditPage{
+			Path: in.Path, Version: in.Version, Body: in.Body, Tags: in.Tags,
+		})
+		return m.knowledgeWrote("Updated", written, err)
+	})
+}
+
+type knowledgeAppendInput struct {
+	Path string `json:"path" jsonschema:"the page's path from the knowledge root; with or without .md, in any case"`
+	Text string `json:"text" jsonschema:"the Markdown to add, under a heading Legato writes with the date, time and your task"`
+}
+
+func (m *mcpTools) knowledgeAppend() mcpserver.Tool {
+	return mcpserver.NewTool(mcpserver.Definition{
+		Name:  "knowledge_append",
+		Title: "Append to a knowledge page",
+		Description: "Adds a section to the end of a page of the knowledge base that exists, such as an entry in a log or a decision record, without rewriting what is there and without needing its version. " +
+			"Legato writes the section's heading (## <date> <time> · <your task>) and then your text. It never creates a page: a missing one is page_not_found; use knowledge_create for that.",
+	}, func(ctx context.Context, in knowledgeAppendInput) (mcpserver.Result, error) {
+		if err := requireKnowledgeInputs(knowledgeInput{"path", in.Path}, knowledgeInput{"text", in.Text}); err != nil {
+			return mcpserver.Result{}, err
+		}
+		written, err := m.opts.Knowledge.Append(ctx, m.knowledgeActor(ctx), service.AppendPage{Path: in.Path, Text: in.Text})
+		return m.knowledgeWrote("Appended to", written, err)
+	})
+}
+
+// knowledgeWrote is a write's answer: what it did (verb), where the page is
+// now and a link to it, with running Legatos told of the page; or the
+// write's refusal.
+func (m *mcpTools) knowledgeWrote(verb string, written service.WrittenPage, err error) (mcpserver.Result, error) {
+	if err != nil {
+		return mcpserver.Result{}, knowledgeRefusal(err)
+	}
+	ipc.Broadcast(ipc.Message{Type: IPCKnowledgeChanged, TaskID: m.opts.TaskID})
+	text := fmt.Sprintf("%s %s (version %s).", verb, written.Path, written.Version)
+	if written.URL != "" {
+		text += " Open in Obsidian: " + written.URL
+	}
+	return mcpserver.Result{Text: text, Data: knowledgeWritten{Path: written.Path, Version: written.Version, URL: written.URL}}, nil
 }
 
 type knowledgeReadInput struct {
@@ -112,8 +170,8 @@ func (m *mcpTools) knowledgeRead() mcpserver.Tool {
 			"The path is matched in any case, with or without .md. Find pages with knowledge_search.",
 		ReadOnly: true,
 	}, func(ctx context.Context, in knowledgeReadInput) (mcpserver.Result, error) {
-		if strings.TrimSpace(in.Path) == "" {
-			return mcpserver.Result{}, invalidKnowledgeInput("path")
+		if err := requireKnowledgeInputs(knowledgeInput{"path", in.Path}); err != nil {
+			return mcpserver.Result{}, err
 		}
 		page, err := m.opts.Knowledge.Read(ctx, in.Path)
 		if err != nil {
@@ -234,14 +292,25 @@ func taskRepo(ctx context.Context, db *store.Store, taskID string) string {
 	return code.Repo
 }
 
-// invalidKnowledgeInput refuses a required input given empty.
-func invalidKnowledgeInput(field string) error {
-	return toolError(fmt.Sprintf("%s: %s is empty\nfield: %s", service.KnowledgeInvalidInput, field, field))
+// knowledgeInput is a required input of a knowledge tool: its name and
+// the value given.
+type knowledgeInput struct{ name, value string }
+
+// requireKnowledgeInputs refuses the first of the required inputs that is
+// empty or only white space.
+func requireKnowledgeInputs(inputs ...knowledgeInput) error {
+	for _, in := range inputs {
+		if strings.TrimSpace(in.value) == "" {
+			return toolError(fmt.Sprintf("%s: %s is empty\nfield: %s", service.KnowledgeInvalidInput, in.name, in.name))
+		}
+	}
+	return nil
 }
 
 // knowledgeRefusal is a knowledge error as the model reads it: its code and
-// message, then a line for each fact it carries. Any other error is
-// internal_error.
+// message, then a line for each fact it carries, and for a version
+// conflict the page's current body, so the agent can apply its change to
+// it. Any other error is internal_error.
 func knowledgeRefusal(err error) error {
 	var kerr *service.KnowledgeError
 	if !errors.As(err, &kerr) {
@@ -256,7 +325,7 @@ func knowledgeRefusal(err error) error {
 		text.WriteString("\nversion: " + kerr.Version)
 	}
 	if kerr.Code == service.KnowledgeVersionConflict && kerr.Body != "" {
-		text.WriteString("\n\n" + kerr.Body)
+		text.WriteString("\n\nCurrent body:\n" + kerr.Body)
 	}
 	return toolError(text.String())
 }

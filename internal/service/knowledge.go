@@ -158,11 +158,7 @@ func (s *KnowledgeService) Create(ctx context.Context, actor KnowledgeActor, in 
 		return WrittenPage{}, err
 	}
 	file.Bytes = content
-	write := s.writeRecord(actor, "create", "", file.Version)
-	if err := s.indexPage(ctx, root, file, &write); err != nil {
-		return WrittenPage{}, err
-	}
-	return WrittenPage{Path: file.Path, Version: file.Version, URL: root.pageURL(file.Path)}, nil
+	return s.recordWrite(ctx, root, actor, "create", "", file)
 }
 
 // Read reads a page from the root (never only from the index), matched
@@ -173,13 +169,8 @@ func (s *KnowledgeService) Read(ctx context.Context, path string) (KnowledgePage
 		return KnowledgePageView{}, err
 	}
 	file, err := readSteady(root.driver, path)
-	var kerr *KnowledgeError
-	if errors.As(err, &kerr) && kerr.Code == KnowledgePageNotFound && kerr.Path == "" {
-		// A page that is not there is named as it was asked for.
-		kerr.Path = path
-	}
 	if err != nil {
-		return KnowledgePageView{}, err
+		return KnowledgePageView{}, namedAsAsked(err, path)
 	}
 	return viewOf(file), nil
 }

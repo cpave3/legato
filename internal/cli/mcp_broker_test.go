@@ -194,13 +194,27 @@ func (k *knowledgeHost) call(t *testing.T, token, tool string, arguments map[str
 	return out
 }
 
+// knowledgeToolNames are the knowledge base's tools, listed together.
+var knowledgeToolNames = []string{"knowledge_create", "knowledge_read", "knowledge_search", "knowledge_edit", "knowledge_append"}
+
+// listsKnowledge says whether names has every knowledge tool (want true)
+// or none (want false).
+func listsKnowledge(names map[string]bool, want bool) bool {
+	for _, tool := range knowledgeToolNames {
+		if names[tool] != want {
+			return false
+		}
+	}
+	return true
+}
+
 func TestKnowledgeToolsAreListedFromTheLiveConfiguration(t *testing.T) {
 	t.Parallel()
 	k := newKnowledgeHost(t)
 	_, token := k.agent(t, "abc123", "claude-code", "claude-code", "", nil)
 
 	names := k.listed(t, token)
-	if names["knowledge_create"] || names["knowledge_read"] || names["knowledge_search"] || !names["add_task_note"] {
+	if !listsKnowledge(names, false) || !names["add_task_note"] {
 		t.Fatalf("with no knowledge base: %v", names)
 	}
 	if _, err := call(k.h, token, "mcp.call", map[string]any{"name": "knowledge_read", "arguments": map[string]any{"path": "x"}}); code(err) != "unknown_tool" {
@@ -210,12 +224,12 @@ func TestKnowledgeToolsAreListedFromTheLiveConfiguration(t *testing.T) {
 	// Saved after the host started: the next list honours it.
 	k.configure()
 	names = k.listed(t, token)
-	if !names["knowledge_create"] || !names["knowledge_read"] || !names["knowledge_search"] {
+	if !listsKnowledge(names, true) {
 		t.Fatalf("with a knowledge base: %v", names)
 	}
 
 	k.settings.set(config.KnowledgeConfig{})
-	if names := k.listed(t, token); names["knowledge_create"] || names["knowledge_read"] || names["knowledge_search"] {
+	if names := k.listed(t, token); !listsKnowledge(names, false) {
 		t.Fatalf("after the knowledge base was turned off: %v", names)
 	}
 }
@@ -227,13 +241,15 @@ func TestKnowledgeToolsWithTheRootMissingAreListedAndSayItIsUnavailable(t *testi
 	k.settings.set(config.KnowledgeConfig{Driver: "obsidian", Obsidian: config.KnowledgeObsidianConfig{Vault: k.vault, Folder: "Missing"}})
 
 	names := k.listed(t, token)
-	if !names["knowledge_create"] || !names["knowledge_read"] || !names["knowledge_search"] {
+	if !listsKnowledge(names, true) {
 		t.Fatalf("with the root missing: %v", names)
 	}
 	for tool, arguments := range map[string]map[string]any{
 		"knowledge_create": {"title": "Deploys", "body": "How we deploy."},
 		"knowledge_read":   {"path": "general/Deploys"},
 		"knowledge_search": {"query": "deploys"},
+		"knowledge_edit":   {"path": "general/Deploys", "version": "sha256:00", "body": "x"},
+		"knowledge_append": {"path": "general/Deploys", "text": "x"},
 	} {
 		got := k.call(t, token, tool, arguments)
 		if !got.IsError || !strings.HasPrefix(got.Text, "knowledge_unavailable: ") {
@@ -400,6 +416,8 @@ func TestKnowledgeToolsRefuseAnEmptyInputNamingIt(t *testing.T) {
 	}{
 		"knowledge_create": {map[string]any{"title": " ", "body": "x"}, "title"},
 		"knowledge_read":   {map[string]any{"path": ""}, "path"},
+		"knowledge_edit":   {map[string]any{"path": "general/x", "version": " ", "body": "x"}, "version"},
+		"knowledge_append": {map[string]any{"path": "general/x", "text": "\n"}, "text"},
 	} {
 		got := k.call(t, token, tool, c.arguments)
 		if !got.IsError || !strings.HasPrefix(got.Text, "invalid_input: ") || !strings.HasSuffix(got.Text, "\nfield: "+c.field) {
@@ -419,12 +437,76 @@ func TestABlindSessionIsNotOfferedTheKnowledgeTools(t *testing.T) {
 	if err := k.s.SetExecutionBlind(context.Background(), execID); err != nil {
 		t.Fatal(err)
 	}
-	if names := k.listed(t, token); names["knowledge_create"] || names["knowledge_read"] || names["knowledge_search"] {
+	if names := k.listed(t, token); !listsKnowledge(names, false) {
 		t.Fatalf("a blind session is offered %v", names)
 	}
-	names := strings.Join(cli.MCPToolNames(), ",")
-	if !strings.Contains(names, "knowledge_create") || !strings.Contains(names, "knowledge_read") || !strings.Contains(names, "knowledge_search") {
-		t.Fatalf("MCPToolNames = %s", names)
+	named := map[string]bool{}
+	for _, name := range cli.MCPToolNames() {
+		named[name] = true
+	}
+	if !listsKnowledge(named, true) {
+		t.Fatalf("MCPToolNames = %v", cli.MCPToolNames())
+	}
+}
+
+// An agent edits a page at the version it read and appends to it; an edit
+// at a version that is no longer the page's is refused with the page now,
+// and running Legatos are told of each write.
+func TestAnAgentEditsAndAppendsToAKnowledgePage(t *testing.T) {
+	k := newKnowledgeHost(t)
+	k.configure()
+	_, token := k.agent(t, "abc123", "claude-code", "claude-code", "", nil)
+	received := make(chan ipc.Message, 8)
+	server := newTestIPCServer(t, filepath.Join(ipc.SocketDir(), "legato-knowledge-edit-test.sock"), func(msg ipc.Message) { received <- msg })
+	defer server.Close()
+	created := k.call(t, token, "knowledge_create", map[string]any{"title": "Deploys", "body": "Old.\n", "tags": []string{"ops"}})
+	if created.IsError {
+		t.Fatalf("knowledge_create = %+v", created)
+	}
+	read := created.Data["version"].(string)
+	url := "obsidian://open?vault=Team%20Vault&file=general%2FDeploys"
+
+	edited := k.call(t, token, "knowledge_edit", map[string]any{"path": "general/deploys", "version": read, "body": "New.\n", "tags": []string{"release"}})
+	version, _ := edited.Data["version"].(string)
+	if edited.IsError || edited.Text != "Updated general/Deploys.md (version "+version+"). Open in Obsidian: "+url ||
+		edited.Data["path"] != "general/Deploys.md" || edited.Data["url"] != url || version == read {
+		t.Fatalf("knowledge_edit = %+v", edited)
+	}
+	appended := k.call(t, token, "knowledge_append", map[string]any{"path": "general/Deploys.md", "text": "Shipped."})
+	version, _ = appended.Data["version"].(string)
+	if appended.IsError || appended.Text != "Appended to general/Deploys.md (version "+version+"). Open in Obsidian: "+url ||
+		appended.Data["path"] != "general/Deploys.md" || appended.Data["url"] != url {
+		t.Fatalf("knowledge_append = %+v", appended)
+	}
+	content, err := os.ReadFile(filepath.Join(k.vault, "general", "Deploys.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(content), "  - release\n") || !strings.Contains(string(content), "\n\nNew.\n\n## ") || !strings.HasSuffix(string(content), " · abc123\n\nShipped.\n") {
+		t.Fatalf("the page:\n%s", content)
+	}
+
+	stale := k.call(t, token, "knowledge_edit", map[string]any{"path": "general/Deploys", "version": read, "body": "Mine."})
+	body := strings.SplitN(string(content), "---\n\n", 2)[1]
+	if !stale.IsError || stale.Text != "version_conflict: the page changed since you read it\npath: general/Deploys.md\nversion: "+version+"\n\nCurrent body:\n"+body {
+		t.Fatalf("a stale edit = %q", stale.Text)
+	}
+	missing := k.call(t, token, "knowledge_append", map[string]any{"path": "general/Nothing", "text": "x"})
+	if !missing.IsError || !strings.HasPrefix(missing.Text, "page_not_found: ") {
+		t.Fatalf("an append to a missing page = %q", missing.Text)
+	}
+
+	told := 0
+	deadline := time.After(3 * time.Second)
+	for told < 3 {
+		select {
+		case msg := <-received:
+			if msg.Type == "knowledge_changed" && msg.TaskID == "abc123" {
+				told++
+			}
+		case <-deadline:
+			t.Fatalf("running Legatos were told of %d writes, want 3", told)
+		}
 	}
 }
 

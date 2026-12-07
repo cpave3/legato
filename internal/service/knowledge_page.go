@@ -87,7 +87,7 @@ func isObsidianTag(tag string) bool {
 // composePage is a new page: Legato's frontmatter, a blank line, the body.
 // created_by and updated_by are both the writer's.
 func composePage(now time.Time, attribution func() []obsidianmd.KV, tags []string, body string) ([]byte, error) {
-	stamp := plainScalar(now.Local().Format(obsidianDateTime))
+	stamp := updatedStamp(now)
 	front, err := obsidianmd.EditFrontmatter(nil, []obsidianmd.Field{
 		{Key: "created", Value: stamp},
 		{Key: "updated", Value: stamp},
