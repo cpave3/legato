@@ -100,9 +100,10 @@ func (s *Store) ExpirePendingEvalTrials(ctx context.Context, before time.Time, c
 }
 
 // ExpirePendingEvalScores ends the live scores pending since before a time
-// with a reason that is one of the codes (a budget's wait): skipped with
-// the reason given. It returns the scores it ended, as they were.
-func (s *Store) ExpirePendingEvalScores(ctx context.Context, before time.Time, codes []string, reason string) ([]EvalScore, error) {
+// with a reason that is one of the codes (a budget's wait, a token
+// capture's): the status and reason given (skipped or unknown, never a
+// fail). It returns the scores it ended, as they were.
+func (s *Store) ExpirePendingEvalScores(ctx context.Context, before time.Time, codes []string, status, reason string) ([]EvalScore, error) {
 	cond, args := reasonsLike("reason", codes)
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
@@ -123,8 +124,8 @@ func (s *Store) ExpirePendingEvalScores(ctx context.Context, before time.Time, c
 		ids = append(ids, score.ID)
 	}
 	now := time.Now().UnixMilli()
-	query, inArgs, err := sqlx.In(`UPDATE eval_scores SET status = 'skipped', reason = ?, pending_since_ms = NULL, scored_ms = ?, updated_ms = ?
-		WHERE id IN (?) AND status = 'pending'`, reason, now, now, ids)
+	query, inArgs, err := sqlx.In(`UPDATE eval_scores SET status = ?, reason = ?, pending_since_ms = NULL, scored_ms = ?, updated_ms = ?
+		WHERE id IN (?) AND status = 'pending'`, status, reason, now, now, ids)
 	if err != nil {
 		return nil, err
 	}

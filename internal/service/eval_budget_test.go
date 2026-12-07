@@ -336,7 +336,8 @@ func TestAModelScoreOverBudgetWaitsForTheNextLocalDay(t *testing.T) {
 }
 
 // AC 40 (the mechanism): pending work waiting on a budget expires after 7
-// days as skipped (budget_expired); other pending work, and work pending
+// days as skipped (budget_expired), a threshold waiting on a token capture
+// as unknown (token_capture_expired); other pending work, and work pending
 // for less, is left alone.
 func TestBudgetWaitsExpireAfterSevenDays(t *testing.T) {
 	t.Parallel()
@@ -381,7 +382,7 @@ func TestBudgetWaitsExpireAfterSevenDays(t *testing.T) {
 	if err := budgets.ExpireWaits(ctx); err != nil {
 		t.Fatal(err)
 	}
-	for run, want := range map[string]string{"r-budget": workflowengine.ScoreSkipped, "r-meter": workflowengine.ScoreSkipped, "r-capture": workflowengine.ScorePending} {
+	for run, want := range map[string]string{"r-budget": workflowengine.ScoreSkipped, "r-meter": workflowengine.ScoreSkipped} {
 		score, err := db.GetEvalScore(ctx, store.EvalScoreKey{RunID: run, ScorerName: "judged", Digest: "d"})
 		if err != nil {
 			t.Fatal(err)
@@ -389,6 +390,12 @@ func TestBudgetWaitsExpireAfterSevenDays(t *testing.T) {
 		if score.Status != want || (want == workflowengine.ScoreSkipped && score.Reason != EvalBudgetExpired) {
 			t.Errorf("score of %s = %s %q, want %s", run, score.Status, score.Reason, want)
 		}
+	}
+	// A threshold no token capture ever came for is unknown, never a fail,
+	// so a re-score with --retry-errors may score it later.
+	if score, err := db.GetEvalScore(ctx, store.EvalScoreKey{RunID: "r-capture", ScorerName: "judged", Digest: "d"}); err != nil ||
+		score.Status != workflowengine.ScoreUnknown || score.Pass != nil || !strings.HasPrefix(score.Reason, EvalTokenCaptureExpired) {
+		t.Errorf("score of r-capture = %+v, %v; want unknown (%s)", score, err, EvalTokenCaptureExpired)
 	}
 	for id, want := range map[string]string{"t-old": store.EvalTrialSkipped, "t-new": store.EvalTrialPending, "t-queued": store.EvalTrialPending} {
 		got, err := db.GetEvalTrial(ctx, id)
