@@ -188,7 +188,9 @@ func (s *WorkflowService) startChild(ctx context.Context, step ResolvedWorkflowS
 	if err != nil {
 		return &WorkflowStepError{Code: WorkflowCallInputs, Message: fmt.Sprintf("workflow %q: %v", name, err), Err: err}
 	}
-	_, err = s.createRun(ctx, definition, inputs, store.WorkflowRun{ParentRunID: step.RunID, ParentStepPath: step.StepID, ParentAttempt: attemptNumber})
+	_, err = s.createRun(ctx, definition, inputs, store.WorkflowRun{ParentRunID: step.RunID, ParentStepPath: step.StepID, ParentAttempt: attemptNumber,
+		// A trial's child is a trial too: its steps follow their shadow modes.
+		TrialMode: view.Run.TrialMode})
 	return err
 }
 

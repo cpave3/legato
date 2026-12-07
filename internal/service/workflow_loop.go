@@ -261,7 +261,7 @@ func (s *WorkflowService) runStep(ctx context.Context, at *runAt, triggered, for
 		execErr = s.beginAgentWait(ctx, &started)
 	}
 	if execErr == nil {
-		result, execErr = s.executors[step.Type].Start(ctx, started)
+		result, execErr = s.startStep(ctx, at.view.Run, started)
 	}
 	if execErr != nil {
 		failure := stepFailure(execErr)
