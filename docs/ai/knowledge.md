@@ -203,6 +203,23 @@ The board service takes it as `TaskKnowledgeReader` (`SetKnowledge`; `TaskKnowle
 
 `knowledge.read` and `knowledge.search` (LEG-844) read through the same `Read` and `Search`, given the process's service by `buildWorkflowService` (`workflowRuntimeOptions.Knowledge`, the `KnowledgeReader` interface). `knowledge.write` (LEG-845) writes through `Create`, `Edit` (with `EditPage.Kind` `replace`, recorded as that kind in `knowledge_writes`; `Kind` empty is `edit`) and `Append` (with its `Marker`), and gives a page's link with `URLFor(ctx, path)` (`pageURL` under the root as configured now, `""` without one). A retried step finds its own write on the page, from `legato.created_by` or `updated_by` and the body, or from its marker, and then writes nothing. See [Workflows](workflows.md) § Knowledge steps.
 
+### Limits
+
+"Sync" in this section is **Obsidian Sync**, the operator's vault sync service, never Legato's ticket sync. The site page `using/knowledge` § Limits says the same to the operator.
+
+**Obsidian Sync's behaviour.** From [Obsidian's help](https://obsidian.md/help/sync) (conflicts on its [troubleshooting page](https://obsidian.md/help/sync/troubleshoot), sizes on [its plans page](https://obsidian.md/help/sync/plans)) and the research for the spec (LEG-802), not from Legato's code:
+
+- **The same new page on two machines.** A page created locally at a path whose remote page Sync downloads within a couple of minutes is replaced by the remote one, with no merge. The local text can be recovered with Obsidian's File recovery.
+- **Concurrent edits.** Sync merges concurrent edits of one Markdown page (diff-match-patch), which can duplicate text. With Sync's conflict resolution set to "Create conflict file" (per device, Obsidian 1.9.7 and later), the original keeps the remote version and the local changes go to `<name> (Conflicted copy <device> <YYYYMMDDHHMM>).md`.
+- **Size.** Sync Standard does not sync files over 5 MB; Sync Plus allows up to 200 MB.
+
+**Legato's own behaviour:**
+
+- A conflicted copy is indexed as its own row with `conflict_of` set, flagged `conflicted` in `knowledge_search` results (the tool's text says "conflicted copy"), and counted in `knowledge_scans.conflicted`, which Settings › Knowledge shows (§ The rescan).
+- A page written through Legato (the agent tools, and any workflow step that writes) is refused with `page_too_large` past 1 MiB (`knowledgeMaxBytes`, § Page rules). Pages the operator writes in Obsidian are not capped by Legato; one over 1 MiB is skipped by the scan and is `page_too_large` when read.
+- Each Legato instance configures the vault on its own (the `knowledge.*` settings) and indexes its own copy. Nothing about the knowledge base travels with a handoff, and a worker with no knowledge base configured lists no knowledge tools (§ Agent tools, **Listing**).
+- Detecting a Snap Obsidian (`obsidianvault.DesktopApps`) rests on Obsidian's shipped code and has not been confirmed on a real install. The Flatpak forms were confirmed on the operator's install (LEG-847).
+
 ### Schema
 
 One migration, `20261205T125047_knowledge.sql`, holds every table the knowledge base needs; a gap found later is a migration of its own. See [Database](database.md) § Knowledge base.

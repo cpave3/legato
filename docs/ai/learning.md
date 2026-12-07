@@ -37,9 +37,9 @@ A candidate claim should be less specific than its evidence while retaining the 
 
 Every mutating decision requires the current revision. Refresh with `legato learn show` after a conflict rather than retrying a stale decision.
 
-### Searchable knowledge base
+### Searchable lessons
 
-The learning ledger is also Legato's unified durable memory and knowledge base. Repository- or module-specific knowledge should remain project-scoped and carry a concise category plus normalized tags. It remains searchable without being injected into prompts; prompt activation is an explicit separate decision for high-leverage guidance.
+Long write-ups, runbooks and comparisons belong in the [knowledge base](knowledge.md), not in the ledger. Repository- or module-specific knowledge should remain project-scoped and carry a concise category plus normalized tags. It remains searchable without being injected into prompts; prompt activation is an explicit separate decision for high-leverage guidance.
 
 `legato learn search <query>` is the agent-facing recall command. It always performs lexical FTS search. When `learning.embedding` is enabled, it also embeds the query, retrieves semantic candidates, and combines ranked lists with Reciprocal Rank Fusion. CLI search defaults to the current repository, validated/incorporated knowledge, a 0.55 minimum semantic cosine score, and 10 results. Use `--all-projects`, `--status all` (or a specific status), `--min-score`, and `--limit` to override those defaults. JSON items expose lexical/semantic ranks, semantic cosine score, and fused relevance score; the envelope reports effective `mode`, `semantic_status`, and fallback details. API and web search use the same underlying operation but supply their own filters.
 

@@ -165,8 +165,19 @@ A page that is no longer where it was written, because you moved, renamed or del
 ## Limits
 
 - One vault, or one folder in it, per Legato.
-- A page is at most 1 MiB (1,048,576 bytes), properties included. A create, edit or append that would make it larger is refused, and the page is left as it was.
+- A page written through Legato is at most 1 MiB (1,048,576 bytes), properties included. A create, edit or append that would make it larger is refused, and the page is left as it was. Legato does not limit the pages you write in Obsidian, but it does not index or read one over 1 MiB.
 - Legato reads and writes only `.md` files under the knowledge root, and never follows a link out of it.
 - Nothing in Legato deletes a page.
+- Legato indexes an Obsidian Sync conflicted copy as a page of its own, marks it as a conflicted copy in `knowledge_search` results, and counts the conflicted copies in **Settings › Knowledge**.
+- Each Legato, such as a [worker instance](/legato/running/instances/), has its own knowledge base setting and indexes its own copy of the vault. Nothing about the knowledge base goes with a [handoff](/legato/using/handoff/), and an agent on a worker with no knowledge base has no knowledge tools.
+- Detecting a Snap Obsidian rests on Obsidian's shipped code and has not been confirmed on a real install.
+
+### Obsidian Sync
+
+These limits are Obsidian Sync's, the service that syncs your vault between machines, not Legato's. See [Obsidian Sync](https://obsidian.md/help/sync) in Obsidian's help, and its [troubleshooting page](https://obsidian.md/help/sync/troubleshoot) for conflicts.
+
+- **The same new page on two machines.** When a page is created at the same path on two machines and Sync downloads the other machine's page within a couple of minutes, Sync keeps the remote page and drops the local one, with no merge. You can get the local text back with Obsidian's File recovery.
+- **Edits on two machines at once.** Sync merges them, which can duplicate text. With Sync's conflict resolution set to create a conflict file, Sync keeps the remote version and writes the local changes to a file named `<page> (Conflicted copy <device> <YYYYMMDDHHMM>).md` instead.
+- **Size.** On Sync Standard, files over 5 MB are not synced. Sync Plus allows files up to 200 MB.
 
 See the [configuration reference](/legato/reference/configuration/#knowledge) for each setting.

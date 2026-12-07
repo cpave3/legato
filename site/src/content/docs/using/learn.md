@@ -105,6 +105,8 @@ Search matches words by default. With `learning.embedding` set to an OpenAI-comp
 
 See the [command reference](/legato/reference/cli/) for every `legato learn` command.
 
+For long write-ups, runbooks and comparisons, use [Knowledge](/legato/using/knowledge/).
+
 ## Privacy
 
 Learnings and their evidence stay in Legato's local database. Agents' reflections are kept as written, so they must not hold secrets. There is no command yet to export, bulk-delete or redact learnings.
