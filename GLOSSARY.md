@@ -495,7 +495,7 @@ One scorer's result for one trial or step, at one scorer version: a pass, a rati
 _Avoid_: grade, verdict, ruling, finding
 
 **Scorecard**:
-An eval's scores as observed variant × scorer, for each subject version.
+An eval's scores as observed variant × scorer, for each subject version, at each scorer's current version. Only scored scores count; the rest are counted apart, and a run that ran another variant than it was assigned is shown and not counted.
 _Avoid_: report, leaderboard
 
 **Trace**:

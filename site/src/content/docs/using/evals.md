@@ -186,7 +186,25 @@ scorers:
 legato eval score prod-errors --since 2026-11-01 --until 2026-11-30
 ```
 
-A score already made by the same version of a scorer is never replaced, so running it again changes nothing. `--retry-errors` scores `unknown` and `error` rows again, and rows skipped because the sandbox was off. Runs whose tool calls or token events have passed their retention score `unknown (pruned)`; runs from before references were kept score their references `unknown`. `--over-budget` lifts the eval's own daily token and trial caps, never its `meter_ceiling` or a usage rule that has latched. The web API has the same, with a preview that returns the counts: `POST /api/evals/{name}/rescore/preview` and `POST /api/evals/{name}/rescore`.
+A score already made by the same version of a scorer is never replaced, so running it again changes nothing. `--retry-errors` scores `unknown` and `error` rows again, and rows skipped because the sandbox was off. Runs whose tool calls or token events have passed their retention score `unknown (pruned)`; runs from before references were kept score their references `unknown`. `--over-budget` lifts the eval's own daily token and trial caps, never its `meter_ceiling` or a usage rule that has latched. The eval's page has a **Re-score** button that does the same for the period it shows. The web API has the same, with a preview that returns the counts: `POST /api/evals/{name}/rescore/preview` and `POST /api/evals/{name}/rescore`.
+
+## The eval's page
+
+Each eval on the **Evals** tab opens its own page under Workflows. It shows:
+
+- **The scorecard**: a row for each variant your runs were observed to run (agent tool, tier and model, then the account and profile when there are any), a column for each scorer. A cell gives the pass rate (`67%`, 2 of 3) or a ratio's or an amount's mean, with the runs it could not score beside it: pending, unknown, error and skipped are listed apart and never counted as fails. A cell with fewer than 3 scores is dimmed and says so. Each column names its scorer's current version: after you edit a scorer, the scorecard shows only the new version's scores, and the older ones are kept.
+- **Cost medians** for each row: wall and working time, tokens, cost, tool calls and retries, read from the runs' traces. A cost no run captured says **Not captured**, never 0.
+- **Not counted**: a run whose agents ran another variant than the one its trial assigned, or a mixed trial, is listed with why and left out of the scorecard.
+- **By subject version**: the same scores for each version of the workflow, every variant together; choose one to see its scorecard.
+- **Recent trials**: the runs the eval started, each with its state and, for a skipped one, why.
+
+Filter it by subject version (the newest with runs unless you choose), tool version, mode (live runs, shadow, rotate, pure) and period (the last 30 days unless you choose). It updates as runs are scored, whichever Legato process scores them.
+
+**Re-score** scores the period's runs again, as `legato eval score` does: it first says how many runs and scores it will make, and starts only when you confirm.
+
+A deleted eval keeps its page and scorecard, marked **Definition missing**; it starts no trials. A workflow's own page has a folded **Evals** card with each eval that measures it and its pass rates.
+
+The same scorecard is in the API: `GET /api/evals/{name}/scorecard`, filtered by `variant`, `agent_tool`, `tool_version`, `subject_digest` (or `newest`), `mode` and `since`, and an eval's trials at `GET /api/evals/{name}/trials`.
 
 ## Shadow runs
 

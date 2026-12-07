@@ -56,6 +56,8 @@ describe("invalidationsFor", () => {
         { queryKey: [base, "workflow-definitions"], exact: true },
         { queryKey: [base, "workflow-map"], exact: true },
         { queryKey: [base, "evals"], exact: true },
+        { queryKey: [base, "eval"], exact: false },
+        { queryKey: [base, "eval-scorecard"], exact: false },
       ])
     }
   })
@@ -157,11 +159,17 @@ describe("invalidationsFor", () => {
     expect(keysOf({ type: "agent_output" })).toEqual([])
   })
 
-  it("reads only the scores of the runs eval_scores_changed names, or every run's on a resync", () => {
+  it("reads only the scores of the runs and the scorecards of the evals eval_scores_changed names, or every one on a resync", () => {
     expect(keysOf({ type: "eval_scores_changed", run_ids: ["wr-1", "wr-2"], evals: ["health"] })).toEqual([
       { queryKey: [base, "workflow-run-scores", "wr-1"], exact: true },
       { queryKey: [base, "workflow-run-scores", "wr-2"], exact: true },
+      { queryKey: [base, "eval-scorecard", "health"], exact: false },
+      { queryKey: [base, "eval-trials", "health"], exact: true },
     ])
-    expect(keysOf({ type: "eval_scores_changed", resync: true })).toEqual([{ queryKey: [base, "workflow-run-scores"], exact: false }])
+    expect(keysOf({ type: "eval_scores_changed", resync: true })).toEqual([
+      { queryKey: [base, "workflow-run-scores"], exact: false },
+      { queryKey: [base, "eval-scorecard"], exact: false },
+      { queryKey: [base, "eval-trials"], exact: false },
+    ])
   })
 })

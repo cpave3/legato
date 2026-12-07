@@ -85,6 +85,9 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
         exact(queryKeys.workflowMap(baseUrl))
         // An eval is checked against the workflows it names.
         exact(queryKeys.evals(baseUrl))
+        // An eval's page and its scorecard read the eval as it loads now.
+        prefix([baseUrl, "eval"])
+        prefix([baseUrl, "eval-scorecard"])
       }
       // A review loop moves with its run (kind review_loop among them),
       // and its brief with it: written, or an item's outcome recorded.
@@ -165,8 +168,19 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
     case "eval_scores_changed":
       // Scores written or superseded in any process (LEG-934): the named
       // runs' scores, or every open run's on a resync.
-      if (message.resync) prefix([baseUrl, "workflow-run-scores"])
-      else for (const runId of message.run_ids ?? []) exact(queryKeys.workflowRunScores(baseUrl, runId))
+      if (message.resync) {
+        prefix([baseUrl, "workflow-run-scores"])
+        prefix([baseUrl, "eval-scorecard"])
+        prefix([baseUrl, "eval-trials"])
+        break
+      }
+      for (const runId of message.run_ids ?? []) exact(queryKeys.workflowRunScores(baseUrl, runId))
+      // The named evals' scorecards, every filter of each, and their
+      // trials, whose runs the scores are of (LEG-914).
+      for (const name of message.evals ?? []) {
+        prefix(queryKeys.evalScorecards(baseUrl, name))
+        exact(queryKeys.evalTrials(baseUrl, name))
+      }
       break
     case "usage_changed":
       // The process that reads the subscriptions' usage kept a reading.

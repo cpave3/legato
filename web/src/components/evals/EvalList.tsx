@@ -1,4 +1,3 @@
-import { Link } from "react-router-dom"
 import { AlertTriangle, CircleCheck, CircleX } from "lucide-react"
 import type { EvalDiagnostic, EvalSummary } from "../../lib/evals"
 import { sourceLabel } from "../../lib/workflowView"
@@ -18,13 +17,14 @@ function EvalState({ item }: { item: EvalSummary }) {
 const kinds = { live: "Live", pure: "Pure" }
 const modes = { rotate: "Rotate", shadow: "Shadow" }
 
-// Subject names what the eval measures: its workflow (a link to it) and
-// the step variants change, or a pure eval's own steps.
+// Subject names what the eval measures: its workflow and the step
+// variants change, or a pure eval's own steps. The row is the link to the
+// eval's page, which links the workflow.
 function Subject({ item }: { item: EvalSummary }) {
   const step = item.subject.step ? <> · step <span className="font-lw-mono">{item.subject.step}</span></> : null
   if (item.subject.inline) return <>Its own steps{step}</>
   if (!item.subject.workflow) return null
-  return <>Measures <Link to={`/workflows/${encodeURIComponent(item.subject.workflow)}`} className="text-lw-link hover:underline">{item.subject.workflow}</Link>{step}</>
+  return <>Measures <span className="font-lw-mono">{item.subject.workflow}</span>{step}</>
 }
 
 // Problems lists an eval's errors, then its warnings, each where it is in
@@ -44,7 +44,7 @@ function Problems({ item }: { item: EvalSummary }) {
 
 function EvalRow({ item }: { item: EvalSummary }) {
   const variants = item.variants ?? []
-  return <ListRow label={item.name}
+  return <ListRow label={item.name} to={`/workflows/evals/${encodeURIComponent(item.name)}`}
     meta={<>
       {item.kind && <Chip>{kinds[item.kind]}</Chip>}
       {item.mode && <Chip>{modes[item.mode]}</Chip>}
@@ -63,7 +63,8 @@ function EvalRow({ item }: { item: EvalSummary }) {
     footer={<Problems item={item} />} />
 }
 
-// EvalList is the Evals tab's list (LEG-911): the evals that do not load
+// EvalList is the Evals tab's list (LEG-911), each row a link to the
+// eval's page (LEG-914): the evals that do not load
 // first, then the live and the pure ones, each with its kind, subject,
 // variants and tags.
 export function EvalList({ evals }: { evals: EvalSummary[] }) {
