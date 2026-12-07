@@ -121,165 +121,228 @@ type ACPBridgeOptions struct {
 // (the agent's tmux session is killed) or the agent exits. It is the agent
 // pane's foreground process: the agent is its child, so both outlive any
 // restart of Legato, and Legato finds the bridge again from its lockfile.
-func RunACPBridge(ctx context.Context, s *store.Store, opts ACPBridgeOptions) (runErr error) {
-	tool, ok := ACPTools[opts.Tool]
-	if !ok {
-		return fmt.Errorf("unknown ACP agent tool %q", opts.Tool)
-	}
-	if opts.TaskID == "" {
-		return fmt.Errorf("task ID is required")
-	}
-	if len(opts.Command) == 0 {
-		return fmt.Errorf("the agent's command is required")
-	}
-	runtimeDir := opts.RuntimeDir
-	if runtimeDir == "" {
-		runtimeDir = ipc.SocketDir()
-	}
-	host := opts.Host
-	if host == nil {
-		host = StoreBridgeHost(s)
-	}
-	session, err := host.Session(ctx, opts.TaskID, opts.ExecutionID)
+func RunACPBridge(ctx context.Context, s *store.Store, opts ACPBridgeOptions) error {
+	run, err := prepareACPRun(ctx, s, opts)
 	if err != nil {
 		return err
 	}
-	if session.Endpoint != "" && endpointAlive(ctx, session.Endpoint) {
-		return fmt.Errorf("task %s is already bridged by a live session", opts.TaskID)
-	}
-	cwd := opts.CWD
-	if cwd == "" {
-		cwd, _ = os.Getwd()
-	}
-	label := tool.Profile.Label
-	out := newTranscript(opts.Transcript, label)
-	defer out.close()
-
-	start := opts.StartAgent
-	if start == nil {
-		start = startACPAgent
-	}
-	logPath := acpbridge.StatePath(runtimeDir, opts.TaskID, ".log")
-	agent, err := start(ctx, opts.Command, append(os.Environ(), tool.Env...), logPath)
+	defer run.out.close()
+	agent, err := run.start(ctx, run.command, append(os.Environ(), run.tool.Env...), run.logPath)
 	if err != nil {
-		return fmt.Errorf("starting %s: %w", label, err)
+		return fmt.Errorf("starting %s: %w", run.label(), err)
 	}
 	defer agent.Kill()
-
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return fmt.Errorf("listening for the bridge: %w", err)
-	}
-	defer listener.Close()
-	token, err := bridgeToken()
+	endpoint, err := run.listen()
 	if err != nil {
 		return err
 	}
-	port := listener.Addr().(*net.TCPAddr).Port
-	endpoint := fmt.Sprintf("http://127.0.0.1:%d/%s", port, token)
+	defer run.listener.Close()
+	bridge := acpbridge.New(run.bridgeOptions(ctx, agent))
+	defer bridge.Close()
+	serveErr, stopServing := serve(bridge.Handler(), run.listener)
+	defer stopServing()
+	unpublish, err := run.publish(ctx, endpoint)
+	if err != nil {
+		return err
+	}
+	defer unpublish()
 
-	report := func(what string, call func(context.Context) error) {
-		reportCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer stop()
-		if err := call(reportCtx); err != nil {
-			log.Printf("%s bridge: %s was not reported: %v", opts.Tool, what, err)
-		}
+	run.out.line(fmt.Sprintf("%s for task %s. The conversation is in Legato's panel; type a line here and press Enter to send it.", run.label(), run.opts.TaskID))
+	if err := run.open(ctx, bridge); err != nil {
+		return err
 	}
+	// The tmux session going away (SIGHUP) or a stop (SIGTERM): the turn
+	// cancelled, the session closed, and the agent given time to save.
+	defer run.stop(bridge, agent)
+	return run.wait(ctx, agent, serveErr)
+}
+
+// acpRun is one run of an ACP agent with its bridge, as RunACPBridge does it.
+type acpRun struct {
+	opts       ACPBridgeOptions
+	tool       ACPTool
+	host       BridgeHost
+	session    BridgeSession
+	runtimeDir string
+	cwd        string
+	command    []string
+	logPath    string
+	start      func(ctx context.Context, command []string, env []string, logPath string) (ACPAgentProcess, error)
+	out        *transcript
+	listener   net.Listener
+	port       int
+	// token is the endpoint's secret path.
+	token string
+}
+
+// prepareACPRun checks the options and that the task's agent is this run's
+// to bridge.
+func prepareACPRun(ctx context.Context, s *store.Store, opts ACPBridgeOptions) (*acpRun, error) {
+	tool, ok := ACPTools[opts.Tool]
+	switch {
+	case !ok:
+		return nil, fmt.Errorf("unknown ACP agent tool %q", opts.Tool)
+	case opts.TaskID == "":
+		return nil, fmt.Errorf("task ID is required")
+	case len(opts.Command) == 0:
+		return nil, fmt.Errorf("the agent's command is required")
+	}
+	run := &acpRun{opts: opts, tool: tool, host: opts.Host, runtimeDir: opts.RuntimeDir, cwd: opts.CWD, command: opts.Command, start: opts.StartAgent}
+	if run.runtimeDir == "" {
+		run.runtimeDir = ipc.SocketDir()
+	}
+	if run.host == nil {
+		run.host = StoreBridgeHost(s)
+	}
+	if run.cwd == "" {
+		run.cwd, _ = os.Getwd()
+	}
+	if run.start == nil {
+		run.start = startACPAgent
+	}
+	run.logPath = acpbridge.StatePath(run.runtimeDir, opts.TaskID, ".log")
+	session, err := run.host.Session(ctx, opts.TaskID, opts.ExecutionID)
+	if err != nil {
+		return nil, err
+	}
+	if session.Endpoint != "" && endpointAlive(ctx, session.Endpoint) {
+		return nil, fmt.Errorf("task %s is already bridged by a live session", opts.TaskID)
+	}
+	run.session = session
+	run.out = newTranscript(opts.Transcript, tool.Profile.Label)
+	return run, nil
+}
+
+func (r *acpRun) label() string { return r.tool.Profile.Label }
+
+// listen opens the bridge's loopback port, behind a secret path.
+func (r *acpRun) listen() (string, error) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return "", fmt.Errorf("listening for the bridge: %w", err)
+	}
+	token, err := bridgeToken()
+	if err != nil {
+		listener.Close()
+		return "", err
+	}
+	r.listener, r.port, r.token = listener, listener.Addr().(*net.TCPAddr).Port, token
+	return fmt.Sprintf("http://127.0.0.1:%d/%s", r.port, token), nil
+}
+
+// report tells the host something the bridge saw, without failing the run.
+func (r *acpRun) report(ctx context.Context, what string, call func(context.Context) error) {
+	reportCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer stop()
+	if err := call(reportCtx); err != nil {
+		log.Printf("%s bridge: %s was not reported: %v", r.opts.Tool, what, err)
+	}
+}
+
+func (r *acpRun) bridgeOptions(ctx context.Context, agent ACPAgentProcess) acpbridge.Options {
 	var servers []acpbridge.MCPServer
-	if opts.LegatoBin != "" {
-		servers = []acpbridge.MCPServer{legatoMCPServer(opts.LegatoBin)}
+	if r.opts.LegatoBin != "" {
+		servers = []acpbridge.MCPServer{legatoMCPServer(r.opts.LegatoBin)}
 	}
-	bridge := acpbridge.New(acpbridge.Options{
-		TaskID: opts.TaskID, Token: token, CWD: cwd, Profile: tool.Profile,
+	host := r.host
+	return acpbridge.Options{
+		TaskID: r.opts.TaskID, Token: r.token, CWD: r.cwd, Profile: r.tool.Profile,
 		AgentInput: agent.Stdin, AgentOutput: agent.Stdout,
-		SystemPrompt: opts.SystemPrompt, ResumeSessionID: opts.ResumeSessionID,
-		Model: opts.Model, Mode: opts.Mode, MCPServers: servers,
-		OnIdentity: nativeIdentityRecorder(ctx, host, opts.TaskID, session, opts.Tool, ""),
+		SystemPrompt: r.opts.SystemPrompt, ResumeSessionID: r.opts.ResumeSessionID,
+		Model: r.opts.Model, Mode: r.opts.Mode, MCPServers: servers,
+		OnIdentity: nativeIdentityRecorder(ctx, host, r.opts.TaskID, r.session, r.opts.Tool, ""),
 		OnActivity: func(activity string) {
 			if activity == acpbridge.ActivityIdle {
 				// Legato's word for an agent between turns is no activity.
 				activity = ""
 			}
-			report("activity", func(ctx context.Context) error { return host.Activity(ctx, activity, cwd) })
+			r.report(ctx, "activity", func(ctx context.Context) error { return host.Activity(ctx, activity, r.cwd) })
 		},
 		OnTurnEnded: func(reason string) {
-			report("the end of a turn", func(ctx context.Context) error { return host.TurnEnded(ctx, reason) })
+			r.report(ctx, "the end of a turn", func(ctx context.Context) error { return host.TurnEnded(ctx, reason) })
 		},
 		OnUserMessage: func(text string) {
-			report("a user message", func(ctx context.Context) error { return host.OperatorTurn(ctx, text) })
+			r.report(ctx, "a user message", func(ctx context.Context) error { return host.OperatorTurn(ctx, text) })
 		},
-		OnTools: reportToolCalls(ctx, host, opts.Tool),
-		OnEvent: out.event,
-	})
-	defer bridge.Close()
+		OnTools: reportToolCalls(ctx, host, r.opts.Tool),
+		OnEvent: r.out.event,
+	}
+}
 
-	server := &http.Server{Handler: bridge.Handler()}
-	serveErr := make(chan error, 1)
-	go func() { serveErr <- server.Serve(listener) }()
-	defer func() {
+// serve serves the bridge until stop is called.
+func serve(handler http.Handler, listener net.Listener) (<-chan error, func()) {
+	server := &http.Server{Handler: handler}
+	served := make(chan error, 1)
+	go func() { served <- server.Serve(listener) }()
+	return served, func() {
 		shutdownCtx, stop := context.WithTimeout(context.Background(), 2*time.Second)
 		defer stop()
 		_ = server.Shutdown(shutdownCtx)
-	}()
+	}
+}
 
-	if err := acpbridge.WriteLockfile(runtimeDir, opts.TaskID, acpbridge.Lockfile{
-		PID: os.Getpid(), Port: port, CWD: cwd, SessionID: opts.TaskID, URL: endpoint,
+// publish writes the lockfile and binds the agent to the endpoint. It is
+// bound before the session opens: the panel shows the agent starting, and
+// the bridge holds a message sent meanwhile until it can send it.
+func (r *acpRun) publish(ctx context.Context, endpoint string) (func(), error) {
+	if err := acpbridge.WriteLockfile(r.runtimeDir, r.opts.TaskID, acpbridge.Lockfile{
+		PID: os.Getpid(), Port: r.port, CWD: r.cwd, SessionID: r.opts.TaskID, URL: endpoint,
 		StartedAt: time.Now().UnixMilli(), Version: acpbridge.Version,
 	}); err != nil {
-		return err
+		return nil, err
 	}
-	defer acpbridge.RemoveLockfile(runtimeDir, opts.TaskID, endpoint)
-
-	// Bound before the session opens: the panel shows the agent starting,
-	// and the bridge holds a message sent meanwhile until it can send it.
-	if err := host.Bind(ctx, endpoint); err != nil {
-		return err
+	if err := r.host.Bind(ctx, endpoint); err != nil {
+		acpbridge.RemoveLockfile(r.runtimeDir, r.opts.TaskID, endpoint)
+		return nil, err
 	}
-	defer func() { _ = host.Unbind(context.Background(), endpoint) }()
+	return func() {
+		_ = r.host.Unbind(context.Background(), endpoint)
+		acpbridge.RemoveLockfile(r.runtimeDir, r.opts.TaskID, endpoint)
+	}, nil
+}
 
-	out.line(fmt.Sprintf("%s for task %s. The conversation is in Legato's panel; type a line here and press Enter to send it.", label, opts.TaskID))
-	startErr := bridge.Start(ctx)
-	var signIn *acpbridge.SignInError
+// open starts the session. An agent that cannot open one (not signed in)
+// stays up, so the panel and the terminal keep saying why until someone
+// stops it; only a failure to save its identity ends the run.
+func (r *acpRun) open(ctx context.Context, bridge *acpbridge.Bridge) error {
+	err := bridge.Start(ctx)
+	var identity *acpbridge.IdentityError
 	switch {
-	case errors.As(startErr, &signIn):
-		// The agent stays up, so the panel and this terminal keep saying why
-		// it cannot work until someone stops it.
-		report("the error", func(ctx context.Context) error { return host.Activity(ctx, store.ActivityError, cwd) })
-	case startErr != nil:
-		var identity *acpbridge.IdentityError
-		if errors.As(startErr, &identity) {
-			return startErr
-		}
-		report("the error", func(ctx context.Context) error { return host.Activity(ctx, store.ActivityError, cwd) })
+	case errors.As(err, &identity):
+		return err
+	case err != nil:
+		r.report(ctx, "the error", func(ctx context.Context) error { return r.host.Activity(ctx, store.ActivityError, r.cwd) })
+	case r.opts.In != nil:
+		go readLines(ctx, r.opts.In, bridge.Send)
 	}
-	if opts.In != nil && startErr == nil {
-		go readLines(ctx, opts.In, bridge.Send)
+	return nil
+}
+
+// stop closes the session and gives the agent its grace to save and exit.
+func (r *acpRun) stop(bridge *acpbridge.Bridge, agent ACPAgentProcess) {
+	grace := r.opts.ShutdownGrace
+	if grace <= 0 {
+		grace = 10 * time.Second
 	}
+	shutdownCtx, stop := context.WithTimeout(context.Background(), grace)
+	defer stop()
+	bridge.Shutdown(shutdownCtx)
+	select {
+	case <-agent.Exited:
+	case <-shutdownCtx.Done():
+		agent.Kill()
+		<-agent.Exited
+	}
+}
 
-	defer func() {
-		// The tmux session going away (SIGHUP) or a stop (SIGTERM): the turn
-		// cancelled, the session closed, and the agent given time to save.
-		grace := opts.ShutdownGrace
-		if grace <= 0 {
-			grace = 10 * time.Second
-		}
-		shutdownCtx, stop := context.WithTimeout(context.Background(), grace)
-		defer stop()
-		bridge.Shutdown(shutdownCtx)
-		select {
-		case <-agent.Exited:
-		case <-shutdownCtx.Done():
-			agent.Kill()
-			<-agent.Exited
-		}
-	}()
-
+// wait runs until the tmux session ends, the agent exits or serving fails.
+func (r *acpRun) wait(ctx context.Context, agent ACPAgentProcess, serveErr <-chan error) error {
 	select {
 	case <-ctx.Done():
 		return nil
 	case <-agent.Exited:
 		if err := agent.Err(); err != nil {
-			return fmt.Errorf("%s exited: %w (see %s)", label, err, logPath)
+			return fmt.Errorf("%s exited: %w (see %s)", r.label(), err, r.logPath)
 		}
 		return nil
 	case err := <-serveErr:

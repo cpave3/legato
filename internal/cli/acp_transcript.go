@@ -74,98 +74,126 @@ func (t *transcript) write() {
 
 // render is the text an event adds to the transcript.
 func (t *transcript) render(event map[string]any) string {
-	field := func(name string) string {
-		value, _ := event[name].(string)
-		return value
-	}
-	// A block opens on a line of its own, after any reply being streamed.
-	block := func(text string) string {
-		prefix := ""
-		if t.streaming {
-			prefix = "\n"
-			t.streaming = false
-		}
-		return prefix + text + "\n"
-	}
-	switch event["type"] {
-	case "transcript_line":
-		return block(field("text"))
-	case "user_message":
-		return block("\n> " + strings.ReplaceAll(field("content"), "\n", "\n> "))
-	case "assistant_text_delta":
-		delta := field("delta")
-		if delta == "" {
-			return ""
-		}
-		prefix := ""
-		if !t.streaming {
-			prefix = "\n"
-		}
-		t.streaming = true
-		return prefix + delta
-	case "assistant_text_done":
-		if t.streaming {
-			t.streaming = false
-			return "\n"
-		}
+	write, known := renderers[str(event, "type")]
+	if !known {
 		return ""
-	case "reasoning_text_done":
-		return block("(thinking) " + firstLineOf(field("text")))
-	case "tool_call_start":
-		name := field("name")
-		summary := ""
-		if display, ok := event["display"].(map[string]any); ok {
-			summary, _ = display["summary"].(string)
+	}
+	return write(t, event)
+}
+
+// renderers write each kind of event the transcript shows.
+var renderers = map[string]func(t *transcript, event map[string]any) string{
+	"transcript_line": func(t *transcript, e map[string]any) string { return t.block(str(e, "text")) },
+	"user_message": func(t *transcript, e map[string]any) string {
+		return t.block("\n> " + strings.ReplaceAll(str(e, "content"), "\n", "\n> "))
+	},
+	"assistant_text_delta": (*transcript).delta,
+	"assistant_text_done":  (*transcript).replyDone,
+	"reasoning_text_done": func(t *transcript, e map[string]any) string {
+		return t.block("(thinking) " + firstLineOf(str(e, "text")))
+	},
+	"tool_call_start":  (*transcript).toolStart,
+	"tool_call_result": (*transcript).toolResult,
+	"permission_request": func(t *transcript, e map[string]any) string {
+		return t.block("Waiting for you in Legato: allow " + str(e, "tool") + ": " + firstLineOf(str(e, "command")) + "?")
+	},
+	"question_request": func(t *transcript, e map[string]any) string {
+		return t.block("Waiting for you in Legato: " + firstLineOf(firstQuestion(e)))
+	},
+	"permission_resolved": func(t *transcript, e map[string]any) string { return t.block("  " + str(e, "decision") + " in Legato") },
+	"question_resolved": func(t *transcript, e map[string]any) string {
+		if dismissed, _ := e["dismissed"].(bool); dismissed {
+			return t.block("  dismissed in Legato")
 		}
-		if summary == "" {
-			return block("[" + name + "]")
-		}
-		return block("[" + name + "] " + firstLineOf(summary))
-	case "tool_call_result":
-		result, _ := event["result"].(map[string]any)
-		if failure, _ := result["error"].(string); failure != "" {
-			return block("  failed: " + firstLineOf(failure))
-		}
-		if code, ok := result["exit_code"].(float64); ok && code != 0 {
-			return block(fmt.Sprintf("  exit %d", int(code)))
-		}
+		return t.block("  answered in Legato")
+	},
+	"permission_timeout": func(t *transcript, _ map[string]any) string { return t.block("  no longer waiting") },
+	"question_timeout":   func(t *transcript, _ map[string]any) string { return t.block("  no longer waiting") },
+	"run_finished":       (*transcript).runFinished,
+	"error":              func(t *transcript, e map[string]any) string { return t.block("! " + str(e, "error")) },
+	"compaction_started": func(t *transcript, _ map[string]any) string { return t.block("Compacting the conversation…") },
+}
+
+func str(event map[string]any, name string) string {
+	value, _ := event[name].(string)
+	return value
+}
+
+// block opens text on a line of its own, after any reply being streamed.
+func (t *transcript) block(text string) string {
+	prefix := ""
+	if t.streaming {
+		prefix = "\n"
+		t.streaming = false
+	}
+	return prefix + text + "\n"
+}
+
+func (t *transcript) delta(event map[string]any) string {
+	delta := str(event, "delta")
+	if delta == "" {
 		return ""
-	case "permission_request":
-		return block("Waiting for you in Legato: allow " + field("tool") + ": " + firstLineOf(field("command")) + "?")
-	case "question_request":
-		text := "a question"
-		if questions, ok := event["questions"].([]any); ok && len(questions) > 0 {
-			if first, ok := questions[0].(map[string]any); ok {
-				if asked, _ := first["question"].(string); asked != "" {
-					text = asked
-				}
-			}
-		}
-		return block("Waiting for you in Legato: " + firstLineOf(text))
-	case "permission_resolved":
-		return block("  " + field("decision") + " in Legato")
-	case "question_resolved":
-		if dismissed, _ := event["dismissed"].(bool); dismissed {
-			return block("  dismissed in Legato")
-		}
-		return block("  answered in Legato")
-	case "permission_timeout", "question_timeout":
-		return block("  no longer waiting")
-	case "run_finished":
-		reason := field("reason")
-		switch reason {
-		case "stop", "":
-			return block("— " + t.label + " is done; it waits for a message.")
-		case "reset":
-			return ""
-		}
-		return block("— the turn ended: " + reason)
-	case "error":
-		return block("! " + field("error"))
-	case "compaction_started":
-		return block("Compacting the conversation…")
+	}
+	prefix := ""
+	if !t.streaming {
+		prefix = "\n"
+	}
+	t.streaming = true
+	return prefix + delta
+}
+
+func (t *transcript) replyDone(map[string]any) string {
+	if !t.streaming {
+		return ""
+	}
+	t.streaming = false
+	return "\n"
+}
+
+func (t *transcript) toolStart(event map[string]any) string {
+	summary := ""
+	if display, ok := event["display"].(map[string]any); ok {
+		summary, _ = display["summary"].(string)
+	}
+	if summary == "" {
+		return t.block("[" + str(event, "name") + "]")
+	}
+	return t.block("[" + str(event, "name") + "] " + firstLineOf(summary))
+}
+
+func (t *transcript) toolResult(event map[string]any) string {
+	result, _ := event["result"].(map[string]any)
+	if failure, _ := result["error"].(string); failure != "" {
+		return t.block("  failed: " + firstLineOf(failure))
+	}
+	if code, ok := result["exit_code"].(float64); ok && code != 0 {
+		return t.block(fmt.Sprintf("  exit %d", int(code)))
 	}
 	return ""
+}
+
+func (t *transcript) runFinished(event map[string]any) string {
+	switch reason := str(event, "reason"); reason {
+	case "stop", "":
+		return t.block("— " + t.label + " is done; it waits for a message.")
+	case "reset":
+		return ""
+	default:
+		return t.block("— the turn ended: " + reason)
+	}
+}
+
+// firstQuestion is the first question a question request asks.
+func firstQuestion(event map[string]any) string {
+	questions, _ := event["questions"].([]any)
+	if len(questions) == 0 {
+		return "a question"
+	}
+	first, _ := questions[0].(map[string]any)
+	if asked, _ := first["question"].(string); asked != "" {
+		return asked
+	}
+	return "a question"
 }
 
 func firstLineOf(text string) string {
