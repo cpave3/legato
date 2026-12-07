@@ -925,4 +925,5 @@ var catalog = []ExecutorSpec{
 	},
 	knowledgeReadSpec,
 	knowledgeSearchSpec,
+	knowledgeWriteSpec,
 }

@@ -1271,6 +1271,25 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "knowledge.write"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/with.knowledge.write"
+              }
+            }
+          }
         }
       ],
       "properties": {
@@ -1353,7 +1372,8 @@
             "learning.packet.prepare",
             "learning.proposals.submit",
             "knowledge.read",
-            "knowledge.search"
+            "knowledge.search",
+            "knowledge.write"
           ],
           "type": "string"
         },
@@ -4879,6 +4899,154 @@
           "folder"
         ],
         "type": "knowledge.search"
+      }
+    },
+    "with.knowledge.write": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "not": {
+            "required": [
+              "body",
+              "body_path"
+            ]
+          }
+        }
+      ],
+      "description": "Write a page of the knowledge base without an agent: create a new page, append a dated section to one, or replace one's body at the version read. The page names the run and step that wrote it, and a retried step never repeats or refuses its own write. With no knowledge base set it fails with knowledge_off; inputs that do not fit the mode fail it with invalid_input.",
+      "properties": {
+        "body": {
+          "description": "The page's Markdown, without frontmatter; for append, the section's text under the heading Legato writes",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "text",
+            "label": "Body",
+            "order": 5
+          }
+        },
+        "body_path": {
+          "description": "In place of body: an earlier step's file output, ${{ steps.\u003cid\u003e.outputs.\u003cfile\u003e.path }}; never a path in an agent's checkout",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "path",
+            "label": "Body file",
+            "order": 6
+          }
+        },
+        "folder": {
+          "description": "create with title: the folder under the knowledge root; the run's repository as \u003cowner\u003e/\u003cname\u003e, else general, when empty",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "string",
+            "label": "Folder",
+            "order": 4
+          }
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "create",
+                "append",
+                "replace"
+              ],
+              "type": "string"
+            },
+            {
+              "pattern": "\\$\\{\\{[^}]*\\}\\}",
+              "type": "string"
+            }
+          ],
+          "description": "create (the default), append or replace",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "string",
+            "label": "Mode",
+            "order": 1
+          }
+        },
+        "path": {
+          "description": "The page's path under the knowledge root, with or without .md; required for append and replace. For create it gives the folder and name",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "string",
+            "label": "Path",
+            "order": 3
+          }
+        },
+        "tags": {
+          "description": "create and replace: the page's tags, a list of strings; replace keeps the page's tags when not given",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "json",
+            "label": "Tags",
+            "order": 7
+          }
+        },
+        "title": {
+          "description": "create: the new page's title, which names it; required unless path is given",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "string",
+            "label": "Title",
+            "order": 2
+          }
+        },
+        "version": {
+          "description": "replace only: the version the page was read at, such as a knowledge.read step's version output",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "string",
+            "label": "Version",
+            "order": 8
+          }
+        }
+      },
+      "title": "Write a knowledge page",
+      "type": "object",
+      "x-legato": {
+        "declared_outputs": false,
+        "group": "Knowledge",
+        "outputs": [
+          {
+            "description": "The page's real path under the knowledge root, with .md",
+            "name": "path",
+            "type": "string"
+          },
+          {
+            "description": "The page's version after the write, sha256: and its hash",
+            "name": "version",
+            "type": "string"
+          },
+          {
+            "description": "A link that opens the page in Obsidian (obsidian://)",
+            "name": "url",
+            "type": "string"
+          }
+        ],
+        "summary": [
+          "path",
+          "title"
+        ],
+        "type": "knowledge.write"
       }
     },
     "with.learning.packet.prepare": {
@@ -8660,6 +8828,30 @@
         ],
         "title": "Search the knowledge base",
         "type": "knowledge.search"
+      },
+      {
+        "description": "Write a page of the knowledge base without an agent: create a new page, append a dated section to one, or replace one's body at the version read. The page names the run and step that wrote it, and a retried step never repeats or refuses its own write. With no knowledge base set it fails with knowledge_off; inputs that do not fit the mode fail it with invalid_input.",
+        "group": "Knowledge",
+        "outputs": [
+          {
+            "name": "path",
+            "type": "string"
+          },
+          {
+            "name": "version",
+            "type": "string"
+          },
+          {
+            "name": "url",
+            "type": "string"
+          }
+        ],
+        "summary": [
+          "path",
+          "title"
+        ],
+        "title": "Write a knowledge page",
+        "type": "knowledge.write"
       }
     ],
     "expressions": {
