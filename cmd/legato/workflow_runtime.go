@@ -338,6 +338,7 @@ func commandAgentService(cfg *config.Config, db *store.Store, workDir string, pr
 	giveAgentsRepositories(agentSvc, repos)
 	giveAgentsCloneHooks(agentSvc, cloneHooksFor(cfg, db))
 	giveAgentsEngrams(agentSvc, db)
+	giveAgentsEvalEngrams(agentSvc, cfg, db)
 	giveAgentsWorkStages(agentSvc, db, bus)
 	return agentSvc, repos, nil
 }

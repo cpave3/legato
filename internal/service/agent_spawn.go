@@ -148,6 +148,9 @@ func (a *agentService) planSpawn(ctx context.Context, taskID string, opt AgentSp
 	if err := s.checkAllowed(); err != nil {
 		return nil, err
 	}
+	if err := s.trialEngram(ctx); err != nil {
+		return nil, err
+	}
 	if err := s.checkScope(ctx); err != nil {
 		return nil, err
 	}
@@ -311,13 +314,34 @@ func (s *agentSpawn) checkTrial() error {
 		return errors.New("a shadow's agent is started unattended: no one is asked anything for it")
 	case !opt.ReadOnlyCheckout || !opt.ThrowawayCheckout:
 		return errors.New("a shadow's agent works on a read-only, throwaway checkout: nothing it writes reaches the host")
-	case opt.Engram != "":
-		return errors.New("a shadow's agent is not started as an engram: its boot would change the real ledger")
 	case opt.SessionPolicy == "resume" || opt.ResumeSessionID != "":
 		return errors.New("a shadow's agent never resumes a conversation")
 	case s.isSwarm() || s.reeve:
 		return errors.New("a shadow's agent is neither a swarm's nor the Reeve")
 	}
+	return nil
+}
+
+// trialEngram points a trial's engram at its trial's copy (LEG-922): the
+// engram boots there, and its session writes there, never in the
+// operator's store. A trial whose copy cannot be found is refused, and a
+// trial's engram is never issued.
+func (s *agentSpawn) trialEngram(ctx context.Context) error {
+	if s.opt.EvalMark == "" || s.opt.Engram == "" {
+		return nil
+	}
+	if s.opt.EngramSeed != "" {
+		return errors.New("a trial's engram is never issued: it boots only in its trial's copy")
+	}
+	homes := s.a.evalEngramHomes()
+	if homes == nil {
+		return errors.New("a trial's engram boots only in its trial's copy, and none can be found here")
+	}
+	home, err := homes.EngramHomeForRun(ctx, s.opt.WorkflowRunID)
+	if err != nil {
+		return fmt.Errorf("a trial's engram boots only in its trial's copy: %w", err)
+	}
+	s.opt.EngramHome = home
 	return nil
 }
 

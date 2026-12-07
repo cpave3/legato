@@ -492,6 +492,7 @@ type agentService struct {
 	brokerEnv                SessionEnvProvider // the host broker's socket and a token; nil without one
 	repos                    JobCloner          // makes clones for agents spawned with a repository; nil without one
 	engrams                  AgentEngrams       // boots engrams for agents started as one; nil without
+	evalEngrams              EvalEngramHomes    // the trials' engram copies (LEG-922); nil refuses a trial's engram
 	cloneHooksMu             sync.Mutex
 	cloneHooks               *CloneHooks // the operator's clone hooks, run on a fresh clone; nil without
 	setupsMu                 sync.Mutex
@@ -855,6 +856,20 @@ func (a *agentService) engramBooter() AgentEngrams {
 	a.sessionEnvMu.Lock()
 	defer a.sessionEnvMu.Unlock()
 	return a.engrams
+}
+
+// SetEvalEngrams lets a trial's agent boot its engram, in its trial's copy
+// (LEG-922). Without it a trial's agent that names an engram is refused.
+func (a *agentService) SetEvalEngrams(homes EvalEngramHomes) {
+	a.sessionEnvMu.Lock()
+	defer a.sessionEnvMu.Unlock()
+	a.evalEngrams = homes
+}
+
+func (a *agentService) evalEngramHomes() EvalEngramHomes {
+	a.sessionEnvMu.Lock()
+	defer a.sessionEnvMu.Unlock()
+	return a.evalEngrams
 }
 
 func (a *agentService) repositories() JobCloner {

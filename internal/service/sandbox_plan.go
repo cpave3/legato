@@ -426,13 +426,27 @@ func claudeToolDir(in SandboxPlanInput) string {
 // allowedInside are mounts that may sit inside a forbidden folder: the parts
 // of Legato's runtime and data folders a session needs.
 func allowedInside(in SandboxPlanInput, path string) bool {
-	for _, ok := range []string{filepath.Dir(in.BrokerSocket), sshSocketMount(in), in.CredentialWrapperDir, in.GHConfigDir, in.JobDir, in.CapabilitiesDir, workflowScratchDir(in),
+	for _, ok := range []string{filepath.Dir(in.BrokerSocket), sshSocketMount(in), in.CredentialWrapperDir, in.GHConfigDir, in.JobDir, in.CapabilitiesDir, workflowScratchDir(in), evalEngramCopyDir(in),
 		filepath.Join(in.DataDir, "claude-mod"), filepath.Join(in.DataDir, "chimera-mod"), filepath.Join(in.DataDir, "repos"), claudeToolDir(in), filepath.Join(in.RuntimeDir, "sandbox", in.ExecutionID)} {
 		if ok != "" && ok != "." && within(path, ok) {
 			return true
 		}
 	}
 	return false
+}
+
+// evalEngramCopyDir is the engram store when it is a trial's engram copy
+// (<data_dir>/eval-engrams/<trial>, LEG-922), else "": the session sees its
+// own copy, and neither the others nor the folder of them all.
+func evalEngramCopyDir(in SandboxPlanInput) string {
+	if in.DataDir == "" || in.Engram.Store == "" {
+		return ""
+	}
+	store := filepath.Clean(in.Engram.Store)
+	if filepath.Dir(store) != filepath.Join(in.DataDir, EvalEngramCopiesFolder) {
+		return ""
+	}
+	return store
 }
 
 // workflowScratchDir is the working directory when it is a workflow step's

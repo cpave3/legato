@@ -19,6 +19,7 @@ func (rt *approvalRuntime) startShadows(cfg *config.Config, db *store.Store, wor
 		return func() {}
 	}
 	evals := evalServiceFor(cfg, db)
+	copies := evalEngramCopiesFor(cfg, db)
 	wake := make(chan struct{}, 1)
 	shadows := service.NewEvalShadows(db, workflows, service.EvalShadowOptions{
 		Evals:   evals.List,
@@ -35,6 +36,8 @@ func (rt *approvalRuntime) startShadows(cfg *config.Config, db *store.Store, wor
 		// The budget and the meter ceiling (LEG-920): a shadow over either
 		// is skipped at once.
 		PreStart: []service.EvalTrialCheck{evalBudgetsFor(cfg, db).ShadowCheck()},
+		// The engram copy (LEG-922), taken after every check passed.
+		Engrams: copies,
 		Queued: func() {
 			select {
 			case wake <- struct{}{}:
@@ -50,6 +53,9 @@ func (rt *approvalRuntime) startShadows(cfg *config.Config, db *store.Store, wor
 		defer ticker.Stop()
 		for {
 			if rt.brokerOwner() {
+				// Copies no live trial holds (a restart, a run that ended
+				// in another process) go first.
+				copies.Sweep(ctx)
 				shadows.StartPending(ctx)
 			}
 			select {

@@ -2,10 +2,13 @@ package service
 
 import (
 	"context"
+	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/cpave3/legato/internal/engine/engram"
 	"github.com/cpave3/legato/internal/engine/sandbox"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/storetest"
@@ -77,7 +80,7 @@ func TestAShadowSpawnIsRefusedWhatItCannotBeGiven(t *testing.T) {
 		"a writable checkout":  func(o *AgentSpawnOptions) { o.ReadOnlyCheckout = false },
 		"a kept checkout":      func(o *AgentSpawnOptions) { o.ThrowawayCheckout = false },
 		"an operator watching": func(o *AgentSpawnOptions) { o.Unattended = false },
-		"an engram":            func(o *AgentSpawnOptions) { o.Engram = "elephant" },
+		"an engram, no copies": func(o *AgentSpawnOptions) { o.Engram = "elephant" },
 		"a resumed session":    func(o *AgentSpawnOptions) { o.SessionPolicy = "resume" },
 		"an unknown mark":      func(o *AgentSpawnOptions) { o.EvalMark = "judge" },
 	} {
@@ -101,5 +104,75 @@ func TestATrialsAgentIsRefusedWithoutTheSandbox(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "sandbox") {
 			t.Errorf("%s spawn: err = %v", opts.EvalMark, err)
 		}
+	}
+}
+
+// fakeEngramHomes are the trials' engram copies: each run's copy, or an
+// error for a run with none.
+type fakeEngramHomes map[string]string
+
+func (f fakeEngramHomes) EngramHomeForRun(_ context.Context, runID string) (string, error) {
+	if home, ok := f[runID]; ok {
+		return home, nil
+	}
+	return "", errors.New("no copy")
+}
+
+// A trial's engram boots only in its trial's copy (LEG-922): never in the
+// operator's store, never when the copy cannot be found, and it is never
+// issued there.
+func TestATrialsEngramBootsOnlyInItsTrialsCopy(t *testing.T) {
+	ctx := context.Background()
+	for _, mark := range []string{store.ExecutionEvalShadow, store.ExecutionEvalTrial} {
+		backend := &fakeBackend{}
+		svc, _ := shadowService(t, backend)
+		// The copy is in the data folder, where the sandbox shows it alone.
+		base := &svc.(*agentService).sandbox.Base
+		// Its parent is forbidden: keep it apart from the home.
+		base.RuntimeDir = filepath.Join(t.TempDir(), "run", "legato")
+		dataDir := base.Home + "-data"
+		base.DataDir = dataDir
+		copyHome := filepath.Join(dataDir, EvalEngramCopiesFolder, "et-1")
+		if err := os.MkdirAll(copyHome, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		cli := &fakeEngramCLI{where: testWhere, ids: []engram.Identity{{Name: "mneme"}}, boot: engram.BootResult{Packet: "# mneme\n"}}
+		engrams, _ := bootService(cli)
+		svc.(interface{ SetEngrams(AgentEngrams) }).SetEngrams(engrams)
+		opts := shadowOptions(t.TempDir())
+		if mark == store.ExecutionEvalTrial {
+			opts = AgentSpawnOptions{Start: StartWorkflow, WorkingDir: t.TempDir(), EvalMark: mark, Unattended: true}
+		}
+		opts.Engram, opts.WorkflowRunID = "mneme", "wr-1"
+
+		// No copies here: refused.
+		if err := svc.SpawnAgent(ctx, "task-1", 0, 0, opts); err == nil {
+			t.Fatalf("%s: a trial's engram started with no copy to boot in", mark)
+		}
+		homes := fakeEngramHomes{"wr-other": copyHome}
+		svc.(interface{ SetEvalEngrams(EvalEngramHomes) }).SetEvalEngrams(homes)
+		if err := svc.SpawnAgent(ctx, "task-1", 0, 0, opts); err == nil {
+			t.Fatalf("%s: a trial's engram started with no copy of its run", mark)
+		}
+		seeded := opts
+		seeded.EngramSeed, homes["wr-1"] = "be someone", copyHome
+		if err := svc.SpawnAgent(ctx, "task-1", 0, 0, seeded); err == nil {
+			t.Fatalf("%s: a trial's engram was issued", mark)
+		}
+		if cli.boots != 0 {
+			t.Fatalf("%s: engram booted %d times before a spawn was allowed", mark, cli.boots)
+		}
+		// Asked for the operator's store, it boots in the copy all the same.
+		opts.EngramHome = ""
+		if err := svc.SpawnAgent(ctx, "task-1", 0, 0, opts); err != nil {
+			t.Fatalf("%s: %v", mark, err)
+		}
+		if cli.boots != 1 || cli.home != copyHome {
+			t.Fatalf("%s: booted %d times in store %q, want once in the copy %q", mark, cli.boots, cli.home, copyHome)
+		}
+		if got := mounted(backend.plans[len(backend.plans)-1])[copyHome]; got.Kind != sandbox.ReadWrite {
+			t.Fatalf("%s: the copy is mounted %+v", mark, got)
+		}
+		_ = svc.KillAgent(ctx, "task-1")
 	}
 }

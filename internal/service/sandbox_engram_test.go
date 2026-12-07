@@ -58,6 +58,30 @@ func TestAnEngramStoreInsideLegatosStateIsRefused(t *testing.T) {
 	}
 }
 
+// A trial's engram boots in its copy under the data folder (LEG-922): that
+// one copy is mounted, never the folder of all of them nor another trial's.
+func TestATrialsEngramCopyInLegatosDataFolderIsMounted(t *testing.T) {
+	t.Parallel()
+	in := engramInput()
+	copies := filepath.Join(in.DataDir, EvalEngramCopiesFolder)
+	in.Engram.Store = filepath.Join(copies, "et-1")
+	in.FS.(fakeFS)[in.Engram.Store] = "dir"
+	plan, err := BuildSandboxPlan(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mounted(plan)[in.Engram.Store]; got.Kind != sandbox.ReadWrite {
+		t.Fatalf("copy mount = %+v", got)
+	}
+	for _, store := range []string{copies, filepath.Join(copies, "et-1", "identities")} {
+		in.Engram.Store = store
+		in.FS.(fakeFS)[store] = "dir"
+		if _, err := BuildSandboxPlan(in); err == nil {
+			t.Errorf("%s was mounted as a trial's copy", store)
+		}
+	}
+}
+
 func TestANormalSessionHasNoEngramMounts(t *testing.T) {
 	t.Parallel()
 	plan, err := BuildSandboxPlan(baseInput())

@@ -66,6 +66,17 @@ func newShadowStartFixture(t *testing.T, enabled bool, extra ...WorkflowExecutor
 // made from the fixture (budgets, LEG-920).
 func newShadowStartFixtureWith(t *testing.T, enabled bool, preStart func(*shadowStartFixture) []EvalTrialCheck, extra ...WorkflowExecutor) *shadowStartFixture {
 	t.Helper()
+	var configure func(*shadowStartFixture, *EvalShadowOptions)
+	if preStart != nil {
+		configure = func(f *shadowStartFixture, opts *EvalShadowOptions) { opts.PreStart = preStart(f) }
+	}
+	return newShadowStartFixtureOpts(t, enabled, configure, extra...)
+}
+
+// newShadowStartFixtureOpts is newShadowStartFixture with the shadow
+// options set from the fixture by configure.
+func newShadowStartFixtureOpts(t *testing.T, enabled bool, configure func(*shadowStartFixture, *EvalShadowOptions), extra ...WorkflowExecutor) *shadowStartFixture {
+	t.Helper()
 	chat := &byStepExecutor{typeName: ChatSendStepType, failures: map[string][]error{}, outputs: map[string]map[string]any{"post": {"message_id": "m1"}}}
 	workflows, db := controlService(t, append([]WorkflowExecutor{chat}, extra...)...)
 	f := &shadowStartFixture{db: db, workflows: workflows, chat: chat, evals: t.TempDir(), sandboxOn: true, max: 2}
@@ -88,8 +99,8 @@ func newShadowStartFixtureWith(t *testing.T, enabled bool, preStart func(*shadow
 	if enabled {
 		opts.Enabled = func() bool { return true }
 	}
-	if preStart != nil {
-		opts.PreStart = preStart(f)
+	if configure != nil {
+		configure(f, &opts)
 	}
 	f.shadows = NewEvalShadows(db, workflows, opts)
 	workflows.OnRunCreated(f.shadows)
