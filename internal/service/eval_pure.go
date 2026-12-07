@@ -31,9 +31,10 @@ import (
 // copy, and its run: the subject's definition as it was when the cell was
 // made, the case's inputs, the variant bound, its own task marked
 // legato.eval, its fixture task as its card, every agent marked eval and
-// working in the world (placeInTrialWorld). When the run ends: the copy is
-// removed, an infra failure ends the trial unscored, the Ended hooks run
-// (LEG-929 keeps artifacts there) and the world is torn down.
+// working in the world (placeInTrialWorld). When the run ends: an infra
+// failure ends the trial unscored, the Ended hooks run (its artifacts kept,
+// then its skill_check scorers, LEG-929), and then its engram copy and its
+// world are removed (its task archived and its plans withdrawn).
 
 // EvalPendingQueued is the reason of a cell waiting its turn: it holds no
 // place in evals.max_concurrent and counts as no trial today until it
@@ -50,9 +51,10 @@ type EvalPureWorlds interface {
 	TearDown(ctx context.Context, trial string) error
 }
 
-// EvalTrialEnded is told of a pure trial whose run ended, before its world
-// is torn down: where its artifacts are kept and its skill_check scorers
-// run (LEG-929).
+// EvalTrialEnded is told of an eval-started trial whose run ended, before
+// its world is torn down (a pure trial) or its engram copy removed (a
+// shadow): in order, where its artifacts are kept (EvalArtifacts.Keep)
+// and its skill_check scorers run on them (LEG-929).
 type EvalTrialEnded func(ctx context.Context, trial store.EvalTrial)
 
 // EvalPureOptions are what pure evals read, each on every call.
@@ -386,6 +388,13 @@ func (p *EvalPure) start(ctx context.Context, cell store.EvalTrial) bool {
 	}
 	if err := p.db.SetEvalTrialWorld(ctx, cell.ID, world.Dir, world.TaskID); err != nil {
 		return p.end(ctx, cell, EvalUnscoredStartFailed+": "+err.Error())
+	}
+	// The commit the world starts at: its kept diff and changed files are
+	// read against it when the run ends (LEG-929).
+	if world.Base != "" {
+		if err := p.db.RecordEvalTrialBase(ctx, cell.ID, world.Base); err != nil {
+			return p.end(ctx, cell, EvalUnscoredStartFailed+": "+err.Error())
+		}
 	}
 	var definition workflowengine.Definition
 	if err := json.Unmarshal([]byte(cell.DefinitionJSON), &definition); err != nil {

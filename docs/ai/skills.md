@@ -82,6 +82,10 @@ Chimera's facts are from its source at 5bb563c (`packages/mods/src/index.ts`, `p
 
 `SkillsAdapter.SkillCommand(name, args)` is the message that runs a skill as the operator would; an `agent.message` step with `skill` sends it (LEG-752). See [Workflows](workflows.md).
 
+### Checked by an eval
+
+A `skill_check` scorer (LEG-929) runs a script of a skill (by folder name, on and usable in `SkillService.List`) from the skills folder itself, never an execution's copy, on a trial's kept changed files: in a plugin action's sandbox with the skill mounted read-only at `/legato/skill` (the skills folder stays a forbidden path; only that one skill is shown). A skill off, missing or in error scores `unknown`. Its script's content hash is in the scorer's digest (`service.SkillScriptHash`). See [Evals](evals.md) § skill_check.
+
 ## The sandbox
 
 - The execution's folder (`SandboxPlanInput.CapabilitiesDir`, set by `sandboxPrefix` when it exists) is mounted read-only at its own path, and allowed inside the data folder (`allowedInside`). The data folder itself stays hidden, so no execution sees another's. Claude Code loads a plugin from a read-only folder (checked under bwrap).

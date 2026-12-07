@@ -118,7 +118,7 @@ In the web UI, the **Evals** tab on the Workflows page lists every eval: those t
 
 ## Scoring live runs
 
-A live eval scores its workflow's runs by itself: each run that ends after the eval (or one of its scorers) was first loaded gets its scores, with nothing to ask. Runs that ended before get none. Editing a scorer makes it a new version: runs after the edit get its new scores, and earlier scores stay as they were. `check` and `trace` scores come as the run ends; a `threshold` score comes a little later, once Legato has read the run's token usage. `model` and `skill_check` scores wait as `pending`, and a `human` score waits for you (see [Your own score](#your-own-score)).
+A live eval scores its workflow's runs by itself: each run that ends after the eval (or one of its scorers) was first loaded gets its scores, with nothing to ask. Runs that ended before get none. Editing a scorer makes it a new version: runs after the edit get its new scores, and earlier scores stay as they were. `check` and `trace` scores come as the run ends; a `threshold` score comes a little later, once Legato has read the run's token usage. A `skill_check` score comes when a trial an eval started ends (see [Checking a trial with a skill](#checking-a-trial-with-a-skill)); `model` scores wait as `pending`, and a `human` score waits for you (see [Your own score](#your-own-score)).
 
 Each score is `scored`, or says why not: `unknown` (something it needs was not recorded, such as the tool calls of an agent tool that does not report them, or a run that failed for an infrastructure reason), `error` (`bad_path` when a path reads nothing, `timeout`, retried once) or `skipped` (its step never ran). None of these counts as a fail. A scorer `at: { step: <id> }` scores the step's last attempt, once for each pass of a loop.
 
@@ -303,10 +303,8 @@ Run a pure eval with `legato eval run <eval>`, `legato eval run --tag <tag>` for
 - Before each trial: Legato's sandbox must be on (else the trial is skipped, `sandbox_off`), the eval's budget must allow it (else it stays pending until the budget does, and is skipped after 7 days), and the variant's tool must be ready (else it is skipped with the reason). Then its fixture is made.
 - The trial's agent works in its fixture's folder, never in yours. An agent step that names a folder outside the fixture, or a repository to clone, is refused. Its engram, if it has one, boots in a copy, so your engram's memories are not changed.
 - Steps that would send something (a chat message, a ticket) send nothing: what they would have sent is kept on the run page, as in a shadow.
-- When the run ends, its scores are written, then the fixture's task is archived and its folder, knowledge base and engram copy are removed.
+- When the run ends, Legato keeps what the trial left: the diff against the fixture's commit, the changed files (2 MiB in all at most), the knowledge pages it wrote and the questions it asked the Reeve. Then its `skill_check` scorers run on the kept files, and its other scores are written. Then the fixture's task is archived, its plans withdrawn, and its folder, knowledge base and engram copy removed.
 - A trial that infrastructure stopped is unscored (`infra`), with the cause beside it, and never counts against the agent: a fixture that could not be cloned (`clone_failed`), an agent Legato refused to start (`spawn_refused`), an agent with no broker (`no_broker`), or an agent that was running when Legato or the machine stopped (`interrupted`). Its place goes to the next trial at once. An eval trial is never resumed after a restart, unlike an ordinary workflow step: the trial ends and the next one starts.
-
-Nothing of a trial (its diff, changed files, pages written, Reeve questions) is kept after it ends yet: that comes with a later release.
 
 ### On a schedule
 
@@ -319,3 +317,17 @@ schedule: { every: daily, at: "02:00" }
 Each due time makes every trial of the eval once, as `legato eval run` would. A due time Legato missed (it was not running, or the machine was asleep) is skipped, unless the schedule says `catch_up: once`: then the newest missed due time runs once when Legato is back, for an eval that has run before. `enabled: false` turns the schedule off. The schedule follows your machine's time zone unless it names a `timezone`.
 
 Scheduled trials wait for the budget like any other: one the budget holds stays pending and starts when the budget allows, at the latest the next day, and is skipped (`budget_expired`) after 7 days pending. A trial only waiting its turn behind others never expires.
+
+### Checking a trial with a skill
+
+A `skill_check` scorer runs a check script from one of your [skills](/legato/agent-tools/skills/) on the files a trial changed. Today that is the clean-ui skill's slop scan:
+
+```yaml
+scorers:
+  - { name: no-slop, kind: skill_check, at: run, type: pass, skill: clean-ui, script: scripts/slop-scan.sh }
+```
+
+- The script runs from your skills folder, in a sandbox of its own: it reads the trial's kept files and the skill, read-only, with no network and none of your credentials. It is given each changed file by its path.
+- No candidates is a pass. Candidates are a fail, and the score's reason says how many, by signal.
+- The score is `unknown`, never a pass or a fail, when the script says it checked no signal (the slop scan without ripgrep), when the skill is off, missing or broken, when the trial's changed files were over 2 MiB and not all kept, and for a run no eval started (a live run keeps no files).
+- It reads the kept files, so a re-score gives the same result after the trial is gone. Changing the script makes the scorer a new version.

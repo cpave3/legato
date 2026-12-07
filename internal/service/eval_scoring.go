@@ -68,8 +68,8 @@ type EvalScoreRequest struct {
 }
 
 // EvalScorerKind scores one kind of scorer. A kind it has none for scores
-// pending: model (LEG-932), human (LEG-915) and skill_check (LEG-929) plug
-// in here with SetKind.
+// pending: model (LEG-932), human (LEG-915) and skill_check (LEG-929,
+// EvalSkillCheck.Score) plug in here with SetKind.
 type EvalScorerKind func(ctx context.Context, req EvalScoreRequest) workflowengine.ScoreOutcome
 
 // EvalScoringOptions are what scoring reads.
@@ -181,6 +181,33 @@ func (s *EvalScoring) RunEnded(ctx context.Context, end WorkflowRunEnd) {
 		if loaded.Eval.Kind == workflowengine.EvalPure && loaded.Name == trialEval ||
 			loaded.Eval.Kind == workflowengine.EvalLive && loaded.Eval.Subject.Workflow == view.Run.WorkflowName {
 			s.sweepEval(ctx, loaded)
+		}
+	}
+}
+
+// ScoreTrialKind scores a trial's run with its eval's scorers of one kind
+// now, in whatever process calls it: the after-trial step that runs the
+// skill_check scorers before the trial's world is torn down (LEG-929). A
+// score it cannot make yet stays pending for the sweep.
+func (s *EvalScoring) ScoreTrialKind(ctx context.Context, trial store.EvalTrial, kind string) {
+	if trial.RunID == nil {
+		return
+	}
+	s.scoring.Lock()
+	defer s.scoring.Unlock()
+	written := &scoresWritten{}
+	defer func() { s.Changed(written.payload()) }()
+	for _, loaded := range s.liveEvals(ctx) {
+		if loaded.Name != trial.EvalName {
+			continue
+		}
+		for _, scorer := range loaded.Eval.Scorers {
+			if scorer.Kind != kind {
+				continue
+			}
+			if err := s.scoreRun(ctx, written, loaded, scorer, *trial.RunID); err != nil {
+				log.Printf("evals: scoring trial %s with %s/%s: %v", trial.ID, loaded.Name, scorer.Name, err)
+			}
 		}
 	}
 }

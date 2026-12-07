@@ -88,6 +88,9 @@ type EvalShadowOptions struct {
 	// start; nil takes none, and a trial's agent that boots an engram is
 	// then refused.
 	Engrams EvalTrialEngrams
+	// Ended are told of each trial whose run ended, before its engram copy
+	// is removed: its artifacts kept, then its skill_check scorers (LEG-929).
+	Ended []EvalTrialEnded
 	// Queued is told a trial was queued, to wake what starts it; nil for
 	// nothing.
 	Queued func()
@@ -385,26 +388,27 @@ func (s *EvalShadows) unscored(ctx context.Context, trial store.EvalTrial, cause
 	return cause
 }
 
-// RunEnded removes a trial's engram copy when its run ends, and ends a
-// trial whose run failed with an infrastructure code unscored: infra
-// (WorkflowRunEndedListener). It is idempotent.
+// RunEnded ends a shadow trial whose run ended (WorkflowRunEndedListener):
+// a failure with an infrastructure code ends it unscored: infra, the Ended
+// hooks are told (its artifacts kept, then its skill_check scorers,
+// LEG-929), then its engram copy is removed. It is idempotent.
 func (s *EvalShadows) RunEnded(ctx context.Context, end WorkflowRunEnd) {
 	trial, err := s.db.EvalTrialOfRun(ctx, end.RunID)
 	if err != nil {
 		return
 	}
-	s.removeCopy(trial.ID)
-	if end.Gone || end.Status != "failed" || trial.Status == store.EvalTrialUnscored {
-		return
-	}
-	view, err := s.db.GetWorkflowRun(ctx, end.RunID)
-	if err != nil {
-		return
-	}
-	if code := infraCode(view); code != "" {
-		if err := s.db.SetEvalTrialStatus(ctx, trial.ID, store.EvalTrialUnscored, EvalInfra+": "+code); err != nil {
-			log.Printf("evals: ending trial %s unscored: %v", trial.ID, err)
+	defer s.removeCopy(trial.ID)
+	if !end.Gone && end.Status == "failed" && trial.Status != store.EvalTrialUnscored {
+		if view, err := s.db.GetWorkflowRun(ctx, end.RunID); err == nil {
+			if code := infraCode(view); code != "" {
+				if err := s.db.SetEvalTrialStatus(ctx, trial.ID, store.EvalTrialUnscored, EvalInfra+": "+code); err != nil {
+					log.Printf("evals: ending trial %s unscored: %v", trial.ID, err)
+				}
+			}
 		}
+	}
+	for _, ended := range s.opts.Ended {
+		ended(ctx, trial)
 	}
 }
 

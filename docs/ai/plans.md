@@ -4,7 +4,7 @@ The user guide is [Plans](../../site/src/content/docs/using/plans.md) (on the si
 
 Legato plans are distinct from [designs](designs.md) (canvases of live HTML frames, LEG-768), which share their lifecycle but not their code or tables, from swarm decomposition plans (`legato swarm propose-plan`, [Swarm](swarm.md)) and from review tours.
 
-**Eval tasks** (LEG-916): the Plans page (`PlanService.List`), the queue (`Queue`) and its count (`QueueCount`) leave out an eval task's plans (`listedPlans`, `IsEval`); a task's own plans (`ArtifactService.TaskArtifacts`) are read by its ID as before. See [Evals](evals.md) § The eval mark.
+**Eval tasks** (LEG-916): the Plans page (`PlanService.List`), the queue (`Queue`) and its count (`QueueCount`) leave out an eval task's plans (`listedPlans`, `IsEval`); a task's own plans (`ArtifactService.TaskArtifacts`) are read by its ID as before. See [Evals](evals.md) § The eval mark. When a pure trial's world is torn down (LEG-929), its task's plans are **withdrawn**: status `withdrawn` (`store.PlanWithdrawn`, `Store.WithdrawTaskPlans`, every plan not completed, rejected or withdrawn), the rows kept so the trial's trace and a re-score read the same, unlike `legato plan withdraw`, which deletes the plan. No reader of open plans (`status = 'proposed'`) lists one. See [Evals](evals.md) § Cleanup.
 
 ### Storage and revisions
 
