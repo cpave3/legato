@@ -1,15 +1,17 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest"
 import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import type { KnowledgeHealth as Health, KnowledgeSync } from "../../lib/knowledge"
+import type { KnowledgeHealth as Health, KnowledgeOb, KnowledgeSync } from "../../lib/knowledge"
 
 const mockFetch = vi.fn()
 const mockRetry = vi.fn()
 const mockConfirm = vi.fn()
+const mockInstallOb = vi.fn()
 vi.mock("../../lib/knowledge", () => ({
   fetchKnowledgeHealth: (...a: unknown[]) => mockFetch(...a),
   retryKnowledgeSync: (...a: unknown[]) => mockRetry(...a),
   confirmDesktopApp: (...a: unknown[]) => mockConfirm(...a),
+  installOb: (...a: unknown[]) => mockInstallOb(...a),
 }))
 
 import { KnowledgeHealth } from "../settings/KnowledgeHealth"
@@ -25,6 +27,7 @@ function health(over: Partial<Health>): Health {
       enabled: false, state: "stopped", detail: "turned off in Settings", since: null, last_synced_at: null, retry_offered: false,
       vault: "~/vault", duplicate: null, needs_confirmation: false, known: [],
     },
+    ob: null,
     ...over,
   }
 }
@@ -36,6 +39,14 @@ function synced(over: Partial<KnowledgeSync>): Health {
   } })
 }
 
+// withoutOb is Legato running Obsidian Sync with no ob on its PATH.
+function withoutOb(over: Partial<KnowledgeOb> = {}): Health {
+  return {
+    ...synced({ state: "not_installed", detail: "ob is not on Legato's PATH", retry_offered: true }),
+    ob: { found: false, path: "", version: "", tested: "0.0.14", npm_found: true, node_ok: true, ...over },
+  }
+}
+
 function show() {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><KnowledgeHealth baseUrl="http://legato" /></QueryClientProvider>)
 }
@@ -45,6 +56,7 @@ describe("KnowledgeHealth", () => {
     mockFetch.mockReset()
     mockRetry.mockReset()
     mockConfirm.mockReset()
+    mockInstallOb.mockReset()
     vi.useFakeTimers({ toFake: ["Date"] })
     vi.setSystemTime(now)
   })
@@ -194,5 +206,58 @@ describe("KnowledgeHealth", () => {
     show()
     fireEvent.click(await screen.findByRole("button", { name: "Confirm" }))
     expect((await screen.findByRole("alert")).textContent).toContain("Could not confirm the Obsidian app: connection refused")
+  })
+
+  it("offers to install ob while Legato runs Obsidian Sync without it, naming the command", async () => {
+    mockFetch.mockResolvedValue(withoutOb())
+    mockInstallOb.mockResolvedValue({ installed: true, on_path: true, version: "0.0.14" })
+    show()
+    expect((await screen.findByTestId("knowledge-ob-install")).textContent).toContain("npm install -g obsidian-headless@0.0.14")
+    fireEvent.click(screen.getByRole("button", { name: "Install ob" }))
+    await waitFor(() => expect(mockInstallOb).toHaveBeenCalledWith("http://legato"))
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2))
+  })
+
+  it.each([
+    ["no npm", withoutOb({ npm_found: false, node_ok: false })],
+    ["an old Node", withoutOb({ node_ok: false })],
+  ])("shows only the command with %s", async (_, h) => {
+    mockFetch.mockResolvedValue(h)
+    show()
+    const offer = await screen.findByTestId("knowledge-ob-install")
+    expect(offer.textContent).toContain("npm install -g obsidian-headless@0.0.14")
+    expect(offer.textContent).toContain("needs Node 22 or newer")
+    expect(screen.queryByRole("button", { name: "Install ob" })).toBeNull()
+  })
+
+  it.each([
+    ["Obsidian Sync is off", health({})],
+    ["ob is installed", { ...withoutOb(), ob: { found: true, path: "/usr/bin/ob", version: "0.0.14", tested: "0.0.14", npm_found: true, node_ok: true } }],
+  ])("offers no install when %s", async (_, h) => {
+    mockFetch.mockResolvedValue(h)
+    show()
+    await screen.findByTestId("knowledge-health-state")
+    expect(screen.queryByTestId("knowledge-ob-install")).toBeNull()
+  })
+
+  it("says when npm's bin folder is not on Legato's PATH", async () => {
+    mockFetch.mockResolvedValue(withoutOb())
+    const message = "installed, but /home/x/.npm-global/bin is not on Legato's PATH: add it and restart Legato"
+    mockInstallOb.mockResolvedValue({ installed: true, on_path: false, message, bin_dir: "/home/x/.npm-global/bin" })
+    show()
+    fireEvent.click(await screen.findByRole("button", { name: "Install ob" }))
+    expect(await screen.findByText(message)).toBeTruthy()
+  })
+
+  it("shows a failed install with npm's error and the command to run by hand", async () => {
+    mockFetch.mockResolvedValue(withoutOb())
+    mockInstallOb.mockRejectedValue(Object.assign(new Error("npm install failed: npm error code EACCES"), {
+      command: "npm install -g obsidian-headless@0.0.14", npmError: "npm error code EACCES",
+    }))
+    show()
+    fireEvent.click(await screen.findByRole("button", { name: "Install ob" }))
+    const alert = await screen.findByRole("alert")
+    expect(alert.textContent).toContain("Could not install ob: npm install failed: npm error code EACCES")
+    expect(alert.textContent).toContain("Run it by hand: npm install -g obsidian-headless@0.0.14")
   })
 })

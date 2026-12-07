@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Library } from "lucide-react"
-import { confirmDesktopApp, fetchKnowledgeHealth, retryKnowledgeSync, type KnowledgeHealth as Health, type KnowledgeSyncKnown } from "../../lib/knowledge"
+import { confirmDesktopApp, fetchKnowledgeHealth, installOb, retryKnowledgeSync, type KnowledgeHealth as Health, type KnowledgeOb, type KnowledgeSyncKnown, type ObInstallFailure } from "../../lib/knowledge"
 import { queryKeys } from "../../lib/query"
 import { couldNot } from "../../lib/couldNot"
 import { agoText } from "../../lib/usage"
@@ -139,6 +139,48 @@ function SyncStatus({ baseUrl, h, onRetried }: { baseUrl: string; h: Health; onR
   )
 }
 
+// InstallOb offers to install ob while Legato runs Obsidian Sync without it:
+// a button where npm and Node 22 or newer are there, and the command either
+// way, to run by hand.
+function InstallOb({ baseUrl, ob, onInstalled }: { baseUrl: string; ob: KnowledgeOb; onInstalled: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<ObInstallFailure | null>(null)
+  const [notOnPath, setNotOnPath] = useState("")
+  const command = `npm install -g obsidian-headless@${ob.tested}`
+  const canInstall = ob.npm_found && ob.node_ok
+  const install = async () => {
+    setBusy(true)
+    setError(null)
+    setNotOnPath("")
+    try {
+      const done = await installOb(baseUrl)
+      if (!done.on_path) setNotOnPath(done.message ?? "")
+      await onInstalled()
+    } catch (reason) {
+      setError(reason instanceof Error ? reason : new Error(String(reason)))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div data-testid="knowledge-ob-install" className="flex flex-col items-start gap-2">
+      <p className="text-lw-text">
+        {canInstall ? "Install ob, Obsidian's headless Sync client: " : "Install ob with "}
+        <code>{command}</code>
+        {canInstall ? "" : " on this host. It needs Node 22 or newer."}
+      </p>
+      {canInstall && <Button variant="outline" size="sm" disabled={busy} onClick={() => void install()}>
+        {busy ? "Installing ob" : "Install ob"}
+      </Button>}
+      {notOnPath && <InlineNotice variant="warning">{notOnPath}</InlineNotice>}
+      {error && <InlineNotice variant="error">
+        {couldNot("install ob", error)}
+        {error.command && <span className="block">Run it by hand: <code>{error.command}</code></span>}
+      </InlineNotice>}
+    </div>
+  )
+}
+
 // KnowledgeHealth says whether the knowledge base works: the state probed
 // now, the last scan's pages and conflicted copies, and since when its
 // folder has been unavailable, and how Obsidian Sync stands when Legato
@@ -167,6 +209,8 @@ export function KnowledgeHealth({ baseUrl }: { baseUrl: string }) {
         </p>}
         {h && (h.sync.enabled || h.sync.state !== "stopped") && <SyncStatus baseUrl={baseUrl} h={h}
           onRetried={() => queryClient.invalidateQueries({ queryKey: queryKeys.knowledgeHealth(baseUrl) })} />}
+        {h?.sync.enabled && h.ob && !h.ob.found && <InstallOb baseUrl={baseUrl} ob={h.ob}
+          onInstalled={() => queryClient.invalidateQueries({ queryKey: queryKeys.knowledgeHealth(baseUrl) })} />}
       </div>
     </SettingsCard>
   )

@@ -14,7 +14,7 @@ export interface UpdateStatus {
   latest_url?: string
   checked_at?: string
   error?: string
-  // Command-line tools kept current beside Legato (st, chimera and Claude Code).
+  // Command-line tools kept current beside Legato (st, chimera, Claude Code and ob).
   tools?: ToolStatus[]
 }
 
@@ -40,6 +40,13 @@ export interface ToolStatus {
   held?: string
   // What updating does, or whose the tool is when Legato leaves it alone.
   detail?: string
+  // The words of the update button where "Update <name>" would not fit
+  // (ob: "Move ob to 0.0.14", up or down).
+  action_label?: string
+  // Raises no Attention item (ob while Legato does not run Obsidian Sync).
+  quiet?: boolean
+  // Moved only when the operator asks, even in auto mode (ob).
+  requires_consent?: boolean
 }
 
 export type UpdateMode = "auto" | "ask" | "off"

@@ -124,6 +124,13 @@ export function UpdatesSettings({ status, baseUrl, modeSetting, onChanged }: { s
   )
 }
 
+// toolStateText is a tool's state in words. A tool with words of its own
+// (unmanaged, or ob moved up or down to its tested version) says them.
+function toolStateText(tool: ToolStatus): string {
+  const ownWords = tool.state === "unmanaged" || (tool.state === "available" && !!tool.action_label)
+  return ownWords && tool.detail ? tool.detail : (toolStates[tool.state] ?? tool.state)
+}
+
 // ToolRows are the command-line tools Legato keeps current beside itself,
 // under the same mode. Claude Code also has a last known good version to
 // roll back to.
@@ -133,7 +140,7 @@ function ToolRows({ tools, busy, onUpdate, onRollback }: { tools: ToolStatus[]; 
       <h3 className="text-sm text-lw-text">Tools kept current with Legato</h3>
       {tools.map((tool) => {
         const working = busy !== "" || tool.state === "installing"
-        const state = tool.state === "unmanaged" && tool.detail ? tool.detail : (toolStates[tool.state] ?? tool.state)
+        const state = toolStateText(tool)
         return (
           <div key={tool.name} className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
             <span className="font-lw-mono text-lw-text">{tool.name}</span>
@@ -144,7 +151,7 @@ function ToolRows({ tools, busy, onUpdate, onRollback }: { tools: ToolStatus[]; 
             {tool.managed && tool.held && <span className="text-xs text-lw-faint">{tool.held} held back</span>}
             {tool.managed && tool.available && tool.latest && (
               <Button variant="outline" size="sm" disabled={working} onClick={() => onUpdate(tool.name)}>
-                Update {tool.name} to {tool.latest}
+                {tool.action_label ?? `Update ${tool.name} to ${tool.latest}`}
               </Button>
             )}
             {tool.managed && tool.channel && tool.state === "failed" && !tool.available && tool.version && (
