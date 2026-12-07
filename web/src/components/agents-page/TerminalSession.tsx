@@ -33,6 +33,7 @@ export function TerminalHeader({ agent, baseUrl, pullRequest, panels, menu, upgr
       panels={panels}
       menu={menu}
       stage={stageInfo(agent)}
+      work={agent.work}
       backgroundJobs={agent.background_jobs}
       askReeve={askReeveAbout(agent)}
       workflowRun={workflowRun}

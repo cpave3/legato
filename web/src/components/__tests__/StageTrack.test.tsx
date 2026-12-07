@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
-import { StageLine, StageTrack } from "../StageTrack"
+import { StageTrack } from "../StageTrack"
 
 afterEach(cleanup)
 
@@ -25,12 +25,5 @@ describe("the stage track", () => {
     const { container } = render(<StageTrack stage={undefined} />)
     expect(container.textContent).toBe("")
     expect(container.firstChild).toBeNull()
-  })
-
-  it("comes with its word and reason on a stage line", () => {
-    render(<StageLine agent={{ stage: "finished", stage_reason: "PR #212 merged" }} />)
-    expect(screen.getByText("Finished")).toBeTruthy()
-    expect(screen.getByText("· PR #212 merged")).toBeTruthy()
-    expect(screen.getByRole("img", { name: "Finished" })).toBeTruthy()
   })
 })

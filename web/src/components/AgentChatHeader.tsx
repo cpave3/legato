@@ -16,6 +16,8 @@ import type { BackgroundJob } from "../lib/agentWire"
 import type { AgentMenuEntry } from "../lib/agentMenu"
 import { totalsInWords, type ChangesTotals } from "../lib/agentChanges"
 import { SlotTabs } from "./SlotTabs"
+import { DecisionLink, WorkLine } from "./WorkLine"
+import type { CardWork } from "../lib/card-work-types"
 
 export type AgentChatState = "needs-you" | "running" | "background" | "error" | "idle"
 
@@ -53,6 +55,9 @@ interface AgentChatHeaderProps {
   // Where the agent's work stands; none for an agent with no stage (the
   // Reeve). It adds Set stage to the menu.
   stage?: AgentStageInfo
+  // The state of the work item the agent is tied to and its decision, which
+  // the agent lists leave out (LEG-873); none for none.
+  work?: CardWork
 }
 
 const chips: Record<AgentChatState, { glyph: string; label: string; tone: string }> = {
@@ -195,7 +200,7 @@ export function SidePanelSwitch({ open, related, artifacts, changes, onSelect, s
 // be done with it. On a phone, where the conversation needs the height, it is
 // one line of what the agent is doing and the More actions menu, which holds
 // the rest; a way back to a workflow run takes a line above it, with Needs you.
-export function AgentChatHeader({ state, time, gate, title, taskId, agentKind, engram, native = false, notes, pullRequest, panels, subagents, backgroundJobs, onShowRequest, askReeve, workflowRun, menu, stage }: AgentChatHeaderProps) {
+export function AgentChatHeader({ state, time, gate, title, taskId, agentKind, engram, native = false, notes, pullRequest, panels, subagents, backgroundJobs, onShowRequest, askReeve, workflowRun, menu, stage, work }: AgentChatHeaderProps) {
   const chip = chips[state]
   const phone = useMediaQuery(phoneQuery)
   const routed = useInRouterContext()
@@ -244,6 +249,7 @@ export function AgentChatHeader({ state, time, gate, title, taskId, agentKind, e
           <span className="hidden min-w-0 shrink truncate font-lw-mono text-xs text-lw-faint sm:inline">{taskId}{pullRequest ? ` · PR #${pullRequest}` : ""}</span>
           {agentKind !== undefined && <AgentKindBadge kind={agentKind} engram={engram} isNative={native} className="hidden min-w-0 shrink overflow-hidden md:inline-flex" />}
           <SubagentsLine jobs={backgroundJobs} className="max-w-full shrink" touch />
+          <HeaderWork work={work} routed={routed} />
           {notes && <span className="flex min-w-0 items-center gap-2 truncate text-xs text-lw-text-2">{notes}</span>}
           {/* On a phone More actions asks; this keeps the dialog and any error. */}
           {asking && phone && <AskReeve brief={askReeve} hidden ref={setAsker} />}
@@ -259,6 +265,19 @@ export function AgentChatHeader({ state, time, gate, title, taskId, agentKind, e
       </header>
     </>
   )
+}
+
+// HeaderWork is the state of the agent's work item and its decision, which
+// the agent lists leave out (LEG-873). The state shows on the widest screens
+// only, and gives way before the title; the decision stays at every size,
+// where a router can follow it.
+function HeaderWork({ work, routed }: { work?: CardWork; routed: boolean }) {
+  return <>
+    <WorkLine work={work} className="hidden min-w-0 max-w-[22rem] shrink-[4000] 2xl:flex" />
+    {routed && work?.decision && (
+      <DecisionLink work={work} className="inline-flex h-[26px] shrink-0 items-center rounded-md border border-lw-line-strong bg-lw-raised px-2.5 text-xs font-medium text-lw-text transition-colors hover:bg-lw-selected max-sm:h-8" />
+    )}
+  </>
 }
 
 // Tailwind's max-sm: narrower than its sm breakpoint, 640px.

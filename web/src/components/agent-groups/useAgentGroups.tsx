@@ -8,6 +8,8 @@ import { jsonOrNull } from "../../lib/responseBody"
 import { agentGroupLayout, groupedListOrder, hasGroups } from "../../lib/agentGroups"
 import { agentListOrder } from "../../lib/agentTasks"
 import { useTaskCollapse, type TaskCollapse } from "./useTaskCollapse"
+import { useStatusFold } from "./useStatusFold"
+import type { GlanceSection } from "../../lib/agentStage"
 import { GroupNameDialog, MoveToGroupDialog } from "./AgentGroupDialogs"
 
 export type AgentListMode = "group" | "status"
@@ -31,6 +33,10 @@ export interface AgentGrouping {
   deleteGroup: (name: string) => void
   // Which tasks with several agents are collapsed, in either list.
   tasks: TaskCollapse
+  // Which status groups are folded away, for this visit, in the list by
+  // status: their agents have no number.
+  isStatusFolded: (section: GlanceSection) => boolean
+  foldStatus: (section: GlanceSection) => void
 }
 
 const COLLAPSED_KEY = "legato:agent-groups:collapsed"
@@ -102,6 +108,7 @@ export function useAgentGroups({ agents, onChanged }: { agents: AgentInfo[]; onC
   const [naming, setNaming] = useState<Naming | null>(null)
   const [moving, setMoving] = useState<AgentInfo | null>(null)
   const tasks = useTaskCollapse(agents)
+  const statusFold = useStatusFold()
 
   useEffect(() => {
     let live = true
@@ -192,14 +199,16 @@ export function useAgentGroups({ agents, onChanged }: { agents: AgentInfo[]; onC
     renameGroup: (name) => setNaming({ kind: "rename", from: name }),
     deleteGroup: (name) => { void remove(name) },
     tasks,
+    isStatusFolded: statusFold.isFolded,
+    foldStatus: statusFold.fold,
   }
 
   // The order the list shows agents in, which the number keys switch by.
   const listOrder = useCallback((list: AgentInfo[]) => (
     mode === "group"
       ? groupedListOrder(agentGroupLayout(list, known), isCollapsed, tasks.isCollapsed)
-      : agentListOrder(list, tasks.isCollapsed)
-  ), [mode, known, isCollapsed, tasks.isCollapsed])
+      : agentListOrder(list, tasks.isCollapsed, statusFold.isFolded)
+  ), [mode, known, isCollapsed, tasks.isCollapsed, statusFold.isFolded])
 
   const allGroups = useMemo(() => agentGroupLayout(agents, known).flatMap((block) => (block.name ? [block.name] : [])), [agents, known])
 

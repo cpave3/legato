@@ -34,6 +34,25 @@ describe("AgentChatHeader", () => {
     expect(within(header).getByLabelText("Claude Code, native session")).toBeTruthy()
   })
 
+  it("says where the agent's work stands and offers its decision, which the list row no longer does (LEG-873)", () => {
+    at(1280)
+    const work = {
+      task_id: "AG-11188", key: "AG-11188", state: "needs_review", lane: "needs_you", reason: "#2379 waits only on you", behind: [], as_of: "",
+      decision: { id: "d1", kind: "review", verb: "Review #2379", target: "https://github.com/acme/app/pull/2379", reason: "" },
+    } as const
+    render(<MemoryRouter><AgentChatHeader state="idle" title="Stack review" taskId="AG-11188" work={{ ...work, behind: [] }} menu={[]} /></MemoryRouter>)
+    const header = screen.getByRole("banner")
+    expect(within(header).getByTestId("work-line").textContent).toContain("Needs your review")
+    const decision = within(header).getByRole("link", { name: "Review #2379" })
+    expect(decision.getAttribute("href")).toBe("https://github.com/acme/app/pull/2379")
+  })
+
+  it("shows no work line for an agent tied to no work item", () => {
+    at(1280)
+    render(<AgentChatHeader state="idle" title="T" taskId="t-1" menu={[]} />)
+    expect(within(screen.getByRole("banner")).queryByTestId("work-line")).toBeNull()
+  })
+
   it("says what a held stop waits on while the agent works, and clears", () => {
     const { rerender } = render(<AgentChatHeader state="running" time="2m" gate="checking codeeval" title="T" taskId="t-1" menu={[]} />)
     expect(within(screen.getByRole("banner")).getByText(/Running/).textContent).toBe("● Running · checking codeeval 2m")

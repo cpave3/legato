@@ -43,19 +43,18 @@ const listed = () => screen.getAllByRole("button").map((button) => button.getAtt
 describe("AgentSidebar stages", () => {
   it("lists the agents in glance groups, Your turn under Needs you", () => {
     render(<Sidebar />)
-    expect(headings()).toEqual(["Needs you · 2", "Your turn · 2", "Working · 4", "Finished · 2"])
+    expect(headings()).toEqual(["Needs you, 2", "Your turn, 2", "Working, 4", "Finished, 2"])
     expect(listed()).toEqual(["LEG-409", "LEG-412", "LEG-386", "LEG-438", "LEG-407", "LEG-407_reviewer", "LEG-408", "LEG-406", "LEG-405", "LEG-413"])
   })
 
-  it("gives each agent a stage line, and those that need the operator their reason", () => {
+  it("puts each agent's stage in its tooltip, and marks those that need the operator with their reason", () => {
     render(<Sidebar />)
     const row = (id: string) => screen.getByRole("button", { name: new RegExp(id) })
-    expect(within(row("LEG-386")).getByText("Implementing")).toBeTruthy()
-    expect(within(row("LEG-386")).getByText("· fixing review feedback · pass 2")).toBeTruthy()
-    expect(within(row("LEG-386")).getByRole("img", { name: "Implementing" })).toBeTruthy()
-    expect(within(row("LEG-409")).getByText("◆ Waiting for your answer")).toBeTruthy()
-    expect(within(row("LEG-412")).getByText("◆ Plan to approve")).toBeTruthy()
-    expect(within(row("LEG-405")).queryByText(/◆/)).toBeNull()
+    expect(row("LEG-386").title.split("\n")).toContain("Implementing: fixing review feedback · pass 2")
+    expect(within(row("LEG-386")).queryByText("Implementing")).toBeNull()
+    expect(within(row("LEG-409")).getByRole("img", { name: "Waiting for your answer" })).toBeTruthy()
+    expect(within(row("LEG-412")).getByRole("img", { name: "Plan to approve" })).toBeTruthy()
+    expect(within(row("LEG-405")).queryByRole("img", { name: /answer|approve|Needs/ })).toBeNull()
   })
 
   it("shows a done note as Finished, marked unread", () => {
@@ -88,7 +87,7 @@ describe("AgentSidebar stages", () => {
     fireEvent.click(screen.getByRole("button", { name: "Filter by stage" }))
     fireEvent.click(screen.getByRole("menuitemradio", { name: /Reviewing/ }))
     expect(screen.queryByRole("menu")).toBeNull()
-    expect(headings()).toEqual(["Working · 2"])
+    expect(headings()).toEqual(["Working, 2"])
     expect(listed()).toEqual(["LEG-407_reviewer", "LEG-408"])
     expect(screen.getByTestId("agent-count").textContent).toBe("Agents 2 of 10")
     const trigger = screen.getByRole("button", { name: "Filter by stage: Reviewing" })
@@ -109,13 +108,12 @@ describe("AgentSidebar stages", () => {
     expect(listed()).toEqual(["LEG-405", "LEG-413"])
   })
 
-  it("gives a Finished row only its reason, not the stage again", () => {
+  it("puts a Finished row's reason in its tooltip, and marks a note to read", () => {
     render(<Sidebar />)
     const row = (id: string) => screen.getByRole("button", { name: new RegExp(id) })
-    expect(within(row("LEG-405")).queryByText("Finished")).toBeNull()
-    expect(within(row("LEG-405")).queryByRole("img")).toBeNull()
-    expect(within(row("LEG-405")).getByText("PR #212 merged")).toBeTruthy()
-    expect(within(row("LEG-413")).getByText("reported: both bugs fixed, PR #215 · a note for you")).toBeTruthy()
+    expect(row("LEG-405").title.split("\n")).toContain("Finished: PR #212 merged")
+    expect(within(row("LEG-405")).queryByText("PR #212 merged")).toBeNull()
+    expect(within(row("LEG-413")).getByRole("img", { name: "Unread: finished with a note for you" })).toBeTruthy()
   })
 
   it("leaves the Reeve out of every count", () => {
@@ -124,7 +122,7 @@ describe("AgentSidebar stages", () => {
     expect(screen.getByTestId("agent-count").textContent).toBe("Agents 3")
     fireEvent.click(screen.getByRole("button", { name: "Filter by stage" }))
     expect(screen.getByRole("menuitemradio", { name: /All/ }).textContent).toBe("All3")
-    expect(headings()).toEqual(["Needs you · 2", "Your turn · 1"])
+    expect(headings()).toEqual(["Needs you, 2", "Your turn, 1"])
   })
 
   it("keeps saying how many need the operator outside the filter", () => {
@@ -132,7 +130,7 @@ describe("AgentSidebar stages", () => {
     const notice = screen.getByRole("status")
     expect(notice.textContent).toContain("2 need you outside this filter")
     fireEvent.click(within(notice).getByRole("button", { name: "Show" }))
-    expect(headings()[0]).toBe("Needs you · 2")
+    expect(headings()[0]).toBe("Needs you, 2")
     expect(screen.queryByRole("status")).toBeNull()
   })
 

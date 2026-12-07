@@ -22,7 +22,7 @@ describe("AgentSelect", () => {
     expect(within(trigger).getByText("Error").className).toContain("text-lw-error")
     fireEvent.click(trigger)
     const list = screen.getByRole("group", { name: "Running agents" })
-    expect(within(list).getByRole("heading").textContent).toBe("Needs you · 1")
+    expect(within(list).getByRole("heading").textContent).toBe("Needs you, 1")
   })
 
   it("tells an agent waiting on background work from an idle one", () => {
@@ -33,7 +33,7 @@ describe("AgentSelect", () => {
     fireEvent.click(view.getByRole("button", { name: /^Agent:/ }))
     const list = view.getByRole("group", { name: "Running agents" })
     // Not idle: it is working on what it started.
-    expect(within(list).getByRole("heading").textContent).toBe("Working · 1")
+    expect(within(list).getByRole("heading").textContent).toBe("Working, 1")
   })
 })
 
@@ -137,6 +137,7 @@ describe("AgentSelect grouped", () => {
           mode: "group", setMode: vi.fn(), known: [], defaults: [],
           isCollapsed: (name) => name === "Tooling", toggle, collapseOthers: vi.fn(), move: vi.fn(),
           newGroup: vi.fn(), renameGroup: vi.fn(), deleteGroup: vi.fn(), tasks: { isCollapsed: () => false, toggle: vi.fn() },
+          isStatusFolded: () => false, foldStatus: vi.fn(),
         }}
       />,
     )
@@ -175,10 +176,11 @@ describe("AgentSelect rows", () => {
     const conductor = within(list).getByRole("treeitem", { name: /Task cond/ })
     expect(conductor.getAttribute("aria-current")).toBe("true")
     expect(within(conductor).getByText("Conductor")).toBeTruthy()
-    expect(within(conductor).getByText("unsandboxed")).toBeTruthy()
-    expect(within(conductor).getByText("host network")).toBeTruthy()
-    expect(within(within(list).getByRole("treeitem", { name: /Task edit/ })).getByText("vim")).toBeTruthy()
-    expect(within(within(list).getByRole("treeitem", { name: /Task solo/ })).queryByText("claude")).toBeNull()
+    expect(within(conductor).getByRole("img", { name: /^Outside Legato's sandbox/ })).toBeTruthy()
+    expect(within(conductor).getByRole("img", { name: /host's network/ })).toBeTruthy()
+    // The foreground process is in the row's tooltip since LEG-873.
+    expect(within(list).getByRole("treeitem", { name: /Task edit/ }).title.split("\n")).toContain("Running vim")
+    expect(within(list).getByRole("treeitem", { name: /Task solo/ }).title).not.toContain("Running")
   })
 
   it("selects an agent and closes; a click outside closes too", () => {

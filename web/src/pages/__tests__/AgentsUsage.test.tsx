@@ -242,30 +242,31 @@ describe("on a phone", () => {
 })
 
 describe("on a desktop", () => {
-  it("keeps the card at the head of the sidebar, opening a popout", async () => {
+  it("keeps one line at the head of the sidebar, naming the account nearest its limit, opening a popout (LEG-873)", async () => {
     open()
-    const card = await usageButton()
+    const line = await usageButton()
 
-    await waitFor(() => expect(meterRows()).toHaveLength(2))
-    expect(within(card).getByText("Economy")).toBeTruthy()
-    expect(within(card).getByText("Auto")).toBeTruthy()
+    await waitFor(() => expect(within(line).getByText("61% wk")).toBeTruthy())
+    expect(within(line).getByText("Claude")).toBeTruthy()
+    expect(meterRows()).toHaveLength(0)
     expect(screen.getAllByRole("button", { name: /^Subscription usage/ })).toHaveLength(1)
 
-    fireEvent.click(card)
+    fireEvent.click(line)
     expect(sheet().getAttribute("aria-modal")).toBeNull()
+    expect(within(sheet()).getByRole("group", { name: "Codex" })).toBeTruthy()
   })
 })
 
-it("swaps the card and the button as the window crosses the phone's width", async () => {
+it("swaps the line and the button as the window crosses the phone's width", async () => {
   open()
-  await waitFor(() => expect(meterRows()).toHaveLength(2))
+  await waitFor(async () => expect(within(await usageButton()).getByText("Usage")).toBeTruthy())
 
   act(() => { setWidth(390); window.dispatchEvent(new Event("resize")) })
-  await waitFor(() => expect(meterRows()).toHaveLength(0))
+  await waitFor(() => expect(screen.queryByText("61% wk")).toBeNull())
   expect(await usageButton()).toBeTruthy()
   expect(screen.getAllByRole("button", { name: /^Subscription usage/ })).toHaveLength(1)
 
   act(() => { setWidth(1280); window.dispatchEvent(new Event("resize")) })
-  await waitFor(() => expect(meterRows()).toHaveLength(2))
+  await waitFor(() => expect(screen.getByText("61% wk")).toBeTruthy())
   expect(screen.getAllByRole("button", { name: /^Subscription usage/ })).toHaveLength(1)
 })

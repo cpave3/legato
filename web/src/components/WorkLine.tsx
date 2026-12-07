@@ -40,7 +40,7 @@ function decisionTarget(work: CardWork, away?: AwayOn) {
 }
 
 // DecisionLink is a decision's one button, where the engine says it opens.
-function DecisionLink({ work, away, className }: { work: CardWork; away?: AwayOn; className?: string }) {
+export function DecisionLink({ work, away, className }: { work: CardWork; away?: AwayOn; className?: string }) {
   const href = decisionTarget(work, away)
   if (!href || !work.decision) return null
   const label = work.decision.last_known ? checkLabel(work) : work.decision.verb

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react"
+import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { AgentSidebar } from "../AgentSidebar"
 import type { AgentInfo } from "../../lib/agentWire"
@@ -22,8 +22,9 @@ describe("AgentSidebar run card", () => {
       agent({ id: 2, task_id: "LEG-7", task_title: "Fix login" }),
     ]} selectedId={null} onSelect={() => {}} onSpawn={() => {}} />)
     const reviewer = screen.getByRole("button", { name: /we9uhb1r_reviewer/ })
-    expect(within(reviewer).getByTitle("Keep a paused built-in paused").textContent).toBe("for LEG-603")
+    // In the row's tooltip since LEG-873.
+    expect(reviewer.title.split("\n")).toContain("For LEG-603: Keep a paused built-in paused")
     const own = screen.getByRole("button", { name: /LEG-7/ })
-    expect(within(own).queryByText(/^for /)).toBeNull()
+    expect(own.title).not.toContain("For ")
   })
 })

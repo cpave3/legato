@@ -100,7 +100,6 @@
 :root[data-theme]:not([data-theme="legato"]) .bg-zinc-800\/60,
 :root[data-theme]:not([data-theme="legato"]) .bg-zinc-800\/70 { background-color: var(--material-raised); }
 :root[data-theme]:not([data-theme="legato"]) .hover\:bg-zinc-800:hover,
-:root[data-theme]:not([data-theme="legato"]) .hover\:bg-zinc-800\/60:hover,
 :root[data-theme]:not([data-theme="legato"]) .hover\:bg-zinc-800\/50:hover { background-color: var(--theme-selection); }
 :root[data-theme]:not([data-theme="legato"]) .bg-zinc-700\/70,
 :root[data-theme]:not([data-theme="legato"]) .bg-zinc-900,

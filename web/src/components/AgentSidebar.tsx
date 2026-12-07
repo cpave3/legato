@@ -3,21 +3,18 @@ import type { AgentInfo } from "../lib/agentWire";
 import type { AgentGrouping } from "./agent-groups/useAgentGroups";
 import type { AgentContext } from "../hooks/useAgentContexts";
 import { cn } from "../lib/utils";
-import { Plus, Layers, Bell, LayoutGrid, ChevronRight, MoreHorizontal, Folders, Activity } from "lucide-react";
-import { AgentKindBadge, HostNetworkBadge, UnsandboxedBadge } from "./AgentKindBadge";
-import { ActivityBar, ContextMeter } from "./AgentMeters";
-import { isAgentToolInForeground } from "../lib/agentKind";
+import { Plus, Layers, LayoutGrid, ChevronRight, MoreHorizontal, Folders, Activity, Diamond, MessageSquare, Circle, Check, CircleStop, type LucideIcon } from "lucide-react";
+import { ActivityBar } from "./AgentMeters";
+import { AgentRowMarks } from "./AgentRowMarks";
 import { formatAgentTime, sectionLabels, stateSeconds } from "../lib/agentList";
 import { taskSections, type TaskEntry, type TaskSection } from "../lib/agentTasks";
 import { agentGroupLayout, type AgentGroupBlock } from "../lib/agentGroups";
-import { filterByStage, glanceSection, needsYouOutside, stageLabel, unreadDone, type GlanceSection, type WorkStage } from "../lib/agentStage";
-import { WorkLine } from "./WorkLine";
-import { FinishedReason, NeedsYouLine, ReeveWaitLine, StageLine } from "./StageTrack";
-import { SubagentsLine } from "./SubagentTree";
+import { filterByStage, glanceSection, needsYouOutside, stageLabel, type GlanceSection, type WorkStage } from "../lib/agentStage";
 import { StageMenu } from "./StageMenu";
 import { useTaskCollapse, type TaskCollapse } from "./agent-groups/useTaskCollapse";
-import { HookGateLine, NumberBadge, SwarmEntryMenu, TaskGroupEntry, UnseenBadge } from "./AgentSidebarTask";
-import { AGENT_DRAG_TYPE, contextMenuHandler, dragHandlers, type AgentMenuHandler } from "../lib/agentRows";
+import { useStatusFold, type StatusFold } from "./agent-groups/useStatusFold";
+import { NumberBadge, SwarmEntryMenu, TaskGroupEntry, UnseenBadge } from "./AgentSidebarTask";
+import { AGENT_DRAG_TYPE, agentContextShare, agentRowTitle, contextMenuHandler, dragHandlers, type AgentMenuHandler } from "../lib/agentRows";
 
 interface AgentSidebarProps {
   agents: AgentInfo[];
@@ -52,11 +49,18 @@ interface AgentSidebarProps {
 
 const sectionTone: Record<GlanceSection, string> = {
   "needs-you": "text-lw-needs",
-  // Under Needs you, quieter: stopped mid-work, waiting for a reply.
-  "your-turn": "pl-4 text-lw-needs opacity-80",
+  "your-turn": "text-lw-needs",
   working: "text-lw-live",
   finished: "text-lw-done",
   ended: "text-lw-text-2",
+};
+
+const sectionIcon: Record<GlanceSection, LucideIcon> = {
+  "needs-you": Diamond,
+  "your-turn": MessageSquare,
+  working: Circle,
+  finished: Check,
+  ended: CircleStop,
 };
 
 export function AgentSidebar({
@@ -91,6 +95,10 @@ export function AgentSidebar({
   // The agent being dragged to another group.
   const [dragging, setDragging] = useState<string | null>(null);
   const ownTasks = useTaskCollapse(counted);
+  // Held with the grouping when there is one, so the number keys skip what
+  // is folded too.
+  const ownFold = useStatusFold();
+  const statusFold = grouping ? { isFolded: grouping.isStatusFolded, fold: grouping.foldStatus } : ownFold;
   const tasks = grouping?.tasks ?? ownTasks;
 
   const entry = entryRenderer({
@@ -189,9 +197,7 @@ export function AgentSidebar({
             </button>
           </>
         ) : (
-          taskSections(listed).map((section) => (
-            <StatusSection key={section.section} section={section} renderEntry={entry} />
-          ))
+          <StatusList sections={taskSections(listed)} renderEntry={entry} fold={statusFold} />
         )}
       </div>
     </div>
@@ -224,7 +230,7 @@ function entryRenderer({ tasks, unseenArtifacts, contexts, ...options }: EntryOp
     }
     const collapsed = tasks.isCollapsed(item.key);
     position += collapsed ? 1 : item.slots.length;
-    return <TaskGroupEntry key={`task:${item.key}`} {...options} group={item} collapsed={collapsed} onToggle={() => tasks.toggle(item.key)} index={index} unseenArtifacts={unseenArtifacts} />;
+    return <TaskGroupEntry key={`task:${item.key}`} {...options} group={item} collapsed={collapsed} onToggle={() => tasks.toggle(item.key)} index={index} unseenArtifacts={unseenArtifacts} contexts={contexts} />;
   };
 }
 
@@ -259,18 +265,43 @@ function clockTime(date: Date): string {
   return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
+// StatusList is the status groups in order, each of which folds away. The
+// fold is held above the list, so a fold draws the whole list again and its
+// rows are numbered afresh.
+function StatusList({ sections, renderEntry, fold }: { sections: TaskSection[]; renderEntry: (entry: TaskEntry) => ReactNode; fold: StatusFold }) {
+  return sections.map((section) => (
+    <StatusSection key={section.section} section={section} renderEntry={renderEntry} folded={fold.isFolded(section.section)} onFold={() => fold.fold(section.section)} />
+  ));
+}
+
 // StatusSection is the tasks whose most pressing agent is in one glance
-// group, under its heading, which counts the agents in that state.
-function StatusSection({ section: { section, entries, count }, renderEntry }: {
+// group, under its heading, which counts the agents in that state and folds
+// the group away.
+function StatusSection({ section: { section, entries, count }, renderEntry, folded, onFold }: {
   section: TaskSection;
   renderEntry: (entry: TaskEntry) => ReactNode;
+  folded: boolean;
+  onFold: () => void;
 }) {
+  const Icon = sectionIcon[section];
   return (
-    <section aria-label={sectionLabels[section]} className={cn("flex flex-col gap-0.5", section === "your-turn" && "ml-3")}>
-      <h2 className={cn("m-0 px-2 pb-0.5 pt-2.5 text-[11px] font-semibold uppercase tracking-[1px]", sectionTone[section])}>
-        {sectionLabels[section]} · {count}
+    <section aria-label={sectionLabels[section]} className="flex flex-col gap-0.5">
+      <h2 className="m-0" aria-label={`${sectionLabels[section]}, ${count}`}>
+        <button
+          type="button"
+          aria-expanded={!folded}
+          aria-label={`${sectionLabels[section]}, ${count}`}
+          onClick={onFold}
+          className={cn("flex w-full items-center gap-1.5 rounded px-2 pb-1 pt-3 text-left text-xs font-semibold hover:bg-lw-raised", sectionTone[section])}
+        >
+          <ChevronRight size={12} aria-hidden="true" className={cn("shrink-0 text-lw-text-2 transition-transform", !folded && "rotate-90")} />
+          <Icon size={12} aria-hidden="true" className="shrink-0" />
+          <span>{sectionLabels[section]}</span>
+          <span className="sr-only">, </span>
+          <span className="font-normal tabular-nums text-lw-text-2">{count}</span>
+        </button>
       </h2>
-      {entries.map(renderEntry)}
+      {!folded && entries.map(renderEntry)}
     </section>
   );
 }
@@ -398,49 +429,36 @@ function GroupMenu({ name, label, grouping }: { name: string | null; label: stri
   );
 }
 
-// The row's first line: notifications, a swarm role, the task, new
-// artifacts, and its number while the modifier is held, else its time.
-function EntryHeading({ agent, index, modifierHeld, unseen }: { agent: AgentInfo; index: number; modifierHeld?: boolean; unseen: number }) {
+// The row's first line (LEG-873): a swarm role, the key, the row's marks and
+// new artifacts, then its recent activity.
+function EntryKeyLine({ agent, unseen, contextShare }: { agent: AgentInfo; unseen: number; contextShare?: number }) {
   const isConductor = agent.role === "conductor";
   const isWorker = Boolean(agent.parent_task_id) && !isConductor;
-  const time = formatAgentTime(stateSeconds(agent));
   return (
-    <div className="flex min-w-0 items-center gap-1.5">
-      {agent.notify_enabled && <Bell size={10} aria-label="Notifications on" className="shrink-0 text-lw-link" />}
-      {isConductor && (
-        <span title="Swarm conductor" className="shrink-0 rounded bg-lw-accent/20 px-1.5 text-[10px] font-medium uppercase text-lw-link">◆ conductor</span>
-      )}
-      {isWorker && agent.role && (
-        <span title={`Worker role: ${agent.role}`} className="shrink-0 rounded bg-lw-raised px-1.5 text-[10px] font-medium uppercase text-lw-text-2">{agent.role}</span>
-      )}
-      <span className="min-w-0 truncate font-lw-mono text-xs font-medium">{agent.task_id}</span>
+    <span className="flex min-w-0 items-center gap-1.5">
+      {isConductor && <span className="shrink-0 rounded bg-lw-accent-soft px-1.5 text-xs font-medium text-lw-accent-text">Conductor</span>}
+      {isWorker && agent.role && <span className="shrink-0 rounded bg-lw-raised px-1.5 text-xs font-medium text-lw-text-2">{agent.role}</span>}
+      <span className="min-w-0 truncate font-lw-mono text-xs text-lw-text-2">{agent.task_id}</span>
+      <AgentRowMarks agent={agent} contextShare={contextShare} />
       <UnseenBadge unseen={unseen} />
-      {modifierHeld && index < 9
-        ? <NumberBadge index={index} />
-        : time && <span className="ml-auto shrink-0 text-xs text-lw-text-2">{time}</span>}
-    </div>
+      <ActivityBar quiet states={agent.state_timeline} className="ml-auto" />
+    </span>
   );
 }
 
-// The tool line, with the foreground process when it is not the tool, how
-// full the context is, and below it the recent activity and sandbox marks.
-function EntryFooter({ agent, context }: { agent: AgentInfo; context?: AgentContext }) {
-  return <>
-    <div className="flex min-w-0 items-center justify-between gap-2 text-[11px] text-lw-text-2">
-      <span className="flex min-w-0 items-center gap-1.5">
-        <AgentKindBadge kind={agent.agent_kind} accountLabel={agent.account_label || agent.account} isNative={!!agent.has_chimera_endpoint} />
-        {!isAgentToolInForeground(agent.agent_kind, agent.command) && (
-          <span className="min-w-0 truncate font-lw-mono text-lw-faint">{agent.command}</span>
-        )}
-      </span>
-      {context && <ContextMeter share={context.share} />}
-    </div>
-    <div className="flex items-center gap-2 pt-0.5">
-      <ActivityBar states={agent.state_timeline} />
-      {agent.unsandboxed && <UnsandboxedBadge />}
-      {agent.docker_host_network && <HostNetworkBadge />}
-    </div>
-  </>;
+// The row's second line: the title, then its number while the modifier is
+// held, else how long the agent has been in its state.
+function EntryTitleLine({ agent, index, modifierHeld, ink }: { agent: AgentInfo; index: number; modifierHeld?: boolean; ink: string }) {
+  const time = formatAgentTime(stateSeconds(agent));
+  const title = agent.task_title || agent.run_card?.title || "";
+  return (
+    <span className="flex min-w-0 items-baseline gap-2">
+      <span className={cn("min-w-0 flex-1 truncate", ink)}>{title}</span>
+      {modifierHeld && index < 9
+        ? <NumberBadge index={index} />
+        : time && <span className="shrink-0 font-lw-mono text-xs tabular-nums text-lw-text-2">{time}</span>}
+    </span>
+  );
 }
 
 // The row's own handlers: dragging it to another group, and its menu on a
@@ -481,41 +499,30 @@ function AgentEntry({
   onDragEnd?: () => void;
 }) {
   const isSwarm = Boolean(agent.parent_task_id);
-  const unread = unreadDone(agent);
   const finished = glanceSection(agent) === "finished";
+  const share = agentContextShare(agent, context);
 
+  // Two lines (LEG-873): the stage, the work, the tool and the context are
+  // in the tooltip and the conversation's header, not the row.
   return (
     <div
       {...entryHandlers(agent, onDragStart, onAgentContextMenu)}
       onDragEnd={onDragEnd}
       className={cn(
-        "group relative flex min-w-0 max-w-full flex-wrap items-start overflow-hidden rounded-md transition-colors",
-        selected ? "bg-lw-selected shadow-[inset_0_0_0_1px] shadow-lw-accent-ring" : "hover:bg-lw-surface",
+        "group relative flex min-w-0 max-w-full items-start overflow-hidden rounded-md transition-colors",
+        selected ? "bg-lw-selected shadow-[inset_0_0_0_1px] shadow-lw-accent-ring" : "hover:bg-lw-raised",
       )}
     >
-      {unread && <span aria-label="Unread: finished with a note for you" title="Finished with a note for you" className="absolute inset-y-1 left-0 w-[3px] rounded-r bg-lw-done" />}
       <button
         data-agent={agent.task_id}
+        title={agentRowTitle(agent, share)}
         onClick={() => onSelect(agent.task_id)}
-        className={cn("flex min-w-0 max-w-full flex-1 flex-col gap-[3px] overflow-hidden px-2.5 py-2 text-left", entryInk(agent, selected, finished))}
+        className="flex min-w-0 max-w-full flex-1 flex-col gap-0.5 overflow-hidden px-2.5 py-[7px] text-left"
       >
-        <EntryHeading agent={agent} index={index} modifierHeld={modifierHeld} unseen={unseen} />
-        {agent.task_title && <span className="truncate">{agent.task_title}</span>}
-        {agent.run_card && (
-          <span title={agent.run_card.title} className="truncate text-[11px] text-lw-text-2">for {agent.run_card.key}</span>
-        )}
-        {/* Under Finished the group names the stage: a row gives only why. */}
-        {finished ? <FinishedReason agent={agent} unread={unread} /> : <StageLine agent={agent} />}
-        <WorkLine work={agent.work} />
-        <NeedsYouLine agent={agent} />
-        <ReeveWaitLine agent={agent} />
-        <HookGateLine agent={agent} />
-        <EntryFooter agent={agent} context={context} />
+        <EntryKeyLine agent={agent} unseen={unseen} contextShare={share} />
+        <EntryTitleLine agent={agent} index={index} modifierHeld={modifierHeld} ink={entryInk(agent, selected, finished)} />
       </button>
       {isSwarm && <SwarmEntryMenu agent={agent} />}
-      {/* Beside the row's button, not in it: it opens a tree of its own. */}
-      <SubagentsLine jobs={agent.background_jobs} className="-mt-1 basis-full px-2.5 pb-2" />
     </div>
   );
 }
-

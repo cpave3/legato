@@ -185,9 +185,13 @@ export function taskGroupOf(agents: AgentInfo[], taskId: string | null | undefin
 }
 
 // agentListOrder is the order the agent list by status shows, the one the
-// number keys switch by.
-export function agentListOrder(agents: AgentInfo[], isCollapsed: (key: string) => boolean = () => false): AgentInfo[] {
-  return taskListOrder(taskSections(agents).flatMap((section) => section.entries), isCollapsed)
+// number keys switch by: a status group folded away has none.
+export function agentListOrder(
+  agents: AgentInfo[],
+  isCollapsed: (key: string) => boolean = () => false,
+  isFolded: (section: GlanceSection) => boolean = () => false,
+): AgentInfo[] {
+  return taskListOrder(taskSections(agents).filter((section) => !isFolded(section.section)).flatMap((section) => section.entries), isCollapsed)
 }
 
 // nextSlot is the agent after taskId among its task's agents, wrapping; null

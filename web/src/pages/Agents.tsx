@@ -233,8 +233,8 @@ export function AgentsPage() {
           onStageFilter={stageFilter.setStage}
           stale={stale}
           preparing={<><InterruptedAgents /><PreparingAgents /><SessionHistoryLink /></>}
-          reeve={<ReeveEntry baseUrl={baseUrl} agent={reeve} selected={reeveSelected} onSelect={handleSelect} />}
-          usage={<UsageStrip className="px-2 pb-2" />}
+          reeve={<ReeveEntry baseUrl={baseUrl} compact agent={reeve} selected={reeveSelected} onSelect={handleSelect} />}
+          usage={<UsageStrip line className="px-2 pb-1" />}
         />
       )}
       {isMobile && <PhoneListExtras selectedId={selectedId} />}

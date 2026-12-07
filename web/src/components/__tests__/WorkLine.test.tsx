@@ -1,10 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { AgentInfo } from "../../lib/agentWire"
 import type { AwayOn } from "../../lib/board-types"
 import type { CardWork } from "../../lib/card-work-types"
-import { workLook, workWhen } from "../../lib/cardWork"
+import { workLook, workWhen, workWords } from "../../lib/cardWork"
 import { stateText } from "../../lib/mission"
 import surfaces from "../../lib/__tests__/fixtures/work-surfaces.json"
 import { AgentSelect } from "../AgentSelect"
@@ -24,11 +24,15 @@ describe("the line beside an agent", () => {
     expect(cards[work.task_id].reason).toBe(work.reason)
   })
 
-  it("is on an agent's row, beside its own state", async () => {
+  it("marks an agent's row, beside its own state, and says it in the row's tooltip (LEG-873)", async () => {
     render(<AgentSelect agents={[agent({ work: cards.asks })]} selectedId="asks" onSelect={vi.fn()} />)
     const trigger = screen.getByRole("button", { name: /^Agent: Rotate the key, working/ })
     fireEvent.click(trigger)
-    expect((await screen.findByTestId("work-line")).dataset.lane).toBe("needs_you")
+    const row = await screen.findByRole("treeitem", { name: /Rotate the key/ })
+    const words = workWords(cards.asks)
+    const said = words.why ? `${words.state}: ${words.why}` : words.state
+    expect(within(row).getByRole("img", { name: said })).toBeTruthy()
+    expect(row.title.split("\n")).toContain(said)
   })
 
   it("tells a reason that opens with the state once", () => {
