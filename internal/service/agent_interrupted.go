@@ -146,6 +146,13 @@ func (a *agentService) SweepInterruptedAgents(ctx context.Context) (int, error) 
 		// A workflow step's agent that cannot be resumed is ended, and its
 		// step fails saying why: the failed step is then the one item.
 		stepReason := legacyAgentExited
+		if status == store.AgentSessionInterrupted && a.trialAgent(ctx, s) {
+			// An eval trial is never resumed (LEG-930): its steps fail
+			// interrupted, which ends its trial unscored: infra, and its
+			// agent ends.
+			a.failTrialSteps(ctx, s)
+			status = "dead"
+		}
 		if status == store.AgentSessionInterrupted && a.waitsOnAgentStep(ctx, s.ID) {
 			if plan := a.planInterruptedResume(ctx, s); plan.err != nil {
 				status = "dead"
@@ -392,6 +399,10 @@ func (a *agentService) planInterruptedResume(ctx context.Context, s store.AgentS
 		plan.executionID = s.ExecutionID
 	}
 	plan.workingDir = opt.WorkingDir
+	if a.trialAgent(ctx, s) {
+		plan.err = fmt.Errorf("%w: it was an eval trial's, which ends when its agent is lost", ErrAgentNotResumable)
+		return plan
+	}
 	// A workflow's agent is resumed as the workflow's again, on the step it
 	// was on; a swarm starts its agents itself.
 	plan.open = a.interruptedAttemptOf(ctx, s)

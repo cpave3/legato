@@ -272,3 +272,42 @@ func workflowAgentStep(executorType string) bool {
 func workflowNotResumable(err error) string {
 	return WorkflowSuspendedReason + ", and it cannot be resumed: " + reasonOf(err)
 }
+
+// trialAgent says a session is an eval trial's agent: its execution is
+// marked eval or shadow, or its run is a trial's. Such an agent is never
+// kept to resume after a crash (LEG-930).
+func (a *agentService) trialAgent(ctx context.Context, s store.AgentSession) bool {
+	if s.ExecutionID != "" {
+		if mark, err := a.store.ExecutionEvalMark(ctx, s.ExecutionID); err == nil && mark != "" {
+			return true
+		}
+	}
+	if s.WorkflowRunID == "" {
+		return false
+	}
+	view, err := a.store.GetWorkflowRun(ctx, s.WorkflowRunID)
+	return err == nil && view.Run.TrialMode != ""
+}
+
+// failTrialSteps fails the steps a lost trial agent's session held with
+// the infra code interrupted, final: its run ends, and with it its trial
+// (unscored: infra), whatever the steps' on_failure says.
+func (a *agentService) failTrialSteps(ctx context.Context, s store.AgentSession) {
+	attempts, err := a.store.ListWaitingWorkflowAttemptsByAgentSession(ctx, s.ID)
+	if err != nil {
+		log.Printf("evals: the steps of trial agent %s: %v", s.TaskID, err)
+		return
+	}
+	for _, attempt := range attempts {
+		failure := store.StepFailure{Message: "Legato stopped while the trial's agent was working; an eval trial is ended, never resumed",
+			Code: WorkflowStepInterrupted, Final: true}
+		if _, err := a.store.FailWorkflowStepWith(ctx, attempt.RunID, attempt.Path, attempt.ID, failure); err != nil && !errors.Is(err, store.ErrWorkflowStateConflict) {
+			log.Printf("evals: failing step %s of trial run %s: %v", attempt.Path, attempt.RunID, err)
+			continue
+		}
+		log.Printf("evals: trial agent lost run=%s step=%s attempt=%s: step failed interrupted", attempt.RunID, attempt.Path, attempt.ID)
+		if a.bus != nil {
+			a.bus.PublishWorkflowChanged(attempt.RunID)
+		}
+	}
+}

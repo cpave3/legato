@@ -86,7 +86,10 @@ type EvalPureOptions struct {
 	// Queued is told cells were made or a place came free, to wake what
 	// starts them; nil for nothing.
 	Queued func()
-	Now    func() time.Time
+	// Zone is the zone a schedule without a timezone follows; time.Local
+	// when nil.
+	Zone *time.Location
+	Now  func() time.Time
 }
 
 // EvalPure makes pure evals' cells and starts them.
@@ -103,6 +106,9 @@ type EvalPure struct {
 func NewEvalPure(db *store.Store, workflows *WorkflowService, opts EvalPureOptions) *EvalPure {
 	if opts.Now == nil {
 		opts.Now = time.Now
+	}
+	if opts.Zone == nil {
+		opts.Zone = time.Local
 	}
 	return &EvalPure{db: db, workflows: workflows, opts: opts}
 }
@@ -198,6 +204,9 @@ func (p *EvalPure) run(ctx context.Context, loaded workflowengine.LoadedEval, re
 		variants = []workflowengine.Variant{{}}
 	}
 	repeats := max(e.Repeats, 1)
+	// Cells are made at the clock's time, in order: what waits on a budget
+	// expires EvalBudgetExpiry after it.
+	made := p.opts.Now().UnixMilli()
 	var cells []store.EvalTrial
 	for repeat := 1; repeat <= repeats; repeat++ {
 		for _, c := range e.Cases {
@@ -208,7 +217,8 @@ func (p *EvalPure) run(ctx context.Context, loaded workflowengine.LoadedEval, re
 			for _, v := range variants {
 				cell := store.EvalTrial{ID: workflowID("et-"), EvalName: loaded.Name, EvalJSON: string(snapshot), EvalDigest: loaded.Digest,
 					Mode: store.TrialPure, VariantName: v.Name, InputsJSON: string(inputs), DueAt: dueAt,
-					Status: store.EvalTrialPending, Reason: EvalPendingQueued, CaseName: c.Name, Repeat: repeat, DefinitionJSON: string(definitionJSON)}
+					Status: store.EvalTrialPending, Reason: EvalPendingQueued, CaseName: c.Name, Repeat: repeat, DefinitionJSON: string(definitionJSON),
+					CreatedMs: made + int64(len(cells))}
 				if len(e.Variants) > 0 {
 					bound, err := json.Marshal(RunVariantFor(e, v))
 					if err != nil {

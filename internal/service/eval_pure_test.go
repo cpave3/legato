@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
@@ -130,6 +131,15 @@ type pureFixture struct {
 	max       int
 	budget    string
 	missing   string
+	// now is the fake clock; zero reads the real one.
+	now time.Time
+}
+
+func (f *pureFixture) clock() time.Time {
+	if f.now.IsZero() {
+		return time.Now()
+	}
+	return f.now
 }
 
 func newPureFixture(t *testing.T) *pureFixture {
@@ -157,6 +167,8 @@ func newPureFixture(t *testing.T) *pureFixture {
 		},
 		Worlds:  f.worlds,
 		Engrams: f.engrams,
+		Now:     f.clock,
+		Zone:    time.UTC,
 	})
 	workflows.OnRunEnded(f.pure)
 	return f

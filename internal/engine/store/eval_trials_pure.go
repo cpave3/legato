@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"time"
 )
 
@@ -88,4 +89,13 @@ func (s *Store) EndedPureTrialRuns(ctx context.Context) ([]string, error) {
 		WHERE t.mode = 'pure' AND (t.world_dir <> '' OR t.world_task_id <> '') AND r.status IN `+runEnded+`
 		ORDER BY t.created_ms, t.id`)
 	return out, err
+}
+
+// LatestPureEvalDueAt is the newest due time an eval's cells were made
+// for (RFC 3339, UTC), "" for an eval that never ran: where a schedule's
+// catch_up: once starts from (LEG-930).
+func (s *Store) LatestPureEvalDueAt(ctx context.Context, evalName string) (string, error) {
+	var latest sql.NullString
+	err := s.db.GetContext(ctx, &latest, `SELECT MAX(due_at) FROM eval_trials WHERE mode = 'pure' AND eval_name = ?`, evalName)
+	return latest.String, err
 }

@@ -24,7 +24,8 @@ func (s *WorkflowService) SetInterruptedAgents(agents InterruptedAgents) { s.int
 // addResumable marks the attempts Resume continues: those an interrupted
 // agent that can be resumed works on.
 func (s *WorkflowService) addResumable(ctx context.Context, view *store.WorkflowRunView) {
-	if s.interrupted == nil {
+	// An eval trial's step is never resumed (LEG-930).
+	if s.interrupted == nil || view.Run.TrialMode != "" {
 		return
 	}
 	open := false

@@ -303,6 +303,19 @@ Run a pure eval with `legato eval run <eval>`, `legato eval run --tag <tag>` for
 - Before each trial: Legato's sandbox must be on (else the trial is skipped, `sandbox_off`), the eval's budget must allow it (else it stays pending until the budget does, and is skipped after 7 days), and the variant's tool must be ready (else it is skipped with the reason). Then its fixture is made.
 - The trial's agent works in its fixture's folder, never in yours. An agent step that names a folder outside the fixture, or a repository to clone, is refused. Its engram, if it has one, boots in a copy, so your engram's memories are not changed.
 - Steps that would send something (a chat message, a ticket) send nothing: what they would have sent is kept on the run page, as in a shadow.
-- When the run ends, its scores are written, then the fixture's task is archived and its folder, knowledge base and engram copy are removed. A trial that a clone failure or a refused start stopped is unscored (`infra`), and never counts against the agent.
+- When the run ends, its scores are written, then the fixture's task is archived and its folder, knowledge base and engram copy are removed.
+- A trial that infrastructure stopped is unscored (`infra`), with the cause beside it, and never counts against the agent: a fixture that could not be cloned (`clone_failed`), an agent Legato refused to start (`spawn_refused`), an agent with no broker (`no_broker`), or an agent that was running when Legato or the machine stopped (`interrupted`). Its place goes to the next trial at once. An eval trial is never resumed after a restart, unlike an ordinary workflow step: the trial ends and the next one starts.
 
-Pure evals do not run on a schedule yet, and nothing of a trial (its diff, changed files, pages written, Reeve questions) is kept after it ends yet: both come with later releases.
+Nothing of a trial (its diff, changed files, pages written, Reeve questions) is kept after it ends yet: that comes with a later release.
+
+### On a schedule
+
+A pure eval with a `schedule` runs by itself, in the [workflow schedule](/legato/using/workflows/) grammar:
+
+```yaml
+schedule: { every: daily, at: "02:00" }
+```
+
+Each due time makes every trial of the eval once, as `legato eval run` would. A due time Legato missed (it was not running, or the machine was asleep) is skipped, unless the schedule says `catch_up: once`: then the newest missed due time runs once when Legato is back, for an eval that has run before. `enabled: false` turns the schedule off. The schedule follows your machine's time zone unless it names a `timezone`.
+
+Scheduled trials wait for the budget like any other: one the budget holds stays pending and starts when the budget allows, at the latest the next day, and is skipped (`budget_expired`) after 7 days pending. A trial only waiting its turn behind others never expires.

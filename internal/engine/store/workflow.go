@@ -855,6 +855,10 @@ type StepFailure struct {
 	// since its retry resets it at once and a continue would move the run
 	// past it.
 	Retired bool
+	// Final fails the step, and its run, as on_failure: fail would, whatever
+	// the step or its loop says: an eval trial's infrastructure failure
+	// (LEG-930), which ends the trial rather than letting its run go on.
+	Final bool
 	// Status is the status output, failed when empty: a workflow.run step
 	// whose child was cancelled or stopped says so (LEG-489).
 	Status string
@@ -928,11 +932,11 @@ func (s *Store) FailWorkflowStepWith(ctx context.Context, runID, path, attemptID
 			OnFailure string `json:"on_failure"`
 		}
 		_ = json.Unmarshal([]byte(step.DefinitionJSON), &definition)
-		if !failure.Retired && (definition.OnFailure == FailureContinued || definition.OnFailure == FailurePaused) {
+		if !failure.Retired && !failure.Final && (definition.OnFailure == FailureContinued || definition.OnFailure == FailurePaused) {
 			mode = definition.OnFailure
 		}
 		loopPath := passLoopPath(step.ParentPath)
-		if loopPath != "" && mode == FailureFailed && !failure.Retired {
+		if loopPath != "" && mode == FailureFailed && !failure.Retired && !failure.Final {
 			// A pass's step with no on_failure of its own (or fail) fails
 			// its pass, which does what the loop's on_failure says. A
 			// retired attempt does neither: its Retry resets the step at

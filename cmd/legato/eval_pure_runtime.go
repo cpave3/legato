@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"log"
 	"time"
 
 	"github.com/cpave3/legato/config"
@@ -66,7 +67,9 @@ func evalPureFor(cfg *config.Config, db *store.Store, workflows *service.Workflo
 }
 
 // startPureEvals starts pure evals' cells in the process that serves the
-// broker, off the schedule tick: woken when cells are made here or a trial
+// broker, off the schedule tick, and makes scheduled pure evals' cells at
+// their due times (every EvalShadowStartEvery, well inside a schedule's
+// five-minute window): woken when cells are made here or a trial
 // ends, and every EvalShadowStartEvery for cells another process (legato
 // eval run) made. It returns this process's EvalPure, for the run route,
 // and what stops it.
@@ -91,6 +94,11 @@ func (rt *approvalRuntime) startPureEvals(cfg *config.Config, db *store.Store, w
 		defer ticker.Stop()
 		for {
 			if rt.brokerOwner() {
+				// Schedules' due times first (LEG-930): a due time's cells
+				// are made once, whichever process ticks.
+				if _, err := pure.TickSchedules(ctx); err != nil {
+					log.Printf("evals: schedules: %v", err)
+				}
 				pure.Sweep(ctx)
 				pure.StartPending(ctx)
 			}

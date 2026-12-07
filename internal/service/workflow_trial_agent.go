@@ -30,10 +30,16 @@ const (
 	WorkflowStepSandboxOff   = "sandbox_off"
 	WorkflowStepNoBroker     = "no_broker"
 	WorkflowStepSpawnRefused = "spawn_refused"
+	// WorkflowStepInterrupted: a trial's agent whose tmux was lost when
+	// Legato stopped (LEG-930). A trial's step is never suspended to be
+	// resumed: it fails with this code.
+	WorkflowStepInterrupted = "interrupted"
 )
 
 // trialSpawnError is a trial's refused spawn as its step's failure, coded
-// for its cause; a run that is no trial's keeps the error as it is.
+// for its cause and final, so the step's on_failure never keeps the trial's
+// run going without its agent (LEG-930); a run that is no trial's keeps the
+// error as it is.
 func trialSpawnError(trialMode string, err error) error {
 	if trialMode == "" || err == nil {
 		return err
@@ -45,7 +51,7 @@ func trialSpawnError(trialMode string, err error) error {
 	case errors.Is(err, ErrSandboxNoBroker):
 		code = WorkflowStepNoBroker
 	}
-	return &WorkflowStepError{Code: code, Err: err}
+	return &WorkflowStepError{Code: code, Err: err, Final: true}
 }
 
 // addTrialRefusals says, on each step of a trial run it shows, what the
