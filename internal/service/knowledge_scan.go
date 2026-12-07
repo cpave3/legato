@@ -133,7 +133,7 @@ func (s *KnowledgeService) scanLocked(ctx context.Context) (ScanStats, error) {
 		if !ok || taken[row.PathKey] {
 			continue
 		}
-		deleted, err := s.db.DeleteKnowledgePageIf(ctx, row.ID, row.ChangeKey)
+		deleted, err := s.db.DeleteKnowledgePageIf(ctx, row.ID, row.ChangeKey, root.resolver())
 		if err != nil {
 			return stats, fmt.Errorf("drop %s from the index: %w", gone, err)
 		}
@@ -179,7 +179,7 @@ func (s *KnowledgeService) indexIf(ctx context.Context, root knowledgeRoot, file
 		return false, err
 	}
 	page.IndexedAt = s.opts.Now()
-	return s.db.UpsertKnowledgePageIf(ctx, page, prevKey)
+	return s.db.UpsertKnowledgePageIf(ctx, page, prevKey, root.resolver())
 }
 
 // scanUnavailable records why a root cannot be scanned, when the error
@@ -284,11 +284,11 @@ func (s *KnowledgeService) refreshRead(ctx context.Context, root knowledgeRoot, 
 
 // forgetRead drops the row of a page a read found gone, over the row's key
 // from before the read.
-func (s *KnowledgeService) forgetRead(ctx context.Context, before store.KnowledgePage) {
+func (s *KnowledgeService) forgetRead(ctx context.Context, root knowledgeRoot, before store.KnowledgePage) {
 	if before.ID == 0 {
 		return
 	}
-	if _, err := s.db.DeleteKnowledgePageIf(ctx, before.ID, before.ChangeKey); err != nil {
+	if _, err := s.db.DeleteKnowledgePageIf(ctx, before.ID, before.ChangeKey, root.resolver()); err != nil {
 		log.Printf("knowledge: drop %s from the index: %v", before.Path, err)
 	}
 }

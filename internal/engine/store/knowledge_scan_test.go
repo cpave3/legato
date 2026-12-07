@@ -12,14 +12,14 @@ func TestAKnowledgePageIsDeletedOnlyWhileItsKeyIsTheOneRead(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
 	page := knowledgePageFixture("sha256:a", "1:2:3:4")
-	if err := s.UpsertKnowledgePage(ctx, page, &KnowledgeWrite{Kind: "create", HashAfter: "sha256:a"}); err != nil {
+	if err := s.UpsertKnowledgePage(ctx, page, &KnowledgeWrite{Kind: "create", HashAfter: "sha256:a"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	row, _ := s.KnowledgePageByKey(ctx, page.Root, page.PathKey)
-	if deleted, err := s.DeleteKnowledgePageIf(ctx, row.ID, "0:0:0:0"); err != nil || deleted {
+	if deleted, err := s.DeleteKnowledgePageIf(ctx, row.ID, "0:0:0:0", nil); err != nil || deleted {
 		t.Fatalf("stale key: deleted %v, %v", deleted, err)
 	}
-	if deleted, err := s.DeleteKnowledgePageIf(ctx, row.ID, "1:2:3:4"); err != nil || !deleted {
+	if deleted, err := s.DeleteKnowledgePageIf(ctx, row.ID, "1:2:3:4", nil); err != nil || !deleted {
 		t.Fatalf("current key: deleted %v, %v", deleted, err)
 	}
 	if _, err := s.KnowledgePageByKey(ctx, page.Root, page.PathKey); err != ErrKnowledgePageNotFound {
@@ -49,7 +49,7 @@ func TestPagesAndScanRecordsOfOtherRootsAreDeletedButWritesKept(t *testing.T) {
 	current := knowledgePageFixture("sha256:b", "5:6:7:8")
 	current.Root = "/vault/new"
 	for _, p := range []KnowledgePage{old, current} {
-		if err := s.UpsertKnowledgePage(ctx, p, &KnowledgeWrite{Kind: "create", HashAfter: p.Version}); err != nil {
+		if err := s.UpsertKnowledgePage(ctx, p, &KnowledgeWrite{Kind: "create", HashAfter: p.Version}, nil); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.RecordKnowledgeScan(ctx, p.Root, time.Now()); err != nil {
@@ -104,7 +104,7 @@ func TestAScanRecordCountsPagesAndConflictedCopiesAndClearsUnavailable(t *testin
 	copyOf.Path, copyOf.PathKey = "general/Café (Conflicted copy laptop 202612051403).md", "general/café (conflicted copy laptop 202612051403).md"
 	copyOf.ConflictOf = sql.NullString{String: "general/Café.md", Valid: true}
 	for _, p := range []KnowledgePage{page, copyOf} {
-		if err := s.UpsertKnowledgePage(ctx, p, nil); err != nil {
+		if err := s.UpsertKnowledgePage(ctx, p, nil, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -131,10 +131,10 @@ func TestAnEmptyKeyStandsForNoKeyInAConditionalUpsert(t *testing.T) {
 	ctx := context.Background()
 	// A row whose key was never known (a backfill's '') is taken over by
 	// a page read with no key known.
-	if err := s.UpsertKnowledgePage(ctx, knowledgePageFixture("sha256:a", ""), nil); err != nil {
+	if err := s.UpsertKnowledgePage(ctx, knowledgePageFixture("sha256:a", ""), nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	if wrote, err := s.UpsertKnowledgePageIf(ctx, knowledgePageFixture("sha256:b", "5:6:7:8"), ""); err != nil || !wrote {
+	if wrote, err := s.UpsertKnowledgePageIf(ctx, knowledgePageFixture("sha256:b", "5:6:7:8"), "", nil); err != nil || !wrote {
 		t.Fatalf("wrote %v, %v", wrote, err)
 	}
 }

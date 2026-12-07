@@ -31,17 +31,28 @@ func (s *Store) KnowledgePageKeys(ctx context.Context, root string) ([]Knowledge
 
 // DeleteKnowledgePageIf deletes a page's row, tags, links and search row,
 // but only while its change key is still prevKey, so a row a write has
-// just refreshed stays. It reports whether it deleted. Write records are
-// never deleted.
-func (s *Store) DeleteKnowledgePageIf(ctx context.Context, id int64, prevKey string) (bool, error) {
+// just refreshed stays. The links to it are then unresolved, and resolve
+// resolves again those of its root that name its base key. It reports
+// whether it deleted. Write records are never deleted.
+func (s *Store) DeleteKnowledgePageIf(ctx context.Context, id int64, prevKey string, resolve KnowledgeResolver) (bool, error) {
 	deleted := false
 	err := s.knowledgeTx(ctx, func(tx *sqlx.Tx) error {
-		var n int
-		if err := tx.GetContext(ctx, &n, `SELECT COUNT(*) FROM knowledge_pages WHERE id = ? AND change_key = ?`, id, prevKey); err != nil || n == 0 {
+		var page struct {
+			Root    string `db:"root"`
+			BaseKey string `db:"base_key"`
+		}
+		err := tx.GetContext(ctx, &page, `SELECT root, base_key FROM knowledge_pages WHERE id = ? AND change_key = ?`, id, prevKey)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
 			return err
 		}
 		deleted = true
-		return deleteKnowledgePages(ctx, tx, `SELECT ?`, id)
+		if err := deleteKnowledgePages(ctx, tx, `SELECT ?`, id); err != nil {
+			return err
+		}
+		return resolveKnowledgeLinks(ctx, tx, page.Root, resolve, 0, page.BaseKey)
 	})
 	return deleted && err == nil, err
 }

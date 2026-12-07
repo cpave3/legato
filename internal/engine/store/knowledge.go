@@ -49,6 +49,8 @@ type KnowledgePage struct {
 	Tags             []KnowledgeTag `db:"-"`
 	Headings         []string       `db:"-"`
 	Body             string         `db:"-"`
+	// Links are written with the page, in the order given (LEG-839).
+	Links []KnowledgeLink `db:"-"`
 }
 
 // KnowledgeWrite is one write Legato made to a page, with who made it.
@@ -68,13 +70,15 @@ type KnowledgeWrite struct {
 // knowledgeStamp is how the knowledge tables keep a time: RFC 3339, UTC.
 func knowledgeStamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
-// UpsertKnowledgePage writes a page's row, its tags and its search row and,
-// when write is not nil, the write's row, in one transaction, whatever the
-// row held before: Legato's own writes are the freshest. An existing row
-// keeps its id and first_seen_at.
-func (s *Store) UpsertKnowledgePage(ctx context.Context, page KnowledgePage, write *KnowledgeWrite) error {
+// UpsertKnowledgePage writes a page's row, its tags, links and search row
+// and, when write is not nil, the write's row, in one transaction,
+// whatever the row held before: Legato's own writes are the freshest. An
+// existing row keeps its id and first_seen_at. resolve resolves the page's
+// links and those of its root that name its base key (nil leaves them as
+// they are).
+func (s *Store) UpsertKnowledgePage(ctx context.Context, page KnowledgePage, write *KnowledgeWrite, resolve KnowledgeResolver) error {
 	return s.knowledgeTx(ctx, func(tx *sqlx.Tx) error {
-		return upsertKnowledgePage(ctx, tx, page, write)
+		return upsertKnowledgePage(ctx, tx, page, write, resolve)
 	})
 }
 
@@ -82,7 +86,7 @@ func (s *Store) UpsertKnowledgePage(ctx context.Context, page KnowledgePage, wri
 // write row), but only while its row's change key is still prevKey; an
 // empty prevKey means there must be no row yet, or one whose key was never
 // known (stored empty). It reports whether it wrote.
-func (s *Store) UpsertKnowledgePageIf(ctx context.Context, page KnowledgePage, prevKey string) (bool, error) {
+func (s *Store) UpsertKnowledgePageIf(ctx context.Context, page KnowledgePage, prevKey string, resolve KnowledgeResolver) (bool, error) {
 	wrote := false
 	err := s.knowledgeTx(ctx, func(tx *sqlx.Tx) error {
 		var current string
@@ -98,7 +102,7 @@ func (s *Store) UpsertKnowledgePageIf(ctx context.Context, page KnowledgePage, p
 			return nil
 		}
 		wrote = true
-		return upsertKnowledgePage(ctx, tx, page, nil)
+		return upsertKnowledgePage(ctx, tx, page, nil, resolve)
 	})
 	return wrote && err == nil, err
 }
@@ -146,9 +150,9 @@ func (s *Store) knowledgeTx(ctx context.Context, fn func(*sqlx.Tx) error) error 
 	return tx.Commit()
 }
 
-// upsertKnowledgePage writes the page, tags, search row and write row in
-// the caller's transaction.
-func upsertKnowledgePage(ctx context.Context, tx *sqlx.Tx, page KnowledgePage, write *KnowledgeWrite) error {
+// upsertKnowledgePage writes the page, tags, links, search row and write
+// row in the caller's transaction, and resolves links with resolve.
+func upsertKnowledgePage(ctx context.Context, tx *sqlx.Tx, page KnowledgePage, write *KnowledgeWrite, resolve KnowledgeResolver) error {
 	aliases := page.Aliases
 	if aliases == nil {
 		aliases = []string{}
@@ -181,6 +185,12 @@ func upsertKnowledgePage(ctx context.Context, tx *sqlx.Tx, page KnowledgePage, w
 		return err
 	}
 	if err := writeKnowledgeFTS(ctx, tx, id, page, aliases); err != nil {
+		return err
+	}
+	if err := writeKnowledgeLinks(ctx, tx, id, page.Links); err != nil {
+		return err
+	}
+	if err := resolveKnowledgeLinks(ctx, tx, page.Root, resolve, id, page.BaseKey); err != nil {
 		return err
 	}
 	if write == nil {
