@@ -1,6 +1,6 @@
 # Subscription usage
 
-How much of the Claude, Codex and OpenCode Go subscriptions' usage limits the operator has used (LEG-659). It is not token usage, what agents' requests used (see [Token usage](token-usage.md)), nor `service.Usage` / `UsageService`, which are Manticore's token counts (see [TUI](tui.md) § Token usage). Site page: `using/usage`. Usage profiles and rules (LEG-660) switch defaults for new work, without changing the provider readers or accounts.
+How much of the Claude, Codex, OpenCode Go and Antigravity subscriptions' usage limits the operator has used (LEG-659). It is not token usage, what agents' requests used (see [Token usage](token-usage.md)), nor `service.Usage` / `UsageService`, which are Manticore's token counts (see [TUI](tui.md) § Token usage). Site page: `using/usage`. Usage profiles and rules (LEG-660) switch defaults for new work, without changing the provider readers or accounts.
 
 ## Providers
 
@@ -61,6 +61,11 @@ Claude's endpoint is undocumented; Codex's is an app-server call; OpenCode Go's 
 - Error mapping: 401 → `invalid_key` (the reading is dropped, as an expired login's is: it may be another account's), 403 → `no_subscription` (the key's workspace has no Go subscription), 429 → `*RateLimitedError{RetryAfter}`.
 - **The key** is a Secret setting, `usage.opencode.api_key`, naming a secret in Legato's sealed store (`legato://opencode-go`, stored with `legato secret add`) or 1Password; the settings machinery resolves it into the process at start, like `manticore.api_key`. Replacing the key's value in the secret store applies at restart, which the setting's help says. `usage.opencode.enabled` is **off by default** (the provider is opt-in: it needs a key and asks an external service). No key means `missing_key`, and **no request is made**. No error, log, API answer or export carries the key; the engine replaces transport errors with fixed text, does not follow redirects (the origin is fixed), ignores the environment's proxies and bounds the answer.
 - The opencode reader needs no OpenCode inference on Legato: it is a subscription reader only, separate from any inference adapter.
+
+### Antigravity: `internal/engine/agyusage`
+
+- `agy usage --json` on the machine Legato runs on, with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` (the login a sandboxed agent uses) and the agy `antigravityCommand` finds. Observed on agy 1.5.25, signed in: `command.data.groups[].buckets[]`, each `{id, name, description?, remaining_fraction, reset_time (RFC 3339; 1970-01-01 for a bucket not in use), window ("5h" or "weekly")}`. `Parse` finds every object with a `remaining_fraction` wherever it sits; an answer with none is `ErrUnknownShape` (`endpoint_changed`). Each window's meter is its most used bucket (`Reading.MostIn`): `5h` → `five_hour`, `weekly` → `weekly`; the epoch is no reset time. A not-signed-in answer is `not_signed_in`; no agy is `agy_missing`. No error carries the command's output.
+- **Cost:** the answer also carries a conversation's fields (`conversation_id`, `num_turns`, `usage` with token counts), so `agy usage` appears to run a model turn. `usage.antigravity.enabled` is therefore **off by default**, and its help says each poll may use a little quota.
 
 ## The service: `internal/service/subscription_usage.go`
 

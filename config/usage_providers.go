@@ -46,6 +46,7 @@ var usageProviders = []UsageProviderInfo{
 	{ID: "claude", Name: "Claude", Windows: []string{"five_hour", "weekly", "weekly_opus", "weekly_sonnet"}},
 	{ID: "codex", Name: "Codex", Windows: []string{"five_hour", "weekly"}},
 	{ID: "opencode", Name: "OpenCode Go", Windows: []string{"five_hour", "weekly", "monthly"}},
+	{ID: "antigravity", Name: "Antigravity", Windows: []string{"five_hour", "weekly"}},
 }
 
 // UsageProviders are the providers Legato knows, in the order they are read

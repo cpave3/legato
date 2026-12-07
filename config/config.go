@@ -1298,6 +1298,7 @@ type UsageConfig struct {
 	Claude          UsageProviderConfig      `yaml:"claude" json:"claude"`
 	Codex           UsageProviderConfig      `yaml:"codex" json:"codex"`
 	OpenCode        UsageOpenCodeConfig      `yaml:"opencode" json:"opencode"`
+	Antigravity     UsageOptInConfig         `yaml:"antigravity" json:"antigravity"`
 	// PollInterval is how often each is read: a Go duration of at least
 	// MinUsagePollInterval, DefaultUsagePollInterval when empty.
 	PollInterval string `yaml:"poll_interval" json:"poll_interval"`
@@ -1327,6 +1328,16 @@ type UsageOpenCodeConfig struct {
 	// a saved name at process start.
 	APIKey string `yaml:"api_key" json:"api_key"`
 }
+
+// UsageOptInConfig is a provider read only when turned on: Antigravity's,
+// since `agy usage` may run a model turn on the account each time.
+type UsageOptInConfig struct {
+	// Enabled is false when unset.
+	Enabled *bool `yaml:"enabled" json:"enabled"`
+}
+
+// IsEnabled says whether the provider's usage is read.
+func (p UsageOptInConfig) IsEnabled() bool { return p.Enabled != nil && *p.Enabled }
 
 // IsEnabled says whether OpenCode Go's usage is read.
 func (p UsageOpenCodeConfig) IsEnabled() bool { return p.Enabled != nil && *p.Enabled }

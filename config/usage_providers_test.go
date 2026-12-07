@@ -15,14 +15,14 @@ func TestUsageProvidersDeclareIdentityAndMeters(t *testing.T) {
 	for _, p := range providers {
 		ids = append(ids, p.ID)
 	}
-	if want := []string{"claude", "codex", "opencode"}; !reflect.DeepEqual(ids, want) {
+	if want := []string{"claude", "codex", "opencode", "antigravity"}; !reflect.DeepEqual(ids, want) {
 		t.Fatalf("provider ids = %v", ids)
 	}
 	names := map[string]string{}
 	for _, p := range providers {
 		names[p.ID] = p.Name
 	}
-	if want := map[string]string{"claude": "Claude", "codex": "Codex", "opencode": "OpenCode Go"}; !reflect.DeepEqual(names, want) {
+	if want := map[string]string{"claude": "Claude", "codex": "Codex", "opencode": "OpenCode Go", "antigravity": "Antigravity"}; !reflect.DeepEqual(names, want) {
 		t.Fatalf("provider names = %v", names)
 	}
 
@@ -33,6 +33,7 @@ func TestUsageProvidersDeclareIdentityAndMeters(t *testing.T) {
 		"claude.five_hour", "claude.weekly", "claude.weekly_opus", "claude.weekly_sonnet",
 		"codex.five_hour", "codex.weekly",
 		"opencode.five_hour", "opencode.weekly", "opencode.monthly",
+		"antigravity.five_hour", "antigravity.weekly",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("qualified meters = %v", got)
