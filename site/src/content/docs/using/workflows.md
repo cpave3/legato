@@ -202,6 +202,7 @@ Version 1 executes steps in declaration order and supports these executors. Lega
 - `plan.publish`: publish a Markdown file as the next revision of a named plan on a task, which its **Plans** tab shows with a diff between revisions. See [Publishing a plan](#publishing-a-plan-planpublish).
 - `plan.read`: read a revision of a named plan on a task, by default its latest, into the run: its Markdown as text and as a file, for a later step such as `agent.run`. See [Reading a plan](#reading-a-plan-planread).
 - `knowledge.read` and `knowledge.search`: read a page of the [knowledge base](/legato/using/knowledge/) into the run, or find pages, for a later step such as `agent.run`. See [Reading the knowledge base](#reading-the-knowledge-base).
+- `knowledge.write`: create a page of the knowledge base, add a section to one, or replace one's text, without an agent. See [Writing to the knowledge base](#writing-to-the-knowledge-base).
 - `task.metadata.set`: atomically set one or more dotted local metadata paths on a task. Provider sync preserves this metadata. A task that is away on a worker is read-only, so the step fails with "away on <worker>". `task` may also be a task ID as text, such as another step's output (`${{ steps.card.outputs.task }}` after a `ticket.import` step `card`).
 - `task.move`: move the required `with.task` (a task, or a task ID as text, such as another step's output) to the required non-empty, exact case-sensitive configured column named by `with.column`. A real move appends the task to the end of that column and uses normal transitions, events, and column-entry triggers; use trigger conditions to avoid authoring loops. Moving to the current column is an idempotent local no-op with no new transition or event. With a ticket provider such as Jira configured, Legato may still queue the mapped Jira transition, so a remote push that failed earlier can recover. A successful step means the move is saved locally and queued, not that Jira has accepted it.
 - `github.pr.review_passes` (**deprecated**: call `review-loop` with `workflow.run` instead; see [Moving off the inline review step](#moving-off-the-inline-review-step)): run a [review loop](/legato/using/review-passes/#review-any-pull-request) on an open pull request (`with.repo`, `with.pr_number`): passes posted as GitHub reviews from the reviewer App until a clean one approves it. The step waits on the loop rather than on an agent, and outputs `outcome`, `passes`, `findings`, `reviews`, `approval_withheld` (true when the loop is approved but a pull request whose author is outside the repository got a comment instead of an approval), `summary_path` and `linked_task`. It publishes GitHub reviews; other steps can also write to external services, such as ticket and chat steps. The old `review-pr` example used it. `with.max_passes` and `with.reviewer` (`tool` or `tool:tier`) override this Legato's review-pass settings for the loop; empty, the setting holds. `with.scope` is `stack` (the default: every open pull request of the stack the named one is in, in one loop) or `pr` (that pull request alone).
@@ -1760,6 +1761,41 @@ Its outputs are `markdown` (the revision's text), `revision`, `plan_id`, `status
 - Its outputs are `results`, the pages best first, each with `path`, `title`, `tags`, `snippet`, `updated`, `version` and `conflicted`, and `count`.
 
 On an instance with no knowledge base set, a workflow with these steps still loads and runs, and each such step fails with `knowledge_off`, even with `optional: true`. When the vault cannot be reached, it fails with `knowledge_unavailable`. Add `on_failure: continue` to carry on without the page, and read the step's `error_code` in a later step's `if:` (see [When a step fails](#when-a-step-fails-on_failure)).
+
+### Writing to the knowledge base
+
+`knowledge.write` writes a page of the [knowledge base](/legato/using/knowledge/) without an agent, such as what an investigation found or a log of each deploy. It is in the step picker's **Knowledge** group.
+
+```yaml
+- id: findings
+  title: Save the findings
+  type: knowledge.write
+  with:
+    title: ${{ workflow.inputs.service }} outage
+    body_path: ${{ steps.investigate.outputs.report.path }}
+    tags: [incident]
+- id: log
+  title: Log the deploy
+  type: knowledge.write
+  with:
+    mode: append
+    path: ops/Deploy log
+    body: Deployed ${{ workflow.inputs.version }}.
+```
+
+`mode` says what it does:
+
+- `create` (the default) makes a new page. Give `title`, and the page goes in `folder`; with no folder, in the folder of the run's repository (`<owner>/<name>/`, from the card's code context), else in `general/`. Or give `path`, such as `ops/Deploys`, for the folder and name together. `tags` sets the page's tags.
+- `append` adds a section to the end of the page at `path`, under a heading with the date and the run. The page must exist.
+- `replace` replaces the text of the page at `path`. `version` is the version you read it at, such as a `knowledge.read` step's `version` output; when the page changed since, the step fails with `version_conflict`. `tags` replaces its tags; without it the page keeps them.
+
+The text is `body`, or `body_path`, a file an earlier step produced (`${{ steps.<id>.outputs.<file>.path }}`), never a path in an agent's checkout. Give exactly one. Links to images in that file are kept as written, so Obsidian may not show the images.
+
+Its outputs are `path` (the page's real path), `version` and `url`, a link that opens the page in Obsidian. The page's properties name the run and the step that wrote it, and the card's **Knowledge** tab lists the write.
+
+When the step is retried after its write landed, it does not write again or fail: a create or replace whose page holds the same text from the same run and step succeeds with that page, and an append whose section is already on the page adds nothing. A page with other text fails with `page_exists` or `version_conflict`.
+
+Inputs that do not fit the mode, such as `version` with `create`, `tags` with `append`, or both `body` and `body_path`, fail the step with `invalid_input`. A page that is missing fails it with `page_not_found`, and with no knowledge base set it fails with `knowledge_off`. Each failure's code is the step's `error_code`, for `on_failure` and a later step's `if:`.
 
 ## Managed hooks in workflows
 

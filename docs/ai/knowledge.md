@@ -77,7 +77,7 @@ The result is `WrittenPage{Path, Version, URL}`: the real path, `sha256:` of the
 
 `knowledge_edit.go` (LEG-837). Both run under the write lock, resolve the path as `Read` does (folded, with or without `.md`; an exact byte-for-byte match wins over a case variant; two real files folding alike with no exact match is `ambiguous_path` naming both), act on the real path and return it.
 
-**`Edit(ctx, actor, EditPage{Path, Version, Body, Tags *[]string})`** replaces a page's body at the version it was read at.
+**`Edit(ctx, actor, EditPage{Path, Version, Body, Tags *[]string, Kind})`** replaces a page's body at the version it was read at.
 
 - An empty `Version` is `invalid_input`; an empty `Body` empties the body. A missing page is `page_not_found` naming the path asked for, and nothing is made.
 - It reads the page again under the lock. A version other than `Version` is `version_conflict`, "the page changed since you read it", with the real path, the current version and the current body (as `Read` gives it); the file is left alone. The version is the hash of the whole file, so a change to the frontmatter alone (a property edited in Obsidian) is a conflict too. When the engine's `Replace` finds a change even so (Obsidian saved without Legato's lock), the conflict is the same, from the engine's bytes.
@@ -94,7 +94,7 @@ The result is `WrittenPage{Path, Version, URL}`: the real path, `sha256:` of the
 
 **Line endings.** A file whose first line ends in CRLF gets the body or section in CRLF; in any other file CRLF in `Body` or `Text` becomes LF, so a file never mixes them. The frontmatter's own line ending is `EditFrontmatter`'s, which keeps the file's.
 
-**Afterwards** the page is indexed and the write recorded in the same transaction (`recordWrite`, which `Create` uses too): a `knowledge_writes` row of kind `edit` or `append`, `hash_before` the version the change was made on and `hash_after` the version written. The tool layer broadcasts `knowledge_changed`.
+**Afterwards** the page is indexed and the write recorded in the same transaction (`recordWrite`, which `Create` uses too): a `knowledge_writes` row of kind `edit` (or `EditPage.Kind`: `replace` for `knowledge.write`) or `append`, `hash_before` the version the change was made on and `hash_after` the version written. The tool layer broadcasts `knowledge_changed`.
 
 ### Page rules
 
@@ -106,7 +106,7 @@ The result is `WrittenPage{Path, Version, URL}`: the real path, `sha256:` of the
 
 **Aliases.** When `Name` is given and differs from the title (exactly, after NFC; a difference of case counts), the title, in NFC, goes into `aliases` as a block list (`obsidianmd.List`; yaml.v3 quotes only when YAML needs it, `'Why: rollback?'`). The index fills `knowledge_pages.aliases` and the FTS `aliases` column from it, so search ranks an alias just below a title. Edits and appends never rename a page or change `aliases`: v1 has no renames.
 
-**The default folder.** An empty `Folder` is `<owner>/<name>` of `KnowledgeActor.Repo` when `SafeKnowledgeRepo` holds (exactly two segments, each a folder name the engine would make, so `owner/.github` is refused), else `general`. The tools fill `Repo` from the first source that is safe: the job clone at the working directory, the task's code context, the swarm parent's, then `RepoFromWorkDir(execution.WorkingDir)`. Case is kept as written; the engine resolves `owner/repo` onto an existing `Owner/Repo`, so the first writer's spelling stays. A workflow write passes the run's related repository (LEG-845).
+**The default folder.** An empty `Folder` is `<owner>/<name>` of `KnowledgeActor.Repo` when `SafeKnowledgeRepo` holds (exactly two segments, each a folder name the engine would make, so `owner/.github` is refused), else `general`. The tools fill `Repo` from the first source that is safe: the job clone at the working directory, the task's code context, the swarm parent's, then `RepoFromWorkDir(execution.WorkingDir)`. Case is kept as written; the engine resolves `owner/repo` onto an existing `Owner/Repo`, so the first writer's spelling stays. `knowledge.write` (LEG-845) passes the run's related task's code-context repository, read as `owner/name` (`knowledgeRepoOf`).
 
 **The working directory's origin.** `RepoFromWorkDir(dir)` reads git's files and runs no git: it walks up from `dir` to the first `.git`, stopping before `$HOME` (so `~/.git` is never used) and at the file system's root. A `.git` folder's `config` is read; a `.git` file's `gitdir:` (relative to its folder) is followed, to its `commondir` for a linked worktree, else its own `config` (a submodule). Each of git's files is read only when it is a regular file (`regularfile.Open`), at most 1 MiB, so a FIFO an agent put in its checkout cannot hang the call. The first `url` of `[remote "origin"]` is used (section name in any case, subsection exact, quotes and a trailing comment dropped); `insteadOf`, `include.path` and `includeIf` are not applied. `ParseRepoRemote(url)` takes `https://`, `http://`, `ssh://[user@]host[:port]/…` and scp-style `[user@]host:…`, on any host, and gives the last two path segments, without `.git`; credentials never reach the result. `file://`, `git://`, local paths, a path of fewer than two segments, or an owner or name holding `:` or `@` give none, and so `general`.
 
@@ -197,7 +197,7 @@ The board service takes it as `TaskKnowledgeReader` (`SetKnowledge`; `TaskKnowle
 
 ### Workflow steps
 
-`knowledge.read` and `knowledge.search` (LEG-844) read through the same `Read` and `Search`, given the process's service by `buildWorkflowService` (`workflowRuntimeOptions.Knowledge`, the `KnowledgeReader` interface). See [Workflows](workflows.md) § Knowledge steps.
+`knowledge.read` and `knowledge.search` (LEG-844) read through the same `Read` and `Search`, given the process's service by `buildWorkflowService` (`workflowRuntimeOptions.Knowledge`, the `KnowledgeReader` interface). `knowledge.write` (LEG-845) writes through `Create`, `Edit` (with `EditPage.Kind` `replace`, recorded as that kind in `knowledge_writes`; `Kind` empty is `edit`) and `Append` (with its `Marker`), and gives a page's link with `URLFor(ctx, path)` (`pageURL` under the root as configured now, `""` without one). A retried step finds its own write on the page, from `legato.created_by` or `updated_by` and the body, or from its marker, and then writes nothing. See [Workflows](workflows.md) § Knowledge steps.
 
 ### Schema
 
