@@ -62,7 +62,9 @@
 :root[data-theme]:not([data-theme="legato"]) .border-sky-500,
 :root[data-theme]:not([data-theme="legato"]) .border-sky-800 { border-color: var(--theme-border); }
 :root[data-theme]:not([data-theme="legato"]) .accent-sky-500 { accent-color: var(--theme-focus); }
+:root[data-theme]:not([data-theme="legato"]) .text-teal-300,
 :root[data-theme]:not([data-theme="legato"]) .text-teal-400 { color: var(--theme-notice); }
+:root[data-theme]:not([data-theme="legato"]) .bg-teal-950\/40 { background-color: var(--material-noticeSurface); }
 :root[data-theme]:not([data-theme="legato"]) .text-purple-300,
 :root[data-theme]:not([data-theme="legato"]) .text-violet-300,
 :root[data-theme]:not([data-theme="legato"]) .text-indigo-100,
