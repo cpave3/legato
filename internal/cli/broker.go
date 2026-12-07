@@ -33,6 +33,9 @@ type BrokerDeps struct {
 	// ClaudeRuntimeDir overrides host bridge advertisement storage in isolated instances.
 	ClaudeRuntimeDir string
 	ClaudeTmpDir     func(executionID string) string
+	// ClaudeBridgeWait is how long claude.bridge.endpoint waits for a
+	// bridge to be ready; zero means claudeBridgeEndpointWait.
+	ClaudeBridgeWait time.Duration
 	// Ops adds operations served by other parts of the host (tools, bridges).
 	Ops map[string]BrokerOp
 }

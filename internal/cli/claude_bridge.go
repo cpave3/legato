@@ -43,6 +43,9 @@ type ClaudeBridgeOptions struct {
 	Host BridgeHost
 	// ShellRoot is host storage corresponding to this execution's /tmp.
 	ShellRoot string
+	// OnReady is told the bridge's public endpoint once the mod has been
+	// told it: the keyless /mod surface, never the control endpoint.
+	OnReady func(publicEndpoint string)
 }
 
 // bridgeLivenessTimeout bounds the probe of an endpoint already bound to the task.
@@ -218,6 +221,11 @@ func RunClaudeBridge(ctx context.Context, s *store.Store, opts ClaudeBridgeOptio
 
 	if err := bridge.Ready(endpoint); err != nil {
 		return err
+	}
+	// Never the endpoint itself: its path is the bridge's secret.
+	log.Printf("claude bridge bound for %s (execution %s)", opts.TaskID, opts.ExecutionID)
+	if opts.OnReady != nil {
+		opts.OnReady(endpoint)
 	}
 
 	select {

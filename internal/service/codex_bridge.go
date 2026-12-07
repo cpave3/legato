@@ -112,6 +112,9 @@ func (a *agentService) RecoverNativeEndpoints(ctx context.Context) int {
 			recovered++
 			log.Printf("native endpoint recovered for %s (%s)", session.TaskID, session.AgentKind)
 		case bound:
+			// A Claude Code bridge hosted by the broker binds itself again
+			// when its relay reaches the new host, without passing here.
+			log.Printf("native endpoint not recovered for %s (%s): %v", session.TaskID, session.AgentKind, err)
 			if _, err := a.store.ClearChimeraDiscoveryForSession(ctx, session.ID, *session.ChimeraSessionID, *session.ChimeraEndpoint); err == nil && a.bus != nil {
 				a.bus.PublishAgentChimeraDiscovered(session.TaskID)
 			}

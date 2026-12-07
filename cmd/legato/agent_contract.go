@@ -369,9 +369,11 @@ func runAgentAllowReadContract(args []string) int {
 }
 
 // runAgentBridgeHookContract answers a Claude Code command hook for the
-// session's bridge (PermissionRequest, StopFailure). It talks only to that
-// bridge over loopback: no store, no broker. Whatever happens it exits 0, and
-// prints a decision only when Legato made one.
+// session's bridge (PermissionRequest, StopFailure). It talks to that bridge
+// over loopback and opens no store. When the bridge goes away with a request
+// open (a Legato restart), it asks the host broker, when the session has
+// one, for the new bridge and asks that one (LEG-875). Whatever happens it
+// exits 0, and prints a decision only when Legato made one.
 func runAgentBridgeHookContract(args []string) int {
 	parsed, err := parseCommandArgs(args, commandFlagSpecs("agent", "bridge-hook"))
 	if err != nil || len(parsed.Positionals) != 1 || parsed.Positionals[0] != "claude-code" {
@@ -382,9 +384,11 @@ func runAgentBridgeHookContract(args []string) int {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go cancelWhenOrphaned(ctx, cancel, os.Getppid(), os.Getppid, time.Second)
-	fmt.Print(cli.ClaudeBridgeHook(ctx, os.Stdin, cli.ClaudeBridgeHookOptions{
-		URL: strings.TrimSpace(os.Getenv("LEGATO_CLAUDE_BRIDGE_URL")),
-	}))
+	opts := cli.ClaudeBridgeHookOptions{URL: strings.TrimSpace(os.Getenv("LEGATO_CLAUDE_BRIDGE_URL"))}
+	if socket, token, ok := brokerSession(); ok {
+		opts.Resolve = cli.BrokerBridgeEndpoint(socket, token)
+	}
+	fmt.Print(cli.ClaudeBridgeHook(ctx, os.Stdin, opts))
 	return 0
 }
 

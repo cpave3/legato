@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,6 +14,8 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
+
+	"github.com/cpave3/legato/internal/engine/broker"
 )
 
 // ClaudeBridgeHookOptions says how `legato agent bridge-hook claude-code`
@@ -24,6 +27,48 @@ type ClaudeBridgeHookOptions struct {
 	URL string
 	// Client makes the calls; nil uses one that never goes through a proxy.
 	Client *http.Client
+	// Resolve finds the session's bridge again when the one at URL went
+	// away (Legato restarted, LEG-875): the hook then asks the new bridge
+	// with the same request. Nil means a lost bridge ends the hook with no
+	// decision. BrokerBridgeEndpoint asks the host broker.
+	Resolve func(ctx context.Context) (string, error)
+	// RecoveryBudget bounds how long the hook looks for a new bridge after
+	// the last answer it had; zero means bridgeHookRecoveryBudget.
+	RecoveryBudget time.Duration
+	// RetryDelay is the pause between attempts to reach a new bridge; zero
+	// means bridgeHookRetryDelay.
+	RetryDelay time.Duration
+}
+
+// bridgeHookRecoveryBudget is how long a hook whose bridge went away looks
+// for the next one: a Legato restart takes seconds, an upgrade a little
+// more. The terminal's dialog stays open meanwhile, so waiting costs nothing.
+const bridgeHookRecoveryBudget = 3 * time.Minute
+
+// bridgeHookRetryDelay is the pause between attempts to reach a new bridge.
+const bridgeHookRetryDelay = time.Second
+
+// bridgeResolveTimeout bounds one ask of the broker: its socket is waited
+// for up to broker.Wait, then the host waits for a bridge to be ready.
+const bridgeResolveTimeout = 60 * time.Second
+
+// BrokerBridgeEndpoint asks the host broker at socket, as the session its
+// token names, for the public endpoint of the session's live bridge.
+func BrokerBridgeEndpoint(socket, token string) func(context.Context) (string, error) {
+	return func(ctx context.Context) (string, error) {
+		ctx, cancel := context.WithTimeout(ctx, bridgeResolveTimeout)
+		defer cancel()
+		var out struct {
+			URL string `json:"url"`
+		}
+		if err := broker.Call(ctx, socket, token, "claude.bridge.endpoint", nil, &out); err != nil {
+			return "", err
+		}
+		if out.URL == "" {
+			return "", fmt.Errorf("the broker named no bridge")
+		}
+		return out.URL, nil
+	}
 }
 
 // What a text or argument reaches the bridge with at most, as the mod cut
@@ -87,7 +132,7 @@ func ClaudeBridgeHook(ctx context.Context, payload io.Reader, opts ClaudeBridgeH
 	url := strings.TrimRight(opts.URL, "/")
 	switch hook.Event {
 	case "PermissionRequest":
-		return askBridgePermission(ctx, client, url, hook.Tool, hook.Input, hook.Suggestions)
+		return askBridgePermission(ctx, client, url, opts, hook.Tool, hook.Input, hook.Suggestions)
 	case "StopFailure":
 		explanation := hook.LastMessage
 		if explanation == "" {
@@ -105,6 +150,7 @@ func ClaudeBridgeHook(ctx context.Context, payload io.Reader, opts ClaudeBridgeH
 // bridgePermissionAnswer is the bridge's answer to /mod/permissions.
 type bridgePermissionAnswer struct {
 	// wait: still open; the request is asked again under the same ID.
+	// closed: the bridge is going away; the next one is asked.
 	Decision           string            `json:"decision"`
 	Feedback           string            `json:"feedback"`
 	Message            string            `json:"message"`
@@ -113,7 +159,7 @@ type bridgePermissionAnswer struct {
 	UpdatedPermissions []json.RawMessage `json:"updatedPermissions"`
 }
 
-func askBridgePermission(ctx context.Context, client *http.Client, url, tool string, input json.RawMessage, suggestions []json.RawMessage) string {
+func askBridgePermission(ctx context.Context, client *http.Client, url string, opts ClaudeBridgeHookOptions, tool string, input json.RawMessage, suggestions []json.RawMessage) string {
 	var fields map[string]any
 	if err := json.Unmarshal(input, &fields); err != nil {
 		return ""
@@ -125,21 +171,45 @@ func askBridgePermission(ctx context.Context, client *http.Client, url, tool str
 		"input":       capArguments(fields),
 		"suggestions": suggestions,
 	}
+	budget, delay := opts.RecoveryBudget, opts.RetryDelay
+	if budget <= 0 {
+		budget = bridgeHookRecoveryBudget
+	}
+	if delay <= 0 {
+		delay = bridgeHookRetryDelay
+	}
 	var answer bridgePermissionAnswer
+	var lostAt time.Time
 	for {
-		response, err := postBridge(ctx, client, url+"/mod/permissions", body)
-		if err != nil {
-			return ""
-		}
 		answer = bridgePermissionAnswer{}
-		decodeErr := json.NewDecoder(response.Body).Decode(&answer)
-		response.Body.Close()
-		if response.StatusCode != http.StatusOK || decodeErr != nil {
+		response, err := postBridge(ctx, client, url+"/mod/permissions", body)
+		if err == nil {
+			decodeErr := json.NewDecoder(response.Body).Decode(&answer)
+			response.Body.Close()
+			if response.StatusCode != http.StatusOK || decodeErr != nil {
+				return ""
+			}
+			lostAt = time.Time{}
+			if answer.Decision == "wait" {
+				continue
+			}
+			if answer.Decision != "closed" {
+				break
+			}
+		} else if ctx.Err() != nil {
 			return ""
 		}
-		if answer.Decision != "wait" {
-			break
+		// The bridge went away with the request open in the terminal:
+		// Claude Code never raises it again, so ask the next bridge.
+		if lostAt.IsZero() {
+			lostAt = time.Now()
 		}
+		next, ok := findBridgeAgain(ctx, opts.Resolve, lostAt.Add(budget), delay)
+		if !ok {
+			return ""
+		}
+		url = strings.TrimRight(next, "/")
+		body["resumed"] = true
 	}
 
 	decision := map[string]any{}
@@ -213,4 +283,33 @@ func capText(text string, limit int) string {
 		limit--
 	}
 	return text[:limit] + "\n… (truncated)"
+}
+
+// findBridgeAgain asks resolve for the session's bridge until it names one
+// or deadline passes. A refusal other than the host being away (an older
+// Legato without the operation, a session that is not Claude's) ends it.
+func findBridgeAgain(ctx context.Context, resolve func(context.Context) (string, error), deadline time.Time, delay time.Duration) (string, bool) {
+	if resolve == nil {
+		return "", false
+	}
+	for {
+		if !time.Now().Before(deadline) {
+			return "", false
+		}
+		select {
+		case <-ctx.Done():
+			return "", false
+		case <-time.After(delay):
+		}
+		resolveCtx, cancel := context.WithDeadline(ctx, deadline)
+		next, err := resolve(resolveCtx)
+		cancel()
+		if err == nil {
+			return next, true
+		}
+		var refused *broker.Error
+		if errors.As(err, &refused) && refused.Code != "host_unavailable" {
+			return "", false
+		}
+	}
 }

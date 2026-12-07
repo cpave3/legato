@@ -42,6 +42,25 @@ type hostClaudeBridge struct {
 	generation string
 	seen       time.Time
 	err        error
+	// endpoint is the bridge's public endpoint once it is ready.
+	endpoint string
+}
+
+// claudeBridgeEndpointWait is how long claude.bridge.endpoint waits for a
+// bridge to be ready: after a restart the relay starts one within a second
+// or two of the broker coming back.
+const claudeBridgeEndpointWait = 25 * time.Second
+
+// readyEndpoint is the bridge's public endpoint while it serves, else "".
+func (b *hostClaudeBridge) readyEndpoint() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	select {
+	case <-b.done:
+		return ""
+	default:
+	}
+	return b.endpoint
 }
 
 func (b *hostClaudeBridge) Write(line []byte) (int, error) {
@@ -116,7 +135,14 @@ func claudeHostOps(db *store.Store, deps BrokerDeps) map[string]BrokerOp {
 					}
 				}
 				go func(b *hostClaudeBridge) {
-					err := RunClaudeBridge(runCtx, db, ClaudeBridgeOptions{TaskID: caller.TaskID, ExecutionID: caller.ExecutionID, Stdout: b, RuntimeDir: deps.ClaudeRuntimeDir, Models: deps.ClaudeModels, ShellRoot: shellRoot})
+					err := RunClaudeBridge(runCtx, db, ClaudeBridgeOptions{
+						TaskID: caller.TaskID, ExecutionID: caller.ExecutionID, Stdout: b, RuntimeDir: deps.ClaudeRuntimeDir, Models: deps.ClaudeModels, ShellRoot: shellRoot,
+						OnReady: func(endpoint string) {
+							b.mu.Lock()
+							b.endpoint = endpoint
+							b.mu.Unlock()
+						},
+					})
 					b.mu.Lock()
 					b.err = err
 					close(b.done)
@@ -197,6 +223,45 @@ func claudeHostOps(db *store.Store, deps BrokerDeps) map[string]BrokerOp {
 			default:
 			}
 			return bridgePoll{Generation: b.generation, Commands: append([]bridgeCommand(nil), b.commands...)}, nil
+		},
+		// The public endpoint of the session's live bridge, for the
+		// PermissionRequest hook whose bridge went away with a Legato
+		// restart: it asks the new one. It grants nothing new: the mod is
+		// told the same address, and the control endpoint and its key are
+		// never given out.
+		"claude.bridge.endpoint": func(ctx context.Context, caller BrokerCaller, _ json.RawMessage) (any, error) {
+			session, err := db.GetRunningAgentSession(ctx, caller.TaskID, caller.ExecutionID)
+			if err != nil {
+				return nil, err
+			}
+			if session.AgentKind != "claude-code" {
+				return nil, refuse("forbidden", "only a Claude session has a Claude bridge")
+			}
+			wait := deps.ClaudeBridgeWait
+			if wait <= 0 {
+				wait = claudeBridgeEndpointWait
+			}
+			deadline := time.NewTimer(wait)
+			defer deadline.Stop()
+			ticker := time.NewTicker(50 * time.Millisecond)
+			defer ticker.Stop()
+			for {
+				mu.Lock()
+				b := bridges[caller.ExecutionID]
+				mu.Unlock()
+				if b != nil {
+					if endpoint := b.readyEndpoint(); endpoint != "" {
+						return map[string]string{"url": endpoint}, nil
+					}
+				}
+				select {
+				case <-ctx.Done():
+					return nil, refuse("host_unavailable", "Claude bridge host is stopping")
+				case <-deadline.C:
+					return nil, refuse("host_unavailable", "no Claude bridge is ready for this session")
+				case <-ticker.C:
+				}
+			}
 		},
 		"claude.bridge.close": func(ctx context.Context, caller BrokerCaller, raw json.RawMessage) (any, error) {
 			var args bridgePollArgs
