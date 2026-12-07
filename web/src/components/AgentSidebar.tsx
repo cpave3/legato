@@ -93,13 +93,6 @@ export function AgentSidebar({
   const grouped = grouping?.mode === "group";
   // The agent being dragged to another group.
   const [dragging, setDragging] = useState<string | null>(null);
-  // The status groups folded away, for this visit.
-  const [folded, setFolded] = useState<ReadonlySet<GlanceSection>>(new Set());
-  const fold = (section: GlanceSection) => setFolded((current) => {
-    const next = new Set(current);
-    if (!next.delete(section)) next.add(section);
-    return next;
-  });
   const ownTasks = useTaskCollapse(counted);
   const tasks = grouping?.tasks ?? ownTasks;
 
@@ -199,9 +192,7 @@ export function AgentSidebar({
             </button>
           </>
         ) : (
-          taskSections(listed).map((section) => (
-            <StatusSection key={section.section} section={section} renderEntry={entry} folded={folded.has(section.section)} onFold={() => fold(section.section)} />
-          ))
+          <StatusList sections={taskSections(listed)} renderEntry={entry} />
         )}
       </div>
     </div>
@@ -267,6 +258,20 @@ function NoAgentsRunning({ onSpawn }: { onSpawn: () => void }) {
 // HH:MM in the operator's locale.
 function clockTime(date: Date): string {
   return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+// StatusList is the status groups in order, each of which folds away for
+// this visit.
+function StatusList({ sections, renderEntry }: { sections: TaskSection[]; renderEntry: (entry: TaskEntry) => ReactNode }) {
+  const [folded, setFolded] = useState<ReadonlySet<GlanceSection>>(new Set());
+  const fold = (section: GlanceSection) => setFolded((current) => {
+    const next = new Set(current);
+    if (!next.delete(section)) next.add(section);
+    return next;
+  });
+  return sections.map((section) => (
+    <StatusSection key={section.section} section={section} renderEntry={renderEntry} folded={folded.has(section.section)} onFold={() => fold(section.section)} />
+  ));
 }
 
 // StatusSection is the tasks whose most pressing agent is in one glance
