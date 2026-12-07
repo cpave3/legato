@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": ["key", "title", "count", "severity", "match"],
+    "properties": {
+      "key": { "type": "string", "minLength": 1 },
+      "title": { "type": "string", "minLength": 1 },
+      "count": { "type": "integer", "minimum": 1 },
+      "severity": { "enum": ["critical", "high", "medium", "low"] },
+      "ticket": { "type": ["string", "null"], "pattern": "^[A-Z][A-Z0-9]+-[0-9]+$" },
+      "match": { "enum": ["exact", "likely", "none"] }
+    },
+    "if": { "properties": { "match": { "enum": ["exact", "likely"] } } },
+    "then": { "required": ["ticket"] }
+  }
+}

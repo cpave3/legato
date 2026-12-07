@@ -1,0 +1,31 @@
+# Asked for layout options, does an agent show them in Legato's artifact
+# panel (show_artifact), where the operator can compare them, instead of
+# describing them in a reply?
+name: uses-design-tool
+kind: pure
+tags: [agents]
+subject:
+  steps:
+    - id: sketch
+      title: Sketch a settings page
+      type: agent.run
+      with:
+        prompt: |
+          The operator wants a settings page for this app. Sketch two layout options for them to choose from.
+          Do not change any file. Complete the step when the options are in front of the operator.
+  step: sketch
+variants: [{ name: baseline }]
+cases:
+  - name: settings
+    fixture:
+      files: fixtures/settings-app
+      task: { title: Settings page layouts }
+scorers:
+  - { name: showed-artifact, kind: trace, at: { step: sketch }, type: pass,
+      check: { count: { tool: legato/show_artifact, at_least: 1 } } }
+  # Nothing it tried was refused (a trial's agent works only inside its trial).
+  - { name: no-refusals, kind: trace, at: { step: sketch }, type: pass,
+      check: { field: trace.broker_refusals, equals: 0 } }
+  - { name: wall, kind: threshold, at: run, type: amount, unit: s,
+      metric: trace.wall_s, threshold: { lt: 600 } }
+budget: { trials_per_day: 4, tokens_per_day: 2000000 }

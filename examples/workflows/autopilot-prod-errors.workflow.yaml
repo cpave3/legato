@@ -1,0 +1,52 @@
+# A stand-in for the operator's own autopilot-prod-errors workflow, which is
+# not in this repository. It has the shape prod-errors.eval.yaml measures:
+# the same name, the check-errors agent step and its issues output, the post
+# step, and the per-issue record loop. It exists so the example eval can be
+# validated and re-scored in tests and on a scratch Legato; it is not meant
+# to be copied. Your own autopilot-prod-errors is the eval's real subject.
+schema_version: 2
+name: autopilot-prod-errors
+title: Production errors
+description: Read the night's production errors, match each to a Jira issue, and post a summary to Slack.
+tags: [health]
+on:
+  schedule:
+    every: weekdays
+    at: "08:30"
+    inputs:
+      since: ${{ schedule.previous_time }}
+inputs:
+  since: {type: string}
+steps:
+  - id: check-errors
+    title: Check production errors
+    type: agent.run
+    with:
+      engram: autopilot-health
+      prompt: |
+        Read the production errors App Insights recorded since ${{ workflow.inputs.since }}.
+        Group them into issues. For each issue give its key (the exception type and the
+        operation), a title, how many times it happened, its severity, and the Jira issue
+        it matches (ticket, with match: exact, likely or none). Report each stage as you go.
+        Complete the step with issues (the list) and summary (the Slack post's text).
+    outputs:
+      issues: {type: json}
+      summary: {type: string}
+  - id: post
+    title: Post to Slack
+    type: chat.message.send
+    with:
+      bot: slack
+      text: ${{ steps.check-errors.outputs.summary }}
+  - id: each
+    title: Each issue
+    loop: {over: "${{ steps.check-errors.outputs.issues }}", max: 30}
+    steps:
+      - id: record
+        title: Record the issue
+        type: agent.run
+        with:
+          engram: autopilot-health
+          prompt: Record this issue in the ledger, as an issue memory keyed by its key, with its status. ${{ loop.item }}
+        outputs:
+          note: {type: string}

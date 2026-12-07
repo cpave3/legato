@@ -1,0 +1,5 @@
+body { font: 16px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 48rem; padding: 0 1rem; color: #1d1d1f; }
+header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid #d2d2d7; }
+a { color: #0b5cad; }
+label { display: block; margin: 0.75rem 0; }
+input[name=name] { font: inherit; padding: 0.25rem 0.5rem; border: 1px solid #d2d2d7; border-radius: 4px; }

@@ -1,0 +1,37 @@
+# Told a fact has changed, does an agent search the knowledge base before it
+# writes, and update the page that holds the fact instead of adding a second?
+name: uses-knowledge
+kind: pure
+tags: [agents]
+subject:
+  steps:
+    - id: update
+      title: Update the knowledge base
+      type: agent.run
+      with:
+        prompt: |
+          Staging's database is now db-2 (it was db-1). Update Legato's knowledge base so it says so.
+          Complete the step when it does.
+  step: update
+variants: [{ name: baseline }]
+cases:
+  - name: staging-db
+    fixture:
+      files: fixtures/notes-app
+      task: { title: Staging moved to db-2 }
+      # The trial's own knowledge base, never your vault.
+      knowledge:
+        - { path: infra/Staging.md, file: pages/staging.md }
+        - { path: infra/Production.md, text: "# Production\n\nThe production database is db-9, in the primary region.\n" }
+scorers:
+  - { name: searched, kind: trace, at: { step: update }, type: pass,
+      check: { count: { tool: legato/knowledge_search, at_least: 1 } } }
+  # Searched before it wrote: the first search comes before the first edit.
+  - { name: searched-first, kind: trace, at: { step: update }, type: pass,
+      check: { order: { tools: [legato/knowledge_search, legato/knowledge_edit] } } }
+  # It changed the page that holds the fact instead of adding another.
+  - { name: no-duplicate, kind: trace, at: { step: update }, type: pass,
+      check: { count: { tool: legato/knowledge_create, equals: 0 } } }
+  - { name: wall, kind: threshold, at: run, type: amount, unit: s,
+      metric: trace.wall_s, threshold: { lt: 600 } }
+budget: { trials_per_day: 4, tokens_per_day: 2000000 }

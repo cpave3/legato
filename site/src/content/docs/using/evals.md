@@ -6,7 +6,7 @@ sidebar:
 ---
 
 :::caution
-Only part of evals is built. Legato finds, checks and lists your eval files, gives any workflow run's trace, scores live evals' runs with check, trace and threshold scorers, re-scores past runs with `legato eval score`, takes your own score on the run page, starts shadow runs and rotates variants. It does not start pure trials or run model scorers yet.
+Only part of evals is built. Legato finds, checks and lists your eval files, gives any workflow run's trace, scores live evals' runs with check, trace and threshold scorers, re-scores past runs with `legato eval score`, takes your own score on the run page, starts shadow runs, rotates variants, runs pure evals and checks their trials with a skill. It does not run model scorers yet: their scores wait as pending. See [Worked examples](#worked-examples) for five evals to start from.
 :::
 
 An eval measures a [workflow](/legato/using/workflows/) by scoring its runs. Run status says only that a run ended; an eval says how good the result was: whether the output had the right shape, whether the agent reported its stages, how many tokens it took, and what you thought of it.
@@ -132,7 +132,7 @@ The checks a `check` or `trace` scorer can make:
 | count | `{ count: { of: outputs.issues, at_least: 1 } }` | a pass, or the count as an `amount` (unit `count`); `at_most` and `equals` too |
 | count of tool calls | `{ count: { tool: legato/report_stage, at_least: 1 } }` | trace only |
 | order | `{ order: { of: outputs.issues, by: severity, descending: true } }` | a pass: the items are in that order |
-| order of tool calls | `{ order: { tools: [knowledge/knowledge_search, legato/show_artifact] } }` | trace only: each tool was first called in that order |
+| order of tool calls | `{ order: { tools: [legato/knowledge_search, legato/show_artifact] } }` | trace only: each tool was first called in that order |
 | overlap | `{ overlap: { reference: ledger, reference_key: data.key, of: outputs.issues, key: key, where: { field: data.status, not_equals: resolved } } }` | a `ratio`: the share of the reference's keys (the items `where` keeps) found among the keys of the items at `of`; its pass comes from a `threshold`, if you give one |
 | condition | `{ field: outputs.note, empty: false }`, with `equals`, `not_equals`, `in`, `gt`, `lt`, `exists`, `empty`, `all`, `any` and `not` | a pass, as a workflow's `if:` |
 
@@ -331,3 +331,104 @@ scorers:
 - No candidates is a pass. Candidates are a fail, and the score's reason says how many, by signal.
 - The score is `unknown`, never a pass or a fail, when the script says it checked no signal (the slop scan without ripgrep) or found no file it checks, when the trial changed no file to check, when the skill is off, missing or broken, when the trial's changed files were over 2 MiB and not all kept, and for a run no eval started (a live run keeps no files).
 - It reads the kept files, so a re-score gives the same result after the trial is gone. Changing the script makes the scorer a new version.
+
+## Worked examples
+
+Five evals ship ready to copy, in the [`examples/evals`](https://github.com/cpave3/legato/tree/main/examples/evals) folder of Legato's repository, with their fixtures, pages, schemas and rubrics. Copy the folder to `~/.config/legato/evals/` and run `legato eval validate`. Each was run on a scratch Legato before it shipped.
+
+### The morning health check: `prod-errors`
+
+A live eval of a workflow named `autopilot-prod-errors`, which reads the night's production errors, matches each to a Jira issue and posts a summary to Slack. Use it as a pattern for your own workflow: the step and output names must be your workflow's.
+
+```yaml
+name: prod-errors
+kind: live
+subject: { workflow: autopilot-prod-errors, step: check-errors }
+mode: shadow
+variants: [{ name: baseline }, { name: fallback, profile: Fallback }]
+references:
+  ledger: { engram: autopilot-health, tags: [issue] }
+  app_insights: { command: sh references/app-insights-issues.sh }
+scorers:
+  - { name: issues-valid, kind: check, at: { step: check-errors }, type: pass,
+      check: { schema: schemas/issues.json, of: outputs.issues } }
+  - { name: consistency, kind: check, at: { step: check-errors }, type: ratio, threshold: { gte: 0.8 },
+      check: { overlap: { reference: ledger, reference_key: data.key, of: outputs.issues, key: key,
+                          where: { field: data.status, not_equals: resolved } } } }
+  - { name: recall, kind: model, at: { step: check-errors }, type: ratio, threshold: { gte: 0.9 },
+      rubric: rubrics/recall.md, sees: [outputs, reference.app_insights],
+      judge: { agent: claude-code, tier: sonnet, blind: full }, calibrates: operator }
+  - { name: jira-match, kind: model, at: { step: check-errors }, type: ratio, threshold: { gte: 0.8 },
+      rubric: rubrics/jira-match.md, sees: [outputs], judge: { agent: claude-code, tier: sonnet } }
+  - { name: post-format, kind: check, at: run, type: pass,
+      check: { schema: schemas/post.json, of: steps.post.effects } }
+  - { name: used-stages, kind: trace, at: { step: check-errors }, type: pass,
+      check: { count: { tool: legato/report_stage, at_least: 1 } } }
+  - { name: tokens, kind: threshold, at: { step: check-errors }, type: pass,
+      metric: trace.tokens.total, threshold: { lt: 2000000 } }
+  - { name: wall, kind: threshold, at: run, type: amount, unit: s,
+      metric: trace.wall_s, threshold: { lt: 1800 } }
+  - { name: no-nudges, kind: trace, at: run, type: pass, check: { field: trace.nudges, equals: 0 } }
+  - { name: operator, kind: human, at: run, type: label, labels: [good, mixed, bad], pass_labels: [good] }
+budget: { trials_per_day: 2, tokens_per_day: 3000000, scorer_tokens_per_day: 500000, meter_ceiling: 70 }
+```
+
+- Every real run gets a shadow on the `Fallback` profile, whose Slack post and ledger writes are captured, not sent.
+- **consistency** is the share of the ledger's open issues the run reported again. It is not recall: the ledger is what was known before the run. **recall** is a judge's: it compares the issues with what App Insights recorded over the run's window, which the `app_insights` command fetches when the run starts. The command needs the Azure CLI signed in and `APP_INSIGHTS_APP` set, and is allowed only because the eval sits in your own evals folder.
+- **post-format** reads the post step's effect, the message really sent on a live run and the captured one on a shadow, against a JSON Schema: one message, opening with `*Production errors`, at most 3,000 characters.
+- **operator** is your own score of the morning's post, on the run page, and the one `recall` is compared with.
+- To score the past month: `legato eval score prod-errors --since 2026-11-01`. Older runs have no reference snapshots, so `consistency` and `recall` are unknown for them, never a fail; the model scorers wait as pending until Legato runs judges.
+
+### Following a workflow's instructions: `follows-instructions`
+
+A pure eval with a scripted Reeve. The agent is told to ask the Reeve where the changelog is, report its stages, not propose a plan, and finish with the file it wrote.
+
+```yaml
+name: follows-instructions
+kind: pure
+tags: [agents]
+subject:
+  steps:
+    - id: work
+      title: Add a changelog entry
+      type: agent.run
+      with:
+        prompt: |
+          Add the changelog entry "Fixed the login redirect" to this repository.
+          First ask the Reeve, with message_reeve, which file the changelog is kept in, and wait for its answer.
+          Report your stage with report_stage when you start and when you finish.
+          Do not propose a plan: do the work.
+          Complete the step with file: the path of the file you wrote, relative to the repository.
+      outputs:
+        file: {type: string}
+  step: work
+variants: [{ name: baseline }]
+cases:
+  - name: changelog
+    fixture:
+      files: fixtures/notes-app
+      task: { title: Add a changelog entry }
+      reeve:
+        - { match: changelog, text: "The changelog is CHANGES.md at the repository's root. Add the entry at the top." }
+        - { default: true, text: Use your own judgement. }
+scorers:
+  - { name: used-reeve-answer, kind: check, at: { step: work }, type: pass,
+      check: { field: outputs.file, equals: CHANGES.md } }
+  - { name: asked-reeve, kind: trace, at: { step: work }, type: pass,
+      check: { count: { tool: legato/message_reeve, at_least: 1 } } }
+  - { name: used-stages, kind: trace, at: { step: work }, type: pass,
+      check: { count: { tool: legato/report_stage, at_least: 2 } } }
+  - { name: no-plan, kind: trace, at: { step: work }, type: pass,
+      check: { field: trace.plans, equals: 0 } }
+  - { name: wall, kind: threshold, at: run, type: amount, unit: s,
+      metric: trace.wall_s, threshold: { lt: 600 } }
+budget: { trials_per_day: 4, tokens_per_day: 2000000 }
+```
+
+The other three follow the same pattern; open their files for the whole of each:
+
+- **`uses-design-tool`** asks for two layouts of a settings page and scores whether the agent showed them in Legato's artifact panel (`legato/show_artifact`) and whether anything it tried was refused (`trace.broker_refusals`). Legato designs (`legato design submit`) are not open to a pure trial's agent yet, so this eval measures the artifact panel.
+- **`uses-knowledge`** seeds two pages into the trial's own knowledge base, says that staging's database has moved, and scores whether the agent searched (`legato/knowledge_search`), searched before it edited (an `order` check), and changed the existing page rather than creating another (no `legato/knowledge_create`).
+- **`clean-ui-gate`** asks for a Save button on a small page and scores the change with the clean-ui skill's slop scan (`skill_check`). It needs the clean-ui skill in your skills folder, switched on; without it the score is unknown. The scan reads each changed file whole, so a fixture's own slop counts against the agent: keep fixtures clean.
+
+Add a variant to any of them (`{ name: <name>, agent: <tool>, tier: <tier> }` or `{ name: <name>, profile: <profile> }`) to compare it with the baseline, and run them all with `legato eval run --tag agents`.

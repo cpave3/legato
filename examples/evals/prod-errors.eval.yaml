@@ -1,0 +1,51 @@
+# The morning health check, measured on its real runs and in shadow.
+# Copy this folder into ~/.config/legato/evals/: its app_insights reference
+# runs a command, which Legato allows only from that folder.
+name: prod-errors
+kind: live
+subject: { workflow: autopilot-prod-errors, step: check-errors }
+tags: [health]
+# Each real run gets one shadow run on the Fallback profile: the same work,
+# with the Slack post and the ledger writes captured instead of sent.
+mode: shadow
+variants:
+  - { name: baseline }
+  - { name: fallback, profile: Fallback }
+references:
+  # What the ledger knew before the run: its open issues.
+  ledger: { engram: autopilot-health, tags: [issue] }
+  # What App Insights recorded over the run's window, for the recall judge.
+  app_insights: { command: sh references/app-insights-issues.sh }
+scorers:
+  # The issues list has the shape the rest of the workflow reads.
+  - { name: issues-valid, kind: check, at: { step: check-errors }, type: pass,
+      check: { schema: schemas/issues.json, of: outputs.issues } }
+  # Consistency with baseline: the share of the ledger's open issues the run
+  # reported again. It is not recall: the ledger is what was known before.
+  - { name: consistency, kind: check, at: { step: check-errors }, type: ratio, threshold: { gte: 0.8 },
+      check: { overlap: { reference: ledger, reference_key: data.key, of: outputs.issues, key: key,
+                          where: { field: data.status, not_equals: resolved } } } }
+  # Recall: a judge compares the issues with what App Insights recorded.
+  - { name: recall, kind: model, at: { step: check-errors }, type: ratio, threshold: { gte: 0.9 },
+      rubric: rubrics/recall.md, sees: [outputs, reference.app_insights],
+      judge: { agent: claude-code, tier: sonnet, blind: full }, calibrates: operator }
+  # Jira match accuracy: a judge reads each issue's ticket and match.
+  - { name: jira-match, kind: model, at: { step: check-errors }, type: ratio, threshold: { gte: 0.8 },
+      rubric: rubrics/jira-match.md, sees: [outputs], judge: { agent: claude-code, tier: sonnet } }
+  # The Slack post's format, from the post step's effect: real on a live
+  # run, captured on a shadow.
+  - { name: post-format, kind: check, at: run, type: pass,
+      check: { schema: schemas/post.json, of: steps.post.effects } }
+  # The agent reported its stages through Legato's report_stage tool.
+  - { name: used-stages, kind: trace, at: { step: check-errors }, type: pass,
+      check: { count: { tool: legato/report_stage, at_least: 1 } } }
+  # Cost: tokens and time of the step, and no nudges on the card.
+  - { name: tokens, kind: threshold, at: { step: check-errors }, type: pass,
+      metric: trace.tokens.total, threshold: { lt: 2000000 } }
+  - { name: wall, kind: threshold, at: run, type: amount, unit: s,
+      metric: trace.wall_s, threshold: { lt: 1800 } }
+  - { name: no-nudges, kind: trace, at: run, type: pass,
+      check: { field: trace.nudges, equals: 0 } }
+  # The anchor: your own score of the morning's post, on the run page.
+  - { name: operator, kind: human, at: run, type: label, labels: [good, mixed, bad], pass_labels: [good] }
+budget: { trials_per_day: 2, tokens_per_day: 3000000, scorer_tokens_per_day: 500000, meter_ceiling: 70 }
