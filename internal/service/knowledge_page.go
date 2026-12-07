@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -264,6 +265,16 @@ func scalarValue(n *yaml.Node) any {
 		}
 	}
 	return n.Value
+}
+
+// URLFor is the obsidian:// link of a page at path under the knowledge
+// root as configured now, "" when there is no usable root.
+func (s *KnowledgeService) URLFor(ctx context.Context, path string) string {
+	root, err := s.root(ctx)
+	if err != nil {
+		return ""
+	}
+	return root.pageURL(path)
 }
 
 // pageURL opens a page in Obsidian: the vault folder's name, and the path

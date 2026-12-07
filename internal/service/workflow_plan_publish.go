@@ -66,9 +66,7 @@ func NewPlanPublishExecutor(plans PlanPublisher, runs planPublishRuns, agents pl
 }
 
 // managedOutput refuses a body_path that is not one of the run's file
-// outputs, Legato's own copy of a file an earlier step produced, as a
-// gate's body_path is: an agent's path (or a link in its folder) could
-// name a file only the host may read.
+// outputs (managedRunOutput).
 //
 // It returns the folder the document's images are files of: the folder in
 // the producing step's working directory the file was collected from (the
@@ -77,16 +75,33 @@ func (e *PlanPublishExecutor) managedOutput(ctx context.Context, runID, path str
 	if e.runs == nil {
 		return "", "", errors.New("plan.publish needs the run's file outputs, which this Legato was not given")
 	}
-	view, err := e.runs.GetWorkflowRun(ctx, runID)
+	view, artifact, err := managedRunOutput(ctx, e.runs, runID, path)
 	if err != nil {
 		return "", "", err
 	}
+	dir, root = outputImageDir(view, artifact)
+	return dir, root, nil
+}
+
+// errNotManagedOutput is a body_path that is not one of the run's file
+// outputs.
+var errNotManagedOutput = errors.New("with body_path must be an earlier step's file output, ${{ steps.<id>.outputs.<file>.path }}")
+
+// managedRunOutput is the run and its file output at path: Legato's own
+// copy of a file an earlier step produced, as a gate's body_path is. Any
+// other path, an agent's (or a link in its folder), could name a file only
+// the host may read, and is errNotManagedOutput. plan.publish and
+// knowledge.write take a body_path through it.
+func managedRunOutput(ctx context.Context, runs planPublishRuns, runID, path string) (*store.WorkflowRunView, store.WorkflowArtifact, error) {
+	view, err := runs.GetWorkflowRun(ctx, runID)
+	if err != nil {
+		return nil, store.WorkflowArtifact{}, err
+	}
 	index := slices.IndexFunc(view.Artifacts, func(artifact store.WorkflowArtifact) bool { return artifact.ManagedPath == path })
 	if index < 0 {
-		return "", "", fmt.Errorf("with body_path must be an earlier step's file output, ${{ steps.<id>.outputs.<file>.path }}: %q", path)
+		return nil, store.WorkflowArtifact{}, fmt.Errorf("%w: %q", errNotManagedOutput, path)
 	}
-	dir, root = outputImageDir(view, view.Artifacts[index])
-	return dir, root, nil
+	return view, view.Artifacts[index], nil
 }
 
 // outputImageDir is the folder an output's file was collected from, in its
