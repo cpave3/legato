@@ -170,6 +170,7 @@ func TestAnEffortTheModelDoesNotTakeIsRefused(t *testing.T) {
 func TestAModelChangedInTheTerminalIsAnnounced(t *testing.T) {
 	h := newHarnessWithModels(t)
 	h.attach()
+	h.models()
 	events := h.subscribe("")
 
 	h.codex.notify("thread/settings/updated", map[string]any{"threadId": threadID, "threadSettings": map[string]any{"model": "gpt-6-sol", "effort": "high", "cwd": "/work/repo"}})
@@ -286,5 +287,45 @@ func TestTheSessionHasAWorkingDirectoryBeforeItsTerminalHasAThread(t *testing.T)
 	h.attach()
 	if snap := h.snapshot(); snap.CWD != "/work/repo" {
 		t.Fatalf("cwd = %q, want the thread's", snap.CWD)
+	}
+}
+
+func TestLoadingModelsLaterAnnouncesModelSettingsChanged(t *testing.T) {
+	codex := newAppServer(t)
+	releaseList := make(chan struct{})
+	listing := make(chan struct{})
+	codex.on("model/list", func(map[string]any) (any, *rpcError) {
+		close(listing)
+		<-releaseList
+		return map[string]any{"data": []any{
+			map[string]any{"id": "gpt-6-astra", "isDefault": true, "hidden": false, "supportedReasoningEfforts": []any{
+				map[string]any{"reasoningEffort": "low", "description": "low"},
+				map[string]any{"reasoningEffort": "high", "description": "high"},
+			}},
+		}, "nextCursor": nil}, nil
+	})
+	bridge := New(Options{
+		TaskID: "task-1", AppServerURL: codex.url(), AppServerToken: appServerToken,
+		Now: func() time.Time { return time.UnixMilli(1_700_000_000_000) }, RejoinEvery: 5 * time.Millisecond,
+	})
+	if err := bridge.Connect(context.Background()); err != nil {
+		t.Fatalf("connecting to the app server: %v", err)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	go func() { _ = bridge.Run(ctx) }()
+	server := httptest.NewServer(bridge.Handler())
+	t.Cleanup(func() {
+		stop()
+		bridge.Close()
+		server.Close()
+	})
+	h := &harness{t: t, codex: codex, bridge: bridge, server: server}
+	<-listing
+
+	events := h.subscribe("")
+	close(releaseList)
+
+	if event := nextEvent(t, events); event["type"] != "model_settings_changed" {
+		t.Fatalf("event = %v, want model_settings_changed", event)
 	}
 }

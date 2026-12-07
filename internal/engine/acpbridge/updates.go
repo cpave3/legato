@@ -2,6 +2,7 @@ package acpbridge
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -136,14 +137,25 @@ func (b *Bridge) commandsUpdate(u sessionUpdate) []nativeEvent {
 func (b *Bridge) applyOptions(options []configOption) []nativeEvent {
 	s := b.session
 	before, beforeSettings := s.modelID(), s.settingsState(b.profile.ModelProvider).Effective[effortSetting]
+	beforeModelChoices, beforeThoughtChoices := optionValues(s, categoryModel), optionValues(s, categoryThought)
 	s.options = options
 	switch {
 	case s.modelID() != before:
 		return b.modelChanged()
-	case s.settingsState(b.profile.ModelProvider).Effective[effortSetting] != beforeSettings:
+	case s.settingsState(b.profile.ModelProvider).Effective[effortSetting] != beforeSettings,
+		!slices.Equal(optionValues(s, categoryModel), beforeModelChoices),
+		!slices.Equal(optionValues(s, categoryThought), beforeThoughtChoices):
 		return []nativeEvent{b.settingsChanged()}
 	}
 	return nil
+}
+
+func optionValues(s *session, category string) []string {
+	option, ok := s.option(category)
+	if !ok {
+		return nil
+	}
+	return option.values()
 }
 
 func (b *Bridge) modelChanged() []nativeEvent {

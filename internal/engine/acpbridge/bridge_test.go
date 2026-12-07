@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"reflect"
 	"strings"
@@ -682,4 +683,149 @@ func TestCompactSendsTheAgentsOwnCommandBetweenTurns(t *testing.T) {
 	if resp := plain.post("/compact", map[string]any{}); resp.StatusCode != http.StatusNotImplemented {
 		t.Errorf("a profile without a command: %d", resp.StatusCode)
 	}
+}
+
+func TestOpeningOrResumingAnnouncesModelsAndModesToAnEarlyViewer(t *testing.T) {
+	t.Parallel()
+	options := []any{
+		map[string]any{"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": "flash",
+			"options": []any{map[string]any{"value": "flash", "name": "Flash"}, map[string]any{"value": "pro", "name": "Pro"}}},
+		map[string]any{"id": "thinking", "name": "Thinking", "category": "thought_level", "type": "select", "currentValue": "high",
+			"options": []any{map[string]any{"value": "low", "name": "Low"}, map[string]any{"value": "high", "name": "High"}}},
+	}
+	modes := map[string]any{
+		"currentModeId":  "default",
+		"availableModes": []any{map[string]any{"id": "default", "name": "Default"}, map[string]any{"id": "plan", "name": "Plan"}},
+	}
+
+	t.Run("session/new", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t, nil)
+		releaseOpen := make(chan struct{})
+		opening := make(chan struct{})
+		h.agent.on("session/new", func(map[string]any) (any, *RPCError) {
+			close(opening)
+			<-releaseOpen
+			return map[string]any{"sessionId": "sess-1", "configOptions": options, "modes": modes}, nil
+		})
+
+		// A viewer subscribes and fetches the catalog before session/new answers.
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(cancel)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, h.server.URL+"/v1/sessions/task-1/events", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sseResp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { sseResp.Body.Close() })
+
+		started := make(chan error, 1)
+		go func() {
+			startCtx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+			defer stop()
+			started <- h.bridge.Start(startCtx)
+		}()
+		<-opening
+
+		// Before session/new finishes, models, modes, and snapshot model/mode are empty.
+		var earlyModels []modelListEntry
+		getJSON(t, h.server.URL+"/v1/sessions/task-1/models", &earlyModels)
+		var earlyModes []modeListEntry
+		getJSON(t, h.server.URL+"/v1/sessions/task-1/modes", &earlyModes)
+		earlySnap := h.snapshot()
+		if len(earlyModels) != 0 || len(earlyModes) != 0 || earlySnap.Model.ModelID != "" || earlySnap.Mode != "" {
+			t.Fatalf("before open: models=%+v modes=%+v snap.model=%q snap.mode=%q", earlyModels, earlyModes, earlySnap.Model.ModelID, earlySnap.Mode)
+		}
+
+		// Once session/new finishes, the bridge wakes the early viewer over SSE.
+		close(releaseOpen)
+		if err := <-started; err != nil {
+			t.Fatalf("start: %v", err)
+		}
+
+		seen := readSSEUntil(t, sseResp.Body, map[string]bool{
+			"mode_changed":           true,
+			"model_changed":          true,
+			"model_settings_changed": true,
+		})
+		if seen["mode_changed"]["mode"] != "default" {
+			t.Errorf("mode_changed = %v", seen["mode_changed"])
+		}
+		if seen["model_changed"]["to"] != "fake/flash" {
+			t.Errorf("model_changed = %v", seen["model_changed"])
+		}
+
+		var gotModels []modelListEntry
+		getJSON(t, h.server.URL+"/v1/sessions/task-1/models", &gotModels)
+		var gotModes []modeListEntry
+		getJSON(t, h.server.URL+"/v1/sessions/task-1/modes", &gotModes)
+		if len(gotModels) != 2 || len(gotModes) != 2 {
+			t.Fatalf("after open: models=%+v modes=%+v", gotModels, gotModes)
+		}
+	})
+
+	t.Run("session/load", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t, func(o *Options) { o.ResumeSessionID = "old" })
+		h.agent.on("session/load", func(map[string]any) (any, *RPCError) {
+			return map[string]any{"configOptions": options, "modes": modes}, nil
+		})
+		h.start()
+
+		h.event("mode_changed", func(e map[string]any) bool { return e["mode"] == "default" })
+		h.event("model_changed", func(e map[string]any) bool { return e["to"] == "fake/flash" })
+		h.event("model_settings_changed", nil)
+	})
+}
+
+func getJSON(t *testing.T, url string, dst any) {
+	t.Helper()
+	resp, err := http.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET %s = %d", url, resp.StatusCode)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(dst); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func readSSEUntil(t *testing.T, body io.Reader, want map[string]bool) map[string]map[string]any {
+	t.Helper()
+	found := map[string]map[string]any{}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		reader := bufio.NewReader(body)
+		for len(found) < len(want) {
+			line, err := reader.ReadString('\n')
+			if err != nil {
+				return
+			}
+			data, ok := strings.CutPrefix(strings.TrimSpace(line), "data: ")
+			if !ok {
+				continue
+			}
+			var event map[string]any
+			if json.Unmarshal([]byte(data), &event) != nil {
+				continue
+			}
+			kind, _ := event["type"].(string)
+			if want[kind] {
+				found[kind] = event
+			}
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatalf("timed out waiting for SSE events; got %v, want %v", found, want)
+	}
+	return found
 }

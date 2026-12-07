@@ -75,6 +75,9 @@ func (b *Bridge) loadModels(ctx context.Context) {
 	}
 	b.mu.Lock()
 	b.models = models
+	if len(models) > 0 {
+		b.publish([]nativeEvent{b.settingsChanged()})
+	}
 	b.mu.Unlock()
 }
 
