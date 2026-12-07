@@ -333,3 +333,53 @@ func renderEvalRescoreError(command string, err error, jsonMode bool) int {
 	}
 	return renderCommandError(command, &commandError{Code: "score_failed", Message: err.Error(), Exit: exitInternal}, jsonMode)
 }
+
+// runEvalRunContract is `legato eval run <eval>` and `legato eval run --tag
+// <tag>`: every case × variant × repeat of a pure eval (or of each pure
+// eval with the tag) as a pending cell, interleaved by repeat (LEG-927).
+// The Legato that serves the broker starts them, one per eval and
+// evals.max_concurrent in all, within EvalShadowStartEvery.
+func runEvalRunContract(args []string) int {
+	const command = "eval.run"
+	parsed, parseErr := parseCommandArgs(args, commandFlagSpecs("eval", "run"))
+	jsonMode := parsed.Present["json"]
+	if parseErr != nil {
+		return renderCommandError(command, parseErr, jsonMode)
+	}
+	tag := parsed.Values["tag"]
+	if (len(parsed.Positionals) == 1) == (tag != "") || len(parsed.Positionals) > 1 {
+		return renderCommandError(command, usageError("usage", "usage: legato eval run <eval> | legato eval run --tag <tag>"), jsonMode)
+	}
+	if sandboxed() {
+		return renderCommandError(command, &commandError{Code: "host_only", Message: "eval run runs on the host: the sandbox cannot reach the database", Exit: exitEnvironment}, jsonMode)
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return renderCommandError(command, &commandError{Code: "config_invalid", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
+	}
+	db, err := openStore(cfg)
+	if err != nil {
+		return renderCommandError(command, &commandError{Code: "database_unavailable", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
+	}
+	defer db.Close()
+	// Only makes cells: no workflow service, no starter.
+	pure := service.NewEvalPure(db, nil, service.EvalPureOptions{Evals: evalServiceFor(cfg, db).List, Workflows: evalWorkflowsFor(cfg, db)})
+	ctx := context.Background()
+	var runs []service.EvalPureRun
+	if tag != "" {
+		runs, err = pure.RunTagged(ctx, tag, service.EvalPureRunRequest{})
+	} else {
+		var run service.EvalPureRun
+		run, err = pure.Run(ctx, parsed.Positionals[0], service.EvalPureRunRequest{})
+		runs = []service.EvalPureRun{run}
+	}
+	switch {
+	case errors.Is(err, service.ErrEvalNotFound):
+		return renderCommandError(command, &commandError{Code: "eval_not_found", Message: err.Error(), Exit: exitNotFound}, jsonMode)
+	case errors.Is(err, service.ErrEvalRunRequest):
+		return renderCommandError(command, usageError("not_runnable", err.Error()), jsonMode)
+	case err != nil:
+		return renderCommandError(command, &commandError{Code: "run_failed", Message: err.Error(), Exit: exitInternal}, jsonMode)
+	}
+	return writeCommandSuccess(command, map[string]any{"runs": runs}, cli.EvalRunText(runs), jsonMode)
+}

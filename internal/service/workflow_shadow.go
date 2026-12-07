@@ -160,6 +160,9 @@ func (s *WorkflowService) startStep(ctx context.Context, run store.WorkflowRun, 
 		return WorkflowExecutionResult{}, &WorkflowStepError{Code: WorkflowStepShadowRefused,
 			Message: fmt.Sprintf("%s declares no shadow mode, so a %s run refuses it", step.Type, run.TrialMode)}
 	}
+	if err := s.placeInTrialWorld(ctx, run, &step); err != nil {
+		return WorkflowExecutionResult{}, err
+	}
 	mode := declaration.Mode
 	for _, field := range declaration.CardFields {
 		owned, err := s.trialOwns(ctx, run, step.With[field])

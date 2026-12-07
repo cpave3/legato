@@ -41,7 +41,7 @@ const trials: EvalTrial[] = [
 
 const { state, api } = vi.hoisted(() => ({
   state: { card: null as EvalScorecard | null, detail: null as EvalDetail | null, detailError: null as string | null, filters: [] as unknown[] },
-  api: { preview: vi.fn(), rescore: vi.fn() },
+  api: { preview: vi.fn(), rescore: vi.fn(), run: vi.fn(), refreshTrials: vi.fn() },
 }))
 
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
@@ -51,12 +51,13 @@ vi.mock("../../hooks/useEvalPage", () => ({
     state.filters.push(filter)
     return { data: state.card, loading: false, refreshing: false, updatedAt: Date.now(), error: null, refresh: vi.fn() }
   },
-  useEvalTrials: () => ({ data: trials, loading: false, error: null, refresh: vi.fn() }),
+  useEvalTrials: () => ({ data: trials, loading: false, error: null, refresh: api.refreshTrials }),
 }))
 vi.mock("../../lib/evalScorecard", async importOriginal => ({
   ...(await importOriginal<typeof import("../../lib/evalScorecard")>()),
   previewEvalRescore: api.preview,
   runEvalRescore: api.rescore,
+  runEval: api.run,
 }))
 
 function open() {
@@ -71,6 +72,8 @@ afterEach(() => {
   state.filters = []
   api.preview.mockReset()
   api.rescore.mockReset()
+  api.run.mockReset()
+  api.refreshTrials.mockReset()
 })
 state.card = card
 state.detail = detail
@@ -157,6 +160,36 @@ describe("the eval page", () => {
     await waitFor(() => expect(api.rescore).toHaveBeenCalledTimes(1))
     expect(api.rescore.mock.calls[0][1]).toBe("prod-errors")
     expect(await screen.findByText(/10 scored/)).toBeTruthy()
+  })
+
+  it("runs a pure eval after saying how many trials it makes", async () => {
+    state.detail = { ...detail, kind: "pure", mode: undefined, cases: 2, variants: ["baseline", "thrifty"], definition: { repeats: 3 } }
+    api.run.mockResolvedValue({ eval: "prod-errors", due_at: "2026-12-07T20:00:00Z", cells: Array.from({ length: 12 }, (_, i) => ({ ...trials[0], id: `c${i}` })) })
+    open()
+    expect(screen.queryByRole("button", { name: "Re-score" })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Run eval" }))
+    const dialog = await screen.findByRole("dialog")
+    expect(dialog.textContent).toContain("12 trials")
+    expect(api.run).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole("button", { name: "Run 12 trials" }))
+    await waitFor(() => expect(api.run).toHaveBeenCalledTimes(1))
+    expect(api.run.mock.calls[0][1]).toBe("prod-errors")
+    expect(await screen.findByText(/Made 12 trials of prod-errors/)).toBeTruthy()
+    expect(api.refreshTrials).toHaveBeenCalled()
+  })
+
+  it("says why a pure eval did not run", async () => {
+    state.detail = { ...detail, kind: "pure", mode: undefined, cases: 1 }
+    api.run.mockRejectedValue(new Error("this eval cannot be run"))
+    open()
+    fireEvent.click(screen.getByRole("button", { name: "Run eval" }))
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Run 1 trial" }))
+    expect(await screen.findByText(/Could not run prod-errors: this eval cannot be run/)).toBeTruthy()
+  })
+
+  it("offers no Run eval on a live eval", () => {
+    open()
+    expect(screen.queryByRole("button", { name: "Run eval" })).toBeNull()
   })
 
   it("keeps a deleted eval's scorecard, marked definition missing", () => {

@@ -422,6 +422,10 @@ func commandTree() *commandDef {
 				boolFlag("retry-errors", "Score unknown and error rows again, and rows skipped because the sandbox was off"),
 				boolFlag("over-budget", "Lift the eval's own token and trial caps; never meter_ceiling or a latched usage rule"), jsonFlag},
 			"legato eval score prod-errors --since 2026-11-01", "legato eval score prod-errors --since 2026-11-01 --until 2026-11-30 --scorer issues-valid --json"),
+		leaf("run", "Run a pure eval on its cases: every case × variant × repeat as a pending trial, interleaved by repeat, which Legato starts one per eval and evals.max_concurrent in all", runEvalRunContract,
+			[]argumentDef{optionalArg("eval", "Pure eval name; leave out with --tag")},
+			[]commandFlag{valueFlag("tag", "tag", "Run every pure eval with this tag"), jsonFlag},
+			"legato eval run follows-instructions", "legato eval run --tag nightly --json"),
 	)
 	configureSwarmCommands(swarm)
 	configureWorkflowCommands(workflow)

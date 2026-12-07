@@ -10,6 +10,9 @@ import { okJSON } from "./responseBody"
 export interface EvalDetail extends EvalSummary {
   diagnostics: EvalDiagnostic[]
   scorer_digests?: Record<string, string>
+  // definition is the eval as written; a pure eval's repeats is what Run
+  // eval counts its cells by.
+  definition?: { repeats?: number }
 }
 
 export interface ScorecardScorer {
@@ -139,6 +142,9 @@ export interface EvalTrial {
   reason?: string
   created_ms: number
   updated_ms: number
+  // A pure trial's case and repeat (LEG-927).
+  case?: string
+  repeat?: number
 }
 
 // EvalRescorePlan is what a re-score will write, counted first.
@@ -202,3 +208,19 @@ export const previewEvalRescore = (baseUrl: string, name: string, since?: string
 
 export const runEvalRescore = (baseUrl: string, name: string, since?: string) =>
   apiFetch(baseUrl, `${evalPath(name)}/rescore`, rescoreInit(since)).then(response => okJSON<EvalRescoreResult>(response))
+
+// EvalRun is what Run eval made (LEG-927): the cells of a pure eval, each
+// a pending trial, in the order they start.
+export interface EvalRun {
+  eval: string
+  due_at: string
+  cells: EvalTrial[]
+}
+
+export const runEval = (baseUrl: string, name: string) =>
+  apiFetch(baseUrl, `${evalPath(name)}/run`, { method: "POST" }).then(response => okJSON<EvalRun>(response))
+
+// pureCells is how many cells a run of a pure eval makes: each case ×
+// variant × repeat.
+export const pureCells = (detail: EvalDetail) =>
+  (detail.cases ?? 0) * Math.max(detail.variants?.length ?? 0, 1) * Math.max(detail.definition?.repeats ?? 0, 1)

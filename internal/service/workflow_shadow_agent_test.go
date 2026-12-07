@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
 )
 
 // shadowAgentRun is one agent step on the run's own task, and one on the
@@ -38,12 +39,17 @@ func TestAShadowRunsAgentStepStartsAShadowsAgent(t *testing.T) {
 		t.Run("trial "+tc.mode, func(t *testing.T) {
 			t.Parallel()
 			spawner := newSpawnRecorder()
-			svc, _ := controlService(t, NewAgentRunExecutor(spawner))
+			svc, db := controlService(t, NewAgentRunExecutor(spawner))
 			def := parseControlWorkflow(t, shadowAgentRun)
 			var err error
-			if tc.mode == "" {
+			switch tc.mode {
+			case "":
 				_, err = svc.Start(context.Background(), def, nil)
-			} else {
+			case store.TrialPure:
+				// A pure trial's agent works in its trial's world, which
+				// its trial row names (LEG-927).
+				_, err = startPureTrialRun(t, svc, db, def, t.TempDir())
+			default:
 				_, err = svc.StartTrial(context.Background(), def, nil, tc.mode)
 			}
 			if err != nil {
@@ -118,4 +124,19 @@ func TestATrialRunSaysWhatItsAgentWasRefused(t *testing.T) {
 			}
 		})
 	}
+}
+
+// startPureTrialRun starts a pure trial's run of def whose world is dir, as
+// a cell does: a trial row with its world, the run recorded on it.
+func startPureTrialRun(t *testing.T, svc *WorkflowService, db *store.Store, def *workflowengine.Definition, dir string) (*store.WorkflowRunView, error) {
+	t.Helper()
+	ctx := context.Background()
+	trial := store.EvalTrial{ID: workflowID("et-"), EvalName: "e", EvalJSON: "{}", Mode: store.TrialPure, Status: store.EvalTrialPending, WorldDir: dir}
+	if _, err := db.InsertPureEvalTrials(ctx, []store.EvalTrial{trial}); err != nil {
+		t.Fatal(err)
+	}
+	return svc.StartEvalRun(ctx, def, nil, EvalRunOptions{TrialMode: store.TrialPure, Recorded: func(runID string) error {
+		_, err := db.SetEvalTrialRun(ctx, trial.ID, runID)
+		return err
+	}})
 }

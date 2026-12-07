@@ -3,9 +3,10 @@ import { Link, useParams } from "react-router-dom"
 import { AlertTriangle, CircleX } from "lucide-react"
 import { useEval, useEvalScorecard, useEvalTrials } from "../hooks/useEvalPage"
 import { useNow } from "../hooks/useNow"
-import { MIN_N, rescoreSummary, shortDigest, type EvalScorecard, type ScorecardFilter } from "../lib/evalScorecard"
+import { MIN_N, pureCells, rescoreSummary, shortDigest, type EvalScorecard, type ScorecardFilter } from "../lib/evalScorecard"
 import { CostTable, NotCounted, ScorecardTable, VersionTable } from "../components/evals/Scorecard"
 import { EvalRescore, type RescoreOutcome } from "../components/evals/EvalRescore"
+import { EvalRun, runSummary, type RunOutcome } from "../components/evals/EvalRun"
 import { EvalTrials } from "../components/evals/EvalTrials"
 import { FilterBar, FilterSelect } from "../components/shell/FilterBar"
 import { ItemHeading } from "../components/shell/ItemHeading"
@@ -36,7 +37,8 @@ const with_ = (values: string[], chosen: string) => chosen && !values.includes(c
 // EvalPage is one eval's page under Workflows (LEG-914), a detail page:
 // its scorecard by observed variant at each scorer's current digest, the
 // cost medians beside it, the runs shown and not counted, a table by
-// subject version, its recent trials and Re-score. An eval no folder has
+// subject version, its recent trials and Re-score (a live eval) or Run
+// eval (a pure eval, LEG-927). An eval no folder has
 // any more keeps its page, marked definition missing.
 export function EvalPage() {
   const { evalName = "" } = useParams()
@@ -51,14 +53,23 @@ export function EvalPage() {
   const scorecard = useEvalScorecard(evalName, filter)
   const trials = useEvalTrials(evalName)
   const [outcome, setOutcome] = useState<RescoreOutcome | null>(null)
+  const [ran, setRan] = useState<RunOutcome | null>(null)
 
   const card = scorecard.data
   const eval_ = detail.data
   const missing = card?.definition_missing ?? false
   const live = !missing && (eval_?.kind ?? "live") === "live" && (card?.valid ?? eval_?.valid ?? false)
+  const pure = !missing && eval_?.kind === "pure" && eval_.valid
+  const onRan = (result: RunOutcome) => {
+    setRan(result)
+    if ("run" in result) void trials.refresh()
+  }
   const workflow = card?.workflow || eval_?.subject.workflow
   const header = <PageHeader title="Workflows" updatedAt={scorecard.updatedAt || undefined} onRefresh={() => void scorecard.refresh()} refreshing={scorecard.refreshing}
-    actions={live && <EvalRescore name={evalName} since={since || undefined} onDone={setOutcome} />}
+    actions={(live || pure) && <>
+      {live && <EvalRescore name={evalName} since={since || undefined} onDone={setOutcome} />}
+      {pure && eval_ && <EvalRun name={evalName} cells={pureCells(eval_)} onDone={onRan} />}
+    </>}
     tabs={<ItemHeading back={{ to: "/workflows?tab=evals", label: "All evals" }} title={evalName} meta={<>
       {eval_?.kind && <Chip>{kinds[eval_.kind]}</Chip>}
       {eval_?.mode && <Chip>{modes[eval_.mode]}</Chip>}
@@ -79,6 +90,8 @@ export function EvalPage() {
     {scorecard.error && <InlineNotice variant="error">Could not read the scorecard again: {scorecard.error}</InlineNotice>}
     {outcome && "error" in outcome && <InlineNotice variant="error">{outcome.error}</InlineNotice>}
     {outcome && "result" in outcome && <InlineNotice variant="success">{rescoreSummary(outcome.result)}</InlineNotice>}
+    {ran && "error" in ran && <InlineNotice variant="error">{ran.error}</InlineNotice>}
+    {ran && "run" in ran && <InlineNotice variant="success">{runSummary(ran.run)}</InlineNotice>}
   </>}>
     <div className="flex flex-col gap-8">
       <FilterBar label="Scorecard filters">

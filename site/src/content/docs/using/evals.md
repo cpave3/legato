@@ -200,7 +200,7 @@ Each eval on the **Evals** tab opens its own page under Workflows. It shows:
 
 Filter it by subject version (the newest with runs unless you choose), tool version, mode (live runs, shadow, rotate, pure) and period (the last 30 days unless you choose). It updates as runs are scored, whichever Legato process scores them.
 
-**Re-score** scores the period's runs again, as `legato eval score` does: it first says how many runs and scores it will make, and starts only when you confirm.
+**Re-score** scores the period's runs again, as `legato eval score` does: it first says how many runs and scores it will make, and starts only when you confirm. A pure eval's page has **Run eval** in its place: it says how many trials it will make, and makes them when you confirm (see [Running a pure eval](#running-a-pure-eval)). The API has it too: `POST /api/evals/{name}/run`.
 
 A deleted eval keeps its page and scorecard, marked **Definition missing**; it starts no trials. A workflow's own page has a folded **Evals** card with each eval that measures it and its pass rates.
 
@@ -294,4 +294,15 @@ A pure trial's agent works only inside its trial:
 - It can read its task and add notes to it, say where its work stands, and complete or fail its step.
 - It cannot post for you, message other agents, declare or clear what its card waits for, ask for a credential, or use the MCP servers you connect, and it can use a credential only to read. Each refusal is in the credential audit log and in the trial's trace.
 
-Pure evals cannot be run yet: `legato eval run` comes with a later release.
+## Running a pure eval
+
+Run a pure eval with `legato eval run <eval>`, `legato eval run --tag <tag>` for every pure eval with that tag, or **Run eval** on the eval's page, which first says how many trials it makes.
+
+- Each case × variant × repeat is one trial, its own run. They are made in the order of their repeats: every case and variant of repeat 1, then of repeat 2, and so on, so if the budget stops the eval part-way, each variant has as many trials as the others.
+- Legato starts them one at a time for each eval, and no more than `evals.max_concurrent` (2) trials across all evals, shadows included. A trial waiting its turn is listed as pending.
+- Before each trial: Legato's sandbox must be on (else the trial is skipped, `sandbox_off`), the eval's budget must allow it (else it stays pending until the budget does, and is skipped after 7 days), and the variant's tool must be ready (else it is skipped with the reason). Then its fixture is made.
+- The trial's agent works in its fixture's folder, never in yours. An agent step that names a folder outside the fixture, or a repository to clone, is refused. Its engram, if it has one, boots in a copy, so your engram's memories are not changed.
+- Steps that would send something (a chat message, a ticket) send nothing: what they would have sent is kept on the run page, as in a shadow.
+- When the run ends, its scores are written, then the fixture's task is archived and its folder, knowledge base and engram copy are removed. A trial that a clone failure or a refused start stopped is unscored (`infra`), and never counts against the agent.
+
+Pure evals do not run on a schedule yet, and nothing of a trial (its diff, changed files, pages written, Reeve questions) is kept after it ends yet: both come with later releases.

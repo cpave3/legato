@@ -92,6 +92,10 @@ func (e *AgentRunExecutor) startOnTask(ctx context.Context, step ResolvedWorkflo
 	if err != nil {
 		return WorkflowExecutionResult{}, err
 	}
+	if step.TrialDir != "" && strings.TrimSpace(workingDir) == "" {
+		// A pure trial's agent works in its trial's world (LEG-927).
+		workingDir = step.TrialDir
+	}
 	session, err := e.taskAgent(ctx, taskID)
 	if err != nil {
 		return WorkflowExecutionResult{}, err

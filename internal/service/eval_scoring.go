@@ -171,8 +171,15 @@ func (s *EvalScoring) RunEnded(ctx context.Context, end WorkflowRunEnd) {
 		log.Printf("evals: reading run %s to score it: %v", end.RunID, err)
 		return
 	}
+	trialEval := ""
+	if view.Run.TrialMode == store.TrialPure {
+		if trial, err := s.db.EvalTrialOfRun(ctx, end.RunID); err == nil {
+			trialEval = trial.EvalName
+		}
+	}
 	for _, loaded := range s.liveEvals(ctx) {
-		if loaded.Eval.Subject.Workflow == view.Run.WorkflowName {
+		if loaded.Eval.Kind == workflowengine.EvalPure && loaded.Name == trialEval ||
+			loaded.Eval.Kind == workflowengine.EvalLive && loaded.Eval.Subject.Workflow == view.Run.WorkflowName {
 			s.sweepEval(ctx, loaded)
 		}
 	}
@@ -193,14 +200,15 @@ func (s *EvalScoring) Sweep(ctx context.Context) {
 	}
 }
 
-// liveEvals are the valid live evals of a subject workflow.
+// liveEvals are the valid evals that score runs: live evals of a subject
+// workflow, and pure evals, which score their own trials' runs (LEG-927).
 func (s *EvalScoring) liveEvals(ctx context.Context) []workflowengine.LoadedEval {
 	if s.opts.Evals == nil {
 		return nil
 	}
 	var out []workflowengine.LoadedEval
 	for _, loaded := range s.opts.Evals(ctx) {
-		if loaded.Valid && loaded.Eval != nil && loaded.Eval.Kind == workflowengine.EvalLive && loaded.Eval.Subject.Workflow != "" {
+		if loaded.Valid && loaded.Eval != nil && (loaded.Eval.Kind == workflowengine.EvalLive && loaded.Eval.Subject.Workflow != "" || loaded.Eval.Kind == workflowengine.EvalPure) {
 			out = append(out, loaded)
 		}
 	}
@@ -221,7 +229,12 @@ func (s *EvalScoring) sweepEval(ctx context.Context, loaded workflowengine.Loade
 			log.Printf("evals: recording the load of %s/%s: %v", loaded.Name, scorer.Name, err)
 			continue
 		}
-		runs, err := s.db.RunsToScore(ctx, loaded.Eval.Subject.Workflow, loaded.Name, scorer.Name, digest, load.FirstLoadedMs, evalScoreBatch)
+		var runs []string
+		if loaded.Eval.Kind == workflowengine.EvalPure {
+			runs, err = s.db.PureTrialRunsToScore(ctx, loaded.Name, scorer.Name, digest, evalScoreBatch)
+		} else {
+			runs, err = s.db.RunsToScore(ctx, loaded.Eval.Subject.Workflow, loaded.Name, scorer.Name, digest, load.FirstLoadedMs, evalScoreBatch)
+		}
 		if err != nil {
 			log.Printf("evals: the runs %s/%s scores: %v", loaded.Name, scorer.Name, err)
 			continue

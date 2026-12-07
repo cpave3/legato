@@ -326,3 +326,50 @@ func TestEvalShowListsAShadowEvalsTrials(t *testing.T) {
 		t.Fatalf("show --json = %s (%v)", out, err)
 	}
 }
+
+// legato eval run makes a pure eval's cells, interleaved by repeat; --tag
+// runs every pure eval with the tag; a live eval does not run.
+func TestEvalRunMakesAPureEvalsCells(t *testing.T) {
+	dir := evalInstance(t)
+	pure := "name: tidy\nkind: pure\ntags: [nightly]\nsubject:\n  steps:\n    - {id: work, title: Work, type: agent.run, with: {prompt: tidy}}\n  step: work\n" +
+		"cases:\n  - { name: small, fixture: { files: fixtures/small } }\n  - { name: large, fixture: { files: fixtures/small } }\nrepeats: 2\n" +
+		"scorers:\n  - { name: operator, kind: human, at: run, type: pass }\n"
+	for name, data := range map[string]string{"evals/tidy.eval.yaml": pure, "evals/fixtures/small/README.md": "app\n"} {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	text := captureStdout(t, func() int { return runCLI([]string{"eval", "run", "tidy"}) })
+	if !strings.HasPrefix(text, "tidy: 4 cells, pending\n") || !strings.Contains(text, "large · (no variant) #2") {
+		t.Fatalf("run =\n%s", text)
+	}
+	out := captureStdout(t, func() int { return runCLI([]string{"eval", "run", "--tag", "nightly", "--json"}) })
+	var got struct {
+		Data struct {
+			Runs []struct {
+				Eval  string `json:"eval"`
+				Cells []struct {
+					Case    string `json:"case"`
+					Variant string `json:"variant"`
+					Repeat  int    `json:"repeat"`
+					Status  string `json:"status"`
+				} `json:"cells"`
+			} `json:"runs"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil || len(got.Data.Runs) != 1 || got.Data.Runs[0].Eval != "tidy" || len(got.Data.Runs[0].Cells) != 4 {
+		t.Fatalf("run --tag = %s (%v)", out, err)
+	}
+	if c := got.Data.Runs[0].Cells; c[1].Case != "large" || c[1].Repeat != 1 || c[2].Case != "small" || c[2].Repeat != 2 || c[0].Status != store.EvalTrialPending {
+		t.Fatalf("cells = %+v", c)
+	}
+	var code int
+	captureStderr(t, func() { code = runCLI([]string{"eval", "run", "health"}) })
+	if code != exitUsage {
+		t.Fatalf("running a live eval exited %d", code)
+	}
+}

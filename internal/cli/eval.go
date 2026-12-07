@@ -245,6 +245,9 @@ func EvalTrialsText(trials []store.EvalTrial, readable bool, shadowNote string) 
 	b.WriteString("  trials:\n")
 	for _, t := range trials {
 		line := fmt.Sprintf("    %s  %s %s  %s", t.ID, t.Mode, t.VariantName, t.Status)
+		if t.CaseName != "" {
+			line = fmt.Sprintf("    %s  %s %s · %s #%d  %s", t.ID, t.Mode, t.CaseName, t.VariantName, t.Repeat, t.Status)
+		}
 		if t.Reason != "" {
 			line += " (" + t.Reason + ")"
 		}
@@ -282,4 +285,30 @@ func EvalBudgetText(budget *workflowengine.EvalBudget, use service.EvalBudgetUse
 		text = strings.Join(caps, ", ")
 	}
 	return fmt.Sprintf("  budget: %s; meter_ceiling %d%%\n", text, budget.Ceiling())
+}
+
+// EvalRunText is what legato eval run says of the cells it made (LEG-927):
+// each eval's, in the order they start.
+func EvalRunText(runs []service.EvalPureRun) string {
+	var b strings.Builder
+	for _, run := range runs {
+		switch len(run.Cells) {
+		case 0:
+			fmt.Fprintf(&b, "%s: no new cells (due %s already has them)\n", run.Eval, run.DueAt)
+			continue
+		case 1:
+			fmt.Fprintf(&b, "%s: 1 cell, pending\n", run.Eval)
+		default:
+			fmt.Fprintf(&b, "%s: %d cells, pending\n", run.Eval, len(run.Cells))
+		}
+		for _, c := range run.Cells {
+			variant := c.VariantName
+			if variant == "" {
+				variant = "(no variant)"
+			}
+			fmt.Fprintf(&b, "  %s  %s · %s #%d\n", c.ID, c.CaseName, variant, c.Repeat)
+		}
+	}
+	b.WriteString("Legato starts them one per eval, evals.max_concurrent in all; legato eval show <eval> lists where each stands.\n")
+	return b.String()
 }

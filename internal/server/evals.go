@@ -158,3 +158,39 @@ func (s *Server) evalRescoreHandler(preview bool) http.HandlerFunc {
 		}
 	}
 }
+
+// EvalRunner makes a pure eval's cells (service.EvalPure), which the
+// process that serves the broker starts.
+type EvalRunner interface {
+	Run(ctx context.Context, name string, req service.EvalPureRunRequest) (service.EvalPureRun, error)
+}
+
+// SetEvalRunner enables POST /api/evals/{name}/run.
+func (s *Server) SetEvalRunner(runner EvalRunner) { s.evalRunner = runner }
+
+// evalRunHandler serves POST /api/evals/{name}/run: every case × variant ×
+// repeat of a pure eval as a pending cell, which it answers with
+// (LEG-927).
+func (s *Server) evalRunHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			s.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		if s.evalRunner == nil {
+			s.writeError(w, http.StatusServiceUnavailable, "running evals is unavailable")
+			return
+		}
+		run, err := s.evalRunner.Run(r.Context(), r.PathValue("name"), service.EvalPureRunRequest{})
+		switch {
+		case errors.Is(err, service.ErrEvalNotFound):
+			s.writeError(w, http.StatusNotFound, err.Error())
+		case errors.Is(err, service.ErrEvalRunRequest):
+			s.writeError(w, http.StatusBadRequest, err.Error())
+		case err != nil:
+			s.writeError(w, http.StatusInternalServerError, err.Error())
+		default:
+			s.writeJSON(w, http.StatusOK, run)
+		}
+	}
+}

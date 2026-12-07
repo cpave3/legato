@@ -13,6 +13,7 @@ const reasons: Record<string, string> = {
   start_failed: "Its run could not start",
   infra: "Infrastructure failed its run",
   engram_copy_failed: "Its engram could not be copied",
+  queued: "Waiting for its turn: one per eval, evals.max_concurrent in all",
 }
 
 export interface TrialReason {

@@ -338,6 +338,10 @@ func (e *AgentRunExecutor) Start(ctx context.Context, step ResolvedWorkflowStep)
 		}
 		spawnTask, attribution = agentTask, agentTask
 	}
+	if step.TrialDir != "" && strings.TrimSpace(workingDir) == "" {
+		// A pure trial's agent works in its trial's world (LEG-927).
+		workingDir = step.TrialDir
+	}
 	assignment := buildWorkflowAssignment(prompt, step, e.binaryPath)
 	opts := AgentSpawnOptions{
 		Start:     StartWorkflow,

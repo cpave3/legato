@@ -773,6 +773,12 @@ func runServeCmd(args []string) int {
 	// Rotate binds a run's variant before its first step (LEG-925).
 	startRotate(cfg, db, workflowSvc)
 	defer approvalsRT.startShadows(cfg, db, workflowSvc)()
+	// Pure evals' cells (LEG-927).
+	servePure, stopPure := approvalsRT.startPureEvals(cfg, db, workflowSvc, repos)
+	defer stopPure()
+	if servePure != nil {
+		srv.SetEvalRunner(servePure)
+	}
 	approvalsRT.attach(srv)
 	updates := newUpdateService(cfg, db, bus, agentSvc, serveRestarter())
 	serveReviewPrompt := newReviewPrompt(cfg, db, workflowSvc)
@@ -1199,6 +1205,9 @@ func runTUI() int {
 	// Rotate binds a run's variant before its first step (LEG-925).
 	startRotate(cfg, db, tuiWorkflowSvc)
 	defer approvalsRT.startShadows(cfg, db, tuiWorkflowSvc)()
+	// Pure evals' cells (LEG-927).
+	tuiPure, stopPure := approvalsRT.startPureEvals(cfg, db, tuiWorkflowSvc, repos)
+	defer stopPure()
 	// The review-pass engine, whether or not this TUI serves the web UI: it
 	// ticks while the TUI serves the broker (spec LEG-559 D9).
 	tuiReviewEngine := startReviewEngine(integrationDeps{cfg: cfg, db: db, bus: bus, agents: agentSvc, board: boardSvc, approvals: approvalsRT, repos: repos, workflows: tuiWorkflowSvc, reviewPrompt: reviewPrompt, prs: prSvc})
@@ -1233,6 +1242,9 @@ func runTUI() int {
 				webSrv.SetEvalService(evalServiceFor(cfg, db))
 				webSrv.SetEvalJudges(evalJudges)
 				webSrv.SetEvalRescorer(evalRescorerFor(cfg, db, bus))
+				if tuiPure != nil {
+					webSrv.SetEvalRunner(tuiPure)
+				}
 				webSrv.SetTraceReader(service.NewTraceReader(db))
 				wireEvalScores(webSrv, cfg, db, bus)
 				webSrv.SetEvalScorecards(evalScorecardsFor(cfg, db))
