@@ -201,6 +201,7 @@ Version 1 executes steps in declaration order and supports these executors. Lega
 - `task.note`: add Markdown to a selected task. Pass a resolved `task` input plus either inline `body` or a managed/file `body_path`. Notes are stored locally in Legato and shown in task detail, including for provider-backed tasks; they are not published to Jira. On a task that is away on a worker, the note is kept here and the step still succeeds, but its outputs say so (`away_on`, `warning`): the worker's agent will not see it. `task` may also be a task ID as text, such as another step's output. With `optional: true`, a step whose task is empty adds no note and succeeds, with `skipped: true` in its outputs; without it, an empty task fails the step.
 - `plan.publish`: publish a Markdown file as the next revision of a named plan on a task, which its **Plans** tab shows with a diff between revisions. See [Publishing a plan](#publishing-a-plan-planpublish).
 - `plan.read`: read a revision of a named plan on a task, by default its latest, into the run: its Markdown as text and as a file, for a later step such as `agent.run`. See [Reading a plan](#reading-a-plan-planread).
+- `knowledge.read` and `knowledge.search`: read a page of the [knowledge base](/legato/using/knowledge/) into the run, or find pages, for a later step such as `agent.run`. See [Reading the knowledge base](#reading-the-knowledge-base).
 - `task.metadata.set`: atomically set one or more dotted local metadata paths on a task. Provider sync preserves this metadata. A task that is away on a worker is read-only, so the step fails with "away on <worker>". `task` may also be a task ID as text, such as another step's output (`${{ steps.card.outputs.task }}` after a `ticket.import` step `card`).
 - `task.move`: move the required `with.task` (a task, or a task ID as text, such as another step's output) to the required non-empty, exact case-sensitive configured column named by `with.column`. A real move appends the task to the end of that column and uses normal transitions, events, and column-entry triggers; use trigger conditions to avoid authoring loops. Moving to the current column is an idempotent local no-op with no new transition or event. With a ticket provider such as Jira configured, Legato may still queue the mapped Jira transition, so a remote push that failed earlier can recover. A successful step means the move is saved locally and queued, not that Jira has accepted it.
 - `github.pr.review_passes` (**deprecated**: call `review-loop` with `workflow.run` instead; see [Moving off the inline review step](#moving-off-the-inline-review-step)): run a [review loop](/legato/using/review-passes/#review-any-pull-request) on an open pull request (`with.repo`, `with.pr_number`): passes posted as GitHub reviews from the reviewer App until a clean one approves it. The step waits on the loop rather than on an agent, and outputs `outcome`, `passes`, `findings`, `reviews`, `approval_withheld` (true when the loop is approved but a pull request whose author is outside the repository got a comment instead of an approval), `summary_path` and `linked_task`. It publishes GitHub reviews; other steps can also write to external services, such as ticket and chat steps. The old `review-pr` example used it. `with.max_passes` and `with.reviewer` (`tool` or `tool:tier`) override this Legato's review-pass settings for the loop; empty, the setting holds. `with.scope` is `stack` (the default: every open pull request of the stack the named one is in, in one loop) or `pr` (that pull request alone).
@@ -1713,6 +1714,52 @@ The gate is then the spec's decision: **Approve** on the spec's page builds it, 
 - The Markdown is read as stored. The image files it shows are not copied into the run.
 
 Its outputs are `markdown` (the revision's text), `revision`, `plan_id`, `status` (such as `published` or `approved`), `kind` and `path`: the revision as a Markdown file the run keeps (`text/markdown`). A later step that takes the run's own files takes `path`, such as a gate's or a `plan.publish` step's `body_path`. The file is in Legato's data folder, which an agent's [sandbox](/legato/security/sandbox/) hides, so give an agent the spec in its prompt (`markdown`), not by `path`.
+
+### Reading the knowledge base
+
+`knowledge.read` reads a page of the [knowledge base](/legato/using/knowledge/) into the run, and `knowledge.search` finds pages, so a workflow can hand an agent your runbook or what a past investigation found. Both are in the step picker's **Knowledge** group.
+
+```yaml
+- id: runbook
+  title: Read the deploy runbook
+  type: knowledge.read
+  with:
+    path: ops/Deploys
+    optional: true
+- id: related
+  title: Find past incidents
+  type: knowledge.search
+  with:
+    query: ${{ workflow.inputs.service }} outage
+    tags: [incident]
+- id: fix
+  title: Fix it
+  type: agent.run
+  if: {field: steps.related.outputs.count, gt: 0}
+  with:
+    prompt: |
+      Our deploy runbook:
+
+      ${{ steps.runbook.outputs.markdown }}
+
+      Past incidents that may help: ${{ steps.related.outputs.results }}
+```
+
+`knowledge.read`:
+
+- `path` is the page's path under the knowledge root, in any case, with or without `.md`.
+- Its outputs are `markdown` (the page without its frontmatter), `title` (the file name without `.md`), `tags` (a list), `version` and `path` (the page's real path). Nothing is copied into the run.
+- A missing page fails the step with `page_not_found`. With `optional: true` the step succeeds instead, with empty text outputs and no tags.
+- An empty path, or one that names `..`, fails it with `invalid_path`.
+
+`knowledge.search`:
+
+- It finds pages as an agent's `knowledge_search` does (see [Searching](/legato/using/knowledge/#searching)): `query` is words to find, `folder` keeps the pages in that folder and the folders under it, and `tags` keeps the pages that carry every tag in the list.
+- The query may be empty when a folder or tags are given. With none of the three, the step fails with `invalid_input`.
+- `limit` is the most pages it returns: 5 when empty, at most 50. A limit outside 1 to 50 fails the step with `invalid_input`.
+- Its outputs are `results`, the pages best first, each with `path`, `title`, `tags`, `snippet`, `updated`, `version` and `conflicted`, and `count`.
+
+On an instance with no knowledge base set, a workflow with these steps still loads and runs, and each such step fails with `knowledge_off`, even with `optional: true`. When the vault cannot be reached, it fails with `knowledge_unavailable`. Add `on_failure: continue` to carry on without the page, and read the step's `error_code` in a later step's `if:` (see [When a step fails](#when-a-step-fails-on_failure)).
 
 ## Managed hooks in workflows
 

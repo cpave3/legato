@@ -1225,6 +1225,47 @@
               "with"
             ]
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "knowledge.read"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/with.knowledge.read"
+              }
+            },
+            "required": [
+              "with"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "knowledge.search"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/with.knowledge.search"
+              }
+            }
+          }
         }
       ],
       "properties": {
@@ -1278,7 +1319,9 @@
             "chimera.session.remove",
             "agent.interview",
             "learning.packet.prepare",
-            "learning.proposals.submit"
+            "learning.proposals.submit",
+            "knowledge.read",
+            "knowledge.search"
           ],
           "type": "string"
         },
@@ -2404,6 +2447,47 @@
           }
         },
         {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "knowledge.read"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/with.knowledge.read"
+              }
+            },
+            "required": [
+              "with"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "knowledge.search"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/with.knowledge.search"
+              }
+            }
+          }
+        },
+        {
           "anyOf": [
             {
               "required": [
@@ -2558,7 +2642,9 @@
             "chimera.session.remove",
             "agent.interview",
             "learning.packet.prepare",
-            "learning.proposals.submit"
+            "learning.proposals.submit",
+            "knowledge.read",
+            "knowledge.search"
           ],
           "type": "string"
         },
@@ -5982,6 +6068,157 @@
           "task"
         ],
         "type": "handoff.agent"
+      }
+    },
+    "with.knowledge.read": {
+      "additionalProperties": false,
+      "description": "Read a page of the knowledge base into the run: its Markdown without frontmatter, its title, tags and version, so a later step can put it in an agent's prompt. The path is relative to the knowledge root, in any case, with or without .md. A missing page fails the step with page_not_found, unless optional; with no knowledge base set it fails with knowledge_off, optional or not.",
+      "properties": {
+        "optional": {
+          "default": false,
+          "description": "A missing page gives empty outputs and the step succeeds, instead of failing with page_not_found; knowledge_off and knowledge_unavailable still fail",
+          "type": "boolean",
+          "x-legato": {
+            "expressions": false,
+            "kind": "boolean",
+            "label": "Carry on when there is no page",
+            "order": 2
+          }
+        },
+        "path": {
+          "description": "The page's path under the knowledge root, such as ops/Deploys; any case, with or without .md",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "string",
+            "label": "Page",
+            "order": 1
+          }
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "Read a knowledge page",
+      "type": "object",
+      "x-legato": {
+        "declared_outputs": false,
+        "group": "Knowledge",
+        "outputs": [
+          {
+            "description": "The page's Markdown without its frontmatter; empty when optional and there is no page",
+            "name": "markdown",
+            "type": "string"
+          },
+          {
+            "description": "The page's file name without .md",
+            "name": "title",
+            "type": "string"
+          },
+          {
+            "description": "The page's tags, a list of strings; [] when it has none",
+            "name": "tags",
+            "type": "json"
+          },
+          {
+            "description": "The page's version, sha256: and its hash",
+            "name": "version",
+            "type": "string"
+          },
+          {
+            "description": "The page's real path under the knowledge root, with .md; not a file the run keeps",
+            "name": "path",
+            "type": "string"
+          }
+        ],
+        "summary": [
+          "path"
+        ],
+        "type": "knowledge.read"
+      }
+    },
+    "with.knowledge.search": {
+      "additionalProperties": false,
+      "description": "Search the pages of the knowledge base, best first, as an agent's knowledge_search does: words of the query, narrowed by a folder and tags. The query may be empty when a folder or tags are given. With no knowledge base set the step fails with knowledge_off; a limit outside 1 to 50, or nothing to search by, fails it with invalid_input.",
+      "properties": {
+        "folder": {
+          "description": "Only pages in this folder under the knowledge root, or below it",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "string",
+            "label": "In the folder",
+            "order": 2
+          }
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "\\$\\{\\{[^}]*\\}\\}",
+              "type": "string"
+            }
+          ],
+          "default": 5,
+          "description": "The most pages to return, from 1 to 50",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "integer",
+            "label": "Most results",
+            "order": 4
+          }
+        },
+        "query": {
+          "description": "Words to find, each matched as the start of a word; may be empty with a folder or tags",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "string",
+            "label": "Search for",
+            "order": 1
+          }
+        },
+        "tags": {
+          "description": "Only pages carrying every one of these tags: a list of strings",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "json",
+            "label": "With the tags",
+            "order": 3
+          }
+        }
+      },
+      "title": "Search the knowledge base",
+      "type": "object",
+      "x-legato": {
+        "declared_outputs": false,
+        "group": "Knowledge",
+        "outputs": [
+          {
+            "description": "The pages found, best first: each {path, title, tags, snippet, updated, version, conflicted}",
+            "name": "results",
+            "type": "json"
+          },
+          {
+            "description": "How many pages were found",
+            "name": "count",
+            "type": "integer"
+          }
+        ],
+        "summary": [
+          "query",
+          "folder"
+        ],
+        "type": "knowledge.search"
       }
     },
     "with.learning.packet.prepare": {
@@ -9746,6 +9983,57 @@
         ],
         "title": "Submit learning proposals",
         "type": "learning.proposals.submit"
+      },
+      {
+        "description": "Read a page of the knowledge base into the run: its Markdown without frontmatter, its title, tags and version, so a later step can put it in an agent's prompt. The path is relative to the knowledge root, in any case, with or without .md. A missing page fails the step with page_not_found, unless optional; with no knowledge base set it fails with knowledge_off, optional or not.",
+        "group": "Knowledge",
+        "outputs": [
+          {
+            "name": "markdown",
+            "type": "string"
+          },
+          {
+            "name": "title",
+            "type": "string"
+          },
+          {
+            "name": "tags",
+            "type": "json"
+          },
+          {
+            "name": "version",
+            "type": "string"
+          },
+          {
+            "name": "path",
+            "type": "string"
+          }
+        ],
+        "summary": [
+          "path"
+        ],
+        "title": "Read a knowledge page",
+        "type": "knowledge.read"
+      },
+      {
+        "description": "Search the pages of the knowledge base, best first, as an agent's knowledge_search does: words of the query, narrowed by a folder and tags. The query may be empty when a folder or tags are given. With no knowledge base set the step fails with knowledge_off; a limit outside 1 to 50, or nothing to search by, fails it with invalid_input.",
+        "group": "Knowledge",
+        "outputs": [
+          {
+            "name": "results",
+            "type": "json"
+          },
+          {
+            "name": "count",
+            "type": "integer"
+          }
+        ],
+        "summary": [
+          "query",
+          "folder"
+        ],
+        "title": "Search the knowledge base",
+        "type": "knowledge.search"
       }
     ],
     "expressions": {
@@ -10266,6 +10554,7 @@
       "Board",
       "Chat",
       "Learn",
+      "Knowledge",
       "Cleanup",
       "Control"
     ],
