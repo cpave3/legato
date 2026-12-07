@@ -65,10 +65,8 @@ type ClaudeCodeToolOptions struct {
 type ClaudeCodeTool struct {
 	opts ClaudeCodeToolOptions
 
-	op       sync.Mutex // one Apply or Rollback at a time in this process
-	mu       sync.Mutex
-	status   ToolStatus
-	onChange func()
+	op sync.Mutex // one Apply or Rollback at a time in this process
+	toolState
 }
 
 // NewClaudeCodeTool makes one.
@@ -79,7 +77,7 @@ func NewClaudeCodeTool(opts ClaudeCodeToolOptions) *ClaudeCodeTool {
 	if opts.Version == nil {
 		opts.Version = claudeVersion
 	}
-	return &ClaudeCodeTool{opts: opts, status: ToolStatus{Name: ClaudeToolName, State: UpdateUnchecked}}
+	return &ClaudeCodeTool{opts: opts, toolState: toolState{status: ToolStatus{Name: ClaudeToolName, State: UpdateUnchecked}}}
 }
 
 // ClaudeLaunchCommand is the claude agents launch: the override when set,
@@ -104,11 +102,7 @@ func (c *ClaudeCodeTool) Command() (string, bool) {
 func (c *ClaudeCodeTool) Name() string { return ClaudeToolName }
 
 // Status is where Claude Code stands, as last checked.
-func (c *ClaudeCodeTool) Status() ToolStatus {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.status
-}
+func (c *ClaudeCodeTool) Status() ToolStatus { return c.current() }
 
 func (c *ClaudeCodeTool) channel(ctx context.Context) string {
 	if c.opts.Channel != nil {
@@ -301,23 +295,6 @@ func (c *ClaudeCodeTool) install(ctx context.Context, st ToolStatus, version str
 		return errors.New(after.Error)
 	}
 	return nil
-}
-
-func (c *ClaudeCodeTool) set(st ToolStatus) ToolStatus {
-	c.mu.Lock()
-	c.status = st
-	notify := c.onChange
-	c.mu.Unlock()
-	if notify != nil {
-		notify()
-	}
-	return st
-}
-
-func (c *ClaudeCodeTool) setOnChange(fn func()) {
-	c.mu.Lock()
-	c.onChange = fn
-	c.mu.Unlock()
 }
 
 // nativeClaudeOnPath is the operator's native install, found through the

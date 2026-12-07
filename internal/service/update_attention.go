@@ -34,31 +34,39 @@ func (a *UpdateAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInput
 // toolUpdateSourcePrefix starts the source key of a tool's update item.
 const toolUpdateSourcePrefix = "tool-update:"
 
-// toolUpdateItems are the tools with a release waiting for the person: in
-// ask mode (auto installs them at once).
+// toolUpdateItems are the tools with a release waiting for the operator:
+// in ask mode, and in auto mode those that wait for consent (auto installs
+// the rest at once). A quiet tool raises none.
 func toolUpdateItems(st UpdateStatus) []AttentionInput {
-	if st.Mode != UpdateModeAsk {
+	if st.Mode != UpdateModeAsk && st.Mode != UpdateModeAuto {
 		return nil
 	}
 	var items []AttentionInput
 	for _, tool := range st.Tools {
-		if !tool.Managed || tool.State != UpdateAvailable {
+		if !tool.Managed || tool.State != UpdateAvailable || tool.Quiet {
+			continue
+		}
+		if st.Mode == UpdateModeAuto && !tool.RequiresConsent {
 			continue
 		}
 		detail := tool.Detail
 		if detail == "" {
 			detail = fmt.Sprintf("Updating runs %s update, which installs it in place. Nothing restarts.", tool.Name)
 		}
+		title, label := fmt.Sprintf("%s %s is available", tool.Name, tool.Latest), "Update "+tool.Name
+		if tool.ActionLabel != "" {
+			title, label = tool.ActionLabel, tool.ActionLabel
+		}
 		items = append(items, AttentionInput{
 			SignalKind: AttentionSignalUpdateAvailable, SourceKey: toolUpdateSourcePrefix + tool.Name,
 			SourceRevision: tool.Name + ":" + tool.Latest,
 			Category:       "maintenance", Urgency: "normal",
 			Navigation: AttentionNavigation{Kind: "settings", Target: "updates"},
-			Title:      fmt.Sprintf("%s %s is available", tool.Name, tool.Latest),
+			Title:      title,
 			Reason:     fmt.Sprintf("This machine's %s is %s", tool.Name, tool.Version),
 			Detail:     detail,
 			Actions: []AttentionAction{
-				{ID: "update", Label: "Update " + tool.Name, Kind: "execute", Intent: "primary"},
+				{ID: "update", Label: label, Kind: "execute", Intent: "primary"},
 				{ID: "open", Label: "Open updates", Kind: "navigate"},
 			},
 		})
