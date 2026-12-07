@@ -86,8 +86,12 @@ const (
 	// wrote or dropped, and the revision of that write; resync with none that
 	// any may have changed.
 	MsgWorkItemsChanged = "work_items_changed"
-	MsgPong             = "pong"
-	MsgError            = "error"
+	// MsgEvalScoresChanged says which runs' eval scores (run_ids) were
+	// written or superseded, by which evals; resync with none that any run's
+	// may have.
+	MsgEvalScoresChanged = "eval_scores_changed"
+	MsgPong              = "pong"
+	MsgError             = "error"
 )
 
 // WSMessage is the JSON envelope for all WebSocket messages.
@@ -154,6 +158,10 @@ type WSMessage struct {
 	// TaskIDs are the work items that changed (work_items_changed).
 	TaskIDs []string `json:"task_ids,omitempty"`
 	Resync  bool     `json:"resync,omitempty"`
+	// RunIDs and Evals are the runs whose scores changed and the evals
+	// that scored them (eval_scores_changed).
+	RunIDs []string `json:"run_ids,omitempty"`
+	Evals  []string `json:"evals,omitempty"`
 }
 
 // wsClient represents a connected WebSocket client.

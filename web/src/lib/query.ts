@@ -55,6 +55,10 @@ export const queryKeys = {
   // A run's trace (GET /api/workflow-runs/{run_id}/trace); stamp changes
   // when the run's attempts do, so the trace is read again (LEG-910).
   workflowRunTrace: (baseUrl: string, runId: string, stamp: string) => [baseUrl, "workflow-run-trace", runId, stamp] as const,
+  // A run's eval scores (GET /api/workflow-runs/{run_id}/scores), read
+  // again when eval_scores_changed names the run (LEG-934). Not under
+  // "workflow-run", so a run's step changes never read them again.
+  workflowRunScores: (baseUrl: string, runId: string) => [baseUrl, "workflow-run-scores", runId] as const,
   // Every work item, on Mission Control (GET /api/work-items).
   // It is the prefix of each one's.
   workItems: (baseUrl: string) => [baseUrl, "work-items"] as const,

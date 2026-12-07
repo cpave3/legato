@@ -146,6 +146,8 @@ scorers:
       metric: trace.wall_s, threshold: { lt: 900 } }
 ```
 
+Scores show up without a reload: whichever Legato process scores a run, every web page open on that Legato hears of it and reads the run's scores again. A run's scores, with each one's reason, evidence, coverage and the variant the run ran, are at `GET /api/workflow-runs/{run_id}/scores` (see the [API reference](/legato/reference/api/)).
+
 Internals: [docs/ai/evals.md on GitHub](https://github.com/cpave3/legato/blob/main/docs/ai/evals.md).
 
 ## Shadow agents

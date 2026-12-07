@@ -92,6 +92,7 @@ type Server struct {
 	evals                 EvalService
 	evalJudges            func() []service.JudgeTool
 	traces                TraceReader
+	evalScores            EvalScoreReader
 	attention             *service.AttentionService
 	approvals             *service.ApprovalService
 	devices               *service.DeviceService
@@ -419,6 +420,7 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/workflow-runs", s.workflowRunsHandler())
 	mux.HandleFunc("/api/workflow-runs/{run_id}", s.workflowRunHandler())
 	mux.HandleFunc("/api/workflow-runs/{run_id}/trace", s.workflowRunTraceHandler())
+	mux.HandleFunc("/api/workflow-runs/{run_id}/scores", s.workflowRunScoresHandler())
 	mux.HandleFunc("/api/workflow-runs/{run_id}/cancel", s.workflowCancelHandler())
 	mux.HandleFunc("/api/workflow-runs/{run_id}/resume-agent", s.workflowResumeAgentHandler())
 	mux.HandleFunc("/api/workflow-runs/{run_id}/steps/{step_id}/retry", s.workflowRetryHandler())

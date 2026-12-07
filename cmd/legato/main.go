@@ -737,6 +737,7 @@ func runServeCmd(args []string) int {
 		srv.SetEvalService(evalServiceFor(cfg, db))
 		srv.SetEvalJudges(evalJudges)
 		srv.SetTraceReader(service.NewTraceReader(db))
+		srv.SetEvalScoreReader(service.NewEvalScoreReader(db))
 		srv.SetReviewMaxReentries(func() int { return cfg.ReviewPasses.MaxReentries })
 		srv.SetBuiltInWorkflows(service.BuiltInWorkflows()...)
 		srv.SetReflectionWorkflowService(workflowSvc)
@@ -765,7 +766,7 @@ func runServeCmd(args []string) int {
 	}
 	srv.SetAgentLoadService(service.NewAgentLoadService(service.AgentLoadOptions{Store: db}))
 	defer approvalsRT.compactWaits(workflowSvc)()
-	defer approvalsRT.scoreEvals(cfg, db, workflowSvc)()
+	defer approvalsRT.scoreEvals(cfg, db, bus, workflowSvc)()
 	approvalsRT.attach(srv)
 	updates := newUpdateService(cfg, db, bus, agentSvc, serveRestarter())
 	serveReviewPrompt := newReviewPrompt(cfg, db, workflowSvc)
@@ -823,9 +824,9 @@ func runServeCmd(args []string) int {
 	socketPath := ipc.SocketPath()
 	// A newer Legato about to migrate the database asks serve to exit.
 	upgradeExit := onUpgradeExit(dataDir, os.Getpid(), store.SupportedSchema(), serveExitForUpgrade(func() { _ = syscall.Kill(os.Getpid(), syscall.SIGTERM) }, &restartRequested))
-	hearWork := workHearer(db, bus)
+	hearWork, hearScores := workHearer(db, bus), evalScoresHearer(db, bus)
 	ipcSrv, ipcErr := ipc.NewServer(socketPath, func(msg ipc.Message) {
-		if upgradeExit(msg) || hearWork(msg) {
+		if upgradeExit(msg) || hearWork(msg) || hearScores(msg) {
 			return
 		}
 		if isRestartFor(msg, config.ResolveConfigPath()) {
@@ -862,6 +863,7 @@ func runServeCmd(args []string) int {
 	srv.StartWorkflowEvents()
 	srv.StartPlanEvents()
 	srv.StartKnowledgeEvents()
+	srv.StartEvalScoreEvents()
 	defer wireDesigns(srv, cfg, db, bus, agentSvc, port, certFile, keyFile)()
 	srv.StartBoardEvents()
 	srv.StartLearningEvents()
@@ -993,9 +995,9 @@ func runTUI() int {
 		legatoUpdated.Store(true)
 		legatoUpdatedCh <- struct{}{}
 	})
-	hearWork := workHearer(db, bus)
+	hearWork, hearScores := workHearer(db, bus), evalScoresHearer(db, bus)
 	ipcServer, ipcErr := ipc.NewServer(socketPath, func(msg ipc.Message) {
-		if upgradeExit(msg) || hearWork(msg) {
+		if upgradeExit(msg) || hearWork(msg) || hearScores(msg) {
 			return
 		}
 		if isRestartFor(msg, config.ResolveConfigPath()) {
@@ -1186,7 +1188,7 @@ func runTUI() int {
 	// credential channels and their branch grants (LEG-668).
 	defer startWorkflowLoops(triggerCoordinator, tuiWorkflowSvc, bus)()
 	defer approvalsRT.compactWaits(tuiWorkflowSvc)()
-	defer approvalsRT.scoreEvals(cfg, db, tuiWorkflowSvc)()
+	defer approvalsRT.scoreEvals(cfg, db, bus, tuiWorkflowSvc)()
 	// The review-pass engine, whether or not this TUI serves the web UI: it
 	// ticks while the TUI serves the broker (spec LEG-559 D9).
 	tuiReviewEngine := startReviewEngine(integrationDeps{cfg: cfg, db: db, bus: bus, agents: agentSvc, board: boardSvc, approvals: approvalsRT, repos: repos, workflows: tuiWorkflowSvc, reviewPrompt: reviewPrompt, prs: prSvc})
@@ -1221,6 +1223,7 @@ func runTUI() int {
 				webSrv.SetEvalService(evalServiceFor(cfg, db))
 				webSrv.SetEvalJudges(evalJudges)
 				webSrv.SetTraceReader(service.NewTraceReader(db))
+				webSrv.SetEvalScoreReader(service.NewEvalScoreReader(db))
 				webSrv.SetReviewMaxReentries(func() int { return cfg.ReviewPasses.MaxReentries })
 				webSrv.SetBuiltInWorkflows(service.BuiltInWorkflows()...)
 				webSrv.SetReflectionWorkflowService(tuiWorkflowSvc)
@@ -1308,6 +1311,7 @@ func runTUI() int {
 			webSrv.StartWorkflowEvents()
 			webSrv.StartPlanEvents()
 			webSrv.StartKnowledgeEvents()
+			webSrv.StartEvalScoreEvents()
 			if tcp, ok := ln.Addr().(*net.TCPAddr); ok {
 				stopDesigns = wireDesigns(webSrv, cfg, db, bus, agentSvc, strconv.Itoa(tcp.Port), certFile, keyFile)
 			}

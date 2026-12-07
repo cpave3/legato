@@ -162,6 +162,12 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
       prefix([baseUrl, "workflow-run"])
       exact(queryKeys.navigationSummary(baseUrl))
       break
+    case "eval_scores_changed":
+      // Scores written or superseded in any process (LEG-934): the named
+      // runs' scores, or every open run's on a resync.
+      if (message.resync) prefix([baseUrl, "workflow-run-scores"])
+      else for (const runId of message.run_ids ?? []) exact(queryKeys.workflowRunScores(baseUrl, runId))
+      break
     case "usage_changed":
       // The process that reads the subscriptions' usage kept a reading.
       exact(queryKeys.subscriptionUsage(baseUrl))

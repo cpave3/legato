@@ -118,6 +118,10 @@ const (
 	// (LEG-836), published by the process that wrote it, after the write.
 	// Payload: KnowledgeChangedPayload.
 	EventKnowledgeChanged
+	// EventEvalScoresChanged: eval scores were written or superseded
+	// (LEG-934), published by the process that wrote them and passed to the
+	// others by IPC eval_scores_changed. Payload: EvalScoresChangedPayload.
+	EventEvalScoresChanged
 )
 
 // CardsPayload names the cards an event is about (EventCardsRefreshed, and
@@ -290,6 +294,15 @@ type DesignChangedPayload struct {
 	TaskID     string
 	RevisionID string
 	Kind       string
+}
+
+// EvalScoresChangedPayload names the runs whose eval scores were written
+// or superseded, and the evals that scored them; Resync, with no runs, says
+// any run's may have changed.
+type EvalScoresChangedPayload struct {
+	RunIDs []string
+	Evals  []string
+	Resync bool
 }
 
 // KnowledgeChangedPayload names the task that wrote a knowledge page.

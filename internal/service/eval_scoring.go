@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
 )
@@ -78,6 +79,11 @@ type EvalScoringOptions struct {
 	// broker. Nil scores always.
 	Owner func() bool
 	Now   func() time.Time
+	// Bus hears EventEvalScoresChanged of each write; nil for none.
+	Bus *events.Bus
+	// Tell tells the other processes the same (IPC eval_scores_changed);
+	// nil for nobody.
+	Tell func(events.EvalScoresChangedPayload)
 }
 
 // EvalScoring scores live runs.
@@ -192,6 +198,8 @@ func (s *EvalScoring) sweepEval(ctx context.Context, loaded workflowengine.Loade
 	s.scoring.Lock()
 	defer s.scoring.Unlock()
 	now := s.opts.Now().UnixMilli()
+	written := &scoresWritten{}
+	defer func() { s.Changed(written.payload()) }()
 	for _, scorer := range loaded.Eval.Scorers {
 		digest := loaded.ScorerDigests[scorer.Name]
 		load, err := s.db.RecordEvalScorerLoad(ctx, store.EvalScorerLoad{EvalName: loaded.Name, ScorerName: scorer.Name,
@@ -206,17 +214,17 @@ func (s *EvalScoring) sweepEval(ctx context.Context, loaded workflowengine.Loade
 			continue
 		}
 		for _, runID := range runs {
-			if err := s.scoreRun(ctx, loaded, scorer, runID); err != nil {
+			if err := s.scoreRun(ctx, written, loaded, scorer, runID); err != nil {
 				log.Printf("evals: scoring run %s with %s/%s: %v", runID, loaded.Name, scorer.Name, err)
 			}
 		}
-		s.again(ctx, loaded, scorer, digest)
+		s.again(ctx, written, loaded, scorer, digest)
 	}
 }
 
 // again scores what waits of a scorer's current digest: pending scores of a
 // kind this process scores, and a timeout, retried once.
-func (s *EvalScoring) again(ctx context.Context, loaded workflowengine.LoadedEval, scorer workflowengine.Scorer, digest string) {
+func (s *EvalScoring) again(ctx context.Context, written *scoresWritten, loaded workflowengine.LoadedEval, scorer workflowengine.Scorer, digest string) {
 	scores, err := s.db.ListEvalScores(ctx, store.EvalScoreFilter{EvalName: loaded.Name, ScorerName: scorer.Name})
 	if err != nil {
 		log.Printf("evals: the scores of %s/%s: %v", loaded.Name, scorer.Name, err)
@@ -230,7 +238,7 @@ func (s *EvalScoring) again(ctx context.Context, loaded workflowengine.LoadedEva
 	}
 	ids := slices.Sorted(maps.Keys(runs))
 	for _, runID := range ids {
-		if err := s.scoreRun(ctx, loaded, scorer, runID); err != nil {
+		if err := s.scoreRun(ctx, written, loaded, scorer, runID); err != nil {
 			log.Printf("evals: scoring run %s with %s/%s again: %v", runID, loaded.Name, scorer.Name, err)
 		}
 	}
@@ -257,7 +265,7 @@ type scoreTarget struct {
 
 // scoreRun scores a run with one scorer: once for the run, or once per
 // instance of its step (a step in a loop has one per pass).
-func (s *EvalScoring) scoreRun(ctx context.Context, loaded workflowengine.LoadedEval, scorer workflowengine.Scorer, runID string) error {
+func (s *EvalScoring) scoreRun(ctx context.Context, written *scoresWritten, loaded workflowengine.LoadedEval, scorer workflowengine.Scorer, runID string) error {
 	view, err := s.db.GetWorkflowRun(ctx, runID)
 	if err != nil {
 		return err
@@ -276,7 +284,7 @@ func (s *EvalScoring) scoreRun(ctx context.Context, loaded workflowengine.Loaded
 	targets := scoreTargets(view, scorer)
 	if len(targets) == 0 {
 		base.StepPath, base.Status, base.Reason = scorer.At.Step, workflowengine.ScoreSkipped, EvalStepNotRun
-		return s.put(ctx, base)
+		return s.put(ctx, written, base)
 	}
 	for _, target := range targets {
 		score := base
@@ -296,18 +304,89 @@ func (s *EvalScoring) scoreRun(ctx context.Context, loaded workflowengine.Loaded
 			continue
 		}
 		fillScore(&score, outcome, facts, target)
-		if err := s.put(ctx, score); err != nil {
+		if err := s.put(ctx, written, score); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s *EvalScoring) put(ctx context.Context, score store.EvalScore) error {
+// put writes a score and notes it among what was written.
+func (s *EvalScoring) put(ctx context.Context, written *scoresWritten, score store.EvalScore) error {
 	if len(score.Reason) > maxScoreReason {
 		score.Reason = score.Reason[:maxScoreReason]
 	}
-	return s.db.PutEvalScore(ctx, score)
+	if err := s.db.PutEvalScore(ctx, score); err != nil {
+		return err
+	}
+	written.add(score.RunID, score.EvalName)
+	return nil
+}
+
+// Write writes scores over the live rows of their keys and tells of them
+// once (Changed): the one way scores are written, so that every process
+// hears of each (LEG-934). The scores before a failed one are written and
+// told.
+func (s *EvalScoring) Write(ctx context.Context, scores ...store.EvalScore) error {
+	written := &scoresWritten{}
+	defer func() { s.Changed(written.payload()) }()
+	for _, score := range scores {
+		if err := s.put(ctx, written, score); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Changed tells of scores written or superseded, here on the bus and to the
+// other processes: its runs and evals sorted, once each, or as a resync past
+// EvalScoreRunsNamed runs. A payload naming nothing, and no resync, is not
+// told. Write calls it; a writer that changes scores another way (a
+// re-score superseding them) calls it after.
+func (s *EvalScoring) Changed(p events.EvalScoresChangedPayload) {
+	p.RunIDs, p.Evals = sortedOnce(p.RunIDs), sortedOnce(p.Evals)
+	if len(p.RunIDs) == 0 && !p.Resync {
+		return
+	}
+	p = LimitEvalScores(p)
+	if s.opts.Bus != nil {
+		s.opts.Bus.Publish(events.Event{Type: events.EventEvalScoresChanged, At: s.opts.Now(), Payload: p})
+	}
+	if s.opts.Tell != nil {
+		s.opts.Tell(p)
+	}
+}
+
+// EvalScoreRunsNamed is how many runs one EventEvalScoresChanged names: more
+// are told as a resync.
+const EvalScoreRunsNamed = 100
+
+// LimitEvalScores makes a payload naming more than EvalScoreRunsNamed runs
+// a resync naming none; its evals stay.
+func LimitEvalScores(p events.EvalScoresChangedPayload) events.EvalScoresChangedPayload {
+	if p.Resync || len(p.RunIDs) > EvalScoreRunsNamed {
+		p.Resync, p.RunIDs = true, nil
+	}
+	return p
+}
+
+func sortedOnce(values []string) []string {
+	out := slices.DeleteFunc(slices.Clone(values), func(v string) bool { return v == "" })
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// scoresWritten are the runs and evals whose scores one pass wrote.
+type scoresWritten struct {
+	runs, evals []string
+}
+
+func (w *scoresWritten) add(runID, eval string) {
+	w.runs, w.evals = append(w.runs, runID), append(w.evals, eval)
+}
+
+func (w *scoresWritten) payload() events.EvalScoresChangedPayload {
+	return events.EvalScoresChangedPayload{RunIDs: w.runs, Evals: w.evals}
 }
 
 // outcome scores one target with its kind, within EvalScoreTimeout.
@@ -404,8 +483,8 @@ func infraCode(view *store.WorkflowRunView) string {
 	return ""
 }
 
-// ScoresOf are a run's live scores, for a later route (LEG-934) and the
-// run page (LEG-915).
+// ScoresOf are a run's live scores, as kept (the route reads them through
+// EvalScoreReader).
 func (s *EvalScoring) ScoresOf(ctx context.Context, runID string) ([]store.EvalScore, error) {
 	return s.db.ListEvalScores(ctx, store.EvalScoreFilter{RunID: runID})
 }

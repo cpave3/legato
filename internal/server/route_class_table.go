@@ -322,6 +322,7 @@ var routeClassTable = []routeClassEntry{
 	{"POST", "/api/workflow-triggers/{request_id}", ClassChange, "Answer a workflow trigger request"},
 	{"GET", "/api/workflow-runs", ClassRead, "List the workflow runs"},
 	{"GET", "/api/workflow-runs/{run_id}", ClassRead, "Read a workflow run, with the workflow graph of its own copy"},
+	{"GET", "/api/workflow-runs/{run_id}/scores", ClassRead, "Read a workflow run's eval scores: each with its status, value or label, pass, reason, evidence, coverage and observed variant"},
 	{"GET", "/api/workflow-runs/{run_id}/trace", ClassRead, "Read a workflow run's trace: each step attempt's time, tokens, tool calls and other signals, each with its coverage"},
 	{"POST", "/api/workflow-runs/{run_id}/cancel", ClassRisky, "Cancel a workflow run"},
 	{"POST", "/api/workflow-runs/{run_id}/resume-agent", ClassChange, "Start the run's card agent with a macro, or send the macro to the one running"},

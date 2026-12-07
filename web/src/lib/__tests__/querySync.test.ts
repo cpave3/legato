@@ -156,4 +156,12 @@ describe("invalidationsFor", () => {
     expect(keysOf({ type: "agent_list" })).toEqual([])
     expect(keysOf({ type: "agent_output" })).toEqual([])
   })
+
+  it("reads only the scores of the runs eval_scores_changed names, or every run's on a resync", () => {
+    expect(keysOf({ type: "eval_scores_changed", run_ids: ["wr-1", "wr-2"], evals: ["health"] })).toEqual([
+      { queryKey: [base, "workflow-run-scores", "wr-1"], exact: true },
+      { queryKey: [base, "workflow-run-scores", "wr-2"], exact: true },
+    ])
+    expect(keysOf({ type: "eval_scores_changed", resync: true })).toEqual([{ queryKey: [base, "workflow-run-scores"], exact: false }])
+  })
 })
