@@ -115,6 +115,9 @@ type WorkflowRun struct {
 	// OutputWarning says, quietly, that an agent step of the run finished
 	// with no output (LEG-532); the service fills it.
 	OutputWarning string `db:"-" json:"output_warning,omitempty"`
+	// TrialRefusals counts what a trial run's agents were refused without
+	// asking (LEG-921); the service fills it on a run it shows.
+	TrialRefusals int `db:"-" json:"trial_refusals,omitempty"`
 	// Steps is filled by ListWorkflowRuns with WithSteps only (the runs list
 	// of the API): each step's place and state, so a list of runs can say how
 	// far each one is.
@@ -163,6 +166,10 @@ type WorkflowStep struct {
 	// OutputWarning says that this agent step finished with no output and
 	// what became of its agent (LEG-532); the service fills it.
 	OutputWarning string `db:"-" json:"output_warning,omitempty"`
+	// TrialRefusals say, one line each, what a trial run's agent of this
+	// step was refused without asking (LEG-921), from the audit log; the
+	// service fills it.
+	TrialRefusals []string `db:"-" json:"trial_refusals,omitempty"`
 	// ErrorCode and ErrorLink are what the error of a failed or paused
 	// step carries beside its text (StepFailure), read from its outputs.
 	ErrorCode string `db:"-" json:"error_code,omitempty"`

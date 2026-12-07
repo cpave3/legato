@@ -218,6 +218,18 @@ func (m *mcpTools) all() []mcpserver.Tool {
 	if m.blindSession() {
 		return []mcpserver.Tool{m.showArtifact(), m.showCard(), m.showComponents(), m.showVideo(), m.showStudio(), m.reportStage()}
 	}
+	// A shadow run's agent (LEG-921) gets the blind set and what lets it
+	// read its task and the knowledge base: nothing that writes, or that
+	// reaches its peers, the Reeve or the operator. It completes its step
+	// with legato workflow step complete, through the host broker.
+	if m.shadowSession() {
+		tools := []mcpserver.Tool{m.showArtifact(), m.showCard(), m.showComponents(), m.showVideo(), m.showStudio(), m.reportStage(),
+			m.sessionInfo(), m.taskContext()}
+		if m.knowledgeOffered() {
+			tools = append(tools, m.knowledgeRead(), m.knowledgeSearch())
+		}
+		return tools
+	}
 	tools := []mcpserver.Tool{
 		m.showArtifact(), m.showCard(), m.showComponents(), m.showVideo(), m.showStudio(),
 		m.sessionInfo(), m.taskContext(), m.addTaskNote(),
@@ -258,6 +270,24 @@ func (m *mcpTools) all() []mcpserver.Tool {
 // little rather than too much.
 func (m *mcpTools) blindSession() bool {
 	return MCPSessionBlind(context.Background(), m.opts.Store, m.opts.ExecutionID)
+}
+
+// shadowSession says whether the caller's execution is a shadow run's
+// agent's (LEG-921). One whose mark cannot be read is taken as a shadow's.
+func (m *mcpTools) shadowSession() bool {
+	return MCPSessionShadow(context.Background(), m.opts.Store, m.opts.ExecutionID)
+}
+
+// MCPSessionShadow says whether an execution is a shadow run's agent's
+// (store.ExecutionEvalShadow), so that Legato offers it only the shadow
+// set and none of the operator's MCP connections. One whose mark cannot
+// be read is taken as a shadow's.
+func MCPSessionShadow(ctx context.Context, db *store.Store, executionID string) bool {
+	if db == nil || executionID == "" {
+		return false
+	}
+	mark, err := db.ExecutionEvalMark(ctx, executionID)
+	return err != nil || mark == store.ExecutionEvalShadow
 }
 
 // MCPSessionBlind says whether an execution is blind (LEG-762), so that

@@ -143,6 +143,7 @@ func (e *AgentRunExecutor) startOnTask(ctx context.Context, step ResolvedWorkflo
 		opts.Engram, opts.EngramRequired = strings.TrimSpace(engram), strings.TrimSpace(engram) != ""
 		stepCloneOptions(step, taskID, &opts)
 	}
+	trialSpawnOptions(step.TrialMode, &opts)
 	if session, err = e.agents.SpawnWorkflowAgent(ctx, taskID, "", opts); err != nil {
 		return WorkflowExecutionResult{}, fmt.Errorf("start the agent of task %s: %w", taskID, err)
 	}

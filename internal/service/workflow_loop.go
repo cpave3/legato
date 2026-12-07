@@ -247,7 +247,7 @@ func (s *WorkflowService) runStep(ctx context.Context, at *runAt, triggered, for
 	}
 	s.changed(ctx, runID, path, WorkflowChangeStepStarted)
 	started := ResolvedWorkflowStep{RunID: runID, AttemptID: attemptID, TaskID: taskID, RelatedTaskID: at.view.Run.RelatedTaskID, StepID: path, Title: step.Title, Type: step.Type, With: resolved.With, Outputs: resolved.Outputs,
-		SchemaVersion: definition.SchemaVersion, WaitFor: workflowengine.EffectiveWaitFor(step), WorkflowHooksOff: definition.HooksOff()}
+		SchemaVersion: definition.SchemaVersion, WaitFor: workflowengine.EffectiveWaitFor(step), WorkflowHooksOff: definition.HooksOff(), TrialMode: at.view.Run.TrialMode}
 	if variant, err := parseRunVariant(at.view.Run.VariantJSON); err != nil {
 		resolveErr = errors.Join(resolveErr, err)
 	} else if variant.AppliesTo(path, step.ID) {

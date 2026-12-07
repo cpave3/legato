@@ -27,7 +27,7 @@ func MCPBrokerOps(build func(BrokerCaller) MCPOptions) map[string]BrokerOp {
 				specs = append(specs, tool.Spec())
 			}
 			instructions := opts.Instructions
-			if built.Upstream != nil && caller.TaskID != "" && !MCPSessionBlind(ctx, built.Store, caller.ExecutionID) {
+			if built.Upstream != nil && caller.TaskID != "" && !MCPSessionBlind(ctx, built.Store, caller.ExecutionID) && !MCPSessionShadow(ctx, built.Store, caller.ExecutionID) {
 				upstream, guidance := upstreamSpecs(ctx, built.Upstream, caller, opts.Tools)
 				specs = append(specs, upstream...)
 				instructions += guidance
@@ -46,7 +46,7 @@ func MCPBrokerOps(build func(BrokerCaller) MCPOptions) map[string]BrokerOp {
 			// whatever list the session holds.
 			if isUpstreamName(args.Name) {
 				built := build(caller)
-				if up := built.Upstream; up != nil && caller.TaskID != "" && !MCPSessionBlind(ctx, built.Store, caller.ExecutionID) {
+				if up := built.Upstream; up != nil && caller.TaskID != "" && !MCPSessionBlind(ctx, built.Store, caller.ExecutionID) && !MCPSessionShadow(ctx, built.Store, caller.ExecutionID) {
 					return callUpstream(ctx, up, caller, args.Name, args.Arguments), nil
 				}
 				return nil, refuse("unknown_tool", "this session has no tool named "+args.Name)

@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
+	"maps"
+	"strings"
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/broker"
@@ -69,6 +72,10 @@ func NewBrokerHandler(db *store.Store, deps BrokerDeps) broker.Handler {
 	for name, op := range deps.Ops {
 		ops[name] = op
 	}
+	// What a shadow run's agent may ask (LEG-921): what a blind session may,
+	// and credential values, which the credential broker lets it only read.
+	shadowAllowed := maps.Clone(blindAllowed)
+	shadowAllowed["credential.value"] = true
 	return func(ctx context.Context, req broker.Request) (out any, runErr error) {
 		// Broker ownership can move during authentication as well as during a
 		// long poll. Do not turn host shutdown into a permanent relay failure.
@@ -104,6 +111,9 @@ func NewBrokerHandler(db *store.Store, deps BrokerDeps) broker.Handler {
 		op, ok := ops[req.Op]
 		if !ok {
 			return nil, refuse("unknown_op", "no such operation: "+req.Op)
+		}
+		if err := refuseShadow(ctx, db, caller, req, shadowAllowed); err != nil {
+			return nil, err
 		}
 		return serveBlindAware(ctx, db, execution.ID, req, blindAllowed, func() (any, error) { return op(ctx, caller, req.Args) })
 	}
@@ -285,4 +295,47 @@ func callBroker(ctx context.Context, socket, token, op string, args, out any) er
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	return broker.Call(ctx, socket, token, op, args, out)
+}
+
+// refuseShadow refuses a shadow run's agent (LEG-921) what it may not ask:
+// any operation but those allowed, and any legato command but workflow step
+// complete and fail. It fails closed: one whose mark cannot be read is
+// refused. Each refusal is audited as the credential broker audits its
+// own, so the trace counts it (broker_refusals), and none asks anyone.
+func refuseShadow(ctx context.Context, db *store.Store, caller BrokerCaller, req broker.Request, allowed map[string]bool) error {
+	mark, err := db.ExecutionEvalMark(ctx, caller.ExecutionID)
+	if err == nil && mark != store.ExecutionEvalShadow {
+		return nil
+	}
+	operation := req.Op
+	switch {
+	case err != nil, !allowed[req.Op]:
+	case req.Op == "cli.run" && !blindCommand(req.Args):
+		operation = "legato " + strings.Join(commandArgs(req.Args, 2), " ")
+	default:
+		return nil
+	}
+	message := "this agent is a shadow run's: it may only read, so " + operation + " is refused without asking"
+	if _, auditErr := db.AppendCredentialAudit(ctx, store.CredentialAuditEntry{Event: "refuse", ExecutionID: caller.ExecutionID, TaskID: caller.TaskID,
+		Credential: shadowAuditCredential, Operation: operation, Detail: message}); auditErr != nil {
+		// codeeval-ignore lost-errors/log-and-continue: the refusal stands whether or not it is recorded; a row not written is one the trace does not count, as with the credential broker's own audit
+		log.Printf("broker: auditing a shadow's refusal: %v", auditErr)
+	}
+	return refuse("shadow_session", message)
+}
+
+// shadowAuditCredential is what an audited refusal of the host broker names
+// in place of a credential: Legato itself.
+const shadowAuditCredential = "legato"
+
+// commandArgs are the first n arguments of a forwarded legato command.
+func commandArgs(raw json.RawMessage, n int) []string {
+	var in struct {
+		Args []string `json:"args"`
+	}
+	_ = json.Unmarshal(raw, &in)
+	if len(in.Args) > n {
+		return in.Args[:n]
+	}
+	return in.Args
 }
