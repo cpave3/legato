@@ -14,7 +14,8 @@ import (
 // Re-scoring (LEG-913, spec LEG-905 § Scoring engine): a live eval's
 // scorers, at their current digests, over the runs of its subject that
 // ended in a window of the operator's local time, whether or not the eval
-// was loaded then. It never replaces a scored row of the same digest; an
+// was loaded then; a pure eval's over the runs of its trials that ended in
+// the window. It never replaces a scored row of the same digest; an
 // unknown or error row, or one skipped because the sandbox was off, only
 // with RetryErrors. A pending row is left to the sweep. It reuses each
 // run's reference snapshots: a run with none scores its references
@@ -132,8 +133,10 @@ func (s *EvalScoring) prepare(ctx context.Context, req EvalRescoreRequest) (resc
 	switch {
 	case !job.loaded.Valid || e == nil:
 		return job, fmt.Errorf("%w: eval %s is not valid (legato eval validate %s)", ErrEvalRescoreRequest, req.Eval, req.Eval)
-	case e.Kind != workflowengine.EvalLive || e.Subject.Workflow == "":
-		return job, fmt.Errorf("%w: eval %s is not a live eval of a workflow; only a live eval's runs are re-scored", ErrEvalRescoreRequest, req.Eval)
+	case e.Kind == workflowengine.EvalLive && e.Subject.Workflow == "":
+		return job, fmt.Errorf("%w: eval %s is a live eval of no workflow", ErrEvalRescoreRequest, req.Eval)
+	case e.Kind != workflowengine.EvalLive && e.Kind != workflowengine.EvalPure:
+		return job, fmt.Errorf("%w: eval %s is not a live or pure eval", ErrEvalRescoreRequest, req.Eval)
 	}
 	for _, scorer := range e.Scorers {
 		if req.Scorer == "" || scorer.Name == req.Scorer {
@@ -155,7 +158,14 @@ func (s *EvalScoring) prepare(ctx context.Context, req EvalRescoreRequest) (resc
 	if until != nil {
 		job.plan.Until = until.Format(time.RFC3339)
 	}
-	runs, err := s.db.RunsEndedBetween(ctx, e.Subject.Workflow, since, until)
+	// A live eval's runs are its subject's; a pure eval's, its own trials'
+	// (their kept files are what a skill_check reads again).
+	var runs []string
+	if e.Kind == workflowengine.EvalPure {
+		runs, err = s.db.PureTrialRunsEndedBetween(ctx, job.loaded.Name, since, until)
+	} else {
+		runs, err = s.db.RunsEndedBetween(ctx, e.Subject.Workflow, since, until)
+	}
 	if err != nil {
 		return job, err
 	}

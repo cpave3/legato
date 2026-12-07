@@ -211,6 +211,35 @@ func TestASkillCheckFailsWithTheCountOfCandidatesAndARescoreAgrees(t *testing.T)
 	}
 }
 
+func TestAPureEvalIsReScoredOnItsTrialsKeptFiles(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newSkillCheckFixture(t)
+	f.skills.list[0].Enabled = false
+	cell := f.trial(t, func(dir string) { writeAt(t, dir, "src/App.css", ".a { background: linear-gradient(red, blue) }\n") })
+	if score := f.score(t, *cell.RunID); score.Status != workflowengine.ScoreUnknown {
+		t.Fatalf("with the skill off: %s %q", score.Status, score.Reason)
+	}
+	f.skills.list[0].Enabled = true
+	plan, err := f.scoring.PreviewRescore(ctx, EvalRescoreRequest{Eval: "gate", RetryErrors: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.Runs != 1 || plan.RunIDs[0] != *cell.RunID || plan.Scores != 1 {
+		t.Fatalf("plan = %+v; want the trial's run to score again", plan)
+	}
+	result, err := f.scoring.Rescore(ctx, EvalRescoreRequest{Eval: "gate", RetryErrors: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Scored != 1 {
+		t.Fatalf("result = %+v", result)
+	}
+	if score := f.score(t, *cell.RunID); score.Status != workflowengine.ScoreScored || score.Pass == nil || *score.Pass {
+		t.Fatalf("after the re-score: %s %v %q", score.Status, score.Pass, score.Reason)
+	}
+}
+
 func TestASkillCheckWithNoCandidatesPasses(t *testing.T) {
 	t.Parallel()
 	f := newSkillCheckFixture(t)

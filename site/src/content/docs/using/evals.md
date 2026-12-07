@@ -186,7 +186,7 @@ scorers:
 legato eval score prod-errors --since 2026-11-01 --until 2026-11-30
 ```
 
-A score already made by the same version of a scorer is never replaced, so running it again changes nothing. `--retry-errors` scores `unknown` and `error` rows again, and rows skipped because the sandbox was off. Runs whose tool calls or token events have passed their retention score `unknown (pruned)`; runs from before references were kept score their references `unknown`. `--over-budget` lifts the eval's own daily token and trial caps, never its `meter_ceiling` or a usage rule that has latched. The eval's page has a **Re-score** button that does the same for the period it shows. The web API has the same, with a preview that returns the counts: `POST /api/evals/{name}/rescore/preview` and `POST /api/evals/{name}/rescore`.
+A score already made by the same version of a scorer is never replaced, so running it again changes nothing. `--retry-errors` scores `unknown` and `error` rows again, and rows skipped because the sandbox was off. Runs whose tool calls or token events have passed their retention score `unknown (pruned)`; runs from before references were kept score their references `unknown`. `--over-budget` lifts the eval's own daily token and trial caps, never its `meter_ceiling` or a usage rule that has latched. A pure eval re-scores the runs of its own trials, on the files each trial kept. The eval's page has a **Re-score** button that does the same for the period it shows. The web API has the same, with a preview that returns the counts: `POST /api/evals/{name}/rescore/preview` and `POST /api/evals/{name}/rescore`.
 
 ## The eval's page
 

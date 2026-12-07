@@ -37,7 +37,7 @@ const with_ = (values: string[], chosen: string) => chosen && !values.includes(c
 // EvalPage is one eval's page under Workflows (LEG-914), a detail page:
 // its scorecard by observed variant at each scorer's current digest, the
 // cost medians beside it, the runs shown and not counted, a table by
-// subject version, its recent trials and Re-score (a live eval) or Run
+// subject version, its recent trials, Re-score, and Run
 // eval (a pure eval, LEG-927). An eval no folder has
 // any more keeps its page, marked definition missing.
 export function EvalPage() {
@@ -67,7 +67,7 @@ export function EvalPage() {
   const workflow = card?.workflow || eval_?.subject.workflow
   const header = <PageHeader title="Workflows" updatedAt={scorecard.updatedAt || undefined} onRefresh={() => void scorecard.refresh()} refreshing={scorecard.refreshing}
     actions={(live || pure) && <>
-      {live && <EvalRescore name={evalName} since={since || undefined} onDone={setOutcome} />}
+      {(live || pure) && <EvalRescore name={evalName} since={since || undefined} onDone={setOutcome} />}
       {pure && eval_ && <EvalRun name={evalName} cells={pureCells(eval_)} onDone={onRan} />}
     </>}
     tabs={<ItemHeading back={{ to: "/workflows?tab=evals", label: "All evals" }} title={evalName} meta={<>
