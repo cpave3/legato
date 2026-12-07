@@ -124,10 +124,19 @@ func (a *WorkAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInput, 
 	if err != nil {
 		return nil, err
 	}
+	// An eval task is no work item, and its threads are tied to no card
+	// and listed as untied by none (IsEval).
+	marks, err := ReadEvalMarks(ctx, a.db)
+	if err != nil {
+		return nil, err
+	}
 	var out []AttentionInput
 	seen := map[string]bool{}
 	for i := range items.Items {
 		item := &items.Items[i]
+		if marks.IsEval(item.TaskID) {
+			continue
+		}
 		d := item.led()
 		if d == nil || item.recorded(d) {
 			continue
@@ -137,7 +146,7 @@ func (a *WorkAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInput, 
 			out = append(out, in)
 		}
 	}
-	untied, err := a.untied(ctx)
+	untied, err := a.untied(ctx, marks)
 	return append(out, untied...), err
 }
 
@@ -216,11 +225,12 @@ const untiedFailedFor = 7 * 24 * time.Hour
 
 // untied are the threads tied to no work that wait for someone, from what is
 // recorded of each alone: Mission Control's untied lane has no state for them.
-func (a *WorkAttentionAdapter) untied(ctx context.Context) ([]AttentionInput, error) {
+func (a *WorkAttentionAdapter) untied(ctx context.Context, marks EvalMarks) ([]AttentionInput, error) {
 	asks, err := a.db.ListUntiedAsks(ctx, a.Now().Add(-untiedFailedFor))
 	if err != nil {
 		return nil, err
 	}
+	asks = slices.DeleteFunc(asks, func(ask store.UntiedAsk) bool { return marks.IsEvalUntied(ask.Kind, ask.ThreadID, ask.Page) })
 	agents, err := a.askingAgents(ctx, asks)
 	if err != nil {
 		return nil, err
@@ -262,6 +272,21 @@ func (a *WorkAttentionAdapter) askingAgents(ctx context.Context, asks []store.Un
 		}
 	}
 	return out, nil
+}
+
+// IsEvalUntied says an untied thread is an eval's: a run of one, a loop of
+// one's run (page), or an agent on an eval task (page). Its item would name
+// no task for the registry to check.
+func (marks EvalMarks) IsEvalUntied(kind, thread, page string) bool {
+	switch kind {
+	case store.WorkLinkRun:
+		return marks.IsEvalRun(thread)
+	case store.WorkLinkLoop:
+		return marks.IsEvalRun(page)
+	case store.WorkLinkAgent:
+		return marks.IsEval(page)
+	}
+	return false
 }
 
 // untiedKey opens the source keys of untied threads, untiedAgentKey an agent's.

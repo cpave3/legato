@@ -98,7 +98,8 @@ func (a *IntegrationAttentionAdapter) Snapshot(ctx context.Context) ([]Attention
 			Actions:    []AttentionAction{{ID: "open", Label: "Open settings", Kind: "navigate"}},
 		})
 	}
-	return items, nil
+	// An eval task's items are never listed (IsEval).
+	return dropEvalInputs(ctx, a.db, items, nil)
 }
 
 // burnliteRefused is the board's Burnlite and, when Burnlite refused the

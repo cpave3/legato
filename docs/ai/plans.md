@@ -4,6 +4,8 @@ The user guide is [Plans](../../site/src/content/docs/using/plans.md) (on the si
 
 Legato plans are distinct from [designs](designs.md) (canvases of live HTML frames, LEG-768), which share their lifecycle but not their code or tables, from swarm decomposition plans (`legato swarm propose-plan`, [Swarm](swarm.md)) and from review tours.
 
+**Eval tasks** (LEG-916): the Plans page (`PlanService.List`), the queue (`Queue`) and its count (`QueueCount`) leave out an eval task's plans (`listedPlans`, `IsEval`); a task's own plans (`ArtifactService.TaskArtifacts`) are read by its ID as before. See [Evals](evals.md) § The eval mark.
+
 ### Storage and revisions
 
 `legato plan submit <directory>` validates `plan.md` and `plan.json` and stores an immutable SQLite snapshot (`plan_revisions`). A later submission for the same task and name is a new revision, so editing the source bundle never invalidates existing comments: comments are anchored to byte offsets in the revision they were made on, and the server checks a selection against that revision.

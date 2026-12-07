@@ -233,7 +233,12 @@ func (s *ApprovalService) Submit(ctx context.Context, in ApprovalInput) (*Approv
 	if created {
 		s.changed(approval, "created")
 		if s.opts.Created != nil && !in.Quiet {
-			s.opts.Created(approval)
+			// An eval task's approval is told of nowhere (IsEval): no ntfy.
+			// One whose mark cannot be read is not told either; it is
+			// stored all the same.
+			if marks, err := ReadEvalMarks(ctx, s.store); err == nil && !marks.IsEval(approval.TaskID) && !marks.IsEvalExecution(approval.ExecutionID) {
+				s.opts.Created(approval)
+			}
 		}
 	}
 	return &approval, created, nil

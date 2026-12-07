@@ -611,8 +611,22 @@ func (p *PlanService) PlanAt(ctx context.Context, planID string, number int) (*P
 	return view, nil
 }
 
-func (p *PlanService) QueueCount(ctx context.Context) (int, error) {
+// listedPlans are the plans the Plans page, the queue and their counts
+// list: every one but an eval task's (IsEval).
+func (p *PlanService) listedPlans(ctx context.Context) ([]store.Plan, error) {
 	plans, err := p.store.ListPlans(ctx)
+	if err != nil {
+		return nil, err
+	}
+	marks, err := ReadEvalMarks(ctx, p.store)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(plans, func(plan store.Plan) bool { return marks.IsEval(plan.TaskID) }), nil
+}
+
+func (p *PlanService) QueueCount(ctx context.Context) (int, error) {
+	plans, err := p.listedPlans(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -626,7 +640,7 @@ func (p *PlanService) QueueCount(ctx context.Context) (int, error) {
 }
 
 func (p *PlanService) Queue(ctx context.Context) ([]PlanQueueItem, error) {
-	plans, err := p.store.ListPlans(ctx)
+	plans, err := p.listedPlans(ctx)
 	if err != nil {
 		return nil, err
 	}

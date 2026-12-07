@@ -66,6 +66,11 @@ func (s *LearningService) Record(ctx context.Context, input LearningRecordInput)
 	if input.Kind == "" || input.Claim == "" || input.SourceKind == "" || input.SourceRef == "" || input.Author == "" {
 		return nil, LearningValidationError("kind, claim, source_kind, source_ref, and author are required")
 	}
+	if eval, err := IsEval(ctx, s.store, strings.TrimSpace(input.TaskID)); err != nil {
+		return nil, err
+	} else if eval {
+		return nil, ErrEvalLearning
+	}
 	digest := sha256.Sum256([]byte(input.Claim))
 	digestText := "sha256:" + hex.EncodeToString(digest[:])
 	if existing, err := s.store.GetLearningByEvidenceSource(ctx, input.SourceKind, input.SourceRef, digestText); err == nil {
@@ -292,3 +297,7 @@ func newLearningID(prefix string) string {
 	}
 	return prefix + hex.EncodeToString(data[:])
 }
+
+// ErrEvalLearning refuses Learn anything of an eval task: what an eval's
+// agent says or is told is no evidence of the operator's work (IsEval).
+var ErrEvalLearning = errors.New("an eval task is no evidence: Learn keeps nothing of it")

@@ -59,6 +59,11 @@ func (s *LearningService) CreateReflectionRequest(ctx context.Context, input Cre
 	if input.WorkflowRunID == "" || input.StepID == "" || input.AttemptID == "" || input.TaskID == "" {
 		return nil, fmt.Errorf("workflow_run_id, step_id, attempt_id, and task_id are required")
 	}
+	if eval, err := IsEval(ctx, s.store, input.TaskID); err != nil {
+		return nil, err
+	} else if eval {
+		return nil, ErrEvalLearning
+	}
 	if input.Prompt == "" {
 		input.Prompt = durableReflectionPrompt
 	}

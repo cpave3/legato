@@ -63,7 +63,7 @@ func (w *WorkLinks) Sweep(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	return w.apply(ctx, existing, links)
+	return w.apply(ctx, o, existing, links)
 }
 
 // linkAll reads every thread and works out its owner.
@@ -148,7 +148,7 @@ func (w *WorkLinks) relink(ctx context.Context, scope WorkScope) (WorkLinked, in
 	if err != nil {
 		return WorkLinked{}, 0, err
 	}
-	written, err := w.apply(ctx, existing, r.links)
+	written, err := w.apply(ctx, r.o, existing, r.links)
 	return WorkLinked{Cards: r.concerns(ctx, scope, existing), PRs: scope.PRs}, written, err
 }
 
@@ -381,8 +381,12 @@ func (r *workRelink) existing(ctx context.Context) ([]store.WorkLink, error) {
 }
 
 // apply writes what differs from the existing links, and drops those of
-// threads links has no owner of.
-func (w *WorkLinks) apply(ctx context.Context, existing []store.WorkLink, links map[threadKey]workOwner) (int, error) {
+// threads links has no owner of. An eval's threads get no link: they are
+// no card's work and tied to no card (dropEvalLinks).
+func (w *WorkLinks) apply(ctx context.Context, o *workOwners, existing []store.WorkLink, links map[threadKey]workOwner) (int, error) {
+	if err := dropEvalLinks(ctx, w.db, o, links); err != nil {
+		return 0, err
+	}
 	changed, gone := workLinkChanges(existing, links)
 	now := time.Now
 	if w.Now != nil {
@@ -427,8 +431,17 @@ func (w *WorkLinks) Untied(ctx context.Context) ([]UntiedThread, error) {
 	if err != nil {
 		return nil, err
 	}
+	// An eval's threads have no link, so none is listed; one linked before
+	// its task was marked waits for the next sweep, unlisted (IsEval).
+	marks, err := ReadEvalMarks(ctx, w.db)
+	if err != nil {
+		return nil, err
+	}
 	out := []UntiedThread{}
 	for _, t := range threads {
+		if marks.IsEvalUntied(t.Kind, t.ThreadID, "") {
+			continue
+		}
 		out = append(out, UntiedThread{Kind: t.Kind, ThreadID: t.ThreadID, Title: t.Title, Since: t.Since, Archived: t.Archived})
 	}
 	places, err := w.db.ListUntiedWorkPRs(ctx)
@@ -473,4 +486,36 @@ func workPRWord(places []store.WorkPR, said func(store.WorkPR) string) string {
 		}
 	}
 	return word
+}
+
+// dropEvalLinks leaves out of links the threads of evals (IsEval): an eval
+// run and the runs it called, an agent on an eval run's task, and what names
+// one of those, whatever card the rules would tie them to (a shadow's agent
+// is attributed to the primary's card). A thread whose card is an eval task
+// is left out too.
+func dropEvalLinks(ctx context.Context, db *store.Store, o *workOwners, links map[threadKey]workOwner) error {
+	marks, err := ReadEvalMarks(ctx, db)
+	if err != nil {
+		return err
+	}
+	agent := func(executionID string) bool {
+		a := o.agents[executionID]
+		return a != nil && (marks.IsEval(a.ExecutionTaskID) || marks.IsEvalRun(a.RunID))
+	}
+	for key, owner := range links {
+		eval := marks.IsEval(owner.Task) || marks.IsEval(owner.Named)
+		switch key.Kind {
+		case store.WorkLinkRun:
+			eval = eval || marks.IsEvalRun(key.ID)
+		case store.WorkLinkAgent:
+			eval = eval || agent(key.ID)
+		}
+		if ref := o.refs[key]; ref != nil {
+			eval = eval || marks.IsEval(ref.TaskID) || marks.IsEvalRun(ref.RunID) || agent(ref.ExecutionID)
+		}
+		if eval {
+			delete(links, key)
+		}
+	}
+	return nil
 }

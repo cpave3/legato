@@ -42,6 +42,7 @@ type MQTTPublisher struct {
 	attention mqttAttention
 	approvals mqttApprovals
 	work      mqttWork
+	evals     EvalReader
 	bus       *events.Bus
 	dial      func(context.Context) (MQTTConnection, error)
 	birth     chan struct{}
@@ -54,6 +55,19 @@ func NewMQTTPublisher(opts MQTTOptions, agents mqttAgents, attention mqttAttenti
 // UseWork gives the publisher the state engine, whose lanes it counts; call it
 // before Run. Without it the lanes have no entities.
 func (p *MQTTPublisher) UseWork(work mqttWork) { p.work = work }
+
+// UseEvals gives the publisher the eval marks, so that an eval's agents and
+// approvals are counted nowhere (IsEval); call it before Run. Attention and
+// the lanes leave them out already.
+func (p *MQTTPublisher) UseEvals(evals EvalReader) { p.evals = evals }
+
+// StoreEvals reads the eval marks of a store: an EvalReader.
+type StoreEvals struct{ DB *store.Store }
+
+// EvalMarks reads every eval task and run.
+func (e StoreEvals) EvalMarks(ctx context.Context) (EvalMarks, error) {
+	return ReadEvalMarks(ctx, e.DB)
+}
 
 // HomeAssistantOnline requests a fresh discovery and authoritative snapshot.
 func (p *MQTTPublisher) HomeAssistantOnline() {
@@ -237,6 +251,18 @@ func (p *MQTTPublisher) snapshot(ctx context.Context) (map[string]string, error)
 	if err != nil {
 		return nil, err
 	}
+	var marks EvalMarks
+	if p.evals != nil {
+		if marks, err = p.evals.EvalMarks(ctx); err != nil {
+			return nil, err
+		}
+	}
+	agents = slices.DeleteFunc(agents, func(agent AgentSession) bool {
+		return marks.IsEval(agent.TaskID) || marks.IsEvalRun(agent.WorkflowRunID) || marks.IsEvalExecution(agent.ExecutionID)
+	})
+	approvals = slices.DeleteFunc(approvals, func(approval Approval) bool {
+		return marks.IsEval(approval.TaskID) || marks.IsEvalExecution(approval.ExecutionID)
+	})
 	counts := p.countAgents(agents)
 	if err := p.countWork(ctx, counts); err != nil {
 		return nil, err

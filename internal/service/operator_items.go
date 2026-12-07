@@ -223,7 +223,8 @@ func (a *OperatorItemsAttentionAdapter) Snapshot(ctx context.Context) ([]Attenti
 	for _, item := range items {
 		out = append(out, operatorAttentionInput(item, a.messages != nil))
 	}
-	return out, nil
+	// An eval task's items are never listed (IsEval).
+	return dropEvalInputs(ctx, a.db, out, nil)
 }
 
 // operatorDoneMessage is what the agent is told when the operator presses

@@ -27,8 +27,16 @@ func (a *ApprovalAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInp
 	if err != nil {
 		return nil, err
 	}
+	marks, err := ReadEvalMarks(ctx, a.approvals.Store())
+	if err != nil {
+		return nil, err
+	}
 	items := make([]AttentionInput, 0, len(pending))
 	for _, approval := range pending {
+		// An eval task's approvals are never listed (IsEval).
+		if marks.IsEval(approval.TaskID) || marks.IsEvalExecution(approval.ExecutionID) {
+			continue
+		}
 		items = append(items, AttentionInput{
 			SignalKind: AttentionSignalApproval,
 			SourceKey:  approval.ID, SourceRevision: strconv.Itoa(approval.Revision),

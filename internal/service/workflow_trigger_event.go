@@ -46,6 +46,12 @@ func (c *WorkflowTriggerCoordinator) Fire(ctx context.Context, event TriggerEven
 	if on, err := c.triggerEnabled(ctx, definition, event.Kind); err != nil || !on {
 		return nil, err
 	}
+	// An event about an eval task starts nothing (IsEval). A chat event
+	// names no task: a shadow's chat messages are captured, never sent, so
+	// none comes back as an event.
+	if eval, err := IsEval(ctx, c.store, event.TaskID); err != nil || eval {
+		return nil, err
+	}
 	at := event.At
 	if at.IsZero() {
 		at = c.clock()

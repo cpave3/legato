@@ -51,5 +51,6 @@ func (a *CredentialSocketAttentionAdapter) Snapshot(ctx context.Context) ([]Atte
 			Actions:    []AttentionAction{{ID: "open", Label: "Open agent", Kind: "navigate", Intent: "primary"}},
 		})
 	}
-	return items, nil
+	// An eval task's items are never listed (IsEval).
+	return dropEvalInputs(ctx, a.db, items, keyExecution("ssh-socket:"))
 }

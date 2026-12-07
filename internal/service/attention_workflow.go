@@ -65,8 +65,20 @@ func (a *WorkflowAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInp
 	if err != nil {
 		return nil, err
 	}
+	// An eval run (a shadow, a trial, a judge's) is never listed: it fails
+	// and waits where only its eval shows it (IsEval). A source that reads
+	// no marks leaves the check to the registry, by the run's own task.
+	var marks EvalMarks
+	if evals, ok := a.workflows.(EvalReader); ok {
+		if marks, err = evals.EvalMarks(ctx); err != nil {
+			return nil, err
+		}
+	}
 	var states []workflowAttentionState
 	for _, run := range runs {
+		if marks.IsEvalRun(run.ID) {
+			continue
+		}
 		if run.NeedsAttention || run.Status == "failed" {
 			view, err := a.workflows.Show(ctx, run.ID)
 			if err != nil {
@@ -118,7 +130,8 @@ func (a *WorkflowAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInp
 			Actions:    s.actions(),
 		})
 	}
-	return append(items, a.notices(ctx)...), nil
+	notices := slices.DeleteFunc(a.notices(ctx), func(item AttentionInput) bool { return marks.IsEvalRun(item.Navigation.Target) })
+	return append(items, notices...), nil
 }
 
 // runCardDetail names the card a run is for, "" for none.

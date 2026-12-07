@@ -68,6 +68,11 @@ func (c *WorkflowTriggerCoordinator) CaptureTransition(ctx context.Context, tran
 	if err != nil {
 		return err
 	}
+	// An eval task's moves start nothing: no column trigger, Learn's
+	// included, asks of them (IsEval).
+	if eval, err := IsEval(ctx, c.store, transition.TaskID); err != nil || eval {
+		return err
+	}
 	for _, definition := range c.definitions().Definitions {
 		trigger := definition.On.TaskEnteredColumn
 		if trigger == nil || trigger.Column != transition.ToColumn {
