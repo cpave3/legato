@@ -129,14 +129,10 @@ func NewKnowledgeService(db *store.Store, settings KnowledgeSettings, opts Knowl
 }
 
 // Create writes a new page with Legato's frontmatter, indexes it and
-// records the write. A page of that name (a case or NFD variant included)
+// records the write, after the page rules (knowledge_rules.go). A page of that name (a case or NFD variant included)
 // is page_exists with its real path and version.
 func (s *KnowledgeService) Create(ctx context.Context, actor KnowledgeActor, in CreatePage) (WrittenPage, error) {
 	root, err := s.root(ctx)
-	if err != nil {
-		return WrittenPage{}, err
-	}
-	path, err := newPagePath(in)
 	if err != nil {
 		return WrittenPage{}, err
 	}
@@ -144,8 +140,18 @@ func (s *KnowledgeService) Create(ctx context.Context, actor KnowledgeActor, in 
 	if err != nil {
 		return WrittenPage{}, err
 	}
-	content, err := composePage(s.opts.Now(), func() []obsidianmd.KV { return s.attribution(actor) }, tags, in.Body)
+	path, name, err := newPagePath(actor, in)
 	if err != nil {
+		return WrittenPage{}, err
+	}
+	if err := checkBody(in.Body); err != nil {
+		return WrittenPage{}, err
+	}
+	content, err := composePage(s.opts.Now(), func() []obsidianmd.KV { return s.attribution(actor) }, tags, pageAliases(in, name), in.Body)
+	if err != nil {
+		return WrittenPage{}, err
+	}
+	if err := checkPageSize(content); err != nil {
 		return WrittenPage{}, err
 	}
 	unlock, err := s.lockWrites()

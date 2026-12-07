@@ -77,7 +77,8 @@ func (f *knowledgeFixture) newService() *KnowledgeService {
 	})
 }
 
-var agentActor = KnowledgeActor{Task: "T1", Execution: "ex-1", AgentTool: "claude-code", Repo: "owner/name"}
+// agentActor works in no repository, so its pages go under general/.
+var agentActor = KnowledgeActor{Task: "T1", Execution: "ex-1", AgentTool: "claude-code"}
 
 func versionOf(b []byte) string {
 	sum := sha256.Sum256(b)
@@ -96,16 +97,18 @@ func wantKnowledgeError(t *testing.T, err error, code string) *KnowledgeError {
 func TestACreatedKnowledgePageIsMarkdownWithLegatosFrontmatter(t *testing.T) {
 	t.Parallel()
 	f := newKnowledgeFixture(t)
-	written, err := f.svc.Create(context.Background(), agentActor, CreatePage{
+	actor := agentActor
+	actor.Repo = "owner/name"
+	written, err := f.svc.Create(context.Background(), actor, CreatePage{
 		Title: "Deploy notes", Body: "How we deploy.", Tags: []string{"#ops", "Deploy", "OPS"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if written.Path != "general/Deploy notes.md" {
+	if written.Path != "owner/name/Deploy notes.md" {
 		t.Fatalf("path %q", written.Path)
 	}
-	got, err := os.ReadFile(filepath.Join(f.vault, "general", "Deploy notes.md"))
+	got, err := os.ReadFile(filepath.Join(f.vault, "owner", "name", "Deploy notes.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +141,7 @@ How we deploy.
 	if written.Version != versionOf(got) {
 		t.Fatalf("version %q, file is %q", written.Version, versionOf(got))
 	}
-	if written.URL != "obsidian://open?vault=My%20Vault&file=general%2FDeploy%20notes" {
+	if written.URL != "obsidian://open?vault=My%20Vault&file=owner%2Fname%2FDeploy%20notes" {
 		t.Fatalf("url %q", written.URL)
 	}
 }
@@ -449,17 +452,17 @@ func TestEachCreateRecordsOneWriteWithWhoMadeIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []row{
-		{"general/Agent page.md", "create", "", written.Version, "inst-1", "T1", "ex-1", "claude-code", "", "", "owner/name"},
-		{"general/Workflow page.md", "create", "", rows[len(rows)-1].HashAfter, "inst-1", "T9", "", "", "run-1", "summarise", "owner/name"},
+		{"general/Agent page.md", "create", "", written.Version, "inst-1", "T1", "ex-1", "claude-code", "", "", ""},
+		{"owner/name/Workflow page.md", "create", "", rows[len(rows)-1].HashAfter, "inst-1", "T9", "", "", "run-1", "summarise", "owner/name"},
 	}
 	if len(rows) != 2 || rows[0] != want[0] || rows[1] != want[1] || rows[1].HashAfter == "" {
 		t.Fatalf("writes %+v\nwant %+v", rows, want)
 	}
-	view, err := f.svc.Read(ctx, "general/Workflow page")
+	view, err := f.svc.Read(ctx, "owner/name/Workflow page")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if view.Path == "" || !strings.Contains(mustRead(t, filepath.Join(f.vault, "general", "Workflow page.md")),
+	if view.Path == "" || !strings.Contains(mustRead(t, filepath.Join(f.vault, "owner", "name", "Workflow page.md")),
 		"  created_by:\n    instance: inst-1\n    run: run-1\n    step: summarise\n    task: T9\n    repo: owner/name\n") {
 		t.Fatal("a workflow's block is not instance, run, step, task, repo")
 	}

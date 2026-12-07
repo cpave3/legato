@@ -42,10 +42,10 @@ func (m *mcpTools) knowledgeTools() []mcpserver.Tool {
 }
 
 type knowledgeCreateInput struct {
-	Title  string   `json:"title" jsonschema:"the page's title; also its file name unless name is given"`
-	Body   string   `json:"body" jsonschema:"the page's content, as Markdown, without frontmatter: Legato writes that"`
-	Folder string   `json:"folder,omitempty" jsonschema:"the folder for the page, relative to the knowledge root (which already includes any folder the operator set inside the vault); it may nest, such as projects/legato. Default: general"`
-	Name   string   `json:"name,omitempty" jsonschema:"the file name without .md (a .md given is stripped); default: the title, as typed"`
+	Title  string   `json:"title" jsonschema:"the page's title; also its file name unless name is given. A title with any of : ? / \\ * \" < > | cannot be a file name: give a name as well"`
+	Body   string   `json:"body" jsonschema:"the page's content, as Markdown, without frontmatter: Legato writes that, and a body that opens with a --- … --- block is refused"`
+	Folder string   `json:"folder,omitempty" jsonschema:"the folder for the page, relative to the knowledge root (which already includes any folder the operator set inside the vault); it may nest, such as projects/legato. Default: <owner>/<name> of the repository you work in, else general"`
+	Name   string   `json:"name,omitempty" jsonschema:"the file name, one segment without .md (a .md given is stripped); default: the title, as typed. When it differs from the title, the title is kept as the page's alias, which Obsidian and knowledge_search find it by"`
 	Tags   []string `json:"tags,omitempty" jsonschema:"tags for the page, without # (a leading # is stripped)"`
 }
 
@@ -64,7 +64,7 @@ func (m *mcpTools) knowledgeCreate() mcpserver.Tool {
 		Description: "Creates a new page in the knowledge base this Legato is configured with (an Obsidian vault the operator and other agents share): what should outlast this task and help later work, such as how something works, a decision and why, or a procedure. " +
 			"Search first with knowledge_search, and read a page that may already say it. A create never overwrites: on a path that exists, in any case, it fails with page_exists and that page's path and version. " +
 			"Then add to that page with knowledge_edit or knowledge_append, or choose another name. " +
-			"The page is Markdown at <folder>/<name>.md; Legato writes its frontmatter (dates, tags, and who wrote it). The result gives its path, its version and a link that opens it in Obsidian.",
+			"The page is Markdown at <folder>/<name>.md; Legato writes its frontmatter (dates, tags, aliases, and who wrote it). A page is at most 1 MiB, frontmatter included. The result gives its path, its version and a link that opens it in Obsidian.",
 		Normalize: func(args map[string]any) {
 			if tag, ok := args["tags"].(string); ok {
 				args["tags"] = []any{tag}
@@ -206,7 +206,7 @@ func (m *mcpTools) knowledgeSearch() mcpserver.Tool {
 		Title: "Search the knowledge base",
 		Description: "Searches the pages of the knowledge base this Legato is configured with (an Obsidian vault the operator and other agents share). " +
 			"Search before you start work, to find what is already written about it, and before knowledge_create, to add to a page rather than write a second one. " +
-			"Matches in a page's title rank first, then its tags, headings, path and body. Each result gives the page's path (for knowledge_read), title, tags, when it last changed, its version and a snippet of its body.",
+			"Matches in a page's title rank first, then its aliases, tags, headings, path and body. Each result gives the page's path (for knowledge_read), title, tags, when it last changed, its version and a snippet of its body.",
 		ReadOnly: true,
 	}, func(ctx context.Context, in knowledgeSearchInput) (mcpserver.Result, error) {
 		results, err := m.opts.Knowledge.Search(ctx, service.SearchQuery{Query: in.Query, Folder: in.Folder, Tags: in.Tags, Limit: in.Limit})
@@ -246,7 +246,8 @@ func searchText(results []service.SearchResult) string {
 // token, or the pane it was started in), never from its input: its task
 // and execution, the agent tool its execution runs (else its session's),
 // and the repository it works in: the job clone at its directory, else its
-// task's, else its swarm parent's.
+// task's, else its swarm parent's, else its directory's origin remote. A
+// repository that cannot name a folder is passed over for the next.
 func (m *mcpTools) knowledgeActor(ctx context.Context) service.KnowledgeActor {
 	actor := service.KnowledgeActor{Task: m.opts.TaskID, Execution: m.opts.ExecutionID}
 	var execution *store.Execution
@@ -256,22 +257,35 @@ func (m *mcpTools) knowledgeActor(ctx context.Context) service.KnowledgeActor {
 	}
 	// codeeval-ignore lost-errors/error-to-success: the session only fills what the execution lacks; without it those keys are left out.
 	session, _ := m.opts.Store.GetRunningAgentSession(ctx, m.opts.TaskID, m.opts.ExecutionID)
+	var sources []func() string
 	if execution != nil {
 		actor.AgentTool = execution.AgentKind
-		if execution.WorkingDir != "" {
-			if clone, err := m.opts.Store.JobCloneByPath(ctx, execution.WorkingDir); err == nil {
-				actor.Repo = clone.Repo
-			}
+		if dir := execution.WorkingDir; dir != "" {
+			sources = append(sources, func() string {
+				// codeeval-ignore lost-errors/error-to-success: no live clone at the folder (or none readable) passes to the next source of the repository.
+				if clone, err := m.opts.Store.JobCloneByPath(ctx, dir); err == nil {
+					return clone.Repo
+				}
+				return ""
+			})
 		}
 	}
 	if actor.AgentTool == "" && session != nil {
 		actor.AgentTool = session.AgentKind
 	}
-	if actor.Repo == "" {
-		actor.Repo = taskRepo(ctx, m.opts.Store, m.opts.TaskID)
+	sources = append(sources, func() string { return taskRepo(ctx, m.opts.Store, m.opts.TaskID) })
+	if session != nil && session.ParentTaskID != nil {
+		parent := *session.ParentTaskID
+		sources = append(sources, func() string { return taskRepo(ctx, m.opts.Store, parent) })
 	}
-	if actor.Repo == "" && session != nil && session.ParentTaskID != nil {
-		actor.Repo = taskRepo(ctx, m.opts.Store, *session.ParentTaskID)
+	if execution != nil && execution.WorkingDir != "" {
+		sources = append(sources, func() string { return service.RepoFromWorkDir(execution.WorkingDir) })
+	}
+	for _, source := range sources {
+		if repo := source(); service.SafeKnowledgeRepo(repo) {
+			actor.Repo = repo
+			break
+		}
 	}
 	return actor
 }
