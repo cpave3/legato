@@ -140,6 +140,15 @@ Legato keeps its own copy of Claude Code, which every Claude Code agent starts, 
 - **A version gone missing.** If the version in use disappears from Legato's folder, Claude Code shows the update as failed, and **Fetch claude … again** downloads it again.
 - **Your own claude instead.** Set `updates.claude.command` to a full path, or to a command on Legato's `PATH` such as `claude`, and restart Legato. Agents then start that `claude`, shown as unmanaged; Legato never updates or rolls it back.
 
+## Obsidian Headless (`ob`)
+
+When Legato runs Obsidian Sync for your knowledge base (see [Knowledge base](/legato/using/knowledge/)), it runs `ob`, from the npm package `obsidian-headless`. Legato is tested with one version of it, 0.0.14, and keeps `ob` there, but only when you ask. It never bundles `ob`, and never installs or changes it on its own, even in **Automatic** mode.
+
+- **What Settings shows.** `ob` is listed in Settings › System › Updates beside the other tools: **Not installed on this server**, **Up to date**, or off the tested version, older or newer, with **Move ob to 0.0.14**. An `ob` that npm did not install, or another `ob` before npm's on Legato's `PATH`, is shown as left alone, and Legato never changes it.
+- **Moving it.** **Move ob to 0.0.14** runs `npm install -g obsidian-headless@0.0.14`, which also moves a newer `ob` back down. It needs Node 22 or newer. `legato tools update ob` does the same.
+- **Attention.** While Legato runs Obsidian Sync, an `ob` off the tested version shows in Attention with the same action, in **Automatic** mode too. While Legato doesn't run Obsidian Sync, `ob` raises nothing.
+- **A missing `ob`** is installed from Settings › Knowledge (**Install ob**), not from here.
+
 `legato tools list` shows the tools Legato keeps current, and `legato tools update <name>` updates one, as Settings does. They run on the machine Legato runs on, never in an agent's sandbox.
 
 ## The desktop app

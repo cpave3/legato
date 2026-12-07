@@ -53,7 +53,7 @@ On a machine with no Obsidian app, such as a headless server, Legato can keep th
 
 Set it up once, on that machine:
 
-1. Install Obsidian Headless so that `ob` is on the `PATH` of the user Legato runs as: `npm install -g obsidian-headless@0.0.14`.
+1. Install Obsidian Headless so that `ob` is on the `PATH` of the user Legato runs as: `npm install -g obsidian-headless@0.0.14`. It needs Node 22 or newer. You can also do this from the Knowledge card once step 4 is done (see [Installing ob](#installing-ob)).
 2. Run `ob login`.
 3. Run `ob sync-setup --path <vault>`, with the vault's folder written exactly as in **Obsidian vault**.
 4. In **Settings › Knowledge**, turn on **Legato runs Obsidian Sync**.
@@ -72,8 +72,18 @@ The Knowledge card says how the sync stands:
 | The other sync is gone. Press Try again to start. | Press **Try again**. |
 | Obsidian Sync waits for you to confirm the Obsidian app on this machine. | Answer the question under it. See [Another sync of the vault](#another-sync-of-the-vault). |
 | ob cannot sign in to Obsidian. | Legato stops `ob` after 5 minutes of this. Then run `ob login` and press **Try again**. |
-| ob is not installed. | Install it (step 1), then **Try again**. |
+| ob is not installed. | Press **Install ob**, or install it yourself (step 1), then **Try again**. |
 | Obsidian Sync is stopped: … | The reason follows: the switch is off, no vault is set, or the vault folder does not exist. |
+
+### Installing ob
+
+While **Legato runs Obsidian Sync** is on and `ob` is not on Legato's `PATH`, the Knowledge card offers **Install ob** and shows the command it runs, `npm install -g obsidian-headless@0.0.14`. Legato installs `ob` only when you press it, and waits for npm to finish.
+
+- Without `npm`, or with Node older than 22, the card shows only the command and that it needs Node 22 or newer: install Node, then run the command yourself.
+- If npm puts `ob` in a folder that is not on Legato's `PATH`, the card names the folder: add it to the `PATH` Legato starts with, and restart Legato.
+- If npm fails (often a permissions error on a system-wide npm), the card shows npm's error and the command to run by hand.
+
+Once `ob` is installed, press **Try again**. Legato keeps `ob` on the version it was tested with only when you ask: see [Obsidian Headless](/legato/running/updates/#obsidian-headless-ob). `legato doctor` checks `ob` while the switch is on.
 
 When the sync needs you (not logged in, not set up, another sync, not installed, stopped for failed sign-in, or waiting for you to confirm the Obsidian app), [Attention](/legato/using/attention/) shows an alert that opens **Settings › Knowledge**. It goes once the sync runs again. Turning the switch off and on also tries again.
 
