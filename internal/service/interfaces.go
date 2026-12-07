@@ -188,6 +188,36 @@ type TaskActivity struct {
 	// Delegations are briefs integrations (Argus) handed the task's agent,
 	// newest first, with the agent's replies.
 	Delegations []TaskDelegationActivity `json:"delegations"`
+	// Knowledge is the pages the task's agents and runs wrote, the page
+	// last written first; left out with no knowledge base or no writes.
+	Knowledge []KnowledgePageActivity `json:"knowledge,omitempty"`
+}
+
+// KnowledgePageActivity is a knowledge page a task wrote, as its activity
+// lists it. Gone: the page is no longer at Path, or its root is not the
+// knowledge root now (and then URL is empty).
+type KnowledgePageActivity struct {
+	Path   string                   `json:"path"`
+	URL    string                   `json:"url"`
+	Gone   bool                     `json:"gone"`
+	Writes []KnowledgeWriteActivity `json:"writes"`
+}
+
+// KnowledgeWriteActivity is one write to a page: an agent's (AgentTool,
+// ExecutionID), a workflow step's (RunID, StepID), or both. At is RFC 3339.
+type KnowledgeWriteActivity struct {
+	Kind        string `json:"kind"`
+	At          string `json:"at"`
+	AgentTool   string `json:"agent_tool,omitempty"`
+	ExecutionID string `json:"execution_id,omitempty"`
+	RunID       string `json:"run_id,omitempty"`
+	StepID      string `json:"step_id,omitempty"`
+}
+
+// TaskKnowledgeReader lists the knowledge pages a task wrote;
+// KnowledgeService is one.
+type TaskKnowledgeReader interface {
+	TaskPages(ctx context.Context, taskID string) ([]KnowledgePageActivity, error)
 }
 
 // TaskDesignActivity is a design as a task's activity lists it: enough to
