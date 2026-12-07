@@ -19,10 +19,13 @@ const oneLine = (value: unknown): string => {
 }
 
 /** stepSummary is the first of the step type's summary fields that has a
- * value, on one line; a wait (v2) says what it waits for. */
+ * value, on one line; a wait (v2) says what it waits for, and a
+ * knowledge.write its mode and page. */
 export function stepSummary(step: StepValue): string {
   const values = step.with && typeof step.with === "object" ? step.with : {}
   if (step.type === "wait") return oneLine(Object.values(values).find(v => v !== undefined && v !== null && v !== ""))
+  // A knowledge write says its mode, then its page (LEG-845).
+  if (step.type === "knowledge.write") return [oneLine(values.mode) || "create", oneLine(values.path) || oneLine(values.title)].filter(Boolean).join(" ")
   for (const name of step.type ? stepForm(step.type)?.summary ?? [] : []) {
     const line = oneLine(values[name])
     if (line) return line
