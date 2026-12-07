@@ -30,8 +30,10 @@ type evalScoresTold struct {
 
 // evalScoresTeller tells the other processes of scores written here
 // (EvalScoringOptions.Tell), one message after another: what is told while
-// one is sent goes as one message. The writer never waits. Nil sends
-// nothing.
+// one is sent goes as one message. The writer never waits. A goroutine
+// sends only while there is something to send, so an idle teller holds
+// none: a process builds one for each EvalScoring it makes. ctx bounds the
+// sends; once it is done nothing more is sent. Nil sends nothing.
 func evalScoresTeller(ctx context.Context, db *store.Store, send func(context.Context, ipc.Message)) func(events.EvalScoresChangedPayload) {
 	if send == nil {
 		return nil
@@ -41,18 +43,19 @@ func evalScoresTeller(ctx context.Context, db *store.Store, send func(context.Co
 		log.Printf("evals: other processes are not told of scores: %v", err)
 		return nil
 	}
-	t := &scoresTeller{instance: instance, send: send, wake: make(chan struct{}, 1)}
-	go t.run(ctx)
+	t := &scoresTeller{ctx: ctx, instance: instance, send: send}
 	return t.tell
 }
 
 type scoresTeller struct {
+	ctx      context.Context
 	instance string
 	send     func(context.Context, ipc.Message)
-	wake     chan struct{}
 
-	mu   sync.Mutex
-	told *events.EvalScoresChangedPayload
+	mu sync.Mutex
+	// told is what waits to be sent; sending says a goroutine sends it.
+	told    *events.EvalScoresChangedPayload
+	sending bool
 }
 
 func (t *scoresTeller) tell(p events.EvalScoresChangedPayload) {
@@ -61,30 +64,29 @@ func (t *scoresTeller) tell(p events.EvalScoresChangedPayload) {
 		p = scoresToldTogether(*t.told, p)
 	}
 	t.told = &p
+	start := !t.sending
+	t.sending = true
 	t.mu.Unlock()
-	select {
-	case t.wake <- struct{}{}:
-	default:
+	if start {
+		go t.run()
 	}
 }
 
-func (t *scoresTeller) run(ctx context.Context) {
+// run sends what is told until nothing waits, then ends.
+func (t *scoresTeller) run() {
 	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.wake:
-		}
 		t.mu.Lock()
 		p := t.told
 		t.told = nil
-		t.mu.Unlock()
-		if p == nil {
-			continue
+		if p == nil || t.ctx.Err() != nil {
+			t.sending = false
+			t.mu.Unlock()
+			return
 		}
+		t.mu.Unlock()
 		told := evalScoresTold{Instance: t.instance, RunIDs: p.RunIDs, Evals: p.Evals, Resync: p.Resync}
 		if raw, err := json.Marshal(told); err == nil {
-			t.send(ctx, ipc.Message{Type: ipcEvalScoresChanged, Content: string(raw), PID: os.Getpid()})
+			t.send(t.ctx, ipc.Message{Type: ipcEvalScoresChanged, Content: string(raw), PID: os.Getpid()})
 		}
 	}
 }
