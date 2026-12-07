@@ -24,7 +24,7 @@ func TestTheRailsTiers(t *testing.T) {
 			AttentionSignalArgusNeedsYou, AttentionSignalReevePeer,
 		},
 		AttentionTierAlert: {AttentionSignalNativeSecurityIncident, AttentionSignalDevicesReset, AttentionSignalWorkerUnreachable, AttentionSignalWorkerNotAccepting,
-			AttentionSignalRestartRolledBack, AttentionSignalSSHAgentUnserved, AttentionSignalWorkUntied},
+			AttentionSignalRestartRolledBack, AttentionSignalSSHAgentUnserved, AttentionSignalWorkUntied, AttentionSignalKnowledgeSync},
 	} {
 		for _, signal := range signals {
 			want[signal] = tier
