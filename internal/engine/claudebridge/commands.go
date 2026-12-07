@@ -146,6 +146,20 @@ var askInTerminal = permissionAnswer{Decision: "ask"}
 // bridge. An older hook reads it as no decision, as it read "ask".
 var bridgeClosing = permissionAnswer{Decision: "closed"}
 
+// modPermission is the mod's (or its hook's) request for a decision.
+type modPermission struct {
+	RequestID string         `json:"requestId"`
+	Tool      string         `json:"tool"`
+	Input     map[string]any `json:"input"`
+	Reason    string         `json:"reason"`
+	// Suggestions are the permission changes the engine would make for
+	// its own "don't ask again".
+	Suggestions []json.RawMessage `json:"suggestions"`
+	// Resumed marks a request asked again after the bridge that held it
+	// went away: it was open in the terminal all along.
+	Resumed bool `json:"resumed"`
+}
+
 // handleModPermission holds the mod's request open until a person decides.
 //
 // The mod waits here rather than in its hook because a hook's own waiting is
@@ -153,18 +167,7 @@ var bridgeClosing = permissionAnswer{Decision: "closed"}
 // viewer attached there is nobody to answer in Legato, so the prompt goes
 // straight back to the terminal.
 func (b *Bridge) handleModPermission(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		RequestID string         `json:"requestId"`
-		Tool      string         `json:"tool"`
-		Input     map[string]any `json:"input"`
-		Reason    string         `json:"reason"`
-		// Suggestions are the permission changes the engine would make for
-		// its own "don't ask again".
-		Suggestions []json.RawMessage `json:"suggestions"`
-		// Resumed marks a request asked again after the bridge that held it
-		// went away: it was open in the terminal all along.
-		Resumed bool `json:"resumed"`
-	}
+	var body modPermission
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<20)).Decode(&body); err != nil || body.RequestID == "" {
 		http.Error(w, "requestId, tool and input are required", http.StatusBadRequest)
 		return
@@ -201,6 +204,13 @@ func (b *Bridge) handleModPermission(w http.ResponseWriter, r *http.Request) {
 		b.awaitPermission(w, r, body.RequestID, waiter)
 		return
 	}
+	b.raisePermission(w, r, body, fingerprint)
+}
+
+// raisePermission raises a new request in Legato and holds the call until a
+// decision comes, or hands it to the terminal when nobody can answer. The
+// caller holds b.mu, which this releases.
+func (b *Bridge) raisePermission(w http.ResponseWriter, r *http.Request, body modPermission, fingerprint [32]byte) {
 	unwatched := b.stream.Viewers() == 0
 	if unwatched && !body.Resumed {
 		b.mu.Unlock()

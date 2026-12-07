@@ -109,14 +109,7 @@ func ClaudeBridgeHook(ctx context.Context, payload io.Reader, opts ClaudeBridgeH
 	if opts.URL == "" {
 		return ""
 	}
-	var hook struct {
-		Event       string            `json:"hook_event_name"`
-		Tool        string            `json:"tool_name"`
-		Input       json.RawMessage   `json:"tool_input"`
-		Suggestions []json.RawMessage `json:"permission_suggestions"`
-		Error       string            `json:"error"`
-		LastMessage string            `json:"last_assistant_message"`
-	}
+	var hook bridgeHookPayload
 	if err := json.NewDecoder(payload).Decode(&hook); err != nil {
 		return ""
 	}
@@ -132,7 +125,8 @@ func ClaudeBridgeHook(ctx context.Context, payload io.Reader, opts ClaudeBridgeH
 	url := strings.TrimRight(opts.URL, "/")
 	switch hook.Event {
 	case "PermissionRequest":
-		return askBridgePermission(ctx, client, url, opts, hook.Tool, hook.Input, hook.Suggestions)
+		opts.Client, opts.URL = client, url
+		return askBridgePermission(ctx, opts, hook)
 	case "StopFailure":
 		explanation := hook.LastMessage
 		if explanation == "" {
@@ -159,18 +153,45 @@ type bridgePermissionAnswer struct {
 	UpdatedPermissions []json.RawMessage `json:"updatedPermissions"`
 }
 
-func askBridgePermission(ctx context.Context, client *http.Client, url string, opts ClaudeBridgeHookOptions, tool string, input json.RawMessage, suggestions []json.RawMessage) string {
+// bridgeHookPayload is what Claude Code gives the hook on its stdin.
+type bridgeHookPayload struct {
+	Event       string            `json:"hook_event_name"`
+	Tool        string            `json:"tool_name"`
+	Input       json.RawMessage   `json:"tool_input"`
+	Suggestions []json.RawMessage `json:"permission_suggestions"`
+	Error       string            `json:"error"`
+	LastMessage string            `json:"last_assistant_message"`
+}
+
+// askBridgePermission puts the request to the bridge at opts.URL (with
+// opts.Client) and returns what the hook prints: Legato's decision, or
+// nothing.
+func askBridgePermission(ctx context.Context, opts ClaudeBridgeHookOptions, hook bridgeHookPayload) string {
 	var fields map[string]any
-	if err := json.Unmarshal(input, &fields); err != nil {
+	if err := json.Unmarshal(hook.Input, &fields); err != nil {
 		return ""
 	}
 	requestID := fmt.Sprintf("hook-%d-%d-%d", os.Getpid(), time.Now().UnixNano(), bridgeHookRequests.Add(1))
 	body := map[string]any{
 		"requestId":   requestID,
-		"tool":        tool,
+		"tool":        hook.Tool,
 		"input":       capArguments(fields),
-		"suggestions": suggestions,
+		"suggestions": hook.Suggestions,
 	}
+	answer, ok := holdBridgeRequest(ctx, opts, body)
+	if !ok {
+		return ""
+	}
+	return printedDecision(answer, fields, hook.Input)
+}
+
+// errBridgeRefused is a bridge's answer the hook cannot use.
+var errBridgeRefused = errors.New("the bridge refused the request")
+
+// holdBridgeRequest asks the bridge until it decides, under one request ID.
+// When the bridge goes away (it answers "closed", or a call fails) it asks
+// the next bridge, which Legato's restart starts, through opts.Resolve.
+func holdBridgeRequest(ctx context.Context, opts ClaudeBridgeHookOptions, body map[string]any) (bridgePermissionAnswer, bool) {
 	budget, delay := opts.RecoveryBudget, opts.RetryDelay
 	if budget <= 0 {
 		budget = bridgeHookRecoveryBudget
@@ -178,26 +199,20 @@ func askBridgePermission(ctx context.Context, client *http.Client, url string, o
 	if delay <= 0 {
 		delay = bridgeHookRetryDelay
 	}
-	var answer bridgePermissionAnswer
+	url := opts.URL
 	var lostAt time.Time
 	for {
-		answer = bridgePermissionAnswer{}
-		response, err := postBridge(ctx, client, url+"/mod/permissions", body)
-		if err == nil {
-			decodeErr := json.NewDecoder(response.Body).Decode(&answer)
-			response.Body.Close()
-			if response.StatusCode != http.StatusOK || decodeErr != nil {
-				return ""
-			}
+		answer, err := postPermission(ctx, opts.Client, url, body)
+		switch {
+		case errors.Is(err, errBridgeRefused) || ctx.Err() != nil:
+			return answer, false
+		case err == nil && answer.Decision == "wait":
 			lostAt = time.Time{}
-			if answer.Decision == "wait" {
-				continue
-			}
-			if answer.Decision != "closed" {
-				break
-			}
-		} else if ctx.Err() != nil {
-			return ""
+			continue
+		case err == nil && answer.Decision != "closed":
+			return answer, true
+		case err == nil:
+			lostAt = time.Time{}
 		}
 		// The bridge went away with the request open in the terminal:
 		// Claude Code never raises it again, so ask the next bridge.
@@ -206,12 +221,30 @@ func askBridgePermission(ctx context.Context, client *http.Client, url string, o
 		}
 		next, ok := findBridgeAgain(ctx, opts.Resolve, lostAt.Add(budget), delay)
 		if !ok {
-			return ""
+			return answer, false
 		}
 		url = strings.TrimRight(next, "/")
 		body["resumed"] = true
 	}
+}
 
+// postPermission makes one call to the bridge's /mod/permissions.
+func postPermission(ctx context.Context, client *http.Client, url string, body map[string]any) (bridgePermissionAnswer, error) {
+	var answer bridgePermissionAnswer
+	response, err := postBridge(ctx, client, url+"/mod/permissions", body)
+	if err != nil {
+		return answer, err
+	}
+	defer response.Body.Close()
+	if err := json.NewDecoder(response.Body).Decode(&answer); err != nil || response.StatusCode != http.StatusOK {
+		return bridgePermissionAnswer{}, errBridgeRefused
+	}
+	return answer, nil
+}
+
+// printedDecision is the hook's output for Legato's decision, or "" when
+// Legato made none. fields is the tool's input, input as Claude Code gave it.
+func printedDecision(answer bridgePermissionAnswer, fields map[string]any, input json.RawMessage) string {
 	decision := map[string]any{}
 	switch answer.Decision {
 	case "allow":

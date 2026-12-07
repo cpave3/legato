@@ -81,7 +81,13 @@ func (a *agentService) RecoverNativeEndpoints(ctx context.Context) int {
 	if err != nil {
 		return 0
 	}
-	recovered := 0
+	recovered, live, unbound := 0, 0, 0
+	// One line for every pass, so a log without "recovered" lines still
+	// says recovery ran: a live binding is kept silently, and a Claude Code
+	// bridge hosted by the broker binds itself again without passing here.
+	defer func() {
+		log.Printf("native recovery: %d binding(s) live, %d recovered, %d agent(s) left on their terminal", live, recovered, unbound)
+	}()
 	for _, session := range sessions {
 		if session.Status != "running" || session.NativeOff {
 			continue
@@ -90,6 +96,7 @@ func (a *agentService) RecoverNativeEndpoints(ctx context.Context) int {
 		if bound {
 			class := probeNativeEndpoint(ctx, *session.ChimeraEndpoint, *session.ChimeraSessionID)
 			if class == "" {
+				live++
 				continue
 			}
 			if class != chimera.FailureGone && class != chimera.FailureRefused {
@@ -112,12 +119,13 @@ func (a *agentService) RecoverNativeEndpoints(ctx context.Context) int {
 			recovered++
 			log.Printf("native endpoint recovered for %s (%s)", session.TaskID, session.AgentKind)
 		case bound:
-			// A Claude Code bridge hosted by the broker binds itself again
-			// when its relay reaches the new host, without passing here.
+			unbound++
 			log.Printf("native endpoint not recovered for %s (%s): %v", session.TaskID, session.AgentKind, err)
 			if _, err := a.store.ClearChimeraDiscoveryForSession(ctx, session.ID, *session.ChimeraSessionID, *session.ChimeraEndpoint); err == nil && a.bus != nil {
 				a.bus.PublishAgentChimeraDiscovered(session.TaskID)
 			}
+		default:
+			unbound++
 		}
 	}
 	return recovered

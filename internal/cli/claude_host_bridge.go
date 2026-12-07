@@ -51,8 +51,18 @@ type hostClaudeBridge struct {
 // or two of the broker coming back.
 const claudeBridgeEndpointWait = 25 * time.Second
 
-// readyEndpoint is the bridge's public endpoint while it serves, else "".
+func (b *hostClaudeBridge) setEndpoint(endpoint string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.endpoint = endpoint
+}
+
+// readyEndpoint is the bridge's public endpoint while it serves, else ""
+// (also for no bridge at all).
 func (b *hostClaudeBridge) readyEndpoint() string {
+	if b == nil {
+		return ""
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	select {
@@ -137,11 +147,7 @@ func claudeHostOps(db *store.Store, deps BrokerDeps) map[string]BrokerOp {
 				go func(b *hostClaudeBridge) {
 					err := RunClaudeBridge(runCtx, db, ClaudeBridgeOptions{
 						TaskID: caller.TaskID, ExecutionID: caller.ExecutionID, Stdout: b, RuntimeDir: deps.ClaudeRuntimeDir, Models: deps.ClaudeModels, ShellRoot: shellRoot,
-						OnReady: func(endpoint string) {
-							b.mu.Lock()
-							b.endpoint = endpoint
-							b.mu.Unlock()
-						},
+						OnReady: b.setEndpoint,
 					})
 					b.mu.Lock()
 					b.err = err
@@ -224,45 +230,11 @@ func claudeHostOps(db *store.Store, deps BrokerDeps) map[string]BrokerOp {
 			}
 			return bridgePoll{Generation: b.generation, Commands: append([]bridgeCommand(nil), b.commands...)}, nil
 		},
-		// The public endpoint of the session's live bridge, for the
-		// PermissionRequest hook whose bridge went away with a Legato
-		// restart: it asks the new one. It grants nothing new: the mod is
-		// told the same address, and the control endpoint and its key are
-		// never given out.
-		"claude.bridge.endpoint": func(ctx context.Context, caller BrokerCaller, _ json.RawMessage) (any, error) {
-			session, err := db.GetRunningAgentSession(ctx, caller.TaskID, caller.ExecutionID)
-			if err != nil {
-				return nil, err
-			}
-			if session.AgentKind != "claude-code" {
-				return nil, refuse("forbidden", "only a Claude session has a Claude bridge")
-			}
-			wait := deps.ClaudeBridgeWait
-			if wait <= 0 {
-				wait = claudeBridgeEndpointWait
-			}
-			deadline := time.NewTimer(wait)
-			defer deadline.Stop()
-			ticker := time.NewTicker(50 * time.Millisecond)
-			defer ticker.Stop()
-			for {
-				mu.Lock()
-				b := bridges[caller.ExecutionID]
-				mu.Unlock()
-				if b != nil {
-					if endpoint := b.readyEndpoint(); endpoint != "" {
-						return map[string]string{"url": endpoint}, nil
-					}
-				}
-				select {
-				case <-ctx.Done():
-					return nil, refuse("host_unavailable", "Claude bridge host is stopping")
-				case <-deadline.C:
-					return nil, refuse("host_unavailable", "no Claude bridge is ready for this session")
-				case <-ticker.C:
-				}
-			}
-		},
+		"claude.bridge.endpoint": claudeBridgeEndpoint(db, deps.ClaudeBridgeWait, func(executionID string) *hostClaudeBridge {
+			mu.Lock()
+			defer mu.Unlock()
+			return bridges[executionID]
+		}),
 		"claude.bridge.close": func(ctx context.Context, caller BrokerCaller, raw json.RawMessage) (any, error) {
 			var args bridgePollArgs
 			if err := json.Unmarshal(raw, &args); err != nil {
@@ -281,6 +253,43 @@ func claudeHostOps(db *store.Store, deps BrokerDeps) map[string]BrokerOp {
 			}
 			return map[string]bool{"ok": true}, nil
 		},
+	}
+}
+
+// claudeBridgeEndpoint answers the public endpoint of the session's live
+// bridge, for the PermissionRequest hook whose bridge went away with a
+// Legato restart: it asks the new one. It grants nothing new: the mod is
+// told the same address, and the control endpoint and its key are never
+// given out. It waits up to wait (zero: claudeBridgeEndpointWait) for a
+// bridge to be ready; bridge looks up the execution's bridge.
+func claudeBridgeEndpoint(db *store.Store, wait time.Duration, bridge func(executionID string) *hostClaudeBridge) BrokerOp {
+	if wait <= 0 {
+		wait = claudeBridgeEndpointWait
+	}
+	return func(ctx context.Context, caller BrokerCaller, _ json.RawMessage) (any, error) {
+		session, err := db.GetRunningAgentSession(ctx, caller.TaskID, caller.ExecutionID)
+		if err != nil {
+			return nil, err
+		}
+		if session.AgentKind != "claude-code" {
+			return nil, refuse("forbidden", "only a Claude session has a Claude bridge")
+		}
+		deadline := time.NewTimer(wait)
+		defer deadline.Stop()
+		ticker := time.NewTicker(50 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			if endpoint := bridge(caller.ExecutionID).readyEndpoint(); endpoint != "" {
+				return map[string]string{"url": endpoint}, nil
+			}
+			select {
+			case <-ctx.Done():
+				return nil, refuse("host_unavailable", "Claude bridge host is stopping")
+			case <-deadline.C:
+				return nil, refuse("host_unavailable", "no Claude bridge is ready for this session")
+			case <-ticker.C:
+			}
+		}
 	}
 }
 

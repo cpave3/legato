@@ -89,6 +89,9 @@ func RunClaudeBridge(ctx context.Context, s *store.Store, opts ClaudeBridgeOptio
 	if len(opts.Models) == 0 {
 		opts.Models = session.Models
 	}
+	if opts.OnReady == nil {
+		opts.OnReady = func(string) {}
+	}
 
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -224,9 +227,7 @@ func RunClaudeBridge(ctx context.Context, s *store.Store, opts ClaudeBridgeOptio
 	}
 	// Never the endpoint itself: its path is the bridge's secret.
 	log.Printf("claude bridge bound for %s (execution %s)", opts.TaskID, opts.ExecutionID)
-	if opts.OnReady != nil {
-		opts.OnReady(endpoint)
-	}
+	opts.OnReady(endpoint)
 
 	select {
 	case err := <-identityErr:

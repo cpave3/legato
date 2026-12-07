@@ -312,9 +312,7 @@ func (b *Bridge) handleModEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	b.releaseSettledWaiters()
 	b.watchShells()
-	if b.session.described {
-		b.describedOnce.Do(func() { close(b.described) })
-	}
+	b.noteDescribed()
 	b.mu.Unlock()
 	b.eventMu.Unlock()
 	if b.onTurnEnded != nil {
@@ -332,6 +330,14 @@ func (b *Bridge) handleModEvents(w http.ResponseWriter, r *http.Request) {
 	// to let go of the task.
 	if ended {
 		b.disconnect()
+	}
+}
+
+// noteDescribed lets the requests waiting for the mod's hello go on once
+// the session is described. The caller holds b.mu.
+func (b *Bridge) noteDescribed() {
+	if b.session.described {
+		b.describedOnce.Do(func() { close(b.described) })
 	}
 }
 
