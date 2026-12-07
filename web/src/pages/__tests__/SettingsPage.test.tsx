@@ -688,7 +688,7 @@ describe("SettingsPage layout", () => {
   })
 
   it("puts the knowledge base's health at the top of Knowledge, beside the driver switch", async () => {
-    serveRegistry({}, (path) => path === "/api/knowledge/health" ? Response.json({ configured: false, driver: "", vault: "", folder: "", root: "", state: "off", detail: "", last_scan_at: null, page_count: null, conflicted: null, unavailable_since: null, error: null }) : undefined)
+    serveRegistry({}, (path) => path === "/api/knowledge/health" ? Response.json({ configured: false, driver: "", vault: "", folder: "", root: "", state: "off", detail: "", last_scan_at: null, page_count: null, conflicted: null, unavailable_since: null, error: null, sync: { enabled: false, state: "stopped", detail: "", since: null, last_synced_at: null, retry_offered: false } }) : undefined)
     renderPage("/settings#knowledge")
     await loaded()
     const card = document.getElementById("knowledge-health")!
@@ -697,6 +697,8 @@ describe("SettingsPage layout", () => {
     expect(card.compareDocumentPosition(driver) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const lead = document.getElementById(groupElementId("knowledge", leadGroup))!
     expect(lead.contains(card) && lead.contains(driver)).toBe(true)
+    const runSync = document.getElementById("setting-knowledge.obsidian.run_sync")!
+    expect(document.getElementById(groupElementId("knowledge", "Obsidian Sync"))!.contains(runSync)).toBe(true)
   })
 
   it("sends the old Macros link to the Macros page", () => {
