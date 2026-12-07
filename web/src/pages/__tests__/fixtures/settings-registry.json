@@ -244,8 +244,8 @@
       "title": "Sandbox agents by default",
       "section": "sandbox",
       "group": "On or off",
-      "help": "Starts every agent inside a bubblewrap sandbox unless you start it without one. Swarm and workflow agents cannot opt out.",
-      "description": "Starts every agent inside a bubblewrap sandbox unless you start it without one. Swarm and workflow agents cannot opt out.",
+      "help": "Starts every agent inside a sandbox (bubblewrap on Linux, Seatbelt on macOS) unless you start it without one. Swarm and workflow agents cannot opt out.",
+      "description": "Starts every agent inside a sandbox (bubblewrap on Linux, Seatbelt on macOS) unless you start it without one. Swarm and workflow agents cannot opt out.",
       "kind": "bool",
       "class": "risky",
       "mode": "restart"
@@ -255,11 +255,23 @@
       "title": "Backend",
       "section": "sandbox",
       "group": "Advanced",
-      "help": "What builds the sandbox. bwrap is the only one.",
-      "description": "What builds the sandbox. bwrap is the only one.",
+      "help": "What builds the sandbox: auto (bwrap on Linux, seatbelt on macOS), bwrap or seatbelt.",
+      "description": "What builds the sandbox: auto (bwrap on Linux, seatbelt on macOS), bwrap or seatbelt.",
       "kind": "string",
       "class": "risky",
       "mode": "restart"
+    },
+    {
+      "key": "agents.sandbox.claude_token",
+      "title": "Claude Code token (macOS)",
+      "section": "sandbox",
+      "group": "Advanced",
+      "help": "The name of a secret holding a token from `claude setup-token`, such as legato://claude-token; store it with `legato secret add`. On macOS the sandbox keeps the Keychain, where Claude Code keeps its login, from agents, so sandboxed Claude Code agents sign in with this instead.",
+      "description": "The name of a secret holding a token from `claude setup-token`, such as legato://claude-token; store it with `legato secret add`. On macOS the sandbox keeps the Keychain, where Claude Code keeps its login, from agents, so sandboxed Claude Code agents sign in with this instead.",
+      "kind": "string",
+      "class": "risky",
+      "mode": "restart",
+      "secret": true
     },
     {
       "key": "agents.sandbox.default_mounts",

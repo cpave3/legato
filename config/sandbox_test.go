@@ -14,7 +14,7 @@ func TestTheSandboxIsOffWithToolchainMountsUnlessConfigured(t *testing.T) {
 		t.Fatal(err)
 	}
 	sb := cfg.Agents.Sandbox
-	if sb.Enabled || sb.Backend != "bwrap" || !sb.DefaultMountsOn() || len(sb.Mounts) != 0 {
+	if sb.Enabled || sb.Backend != "auto" || !sb.DefaultMountsOn() || len(sb.Mounts) != 0 || sb.ClaudeToken != "" {
 		t.Fatalf("sandbox = %+v", sb)
 	}
 }
@@ -46,7 +46,8 @@ agents:
 
 func TestASandboxThatCannotWorkFailsToLoad(t *testing.T) {
 	for _, tc := range []struct{ name, yaml, want string }{
-		{"backend", "agents:\n  sandbox:\n    backend: podman\n", "bwrap"},
+		{"backend", "agents:\n  sandbox:\n    backend: podman\n", "auto, bwrap or seatbelt"},
+		{"a token's value", "agents:\n  sandbox:\n    claude_token: sk-ant-oat01-abc\n", "give the name of one"},
 		{"relative mount", "agents:\n  sandbox:\n    mounts: [{path: notes}]\n", "absolute"},
 		{"access", "agents:\n  sandbox:\n    mounts: [{path: /a, access: admin}]\n", "read or write"},
 		{"relative scratch", "agents:\n  sandbox:\n    scratch_dir: scratch\n", "absolute"},
@@ -150,5 +151,29 @@ func TestTheSandboxsDockerProxySettings(t *testing.T) {
 		if _, err := loadAgentsConfig(t, tc.yaml); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%q: error = %v, want one naming %q", tc.yaml, err, tc.want)
 		}
+	}
+}
+
+func TestTheSandboxsBackendIsTheSystemsUnlessNamed(t *testing.T) {
+	for _, tc := range []struct{ backend, goos, want string }{
+		{"auto", "linux", "bwrap"},
+		{"auto", "darwin", "seatbelt"},
+		{"bwrap", "darwin", "bwrap"},
+		{"seatbelt", "linux", "seatbelt"},
+	} {
+		if got := (AgentSandboxConfig{Backend: tc.backend}).ResolvedBackend(tc.goos); got != tc.want {
+			t.Errorf("%s on %s = %q, want %q", tc.backend, tc.goos, got, tc.want)
+		}
+	}
+}
+
+func TestTheSandboxsClaudeTokenNamesASecret(t *testing.T) {
+	writeTestConfig(t, "agents:\n  sandbox:\n    backend: seatbelt\n    claude_token: legato://claude-token\n")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sb := cfg.Agents.Sandbox; sb.Backend != "seatbelt" || sb.ClaudeToken != "legato://claude-token" {
+		t.Fatalf("sandbox = %+v", sb)
 	}
 }

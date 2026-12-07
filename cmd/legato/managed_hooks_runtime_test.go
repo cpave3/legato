@@ -45,7 +45,7 @@ func TestManagedHooksFindTheConfiguredResourcesAndTheSandboxHidesTheirFolder(t *
 		t.Fatalf("hooks = %+v, want gate on with its configured resource", set.Hooks)
 	}
 	cfg.Agents.Sandbox.Enabled = true
-	if got := sandboxSettings(cfg).Base.ManagedHooksDir; got != dir {
+	if got := sandboxSettings(cfg, nil).Base.ManagedHooksDir; got != dir {
 		t.Fatalf("the sandbox's managed-hooks folder = %q, want %q", got, dir)
 	}
 }

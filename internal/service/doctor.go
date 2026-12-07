@@ -70,8 +70,15 @@ type DoctorConfig struct {
 	// DefaultAgent is the agent tool started when none is named
 	// (claude-code, codex or chimera); empty is claude-code.
 	DefaultAgent string
-	// SandboxEnabled requires bwrap.
+	// SandboxEnabled requires the sandbox's backend: bwrap, or Seatbelt
+	// (sandbox-exec) with SandboxBackend seatbelt.
 	SandboxEnabled bool
+	// SandboxBackend is the backend the sandbox uses, bwrap when empty:
+	// only its own tool is checked.
+	SandboxBackend string
+	// ClaudeTokenSet says agents.sandbox.claude_token names a secret, which
+	// a Claude Code agent in Seatbelt signs in with.
+	ClaudeTokenSet bool
 	// RequiredBy makes optional checks required, by check ID, with the
 	// setting that needs them, such as gh for PR tracking.
 	RequiredBy map[string]string
@@ -232,7 +239,36 @@ func doctorTools() []doctorTool {
 			install: "Install Yggdrasil: https://github.com/cpave3/yggdrasil"},
 		{id: "bwrap", command: "bwrap", title: "bubblewrap (sandbox)", args: []string{"--version"},
 			install: "Install bubblewrap (apt install bubblewrap), or turn the sandbox off (agents.sandbox.enabled)."},
+		// Runs a command in one of macOS's own profiles: the sandbox works.
+		{id: "seatbelt", command: "sandbox-exec", title: "Seatbelt (sandbox)", args: []string{"-n", "no-network", "/usr/bin/true"},
+			install: "sandbox-exec is part of macOS; turn the sandbox off (agents.sandbox.enabled) if it cannot run."},
 	}
+}
+
+// sandboxTool says whether a sandbox backend's tool is this machine's to
+// check: bwrap unless the backend is Seatbelt, and Seatbelt only then.
+func sandboxTool(id string, cfg DoctorConfig) bool {
+	switch id {
+	case "bwrap":
+		return cfg.SandboxBackend != "seatbelt"
+	case "seatbelt":
+		return cfg.SandboxBackend == "seatbelt"
+	}
+	return true
+}
+
+// checkClaudeToken says whether a Claude Code agent in Seatbelt, which
+// keeps the Keychain and so Claude Code's usual login from it, has a token
+// to sign in with.
+func checkClaudeToken(set bool) DoctorCheck {
+	c := DoctorCheck{ID: "sandbox.claude_token", Title: "Claude Code token for the macOS sandbox"}
+	if set {
+		c.Result, c.Detail = DoctorOK, "agents.sandbox.claude_token names a secret"
+		return c
+	}
+	c.Result, c.Detail = DoctorFailed, "sandboxed Claude Code agents cannot reach the Keychain, where Claude Code keeps its login"
+	c.Fix = "Run claude setup-token, store the token with legato secret add claude-token, and set agents.sandbox.claude_token to legato://claude-token."
+	return c
 }
 
 // chimeraModAPI is the version of Chimera's mod API Legato's mod needs.
@@ -254,7 +290,12 @@ func verifyChimeraModAPI(out []byte) error {
 // Check runs every check. online adds the check that asks GitHub whether
 // gh's token works.
 func (d *Doctor) Check(ctx context.Context, cfg DoctorConfig, online bool) DoctorReport {
-	tools := doctorTools()
+	var tools []doctorTool
+	for _, tool := range doctorTools() {
+		if sandboxTool(tool.id, cfg) {
+			tools = append(tools, tool)
+		}
+	}
 	groups := make([][]DoctorCheck, len(tools)+1)
 	var wg sync.WaitGroup
 	for i, tool := range tools {
@@ -271,6 +312,9 @@ func (d *Doctor) Check(ctx context.Context, cfg DoctorConfig, online bool) Docto
 		if len(cfg.ClaudeConfigDirs) > 0 {
 			groups[len(tools)] = append(groups[len(tools)], checkClaudeHooks(cfg.ClaudeConfigDirs, cfg.ClaudeModDir, d.opts.Now()))
 		}
+		if cfg.SandboxEnabled && cfg.SandboxBackend == "seatbelt" && (cfg.DefaultAgent == "" || cfg.DefaultAgent == "claude-code") {
+			groups[len(tools)] = append(groups[len(tools)], checkClaudeToken(cfg.ClaudeTokenSet))
+		}
 	}()
 	wg.Wait()
 
@@ -280,7 +324,12 @@ func (d *Doctor) Check(ctx context.Context, cfg DoctorConfig, online bool) Docto
 	}
 	required := map[string]string{"tmux": "", "git": "", defaultAgent: "the default agent tool", defaultAgent + ".auth": "the default agent tool"}
 	if cfg.SandboxEnabled {
-		required["bwrap"] = "the sandbox (agents.sandbox.enabled)"
+		if cfg.SandboxBackend == "seatbelt" {
+			required["seatbelt"] = "the sandbox (agents.sandbox.enabled)"
+			required["sandbox.claude_token"] = "sandboxed Claude Code agents (agents.sandbox.enabled)"
+		} else {
+			required["bwrap"] = "the sandbox (agents.sandbox.enabled)"
+		}
 	}
 	for id, by := range cfg.RequiredBy {
 		required[id] = by

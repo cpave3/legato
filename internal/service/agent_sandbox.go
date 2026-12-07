@@ -30,6 +30,46 @@ type SandboxSettings struct {
 	// sockets the sandbox binds (sandboxSockets); 0 is
 	// defaultSandboxSocketWait.
 	SocketWait time.Duration
+	// ClaudeToken reads the long-lived Claude Code token
+	// (agents.sandbox.claude_token), which a claude-code agent is given
+	// where the backend keeps the keychain, and so its usual login, from
+	// it (Seatbelt). Nil when none is set.
+	ClaudeToken func(context.Context) (string, error)
+}
+
+// ErrSandboxClaudeLogin refuses a sandboxed Claude Code agent that would
+// start signed out: the backend keeps the keychain from it, and no token
+// is set.
+var ErrSandboxClaudeLogin = errors.New("Claude Code keeps its login in the macOS Keychain, which Legato's sandbox keeps from agents: " +
+	"make a token with `claude setup-token`, store it with `legato secret add claude-token`, and set agents.sandbox.claude_token to legato://claude-token; " +
+	"or start this agent without the sandbox")
+
+// sandboxClaudeLogin gives a claude-code agent its token where the backend
+// hides the keychain, unless the session already has a login of its own
+// (an API key, a token).
+func (s *SandboxSettings) sandboxClaudeLogin(ctx context.Context, agentKind string, env map[string]string, plan *sandbox.Plan, private bool) error {
+	hider, ok := s.Backend.(sandbox.KeychainHider)
+	if !ok || !hider.HidesKeychain() || agentKind != "claude-code" {
+		return nil
+	}
+	if env["CLAUDE_CODE_OAUTH_TOKEN"] != "" || env["ANTHROPIC_API_KEY"] != "" {
+		return nil
+	}
+	if s.ClaudeToken == nil {
+		return ErrSandboxClaudeLogin
+	}
+	if !private {
+		return errors.New("a sandboxed Claude Code agent's token needs Legato's runtime folder, so it is never typed into the terminal")
+	}
+	token, err := s.ClaudeToken(ctx)
+	if err != nil {
+		return fmt.Errorf("agents.sandbox.claude_token: %w", err)
+	}
+	if strings.TrimSpace(token) == "" {
+		return ErrSandboxClaudeLogin
+	}
+	plan.Setenv["CLAUDE_CODE_OAUTH_TOKEN"] = strings.TrimSpace(token)
+	return nil
 }
 
 // defaultSandboxSocketWait outlasts the channel host's reconcile tick (5 s):
@@ -268,10 +308,18 @@ func (a *agentService) sandboxPrefix(ctx context.Context, l sandboxLaunch) (stri
 		return "", nil, err
 	}
 	if a.sandbox.Docker != nil {
-		// What the proxy lets this agent's containers mount.
-		if err := a.sandbox.Docker.WriteView(l.executionID, plan, l.dockerHostNetwork); err != nil {
+		// What the proxy lets this agent's containers mount, as the agent
+		// names its paths.
+		view := plan
+		if viewer, ok := backend.(sandbox.AgentViewer); ok {
+			view = viewer.AgentView(plan)
+		}
+		if err := a.sandbox.Docker.WriteView(l.executionID, view, l.dockerHostNetwork); err != nil {
 			return "", nil, err
 		}
+	}
+	if err := a.sandbox.sandboxClaudeLogin(ctx, l.agentKind, l.env, &plan, in.RuntimeDir != ""); err != nil {
+		return "", nil, err
 	}
 	for k, v := range sandboxGitFetches(l.env) {
 		plan.Setenv[k] = v
@@ -324,6 +372,11 @@ func (a *agentService) sandboxPrefix(ctx context.Context, l sandboxLaunch) (stri
 			return line
 		}
 		return "PATH=" + shellWord(pathFirst) + `:"$PATH" ` + line
+	}
+	if filer, ok := backend.(sandbox.ArgsFiler); ok && in.RuntimeDir != "" {
+		file := filepath.Join(in.RuntimeDir, "sandbox", l.executionID, backend.Name()+".args")
+		line, err := filer.ArgsFileCommand(args, file)
+		return withPath(line), sandboxSockets(in), err
 	}
 	if in.RuntimeDir != "" && len(args) >= 2 && args[len(args)-1] == "--" {
 		file := filepath.Join(in.RuntimeDir, "sandbox", l.executionID, "bwrap.args")

@@ -124,6 +124,11 @@ func (s *agentSpawn) launch(ctx context.Context) error {
 	if s.sandboxed {
 		toolEnv = maps.Clone(s.env)
 		toolEnv["LEGATO_SANDBOXED"] = "1"
+		// Which sandbox: an agent tool whose own sandbox cannot run inside
+		// it (Seatbelt cannot be nested) turns its own off.
+		if s.a.sandbox.Backend != nil {
+			toolEnv["LEGATO_SANDBOX_BACKEND"] = s.a.sandbox.Backend.Name()
+		}
 	}
 	setup := s.cloneSetupLine()
 	if tool := s.toolCommand(toolEnv); tool != "" {

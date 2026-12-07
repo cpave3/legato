@@ -345,6 +345,9 @@ func forbidden(in SandboxPlanInput) []string {
 		filepath.Join(home, ".config/obsidian-headless"), filepath.Join(home, ".obsidian-headless"),
 		"/var/run/docker.sock", "/run/docker.sock", "/run/podman",
 	}
+	for _, rel := range platformForbidden {
+		paths = append(paths, filepath.Join(home, rel))
+	}
 	// ob puts its folder under $XDG_CONFIG_HOME when that is absolute; the
 	// XDG spec ignores a relative one, and ~/.config is listed above.
 	if xdg := filepath.Clean(in.XDGConfigHome); filepath.IsAbs(xdg) && xdg != filepath.Join(home, ".config") {
@@ -487,6 +490,8 @@ func BuildSandboxPlan(in SandboxPlanInput) (sandbox.Plan, error) {
 	b.dropOthersScratch()
 	b.order(b.hides())
 	b.setEnv()
+	// For a backend that starts from the host's own files (Seatbelt).
+	b.plan.Forbidden = append([]string{}, b.no...)
 	return b.plan, nil
 }
 
@@ -650,6 +655,9 @@ func (b *planBuilder) systemMounts() {
 		b.add(filepath.Join(in.Home, rel), sandbox.ReadOnly)
 	}
 	for _, rel := range toolchainsRW {
+		b.add(filepath.Join(in.Home, rel), sandbox.ReadWrite)
+	}
+	for _, rel := range platformToolchainsRW {
 		b.add(filepath.Join(in.Home, rel), sandbox.ReadWrite)
 	}
 	if nuget, ok := nugetPackagesEnv(in.Home, b.mounts); ok {

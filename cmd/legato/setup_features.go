@@ -33,7 +33,7 @@ func setupFeatures(cfg *config.Config, report service.DoctorReport, counts featu
 	}
 	var bwrapFix string
 	for _, c := range report.Checks {
-		if c.ID == "bwrap" && c.Failed() {
+		if (c.ID == "bwrap" || c.ID == "seatbelt" || c.ID == "sandbox.claude_token") && c.Failed() && bwrapFix == "" {
 			bwrapFix = c.Fix
 		}
 	}

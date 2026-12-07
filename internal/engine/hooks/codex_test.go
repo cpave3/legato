@@ -585,3 +585,19 @@ func TestCodexAdapter_StartsCodexDirectlyWithoutTheNativeBridge(t *testing.T) {
 		t.Fatal("a Codex session without the bridge binds nothing")
 	}
 }
+
+// Inside Seatbelt, Codex's own Seatbelt cannot start, so every command it
+// ran would fail: Legato's sandbox holds it instead. The person's own args
+// come after, so theirs win.
+func TestCodexAdapter_LaunchCommand_TurnsItsSandboxOffInsideSeatbelt(t *testing.T) {
+	adapter := hooks.NewCodexAdapter("/usr/bin/legato")
+	adapter.SetLaunchArgs([]string{"--model", "gpt-4o"})
+	got := adapter.LaunchCommand(map[string]string{"LEGATO_SANDBOXED": "1", "LEGATO_SANDBOX_BACKEND": "seatbelt"}, "", "", "")
+	want := `codex -c 'sandbox_mode="danger-full-access"' --model gpt-4o`
+	if got != want {
+		t.Errorf("LaunchCommand() = %q, want %q", got, want)
+	}
+	if got := adapter.LaunchCommand(map[string]string{"LEGATO_SANDBOXED": "1", "LEGATO_SANDBOX_BACKEND": "bwrap"}, "", "", ""); got != "codex --model gpt-4o" {
+		t.Errorf("inside bwrap Codex keeps its own sandbox: %q", got)
+	}
+}

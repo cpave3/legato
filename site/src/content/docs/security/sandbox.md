@@ -1,11 +1,11 @@
 ---
 title: Sandbox
-description: Run agents inside bubblewrap, so they see their work and their tools but not your credentials or Legato's files.
+description: Run agents inside a sandbox (bubblewrap on Linux, Seatbelt on macOS), so they see their work and their tools but not your credentials or Legato's files.
 sidebar:
   order: 30
 ---
 
-Legato can start each agent inside a sandbox made with [bubblewrap](https://github.com/containers/bubblewrap). Inside, the agent sees its work, its agent tool, your toolchains and Legato's sockets for it. It does not see your SSH keys, your logins, your password stores, or Legato's database and configuration.
+Legato can start each agent inside a sandbox: on Linux one made with [bubblewrap](https://github.com/containers/bubblewrap), on macOS one made with Seatbelt, the system's own (see [On macOS](#on-macos)). Inside, the agent sees its work, its agent tool, your toolchains and Legato's sockets for it. It does not see your SSH keys, your logins, your password stores, or Legato's database and configuration.
 
 Use it when agents should not be able to reach your credentials, for example when you let them run without permission prompts. Together with the [credential broker](/legato/security/credential-broker/), it makes the approved way to use a key the only way.
 
@@ -25,7 +25,7 @@ This is Claude-first: Chimera's process-environment secret leak and Codex's app-
 
 ## Turn it on
 
-1. Install bubblewrap, which needs a Linux system that allows unprivileged user namespaces (most do):
+1. On Linux, install bubblewrap, which needs a system that allows unprivileged user namespaces (most do). On macOS there is nothing to install, but Claude Code needs a token: see [On macOS](#on-macos).
 
    ```bash
    sudo dnf install bubblewrap    # Fedora
@@ -42,7 +42,7 @@ This is Claude-first: Chimera's process-environment secret leak and Codex's app-
 
 3. Restart Legato.
 
-From then on every agent Legato starts runs inside the sandbox. If `bwrap` is missing, or the sandbox cannot be built, the spawn fails with the reason. Legato never falls back to starting the agent outside.
+From then on every agent Legato starts runs inside the sandbox. If `bwrap` is missing on Linux, or the sandbox cannot be built, the spawn fails with the reason. Legato never falls back to starting the agent outside.
 
 ## What an agent sees
 
@@ -239,6 +239,36 @@ A goldfish critic of the [refine workflow](/legato/using/workflows/#refining-an-
 - It sees a repository only when the workflow gives it one, read-only.
 - Legato's tools offer it nothing but showing what it made, and it can run no `legato` command but completing its step. Other agents never see it as a peer.
 
+## On macOS
+
+On a Mac, Legato builds the sandbox with Seatbelt (`sandbox-exec`), which comes with macOS. `agents.sandbox.backend` is `auto`, which means `bwrap` on Linux and `seatbelt` on macOS. The agent sees and is refused the same things as on Linux, and some work differently:
+
+- **Claude Code needs a token.** The sandbox keeps agents out of your Keychain, which is where Claude Code keeps its login on a Mac. Give sandboxed Claude Code agents a long-lived token instead:
+
+  ```bash
+  claude setup-token                    # prints a token
+  legato secret add claude-token        # paste it
+  ```
+
+  ```yaml
+  agents:
+    sandbox:
+      enabled: true
+      claude_token: legato://claude-token
+  ```
+
+  Without it, starting a Claude Code agent in the sandbox fails and says so. An `ANTHROPIC_API_KEY` in the agent's environment works too. Codex keeps its login in a file and needs nothing. `legato doctor` checks both.
+- **The home is a scratch folder.** `HOME` is the agent's own scratch home, which holds links to what it may see (`~/.claude`, `~/.codex`, your toolchains). Your real home is refused, whatever its path. `TMPDIR` is the agent's own; `/tmp` is read-only.
+- **Throwaway checkouts are APFS clones.** A reviewer's throwaway checkout is a copy-on-write clone of the checkout, made in an instant, which it may change; your checkout stays read-only.
+- **Claude Code's and Codex's own sandboxes are off inside.** Seatbelt sandboxes cannot be nested, so Legato starts them with their own sandbox turned off. Legato's is the one that holds.
+
+Limits on macOS:
+
+- An agent can see the other processes on your Mac, with their arguments and environment. Do not keep secrets in a command line or in another program's environment.
+- `ps` does not work inside.
+- Folders outside your home, such as `/opt/homebrew` and `/Applications`, are readable, as they are on Linux.
+- Legato's `gh` and `ssh` wrappers come first on `PATH`; a program run by its full path, such as `/opt/homebrew/bin/gh`, is the real one, which has no login inside.
+
 ## Limits
 
 - What two sandboxes share is what both are given from your machine. Claude Code agents on the same account share its configuration and sessions, except a [blind agent](#blind-agents). A named Claude account gets only its selected state; other configured accounts and the default login are hidden, including through parent-directory mounts. Codex agents share `~/.codex`, with each other's sessions in it.
@@ -246,6 +276,6 @@ A goldfish critic of the [refine workflow](/legato/using/workflows/#refining-an-
 - Inside Legato's sandbox, Legato drops Chimera's own `--sandbox` flags. Chimera's sandbox is a container, and the container socket it needs would undo Legato's. This is so even with [Docker in the sandbox](#docker-in-the-sandbox) on.
 - With Docker in the sandbox, BuildKit's own settings for a build sent over its session (`docker buildx`, `compose build`) are applied by the Docker daemon, not by Legato. The daemon refuses insecure builds unless you allow them in its configuration; do not.
 - An agent that is running does not see a new SSH socket until it is reloaded, for example after another Legato on the machine takes over serving the credential channels.
-- bubblewrap runs on Linux only.
+- bubblewrap runs on Linux only; on macOS Legato uses Seatbelt (see [On macOS](#on-macos)).
 
 For how the sandbox is built, see [`docs/ai/sandbox.md`](https://github.com/cpave3/legato/blob/main/docs/ai/sandbox.md).

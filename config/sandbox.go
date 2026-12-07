@@ -14,8 +14,14 @@ import (
 type AgentSandboxConfig struct {
 	// Enabled sandboxes every agent unless its spawn opts out. Default false.
 	Enabled bool `yaml:"enabled"`
-	// Backend builds the sandbox. Only "bwrap" for now.
+	// Backend builds the sandbox: "auto" (the default: bwrap on Linux,
+	// seatbelt on macOS), "bwrap" or "seatbelt". ResolvedBackend says which.
 	Backend string `yaml:"backend"`
+	// ClaudeToken names the secret (legato://, op://) holding a long-lived
+	// Claude Code token (`claude setup-token`). A backend that keeps the
+	// keychain from agents (seatbelt) gives it to claude-code agents, whose
+	// usual login on a Mac is in the keychain.
+	ClaudeToken string `yaml:"claude_token"`
 	// DefaultMounts shows the person's toolchains (read-only) and package
 	// caches (read-write) inside. Default true.
 	DefaultMounts *bool `yaml:"default_mounts"`
@@ -85,6 +91,19 @@ func ResolveSandboxScratchDir(cfg *Config) string {
 	return filepath.Join(ResolveDataDir(cfg), "sandbox")
 }
 
+// ResolvedBackend is the backend that builds the sandbox on goos (as
+// runtime.GOOS names it): auto is seatbelt on macOS, bwrap elsewhere.
+func (c AgentSandboxConfig) ResolvedBackend(goos string) string {
+	switch c.Backend {
+	case "bwrap", "seatbelt":
+		return c.Backend
+	}
+	if goos == "darwin" {
+		return "seatbelt"
+	}
+	return "bwrap"
+}
+
 // DefaultMountsOn reports whether the toolchain mounts are on.
 func (c AgentSandboxConfig) DefaultMountsOn() bool { return c.DefaultMounts == nil || *c.DefaultMounts }
 
@@ -93,11 +112,17 @@ func normalizeAgentSandbox(cfg *Config) error {
 	if err := normalizeSandboxDocker(&sb.Docker); err != nil {
 		return err
 	}
-	switch strings.TrimSpace(sb.Backend) {
-	case "", "bwrap":
-		sb.Backend = "bwrap"
+	switch b := strings.TrimSpace(sb.Backend); b {
+	case "", "auto":
+		sb.Backend = "auto"
+	case "bwrap", "seatbelt":
+		sb.Backend = b
 	default:
-		return fmt.Errorf("agents.sandbox.backend: only bwrap is supported, got %q", sb.Backend)
+		return fmt.Errorf("agents.sandbox.backend: auto, bwrap or seatbelt, got %q", sb.Backend)
+	}
+	sb.ClaudeToken = strings.TrimSpace(sb.ClaudeToken)
+	if sb.ClaudeToken != "" && !secretRefPattern.MatchString(sb.ClaudeToken) {
+		return fmt.Errorf("agents.sandbox.claude_token holds a secret: give the name of one, legato://<name> in Legato's secret store or op://<vault>/<item>/<field> in 1Password, never the value")
 	}
 	home, _ := os.UserHomeDir()
 	if dir := strings.TrimSpace(sb.ScratchDir); dir != "" {

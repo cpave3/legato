@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -48,12 +49,14 @@ func claudeAccountDirs(cfg *config.Config) []string {
 }
 
 // doctorConfig is what the settings require of the machine: the default
-// agent tool, bwrap with the sandbox on, and the optional tools a setting
+// agent tool, the sandbox's backend with the sandbox on, and the optional tools a setting
 // in use depends on.
 func doctorConfig(cfg *config.Config, workflows []*workflow.Definition) service.DoctorConfig {
 	out := service.DoctorConfig{
 		DefaultAgent:   firstNonEmpty(cfg.DefaultAgentTool(), "claude-code"),
 		SandboxEnabled: cfg.Agents.Sandbox.Enabled,
+		SandboxBackend: cfg.Agents.Sandbox.ResolvedBackend(runtime.GOOS),
+		ClaudeTokenSet: cfg.Agents.Sandbox.ClaudeToken != "",
 		RequiredBy:     map[string]string{},
 		ProfileDirs:    credentialProfileDirs(),
 		ClaudeModDir:   filepath.Join(config.ResolveDataDir(cfg), "claude-mod"),
