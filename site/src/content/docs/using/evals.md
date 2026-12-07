@@ -110,6 +110,8 @@ legato eval trace <run-id> --json   # the same, as the API gives it
 
 The API gives it at `GET /api/workflow-runs/<run-id>/trace`.
 
+On a run's page in the web UI, open a step (its row in the list, or its node on the graph) to see its **Trace**: each attempt, the latest first, with its signals. A signal that is partial says why under its value ("Partial: counted for the whole card"); one that is not known says so and why ("Not captured: this agent tool does not report its tool calls", "Pruned: gone with its retention") instead of a number. A step that ran no agent shows its wall time only.
+
 In the web UI, the **Evals** tab on the Workflows page lists every eval: those that do not load first, with their errors, then the live and the pure ones, each with its kind, subject, variants, tags and warnings.
 
 Internals: [docs/ai/evals.md on GitHub](https://github.com/cpave3/legato/blob/main/docs/ai/evals.md).

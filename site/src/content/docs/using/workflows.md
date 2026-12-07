@@ -1890,6 +1890,7 @@ The **Workflows** destination includes:
 - ordered step status, resolved inputs, outputs, and errors;
 - deterministic PR/worktree details;
 - all agent attempts and live terminal links;
+- each step attempt's [trace](/legato/using/evals/#a-runs-trace), the latest first: its time, tokens and cost, tool calls and the rest, each saying how much of it is known;
 - managed artifacts with Markdown preview/download;
 - retry and cancellation controls;
 - manual-step actions, including an expected-path confirmation before Yggdrasil worktree removal.

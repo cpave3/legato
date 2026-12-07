@@ -18,6 +18,7 @@ import { floatingPanel, redact } from "../workflow-canvas/canvasStyles"
 import { Artifact } from "./RunArtifact"
 import { ReviewsPosted } from "./RunReviewLoop"
 import { ChildRunLine, ValueSection } from "./RunStepRows"
+import { StepTraceSection } from "./RunTrace"
 import { asStepLike, attemptAgent, attemptLabel, clock, objectEntries, stepDuration, stepOutputs } from "./runParts"
 
 function PanelAttempts({ attempts, runId, secrets }: { attempts: WorkflowAttempt[]; runId: string; secrets: string[] }) {
@@ -86,6 +87,7 @@ export function RunStepPanel({ view, node, runId, secrets, state, onClose, now }
     <ValueSection title="Inputs" values={step ? objectEntries(step.resolved_inputs_json) : []} secrets={secrets} clamp={clamp} />
     <ValueSection title="Outputs" values={step ? stepOutputs(step, artifacts) : []} secrets={secrets} clamp={clamp} />
     <PanelAttempts attempts={attempts} runId={runId} secrets={secrets} />
+    {step && <StepTraceSection path={path} />}
     {artifacts.length > 0 && <div className="grid gap-2"><h3 className="text-xs text-lw-text-2">Artifacts</h3>{artifacts.map(artifact => <Artifact key={artifact.id} artifact={artifact} />)}</div>}
     <PanelReviewLoop details={view.details?.[path] as ReviewRunDetails | undefined} now={now} />
     <StepYaml yaml={yaml} source={view.run.definition_source} />
