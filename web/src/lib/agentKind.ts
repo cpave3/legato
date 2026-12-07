@@ -13,7 +13,7 @@ const agentKinds: Record<string, AgentKind> = {
   chimera: { label: "Chimera", binary: "chimera", tone: "border-lw-accent/40 bg-lw-accent-soft text-lw-accent-text" },
   codex: { label: "Codex", binary: "codex", tone: "border-lw-done/40 bg-lw-done-soft text-lw-done" },
   // The pane runs Legato's ACP bridge, not agy: the binary is legato.
-  antigravity: { label: "Antigravity", binary: "legato", tone: "border-lw-live/40 bg-lw-live-soft text-lw-live" },
+  antigravity: { label: "Antigravity", binary: "legato", tone: "lw-badge-antigravity text-lw-text" },
   shell: { label: "Shell", tone: neutralTone },
 }
 

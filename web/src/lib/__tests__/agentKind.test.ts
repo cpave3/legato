@@ -29,6 +29,8 @@ describe("agent kinds and the native panel", () => {
     for (const tone of tones) {
       expect(tone).not.toBe(shellTone)
     }
+    expect(agentKindTone("antigravity")).toContain("lw-badge-antigravity")
+    expect(agentKindTone("antigravity")).toContain("text-lw-text")
   })
 })
 

@@ -160,6 +160,27 @@ body {
   box-shadow: 0 0 0 2px var(--theme-focus, #22d3ee), var(--shadow-lw-panel, 0 10px 15px -3px rgb(0 0 0 / 0.5));
 }
 
+/* Antigravity agent badge: Google's four-hue gradient border and soft wash,
+   drawn solely from the active theme's semantic roles (DESIGN.md § Sanctions). */
+.lw-badge-antigravity {
+  border-color: transparent;
+  background:
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--color-lw-done) 16%, var(--color-lw-ground)),
+      color-mix(in srgb, var(--color-lw-error) 14%, var(--color-lw-ground)),
+      color-mix(in srgb, var(--color-lw-needs) 15%, var(--color-lw-ground)),
+      color-mix(in srgb, var(--color-lw-live) 16%, var(--color-lw-ground))
+    ) padding-box,
+    linear-gradient(
+      90deg,
+      var(--color-lw-done),
+      var(--color-lw-error),
+      var(--color-lw-needs),
+      var(--color-lw-live)
+    ) border-box;
+}
+
 @keyframes lw-trace-spin {
   to { --lw-trace-angle: 360deg; }
 }
