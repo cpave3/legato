@@ -332,8 +332,12 @@ func EvalTrialWaits(db *store.Store) EvalBudgetWork { return evalTrialWaits{db: 
 func (w evalTrialWaits) ExpireBudgetWaits(ctx context.Context, before time.Time) error {
 	expired, err := w.db.ExpirePendingEvalTrials(ctx, before, evalBudgetWaits, EvalBudgetExpired)
 	for _, trial := range expired {
+		since := trial.CreatedMs
+		if trial.WaitingSinceMs != nil {
+			since = *trial.WaitingSinceMs
+		}
 		log.Printf("evals: trial %s of %s waited on its budget since %s: skipped (%s)", trial.ID, trial.EvalName,
-			time.UnixMilli(trial.CreatedMs).Format(time.RFC3339), EvalBudgetExpired)
+			time.UnixMilli(since).UTC().Format(time.RFC3339), EvalBudgetExpired)
 	}
 	return err
 }

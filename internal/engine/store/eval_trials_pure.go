@@ -35,7 +35,7 @@ func (s *Store) InsertPureEvalTrials(ctx context.Context, trials []EvalTrial) ([
 		result, err := tx.NamedExecContext(ctx, `INSERT INTO eval_trials (`+evalTrialColumns+`)
 			VALUES (:id, :eval_name, :eval_json, :eval_digest, :mode, :variant_name, :variant_json, :primary_run_id,
 				:inputs_json, :due_at, :run_id, :status, :reason, :created_ms, :updated_ms,
-				:case_name, :repeat_n, :definition_json, :world_dir, :world_task_id)
+				:case_name, :repeat_n, :definition_json, :world_dir, :world_task_id, :waiting_since_ms)
 			ON CONFLICT DO NOTHING`, trial)
 		if err != nil {
 			return nil, err

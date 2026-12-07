@@ -353,7 +353,7 @@ func (p *EvalPure) start(ctx context.Context, cell store.EvalTrial) bool {
 		case reason != "" && IsEvalBudgetWait(reason):
 			// A spent budget holds the cell: it waits, pending, and is
 			// asked again (expired after EvalBudgetExpiry).
-			if err := p.db.SetEvalTrialStatus(ctx, cell.ID, store.EvalTrialPending, reason); err != nil {
+			if err := p.db.HoldEvalTrial(ctx, cell.ID, reason, p.opts.Now()); err != nil {
 				log.Printf("evals: holding cell %s: %v", cell.ID, err)
 			}
 			return false

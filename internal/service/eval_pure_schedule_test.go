@@ -174,6 +174,43 @@ func TestOverBudgetCellsWaitPendingThenExpireAfterSevenDays(t *testing.T) {
 	}
 }
 
+// A cell queued for days before its budget held it waits its 7 days from
+// the hold, not from when it was made.
+func TestACellsBudgetWaitCountsFromWhenTheBudgetHeldIt(t *testing.T) {
+	t.Parallel()
+	f := newPureFixture(t)
+	ctx := context.Background()
+	f.writeEval(t, "tidy", "nightly", "")
+	start := at(t, "2026-12-07T02:00:00Z")
+	f.now = start
+	if _, err := f.pure.Run(ctx, "tidy", EvalPureRunRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	budgets := NewEvalBudgets(f.db, EvalBudgetOptions{Work: []EvalBudgetWork{EvalTrialWaits(f.db)}, Now: f.clock})
+	held := start.Add(3 * 24 * time.Hour)
+	f.now = held
+	f.budget = EvalBudgetSpent + ": trials_per_day 2 of 2 trials today"
+	f.pure.StartPending(ctx)
+	// Asked again the next day: still the first hold.
+	f.now = held.Add(24 * time.Hour)
+	f.pure.StartPending(ctx)
+
+	f.now = start.Add(EvalBudgetExpiry + time.Minute)
+	if err := budgets.ExpireWaits(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if c := f.cells(t, "tidy")[0]; c.Status != store.EvalTrialPending || !IsEvalBudgetWait(c.Reason) {
+		t.Fatalf("7 days after it was made, 4 after its hold, the cell is %s (%q)", c.Status, c.Reason)
+	}
+	f.now = held.Add(EvalBudgetExpiry + time.Minute)
+	if err := budgets.ExpireWaits(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if c := f.cells(t, "tidy")[0]; c.Status != store.EvalTrialSkipped || c.Reason != EvalBudgetExpired {
+		t.Fatalf("7 days after its hold the cell is %s (%q)", c.Status, c.Reason)
+	}
+}
+
 // A trial whose run fails for an infrastructure reason (its agent
 // interrupted, its spawn refused, no broker) ends unscored: infra (<code>),
 // is torn down, and frees its place for the next cell. The step's own

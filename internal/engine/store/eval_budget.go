@@ -65,9 +65,10 @@ func reasonsLike(column string, codes []string) (string, []any) {
 	return "(" + strings.Join(parts, " OR ") + ")", args
 }
 
-// ExpirePendingEvalTrials ends the trials pending since before a time with
-// a reason that is one of the codes (a budget's wait): skipped with the
-// reason given. It returns the trials it ended.
+// ExpirePendingEvalTrials ends the trials that began waiting on a budget
+// before a time (waiting_since_ms; created_ms for one held before it was
+// kept) with a reason that is one of the codes: skipped with the reason
+// given. It returns the trials it ended.
 func (s *Store) ExpirePendingEvalTrials(ctx context.Context, before time.Time, codes []string, reason string) ([]EvalTrial, error) {
 	cond, args := reasonsLike("reason", codes)
 	tx, err := s.db.BeginTxx(ctx, nil)
@@ -77,7 +78,7 @@ func (s *Store) ExpirePendingEvalTrials(ctx context.Context, before time.Time, c
 	defer tx.Rollback()
 	var expired []EvalTrial
 	if err := tx.SelectContext(ctx, &expired, `SELECT `+evalTrialColumns+` FROM eval_trials
-		WHERE status = 'pending' AND run_id IS NULL AND created_ms < ? AND `+cond, append([]any{before.UnixMilli()}, args...)...); err != nil {
+		WHERE status = 'pending' AND run_id IS NULL AND COALESCE(waiting_since_ms, created_ms) < ? AND `+cond, append([]any{before.UnixMilli()}, args...)...); err != nil {
 		return nil, err
 	}
 	if len(expired) == 0 {
