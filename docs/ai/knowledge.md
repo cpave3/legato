@@ -2,7 +2,7 @@
 
 The knowledge base is a folder of Markdown pages that agents and workflows write and read: in v1, an Obsidian vault or a folder in one, outside Legato's data folder. Legato writes the pages and keeps an index of them in the database. It is not Learn's ledger, engram's memory or a task's notes. See [`GLOSSARY.md`](../../GLOSSARY.md) for the words: knowledge base, knowledge root, knowledge page, knowledge driver.
 
-What is built (LEG-835): the settings, the schema, the store calls, the driver seam with the Obsidian driver, and `KnowledgeService` (`Create`, `Read`, `Health`, `RootKey`). Nothing deletes pages, and there are no attachments. The service is not yet wired into a running process; agents get it in LEG-836 (`cmd/legato/knowledge_runtime.go`).
+What is built: the settings, the schema, the store calls, the driver seam with the Obsidian driver, and `KnowledgeService` (`Create`, `Read`, `Configured`, `Health`, `RootKey`; LEG-835), and the agent tools `knowledge_create` and `knowledge_read` (LEG-836; see § Agent tools). Nothing deletes pages, and there are no attachments.
 
 ### Settings
 
@@ -34,6 +34,8 @@ Section `knowledge` of Settings (`config.SectionKnowledge`, right after Learn), 
 A call makes its driver from the live configuration (`KnowledgeService.root`): `knowledge_off` when the driver is empty; `knowledge_unavailable` with the message `no vault set`, or `the vault overlaps Legato's data folder` when the vault is, holds or lies inside the data folder (links resolved), or the error's text when the configuration cannot be read (`settings.Effective`). The message of `knowledge_unavailable` is the detail, verbatim, and `Health` gives the same text as its detail. The folder setting is cleaned once (`knowledgeFolder`: `./a//b/` is `a/b`), so the driver, the root key and `obsidian://` links name one folder.
 
 `RootKey(ctx)` is the one form of the root: the vault plus the folder, `~/` expanded, absolute and clean, with links resolved on the longest prefix that exists (`resolveExisting`), so it works for a root that does not exist yet; empty with no vault. `knowledge_pages.root` and `knowledge_writes.root` hold it, and the search filter, the rescan, the gone check and the health route use it.
+
+`Configured(ctx)` says whether a driver is set, read from the live configuration on each call: true while the vault cannot be used too, false when the configuration cannot be read. It is what lists the agent tools.
 
 `Health(ctx)` is `KnowledgeHealth{Configured, Driver, Root, State, Detail}`: `off` (not configured); `vault_not_set` (detail `no vault set`); `invalid_folder` for a vault that overlaps the data folder; `error` with `Configured: false` when the configuration cannot be read; else the driver's state (`ok`, `vault_missing`, `invalid_folder`, `root_missing`, `not_readable`, `not_writable`).
 
@@ -75,10 +77,20 @@ Each write holds this service's mutex and `<data_dir>/knowledge-write.lock`, a b
 
 Two Legatos creating the same page at once: the lock orders them, and the second finds the page and gets `page_exists`. A create over a row whose file was deleted outside Legato keeps the row's `id` and `first_seen_at`, so links to it stay pointed at it.
 
+### Agent tools
+
+`knowledge_create` and `knowledge_read` (`internal/cli/mcp_knowledge.go`, `MCPOptions.Knowledge`, the interface `cli.MCPKnowledge`) are an agent's way in; [Agent tools](agent-mcp.md) has their inputs and results.
+
+- **Wiring.** `cmd/legato/knowledge_runtime.go` (`knowledgeFor`) makes one `KnowledgeService` per process and store, over the process's `SettingsService` (`settingsFor`), with the data folder and this Legato's instance ID, read once there (`service.InstanceID`; on failure "" and a log line). The host broker (`hostBrokerDeps`, for sandboxed agents' `mcp.list` and `mcp.call`) and the unsandboxed `legato mcp serve` both pass it.
+- **Listing.** `mcpTools.all()` offers both after `add_task_note` while `Configured` holds, asked on each listing; blind sessions never get them. The host lists them for every `mcp.list`, so a knowledge base saved while Legato runs serves agents started after it. An agent's tool list is fixed when its MCP server starts (the sandbox relay lists once; the unsandboxed server builds its tools once), so an agent started earlier needs a restart. With none configured a call through the broker is `unknown_tool`; configured but unreachable, the tools are listed and a call is `knowledge_unavailable`.
+- **Attribution.** The actor comes from the caller's session, never its input: `Task` and `Execution` from its broker token (`BrokerCaller`, or `MCPOptions.TaskID` and `ExecutionID` unsandboxed), the caller's own task even for a swarm worker; `AgentTool` from `executions.agent_kind`, else the running agent session's `AgentKind`; `Repo` from the live job clone at the execution's working directory (`JobCloneByPath`), else the task's code-context repository, else the swarm parent's. `Run`, `Step` and `RelatedTask` stay empty: a workflow's agent writes as itself.
+- **Refusals.** `<code>: <message>`, then `path: …` and `version: …` for the facts the error carries (`page_not_found` names the path asked for; `KnowledgeError.Body` is printed only for `version_conflict`). An input given empty is `invalid_input` with a `field:` line; an absent one is the schema's own error. Any other error is `internal_error: <err>`.
+- **Change broadcast.** A create that succeeds sends IPC `knowledge_changed` with the caller's task; `handleIPCMessage` (and serve's forward list) publish `events.EventKnowledgeChanged` (`KnowledgeChangedPayload{TaskID}`), and the web server's `StartKnowledgeEvents` sends WebSocket `knowledge_changed` with `task_id`, for the task's activity (LEG-843).
+
 ### Schema
 
 One migration, `20261205T125047_knowledge.sql`, holds every table the knowledge base needs; a gap found later is a migration of its own. See [Database](database.md) § Knowledge base.
 
 ### Errors
 
-`*KnowledgeError{Code, Message, Path, Version, Body}`: `knowledge_off`, `knowledge_unavailable`, `page_exists`, `page_not_found`, `ambiguous_path`, `invalid_path`, `name_too_long`, `invalid_input`, `index_failed`, `version_conflict`, `page_too_large`. LEG-837 and LEG-840 add more.
+`*KnowledgeError{Code, Message, Path, Version, Body}` (`page_not_found` from `Read` carries the path asked for): `knowledge_off`, `knowledge_unavailable`, `page_exists`, `page_not_found`, `ambiguous_path`, `invalid_path`, `name_too_long`, `invalid_input`, `index_failed`, `version_conflict`, `page_too_large`. LEG-837 and LEG-840 add more.

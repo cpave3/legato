@@ -114,6 +114,10 @@ const (
 	// EventDesignChanged: a design was submitted, commented on, decided,
 	// completed or withdrawn (LEG-768). Payload: DesignChangedPayload.
 	EventDesignChanged
+	// EventKnowledgeChanged: a task wrote a page of the knowledge base
+	// (LEG-836), published by the process that wrote it, after the write.
+	// Payload: KnowledgeChangedPayload.
+	EventKnowledgeChanged
 )
 
 // CardsPayload names the cards an event is about (EventCardsRefreshed, and
@@ -286,6 +290,11 @@ type DesignChangedPayload struct {
 	TaskID     string
 	RevisionID string
 	Kind       string
+}
+
+// KnowledgeChangedPayload names the task that wrote a knowledge page.
+type KnowledgeChangedPayload struct {
+	TaskID string
 }
 
 type LearningChangedPayload struct {

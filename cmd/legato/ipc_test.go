@@ -521,3 +521,23 @@ func TestIPCMessage_SwarmChangesAndPlansReachTheBusInBothRuntimes(t *testing.T) 
 		})
 	}
 }
+
+// A page an agent wrote reaches this process's bus for its task, in the TUI
+// and in serve alike, where the web server tells the task's page.
+func TestIPCMessage_KnowledgeChangedNamesTheTask(t *testing.T) {
+	t.Parallel()
+	for name, handle := range map[string]func(ipc.Message, *events.Bus){
+		"tui":   func(msg ipc.Message, bus *events.Bus) { handleIPCMessage(msg, bus, nil) },
+		"serve": func(msg ipc.Message, bus *events.Bus) { handleServeIPCMessage(msg, bus, &recordingServeNotifier{}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			bus := events.New()
+			ch := bus.Subscribe(events.EventKnowledgeChanged)
+			handle(ipc.Message{Type: cli.IPCKnowledgeChanged, TaskID: "task-1"}, bus)
+			event := drainEvent(t, ch)
+			if payload, ok := event.Payload.(events.KnowledgeChangedPayload); !ok || payload.TaskID != "task-1" {
+				t.Fatalf("payload = %#v", event.Payload)
+			}
+		})
+	}
+}

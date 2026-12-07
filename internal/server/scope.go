@@ -35,17 +35,9 @@ func (s *Server) SetScopeService(scope ScopeService) {
 // StartScopeEvents tells web clients (the extension's service worker) when
 // an origin's pins change, so pages show their states without polling.
 func (s *Server) StartScopeEvents() {
-	if s.bus == nil {
-		return
-	}
-	ch := s.bus.Subscribe(events.EventScopeChanged)
-	go func() {
-		for ev := range ch {
-			if p, ok := ev.Payload.(events.ScopeChangedPayload); ok {
-				s.hub.Broadcast(WSMessage{Type: MsgScopeChanged, Origin: p.Origin})
-			}
-		}
-	}()
+	relayEvent(s, events.EventScopeChanged, func(p events.ScopeChangedPayload) WSMessage {
+		return WSMessage{Type: MsgScopeChanged, Origin: p.Origin}
+	})
 }
 
 func (s *Server) requireScope(w http.ResponseWriter, r *http.Request, method string) bool {

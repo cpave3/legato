@@ -1,12 +1,23 @@
 package cli_test
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/cli"
+	"github.com/cpave3/legato/internal/engine/broker"
+	"github.com/cpave3/legato/internal/engine/ipc"
 	"github.com/cpave3/legato/internal/engine/mcpserver"
+	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/service"
 )
 
 func TestTheHostRunsAnAgentsToolsForItsOwnSession(t *testing.T) {
@@ -63,5 +74,355 @@ func TestTheHostRunsAnAgentsToolsForItsOwnSession(t *testing.T) {
 	}
 	if _, err := call(h, token, "mcp.call", map[string]any{"name": "no_such_tool"}); code(err) != "unknown_tool" {
 		t.Fatalf("unknown tool: %v", err)
+	}
+}
+
+// liveKnowledge is the knowledge configuration as the operator changes it
+// in Settings while the host runs.
+type liveKnowledge struct {
+	mu sync.Mutex
+	k  config.KnowledgeConfig
+}
+
+func (l *liveKnowledge) Effective(context.Context) (*config.Config, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	cfg := config.Defaults()
+	cfg.Knowledge = l.k
+	return cfg, nil
+}
+
+func (l *liveKnowledge) set(k config.KnowledgeConfig) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.k = k
+}
+
+// knowledgeHost is the host broker with a real knowledge service over a
+// temporary vault, whose settings the test changes as it goes.
+type knowledgeHost struct {
+	s        *store.Store
+	h        broker.Handler
+	vault    string
+	settings *liveKnowledge
+}
+
+func newKnowledgeHost(t *testing.T) *knowledgeHost {
+	t.Helper()
+	s := newTestStore(t)
+	seedColumns(t, s)
+	vault := filepath.Join(t.TempDir(), "Team Vault")
+	if err := os.Mkdir(vault, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	settings := &liveKnowledge{}
+	knowledge := service.NewKnowledgeService(s, settings, service.KnowledgeOptions{DataDir: t.TempDir(), InstanceID: "inst-1"})
+	ops := cli.MCPBrokerOps(func(caller cli.BrokerCaller) cli.MCPOptions {
+		return cli.MCPOptions{Store: s, Knowledge: knowledge}
+	})
+	return &knowledgeHost{s: s, h: cli.NewBrokerHandler(s, cli.BrokerDeps{Ops: ops}), vault: vault, settings: settings}
+}
+
+// configure sets the whole vault as the knowledge base.
+func (k *knowledgeHost) configure() {
+	k.settings.set(config.KnowledgeConfig{Driver: "obsidian", Obsidian: config.KnowledgeObsidianConfig{Vault: k.vault}})
+}
+
+// agent starts an agent on a task as Legato does: its session (of
+// sessionKind), its execution (of execKind, in workDir) and its broker
+// token, which is all the host knows the caller by.
+func (k *knowledgeHost) agent(t *testing.T, taskID, sessionKind, execKind, workDir string, parent *string) (execID, token string) {
+	t.Helper()
+	ctx := context.Background()
+	seedTask(t, k.s, taskID, "Doing")
+	if err := k.s.InsertAgentSession(ctx, store.AgentSession{TaskID: taskID, TmuxSession: "legato-" + taskID, AgentKind: sessionKind, Status: "running", ParentTaskID: parent}); err != nil {
+		t.Fatal(err)
+	}
+	session, err := k.s.GetAgentSessionByTaskID(ctx, taskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	execID = "exec-" + taskID
+	if err := k.s.CreateExecution(ctx, store.Execution{ID: execID, Kind: store.ExecutionInteractive, Status: store.ExecutionRunning,
+		TaskID: taskID, ExecutionTaskID: taskID, TaskTitle: "Test " + taskID, AgentSessionID: &session.ID,
+		AgentKind: execKind, WorkingDir: workDir, StartedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	token = "lgb_token_for_" + taskID
+	if err := k.s.SetExecutionBrokerToken(ctx, execID, service.HashBrokerToken(token)); err != nil {
+		t.Fatal(err)
+	}
+	return execID, token
+}
+
+func (k *knowledgeHost) listed(t *testing.T, token string) map[string]bool {
+	t.Helper()
+	got, err := call(k.h, token, "mcp.list", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(got)
+	var list struct {
+		Tools []mcpserver.Spec `json:"tools"`
+	}
+	_ = json.Unmarshal(raw, &list)
+	names := map[string]bool{}
+	for _, tool := range list.Tools {
+		names[tool.Name] = true
+	}
+	return names
+}
+
+// knowledgeResult is what an mcp.call answered.
+type knowledgeResult struct {
+	Text    string         `json:"text"`
+	Data    map[string]any `json:"data"`
+	IsError bool           `json:"is_error"`
+}
+
+func (k *knowledgeHost) call(t *testing.T, token, tool string, arguments map[string]any) knowledgeResult {
+	t.Helper()
+	got, err := call(k.h, token, "mcp.call", map[string]any{"name": tool, "arguments": arguments})
+	if err != nil {
+		t.Fatalf("%s: %v", tool, err)
+	}
+	raw, _ := json.Marshal(got)
+	var out knowledgeResult
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestKnowledgeToolsAreListedFromTheLiveConfiguration(t *testing.T) {
+	t.Parallel()
+	k := newKnowledgeHost(t)
+	_, token := k.agent(t, "abc123", "claude-code", "claude-code", "", nil)
+
+	names := k.listed(t, token)
+	if names["knowledge_create"] || names["knowledge_read"] || !names["add_task_note"] {
+		t.Fatalf("with no knowledge base: %v", names)
+	}
+	if _, err := call(k.h, token, "mcp.call", map[string]any{"name": "knowledge_read", "arguments": map[string]any{"path": "x"}}); code(err) != "unknown_tool" {
+		t.Fatalf("knowledge_read with no knowledge base: %v", err)
+	}
+
+	// Saved after the host started: the next list honours it.
+	k.configure()
+	names = k.listed(t, token)
+	if !names["knowledge_create"] || !names["knowledge_read"] {
+		t.Fatalf("with a knowledge base: %v", names)
+	}
+
+	k.settings.set(config.KnowledgeConfig{})
+	if names := k.listed(t, token); names["knowledge_create"] || names["knowledge_read"] {
+		t.Fatalf("after the knowledge base was turned off: %v", names)
+	}
+}
+
+func TestKnowledgeToolsWithTheRootMissingAreListedAndSayItIsUnavailable(t *testing.T) {
+	t.Parallel()
+	k := newKnowledgeHost(t)
+	_, token := k.agent(t, "abc123", "claude-code", "claude-code", "", nil)
+	k.settings.set(config.KnowledgeConfig{Driver: "obsidian", Obsidian: config.KnowledgeObsidianConfig{Vault: k.vault, Folder: "Missing"}})
+
+	names := k.listed(t, token)
+	if !names["knowledge_create"] || !names["knowledge_read"] {
+		t.Fatalf("with the root missing: %v", names)
+	}
+	for tool, arguments := range map[string]map[string]any{
+		"knowledge_create": {"title": "Deploys", "body": "How we deploy."},
+		"knowledge_read":   {"path": "general/Deploys"},
+	} {
+		got := k.call(t, token, tool, arguments)
+		if !got.IsError || !strings.HasPrefix(got.Text, "knowledge_unavailable: ") {
+			t.Fatalf("%s with the root missing = %+v", tool, got)
+		}
+	}
+}
+
+// The page names the caller's own session, which its token gives: the
+// execution's agent tool and the repository of the job clone it works in.
+func TestAnAgentsKnowledgePageNamesItsOwnSession(t *testing.T) {
+	k := newKnowledgeHost(t)
+	k.configure()
+	ctx := context.Background()
+	clone := filepath.Join(t.TempDir(), "clone")
+	execID, token := k.agent(t, "abc123", "codex", "claude-code", clone, nil)
+	brokerSession(t, k.s, "other1")
+	if _, err := k.s.CreateJobClone(ctx, store.JobClone{ExecutionID: execID, TaskID: "abc123", Repo: "owner/name", Path: clone, CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.s.SetCodeContext(ctx, "abc123", &store.CodeContext{Repo: "other/repo"}); err != nil {
+		t.Fatal(err)
+	}
+	received := make(chan ipc.Message, 8)
+	server := newTestIPCServer(t, filepath.Join(ipc.SocketDir(), "legato-knowledge-test.sock"), func(msg ipc.Message) { received <- msg })
+	defer server.Close()
+
+	got := k.call(t, token, "knowledge_create", map[string]any{"title": "Deploys", "body": "How we deploy.", "folder": "ops", "tags": []string{"deploy"}})
+	if got.IsError {
+		t.Fatalf("knowledge_create = %+v", got)
+	}
+	content, err := os.ReadFile(filepath.Join(k.vault, "ops", "Deploys.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"    task: abc123\n", "    execution: " + execID + "\n", "    agent_tool: claude-code\n", "    repo: owner/name\n", "  - deploy\n"} {
+		if !strings.Contains(string(content), "created_by:\n") || !strings.Contains(string(content), want) {
+			t.Fatalf("the page lacks %q:\n%s", want, content)
+		}
+	}
+	version, _ := got.Data["version"].(string)
+	if got.Data["path"] != "ops/Deploys.md" || !strings.HasPrefix(version, "sha256:") ||
+		got.Data["url"] != "obsidian://open?vault=Team%20Vault&file=ops%2FDeploys" {
+		t.Fatalf("data = %v", got.Data)
+	}
+	if got.Text != "Created ops/Deploys.md (version "+version+"). Open in Obsidian: obsidian://open?vault=Team%20Vault&file=ops%2FDeploys" {
+		t.Fatalf("text = %q", got.Text)
+	}
+
+	var write struct {
+		TaskID      string `db:"task_id"`
+		ExecutionID string `db:"execution_id"`
+		AgentTool   string `db:"agent_tool"`
+		Repo        string `db:"repo"`
+		InstanceID  string `db:"instance_id"`
+	}
+	if err := k.s.DB().GetContext(ctx, &write, `SELECT task_id, execution_id, agent_tool, repo, instance_id FROM knowledge_writes`); err != nil {
+		t.Fatal(err)
+	}
+	if write.TaskID != "abc123" || write.ExecutionID != execID || write.AgentTool != "claude-code" || write.Repo != "owner/name" || write.InstanceID != "inst-1" {
+		t.Fatalf("write = %+v", write)
+	}
+
+	deadline := time.After(3 * time.Second)
+	for {
+		select {
+		case msg := <-received:
+			if msg.Type != "knowledge_changed" {
+				continue
+			}
+			if msg.TaskID != "abc123" {
+				t.Fatalf("knowledge_changed for %q", msg.TaskID)
+			}
+			return
+		case <-deadline:
+			t.Fatal("running Legato instances were not told of the page")
+		}
+	}
+}
+
+// Without an agent tool on its execution or a clone at its directory, a
+// page names the session's agent tool and the task's repository; a swarm
+// worker with neither of its own names its swarm parent's.
+func TestAnAgentsKnowledgePageFallsBackToItsSessionAndTask(t *testing.T) {
+	t.Parallel()
+	k := newKnowledgeHost(t)
+	k.configure()
+	ctx := context.Background()
+	_, token := k.agent(t, "solo01", "codex", "", t.TempDir(), nil)
+	if err := k.s.SetCodeContext(ctx, "solo01", &store.CodeContext{Repo: "acme/app"}); err != nil {
+		t.Fatal(err)
+	}
+	parent := "parent1"
+	seedTask(t, k.s, parent, "Doing")
+	if err := k.s.SetCodeContext(ctx, parent, &store.CodeContext{Repo: "acme/swarm"}); err != nil {
+		t.Fatal(err)
+	}
+	_, workerToken := k.agent(t, "st-0123456789", "chimera", "", t.TempDir(), &parent)
+
+	for token, want := range map[string][]string{
+		token:       {"    task: solo01\n", "    agent_tool: codex\n", "    repo: acme/app\n"},
+		workerToken: {"    task: st-0123456789\n", "    agent_tool: chimera\n", "    repo: acme/swarm\n"},
+	} {
+		got := k.call(t, token, "knowledge_create", map[string]any{"title": "Page " + want[0][10:16], "body": "x"})
+		if got.IsError {
+			t.Fatalf("knowledge_create = %+v", got)
+		}
+		content, err := os.ReadFile(filepath.Join(k.vault, filepath.FromSlash(got.Data["path"].(string))))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range want {
+			if !strings.Contains(string(content), line) {
+				t.Fatalf("the page lacks %q:\n%s", line, content)
+			}
+		}
+	}
+}
+
+func TestAnAgentReadsAKnowledgePageBack(t *testing.T) {
+	t.Parallel()
+	k := newKnowledgeHost(t)
+	k.configure()
+	_, token := k.agent(t, "abc123", "claude-code", "claude-code", "", nil)
+	created := k.call(t, token, "knowledge_create", map[string]any{"title": "Deploys", "body": "How we deploy.\n", "tags": []string{"ops"}})
+	if created.IsError {
+		t.Fatalf("knowledge_create = %+v", created)
+	}
+	version := created.Data["version"].(string)
+
+	got := k.call(t, token, "knowledge_read", map[string]any{"path": "GENERAL/deploys"})
+	if got.IsError {
+		t.Fatalf("knowledge_read = %+v", got)
+	}
+	if got.Text != "general/Deploys.md\nversion: "+version+"\n\nHow we deploy.\n" {
+		t.Fatalf("text = %q", got.Text)
+	}
+	frontmatter, _ := got.Data["frontmatter"].(map[string]any)
+	legato, _ := frontmatter["legato"].(map[string]any)
+	if got.Data["path"] != "general/Deploys.md" || got.Data["version"] != version || got.Data["title"] != "Deploys" ||
+		got.Data["body"] != "How we deploy.\n" || legato["created_by"] == nil || fmt.Sprint(got.Data["tags"]) != "[ops]" {
+		t.Fatalf("data = %v", got.Data)
+	}
+
+	missing := k.call(t, token, "knowledge_read", map[string]any{"path": "general/Nothing"})
+	if !missing.IsError || !strings.HasPrefix(missing.Text, "page_not_found: ") || !strings.Contains(missing.Text, "\npath: general/Nothing") || strings.Contains(missing.Text, "version:") {
+		t.Fatalf("a missing page = %q", missing.Text)
+	}
+	exists := k.call(t, token, "knowledge_create", map[string]any{"title": "deploys", "body": "Again."})
+	if !exists.IsError || !strings.HasPrefix(exists.Text, "page_exists: ") ||
+		!strings.Contains(exists.Text, "\npath: general/Deploys.md\nversion: "+version) {
+		t.Fatalf("a page that exists = %q", exists.Text)
+	}
+}
+
+func TestKnowledgeToolsRefuseAnEmptyInputNamingIt(t *testing.T) {
+	t.Parallel()
+	k := newKnowledgeHost(t)
+	k.configure()
+	_, token := k.agent(t, "abc123", "claude-code", "claude-code", "", nil)
+	for tool, c := range map[string]struct {
+		arguments map[string]any
+		field     string
+	}{
+		"knowledge_create": {map[string]any{"title": " ", "body": "x"}, "title"},
+		"knowledge_read":   {map[string]any{"path": ""}, "path"},
+	} {
+		got := k.call(t, token, tool, c.arguments)
+		if !got.IsError || !strings.HasPrefix(got.Text, "invalid_input: ") || !strings.HasSuffix(got.Text, "\nfield: "+c.field) {
+			t.Fatalf("%s = %q", tool, got.Text)
+		}
+	}
+	if entries, _ := os.ReadDir(k.vault); len(entries) != 0 {
+		t.Fatalf("the vault holds %v", entries)
+	}
+}
+
+func TestABlindSessionIsNotOfferedTheKnowledgeTools(t *testing.T) {
+	t.Parallel()
+	k := newKnowledgeHost(t)
+	k.configure()
+	execID, token := k.agent(t, "abc123", "claude-code", "claude-code", "", nil)
+	if err := k.s.SetExecutionBlind(context.Background(), execID); err != nil {
+		t.Fatal(err)
+	}
+	if names := k.listed(t, token); names["knowledge_create"] || names["knowledge_read"] {
+		t.Fatalf("a blind session is offered %v", names)
+	}
+	names := strings.Join(cli.MCPToolNames(), ",")
+	if !strings.Contains(names, "knowledge_create") || !strings.Contains(names, "knowledge_read") {
+		t.Fatalf("MCPToolNames = %s", names)
 	}
 }

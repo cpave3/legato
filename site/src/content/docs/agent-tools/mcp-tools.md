@@ -35,6 +35,8 @@ Each agent tool runs Legato's tools without asking you first. Legato also tells 
 | `session_info` | Tells the agent its task ID and title, its agent tool, its swarm role and its folder. |
 | `task_context` | Gives the agent its task as Markdown: the description, the linked ticket, repository details and notes. |
 | `add_task_note` | Records a note on the task. |
+| `knowledge_create` | Creates a page in your [knowledge base](/legato/using/knowledge/): a title, the body in Markdown, and if it wants a folder, a file name and tags. It never overwrites a page: on a name that is there, in any case, it is told the page's path and version, and to add to that page or choose another name. It answers with the page's path, its version and a link that opens it in Obsidian. |
+| `knowledge_read` | Reads a page of the knowledge base by its path, in any case, with or without `.md`: its path, version, title, tags, properties and text. |
 | `for_operator` | Puts something in front of you: an action only you can do (a command, a slash command, a test in a browser, a merge), a question it asked in plain words, finished work to look at, or anything else you must see. It shows in [Attention](/legato/using/attention/#operator-items). Agents are told never to post progress. |
 | `clear_for_operator` | Takes back one of the agent's items, or all of them, when they no longer apply. |
 | `report_stage` | Says where the agent's work stands (exploring, planning, implementing, reviewing or finished), with a short note you see beside the stage in the agent list. Agents are asked to report each change, and a `for_operator` item of finished work counts as finished. |
@@ -58,6 +60,7 @@ Some tools are offered only when they can work:
 - The three peer tools need tmux.
 - `request_access` needs credentials in the configuration.
 - `reply_case` needs `integrations.argus`.
+- `knowledge_create` and `knowledge_read` need a [knowledge base](/legato/using/knowledge/) set in **Settings › Knowledge**. They are offered while one is set, even when its vault cannot be reached; a call then says why. An agent gets its tools when it starts, so an agent started before you set the knowledge base gets them when you restart it. A page an agent writes names its own task, agent tool and repository, whatever it asks.
 
 A swarm worker's `task_context` and `add_task_note` act on the swarm's parent task, and a swarm worker cannot subscribe to a page.
 

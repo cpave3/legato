@@ -6,7 +6,7 @@ sidebar:
 ---
 
 :::caution
-Only part of the knowledge base is built. You can set a vault now, but agents and workflows cannot use it yet: their tools come in a later release.
+Only part of the knowledge base is built. Agents can create pages and read them; searching, editing and appending, and workflow steps, come in a later release.
 :::
 
 The knowledge base is a set of Markdown pages that your agents and workflows write and read: how a system works, how you deploy, what a past investigation found. Legato keeps the pages in an Obsidian vault on your machine, or in a folder of one, so you can read, link and edit them in Obsidian like any other note.
@@ -31,6 +31,10 @@ knowledge:
 ```
 
 The vault cannot be Legato's data folder, hold it, or lie inside it. Legato refuses such a vault when it is used.
+
+## Agents and the knowledge base
+
+While a knowledge base is set, every agent Legato starts has two [tools](/legato/agent-tools/mcp-tools/): `knowledge_create`, which creates a page, and `knowledge_read`, which reads one. An agent gets its tools when it starts, so an agent that was running when you set the knowledge base gets them when you restart it. When the vault cannot be reached, the tools are still offered and a call says why.
 
 ## What a page looks like
 
