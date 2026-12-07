@@ -6,7 +6,7 @@ sidebar:
 ---
 
 :::caution
-Only part of evals is built. Legato finds, checks and lists your eval files, in the Evals tab and with `legato eval`. It does not score runs, start trials or try variants yet.
+Only part of evals is built. Legato finds, checks and lists your eval files, in the Evals tab and with `legato eval`, and gives any workflow run's trace. It does not score runs, start trials or try variants yet.
 :::
 
 An eval measures a [workflow](/legato/using/workflows/) by scoring its runs. Run status says only that a run ended; an eval says how good the result was: whether the output had the right shape, whether the agent reported its stages, how many tokens it took, and what you thought of it.
@@ -89,6 +89,26 @@ legato eval import-tool-calls
 ```
 
 It reads the transcripts of agent tools whose transcripts keep their tool calls (today Claude Code, which keeps them about 30 days), for agents that have ended, and never replaces calls recorded as an agent ran. It says what it read, what it filled and what it skipped, with why; running it again changes nothing. Agents of other tools from before stay without tool calls.
+## A run's trace
+
+The trace of a workflow run is what each step attempt did and cost, read from what Legato already keeps:
+
+- time: wall clock, and the agent's working, waiting and error time;
+- tokens and cost, by model;
+- tool calls, in all, failed and by name (an MCP tool as `<server>/<tool>`, such as `legato/report_stage`);
+- retries, stalls, heals and nudges, hook blocks, permission prompts, broker refusals and plans;
+- the agent tool, its version, the tier and the models.
+
+Only what happened inside the attempt counts: a kept agent's work before or after the step is not the step's. A step also shows the sum of its attempts.
+
+Each signal says how much of it is known: **captured**, **partial** (with why: `rollup` once old usage is kept only as daily sums, `card_level` for stalls, heals and nudges, which are the card's, `unpriced` for a cost some requests have no price for), **not captured** (with why, such as `no_capability` for an agent tool whose stream does not report its tool calls), **pruned** (gone with its retention, as tool calls are after `usage.retention.event_days`) or **not applicable** (a step with no agent). A signal that is not known has no value: it is never shown as 0.
+
+```bash
+legato eval trace <run-id>          # each step and attempt, as text
+legato eval trace <run-id> --json   # the same, as the API gives it
+```
+
+The API gives it at `GET /api/workflow-runs/<run-id>/trace`.
 
 In the web UI, the **Evals** tab on the Workflows page lists every eval: those that do not load first, with their errors, then the live and the pure ones, each with its kind, subject, variants, tags and warnings.
 

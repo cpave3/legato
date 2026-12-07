@@ -2,12 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/cli"
-	"github.com/cpave3/legato/internal/engine/hooks"
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
 	"github.com/cpave3/legato/internal/service"
@@ -159,17 +159,6 @@ func runEvalValidateContract(args []string) int {
 	return writeCommandSuccess(command, map[string]any{"evals": summaries}, cli.EvalValidateText(loaded), jsonMode)
 }
 
-// transcriptAdapters are the agent adapters by name, as bare as they come:
-// the import reads only whether each declares TranscriptToolCalls, so none
-// of their mods is installed for it.
-func transcriptAdapters() map[string]service.AIToolAdapter {
-	adapters := map[string]service.AIToolAdapter{}
-	for _, adapter := range []service.AIToolAdapter{hooks.NewClaudeCodeAdapter("legato"), hooks.NewChimeraAdapter("legato"), hooks.NewCodexAdapter("legato")} {
-		adapters[adapter.Name()] = adapter
-	}
-	return adapters
-}
-
 // runEvalImportToolCallsContract is `legato eval import-tool-calls`: the
 // one-off backfill of agents' tool calls from their transcripts (LEG-907),
 // so past runs can be trace-scored. It reads the transcripts and writes
@@ -198,10 +187,39 @@ func runEvalImportToolCallsContract(args []string) int {
 	defer db.Close()
 	home, _ := os.UserHomeDir()
 	report, err := service.ImportTranscriptToolCalls(context.Background(), service.ToolCallImportOptions{
-		Store: db, Adapters: transcriptAdapters(), Roots: claudeUsageRoots(cfg, os.Getenv, home),
+		Store: db, Adapters: transcriptAdapters(), Roots: transcriptRoots(cfg, home),
 	})
 	if err != nil {
 		return renderCommandError(command, &commandError{Code: "import_failed", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
 	}
 	return writeCommandSuccess(command, report, cli.ToolCallImportText(report), jsonMode)
+}
+
+func runEvalTraceContract(args []string) int {
+	const command = "eval.trace"
+	parsed, parseErr := parseCommandArgs(args, commandFlagSpecs("eval", "trace"))
+	jsonMode := parsed.Present["json"]
+	if parseErr != nil {
+		return renderCommandError(command, parseErr, jsonMode)
+	}
+	if len(parsed.Positionals) != 1 {
+		return renderCommandError(command, usageError("usage", "usage: legato eval trace <run>"), jsonMode)
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return renderCommandError(command, &commandError{Code: "config_invalid", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
+	}
+	db, err := openStore(cfg)
+	if err != nil {
+		return renderCommandError(command, &commandError{Code: "database_failed", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
+	}
+	defer db.Close()
+	trace, err := service.NewTraceReader(db).Trace(context.Background(), parsed.Positionals[0])
+	if errors.Is(err, service.ErrTraceRunNotFound) {
+		return renderCommandError(command, &commandError{Code: "run_not_found", Message: err.Error(), Exit: exitNotFound}, jsonMode)
+	}
+	if err != nil {
+		return renderCommandError(command, &commandError{Code: "trace_failed", Message: err.Error(), Exit: exitInternal}, jsonMode)
+	}
+	return writeCommandSuccess(command, trace, cli.EvalTraceText(trace), jsonMode)
 }

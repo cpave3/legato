@@ -118,7 +118,7 @@ The rest are not imported. Before changing an area, read its doc, and keep it cu
 - `docs/ai/review-handoff.md` — review handoff packets: API, storage, freshness, CLI output
 - `docs/ai/scope.md` — Legato Scope: pins on live pages, the pool, origin subscriptions, delivery to agents
 - `docs/ai/workflows.md` — workflow runs, completion and artifact collection, API, live updates
-- `docs/ai/evals.md` — evals: eval files and their folders, the definition's fields, load checks and digests, the eval service, `/api/evals`, `legato eval`, the Evals tab (later: traces, scorers, scoring, variants, shadow, pure evals, judges, budgets)
+- `docs/ai/evals.md` — evals: eval files and their folders, the definition's fields, load checks and digests, the eval service, `/api/evals`, `legato eval`, the Evals tab, the eval mark, a run's trace and its coverage (later: scorers, scoring, variants, shadow, pure evals, judges, budgets)
 - `docs/ai/model-settings.md` — native model settings: proxy, API, vision metadata, rollout
 - `docs/ai/desktop.md` — the desktop app (`desktop/`, Tauri): window and webviews, pairing, pinned TLS, security keys, its releases and updater
 - `docs/ai/even-hub.md` — the Even Realities G2 glasses app (`packages/even-hub/`, Even Hub SDK): the SDK's limits, the dev proxy and token, the simulator, packing; and the `packages/` workspace

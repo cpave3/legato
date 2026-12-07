@@ -1,6 +1,6 @@
 # Evals
 
-Evals measure workflows by scoring their runs (spec LEG-905). This doc is the reference for agents working on them; the user's page is [`site/src/content/docs/using/evals.md`](../../site/src/content/docs/using/evals.md). Each ticket of the spec adds its section here. Built so far: the definition (LEG-911).
+Evals measure workflows by scoring their runs (spec LEG-905). This doc is the reference for agents working on them; the user's page is [`site/src/content/docs/using/evals.md`](../../site/src/content/docs/using/evals.md). Each ticket of the spec adds its section here. Built so far: the definition (LEG-911), the eval mark (LEG-916) and the trace (LEG-909).
 
 Rule for the whole eval engine: it never names an agent tool. What an agent tool can do (trace a stream, judge, run blind) is read from adapter capabilities. Unknown is never scored as zero or a pass.
 
@@ -91,6 +91,36 @@ The trace reads `agent_tool_calls` (LEG-906), which holds only what native strea
 - **The capture record.** An execution filled gets `source` `transcript` and `began_ms` its start: `captured`, or `partial` with reason `unreadable_lines` when one of its transcripts had a line that could not be read. An execution of a transcript read that made no call is filled with none: its calls are known to be none.
 - **Twice changes nothing.** A row written again only fills what it lacks, and a record that says the same is not written again, so a second run adds no call and changes no record (`calls_added` 0).
 - **The report** (`ToolCallImportReport`): transcripts and calls read, unreadable lines, executions filled, calls imported and added, and what was skipped by reason: transcripts (`missing`, `outside_projects`, `unreadable`), executions (`no_capability`, `native_capture`, `running`, `no_execution`) and calls (the executions' reasons, `before_execution`, `hook_session`).
+## Trace
+
+A run's trace (LEG-909) is built when it is read, from the tables that own each fact; no copy is kept. `service.TraceReader` (`internal/service/eval_trace.go`; its store reads in `internal/engine/store/eval_trace.go`) gives `Trace(ctx, runID) (*RunTrace, error)` (`ErrTraceRunNotFound`). Scorers (LEG-912) and the run page (LEG-910) read it.
+
+**Shape.** `RunTrace{run_id, workflow, digest, status, trial_mode, card_id, steps}`; each `StepTrace{path, step_id, title, executor_type, status, retries, total, attempts}`; each `AttemptTrace{id, number, status, started_at, ended_at, execution_id, child_runs}` with the `TraceSums` and `agent_tool`, `tool_version`, `tier`, `models`. `TraceSums` are the signals that add up: `wall_ms`, `working_ms`, `waiting_ms`, `error_ms`, `tokens` (`TraceTokens`: input, output, cache read and write, total, requests, and `models`, each `TraceModelUsage` with its `cost_usd`, null when some of its requests have no price), `cost_usd`, `tool_calls` (`TraceToolCalls`: total, errors, `by_name` by normalized name such as `legato/report_stage`), `heals`, `nudges`, `stalls`, `hook_blocks`, `permission_prompts`, `broker_refusals`, `plans`. A step's `total` sums its attempts (`sumSignals`: all captured is captured; known and unknown mixed is `partial (some_attempts)`; not applicable attempts are left out), and `retries` is its attempts less one.
+
+**Signals.** Each is `Signal[T]{value, coverage}`, `coverage` `{state, reason}`, the state one of `captured`, `partial`, `not_captured`, `pruned`, `not_applicable` (`Coverage*`). The value is null unless the state is captured or partial; a partial value is what is known (a lower bound, or a sum of what is left). Coverage is read from capture records and each source's presence, never from a date.
+
+**Window.** An attempt's time is `[started_at, ended_at + 1 s)` (the store keeps attempts to the second; a running one runs to now). Its execution is the one it started (`executions.workflow_attempt_id`), else its agent session's (a reused or kept agent: `store.AttemptExecution`). Every agent signal reads only what fell in the window, so a kept agent's work before or after the step is not the step's.
+
+| Signal | Owner | Coverage |
+| --- | --- | --- |
+| `wall_ms` | the attempt | captured |
+| `working_ms`, `waiting_ms`, `error_ms` | `execution_activity`, clipped to the window and the execution's end | `not_captured (no_activity)` when the execution never reported an activity, `(before_activity_epoch)` when it started before the epoch |
+| `tokens`, `cost_usd`, `models` | `usage_events` of the execution in the window; past the event retention, `usage_rollups` of the attempt's spans | `not_captured (no_usage_source)` when nothing ever reported the execution's usage (no event, rollup or transcript); `partial (rollup)` once the window reaches before `usage_pruned`; `pruned` when nothing is left; cost `partial (unpriced)` when a request has no price |
+| `tool_calls` | `agent_tool_calls` that started in the window | from the capture record: `not_captured (no_capture_record)` without one, `not_captured (<reason>)` as it says (`no_capability`, `not_attached`), `partial (<reason>)` (`ring_overflow`), `pruned` when the window starts before its `pruned_ms` |
+| `permission_prompts` | `approval_requests` of source `agent_permission` | captured while a native stream of the execution was followed (capture source `native`), else `not_captured (stream_not_followed)` |
+| `broker_refusals` | `credential_audit` rows `refuse` | captured |
+| `hook_blocks` | `managed_hook_runs` with outcome `block` | `not_applicable (no_managed_hooks)` when the spawn gave none and none ran; `not_captured (no_report)` when hooks were given and no run was reported |
+| `plans` | `plan_revisions.execution_id` | `not_captured (not_recorded)` for an execution with no `launch_tier` (one from before LEG-908, when plans did not name their execution) |
+| `stalls`, `heals`, `nudges` | the run's card (`related_task_id`, else its own task): `work_state_log` entries into `stalled_nudge`/`stalled_healing`, `work_stall_acts` `try` and `nudge` | `partial (card_level)`; `not_captured (no_work_item)` when the state engine never followed the card; `pruned` past the log's 90 days |
+| `agent_tool`, `tool_version`, `tier` | the execution (`agent_kind`, `tool_version`), the attempt's `tier` else the execution's `launch_tier` | `not_captured (not_recorded)` when not kept |
+
+A step with no agent has `wall_ms` and every other signal `not_applicable (no_agent)`; one whose agent's execution is not kept, `not_captured (no_execution)`. Questions about Legato's own tools (`report_stage`) read `tool_calls.by_name`, never stage events (the CLI writes those too).
+
+Not yet in the trace: sub-agents' time, inputs and outputs (the run view has them), effects, brokered MCP calls, knowledge writes, UI items and artifacts. A workflow.run attempt lists its `child_runs`, each with a trace of its own.
+
+**Surfaces.** `GET /api/workflow-runs/{run_id}/trace` (`ClassRead`, `internal/server/eval_trace.go`; `Server.SetTraceReader`, wired for both web servers in `cmd/legato/main.go`) and `legato eval trace <run> [--json]` (text in `internal/cli/eval_trace.go`: a signal that is not known prints its coverage, never 0).
+
+**The guard** (AC 48): `TestTheEvalEngineNamesNoAgentTool` (`internal/service/eval_tool_names_test.go`) scans the code of every eval file (`evalEngineFiles`: `eval*.go` in the workflow engine, the store, the service, the server, the CLI and `cmd/legato`; comments and tests left out) and fails on an agent tool's name in an identifier or a string. A pattern that matches nothing fails, so name new eval files `eval*.go` or add a pattern.
 
 ## The eval mark
 

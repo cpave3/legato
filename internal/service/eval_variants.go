@@ -59,7 +59,7 @@ func VariantCheck(opts VariantCheckOptions) workflowengine.EvalCheck {
 				if _, ok := cfg.Adapters[v.Agent].Tiers[v.Tier]; !ok {
 					add(at+".tier", "tier %q is not configured for %s: adapters.%s.tiers has %s", v.Tier, v.Agent, v.Agent, listOrNone(tierNames(cfg.Adapters[v.Agent].Tiers)))
 				}
-				if err := cfg.ValidateClaudeSelection(v.Agent, v.Account); err != nil {
+				if err := cfg.ValidateAccountSelection(v.Agent, v.Account); err != nil {
 					add(at+".account", "variant %q: %v", v.Name, err)
 				}
 			}
