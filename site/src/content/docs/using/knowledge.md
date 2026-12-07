@@ -47,6 +47,34 @@ The top of **Settings › Knowledge** says whether the knowledge base works, rea
 
 It also says since when the folder has been unavailable, and how many [conflicted copies](#pages-written-outside-legato) Obsidian Sync has left there. Every Legato on the same data folder shows the same.
 
+## Legato runs Obsidian Sync
+
+On a machine with no Obsidian app, such as a headless server, Legato can keep the vault synced with Obsidian Sync itself. It runs `ob sync --continuous` from [Obsidian Headless](https://www.npmjs.com/package/obsidian-headless) (version 0.0.14) for the vault, and stops it when you turn this off. Turn it on only where neither the Obsidian app nor another sync already syncs the vault.
+
+Set it up once, on that machine:
+
+1. Install Obsidian Headless so that `ob` is on the `PATH` of the user Legato runs as: `npm install -g obsidian-headless@0.0.14`.
+2. Run `ob login`.
+3. Run `ob sync-setup --path <vault>`, with the vault's folder written exactly as in **Obsidian vault**.
+4. In **Settings › Knowledge**, turn on **Legato runs Obsidian Sync**.
+
+Legato never runs `ob login` or `ob sync-setup`, and never stores your Obsidian password. Only one Legato on a data folder runs `ob`; when it ends, it stops `ob`, and another Legato on the same data folder takes over within a minute.
+
+The Knowledge card says how the sync stands:
+
+| It says | What to do |
+| --- | --- |
+| Obsidian Sync is running, or synced … ago | Nothing. |
+| ob stopped; Legato starts it again shortly. | Nothing, unless it goes on: the line under it says how `ob` ended. Legato waits 5 seconds, then 10, and up to 5 minutes between tries. |
+| Not logged in to Obsidian. | Run `ob login` on that machine, then press **Try again**. |
+| Obsidian Sync is not set up for this vault. | Run `ob sync-setup --path <vault>` on that machine, then **Try again**. |
+| Another ob sync runs for this vault. | Stop the other one, then **Try again**. |
+| ob cannot sign in to Obsidian. | Legato stops `ob` after 5 minutes of this. Then run `ob login` and press **Try again**. |
+| ob is not installed. | Install it (step 1), then **Try again**. |
+| Obsidian Sync is stopped: … | The reason follows: the switch is off, no vault is set, or the vault folder does not exist. |
+
+When the sync needs you (not logged in, not set up, another sync, not installed, or stopped for failed sign-in), [Attention](/legato/using/attention/) shows an alert that opens **Settings › Knowledge**. It goes once the sync runs again. Turning the switch off and on also tries again.
+
 ## Agents and the knowledge base
 
 While a knowledge base is set, every agent Legato starts has five [tools](/legato/agent-tools/mcp-tools/): `knowledge_create`, which creates a page, `knowledge_read`, which reads one, `knowledge_search`, which finds pages, `knowledge_edit`, which rewrites the text of a page it read, and `knowledge_append`, which adds a dated section to the end of one. Each agent is also told to search the knowledge base before it starts its work, and to write up what it works out that is worth keeping. Legato never puts a page into an agent's prompt: the agent reads what it needs. An agent gets its tools and this guidance when it starts, so an agent that was running when you set the knowledge base gets them when you restart it. When the vault cannot be reached, the tools are still offered and a call says why.
