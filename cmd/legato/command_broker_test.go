@@ -41,7 +41,7 @@ func TestACommandsSandboxedAgentGetsTheHostBroker(t *testing.T) {
 	t.Setenv("PATH", bin+":/usr/bin:/bin")
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_RUNTIME_DIR", runtime)
-	raw := []byte(fmt.Sprintf("data_dir: %q\ndb: {path: %q}\nagents: {default_tool: claude-code, peer_awareness: false, sandbox: {enabled: true}}\n", filepath.Join(root, "data"), filepath.Join(root, "store.db")))
+	raw := []byte(fmt.Sprintf("data_dir: %q\ndb: {path: %q}\nagents: {default_tool: claude-code, peer_awareness: false, sandbox: {enabled: true, backend: bwrap}}\n", filepath.Join(root, "data"), filepath.Join(root, "store.db")))
 	cfg, err := config.LoadBytes(raw)
 	if err != nil {
 		t.Fatal(err)

@@ -1,21 +1,45 @@
 package main
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/ipc"
 	"github.com/cpave3/legato/internal/engine/sandbox"
+	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
 )
 
+// sandboxBackend is the backend that builds this machine's sandbox
+// (agents.sandbox.backend; auto is Seatbelt on macOS, bwrap elsewhere).
+func sandboxBackend(cfg *config.Config) sandbox.Backend {
+	if cfg.Agents.Sandbox.ResolvedBackend(runtime.GOOS) == "seatbelt" {
+		return sandbox.Seatbelt{}
+	}
+	return sandbox.Bwrap{}
+}
+
+// sandboxClaudeToken reads agents.sandbox.claude_token from its store at
+// each spawn, so a token replaced in the store applies to the next agent;
+// nil when none is set.
+func sandboxClaudeToken(cfg *config.Config, db *store.Store) func(context.Context) (string, error) {
+	ref := cfg.Agents.Sandbox.ClaudeToken
+	if ref == "" || db == nil {
+		return nil
+	}
+	resolve := settingSecrets(cfg, db)
+	return func(ctx context.Context) (string, error) { return resolve(ctx, ref) }
+}
+
 // sandboxSettings is Legato's sandbox for the agents a process spawns, or
 // nil when agents.sandbox is off.
-func sandboxSettings(cfg *config.Config) *service.SandboxSettings {
+func sandboxSettings(cfg *config.Config, db *store.Store) *service.SandboxSettings {
 	if !cfg.Agents.Sandbox.Enabled {
 		return nil
 	}
@@ -34,7 +58,8 @@ func sandboxSettings(cfg *config.Config) *service.SandboxSettings {
 		installs[kind] = toolInstallPaths([]string{command})
 	}
 	return &service.SandboxSettings{
-		Backend: sandbox.Bwrap{},
+		Backend:     sandboxBackend(cfg),
+		ClaudeToken: sandboxClaudeToken(cfg, db),
 		Base: service.SandboxPlanInput{
 			Home: home, RuntimeDir: runtimeDir, ScratchDir: config.ResolveSandboxScratchDir(cfg),
 			DataDir: config.ResolveDataDir(cfg), ConfigPath: config.ResolveConfigPath(), XDGConfigHome: os.Getenv("XDG_CONFIG_HOME"),

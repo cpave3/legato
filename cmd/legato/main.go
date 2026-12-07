@@ -615,7 +615,7 @@ func runServeCmd(args []string) int {
 		}
 		agentSvc = service.NewAgentService(db, mgr, wd, withUsageNewWork(service.AgentServiceOptions{
 			ToolCheck:      processDoctor(cfg).SpawnCheck,
-			Sandbox:        sandboxSettings(cfg),
+			Sandbox:        sandboxSettings(cfg, db),
 			SandboxScratch: sandboxScratch(cfg),
 			Adapter:        defaultAdapter, Adapters: adapters,
 			ClaudeAccounts: cfg.ClaudeAccounts, AccountDataDir: config.ResolveDataDir(cfg), ClaudeManagedSettingsDir: claudeManagedSettingsDir(), KnowledgeGuidance: knowledgeGuidance(knowledgeFor(cfg, db)),
@@ -1055,7 +1055,7 @@ func runTUI() int {
 		agentSvc = service.NewAgentService(db, tmuxMgr, wd, withUsageNewWork(service.AgentServiceOptions{
 			ClaudeAccounts: cfg.ClaudeAccounts, AccountDataDir: config.ResolveDataDir(cfg), ClaudeManagedSettingsDir: claudeManagedSettingsDir(), KnowledgeGuidance: knowledgeGuidance(knowledgeFor(cfg, db)),
 			ToolCheck:         processDoctor(cfg).SpawnCheck,
-			Sandbox:           sandboxSettings(cfg),
+			Sandbox:           sandboxSettings(cfg, db),
 			SandboxScratch:    sandboxScratch(cfg),
 			Adapter:           defaultAdapter,
 			Adapters:          adapters,
@@ -1790,7 +1790,7 @@ func loadSwarmServiceForCLI() (service.SwarmService, *store.Store, int) {
 	agents := service.NewAgentService(db, tmuxMgr, wd, service.AgentServiceOptions{
 		ClaudeAccounts: cfg.ClaudeAccounts, AccountDataDir: config.ResolveDataDir(cfg), ClaudeManagedSettingsDir: claudeManagedSettingsDir(), KnowledgeGuidance: knowledgeGuidance(knowledgeFor(cfg, db)),
 		ToolCheck:              processDoctor(cfg).SpawnCheck,
-		Sandbox:                sandboxSettings(cfg),
+		Sandbox:                sandboxSettings(cfg, db),
 		SandboxScratch:         sandboxScratch(cfg),
 		Adapter:                defaultAdapter,
 		Adapters:               adapters,

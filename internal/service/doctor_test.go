@@ -234,6 +234,36 @@ func TestDoctorRequiredChecks(t *testing.T) {
 			t.Error("bwrap not required with the sandbox on")
 		}
 	})
+	t.Run("sandbox on with Seatbelt", func(t *testing.T) {
+		m := healthyMachine()
+		m.paths["sandbox-exec"] = "/usr/bin/sandbox-exec"
+		m.answer("sandbox-exec -n no-network /usr/bin/true", "", nil)
+		r := runDoctor(t, m, DoctorConfig{SandboxEnabled: true, SandboxBackend: "seatbelt"}, false)
+		got := required(r)
+		if !got["seatbelt"] || got["bwrap"] {
+			t.Errorf("required = %v: Seatbelt, not bwrap", got)
+		}
+		for _, c := range r.Checks {
+			if c.ID == "bwrap" {
+				t.Error("bubblewrap is checked on a Mac")
+			}
+		}
+		token := findCheck(t, r, "sandbox.claude_token")
+		if !token.Required || token.Result != DoctorFailed || !strings.Contains(token.Fix, "claude setup-token") {
+			t.Errorf("a Claude Code default with no token: %+v", token)
+		}
+		r = runDoctor(t, m, DoctorConfig{SandboxEnabled: true, SandboxBackend: "seatbelt", ClaudeTokenSet: true}, false)
+		if c := findCheck(t, r, "sandbox.claude_token"); c.Result != DoctorOK {
+			t.Errorf("with a token: %+v", c)
+		}
+	})
+	t.Run("bwrap's machine is never asked about Seatbelt", func(t *testing.T) {
+		for _, c := range runDoctor(t, healthyMachine(), DoctorConfig{SandboxEnabled: true}, false).Checks {
+			if c.ID == "seatbelt" || c.ID == "sandbox.claude_token" {
+				t.Errorf("%s checked with bwrap", c.ID)
+			}
+		}
+	})
 	t.Run("promoted by a setting", func(t *testing.T) {
 		r := runDoctor(t, healthyMachine(), DoctorConfig{RequiredBy: map[string]string{"gh": "PR tracking (github.auth: gh)", "gh.auth": "PR tracking (github.auth: gh)"}}, false)
 		c := findCheck(t, r, "gh.auth")

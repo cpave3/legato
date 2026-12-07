@@ -6,7 +6,6 @@ import (
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/ipc"
-	"github.com/cpave3/legato/internal/engine/sandbox"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/server"
 	"github.com/cpave3/legato/internal/service"
@@ -38,7 +37,7 @@ func pluginSandbox(cfg *config.Config) service.PluginSandbox {
 		}
 	}
 	return service.PluginSandbox{
-		Backend: sandbox.Bwrap{}, AgentState: state,
+		Backend: sandboxBackend(cfg), AgentState: state,
 		Base: service.SandboxPlanInput{
 			Home: home, RuntimeDir: ipc.SocketDir(), ScratchDir: config.ResolveSandboxScratchDir(cfg),
 			DataDir: config.ResolveDataDir(cfg), ConfigPath: config.ResolveConfigPath(), XDGConfigHome: os.Getenv("XDG_CONFIG_HOME"),

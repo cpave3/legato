@@ -44,3 +44,17 @@ func TestClaudeCodeWithNoCommandLaunchesClaudeFromPath(t *testing.T) {
 		t.Fatalf("launch = %q", launch)
 	}
 }
+
+// Inside Seatbelt, Claude Code's own sandbox (sandbox-exec too) cannot
+// start, so it is turned off: Legato's sandbox holds the agent instead.
+func TestClaudeLaunchTurnsItsSandboxOffInsideSeatbelt(t *testing.T) {
+	adapter := hooks.NewClaudeCodeAdapter("/usr/bin/legato")
+	adapter.SetLaunchArgs([]string{"--verbose"})
+	got := adapter.LaunchCommand(map[string]string{"LEGATO_SANDBOXED": "1", "LEGATO_SANDBOX_BACKEND": "seatbelt"}, "", "", "")
+	if !strings.HasSuffix(got, ` --settings '{"sandbox":{"enabled":false}}' --verbose`) {
+		t.Errorf("LaunchCommand() = %q", got)
+	}
+	if got := adapter.LaunchCommand(map[string]string{"LEGATO_SANDBOXED": "1", "LEGATO_SANDBOX_BACKEND": "bwrap"}, "", "", ""); strings.Contains(got, "--settings") {
+		t.Errorf("inside bwrap Claude Code keeps its own sandbox: %q", got)
+	}
+}

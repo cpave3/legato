@@ -149,7 +149,7 @@ After you edit the property list, run `bootout`, then `bootstrap` again. launchd
 
 On a Mac, also note:
 
-- **No sandbox.** Legato's sandbox is bubblewrap, which runs on Linux only. Leave `agents.sandbox.enabled` off. With it on, every agent that would start in the sandbox fails to start, saying that bwrap is not installed, and swarm and workflow agents always start in it. Without the sandbox, a Mac cannot run [the Reeve](/legato/using/reeve/), and as a [worker instance](/legato/running/instances/) it refuses every handoff. See [The sandbox](/legato/security/sandbox/).
+- **The sandbox is Seatbelt.** On a Mac, Legato's sandbox uses Seatbelt, which comes with macOS, instead of bubblewrap. Claude Code agents in it need a token, since the sandbox keeps them out of the Keychain. See [The sandbox on macOS](/legato/security/sandbox/#on-macos).
 - **The SSH agent.** macOS gives every process in your login session, launchd agents included, an `SSH_AUTH_SOCK` for its own ssh-agent. Legato uses 1Password's agent by itself only when `SSH_AUTH_SOCK` is empty and `~/.1password/agent.sock` exists, so on a Mac it keeps the macOS agent. To use 1Password's SSH agent, name its socket in `config.yaml`:
 
   ```yaml

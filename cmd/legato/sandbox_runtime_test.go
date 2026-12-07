@@ -50,7 +50,7 @@ func TestTheSandboxesAreToldLegatosXDGConfigHome(t *testing.T) {
 		t.Setenv("XDG_CONFIG_HOME", xdg)
 		cfg := &config.Config{}
 		cfg.Agents.Sandbox.Enabled = true
-		if got := sandboxSettings(cfg).Base.XDGConfigHome; got != xdg {
+		if got := sandboxSettings(cfg, nil).Base.XDGConfigHome; got != xdg {
 			t.Errorf("agents' sandbox: XDGConfigHome = %q, want %q", got, xdg)
 		}
 		if got := pluginSandbox(cfg).Base.XDGConfigHome; got != xdg {

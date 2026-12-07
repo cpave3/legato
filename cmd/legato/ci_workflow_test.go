@@ -44,6 +44,7 @@ type ghStep struct {
 
 type ghJob struct {
 	If          string            `yaml:"if"`
+	RunsOn      string            `yaml:"runs-on"`
 	Needs       stringList        `yaml:"needs"`
 	Permissions map[string]string `yaml:"permissions"`
 	Steps       []ghStep          `yaml:"steps"`
@@ -80,7 +81,7 @@ const stackGate = "!github.event.pull_request.stack || github.event.pull_request
 const sameRepository = "github.event.pull_request.head.repo.full_name == github.repository"
 
 var (
-	heavyJobs = []string{"go", "web", "packages", "docs"}
+	heavyJobs = []string{"go", "web", "packages", "docs", "macos"}
 	// Seconds each, and a single layer can break them on its own.
 	cheapJobs = []string{"paths", "migrations"}
 	stackJobs = []string{"stack", "stack-status"}
@@ -285,6 +286,28 @@ func TestStackWorkflowsLoadTheStackScript(t *testing.T) {
 			if _, err := os.Stat(filepath.Join("..", "..", m[1])); err != nil {
 				t.Errorf("%s requires %s: %v", name, m[1], err)
 			}
+		}
+	}
+}
+
+// Seatbelt runs only on a Mac: a job there runs its tests against the real
+// sandbox-exec, which skip everywhere else.
+func TestCIRunsTheSeatbeltTestsOnAMac(t *testing.T) {
+	t.Parallel()
+	job, ok := readWorkflow(t, "ci.yml").Jobs["macos"]
+	if !ok {
+		t.Fatal("ci.yml has no macos job")
+	}
+	if !strings.HasPrefix(job.RunsOn, "macos-") {
+		t.Errorf("macos job runs on %q", job.RunsOn)
+	}
+	var run string
+	for _, step := range job.Steps {
+		run += step.Run + "\n"
+	}
+	for _, want := range []string{"./internal/engine/sandbox", "./internal/service", "Seatbelt"} {
+		if !strings.Contains(run, want) {
+			t.Errorf("macos job does not run %s: %s", want, run)
 		}
 	}
 }

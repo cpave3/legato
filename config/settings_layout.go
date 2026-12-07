@@ -113,6 +113,7 @@ var settingLayout = map[string]settingPlace{
 	"agents.sandbox.default_mounts": {SectionSandbox, "What agents see", ""},
 	"agents.sandbox.docker.":        {SectionSandbox, "Docker", ""},
 	"agents.sandbox.backend":        {SectionSandbox, "Advanced", ""},
+	"agents.sandbox.claude_token":   {SectionSandbox, "Advanced", ""},
 	"agents.sandbox.scratch_dir":    {SectionSandbox, "Advanced", ""},
 
 	// The Reeve.

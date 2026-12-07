@@ -67,6 +67,11 @@ type Plan struct {
 	// NoNetwork gives the sandbox a network namespace of its own with
 	// nothing in it: no host network, no abstract sockets.
 	NoNetwork bool
+	// Forbidden are host paths the sandbox must never see. A backend that
+	// shows only what Mounts give (bwrap) needs nothing more; one that
+	// starts from the host's own files (Seatbelt) refuses them, before the
+	// mounts that may sit inside them.
+	Forbidden []string
 }
 
 // Backend builds a sandbox around a command.
@@ -76,6 +81,29 @@ type Backend interface {
 	Available() error
 	// Wrap returns the command line that runs command in a sandbox with plan.
 	Wrap(plan Plan, command []string) ([]string, error)
+}
+
+// ArgsFiler is a backend whose options go in a private file rather than on
+// the command line typed into a terminal (which cuts a line at 4096 bytes):
+// ArgsFileCommand writes args, a Wrap result without its command, to file
+// and returns the short line that runs them; the command follows it.
+// Backends without it get bwrap's --args file.
+type ArgsFiler interface {
+	ArgsFileCommand(args []string, file string) (string, error)
+}
+
+// AgentViewer is a backend whose sandbox shows paths other than the plan's
+// mounts say: AgentView is the plan as the agent sees it, for what must
+// map the agent's paths to the host's (the Docker proxy).
+type AgentViewer interface {
+	AgentView(plan Plan) Plan
+}
+
+// KeychainHider is a backend that keeps the agent from the system's
+// keychain, where an agent tool may keep its own login (Claude Code's on a
+// Mac): the tool must then be given its login another way.
+type KeychainHider interface {
+	HidesKeychain() bool
 }
 
 var errNotFound = errors.New("not found")

@@ -137,7 +137,7 @@ type HandoffAdvertHook struct {
 // Why a worker refuses every handoff, with what to do. A worker says them
 // in its advert; a main without an advert reads the sandbox from /api/meta.
 const (
-	refusesNoSandbox  = "its agents cannot run in Legato's sandbox, which needs Linux with bubblewrap (bwrap) on PATH and agents.sandbox.enabled"
+	refusesNoSandbox  = "its agents cannot run in Legato's sandbox, which needs agents.sandbox.enabled and its backend: bubblewrap (bwrap) on PATH on Linux, sandbox-exec on macOS"
 	refusesNoColumns  = "its board has no columns: run legato columns sync there, or restart legato serve, which seeds them"
 	refusesNoMCPTools = "its agents get no Legato tools, which a handed-off agent records its work with: turn on agents.mcp.enabled there"
 )

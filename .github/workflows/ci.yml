@@ -159,6 +159,30 @@ jobs:
       - name: Build for every release platform
         run: go test -count=1 -run '^TestLegatoBuilds' ./cmd/legato
 
+  # Seatbelt, macOS's sandbox, exists only on a Mac: its tests run the real
+  # sandbox-exec there and skip everywhere else. Only those run: the rest of
+  # the suite is the go job's, on Linux.
+  macos:
+    if: >-
+      github.event_name != 'pull_request' ||
+      !github.event.pull_request.stack ||
+      github.event.pull_request.stack.position == github.event.pull_request.stack.size
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Seatbelt
+        run: go test -count=1 -run 'Seatbelt' ./internal/engine/sandbox ./internal/service ./internal/engine/hooks
+
+      - name: Configuration
+        run: go test -count=1 -run 'Sandbox' ./config
+
   web:
     if: >-
       github.event_name != 'pull_request' ||
@@ -296,7 +320,7 @@ jobs:
   # conclusion, which stack.yml reads on a review. A cancelled run posts
   # nothing: the run that replaced it has marked the stack pending.
   stack-status:
-    needs: [stack, paths, migrations, go, web, packages, docs]
+    needs: [stack, paths, migrations, go, macos, web, packages, docs]
     if: >-
       !cancelled() && github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&

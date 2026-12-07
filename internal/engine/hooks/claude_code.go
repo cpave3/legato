@@ -169,6 +169,11 @@ func (a *ClaudeCodeAdapter) LaunchCommand(env map[string]string, brief, model, t
 	if _, ok := env["LEGATO_ROLE_PROMPT_FILE"]; ok && env["LEGATO_SESSION_POLICY"] != "resume" {
 		cmd += ` --append-system-prompt "$(cat $LEGATO_ROLE_PROMPT_FILE)"`
 	}
+	if ownSandboxCannotNest(env) {
+		// Claude Code's own sandbox is sandbox-exec, which cannot start
+		// inside Legato's: its commands would fail. Legato's holds it.
+		cmd += " --settings " + shellQuote(`{"sandbox":{"enabled":false}}`)
+	}
 	for _, arg := range a.launchArgs {
 		cmd += " " + shellQuote(arg)
 	}
@@ -359,3 +364,9 @@ func (a *ClaudeCodeAdapter) SetReviews(on bool) { a.reviewsOff = !on }
 // NeedsReviewsPrompt implements service.ReviewsPromptAdapter: nothing in
 // this tool's own prompts asks for a review tour, so the launch prompt does.
 func (a *ClaudeCodeAdapter) NeedsReviewsPrompt() bool { return true }
+
+// ownSandboxCannotNest says the agent runs in Legato's Seatbelt sandbox,
+// inside which an agent tool's own sandbox-exec cannot start.
+func ownSandboxCannotNest(env map[string]string) bool {
+	return env["LEGATO_SANDBOXED"] == "1" && env["LEGATO_SANDBOX_BACKEND"] == "seatbelt"
+}

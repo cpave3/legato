@@ -84,8 +84,9 @@ func keepGoCaches() {
 // the clipboard tools and the URL openers.
 var desktopTools = []string{"wl-copy", "xclip", "xsel", "pbcopy", "xdg-open", "open"}
 
-// shadowDesktopTools puts a no-op of each desktop tool first on PATH, so a
-// test that copies or opens a link reaches nothing outside the test root.
+// shadowDesktopTools puts a no-op of each desktop tool, and a security that
+// finds nothing, first on PATH, so a test that copies or opens a link or
+// reads a secret reaches nothing outside the test root.
 // wl-copy would otherwise stay alive to serve pastes, holding whatever the
 // suite had open (such as a shared lock) long after it ends.
 func shadowDesktopTools(bin string) error {
@@ -96,6 +97,13 @@ func shadowDesktopTools(bin string) error {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\ncat >/dev/null\n"), 0o700); err != nil {
 			return err
 		}
+	}
+	// macOS's Keychain tool, run against a test home with no keychain,
+	// makes macOS ask the operator where theirs went. This one finds and
+	// stores nothing, as security does for a missing item (exit 44).
+	keychain := "#!/bin/sh\necho 'security: The specified item could not be found in the keychain.' >&2\nexit 44\n"
+	if err := os.WriteFile(filepath.Join(bin, "security"), []byte(keychain), 0o700); err != nil {
+		return err
 	}
 	return os.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
@@ -119,7 +127,7 @@ func removeAll(root string) {
 // that session and to the running Legato.
 var sessionVars = []string{
 	"LEGATO_TASK_ID", "LEGATO_EXECUTION_ID", "LEGATO_SOCKET", "LEGATO_BIN",
-	"LEGATO_BROKER_SOCKET", "LEGATO_BROKER_TOKEN", "LEGATO_SANDBOXED",
+	"LEGATO_BROKER_SOCKET", "LEGATO_BROKER_TOKEN", "LEGATO_SANDBOXED", "LEGATO_SANDBOX_BACKEND",
 	"CHIMERA_MOD_DIRS", "CHIMERA_SERVER_SECRET", "CLAUDE_CODE_PLUGIN_DIRS",
 	"BASH_ENV", "ZDOTDIR", "LEGATO_USER_BASH_ENV", "LEGATO_USER_ZDOTDIR", "TMUX",
 	"LEGATO_GITHUB_API_URL", "LEGATO_GITHUB_TOKEN", "LEGATO_GH_REAL", "GH_TOKEN", "GH_CONFIG_DIR",
