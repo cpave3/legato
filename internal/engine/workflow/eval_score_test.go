@@ -272,3 +272,63 @@ func TestLoadRefusesAnOverlapWhoseWhereIsNotACondition(t *testing.T) {
 		t.Fatalf("diagnostics = %v; want one at where", diagnostics)
 	}
 }
+
+func TestAScoreOverAPartialSignalIsUnknownUnlessItsKnownPartSettlesIt(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, scorer, status, words string
+		pass                        bool
+		value                       float64
+	}{
+		{"a tool missing from partial calls", `{ name: s, kind: trace, at: run, type: pass, check: { count: { tool: legato/message_reeve, at_least: 1 } } }`, workflow.ScoreUnknown, "ring_overflow", false, 0},
+		{"at least met by the known calls", `{ name: s, kind: trace, at: run, type: pass, check: { count: { tool: legato/report_stage, at_least: 1 } } }`, workflow.ScoreScored, "", true, 1},
+		{"at most broken by the known calls", `{ name: s, kind: trace, at: run, type: pass, check: { count: { tool: legato/report_stage, at_most: 1 } } }`, workflow.ScoreScored, "", false, 0},
+		{"a known count as an amount", `{ name: s, kind: trace, at: run, type: amount, unit: count, check: { count: { tool: legato/report_stage, at_least: 1 } } }`, workflow.ScoreScored, "", true, 2},
+		{"a known count under an unsettled amount threshold", `{ name: s, kind: trace, at: run, type: amount, unit: count, threshold: { lt: 5 }, check: { count: { tool: legato/report_stage, at_least: 1 } } }`, workflow.ScoreUnknown, "ring_overflow", false, 0},
+		{"at most not settled", `{ name: s, kind: trace, at: run, type: pass, check: { count: { tool: legato/report_stage, at_most: 5 } } }`, workflow.ScoreUnknown, "ring_overflow", false, 0},
+		{"equals not settled", `{ name: s, kind: trace, at: run, type: pass, check: { count: { tool: legato/report_stage, equals: 2 } } }`, workflow.ScoreUnknown, "ring_overflow", false, 0},
+		{"the order of partial calls", `{ name: s, kind: trace, at: run, type: pass, check: { order: { tools: [knowledge/knowledge_search, legato/report_stage] } } }`, workflow.ScoreUnknown, "ring_overflow", false, 0},
+		{"a field of partial calls", `{ name: s, kind: trace, at: run, type: pass, check: { field: trace.tool_calls.total, equals: 3 } }`, workflow.ScoreUnknown, "ring_overflow", false, 0},
+		{"an upper bound over partial tokens", `{ name: s, kind: threshold, at: run, type: pass, metric: trace.tokens.total, threshold: { lt: 2000 } }`, workflow.ScoreUnknown, "some_attempts", false, 0},
+		{"an upper bound the known tokens break", `{ name: s, kind: threshold, at: run, type: pass, metric: trace.tokens.total, threshold: { lt: 1000 } }`, workflow.ScoreScored, "", false, 0},
+		{"a lower bound the known tokens meet", `{ name: s, kind: threshold, at: run, type: pass, metric: trace.tokens.total, threshold: { gte: 1000 } }`, workflow.ScoreScored, "", true, 1},
+		{"an upper bound over an unpriced cost", `{ name: s, kind: threshold, at: run, type: pass, metric: trace.cost_usd, threshold: { lte: 2 } }`, workflow.ScoreUnknown, "unpriced", false, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			in := scoreInput()
+			delete(in.Unknown, "trace.cost_usd")
+			in.Roots["trace"].(map[string]any)["cost_usd"] = 1.5
+			in.Partial = map[string]string{"trace.tool_calls": "partial (ring_overflow)", "trace.tokens": "partial (some_attempts)", "trace.cost_usd": "partial (unpriced)"}
+			got := workflow.ScoreScorer(scorer(t, c.scorer), in)
+			if got.Status != c.status || !strings.Contains(got.Reason, c.words) {
+				t.Fatalf("score = %+v; want %s saying %q", got, c.status, c.words)
+			}
+			if c.status != workflow.ScoreScored {
+				if got.Pass != nil || got.Value != nil {
+					t.Fatalf("an unknown score has a pass or a value: %+v", got)
+				}
+				return
+			}
+			if got.Pass == nil || *got.Pass != c.pass || *got.Value != c.value {
+				t.Fatalf("score = %+v; want pass %v, value %v", got, c.pass, c.value)
+			}
+		})
+	}
+}
+
+func TestAToolWhoseNameHasADotIsAddressable(t *testing.T) {
+	t.Parallel()
+	for _, s := range []string{
+		`{ name: s, kind: trace, at: run, type: pass, check: { count: { tool: github.create_issue, equals: 1 } } }`,
+		`{ name: s, kind: trace, at: run, type: pass, check: { field: trace.tool_calls.by_name.github.create_issue, equals: 1 } }`,
+	} {
+		in := scoreInput()
+		in.Roots["trace"].(map[string]any)["tool_calls"].(map[string]any)["by_name"].(map[string]any)["github.create_issue"] = int64(1)
+		got := workflow.ScoreScorer(scorer(t, s), in)
+		if got.Status != workflow.ScoreScored || got.Pass == nil || !*got.Pass {
+			t.Fatalf("%s: score = %+v", s, got)
+		}
+	}
+}

@@ -53,6 +53,15 @@ type ScoreInput struct {
 	// trace field (trace.cost_usd, trace.tool_calls) or a root (reference):
 	// its coverage and reason. A path under one is unknown, never missing.
 	Unknown map[string]string
+	// Partial says why only a part of what a path reads is known, by the
+	// path of a trace field (trace.tool_calls, trace.tokens, trace.cost_usd):
+	// its coverage and reason. Its value is what is known, a lower bound of
+	// the whole (calls lost to a full ring, attempts with no usage, calls
+	// with no price). A check over it is unknown unless that lower bound
+	// alone settles it: a count's at_least met, an at_most or equals already
+	// exceeded, a threshold's gt/gte met with no lt/lte, an lt/lte already
+	// broken. A tool missing from a partial by_name is unknown, never 0.
+	Partial map[string]string
 	// Unreadable says why what a path reads could not be read, by the path
 	// of a reference (reference.<name>) whose snapshot is gone or damaged:
 	// a path under one is an error (reference_unreadable), never missing.
@@ -123,6 +132,20 @@ func ScoreScorer(s Scorer, in ScoreInput) ScoreOutcome {
 		out.Status, out.Code, out.Reason = ScoreError, ScoreErrorBadPath, bad.Error()
 	case err != nil:
 		out.Status, out.Code, out.Reason = ScoreError, ScoreErrorBadScore, err.Error()
+	case reader.lowerBound != "" && s.Threshold != nil && s.Kind != ScorerKindThreshold && s.Type != ScorePass:
+		// The value is a lower bound: its own threshold is scored only if
+		// that bound settles it.
+		held, settled := s.Threshold.settledByLowerBound(value)
+		if !settled {
+			out.Status, out.Reason = ScoreUnknown, fmt.Sprintf("%s: %s", reason, reader.lowerBound)
+			break
+		}
+		out.Status, out.Reason = ScoreScored, reason
+		pass = pass && held
+		out.Value, out.Pass = &value, &pass
+		if s.Type == ScoreRatio {
+			out.Pass = &held
+		}
 	default:
 		out.Status, out.Reason = ScoreScored, reason
 		if s.Type == ScoreAmount && s.Threshold != nil && s.Kind != ScorerKindThreshold {
@@ -152,27 +175,54 @@ func ScoreScorer(s Scorer, in ScoreInput) ScoreOutcome {
 type scoreReader struct {
 	in   ScoreInput
 	read []string
+	// lowerBound is why the value scored is only a lower bound, when it is.
+	lowerBound string
 }
 
-// value is what a path reads: an unknownError when it is not known, and
-// exists false when it reads nothing.
+// value is what a path reads: an unknownError when it is not known, or
+// known only in part, and exists false when it reads nothing.
 func (r *scoreReader) value(text string) (any, bool, error) {
+	value, ok, partial, err := r.bound(text)
+	if err == nil && partial != "" {
+		return nil, false, &unknownError{path: text, reason: partial}
+	}
+	return value, ok, err
+}
+
+// bound is what a path reads, with why it is known only in part when it
+// is (its value then a lower bound of the whole).
+func (r *scoreReader) bound(text string) (any, bool, string, error) {
 	path, err := ParsePath(text)
 	if err != nil {
-		return nil, false, &badPathError{err.Error()}
+		return nil, false, "", &badPathError{err.Error()}
 	}
 	r.read = append(r.read, text)
 	names := pathNames(path)
+	partial := ""
 	for n := len(names); n >= 1; n-- {
-		if reason, ok := r.in.Unknown[strings.Join(names[:n], ".")]; ok {
-			return nil, false, &unknownError{path: text, reason: reason}
+		key := strings.Join(names[:n], ".")
+		if reason, ok := r.in.Unknown[key]; ok {
+			return nil, false, "", &unknownError{path: text, reason: reason}
 		}
-		if reason, ok := r.in.Unreadable[strings.Join(names[:n], ".")]; ok {
-			return nil, false, &unreadableError{path: text, reason: reason}
+		if reason, ok := r.in.Unreadable[key]; ok {
+			return nil, false, "", &unreadableError{path: text, reason: reason}
+		}
+		if reason, ok := r.in.Partial[key]; ok && partial == "" {
+			partial = reason
 		}
 	}
+	// A tool's name may hold a dot: everything after by_name. is its name.
+	if tool, ok := strings.CutPrefix(strings.Join(names, "."), TraceToolCallsByName); ok && len(names) == len(path) && strings.Contains(tool, ".") {
+		byName, found := reach(map[string]any(r.in.Roots), path[:3])
+		if !found {
+			return nil, false, partial, nil
+		}
+		object, _ := byName.(map[string]any)
+		value, found := object[tool]
+		return value, found, partial, nil
+	}
 	value, ok := reach(map[string]any(r.in.Roots), path)
-	return value, ok, nil
+	return value, ok, partial, nil
 }
 
 // must is a path's value, a badPathError when it reads nothing.
@@ -243,9 +293,26 @@ func (r *scoreReader) count(c CountCheck) (bool, float64, string, error) {
 	what := c.Of
 	if c.Tool != "" {
 		what = "calls of " + c.Tool
-		count, ok, err := r.value(TraceToolCallsByName + c.Tool)
+		count, ok, partial, err := r.bound(TraceToolCallsByName + c.Tool)
 		if err != nil {
 			return false, 0, "", err
+		}
+		if partial != "" {
+			// The known calls are a lower bound: a tool missing from them is
+			// not known to be uncalled.
+			number, isNumber := numberOf(count)
+			if !ok || !isNumber {
+				return false, 0, "", &unknownError{path: TraceToolCallsByName + c.Tool, reason: partial}
+			}
+			n = int(number)
+			exceeded := c.AtMost != nil && n > *c.AtMost || c.Equals != nil && n > *c.Equals
+			met := c.AtMost == nil && c.Equals == nil && c.AtLeast != nil && n >= *c.AtLeast
+			if !exceeded && !met {
+				return false, 0, "", &unknownError{path: TraceToolCallsByName + c.Tool, reason: partial}
+			}
+			held := met
+			r.lowerBound = partial
+			return held, float64(n), fmt.Sprintf("at least %d %s (%s): %s %s", n, what, partial, countBounds(c), holds(held)), nil
 		}
 		if ok {
 			number, isNumber := numberOf(count)
@@ -353,16 +420,40 @@ func (r *scoreReader) threshold(s Scorer) (bool, float64, string, error) {
 	if s.Threshold == nil {
 		return false, 0, "", errors.New("the scorer has no threshold")
 	}
-	value, err := r.must(s.Metric)
+	value, found, partial, err := r.bound(s.Metric)
 	if err != nil {
 		return false, 0, "", err
+	}
+	if !found {
+		return false, 0, "", &badPathError{fmt.Sprintf("%s reads nothing", s.Metric)}
 	}
 	number, ok := numberOf(value)
 	if !ok {
 		return false, 0, "", &badPathError{fmt.Sprintf("%s is not a number", s.Metric)}
 	}
+	if partial != "" {
+		held, settled := s.Threshold.settledByLowerBound(number)
+		if !settled {
+			return false, 0, "", &unknownError{path: s.Metric, reason: partial}
+		}
+		r.lowerBound = partial
+		return held, number, fmt.Sprintf("%s is at least %v (%s): %s %s", s.Metric, number, partial, s.Threshold.describe(), holds(held)), nil
+	}
 	held := s.Threshold.Passes(number)
 	return held, number, fmt.Sprintf("%s is %v: %s %s", s.Metric, number, s.Threshold.describe(), holds(held)), nil
+}
+
+// settledByLowerBound is whether a threshold holds of every value at least
+// bound, and whether bound alone settles it: an lt/lte it already breaks
+// fails, and gt/gte it meets with no lt/lte passes.
+func (t Threshold) settledByLowerBound(bound float64) (bool, bool) {
+	if t.LT != nil && bound >= *t.LT || t.LTE != nil && bound > *t.LTE {
+		return false, true
+	}
+	if t.LT == nil && t.LTE == nil && t.Passes(bound) {
+		return true, true
+	}
+	return false, false
 }
 
 func (t Threshold) describe() string {

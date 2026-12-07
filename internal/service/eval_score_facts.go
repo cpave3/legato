@@ -87,7 +87,7 @@ func derefString(s *string) string {
 
 // input is what a target's scorer reads.
 func (f *scoreFacts) input(view *store.WorkflowRunView, target scoreTarget) workflowengine.ScoreInput {
-	trace, unknown := f.traceRoot(target)
+	trace, unknown, partial := f.traceRoot(target)
 	in := workflowengine.ScoreInput{
 		Roots: map[string]any{
 			"inputs":  scoreJSONObject(view.Run.InputsJSON),
@@ -96,6 +96,7 @@ func (f *scoreFacts) input(view *store.WorkflowRunView, target scoreTarget) work
 			"trace":   trace,
 		},
 		Unknown: unknown,
+		Partial: partial,
 	}
 	if _, known := unknown["trace.tool_calls"]; !known {
 		in.ToolCalls = f.callNames(target)
@@ -207,10 +208,15 @@ func (f *scoreFacts) targetTrace(target scoreTarget) (*AttemptTrace, *StepTrace)
 	return nil, nil
 }
 
-// traceRoot is the trace as a target's scorer reads it, and why each signal
-// not known is not.
-func (f *scoreFacts) traceRoot(target scoreTarget) (map[string]any, map[string]string) {
-	root, unknown := map[string]any{}, map[string]string{}
+// traceRoot is the trace as a target's scorer reads it, why each signal not
+// known is not, and why each known only in part is (its value a lower bound,
+// which scores only where that bound settles a check).
+//
+// A partial(card_level) signal (stalls, heals, nudges: kept per card, not
+// per attempt) is read as known: it is the whole of what the card did, and
+// the stall scorer reads it as such (spec LEG-905 § Scorers).
+func (f *scoreFacts) traceRoot(target scoreTarget) (map[string]any, map[string]string, map[string]string) {
+	root, unknown, partial := map[string]any{}, map[string]string{}, map[string]string{}
 	coverage := f.traceCoverage(target)
 	values := f.traceValues(target)
 	for path, cov := range coverage {
@@ -219,9 +225,12 @@ func (f *scoreFacts) traceRoot(target scoreTarget) (map[string]any, map[string]s
 			unknown[path] = describeCoverage(cov)
 			continue
 		}
+		if cov.State == CoveragePartial && cov.Reason != "card_level" {
+			partial[path] = describeCoverage(cov)
+		}
 		setPath(root, strings.Split(strings.TrimPrefix(path, "trace."), "."), value)
 	}
-	return root, unknown
+	return root, unknown, partial
 }
 
 func describeCoverage(c Coverage) string {

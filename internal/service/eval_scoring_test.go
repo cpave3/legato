@@ -249,6 +249,52 @@ func TestATraceScorerCountsTheToolCallsOfTheStepsAttempt(t *testing.T) {
 	}
 }
 
+func TestACountOverPartialToolCallsIsUnknownUnlessTheKnownCallsSettleIt(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newScoringFixture(t)
+	f.writeEval(t, strings.Replace(scoredEval, "  - { name: quick", "  - { name: reeve, kind: trace, at: { step: check }, type: pass, check: { count: { tool: legato/message_reeve, at_least: 1 } } }\n  - { name: quick", 1))
+	f.scoring.Sweep(ctx)
+	f.workflows.OnRunEnded(f.scoring)
+	f.scoring.opts.Owner = func() bool { return false }
+	view := f.run(t, "")
+	f.scoring.opts.Owner = nil
+	var attempt store.WorkflowStepAttempt
+	for _, a := range view.Attempts {
+		if a.Path == "check" {
+			attempt = a
+		}
+	}
+	start, _ := parseStoreTime(attempt.StartedAt)
+	if err := f.db.CreateExecution(ctx, store.Execution{ID: "ex-check", Kind: store.ExecutionWorkflowAgent, Status: store.ExecutionRunning, StartedAt: start,
+		AgentKind: "fake", TaskID: view.Run.TaskID, WorkflowRunID: view.Run.ID, WorkflowAttemptID: attempt.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.RecordToolCapture(ctx, "ex-check", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.BeginToolCapture(ctx, "ex-check", store.ToolCallSourceNative, start); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.MarkToolCapturePartial(ctx, "ex-check", "ring_overflow"); err != nil {
+		t.Fatal(err)
+	}
+	ms := start.UnixMilli()
+	if err := f.db.UpsertToolCalls(ctx, []store.AgentToolCall{
+		{ExecutionID: "ex-check", CallID: "c1", RawName: "mcp__legato__report_stage", Name: "legato/report_stage", MCPServer: "legato", StartedMs: &ms, EndedMs: &ms, Outcome: store.ToolCallOK},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.scoring.Sweep(ctx)
+	got := f.scores(t, view.Run.ID)
+	// One call seen settles at_least 1.
+	wantScored(t, onlyScore(t, got, "staged"), true, 1)
+	// A tool not among the calls kept may be among those lost: unknown.
+	if reeve := onlyScore(t, got, "reeve"); reeve.Status != workflowengine.ScoreUnknown || reeve.Pass != nil || !strings.Contains(reeve.Reason, "ring_overflow") {
+		t.Fatalf("reeve = %+v", reeve)
+	}
+}
+
 func TestACheckOverAStepsEffectsReadsTheCapturedEffectOfAShadow(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
