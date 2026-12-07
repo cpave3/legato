@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"log"
 	"slices"
 	"strconv"
 	"strings"
@@ -97,12 +98,18 @@ type workOwners struct {
 	choices  map[threadKey]string  // nil until it is read
 	// all says every task, run and loop has been read, allRefs every ref.
 	all, allRefs bool
+	// resolving are the refs being worked out, outermost first, for the
+	// cycle guard; cycles the cycles already warned of.
+	resolving []threadKey
+	cycles    map[string]bool
+	warn      func(format string, args ...any)
 }
 
 func newWorkOwners(db *store.Store) *workOwners {
 	return &workOwners{db: db, tasks: map[string]*store.WorkTask{}, runs: map[string]*store.WorkRun{},
 		cards: map[string][]string{}, loops: map[string]*store.WorkLoop{}, agents: map[string]*store.WorkAgent{},
-		refs: map[threadKey]*store.WorkRef{}, repos: map[string][]store.Task{}, runOwner: map[string]*workOwner{}}
+		refs: map[threadKey]*store.WorkRef{}, repos: map[string][]store.Task{}, runOwner: map[string]*workOwner{},
+		cycles: map[string]bool{}, warn: log.Printf}
 }
 
 func (o *workOwners) failed(err error) bool {
@@ -139,10 +146,12 @@ func (o *workOwners) readAll(ctx context.Context) {
 	o.all = true
 }
 
+// addRuns, addLoops and addRefs remember copies, never pointers into the
+// caller's slice, which the caller may reorder after (LEG-955).
 func (o *workOwners) addRuns(runs []store.WorkRun) {
-	for i := range runs {
-		if _, known := o.runs[runs[i].ID]; !known {
-			o.runs[runs[i].ID] = &runs[i]
+	for _, run := range runs {
+		if _, known := o.runs[run.ID]; !known {
+			o.runs[run.ID] = &run
 		}
 	}
 }
@@ -156,8 +165,8 @@ func (o *workOwners) addCards(cards []store.WorkRunCard) {
 }
 
 func (o *workOwners) addLoops(loops []store.WorkLoop) {
-	for i := range loops {
-		o.loops[loops[i].ID] = &loops[i]
+	for _, loop := range loops {
+		o.loops[loop.ID] = &loop
 	}
 }
 
@@ -206,16 +215,35 @@ func (o *workOwners) taskRow(ctx context.Context, id string) *store.WorkTask {
 // parent's, a run's own task its run's, an ephemeral task its own. A Reeve
 // session's task, and one that is gone, are no work.
 func (o *workOwners) task(ctx context.Context, id string) string {
-	row := o.taskRow(ctx, id)
-	switch {
-	case row == nil || row.Kind == store.TaskKindReeve:
-		return ""
-	case row.Parent != "":
-		return o.task(ctx, row.Parent)
-	case row.OwnRun != "":
-		return o.run(ctx, row.OwnRun).Task
+	var line []string
+	for {
+		row := o.taskRow(ctx, id)
+		switch {
+		case row == nil || row.Kind == store.TaskKindReeve:
+			return ""
+		case row.Parent != "":
+			if slices.Contains(line, row.ID) {
+				o.cycle(threadTask, append(line, row.ID))
+				return ""
+			}
+			line = append(line, row.ID)
+			id = row.Parent
+			continue
+		case row.OwnRun != "":
+			return o.run(ctx, row.OwnRun).Task
+		}
+		return row.ID
 	}
-	return row.ID
+}
+
+// cycle warns, once for each, of a cycle the rules met, which they resolve
+// to no owner.
+func (o *workOwners) cycle(kind string, keys []string) {
+	named := kind + " cycle: " + strings.Join(keys, " → ")
+	if !o.cycles[named] {
+		o.cycles[named] = true
+		o.warn("links: %s; no owner", named)
+	}
 }
 
 // named is the owner a rule finds in a task, none when the task is no
@@ -607,6 +635,14 @@ func sourceNames(r *store.WorkRef) threadKey {
 }
 
 func (o *workOwners) refByID(ctx context.Context, key threadKey) workOwner {
+	if at := slices.Index(o.resolving, key); at >= 0 {
+		var keys []string
+		for _, k := range append(o.resolving[at:], key) {
+			keys = append(keys, k.Kind+" "+k.ID)
+		}
+		o.cycle("source key", keys)
+		return workOwner{}
+	}
 	r, read := o.refs[key]
 	if !read && !o.allRefs {
 		var err error
@@ -618,11 +654,13 @@ func (o *workOwners) refByID(ctx context.Context, key threadKey) workOwner {
 	if r == nil {
 		return workOwner{}
 	}
+	o.resolving = append(o.resolving, key)
+	defer func() { o.resolving = o.resolving[:len(o.resolving)-1] }()
 	return o.ref(ctx, r)
 }
 
 func (o *workOwners) addRefs(refs []store.WorkRef) {
-	for i := range refs {
-		o.refs[threadKey{refs[i].Kind, refs[i].ID}] = &refs[i]
+	for _, ref := range refs {
+		o.refs[threadKey{ref.Kind, ref.ID}] = &ref
 	}
 }
