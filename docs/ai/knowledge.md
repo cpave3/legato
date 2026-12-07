@@ -14,7 +14,7 @@ Section `knowledge` of Settings (`config.SectionKnowledge`, right after Learn), 
 | `knowledge.obsidian.vault` | string | Knowledge base | the vault's folder: absolute or `~/…` (`checkKnowledgeVault`); `~/` is expanded when used |
 | `knowledge.obsidian.folder` | string | Knowledge base | a folder inside the vault, relative, with no `..` and no leading `/` (`checkKnowledgeFolder`); empty: the vault |
 
-`config.ValidateKnowledgeConfig` (called from `config.Load`) refuses a bad pinned value; the registry's `Check`s refuse one saved in the database. `driver: obsidian` with no vault is configured but unavailable, not off. The web catalog's `knowledge` section lists the group "Knowledge base" only; LEG-848 adds "Obsidian Sync" with its setting, and LEG-846 the health card.
+`config.ValidateKnowledgeConfig` (called from `config.Load`) refuses a bad pinned value; the registry's `Check`s refuse one saved in the database. `driver: obsidian` with no vault is configured but unavailable, not off. The web catalog's `knowledge` section lists the group "Knowledge base" only; LEG-848 adds "Obsidian Sync" with its setting. The health card (LEG-846; § Health in Settings) sits in the lead group, beside `knowledge.driver`.
 
 ### The seam
 
@@ -37,7 +37,11 @@ A call makes its driver from the live configuration (`KnowledgeService.root`, th
 
 `Configured(ctx)` says whether a driver is set, read from the live configuration on each call: true while the vault cannot be used too, false when the configuration cannot be read. It is what lists the agent tools.
 
-`Health(ctx)` is `KnowledgeHealth{Configured, Driver, Root, State, Detail}`: `off` (not configured); `vault_not_set` (detail `no vault set`); `invalid_folder` for a vault that overlaps the data folder; `error` with `Configured: false` when the configuration cannot be read; else the driver's state (`ok`, `vault_missing`, `invalid_folder`, `root_missing`, `not_readable`, `not_writable`).
+`Health(ctx)` is `KnowledgeHealth{Configured, Driver, Root, State, Detail, Vault, Folder}`: `off` (not configured); `vault_not_set` (detail `no vault set`); `invalid_folder` for a vault that overlaps the data folder; `error` with `Configured: false` when the configuration cannot be read; else the driver's state (`ok`, `vault_missing`, `invalid_folder`, `root_missing`, `not_readable`, `not_writable`). `Vault` is the vault setting made absolute (`~/` expanded, no links resolved) and `Folder` the folder setting cleaned, `""` for the vault itself; both are `""` with no driver.
+
+### Health in Settings
+
+`GET /api/knowledge/health` (`internal/server/knowledge_health.go`, class read; LEG-846) is `KnowledgeService.HealthReport(ctx)` (`internal/service/knowledge_health.go`): `Health` with the `knowledge_scans` row of its `Root` (`store.KnowledgeScanByRoot`). Every value is probed now or read from the database, so every Legato on the data folder answers the same. The answer: `configured`, `driver`, `vault`, `folder`, `root`, `state` and `detail`, always strings (`""` when unset), then the scan's fields, the only ones that can be `null`: `last_scan_at`, `page_count` and `conflicted` (null until a scan has completed; a row `MarkKnowledgeScanUnavailable` wrote alone has no scan), `unavailable_since` and `error` (null while the root can be read). With no root (`off`, `vault_not_set`, or the configuration unreadable) no scan is read and every scan field is null; a scan that cannot be read is a `500`. `503` on a server with no knowledge service (`Server.SetKnowledge`, which both web servers call with `knowledgeFor`). It is a struct with named fields so the sync's state (LEG-848, LEG-850) can be added. The web card is described in [Web UI](web-ui.md), **Knowledge base health**.
 
 ### The page
 
