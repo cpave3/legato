@@ -161,8 +161,14 @@ func (s *agentSpawn) chooseAgent(ctx context.Context) error {
 	if opt.Account != "" && opt.AgentKind == "" && opt.SessionPolicy != "resume" {
 		opt.AgentKind = "claude-code"
 	}
-	profiled := s.followsProfile(ctx)
-	if profiled {
+	named := opt.UsageProfile != ""
+	profiled := named || s.followsProfile(ctx)
+	switch {
+	case named:
+		if err := s.takeProfile(ctx); err != nil {
+			return err
+		}
+	case profiled:
 		if err := s.followProfile(ctx); err != nil {
 			return err
 		}
@@ -209,6 +215,28 @@ func (s *agentSpawn) followProfile(ctx context.Context) error {
 	s.profile = defaults.Profile
 	if s.opt.Tier == "" {
 		s.opt.Tier = defaults.Tier
+	}
+	return nil
+}
+
+// takeProfile takes the tool, tier and account of the usage profile the
+// spawn names, ahead of the active one: an eval's profile variant.
+func (s *agentSpawn) takeProfile(ctx context.Context) error {
+	name := s.opt.UsageProfile
+	if s.a.usageProfile == nil {
+		return fmt.Errorf("usage profile %q: usage profiles are not known here", name)
+	}
+	defaults, err := s.a.usageProfile(ctx, name)
+	if err != nil {
+		return fmt.Errorf("usage profile %q: %w", name, err)
+	}
+	if defaults.Agent == "" {
+		return fmt.Errorf("usage profile %q names no agent tool", name)
+	}
+	s.opt.AgentKind, s.opt.Tier, s.opt.Account = defaults.Agent, defaults.Tier, defaults.Account
+	s.profile = name
+	if defaults.Profile != "" {
+		s.profile = defaults.Profile
 	}
 	return nil
 }

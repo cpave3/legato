@@ -47,6 +47,9 @@ type ResolvedWorkflowStep struct {
 	// WorkflowHooksOff are the managed hooks the workflow turns off for its
 	// agents (managed_hooks.off).
 	WorkflowHooksOff []string
+	// Variant is the variant an eval bound to the run, when it applies to
+	// this step (RunVariant.AppliesTo); its agent spawns with it.
+	Variant *RunVariant
 }
 
 // hookOffs are the managed hooks the step and its workflow turn off for the
@@ -331,7 +334,7 @@ func (s *WorkflowService) createRun(ctx context.Context, definition *workfloweng
 	inputsJSON, _ := json.Marshal(inputs)
 	run := store.WorkflowRun{ID: runID, WorkflowName: definition.Name, WorkflowTitle: runTitle, DefinitionSource: definition.Source, DefinitionDigest: digestBytes(definitionJSON), DefinitionJSON: string(definitionJSON), InputsJSON: string(inputsJSON), Status: "running", CurrentStepID: definition.Steps[0].ID, TaskID: taskID, RelatedTaskID: relatedTaskID,
 		TriggerRequestID: link.TriggerRequestID, ParentRunID: link.ParentRunID, ParentStepPath: link.ParentStepPath, ParentAttempt: link.ParentAttempt, SchemaVersion: definition.SchemaVersion,
-		TrialMode: link.TrialMode}
+		TrialMode: link.TrialMode, VariantJSON: link.VariantJSON}
 	// The run reaches its own steps when it starts; a nested scope's steps
 	// are created when the run reaches them.
 	steps := stepInstances(runID, "", nil, definition.Steps)

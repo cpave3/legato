@@ -258,6 +258,12 @@ type AgentSpawnOptions struct {
 	Ephemeral        bool                        // internal: omit task-linked session identity
 	Assignment       string                      // standalone workflow assignment; distinct from swarm role prompts
 	ExtraEnv         map[string]string           // trusted Legato-owned workflow identity values
+
+	// UsageProfile names the usage profile the agent's tool, tier and
+	// account come from, whatever profile is active: an eval's profile
+	// variant (LEG-918). AgentKind, Tier and Account are left empty with it.
+	UsageProfile string `json:"usage_profile,omitempty"`
+
 	// ResumeAccount moves a resumed Claude Code conversation to this
 	// Claude account ("default" for the implicit one): its files are
 	// copied into that account's folder, and it resumes there. Empty
@@ -456,6 +462,7 @@ type LearningPromptProvider interface {
 
 type agentService struct {
 	newWorkDefaults          func(context.Context, string) (NewWorkDefaults, error)
+	usageProfile             func(context.Context, string) (NewWorkDefaults, error)
 	newWorkInspector         CheckoutInspector
 	claudeAccounts           []config.ClaudeAccount
 	claudeManagedSettingsDir string
@@ -703,6 +710,10 @@ type AgentServiceOptions struct {
 	// uses Adapter; callback failures refuse the spawn before launch
 	// validation.
 	NewWorkDefaults func(ctx context.Context, repo string) (NewWorkDefaults, error)
+	// UsageProfile reads the usage profile of that name, whether or not it
+	// is active: what a spawn naming one (AgentSpawnOptions.UsageProfile)
+	// takes. An error, an unknown name included, refuses the spawn.
+	UsageProfile func(ctx context.Context, name string) (NewWorkDefaults, error)
 	// NewWorkInspector reads the repository of a working directory a spawn
 	// names, for its usage defaults only (CheckoutInspector when nil). It
 	// does not turn on code-context capture, which CheckoutInspector does.
@@ -879,6 +890,7 @@ func NewAgentService(s *store.Store, tmux TmuxManager, workDir string, opts ...A
 	if len(opts) > 0 {
 		svc.adapter = opts[0].Adapter
 		svc.newWorkDefaults = opts[0].NewWorkDefaults
+		svc.usageProfile = opts[0].UsageProfile
 		svc.newWorkInspector = opts[0].NewWorkInspector
 		svc.claudeAccounts = slices.Clone(opts[0].ClaudeAccounts)
 		svc.claudeManagedSettingsDir = opts[0].ClaudeManagedSettingsDir

@@ -23,7 +23,19 @@ func evalServiceFor(cfg *config.Config, db *store.Store) *service.EvalService {
 		Workflows: func(context.Context) []*workflowengine.Definition {
 			return workflowengine.WithBuiltIns(workflowengine.DiscoverFolders(workflowFolders(repositories())), service.BuiltInWorkflows()...).Definitions
 		},
+		Checks: []workflowengine.EvalCheck{service.VariantCheck(service.VariantCheckOptions{Config: evalVariantConfig(cfg, db)})},
 	})
+}
+
+// evalVariantConfig is the configuration variants are checked against:
+// the effective one (settings kept in the database over config.yaml) when
+// the database is open, else config.yaml's. A variant's tool needs no list
+// of its own: a tool Legato has no adapters.<agent>.tiers for has no tier.
+func evalVariantConfig(cfg *config.Config, db *store.Store) func() (*config.Config, error) {
+	if db == nil {
+		return func() (*config.Config, error) { return cfg, nil }
+	}
+	return func() (*config.Config, error) { return settingsFor(db).Effective(context.Background()) }
 }
 
 // evalCommandService is the eval service a command reads: with the

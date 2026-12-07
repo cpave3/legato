@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/store"
@@ -23,6 +24,22 @@ func usageNewWorkDefaults(db *store.Store) func(context.Context, string) (servic
 		sel, err := usageSelection(ctx, db, repo)
 		p := sel.Profile
 		return service.NewWorkDefaults{Agent: p.Agent, Tier: p.Tier, Account: p.Account, Profile: p.Name}, err
+	}
+}
+
+// usageProfileNamed reads a usage profile by name under the live usage
+// settings, whether or not it is active: an eval's profile variant.
+func usageProfileNamed(db *store.Store) func(context.Context, string) (service.NewWorkDefaults, error) {
+	return func(ctx context.Context, name string) (service.NewWorkDefaults, error) {
+		live, err := settingsFor(db).Effective(ctx)
+		if err != nil {
+			return service.NewWorkDefaults{}, err
+		}
+		p, ok := service.UsageProfileNamed(live.Usage.Profiles, name)
+		if !ok {
+			return service.NewWorkDefaults{}, fmt.Errorf("%q is not a usage profile", name)
+		}
+		return service.NewWorkDefaults{Agent: p.Agent, Tier: p.Tier, Account: p.Account, Profile: p.Name}, nil
 	}
 }
 
@@ -55,6 +72,7 @@ func applyProfileReviewer(defaults service.ReviewPassSettings, r config.UsagePro
 // runtime (the TUI, serve and commands) builds its agent service with it.
 func withUsageNewWork(opts service.AgentServiceOptions, db *store.Store) service.AgentServiceOptions {
 	opts.NewWorkDefaults = usageNewWorkDefaults(db)
+	opts.UsageProfile = usageProfileNamed(db)
 	opts.NewWorkInspector = checkoutInspector()
 	return opts
 }

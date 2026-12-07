@@ -1,0 +1,217 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/cpave3/legato/internal/engine/store"
+	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+)
+
+// Variants at spawn (LEG-918, spec LEG-905 § Variants). An eval binds a
+// variant to a run it starts (shadow, pure) or picks for (rotate); the
+// steps the variant lists spawn their agents with it, ahead of the step's
+// own agent, tier and account, its macro's and the usage profile:
+// variant > step > macro > profile > default. The definition and its
+// digest are never changed.
+
+// RunVariant is a variant bound to a run: the eval that bound it, the
+// variant, and the steps it applies to (IDs, or loop/ID for a step in a
+// loop; the eval's subject.step and steps).
+type RunVariant struct {
+	Eval    string                 `json:"eval"`
+	Variant workflowengine.Variant `json:"variant"`
+	Steps   []string               `json:"steps"`
+}
+
+// RunVariantFor is the variant of an eval as a run binds it: applied to
+// its subject step and the steps it lists.
+func RunVariantFor(e *workflowengine.Eval, v workflowengine.Variant) RunVariant {
+	bound := RunVariant{Eval: e.Name, Variant: v}
+	if e.Subject.Step != "" {
+		bound.Steps = append(bound.Steps, e.Subject.Step)
+	}
+	for _, step := range e.Steps {
+		if step != e.Subject.Step {
+			bound.Steps = append(bound.Steps, step)
+		}
+	}
+	return bound
+}
+
+// AppliesTo says whether the variant changes the step at path (a run's
+// step path, whose loop passes are numbers) with that ID.
+func (v *RunVariant) AppliesTo(path, id string) bool {
+	if v == nil || v.Variant.IsBaseline() {
+		return false
+	}
+	_, last := workflowengine.SplitStepPath(path)
+	return last == id && v.lists([]string{path})
+}
+
+// definitionPath is a run's step path without its loop passes: the path
+// of the step in the definition, as an eval names it.
+func definitionPath(path string) string {
+	parts := strings.Split(path, "/")
+	kept := parts[:0]
+	for _, part := range parts {
+		if _, err := strconv.Atoi(part); err == nil {
+			continue
+		}
+		kept = append(kept, part)
+	}
+	return strings.Join(kept, "/")
+}
+
+// apply puts the variant on a spawn's agent, tier and account, over what
+// the step and its macro chose. A profile variant names the usage profile
+// the spawn takes its tool, tier and account from (AgentSpawnOptions.
+// UsageProfile), so the step's choice is cleared.
+func (v *RunVariant) apply(kind, tier, account *string, profile *string) {
+	if v == nil || v.Variant.IsBaseline() {
+		return
+	}
+	if v.Variant.Profile != "" {
+		*kind, *tier, *account, *profile = "", "", "", v.Variant.Profile
+		return
+	}
+	*kind, *tier, *account = v.Variant.Agent, v.Variant.Tier, v.Variant.Account
+}
+
+// EvalRunOptions are what an eval starts a run with: its trial mode
+// (store.TrialShadow or store.TrialPure; "" for a real run, as rotate
+// starts) and the variant bound to it (nil for none).
+type EvalRunOptions struct {
+	TrialMode string
+	Variant   *RunVariant
+}
+
+// StartEvalRun starts a run for an eval: a trial when TrialMode says so,
+// with the variant bound to it.
+func (s *WorkflowService) StartEvalRun(ctx context.Context, definition *workflowengine.Definition, rawInputs map[string]string, opts EvalRunOptions) (*store.WorkflowRunView, error) {
+	if opts.TrialMode != "" && opts.TrialMode != store.TrialShadow && opts.TrialMode != store.TrialPure {
+		return nil, fmt.Errorf("trial mode must be %s, %s or none, not %q", store.TrialShadow, store.TrialPure, opts.TrialMode)
+	}
+	link := store.WorkflowRun{TrialMode: opts.TrialMode}
+	if opts.Variant != nil {
+		data, err := json.Marshal(opts.Variant)
+		if err != nil {
+			return nil, err
+		}
+		link.VariantJSON = string(data)
+	}
+	return s.startRun(ctx, definition, rawInputs, link)
+}
+
+// RunVariantOf is the variant bound to a run, nil for none.
+func RunVariantOf(ctx context.Context, db *store.Store, runID string) (*RunVariant, error) {
+	view, err := db.GetWorkflowRun(ctx, runID)
+	if err != nil {
+		return nil, err
+	}
+	return parseRunVariant(view.Run.VariantJSON)
+}
+
+func parseRunVariant(text string) (*RunVariant, error) {
+	if strings.TrimSpace(text) == "" {
+		return nil, nil
+	}
+	var bound RunVariant
+	if err := json.Unmarshal([]byte(text), &bound); err != nil {
+		return nil, fmt.Errorf("the run's variant: %w", err)
+	}
+	return &bound, nil
+}
+
+// UnknownTier is an observed tier Legato did not record: an agent started
+// before launch tiers were kept (LEG-908).
+const UnknownTier = "?"
+
+// ObservedVariant is what a run's agents were observed running, each list
+// sorted and without repeats: the agent tools, tiers ("" for the base
+// launch arguments, UnknownTier when not recorded), models, accounts and
+// usage profiles. More than one value in a list means its agents differed.
+// A score snapshots it when it is taken (LEG-912); a scorecard groups by it
+// (LEG-924).
+type ObservedVariant struct {
+	Agents   []string `json:"agents,omitempty"`
+	Tiers    []string `json:"tiers,omitempty"`
+	Models   []string `json:"models,omitempty"`
+	Accounts []string `json:"accounts,omitempty"`
+	Profiles []string `json:"profiles,omitempty"`
+	// Executions is how many agents it was read from: none means nothing
+	// was observed, which is unknown, never the baseline.
+	Executions int `json:"executions"`
+}
+
+// ObserveRunVariant reads a run's observed variant from its agents: those
+// of the steps its bound variant lists, or every agent of a run with none.
+func ObserveRunVariant(ctx context.Context, db *store.Store, runID string) (ObservedVariant, error) {
+	view, err := db.GetWorkflowRun(ctx, runID)
+	if err != nil {
+		return ObservedVariant{}, err
+	}
+	bound, err := parseRunVariant(view.Run.VariantJSON)
+	if err != nil {
+		return ObservedVariant{}, err
+	}
+	facts, err := db.RunAgentFacts(ctx, runID)
+	if err != nil {
+		return ObservedVariant{}, err
+	}
+	seen := map[*[]string]map[string]bool{}
+	var out ObservedVariant
+	note := func(list *[]string, value string) {
+		if seen[list] == nil {
+			seen[list] = map[string]bool{}
+		}
+		if !seen[list][value] {
+			seen[list][value] = true
+			*list = append(*list, value)
+		}
+	}
+	for _, fact := range facts {
+		if bound != nil && !bound.lists(fact.Paths) {
+			continue
+		}
+		out.Executions++
+		note(&out.Agents, fact.AgentKind)
+		tier := UnknownTier
+		if fact.LaunchTier != nil {
+			tier = *fact.LaunchTier
+		}
+		note(&out.Tiers, tier)
+		for _, model := range fact.Models {
+			note(&out.Models, model)
+		}
+		if fact.Account != "" {
+			note(&out.Accounts, fact.Account)
+		}
+		if fact.Profile != "" {
+			note(&out.Profiles, fact.Profile)
+		}
+	}
+	for _, list := range []*[]string{&out.Agents, &out.Tiers, &out.Models, &out.Accounts, &out.Profiles} {
+		slices.Sort(*list)
+	}
+	return out, nil
+}
+
+// lists says whether any of a run's step paths is one the variant lists,
+// whatever the variant (the baseline's steps are observed too).
+func (v *RunVariant) lists(paths []string) bool {
+	for _, path := range paths {
+		_, id := workflowengine.SplitStepPath(path)
+		scoped := definitionPath(path)
+		for _, ref := range v.Steps {
+			if ref == id || ref == scoped {
+				return true
+			}
+		}
+	}
+	return false
+}

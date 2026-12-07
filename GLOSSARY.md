@@ -459,7 +459,7 @@ The world a case starts in: a repository at a commit or a scratch folder, plus s
 _Avoid_: seed, setup, environment
 
 **Variant**:
-One choice of agent tool and tier (and account), or of usage profile, that a subject runs under. The baseline variant changes nothing.
+One choice of agent tool and tier (and account), or of usage profile, that a subject runs under. The baseline variant changes nothing. Bound to a run, it applies when the steps it lists start their agents, ahead of the step, its macro and the usage profile.
 _Avoid_: arm, config, model
 
 **Trial**:
