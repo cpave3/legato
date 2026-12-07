@@ -32,6 +32,21 @@ knowledge:
 
 The vault cannot be Legato's data folder, hold it, or lie inside it. Legato refuses such a vault when it is used.
 
+### Is it working?
+
+The top of **Settings › Knowledge** says whether the knowledge base works, read again every 30 seconds while the section is open:
+
+| It says | What to do |
+| --- | --- |
+| No knowledge base. Choose a driver to give agents one. | Set **Knowledge base** to `obsidian`. |
+| Set the vault's folder. | Set **Obsidian vault**. |
+| The vault folder … is missing. Is its disk mounted? | Mount the disk, or correct the path. |
+| The folder … is not in the vault. Check its name, or wait for Obsidian Sync to bring it. | Correct **Folder in the vault**, or create the folder in Obsidian. |
+| Legato cannot write to … | Give the user Legato runs as write access to the folder. |
+| 120 pages · scanned 3m ago | Nothing: it works. Before the first read of the folder it says **Not scanned yet**. |
+
+It also says since when the folder has been unavailable, and how many [conflicted copies](#pages-written-outside-legato) Obsidian Sync has left there. Every Legato on the same data folder shows the same.
+
 ## Agents and the knowledge base
 
 While a knowledge base is set, every agent Legato starts has five [tools](/legato/agent-tools/mcp-tools/): `knowledge_create`, which creates a page, `knowledge_read`, which reads one, `knowledge_search`, which finds pages, `knowledge_edit`, which rewrites the text of a page it read, and `knowledge_append`, which adds a dated section to the end of one. Each agent is also told to search the knowledge base before it starts its work, and to write up what it works out that is worth keeping. Legato never puts a page into an agent's prompt: the agent reads what it needs. An agent gets its tools and this guidance when it starts, so an agent that was running when you set the knowledge base gets them when you restart it. When the vault cannot be reached, the tools are still offered and a call says why.

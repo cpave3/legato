@@ -126,6 +126,7 @@ type Server struct {
 	workItems     WorkItems
 	preparing     preparingAgents
 	tints         TintService
+	knowledge     KnowledgeHealthSource
 	themes        ThemePreferenceService
 	usage         SubscriptionUsageSource
 	// tokenUsage makes token usage reports; nil without one.
@@ -251,6 +252,7 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/workspaces", s.workspacesHandler())
 	mux.HandleFunc("/api/settings", s.settingsHandler())
 	mux.HandleFunc("/api/settings/tint", s.tintHandler())
+	mux.HandleFunc("GET /api/knowledge/health", s.knowledgeHealthHandler())
 	mux.HandleFunc("/api/settings/theme", s.themePreferenceHandler())
 	mux.HandleFunc("/api/engrams", s.engramsHandler())
 	mux.HandleFunc("/api/engram-bindings", s.engramBindingsHandler())

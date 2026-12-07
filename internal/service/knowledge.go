@@ -115,10 +115,12 @@ type KnowledgePageView struct {
 
 // KnowledgeHealth is whether the knowledge base can be used now. State is
 // the driver's (ok when it can), off, vault_not_set, or error when the
-// configuration cannot be read.
+// configuration cannot be read. Vault is the vault setting made absolute
+// and Folder the folder setting cleaned ("" for the vault itself).
 type KnowledgeHealth struct {
 	Configured                  bool
 	Driver, Root, State, Detail string
+	Vault, Folder               string
 }
 
 // KnowledgeService writes and reads the knowledge base's pages, reading
@@ -241,7 +243,10 @@ func (s *KnowledgeService) Health(ctx context.Context) KnowledgeHealth {
 	if k.Driver == "" {
 		return KnowledgeHealth{State: "off"}
 	}
-	h := KnowledgeHealth{Configured: true, Driver: k.Driver, Root: knowledgeRootKey(k)}
+	h := KnowledgeHealth{
+		Configured: true, Driver: k.Driver, Root: knowledgeRootKey(k),
+		Vault: knowledgeVaultPath(k.Obsidian.Vault), Folder: knowledgeFolder(k.Obsidian.Folder),
+	}
 	root, err := s.rootFor(k)
 	var kerr *KnowledgeError
 	switch {

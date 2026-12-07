@@ -18,6 +18,7 @@ import { IntegrationsSettings } from "../components/IntegrationsSettings"
 import { MainInstancesSettings, WorkersSettings } from "../components/InstancePairingSettings"
 import { ApprovalNotificationSettings } from "../components/ApprovalNotificationSettings"
 import { UpdatesSettings } from "../components/UpdatesSettings"
+import { KnowledgeHealth } from "../components/settings/KnowledgeHealth"
 import { DirectorySettings } from "../components/settings/DirectorySettings"
 import { useSettingsCatalog, useSettingsLists } from "../components/settings/useSettingsCatalog"
 import { RailSettings } from "../components/settings/RailSettings"
@@ -86,6 +87,7 @@ function pageCards({ baseUrl, registry, lists, settings, refetchSettings, refetc
     "ntfy": <SettingsCard id="ntfy" label="On your phone, by ntfy" icon={Smartphone} title="On your phone, by ntfy" description="Push notifications through an ntfy server, to its app on your phone. Without a topic, none are sent.">
       <RegistrySettings settings={registry} baseUrl={baseUrl} prefixes={["notifications.ntfy"]} />
     </SettingsCard>,
+    "knowledge-health": <KnowledgeHealth baseUrl={baseUrl} />,
     "repositories": <div id="list-repositories"><div id="list-workflows.repositories"><RepositoriesSettings baseUrl={baseUrl} onChanged={refetchSettings} /></div></div>,
     "directory-presets": <DirectorySettings baseUrl={baseUrl} />,
     "repository-guidance": <div id="list-agents.guidance"><RepositoryGuidanceSettings baseUrl={baseUrl} /></div>,

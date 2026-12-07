@@ -7,7 +7,7 @@ import { QueryClientProvider } from "@tanstack/react-query"
 import { apiFetch } from "../../lib/api"
 import { createQueryClient, queryKeys } from "../../lib/query"
 import { SettingsPage } from "../Settings"
-import { fileOnlyPlace, findSection, listPlace, settingsSections } from "../../lib/settingsCatalog"
+import { fileOnlyPlace, findSection, groupElementId, leadGroup, listPlace, settingsSections } from "../../lib/settingsCatalog"
 // A copy of the Go settings registry (config.Settings and friends), kept current by
 // go test ./config -run TestTheWebSettingsRegistryFixtureIsCurrent -update.
 import registryFixture from "./fixtures/settings-registry.json"
@@ -685,6 +685,18 @@ describe("SettingsPage layout", () => {
     expect(workspaces.getByRole("combobox", { name: "New tasks go to" })).toBeTruthy()
     expect(workspaces.getByRole("combobox", { name: "Imported tasks go to" })).toBeTruthy()
     expect(within(screen.getByRole("region", { name: "Columns" })).getByText(/legato columns sync/)).toBeTruthy()
+  })
+
+  it("puts the knowledge base's health at the top of Knowledge, beside the driver switch", async () => {
+    serveRegistry({}, (path) => path === "/api/knowledge/health" ? Response.json({ configured: false, driver: "", vault: "", folder: "", root: "", state: "off", detail: "", last_scan_at: null, page_count: null, conflicted: null, unavailable_since: null, error: null }) : undefined)
+    renderPage("/settings#knowledge")
+    await loaded()
+    const card = document.getElementById("knowledge-health")!
+    expect(await within(card).findByText("No knowledge base. Choose a driver to give agents one.")).toBeTruthy()
+    const driver = document.getElementById("setting-knowledge.driver")!
+    expect(card.compareDocumentPosition(driver) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const lead = document.getElementById(groupElementId("knowledge", leadGroup))!
+    expect(lead.contains(card) && lead.contains(driver)).toBe(true)
   })
 
   it("sends the old Macros link to the Macros page", () => {
