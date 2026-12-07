@@ -145,6 +145,31 @@ func LoadEvalFile(load EvalLoad, path string) LoadedEval {
 	return loadEvalFile(load, folder, path)
 }
 
+// HasEvalFiles says whether any of the folders holds an eval file, or one
+// cannot be read (which LoadEvals reports): with neither, LoadEvals finds
+// nothing, so a caller need not gather the workflows it checks evals
+// against.
+func HasEvalFiles(folders []Folder) bool {
+	for _, folder := range folders {
+		if folder.Path == "" {
+			continue
+		}
+		entries, err := os.ReadDir(folder.Path)
+		if err != nil {
+			if !os.IsNotExist(err) {
+				return true
+			}
+			continue
+		}
+		for _, entry := range entries {
+			if !entry.IsDir() && isEvalFile(entry.Name()) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func isEvalFile(name string) bool {
 	return strings.HasSuffix(name, EvalSuffix) || strings.HasSuffix(name, ".eval.yml")
 }

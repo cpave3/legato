@@ -89,3 +89,38 @@ func TestTheEvalServiceAddsItsChecksAndChecksAFileAnywhere(t *testing.T) {
 		t.Fatalf("checked = %+v", checked)
 	}
 }
+
+// With no eval file in any folder, listing the evals reads no workflow:
+// the rotate and shadow hooks of every run, every run's end and the sweep
+// list them, so the common case of no evals costs a directory read
+// (review of LEG-911).
+func TestListingNoEvalsDiscoversNoWorkflows(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	folders := workflowengine.Folders("", filepath.Join(root, "workflows"), nil, "")
+	discovered := 0
+	evals := service.NewEvalService(service.EvalServiceOptions{
+		WorkflowFolders: func(context.Context) []workflowengine.Folder { return folders },
+		Workflows: func(context.Context) []*workflowengine.Definition {
+			discovered++
+			return service.BuiltInWorkflows()
+		},
+	})
+	// A folder that holds other files, but no eval.
+	writeEvalTestFile(t, filepath.Join(root, "evals", "README.md"), "notes\n")
+
+	if got := evals.List(context.Background()); len(got) != 0 {
+		t.Fatalf("evals = %+v, want none", got)
+	}
+	if discovered != 0 {
+		t.Fatalf("workflows discovered %d times with no eval file", discovered)
+	}
+
+	writeEvalTestFile(t, filepath.Join(root, "evals", "curation.eval.yaml"), learnEval)
+	if got := evals.List(context.Background()); len(got) != 1 || !got[0].Valid {
+		t.Fatalf("evals = %+v, want curation, valid", got)
+	}
+	if discovered == 0 {
+		t.Fatal("an eval was checked without the workflows")
+	}
+}
