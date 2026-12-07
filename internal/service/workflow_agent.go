@@ -357,7 +357,7 @@ func (e *AgentRunExecutor) Start(ctx context.Context, step ResolvedWorkflowStep)
 		return WorkflowExecutionResult{}, trialSpawnError(step.TrialMode, err)
 	}
 	e.grantBranch(ctx, step, spawnTask, opts, session)
-	result := WorkflowExecutionResult{Status: "waiting_agent", AgentSession: session, WorkingDir: workingDir}
+	result := WorkflowExecutionResult{Status: "waiting_agent", AgentSession: session, WorkingDir: workingDir, SpawnedAgent: true}
 	if agentTask != "" {
 		result.TaskID = agentTask
 	}

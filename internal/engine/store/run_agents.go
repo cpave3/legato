@@ -22,6 +22,9 @@ type RunAgentFact struct {
 	// Account and Profile are its usage spans' first non-empty ones.
 	Account string `db:"-"`
 	Profile string `db:"-"`
+	// UnderVariant: an attempt of the run started it under the run's
+	// variant (AttemptSpawnVariant), a reuse step's respawn included.
+	UnderVariant bool `db:"-"`
 }
 
 // RunAgentFacts are the agents that worked in a run, by start: those
@@ -59,6 +62,14 @@ func (s *Store) RunAgentFacts(ctx context.Context, runID string) ([]RunAgentFact
 			return nil, err
 		}
 		f.Account, f.Profile = named.Account, named.Profile
+		var under int
+		if err := s.db.GetContext(ctx, &under, `SELECT COUNT(*) FROM workflow_step_attempts WHERE run_id = ? AND spawn = ? AND (
+				id = (SELECT workflow_attempt_id FROM executions WHERE id = ?)
+				OR id IN (SELECT attempt_id FROM usage_spans WHERE execution_id = ?))`,
+			runID, AttemptSpawnVariant, f.ExecutionID, f.ExecutionID); err != nil {
+			return nil, err
+		}
+		f.UnderVariant = under > 0
 	}
 	return facts, nil
 }

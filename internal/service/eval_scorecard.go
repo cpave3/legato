@@ -352,9 +352,9 @@ func (c *EvalScorecards) runs(ctx context.Context, name string, since *time.Time
 		}
 		run.mode = runMode(s)
 		run.observed = observedOf(run.scores)
-		run.variant = scorecardVariantOf(run.observed)
 		// codeeval-ignore lost-errors/ignored-error: a bound variant that does not parse is read as none, so the run counts under what was observed; the run's own page shows the column as it is
 		bound, _ := parseRunVariant(s.VariantJSON)
+		run.variant = scorecardVariantOf(run.observed, bound != nil && bound.Variant.Profile != "")
 		run.assigned = s.TrialVariant
 		if bound != nil && bound.Variant.Name != "" {
 			run.assigned = bound.Variant.Name
@@ -417,13 +417,19 @@ func observedOf(scores []store.EvalScore) ObservedVariant {
 	return out
 }
 
-// scorecardVariantOf is an observed variant as a row shows it.
-func scorecardVariantOf(o ObservedVariant) ScorecardVariant {
+// scorecardVariantOf is an observed variant as a row shows it: agent tool
+// · tier · model, the account, and the profile only when the run's variant
+// named one (withProfile), so a live run under the active profile groups
+// with the same tool, tier and model chosen any other way (LEG-924).
+func scorecardVariantOf(o ObservedVariant, withProfile bool) ScorecardVariant {
 	if o.Executions == 0 {
 		return ScorecardVariant{Label: "Not observed"}
 	}
 	join := func(values []string) string { return strings.Join(values, "+") }
-	v := ScorecardVariant{Observed: true, Agent: join(o.Agents), Model: join(o.Models), Account: join(o.Accounts), Profile: join(o.Profiles)}
+	v := ScorecardVariant{Observed: true, Agent: join(o.Agents), Model: join(o.Models), Account: join(o.Accounts)}
+	if withProfile {
+		v.Profile = join(o.Profiles)
+	}
 	tiers := make([]string, len(o.Tiers))
 	for i, tier := range o.Tiers {
 		tiers[i] = tier
@@ -449,11 +455,19 @@ func scorecardVariantOf(o ObservedVariant) ScorecardVariant {
 	return v
 }
 
-// notCountedReason says why a run is shown and not counted: a mixed
-// trial, or a variant observed other than the one assigned. "" counts it.
+// notCountedReason says why a run is shown and not counted: a mixed trial
+// (with the steps that spawned outside its variant), an unscored one, or a
+// variant observed other than the one assigned: another agent tool, tier,
+// profile or account, or more than one. "" counts it.
 func notCountedReason(run store.EvalScoredRun, bound *RunVariant, observed ObservedVariant) string {
-	if run.TrialStatus == store.EvalTrialMixed {
-		return "mixed: an unlisted step started a fresh agent"
+	switch run.TrialStatus {
+	case store.EvalTrialMixed:
+		if run.TrialReason != "" {
+			return "mixed: " + run.TrialReason
+		}
+		return "mixed: " + strings.TrimSuffix(store.EvalMixedReason, ": ")
+	case store.EvalTrialUnscored:
+		return strings.TrimSuffix("unscored: "+run.TrialReason, ": ")
 	}
 	if bound == nil || bound.Variant.IsBaseline() {
 		return ""
@@ -464,7 +478,7 @@ func notCountedReason(run store.EvalScoredRun, bound *RunVariant, observed Obser
 		return "assigned " + v.Name + ", but no agent was observed"
 	}
 	if v.Profile != "" && !only(observed.Profiles, v.Profile) ||
-		!only(observed.Agents, v.Agent) || !only(observed.Tiers, v.Tier) || v.Account != "" && !slices.Contains(observed.Accounts, v.Account) {
+		!only(observed.Agents, v.Agent) || !only(observed.Tiers, v.Tier) || !only(observed.Accounts, v.Account) {
 		return "observed variant differs from the assigned " + v.Name
 	}
 	return ""

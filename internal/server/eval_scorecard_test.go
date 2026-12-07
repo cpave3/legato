@@ -97,3 +97,48 @@ func TestTheTrialsRouteListsAnEvalsTrialsWithTheirReasons(t *testing.T) {
 		t.Fatalf("trials = %s", got.Body)
 	}
 }
+
+// meetsScorecards is a scorecard source that answers Meets too.
+type meetsScorecards struct {
+	stubScorecards
+	variant, version string
+	criteria         service.MeetsCriteria
+}
+
+func (s *meetsScorecards) Meets(_ context.Context, eval, variant, toolVersion string, criteria service.MeetsCriteria) (*service.MeetsResult, error) {
+	s.variant, s.version, s.criteria = variant, toolVersion, criteria
+	if variant == "" {
+		return nil, fmt.Errorf("%w: a variant is required", service.ErrMeetsCriteria)
+	}
+	return &service.MeetsResult{Eval: eval, Variant: variant, Criteria: criteria, Meets: true, Scorers: []service.MeetsScorer{}}, nil
+}
+
+func TestTheMeetsRouteReadsItsBarAndAnswers(t *testing.T) {
+	t.Parallel()
+	srv := NewWithSwarm(nil, nil, nil, "", nil, nil, "")
+	srv.SetEvalScorecards(&stubScorecards{})
+	if got := agentUIRequest(srv, http.MethodGet, "/api/evals/prod-errors/meets?variant=fast"); got.Code != http.StatusServiceUnavailable {
+		t.Errorf("a source without Meets: %d", got.Code)
+	}
+	cards := &meetsScorecards{}
+	srv.SetEvalScorecards(cards)
+	got := agentUIRequest(srv, http.MethodGet, "/api/evals/prod-errors/meets?variant=fast&tool_version=2.1&min_n=5&min_pass=0.8")
+	if got.Code != http.StatusOK {
+		t.Fatalf("meets: %d %s", got.Code, got.Body)
+	}
+	if cards.variant != "fast" || cards.version != "2.1" || cards.criteria.MinN != 5 || cards.criteria.MinPass != 0.8 {
+		t.Fatalf("asked %q %q %+v", cards.variant, cards.version, cards.criteria)
+	}
+	var answer struct{ Meets bool }
+	if err := json.Unmarshal(got.Body.Bytes(), &answer); err != nil || !answer.Meets {
+		t.Fatalf("answer = %s", got.Body)
+	}
+	for _, query := range []string{"variant=fast&min_n=x", "variant=fast&min_pass=high", "min_n=3"} {
+		if bad := agentUIRequest(srv, http.MethodGet, "/api/evals/prod-errors/meets?"+query); bad.Code != http.StatusBadRequest {
+			t.Errorf("%s: %d", query, bad.Code)
+		}
+	}
+	if post := agentUIRequest(srv, http.MethodPost, "/api/evals/prod-errors/meets?variant=fast"); post.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST: %d", post.Code)
+	}
+}

@@ -248,11 +248,11 @@ func (s *WorkflowService) runStep(ctx context.Context, at *runAt, triggered, for
 	s.changed(ctx, runID, path, WorkflowChangeStepStarted)
 	started := ResolvedWorkflowStep{RunID: runID, AttemptID: attemptID, TaskID: taskID, RelatedTaskID: at.view.Run.RelatedTaskID, StepID: path, Title: step.Title, Type: step.Type, With: resolved.With, Outputs: resolved.Outputs,
 		SchemaVersion: definition.SchemaVersion, WaitFor: workflowengine.EffectiveWaitFor(step), WorkflowHooksOff: definition.HooksOff(), TrialMode: at.view.Run.TrialMode}
-	if variant, err := parseRunVariant(at.view.Run.VariantJSON); err != nil {
-		resolveErr = errors.Join(resolveErr, err)
-	} else if variant.AppliesTo(path, step.ID) {
-		started.Variant = variant
+	variant, err := parseRunVariant(at.view.Run.VariantJSON)
+	if err == nil {
+		err = s.bindStepVariant(ctx, variant, &started, step.ID)
 	}
+	resolveErr = errors.Join(resolveErr, err)
 	var result WorkflowExecutionResult
 	execErr := resolveErr
 	if execErr == nil {
@@ -289,6 +289,9 @@ func (s *WorkflowService) runStep(ctx context.Context, at *runAt, triggered, for
 		return true, execErr
 	}
 	noteStepUsage(ctx, s.store, step.Type, result.AgentSession, attemptID)
+	if err := s.noteStepSpawn(ctx, variant, started, result); err != nil {
+		log.Printf("workflow: recording the spawn of %s in run %s: %v", path, runID, err)
+	}
 	if result.Status == "waiting_agent" || result.Status == WorkflowStepWaiting {
 		var err error
 		if result.Status == "waiting_agent" {

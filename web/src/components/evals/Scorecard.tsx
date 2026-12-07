@@ -4,7 +4,7 @@
 // rows; the runs shown and not counted; and a table by subject version.
 import type { ReactNode } from "react"
 import { Link } from "react-router-dom"
-import { MIN_N, shortDigest, type EvalScorecard, type ScorecardCell, type ScorecardMedian, type ScorecardRow, type ScorecardScorer, type ScorecardVersion } from "../../lib/evalScorecard"
+import { MIN_N, UNKNOWN_TIER, shortDigest, type EvalScorecard, type ScorecardCell, type ScorecardMedian, type ScorecardRow, type ScorecardScorer, type ScorecardVersion } from "../../lib/evalScorecard"
 import { formatSeconds } from "../../lib/workflowView"
 import { cn } from "../../lib/utils"
 
@@ -56,11 +56,16 @@ function ScorerHead({ scorer }: { scorer: ScorecardScorer }) {
   </th>
 }
 
+// VariantHead is a row's observed variant, with the names its trials were
+// assigned beside it, and what a ? tier means: an agent started before
+// Legato recorded tiers (LEG-924).
 function VariantHead({ row }: { row: ScorecardRow }) {
   const assigned = row.assigned ?? []
+  const tierUnknown = (row.variant.tier ?? "").split("+").includes(UNKNOWN_TIER)
   return <th scope="row" className={cn(data, "min-w-44 font-normal")}>
     <div className={row.variant.observed ? "text-lw-text" : "text-lw-text-2"}>{row.variant.label}</div>
     <div className="text-xs text-lw-text-2">{row.runs} {row.runs === 1 ? "run" : "runs"}{assigned.length > 0 && <>, assigned {assigned.join(", ")}</>}</div>
+    {tierUnknown && <div className="text-xs text-lw-text-2" title="Started before Legato recorded each agent's tier">? tier not recorded</div>}
   </th>
 }
 
@@ -117,7 +122,8 @@ export function CostTable({ card }: { card: EvalScorecard }) {
   </div>
 }
 
-// NotCounted are the runs shown and not counted: a mixed trial, or one
+// NotCounted are the runs shown and not counted: a mixed trial (with the
+// steps that started agents outside its variant), an unscored one, or one
 // whose observed variant is not the one assigned.
 export function NotCounted({ card }: { card: EvalScorecard }) {
   if (card.not_counted.length === 0) return null
