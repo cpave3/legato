@@ -1,6 +1,7 @@
 package testenv
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -122,6 +123,35 @@ func TestRunKeepsTestsOffTheDesktop(t *testing.T) {
 			cmd.Stdin = strings.NewReader("copied text")
 			if out, err := cmd.CombinedOutput(); err != nil || len(out) != 0 {
 				t.Errorf("%s: err %v, output %q; want a silent success", name, err, out)
+			}
+		}
+		return 0
+	})
+	if status != 0 {
+		t.Fatal("Run failed")
+	}
+}
+
+// The macOS Keychain is the operator's: a suite whose home has none would
+// otherwise make macOS ask them, in a dialog, where their keychain went.
+// Inside Run, security finds nothing and stores nothing.
+func TestRunKeepsTestsOutOfTheKeychain(t *testing.T) {
+	t.Setenv("PATH", os.Getenv("PATH"))
+	status := Run(func() int {
+		root := filepath.Dir(os.Getenv("HOME"))
+		path, err := exec.LookPath("security")
+		if err != nil || filepath.Dir(path) != filepath.Join(root, "bin") {
+			t.Errorf("security resolves to %q (%v), not the test root's", path, err)
+			return 0
+		}
+		for _, args := range [][]string{
+			{"find-generic-password", "-s", "legato", "-a", "master-key", "-w"},
+			{"add-generic-password", "-s", "legato", "-a", "master-key", "-U", "-w", "x"},
+		} {
+			cmd := exec.Command(path, args...)
+			var exit *exec.ExitError
+			if out, err := cmd.Output(); !errors.As(err, &exit) || exit.ExitCode() != 44 || len(out) != 0 {
+				t.Errorf("security %s: err %v, output %q; want item not found (44)", args[0], err, out)
 			}
 		}
 		return 0
