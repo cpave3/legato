@@ -719,6 +719,7 @@ func runServeCmd(args []string) int {
 	srv.SetTokenUsage(service.NewTokenUsageReports(db, cfg.ClaudeAccounts...))
 	defer startTokenUsageCapture(cfg, db)()
 	defer startKnowledgeScan(cfg, db)()
+	defer startKnowledgeSync(cfg, db)()
 	defer startManagedHooksBackstop(cfg, db)()
 	srv.SetEngramService(engramsFor(db))
 	srv.SetJobCloneService(repos)
@@ -966,6 +967,7 @@ func runTUI() int {
 	defer startSubscriptionUsage(cfg, subscriptionUsage, bus)()
 	defer startTokenUsageCapture(cfg, db)()
 	defer startKnowledgeScan(cfg, db)()
+	defer startKnowledgeSync(cfg, db)()
 	defer startManagedHooksBackstop(cfg, db)()
 
 	// Start IPC server for CLI→TUI communication.
@@ -1352,6 +1354,7 @@ func runTUI() int {
 	attentionSvc := service.NewAttentionService(db, bus)
 	registerNativeSecurityAttention(attentionSvc, db)
 	registerUsageAttention(attentionSvc, db)
+	registerKnowledgeAttention(attentionSvc, db)
 	registerReviewAttention(attentionSvc, reviewSvc)
 	approvalsRT.registerWorkAttention(attentionSvc, db)
 	if tuiWorkflowSvc != nil {

@@ -18,6 +18,7 @@ func wireAttention(ctx context.Context, db *store.Store, bus *events.Bus, srv *s
 	attention := service.NewAttentionService(db, bus)
 	registerNativeSecurityAttention(attention, db)
 	registerUsageAttention(attention, db)
+	registerKnowledgeAttention(attention, db)
 	registerReviewAttention(attention, reviewSvc)
 	approvals.registerWorkAttention(attention, db)
 	if len(triggerCoordinator) > 0 && triggerCoordinator[0] != nil {
