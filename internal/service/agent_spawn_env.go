@@ -51,6 +51,9 @@ func (s *agentSpawn) sessionEnv() map[string]string {
 		s.setNativeConversation(env, "CLAUDE_CONFIG_DIR")
 	case "codex":
 		s.setNativeConversation(env, "CODEX_HOME")
+	case antigravityAgentKind:
+		// agy keeps its conversations under ~/.gemini, which no variable moves.
+		s.setNativeConversation(env, "")
 	}
 	set("LEGATO_AGENT_ROLE", opt.Role)
 	set("LEGATO_PARENT_TASK_ID", opt.ParentTaskID)
@@ -100,7 +103,7 @@ func (s *agentSpawn) setNativeConversation(env map[string]string, storageKey str
 		return
 	}
 	env["LEGATO_RESUME_SESSION_ID"] = opt.ResumeSessionID
-	if opt.ResumeStorageDir != "" {
+	if opt.ResumeStorageDir != "" && storageKey != "" {
 		env[storageKey] = opt.ResumeStorageDir
 	}
 }

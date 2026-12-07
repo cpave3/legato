@@ -84,9 +84,18 @@ An interrupt cancels every request still open.
 
 agy keeps a turn open while its background tasks and subagents run, so the card shows `running` for that time, not `background`.
 
+## Resume a conversation
+
+Legato saves the session ID agy gives each task's agent. When you start an agent on a task that has one, the web dialog and the TUI offer to resume it or start a new one. Resume opens the saved session with ACP's `session/load`, so agy replays the conversation and the panel shows it again, and Legato does not send the brief again.
+
+If agy no longer has the session, the agent starts a new one and the panel says so.
+
+**Reload agent** in the web UI, or `R` in the TUI's agents view, stops an agent and starts it again, resuming its conversation. After a crash, an agent whose session is gone is kept as **Interrupted** and resumes the same way. See [After a crash: interrupted agents](/legato/using/agents/#after-a-crash-interrupted-agents).
+
+A restart of Legato itself needs none of this: the agent runs on in its pane, and Legato connects to it again, with any permission or question still open.
+
 ## Not yet
 
-- **Resume** of a conversation after a restart of the agent.
 - **Models and modes** from the panel, and tiers.
 - **Subscription usage** in Settings › Usage.
 - [Skills](/legato/agent-tools/skills/) and [managed hooks](/legato/agent-tools/managed-hooks/): agy has skills and plugins of its own, which Legato does not write into.

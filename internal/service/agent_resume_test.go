@@ -37,7 +37,7 @@ func savedNativeConversation(t *testing.T, s *store.Store, taskID, kind, cwd, st
 }
 
 func TestSpawnAgentResumesNativeConversationWithoutFreshKickoff(t *testing.T) {
-	for _, kind := range []string{"claude-code", "codex"} {
+	for _, kind := range []string{"claude-code", "codex", "antigravity"} {
 		t.Run(kind, func(t *testing.T) {
 			t.Setenv("HOME", t.TempDir())
 			s, err := storetest.Open(t, filepath.Join(t.TempDir(), "resume.db"))
@@ -56,6 +56,11 @@ func TestSpawnAgentResumesNativeConversationWithoutFreshKickoff(t *testing.T) {
 				codex := hooks.NewCodexAdapter("legato")
 				codex.SetNativeBridge(true)
 				adapter, want, storageKey = codex, "legato agent codex -- resume saved-conversation", "CODEX_HOME"
+			}
+			if kind == "antigravity" {
+				// The bridge reads the conversation to load from the
+				// environment; agy's folder is not moved by any variable.
+				adapter, want, storageKey = hooks.NewAntigravityAdapter("legato", "agy"), "legato agent acp --tool antigravity -- agy acp", ""
 			}
 			svc := NewAgentService(s, mt, t.TempDir(), AgentServiceOptions{Adapter: hooks.NewChimeraAdapter("legato"), Adapters: map[string]AIToolAdapter{kind: adapter}, NewWorkDefaults: func(context.Context, string) (NewWorkDefaults, error) {
 				t.Fatal("resume consulted new-work defaults")
@@ -76,7 +81,7 @@ func TestSpawnAgentResumesNativeConversationWithoutFreshKickoff(t *testing.T) {
 				t.Fatalf("fresh prompt was injected: %s", lines[0])
 			}
 			env := mt.envVarsFor("legato-task-resume")
-			if env[storageKey] != storageDir || env["LEGATO_RESUME_SESSION_ID"] != "saved-conversation" {
+			if (storageKey != "" && env[storageKey] != storageDir) || env["LEGATO_RESUME_SESSION_ID"] != "saved-conversation" || env["LEGATO_SESSION_POLICY"] != "resume" {
 				t.Fatalf("resume environment = %v", env)
 			}
 			execution, err := s.GetExecution(context.Background(), env["LEGATO_EXECUTION_ID"])
