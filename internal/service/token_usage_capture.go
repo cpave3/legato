@@ -124,6 +124,7 @@ func (c *TokenUsageCapture) Prune(ctx context.Context) error {
 // process covers every transcript it knows of, so what was written while no
 // Legato ran is read too.
 func (c *TokenUsageCapture) Read(ctx context.Context) error {
+	began := c.opts.Now()
 	var since time.Time
 	if c.passed {
 		since = c.opts.Now().Add(-tokenUsageTail)
@@ -144,7 +145,9 @@ func (c *TokenUsageCapture) Read(ctx context.Context) error {
 		c.readSubagents(ctx, t, roots)
 	}
 	c.passed = true
-	return errors.Join(c.attribute(ctx), c.price(ctx))
+	// A threshold score waits for a pass that began after its run ended
+	// (LEG-912): this one has read what was written before it began.
+	return errors.Join(c.attribute(ctx), c.price(ctx), c.opts.Store.MarkTokenUsagePass(ctx, began.UnixMilli()))
 }
 
 func (c *TokenUsageCapture) readSubagents(ctx context.Context, t store.UsageTranscript, roots []string) {

@@ -290,20 +290,55 @@ var scorerKinds = []string{ScorerKindCheck, ScorerKindTrace, ScorerKindThreshold
 // ScorerKinds are the kinds of scorer an eval may name.
 func ScorerKinds() []string { return slices.Clone(scorerKinds) }
 
+// scorerKindFields are the fields each kind of scorer takes, besides those
+// every scorer has.
+var scorerKindFields = map[string][]string{
+	ScorerKindCheck:      {"check"},
+	ScorerKindTrace:      {"check"},
+	ScorerKindThreshold:  {"metric"},
+	ScorerKindSkillCheck: {"skill", "script"},
+	ScorerKindModel:      {"rubric", "sees", "judge", "samples", "calibrates"},
+	ScorerKindHuman:      {},
+}
+
+// scorerKindChecks check what each kind of scorer says beyond the fields
+// every scorer has.
+var scorerKindChecks = map[string]func(e *Eval, at string, s Scorer) []*PathError{
+	ScorerKindCheck:      (*Eval).checkScorerProblems,
+	ScorerKindTrace:      (*Eval).checkScorerProblems,
+	ScorerKindThreshold:  (*Eval).thresholdScorerProblems,
+	ScorerKindSkillCheck: (*Eval).skillCheckScorerProblems,
+	ScorerKindModel:      (*Eval).modelScorerProblems,
+}
+
+func scorerFail(path string, format string, args ...any) []*PathError {
+	return []*PathError{within(path, fmt.Errorf(format, args...))}
+}
+
 func (e *Eval) scorerProblems(at string, s Scorer) []*PathError {
-	fail := func(path string, format string, args ...any) []*PathError {
-		return []*PathError{within(path, fmt.Errorf(format, args...))}
-	}
 	if !evalNamePattern.MatchString(s.Name) {
-		return fail(at+".name", "%q is not a scorer name: use lower-case letters, digits, '.', '-' and '_'", s.Name)
+		return scorerFail(at+".name", "%q is not a scorer name: use lower-case letters, digits, '.', '-' and '_'", s.Name)
 	}
 	if !slices.Contains(scorerKinds, s.Kind) {
-		return fail(at+".kind", "scorer %q: kind must be one of %s, not %q", s.Name, strings.Join(scorerKinds, ", "), s.Kind)
+		return scorerFail(at+".kind", "scorer %q: kind must be one of %s, not %q", s.Name, strings.Join(scorerKinds, ", "), s.Kind)
 	}
 	if !s.At.Run && s.At.Step == "" {
-		return fail(at+".at", "scorer %q needs at: run or at: {step: <id>}", s.Name)
+		return scorerFail(at+".at", "scorer %q needs at: run or at: {step: <id>}", s.Name)
 	}
-	// Each kind takes its own fields only.
+	if problems := foreignFieldProblems(at, s); len(problems) > 0 {
+		return problems
+	}
+	if problems := scoreTypeProblems(at, s); len(problems) > 0 {
+		return problems
+	}
+	if check := scorerKindChecks[s.Kind]; check != nil {
+		return check(e, at, s)
+	}
+	return nil
+}
+
+// foreignFieldProblems refuses a field another kind of scorer takes.
+func foreignFieldProblems(at string, s Scorer) []*PathError {
 	own := map[string]bool{
 		"check":      s.Check != nil,
 		"metric":     s.Metric != "",
@@ -315,125 +350,187 @@ func (e *Eval) scorerProblems(at string, s Scorer) []*PathError {
 		"samples":    s.Samples != 0,
 		"calibrates": s.Calibrates != "",
 	}
-	allowed := map[string][]string{
-		ScorerKindCheck:      {"check"},
-		ScorerKindTrace:      {"check"},
-		ScorerKindThreshold:  {"metric"},
-		ScorerKindSkillCheck: {"skill", "script"},
-		ScorerKindModel:      {"rubric", "sees", "judge", "samples", "calibrates"},
-		ScorerKindHuman:      {},
-	}[s.Kind]
+	allowed := scorerKindFields[s.Kind]
 	for _, field := range sortedKeys(own) {
 		if own[field] && !slices.Contains(allowed, field) {
-			return fail(at+"."+field, "scorer %q: %s is not a %s scorer's", s.Name, field, s.Kind)
+			return scorerFail(at+"."+field, "scorer %q: %s is not a %s scorer's", s.Name, field, s.Kind)
 		}
 	}
-	if problems := scoreTypeProblems(at, s); len(problems) > 0 {
+	return nil
+}
+
+// checkFormTypes are the types a check or trace scorer of each form scores.
+var checkFormTypes = map[string][]string{
+	"schema":    {ScorePass},
+	"count":     {ScorePass, ScoreAmount},
+	"order":     {ScorePass},
+	"overlap":   {ScoreRatio},
+	"condition": {ScorePass},
+}
+
+// checkFormProblems checks each form of check.
+var checkFormProblems = map[string]func(e *Eval, at string, s Scorer) []*PathError{
+	"schema":    schemaCheckProblems,
+	"count":     countCheckProblems,
+	"order":     orderCheckProblems,
+	"overlap":   (*Eval).overlapCheckProblems,
+	"condition": conditionCheckProblems,
+}
+
+func (e *Eval) checkScorerProblems(at string, s Scorer) []*PathError {
+	if s.Check == nil {
+		return scorerFail(at+".check", "scorer %q needs its check", s.Name)
+	}
+	form := s.Check.Form()
+	if form == "" {
+		return scorerFail(at+".check", "scorer %q: a check is one of schema, count, order, overlap or a condition", s.Name)
+	}
+	if s.Check.Of != "" && form != "schema" {
+		return scorerFail(at+".check.of", "scorer %q: of goes inside its check", s.Name)
+	}
+	if problems := checkFormProblems[form](e, at, s); len(problems) > 0 {
 		return problems
 	}
-	switch s.Kind {
-	case ScorerKindCheck, ScorerKindTrace:
-		if s.Check == nil {
-			return fail(at+".check", "scorer %q needs its check", s.Name)
+	if types := checkFormTypes[form]; !slices.Contains(types, s.Type) {
+		return scorerFail(at+".type", "scorer %q: a %s check scores a %s", s.Name, form, strings.Join(types, " or an "))
+	}
+	if s.Type == ScoreAmount && s.Unit != "count" {
+		return scorerFail(at+".unit", "scorer %q: a count's amount is in count, not %s", s.Name, s.Unit)
+	}
+	return nil
+}
+
+func schemaCheckProblems(_ *Eval, at string, s Scorer) []*PathError {
+	switch {
+	case !safeRelativePath(s.Check.Schema):
+		return scorerFail(at+".check.schema", "schema must be a path inside the eval's folder, not %q", s.Check.Schema)
+	case s.Check.Of == "":
+		return scorerFail(at+".check.of", "scorer %q: a schema check needs of, the path it checks", s.Name)
+	}
+	return nil
+}
+
+func countCheckProblems(_ *Eval, at string, s Scorer) []*PathError {
+	c := s.Check.Count
+	bounds := 0
+	for _, b := range []*int{c.AtLeast, c.AtMost, c.Equals} {
+		if b != nil {
+			bounds++
 		}
-		if s.Check.Form() == "" {
-			return fail(at+".check", "scorer %q: a check is one of schema, count, order, overlap or a condition", s.Name)
+	}
+	switch {
+	case (c.Of == "") == (c.Tool == ""):
+		return scorerFail(at+".check.count", "scorer %q: a count counts of (a path) or tool, one of them", s.Name)
+	case c.Tool != "" && s.Kind != ScorerKindTrace:
+		return scorerFail(at+".check.count.tool", "scorer %q: counting tool calls is a trace scorer's", s.Name)
+	case bounds == 0:
+		return scorerFail(at+".check.count", "scorer %q: a count needs at_least, at_most or equals", s.Name)
+	}
+	return nil
+}
+
+func orderCheckProblems(_ *Eval, at string, s Scorer) []*PathError {
+	o := s.Check.Order
+	switch {
+	case (o.Of == "") == (len(o.Tools) == 0):
+		return scorerFail(at+".check.order", "scorer %q: an order checks of (a path) or tools, one of them", s.Name)
+	case len(o.Tools) > 0 && s.Kind != ScorerKindTrace:
+		return scorerFail(at+".check.order.tools", "scorer %q: the order of tool calls is a trace scorer's", s.Name)
+	case len(o.Tools) == 1:
+		return scorerFail(at+".check.order.tools", "scorer %q: an order needs two tools or more", s.Name)
+	case len(o.Tools) > 0 && (o.By != "" || o.Descending):
+		return scorerFail(at+".check.order", "scorer %q: by and descending order the items at of, not tools", s.Name)
+	case o.By != "":
+		if _, err := ParsePath(o.By); err != nil {
+			return scorerFail(at+".check.order.by", "scorer %q: by is a path in each item: %v", s.Name, err)
 		}
-		if s.Check.Form() == "schema" && !safeRelativePath(s.Check.Schema) {
-			return fail(at+".check.schema", "schema must be a path inside the eval's folder, not %q", s.Check.Schema)
+	}
+	return nil
+}
+
+func (e *Eval) overlapCheckProblems(at string, s Scorer) []*PathError {
+	o := s.Check.Overlap
+	if o.Reference == "" || o.Of == "" {
+		return scorerFail(at+".check.overlap", "scorer %q: an overlap needs reference and of", s.Name)
+	}
+	if _, ok := e.References[o.Reference]; !ok {
+		return scorerFail(at+".check.overlap.reference", "scorer %q: reference %q is not declared under references", s.Name, o.Reference)
+	}
+	return nil
+}
+
+func conditionCheckProblems(_ *Eval, at string, s Scorer) []*PathError {
+	if err := s.Check.Condition.validate(func(string) error { return nil }); err != nil {
+		return []*PathError{within(at+".check", fmt.Errorf("scorer %q: %w", s.Name, err))}
+	}
+	return nil
+}
+
+func (e *Eval) thresholdScorerProblems(at string, s Scorer) []*PathError {
+	if !strings.HasPrefix(s.Metric, "trace.") {
+		return scorerFail(at+".metric", "scorer %q: a threshold reads a cost metric under trace., not %q", s.Name, s.Metric)
+	}
+	field, ok := TraceFieldOf(s.Metric)
+	if !ok || !field.Metric {
+		return scorerFail(at+".metric", "scorer %q: %q is not a cost metric: %s", s.Name, s.Metric, strings.Join(costMetrics(), ", "))
+	}
+	switch {
+	case s.Threshold == nil:
+		return scorerFail(at+".threshold", "scorer %q: a threshold scorer needs its threshold", s.Name)
+	case s.Type != ScorePass && s.Type != ScoreAmount:
+		return scorerFail(at+".type", "scorer %q: a threshold scorer scores a pass or an amount", s.Name)
+	case s.Type == ScoreAmount && s.Unit != field.Unit:
+		return scorerFail(at+".unit", "scorer %q: %s is in %s, not %s", s.Name, s.Metric, field.Unit, s.Unit)
+	}
+	return nil
+}
+
+// costMetrics are the paths of the cost metrics.
+func costMetrics() []string {
+	var out []string
+	for _, field := range traceFields {
+		if field.Metric {
+			out = append(out, field.Path)
 		}
-		if s.Check.Form() == "schema" && s.Check.Of == "" {
-			return fail(at+".check.of", "scorer %q: a schema check needs of, the path it checks", s.Name)
+	}
+	return out
+}
+
+func (e *Eval) skillCheckScorerProblems(at string, s Scorer) []*PathError {
+	switch {
+	case s.Skill == "" || s.Script == "":
+		return scorerFail(at, "scorer %q needs the skill and the script in it", s.Name)
+	case !safeRelativePath(s.Script):
+		return scorerFail(at+".script", "script must be a path inside the skill, not %q", s.Script)
+	case s.Type != ScorePass:
+		return scorerFail(at+".type", "scorer %q: a skill_check scores a pass", s.Name)
+	}
+	return nil
+}
+
+func (e *Eval) modelScorerProblems(at string, s Scorer) []*PathError {
+	switch {
+	case s.Rubric == "":
+		return scorerFail(at+".rubric", "scorer %q needs its rubric, a file beside the eval", s.Name)
+	case !safeRelativePath(s.Rubric):
+		return scorerFail(at+".rubric", "rubric must be a path inside the eval's folder, not %q", s.Rubric)
+	case s.Judge == nil || s.Judge.Agent == "" || s.Judge.Tier == "":
+		return scorerFail(at+".judge", "scorer %q needs judge: {agent, tier}", s.Name)
+	case s.Judge.Blind != "" && s.Judge.Blind != JudgeBlindFull:
+		return scorerFail(at+".judge.blind", "scorer %q: blind may only require full", s.Name)
+	case s.Samples < 0 || s.Samples > MaxJudgeSamples:
+		return scorerFail(at+".samples", "scorer %q: samples must be 1 to %d", s.Name, MaxJudgeSamples)
+	case len(s.Sees) == 0:
+		return scorerFail(at+".sees", "scorer %q: sees lists what the judge is shown", s.Name)
+	}
+	for i, seen := range s.Sees {
+		if err := e.seenProblem(seen); err != nil {
+			return []*PathError{within(fmt.Sprintf("%s.sees[%d]", at, i), fmt.Errorf("scorer %q: %w", s.Name, err))}
 		}
-		if s.Check.Of != "" && s.Check.Form() != "schema" {
-			return fail(at+".check.of", "scorer %q: of goes inside its check", s.Name)
-		}
-		if c := s.Check.Count; c != nil {
-			bounds := 0
-			for _, b := range []*int{c.AtLeast, c.AtMost, c.Equals} {
-				if b != nil {
-					bounds++
-				}
-			}
-			switch {
-			case (c.Of == "") == (c.Tool == ""):
-				return fail(at+".check.count", "scorer %q: a count counts of (a path) or tool, one of them", s.Name)
-			case c.Tool != "" && s.Kind != ScorerKindTrace:
-				return fail(at+".check.count.tool", "scorer %q: counting tool calls is a trace scorer's", s.Name)
-			case bounds == 0:
-				return fail(at+".check.count", "scorer %q: a count needs at_least, at_most or equals", s.Name)
-			}
-		}
-		if o := s.Check.Order; o != nil {
-			switch {
-			case (o.Of == "") == (len(o.Tools) == 0):
-				return fail(at+".check.order", "scorer %q: an order checks of (a path) or tools, one of them", s.Name)
-			case len(o.Tools) > 0 && s.Kind != ScorerKindTrace:
-				return fail(at+".check.order.tools", "scorer %q: the order of tool calls is a trace scorer's", s.Name)
-			case len(o.Tools) == 1:
-				return fail(at+".check.order.tools", "scorer %q: an order needs two tools or more", s.Name)
-			}
-		}
-		if o := s.Check.Overlap; o != nil {
-			if o.Reference == "" || o.Of == "" {
-				return fail(at+".check.overlap", "scorer %q: an overlap needs reference and of", s.Name)
-			}
-			if _, ok := e.References[o.Reference]; !ok {
-				return fail(at+".check.overlap.reference", "scorer %q: reference %q is not declared under references", s.Name, o.Reference)
-			}
-			if s.Type != ScoreRatio {
-				return fail(at+".type", "scorer %q: an overlap scores a ratio", s.Name)
-			}
-		}
-		if s.Check.conditionSet() {
-			if err := s.Check.Condition.validate(func(string) error { return nil }); err != nil {
-				return []*PathError{within(at+".check", fmt.Errorf("scorer %q: %w", s.Name, err))}
-			}
-		}
-	case ScorerKindThreshold:
-		if !strings.HasPrefix(s.Metric, "trace.") {
-			return fail(at+".metric", "scorer %q: a threshold reads a cost metric under trace., not %q", s.Name, s.Metric)
-		}
-		if s.Threshold == nil {
-			return fail(at+".threshold", "scorer %q: a threshold scorer needs its threshold", s.Name)
-		}
-		if s.Type != ScorePass && s.Type != ScoreAmount {
-			return fail(at+".type", "scorer %q: a threshold scorer scores a pass or an amount", s.Name)
-		}
-	case ScorerKindSkillCheck:
-		if s.Skill == "" || s.Script == "" {
-			return fail(at, "scorer %q needs the skill and the script in it", s.Name)
-		}
-		if !safeRelativePath(s.Script) {
-			return fail(at+".script", "script must be a path inside the skill, not %q", s.Script)
-		}
-		if s.Type != ScorePass {
-			return fail(at+".type", "scorer %q: a skill_check scores a pass", s.Name)
-		}
-	case ScorerKindModel:
-		switch {
-		case s.Rubric == "":
-			return fail(at+".rubric", "scorer %q needs its rubric, a file beside the eval", s.Name)
-		case !safeRelativePath(s.Rubric):
-			return fail(at+".rubric", "rubric must be a path inside the eval's folder, not %q", s.Rubric)
-		case s.Judge == nil || s.Judge.Agent == "" || s.Judge.Tier == "":
-			return fail(at+".judge", "scorer %q needs judge: {agent, tier}", s.Name)
-		case s.Judge.Blind != "" && s.Judge.Blind != JudgeBlindFull:
-			return fail(at+".judge.blind", "scorer %q: blind may only require full", s.Name)
-		case s.Samples < 0 || s.Samples > MaxJudgeSamples:
-			return fail(at+".samples", "scorer %q: samples must be 1 to %d", s.Name, MaxJudgeSamples)
-		case len(s.Sees) == 0:
-			return fail(at+".sees", "scorer %q: sees lists what the judge is shown", s.Name)
-		}
-		for i, seen := range s.Sees {
-			if err := e.seenProblem(seen); err != nil {
-				return []*PathError{within(fmt.Sprintf("%s.sees[%d]", at, i), fmt.Errorf("scorer %q: %w", s.Name, err))}
-			}
-		}
-		if s.Calibrates != "" {
-			if other := e.Scorer(s.Calibrates); other == nil || other.Kind != ScorerKindHuman {
-				return fail(at+".calibrates", "scorer %q: calibrates names a human scorer of this eval, not %q", s.Name, s.Calibrates)
-			}
+	}
+	if s.Calibrates != "" {
+		if other := e.Scorer(s.Calibrates); other == nil || other.Kind != ScorerKindHuman {
+			return scorerFail(at+".calibrates", "scorer %q: calibrates names a human scorer of this eval, not %q", s.Name, s.Calibrates)
 		}
 	}
 	return nil
@@ -721,10 +818,10 @@ func scorerPaths(s Scorer) []scorerPath {
 
 // pathProblem checks that a scorer's path reads something the subject
 // declares: inputs.<name>, outputs.<name> (the run's, or at a step that
-// step's), steps.<id>.outputs.<name> or reference.<name>. Paths under
-// trace. and steps.<id>.effects are a trace's and an effect's, checked by
-// the scorers that read them (LEG-912); a trace scorer reads only trace.,
-// and a check scorer never does.
+// step's), steps.<id>.outputs.<name>, steps.<id>.effects (a list of the
+// step's effects, whatever is read in them), trace.<field> (one of
+// TraceFields, or a tool's count) or reference.<name>. A trace scorer reads
+// only trace., and a check scorer never does.
 func (e *Eval) pathProblem(text, kind string, subject *Definition, at *Step) error {
 	path, err := ParsePath(text)
 	if err != nil {
@@ -748,7 +845,9 @@ func (e *Eval) pathProblem(text, kind string, subject *Definition, at *Step) err
 	}
 	switch parts[0] {
 	case "trace":
-		return need(2)
+		if _, ok := traceFieldOfNames(parts); !ok {
+			return fmt.Errorf("the trace offers no %q: it offers %s, and %s<tool>", text, strings.Join(tracePaths(), ", "), TraceToolCallsByName)
+		}
 	case "inputs":
 		if err := need(2); err != nil {
 			return err

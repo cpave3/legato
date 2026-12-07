@@ -167,3 +167,18 @@ func (s *Store) ListCapturedWorkflowStepEffects(ctx context.Context, runID strin
 	}
 	return effects, nil
 }
+
+// ListWorkflowStepEffects are every effect record of a run, made or
+// captured, in the order they began.
+func (s *Store) ListWorkflowStepEffects(ctx context.Context, runID string) ([]WorkflowStepEffect, error) {
+	var rows []stepEffectRow
+	if err := s.db.SelectContext(ctx, &rows, `SELECT `+stepEffectColumns+` FROM workflow_step_effects
+		WHERE run_id = ? ORDER BY started_at, path, effect`, runID); err != nil {
+		return nil, err
+	}
+	effects := make([]WorkflowStepEffect, len(rows))
+	for i, row := range rows {
+		effects[i] = row.effect()
+	}
+	return effects, nil
+}
