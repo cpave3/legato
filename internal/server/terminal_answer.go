@@ -1,13 +1,16 @@
 package server
 
 import (
+	"errors"
 	"fmt"
+	"log"
 	"reflect"
 	"strings"
 	"time"
 	"unicode"
 
 	"github.com/cpave3/legato/internal/engine/prompt"
+	enginetmux "github.com/cpave3/legato/internal/engine/tmux"
 )
 
 const (
@@ -18,6 +21,12 @@ const (
 	// shows after them (server → client).
 	MsgTerminalPromptAnswered = "terminal_prompt_answered"
 )
+
+// TerminalAnswerRefused is what the card is told when Legato's guard
+// refuses to type an answer (code "refused"): it could not confirm that the
+// agent itself is in front in its terminal. The guard's own words, which
+// name internals, go to the log.
+const TerminalAnswerRefused = "Legato did not type this answer: it could not confirm the agent itself is in front in its terminal. Answer it in the terminal."
 
 // terminalAnswerSettle is how long the terminal is given to redraw after an
 // answer before its screen is read again.
@@ -66,7 +75,11 @@ func (s *Server) handleAnswerTerminalPrompt(client *wsClient, msg WSMessage) {
 	}
 
 	s.streams.clearDetectorWaiting(msg.AgentID)
-	if err := s.typeTerminalAnswer(sessionName, *chosen, text); err != nil {
+	if err := s.typeTerminalAnswer(sessionName, *chosen, text); errors.Is(err, enginetmux.ErrRefused) {
+		log.Printf("terminal answer refused agent=%s: %v", msg.AgentID, err)
+		refuse("refused", TerminalAnswerRefused, nil)
+		return
+	} else if err != nil {
 		refuse("send_failed", "the keys did not reach the terminal: "+err.Error(), nil)
 		return
 	}
