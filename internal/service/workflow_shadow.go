@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -223,31 +222,11 @@ func (s *WorkflowService) trialOwns(ctx context.Context, run store.WorkflowRun, 
 		}
 		current = parent.Run
 	}
-	task, err := s.store.GetTask(ctx, taskID)
-	if errors.Is(err, store.ErrNotFound) {
-		return false, nil
-	}
+	marked, err := IsEval(ctx, s.store, taskID)
 	if err != nil {
 		return false, fmt.Errorf("reading task %s: %w", taskID, err)
 	}
-	return evalMarked(task), nil
-}
-
-// evalMarked says whether an eval marked the task as its own (task metadata
-// legato.eval or legato.eval_shadow, spec LEG-905 § The eval mark).
-// TODO(LEG-916): use its IsEval once it is built.
-func evalMarked(task *store.Task) bool {
-	metadata, err := store.ParseTaskMetadata(task.Metadata)
-	if err != nil {
-		return false
-	}
-	legato, _ := metadata["legato"].(map[string]any)
-	if legato == nil {
-		return false
-	}
-	_, eval := legato["eval"]
-	_, shadow := legato["eval_shadow"]
-	return eval || shadow
+	return marked, nil
 }
 
 // shadowCapture is what a captured step would have sent (Payload) and to

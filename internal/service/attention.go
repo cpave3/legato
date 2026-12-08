@@ -512,6 +512,12 @@ func (s *AttentionService) Reconcile(ctx context.Context, producerName string) e
 	if err != nil {
 		return fmt.Errorf("reconciling attention producer %q: %w", producerName, err)
 	}
+	// An eval task's items are never listed (IsEval): left out here, one
+	// listed before its task was marked is resolved as stale.
+	marks, err := ReadEvalMarks(ctx, s.store)
+	if err != nil {
+		return fmt.Errorf("reconciling attention producer %q: %w", producerName, err)
+	}
 	// One refused item is reported and keeps what was last known of it; it
 	// never stops the others from being added, or the stale from clearing.
 	var refused []error
@@ -520,8 +526,11 @@ func (s *AttentionService) Reconcile(ctx context.Context, producerName string) e
 		if input.Producer != "" && input.Producer != producerName {
 			return fmt.Errorf("attention producer %q returned item for %q", producerName, input.Producer)
 		}
+		if marks.IsEval(input.TaskID) {
+			continue
+		}
 		input.Producer = producerName
-		if _, err := s.Upsert(ctx, input); err != nil {
+		if _, err := s.upsert(ctx, input); err != nil {
 			refused = append(refused, fmt.Errorf("reconciling attention producer %q: item %q: %w", producerName, input.SourceKey, err))
 		}
 		keys = append(keys, input.SourceKey)
@@ -549,7 +558,21 @@ func (s *AttentionService) ReconcileAll(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
+// ErrAttentionEval refuses an item of an eval task, which Attention never
+// lists (IsEval).
+var ErrAttentionEval = errors.New("an eval task's item is never listed in Attention")
+
 func (s *AttentionService) Upsert(ctx context.Context, input AttentionInput) (*AttentionItem, error) {
+	if eval, err := IsEval(ctx, s.store, input.TaskID); err != nil {
+		return nil, err
+	} else if eval {
+		return nil, ErrAttentionEval
+	}
+	return s.upsert(ctx, input)
+}
+
+// upsert is Upsert of an item whose task is known to be no eval task.
+func (s *AttentionService) upsert(ctx context.Context, input AttentionInput) (*AttentionItem, error) {
 	if err := validateAttentionInput(input); err != nil {
 		return nil, err
 	}
@@ -606,9 +629,18 @@ func (s *AttentionService) open(ctx context.Context) ([]AttentionItem, error) {
 	if err != nil {
 		return nil, err
 	}
+	// One whose task was marked since it was listed waits for its
+	// producer's next reconcile to resolve it; it is never shown.
+	marks, err := ReadEvalMarks(ctx, s.store)
+	if err != nil {
+		return nil, err
+	}
 	items := make([]AttentionItem, 0, len(stored))
 	for _, candidate := range stored {
 		if slices.Contains(RetiredAttentionProducers, candidate.Producer) && !s.HasProducer(candidate.Producer) {
+			continue
+		}
+		if marks.IsEval(candidate.TaskID) {
 			continue
 		}
 		item, err := decodeAttentionItem(candidate)

@@ -75,7 +75,8 @@ func (a *WorkflowTriggerAttentionAdapter) Snapshot(ctx context.Context) ([]Atten
 		}
 		items = append(items, AttentionInput{Producer: a.Producer(), SignalKind: signalKind, SourceKey: request.ID, SourceRevision: request.UpdatedAt + ":" + request.Status, TaskID: transition.TaskID, Title: request.WorkflowName, Reason: reason, Detail: detail, Category: "workflow", Urgency: urgency, Navigation: navigation, Actions: actions})
 	}
-	return items, nil
+	// An eval task's items are never listed (IsEval).
+	return dropEvalInputs(ctx, a.store, items, nil)
 }
 func (a *WorkflowTriggerAttentionAdapter) Execute(ctx context.Context, request AttentionActionRequest) error {
 	switch request.ActionID {

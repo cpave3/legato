@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -135,7 +136,11 @@ func ReeveSnapshot(ctx context.Context, src ReeveSnapshotSource) string {
 		if mains, err := src.Store.ListMainIntegrationTokens(ctx); err == nil && len(mains) > 0 {
 			fmt.Fprintf(&b, "- Worker of %d main instance(s)\n", len(mains))
 		}
-		if items, err := src.Store.ListAttentionItems(ctx, "open", nil); err == nil {
+		// An eval task's items are never the operator's (IsEval): without
+		// the marks, the items are left out.
+		marks, marksErr := ReadEvalMarks(ctx, src.Store)
+		if items, err := src.Store.ListAttentionItems(ctx, "open", nil); err == nil && marksErr == nil {
+			items = slices.DeleteFunc(items, func(item store.AttentionItem) bool { return marks.IsEval(item.TaskID) })
 			fmt.Fprintf(&b, "- Open Attention items: %d\n", len(items))
 			for i, item := range items {
 				if i == 8 {

@@ -87,7 +87,8 @@ func (a *ManagedHookAttentionAdapter) Snapshot(ctx context.Context) ([]Attention
 			}
 		}
 	}
-	return items, nil
+	// An eval task's items are never listed (IsEval).
+	return dropEvalInputs(ctx, a.db, items, keyExecution("managed-hook:"))
 }
 
 // launchRevision is the revision of a warning about an agent's launch.

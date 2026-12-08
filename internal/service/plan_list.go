@@ -53,7 +53,7 @@ type PlanGate struct {
 // keep their meaning: a published plan is never a plan decision there,
 // since the gate is a decision of its own.
 func (p *PlanService) List(ctx context.Context) ([]PlanListItem, error) {
-	plans, err := p.store.ListPlans(ctx)
+	plans, err := p.listedPlans(ctx)
 	if err != nil {
 		return nil, err
 	}

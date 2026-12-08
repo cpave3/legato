@@ -1905,6 +1905,11 @@ func MaybeNotify(store *store.Store, pushNotifier, osNotifier Notifier, taskID, 
 
 // MaybeNotifyAgent sends a readiness or error notification with optional child-agent context.
 func MaybeNotifyAgent(db *store.Store, pushNotifier, osNotifier Notifier, notification NotificationContext, activity string) {
+	// An eval's agent is told of nowhere (IsEval); a mark that cannot be
+	// read tells nothing either, rather than an eval's agent to the phone.
+	if eval, err := IsEval(context.Background(), db, notification.TaskID); err != nil || eval {
+		return
+	}
 	label := notification.TaskID
 	if task, err := db.GetTask(context.Background(), notification.TaskID); err == nil && task.Title != "" {
 		label = task.Title

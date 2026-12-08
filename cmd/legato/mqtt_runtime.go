@@ -97,6 +97,7 @@ func startMQTT(cfg *config.Config, db *store.Store, bus *events.Bus, agents serv
 		if approvals.work != nil {
 			publisher.UseWork(approvals.work)
 		}
+		publisher.UseEvals(service.StoreEvals{DB: db})
 		workers.Add(1)
 		go func() { defer workers.Done(); publisher.Run(ctx) }()
 	}

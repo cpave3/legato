@@ -322,6 +322,11 @@ func (s *WorkflowService) createRun(ctx context.Context, definition *workfloweng
 			return createdRun{}, fmt.Errorf("mark learning workflow task: %w", err)
 		}
 	}
+	// An eval's run, and each run it calls, is an eval run from its first
+	// step (IsEval).
+	if err := s.markRunTask(ctx, taskID, link.ParentRunID); err != nil {
+		return createdRun{}, err
+	}
 	definitionJSON, _ := json.Marshal(definition)
 	inputsJSON, _ := json.Marshal(inputs)
 	run := store.WorkflowRun{ID: runID, WorkflowName: definition.Name, WorkflowTitle: runTitle, DefinitionSource: definition.Source, DefinitionDigest: digestBytes(definitionJSON), DefinitionJSON: string(definitionJSON), InputsJSON: string(inputsJSON), Status: "running", CurrentStepID: definition.Steps[0].ID, TaskID: taskID, RelatedTaskID: relatedTaskID,

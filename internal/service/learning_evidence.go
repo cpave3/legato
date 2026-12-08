@@ -24,6 +24,10 @@ func (s *LearningService) CollectTaskEvidence(ctx context.Context, taskID string
 	if taskID == "" {
 		return fmt.Errorf("task_id is required")
 	}
+	// An eval task's plans and reviews are no evidence (IsEval).
+	if eval, err := IsEval(ctx, s.store, taskID); err != nil || eval {
+		return err
+	}
 	projectKey, projectLabel := "", ""
 	if project != nil {
 		projectKey = strings.TrimSpace(project.Key)

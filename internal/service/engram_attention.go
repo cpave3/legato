@@ -62,5 +62,6 @@ func (a *EngramAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInput
 			Actions:    []AttentionAction{{ID: "open", Label: "Open agent", Kind: "navigate"}},
 		})
 	}
-	return items, nil
+	// An eval task's items are never listed (IsEval).
+	return dropEvalInputs(ctx, a.db, items, keyExecution("engram:"))
 }

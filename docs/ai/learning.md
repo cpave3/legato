@@ -23,6 +23,8 @@ The `LearningService` owns policy. CLI, HTTP, workflows, and agent launch code c
 
 Evidence is an attributable observation in `learning_evidence`. It records source kind/reference, content and SHA-256 digest, author, and optional task, agent session, workflow run, and project identity. Evidence can support or counter a learning through `learning_evidence_links`.
 
+An eval task is no evidence (LEG-916, [Evals](evals.md) § The eval mark): `CollectTaskEvidence` collects nothing of one, and `Record` and `CreateReflectionRequest` refuse one with `ErrEvalLearning`. No column trigger, the learn template's included, starts on an eval task's move.
+
 Evidence is not automatically standing guidance. Agent reflections produce evidence first; curation may link it to an existing learning, create a candidate, or discard it from consideration. Evidence is intentionally allowed to remain session-specific: ticket IDs, filenames, exact reproduction values, and the incident that exposed a rule belong here. The full evidence record remains the provenance shown with a learning.
 
 ### Learning

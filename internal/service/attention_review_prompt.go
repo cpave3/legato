@@ -177,7 +177,8 @@ func (a *ReviewPromptAttentionAdapter) Snapshot(ctx context.Context) ([]Attentio
 			})
 		}
 	}
-	return items, nil
+	// An eval task's items are never listed (IsEval).
+	return dropEvalInputs(ctx, a.db, items, nil)
 }
 
 // Execute starts the built-in review-loop on the card's stack, from its

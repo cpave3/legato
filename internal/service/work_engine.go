@@ -362,6 +362,12 @@ func (c *workCompute) addRows(rows []store.WorkItemRow) {
 }
 
 func (c *workCompute) run(ctx context.Context, sweep bool) error {
+	// An eval task is no work item (IsEval): one that had a row loses it.
+	marks, err := ReadEvalMarks(ctx, c.engine.db)
+	if err != nil {
+		return err
+	}
+	c.cards = slices.DeleteFunc(c.cards, func(id string) bool { return marks.IsEval(id) })
 	slices.Sort(c.cards)
 	facts, err := c.read(ctx)
 	if err != nil {

@@ -108,6 +108,8 @@ You can dismiss an alert, and what is not a decision. Dismissing hides that item
   It asks the Legato that runs. With none running, or in an agent's session, it lists what was last known. You can filter by `--producer`, `--category` and `--urgency`.
 - **[Stream Deck](/legato/integrations/stream-deck/)**: the same count and list.
 
+Nothing an eval does is in Attention: not a failed run, an approval, a plan or an agent of an eval's own task, a shadow run or a trial. Nor does it reach your phone, Mission Control, the Plans page, Learn or Home Assistant.
+
 Every place shows the same items in the same order, with two exceptions: paired instances' change sets are only in the web rail, after what is asked here, and updates are not in the TUI.
 
 ## Approvals

@@ -38,5 +38,16 @@ func (a *NativeSecurityAttentionAdapter) Snapshot(ctx context.Context) ([]Attent
 			Actions:    []AttentionAction{{ID: "open", Label: "Open agent", Kind: "navigate", Intent: "primary"}},
 		})
 	}
-	return items, nil
+	// An eval task's items are never listed (IsEval).
+	return dropEvalInputs(ctx, a.db, items, nativeSecurityExecution)
+}
+
+// nativeSecurityExecution is the execution of an incident's item, whose
+// source key is [execution, generation].
+func nativeSecurityExecution(item AttentionInput) string {
+	var key [2]string
+	if json.Unmarshal([]byte(item.SourceKey), &key) != nil {
+		return ""
+	}
+	return key[0]
 }
