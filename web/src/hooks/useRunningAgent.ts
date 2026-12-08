@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { useServer } from "./useServer"
 import { useWebSocket } from "./useWebSocket"
 import { type AgentInfo, type WSMessage } from "../lib/agentWire"
 import { apiFetch } from "../lib/api"
+import { subjectAgent, type AgentSubject, type SubjectAgent } from "../lib/subjectAgent"
 
 interface RunningAgentState {
   agent: AgentInfo | null
@@ -10,31 +11,20 @@ interface RunningAgentState {
   loading: boolean
 }
 
-function relatedRunningAgents(agents: AgentInfo[], taskId: string): AgentInfo[] {
-  return agents.filter((agent) =>
-    agent.status === "running" && (agent.attribution_task_id || agent.task_id) === taskId)
-}
-
-function preferredAgent(agents: AgentInfo[], taskId: string): AgentInfo | null {
-  const primary = agents.find((agent) => agent.task_id === taskId)
-  if (primary) return primary
-  return agents.length === 1 ? agents[0] : null
-}
-
-/** Returns running agents attributed to a task and its primary-first destination. */
-export function useRunningAgent(taskId: string): RunningAgentState {
+// useSubjectAgent is the agent a page's subject leads to (subjectAgent),
+// kept current from the agents list the server pushes. It reads nothing for
+// a subject that names no agent and no task.
+export function useSubjectAgent(subject: AgentSubject): SubjectAgent & { loading: boolean } {
   const { baseUrl } = useServer()
   const ws = useWebSocket()
   const subscribe = ws?.subscribe
+  const { agentId, taskId, fallbackTaskId } = subject
+  const named = Boolean(agentId || taskId || fallbackTaskId)
   const [agents, setAgents] = useState<AgentInfo[]>([])
-  const [loading, setLoading] = useState(true)
-
-  const update = useCallback((allAgents: AgentInfo[]) => {
-    setAgents(relatedRunningAgents(allAgents, taskId))
-  }, [taskId])
+  const [loading, setLoading] = useState(named)
 
   const refresh = useCallback(async () => {
-    if (!taskId) {
+    if (!named) {
       setAgents([])
       setLoading(false)
       return
@@ -42,23 +32,31 @@ export function useRunningAgent(taskId: string): RunningAgentState {
     try {
       const res = await apiFetch(baseUrl, "/api/agents")
       if (!res.ok) return
-      update(await res.json() as AgentInfo[])
+      setAgents(await res.json() as AgentInfo[])
     } catch {
+      // codeeval-ignore lost-errors/error-to-success: the button is a shortcut; without the list it is not offered, and the next agents_changed reads it again
       setAgents([])
     } finally {
       setLoading(false)
     }
-  }, [baseUrl, taskId, update])
+  }, [baseUrl, named])
 
   useEffect(() => { void refresh() }, [refresh])
 
   useEffect(() => {
-    if (!subscribe) return
+    if (!subscribe || !named) return
     return subscribe((message: WSMessage) => {
       if (message.type === "agents_changed") void refresh()
-      if (message.type === "agent_list" && message.agents) update(message.agents)
+      if (message.type === "agent_list" && message.agents) setAgents(message.agents)
     })
-  }, [refresh, subscribe, update])
+  }, [named, refresh, subscribe])
 
-  return { agent: preferredAgent(agents, taskId), agents, loading }
+  const resolved = useMemo(() => subjectAgent(agents, { agentId, taskId, fallbackTaskId }), [agents, agentId, taskId, fallbackTaskId])
+  return { ...resolved, loading }
+}
+
+/** Returns running agents tied to a task and its main-slot-first destination. */
+export function useRunningAgent(taskId: string): RunningAgentState {
+  const { live, related, loading } = useSubjectAgent({ taskId })
+  return { agent: live, agents: related, loading }
 }
