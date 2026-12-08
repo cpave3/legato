@@ -67,7 +67,7 @@ const (
 
 // AgentTools is every agent tool a manifest's agent_tools may name. Whether
 // a tool can be given hooks is not this package's question.
-func AgentTools() []string { return []string{"claude-code", "chimera", "codex"} }
+func AgentTools() []string { return []string{"claude-code", "chimera", "codex", "antigravity"} }
 
 // Hook is one folder of a managed-hooks folder.
 type Hook struct {

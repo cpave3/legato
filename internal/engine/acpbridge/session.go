@@ -178,6 +178,20 @@ func (s *session) settleReplayedUser() []nativeEvent {
 	return []nativeEvent{{"type": "user_message", "content": s.items[last].text}}
 }
 
+// lastReply is the text of the current turn's last reply, "" when it has
+// none since the last user message.
+func (s *session) lastReply() string {
+	for index := len(s.items) - 1; index >= 0; index-- {
+		switch s.items[index].kind {
+		case itemUser:
+			return ""
+		case itemAssistant:
+			return s.items[index].text
+		}
+	}
+	return ""
+}
+
 func (s *session) startTurn() []nativeEvent {
 	s.prompts++
 	if s.prompts > 1 {

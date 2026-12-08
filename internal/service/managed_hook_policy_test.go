@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -48,6 +49,7 @@ func newHookPolicyFixture(t *testing.T) hookPolicyFixture {
 		Adapter: claude,
 		Adapters: map[string]AIToolAdapter{
 			"claude-code": claude, "codex": hooks.NewCodexAdapter("legato"), "chimera": hooks.NewChimeraAdapter("legato"),
+			"antigravity": hooks.NewAntigravityAdapter("legato", "agy"),
 		},
 		Sandbox: &SandboxSettings{Backend: backend, Base: SandboxPlanInput{
 			Home: t.TempDir(), DataDir: dataDir, RuntimeDir: filepath.Join(t.TempDir(), "legato"), DefaultMounts: true,
@@ -322,6 +324,46 @@ func TestAToolThatCannotRunHooksStartsWithNoneAndOneSkipNote(t *testing.T) {
 				t.Fatalf("notes = %+v, want one skip note naming %s and gate", notes, kind)
 			}
 		})
+	}
+}
+
+// An ACP agent's bridge runs its managed hooks (LEG-979): its adapter is a
+// HooksAdapter, so it gets them as Claude Code does, by the same policy.
+func TestAnACPAgentIsGivenItsManagedHooks(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newHookPolicyFixture(t)
+	f.hook(t, "gate")
+	f.hook(t, "ag-only", "agent_tools: [antigravity]")
+	f.hook(t, "claude-only", "agent_tools: [claude-code]")
+	f.spawn(t, "task-ag", AgentSpawnOptions{AgentKind: "antigravity"})
+	wantOffs(t, "antigravity", f.offs(t, ctx, "task-ag"), map[string][]string{
+		"gate": nil, "ag-only": nil, "claude-only": {"off:unsupported-tool"},
+	})
+	bundle := f.tmux.envVarsFor("legato-task-ag")[hooks.ACPHooksBundleEnv]
+	if bundle == "" {
+		t.Fatal("the bridge is not told where its hooks are")
+	}
+	var index ManagedHookIndex
+	content, err := os.ReadFile(filepath.Join(bundle, "index.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(content, &index); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, hook := range index.Hooks {
+		names = append(names, hook.Name)
+	}
+	if !slices.Equal(names, []string{"ag-only", "gate"}) {
+		t.Errorf("bundle lists %v", names)
+	}
+	if notes := f.notes(t, "task-ag"); len(notes) != 0 {
+		t.Errorf("notes = %+v: an ACP agent is not skipped", notes)
+	}
+	if tools := ManagedHookTools(f.svc.(AdapterLookup)); !slices.Contains(tools, "antigravity") {
+		t.Errorf("tools that run managed hooks = %v", tools)
 	}
 }
 

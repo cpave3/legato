@@ -24,6 +24,8 @@ type fakeBridgeHost struct {
 	activities []string
 	turns      []string
 	operator   []string
+	holds      []string
+	reports    []ManagedHooksReport
 }
 
 func (h *fakeBridgeHost) Session(context.Context, string, string) (BridgeSession, error) {
@@ -74,6 +76,20 @@ func (h *fakeBridgeHost) Activity(_ context.Context, activity, _ string) error {
 	return nil
 }
 
+func (h *fakeBridgeHost) HoldStop(_ context.Context, stopID string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.holds = append(h.holds, stopID)
+	return nil
+}
+
+func (h *fakeBridgeHost) ManagedHooks(_ context.Context, report ManagedHooksReport) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.reports = append(h.reports, report)
+	return nil
+}
+
 func (h *fakeBridgeHost) read(fn func(*fakeBridgeHost) bool) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -92,6 +108,15 @@ type scriptedAgent struct {
 	newParams chan map[string]any
 	closed    chan struct{}
 	signedOut bool
+	promptsMu sync.Mutex
+	prompts   [][]string
+}
+
+// promptTexts are the texts of each session/prompt the agent was sent.
+func (a *scriptedAgent) promptTexts() [][]string {
+	a.promptsMu.Lock()
+	defer a.promptsMu.Unlock()
+	return append([][]string(nil), a.prompts...)
 }
 
 func (a *scriptedAgent) write(value map[string]any) {
@@ -126,6 +151,17 @@ func (a *scriptedAgent) serve() {
 			}
 			a.write(map[string]any{"id": m.ID, "result": map[string]any{"sessionId": "agy-1"}})
 		case "session/prompt":
+			var texts []string
+			blocks, _ := m.Params["prompt"].([]any)
+			for _, block := range blocks {
+				entry, _ := block.(map[string]any)
+				if text, _ := entry["text"].(string); text != "" {
+					texts = append(texts, text)
+				}
+			}
+			a.promptsMu.Lock()
+			a.prompts = append(a.prompts, texts)
+			a.promptsMu.Unlock()
 			a.write(map[string]any{"method": "session/update", "params": map[string]any{"sessionId": "agy-1",
 				"update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "Done."}}}})
 			a.write(map[string]any{"id": m.ID, "result": map[string]any{"stopReason": "end_turn"}})
@@ -228,6 +264,9 @@ func TestRunACPBridgeServesAnAntigravitySession(t *testing.T) {
 	})
 	if host.activities[0] != "working" {
 		t.Errorf("activities = %q", host.activities)
+	}
+	if host.read(func(h *fakeBridgeHost) bool { return len(h.holds)+len(h.reports) > 0 }) {
+		t.Errorf("an agent with no managed hooks held stops %v or reported runs %v", host.holds, host.reports)
 	}
 	waitUntil(t, "transcript", func() bool { return strings.Contains(transcript.String(), "Done.") })
 

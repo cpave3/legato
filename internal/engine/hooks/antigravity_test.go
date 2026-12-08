@@ -1,6 +1,8 @@
 package hooks
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -50,5 +52,37 @@ func TestAntigravityAdapterCapabilities(t *testing.T) {
 	}
 	if err := a.InstallHooks(t.TempDir()); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestAntigravityTakesManagedHooksThroughItsBridge(t *testing.T) {
+	t.Parallel()
+	a := NewAntigravityAdapter("/bin/legato", "")
+	root := t.TempDir()
+	env := map[string]string{}
+	dir, err := a.HooksBundle(root, map[string]int{"stop": 45, "session_start": 10}, env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dir != filepath.Join(root, HooksBundleName) {
+		t.Errorf("bundle = %s", dir)
+	}
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		t.Fatalf("the bundle's folder was not made: %v", err)
+	}
+	if env[ACPHooksBundleEnv] != dir {
+		t.Errorf("env = %v: the bridge is not told where the bundle is", env)
+	}
+}
+
+func TestAntigravityRefusesAHookEventItsBridgeCannotRun(t *testing.T) {
+	t.Parallel()
+	a := NewAntigravityAdapter("/bin/legato", "")
+	env := map[string]string{}
+	if _, err := a.HooksBundle(t.TempDir(), map[string]int{"stop": 45, "pre_tool": 10}, env); err == nil {
+		t.Fatal("pre_tool was accepted")
+	}
+	if len(env) != 0 {
+		t.Errorf("env changed on a refusal: %v", env)
 	}
 }

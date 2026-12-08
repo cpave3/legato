@@ -2,6 +2,7 @@ package hooks
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 )
@@ -99,4 +100,30 @@ func hooksEntry(event, plugin string, timeout int) map[string]any {
 		`out=$("$LEGATO_BIN" agent managed-hooks run --tool claude-code --event ` + event + ` --bundle ` + shellQuote(plugin) + ` 2>/dev/null) || exit 0; ` +
 		`printf '%s' "$out"; exit 0`
 	return map[string]any{"type": "command", "command": command, "timeout": timeout}
+}
+
+// ACPHooksBundleEnv names, in an ACP agent's session, the folder of its
+// managed hooks, which its bridge (`legato agent acp`) runs itself.
+const ACPHooksBundleEnv = "LEGATO_HOOKS_BUNDLE"
+
+// acpHookEvents are the author events an ACP bridge runs: the session's
+// start, as it opens the session, and the stop, at each clean turn end.
+var acpHookEvents = map[string]bool{"session_start": true, "stop": true}
+
+// acpHooksBundle makes root/legato-hooks the bundle an ACP agent's bridge
+// runs: no tool files, since the bridge itself is the runner's caller, and
+// ACPHooksBundleEnv naming it. An event the bridge cannot run is an error,
+// and env is then left alone.
+func acpHooksBundle(tool, root string, events map[string]int, env map[string]string) (string, error) {
+	for event := range events {
+		if !acpHookEvents[event] {
+			return "", fmt.Errorf("%s: the %s event is not delivered", tool, event)
+		}
+	}
+	bundle := filepath.Join(root, HooksBundleName)
+	if err := os.MkdirAll(bundle, 0o755); err != nil {
+		return "", err
+	}
+	env[ACPHooksBundleEnv] = bundle
+	return bundle, nil
 }

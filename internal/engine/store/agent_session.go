@@ -236,10 +236,15 @@ func (s *Store) UpdateAgentActivityForSession(ctx context.Context, id int, activ
 	return s.setLegacyActivity(ctx, activity, `id = ?`, id)
 }
 
+// setLegacyActivity keeps, as SetAgentHookState does, when a turn ended:
+// a bridge with no hooks of its own (an ACP agent) reports its turns here,
+// and held workflow steps wait for their end.
 func (s *Store) setLegacyActivity(ctx context.Context, activity, where string, of any) error {
 	return agentStateResult(s.db.ExecContext(ctx, `
-		UPDATE agent_sessions SET activity = ?, `+activityChanged+`
-		WHERE `+where+` AND status = 'running' AND hook_source NOT IN ('mod', 'plugin')`, activity, activity, activityNow(), of))
+		UPDATE agent_sessions SET activity = ?, `+activityChanged+`,
+			turn_ended_at = CASE WHEN activity IN ('working', 'waiting') AND ? NOT IN ('working', 'waiting') THEN ? ELSE turn_ended_at END
+		WHERE `+where+` AND status = 'running' AND hook_source NOT IN ('mod', 'plugin')`,
+		activity, activity, activityNow(), activity, time.Now().UTC().Format(pendingStopTime), of))
 }
 
 // GetAgentActivityCounts returns the count of running agent sessions grouped by activity state.

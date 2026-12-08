@@ -117,6 +117,11 @@ type ACPBridgeOptions struct {
 	StartAgent func(ctx context.Context, command []string, env []string, logPath string) (ACPAgentProcess, error)
 	// ShutdownGrace bounds the wait for the agent to save and exit.
 	ShutdownGrace time.Duration
+	// HooksBundle, when set, is the execution's managed-hooks bundle
+	// (LEGATO_HOOKS_BUNDLE): the bridge runs its hooks (acpHooks).
+	HooksBundle string
+	// HooksStateRoot overrides where the runner keeps its state, in tests.
+	HooksStateRoot string
 }
 
 // RunACPBridge runs one ACP agent session for a Legato agent until ctx ends
@@ -247,7 +252,7 @@ func (r *acpRun) bridgeOptions(ctx context.Context, agent ACPAgentProcess) acpbr
 		servers = []acpbridge.MCPServer{legatoMCPServer(r.opts.LegatoBin)}
 	}
 	host := r.host
-	return acpbridge.Options{
+	opts := acpbridge.Options{
 		TaskID: r.opts.TaskID, Token: r.token, CWD: r.cwd, Profile: r.tool.Profile,
 		AgentInput: agent.Stdin, AgentOutput: agent.Stdout,
 		SystemPrompt: r.opts.SystemPrompt, ResumeSessionID: r.opts.ResumeSessionID,
@@ -269,6 +274,10 @@ func (r *acpRun) bridgeOptions(ctx context.Context, agent ACPAgentProcess) acpbr
 		OnTools: reportToolCalls(ctx, host, r.opts.Tool),
 		OnEvent: r.out.event,
 	}
+	if hooks := r.hooks(); hooks != nil {
+		opts.OnSessionOpen, opts.OnTurnStart, opts.StopGate = hooks.open, hooks.turnStart, hooks.stop
+	}
+	return opts
 }
 
 // serve serves the bridge until stop is called.

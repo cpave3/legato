@@ -49,6 +49,7 @@ func NewBrokerHandler(db *store.Store, deps BrokerDeps) broker.Handler {
 		"agent.session_created": brokerSessionCreated(db),
 		"agent.stage":           brokerAgentStage(db),
 		ManagedHooksOp:          brokerManagedHooks(db, deps),
+		StopHoldOp:              brokerStopHold(db),
 		AgentUsageOp:            brokerAgentUsage(db),
 	}
 	// What a blind session may ask (LEG-762): its tool's hooks and state,

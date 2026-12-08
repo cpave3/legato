@@ -103,6 +103,12 @@ func (a *AntigravityAdapter) EnvVars(taskID, socketPath string) map[string]strin
 	return map[string]string{"LEGATO_TASK_ID": taskID}
 }
 
+// HooksBundle implements service.HooksAdapter: the bridge runs the managed
+// hooks at the session's start and each clean turn end (LEG-979).
+func (a *AntigravityAdapter) HooksBundle(root string, events map[string]int, env map[string]string) (string, error) {
+	return acpHooksBundle(a.Name(), root, events, env)
+}
+
 // InstallHooks does nothing: the bridge reports the agent's state.
 func (a *AntigravityAdapter) InstallHooks(string) error { return nil }
 

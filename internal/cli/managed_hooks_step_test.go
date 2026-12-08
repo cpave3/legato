@@ -57,6 +57,12 @@ steps:
 // hooks named and has reported its canary.
 func newHeldRun(t *testing.T, file string, stopHooks ...string) *heldRun {
 	t.Helper()
+	return newHeldRunStarted(t, file, func(a *holdAgent) { a.hook(holdPromptPayload) }, stopHooks...)
+}
+
+// newHeldRunStarted is newHeldRun whose agent's turn start begins.
+func newHeldRunStarted(t *testing.T, file string, begin func(*holdAgent), stopHooks ...string) *heldRun {
+	t.Helper()
 	a := newHoldAgent(t, stopHooks...)
 	ctx := context.Background()
 	if _, err := call(a.h, a.token, cli.ManagedHooksOp, cli.ManagedHooksReport{Event: "canary", Runs: []cli.ManagedHookRun{{Event: "canary", Outcome: cli.ManagedHookCanary}}}); err != nil {
@@ -72,7 +78,7 @@ func newHeldRun(t *testing.T, file string, stopHooks ...string) *heldRun {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.hook(holdPromptPayload)
+	begin(a)
 	view, err := run.host.Start(ctx, definition, nil)
 	if err != nil {
 		t.Fatal(err)

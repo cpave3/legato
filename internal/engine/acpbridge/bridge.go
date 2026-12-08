@@ -125,8 +125,51 @@ type Options struct {
 	// JSON, for a plain transcript. It is called with the bridge's lock
 	// held: it must not block or call the bridge.
 	OnEvent func(map[string]any)
+	// StopGate, when set, is asked at each turn that ended cleanly
+	// (stopReason end_turn, not a compaction) whether it may end. While it
+	// runs the turn stays open: the session is busy, its activity working,
+	// and a message sent meanwhile waits. A block's Reason is sent as the
+	// next session/prompt of the same turn, after which the gate is asked
+	// again; anything else ends the turn. ctx is cancelled by Interrupt,
+	// Shutdown and Close, and a cancelled gate ends the turn interrupted.
+	StopGate func(ctx context.Context, stop Stop) StopDecision
+	// OnSessionOpen, when set, is told once the session is open, new or
+	// resumed, before the first prompt. What it returns, when not empty,
+	// goes ahead of the next message as context.
+	OnSessionOpen func(ctx context.Context, opened Opened) string
+	// OnTurnStart, when set, is told when a turn starts: not when a
+	// steering prompt or a stop gate's continuation joins one.
+	OnTurnStart func()
 	// Now overrides the clock in tests.
 	Now func() time.Time
+}
+
+// Opened is the session as it opened.
+type Opened struct {
+	SessionID string
+	CWD       string
+	// Resumed says it was loaded from the agent's history.
+	Resumed bool
+}
+
+// Stop is a turn that ended cleanly, as the StopGate is asked about it.
+type Stop struct {
+	SessionID string
+	CWD       string
+	// Seq counts the stops this bridge has gated, from 1, so no two are
+	// alike.
+	Seq int
+	// ContinuationActive says the turn goes on from a block of the gate.
+	ContinuationActive bool
+	// LastAssistantMessage is the text of the turn's last reply.
+	LastAssistantMessage string
+}
+
+// StopDecision is what a StopGate decided: Block with the Reason to send the
+// agent, or let the turn end.
+type StopDecision struct {
+	Block  bool
+	Reason string
 }
 
 // The activities a bridge reports.
@@ -197,6 +240,12 @@ type Bridge struct {
 	commands []commandInfo
 	// compacting is set while a turn Legato started to compact runs.
 	compacting bool
+	// gateCancel is set while the stop gate runs, and cancels it.
+	gateCancel context.CancelFunc
+	// stops counts the gated stops; continuing says the turn goes on from
+	// a block.
+	stops      int
+	continuing bool
 }
 
 // New creates a Bridge for an agent whose stdin and stdout are in opts.
@@ -270,6 +319,13 @@ func (b *Bridge) Start(ctx context.Context) error {
 		}
 	}
 	b.choose(callCtx)
+	if b.opts.OnSessionOpen != nil {
+		if context := b.opts.OnSessionOpen(b.ctx, Opened{SessionID: id, CWD: cwd, Resumed: resumed}); context != "" {
+			b.mu.Lock()
+			b.session.appended = append([]string{context}, b.session.appended...)
+			b.mu.Unlock()
+		}
+	}
 
 	var first []string
 	if b.opts.SystemPrompt != "" && b.profile.SystemPromptMeta == nil && !resumed {
@@ -604,7 +660,7 @@ func (b *Bridge) reportActivities() {
 func (b *Bridge) deliver(text string, launch bool) {
 	b.mu.Lock()
 	b.publish(b.session.userMessage(text))
-	if b.session.id == "" || (b.session.busy() && !b.profile.SteerWhileBusy) {
+	if b.session.id == "" || b.gateCancel != nil || (b.session.busy() && !b.profile.SteerWhileBusy) {
 		b.session.held = append(b.session.held, text)
 		b.mu.Unlock()
 		b.operatorTurn(text, launch)
@@ -626,6 +682,21 @@ func (b *Bridge) operatorTurn(text string, launch bool) {
 // the background.
 func (b *Bridge) prompt(texts []string) {
 	b.mu.Lock()
+	events := b.session.startTurn()
+	b.mu.Unlock()
+	if len(events) > 0 && b.opts.OnTurnStart != nil {
+		b.opts.OnTurnStart()
+	}
+	b.mu.Lock()
+	b.publish(toolclock.Follow(b.tools, events, b.now()))
+	b.mu.Unlock()
+	b.send(texts)
+}
+
+// send sends one session/prompt in the turn already started, with any
+// context appended meanwhile, and waits for its answer in the background.
+func (b *Bridge) send(texts []string) {
+	b.mu.Lock()
 	blocks := make([]map[string]any, 0, len(b.session.appended)+len(texts))
 	for _, attached := range b.session.appended {
 		blocks = append(blocks, map[string]any{"type": "text", "text": attached})
@@ -635,7 +706,6 @@ func (b *Bridge) prompt(texts []string) {
 		blocks = append(blocks, map[string]any{"type": "text", "text": text})
 	}
 	id := b.session.id
-	b.publish(toolclock.Follow(b.tools, b.session.startTurn(), b.now()))
 	b.reportActivity()
 	b.mu.Unlock()
 	go b.await(id, blocks)
@@ -659,6 +729,13 @@ func (b *Bridge) await(id string, blocks []map[string]any) {
 		return
 	}
 	reason, failure := turnEnd(answered.StopReason, err, b.label())
+	if reason == "stop" && b.opts.StopGate != nil && !b.compacting {
+		var goesOn bool
+		if reason, goesOn = b.gateTurn(id); goesOn {
+			return
+		}
+	}
+	b.continuing = false
 	b.publish(toolclock.Follow(b.tools, b.session.finishTurn(reason, failure), b.now()))
 	b.turnDone()
 	expired := b.session.expired
@@ -681,6 +758,51 @@ func (b *Bridge) await(id string, blocks []map[string]any) {
 	if len(held) > 0 && !errors.Is(err, errClosed) {
 		b.prompt(held)
 	}
+}
+
+// gateTurn runs the stop gate on a turn that ended cleanly, the turn kept
+// open meanwhile. The caller holds b.mu. goesOn says the turn did not end
+// (the gate blocked, or the session changed): b.mu is then let go of, and
+// the caller returns. Otherwise reason is how the turn ends.
+func (b *Bridge) gateTurn(id string) (reason string, goesOn bool) {
+	b.session.prompts = 1
+	b.publish(b.session.closeOpen())
+	decision, cancelled := b.gate(id)
+	switch {
+	case b.session.id != id:
+		b.mu.Unlock()
+		return "", true
+	case cancelled:
+		b.session.prompts = 0
+		return "interrupted", false
+	case !decision.Block || strings.TrimSpace(decision.Reason) == "":
+		b.session.prompts = 0
+		return "stop", false
+	}
+	b.continuing = true
+	b.publish(b.session.userMessage(decision.Reason))
+	texts := append([]string{decision.Reason}, b.session.held...)
+	b.session.held = nil
+	b.mu.Unlock()
+	b.send(texts)
+	return "", true
+}
+
+// gate asks the stop gate about the turn that just ended. The caller holds
+// b.mu, which gate lets go of while the gate runs and holds again after.
+// cancelled says the gate was interrupted.
+func (b *Bridge) gate(id string) (decision StopDecision, cancelled bool) {
+	b.stops++
+	stop := Stop{SessionID: id, CWD: b.session.cwd, Seq: b.stops, ContinuationActive: b.continuing, LastAssistantMessage: b.session.lastReply()}
+	ctx, cancel := context.WithCancel(b.ctx)
+	b.gateCancel = cancel
+	b.mu.Unlock()
+	decision = b.opts.StopGate(ctx, stop)
+	b.mu.Lock()
+	b.gateCancel = nil
+	cancelled = ctx.Err() != nil
+	cancel()
+	return decision, cancelled
 }
 
 // turnDone reports what ends with a turn. The caller holds b.mu.
@@ -727,6 +849,13 @@ func turnEnd(stopReason string, err error, label string) (reason, failure string
 func (b *Bridge) Interrupt() error {
 	b.mu.Lock()
 	if b.session.id == "" || !b.session.busy() {
+		b.mu.Unlock()
+		return nil
+	}
+	if b.gateCancel != nil {
+		// No prompt runs while the stop gate does: stopping the gate ends
+		// the turn.
+		b.gateCancel()
 		b.mu.Unlock()
 		return nil
 	}

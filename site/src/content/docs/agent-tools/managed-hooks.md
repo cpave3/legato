@@ -59,7 +59,7 @@ events:
 - `name` is the folder's name: lowercase letters, digits and hyphens, at most 64 characters.
 - `description` says what the hook does. Settings shows it.
 - `events` names what to run and when. Each event has a `command`, run from the hook's folder, and an optional `timeout` in seconds.
-- `agent_tools` limits the hook to some agent tools: `claude-code`, `chimera`, `codex`. Leave it out for every tool Legato can give hooks to.
+- `agent_tools` limits the hook to some agent tools: `claude-code`, `chimera`, `codex`, `antigravity`. Leave it out for every tool Legato can give hooks to. A Legato older than the one that runs hooks for Antigravity does not know `antigravity`, and turns the whole hook off for every tool when it is named.
 - `read_only: true` gives the hook to read-only agents and reviewers too. They get no managed hooks otherwise.
 - `requires` names what the hook's scripts need from your machine: `paths`, files and folders such as the CodeEval release, and `commands`. See [Requirements](#requirements).
 - `resources` is deprecated: it names [resources](/legato/agent-tools/resources/) the hook's scripts need. Use `requires` instead. See [Resources in HOOK.yaml](#resources-in-hookyaml).
@@ -117,10 +117,11 @@ The hooks left out stay out when the agent is started again: reloaded, switched 
 | Tool | Gets managed hooks |
 | --- | --- |
 | Claude Code | Yes, as a plugin named `legato-hooks` |
+| Antigravity | Yes: Legato's bridge runs them. See [Antigravity](/legato/agent-tools/antigravity/#managed-hooks) |
 | Chimera | Not yet: skipped with a note on the task |
 | Codex | Not yet: skipped with a note on the task |
 
-When a Claude Code agent starts, Legato copies each hook it has into a folder of that agent's own, so a hook you change later reaches the agents started after the change, and an agent that is reloaded. Only what is inside the hook's folder is copied: a link to something outside it is left out. Scripts stay executable.
+When a Claude Code or Antigravity agent starts, Legato copies each hook it has into a folder of that agent's own, so a hook you change later reaches the agents started after the change, and an agent that is reloaded. Only what is inside the hook's folder is copied: a link to something outside it is left out. Scripts stay executable.
 
 Each hook's command runs from its copy, with these variables:
 
@@ -250,7 +251,7 @@ A sandboxed agent never sees the managed-hooks folder, also when a wider mount, 
 
 ## Phase 1 limits
 
-- Only Claude Code agents get managed hooks.
+- Only Claude Code and Antigravity agents get managed hooks.
 - `pre_tool` and `post_tool` hooks are checked and listed, but not run yet. An agent given a hook that has them gets a note on its task.
 - There are no per-repository offs and `yields_to` is not acted on yet. A repository whose own `.claude/settings.json` already runs CodeEval's Stop hook, or a `~/.claude/settings.json` that does, runs it twice: once there and once as the managed hook. The code-evaluator repository is one. Untick `codeeval` when you start the agent, send `hooks_off: [codeeval]`, or turn it off in the workflow.
 - A `disableAllHooks` setting in Claude Code turns the gate off without a warning: the hooks do not run and nothing records it. A workflow step of such an agent does not wait for a stop.
