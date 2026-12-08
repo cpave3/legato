@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import stream from "../../lib/__tests__/fixtures/attention-stream.json"
 import type { AttentionItem } from "../../lib/attention"
-import { stateText } from "../../lib/mission"
+import { decisionContext, stateText } from "../../lib/mission"
 import type { WorkDecision, WorkView } from "../../lib/workItems"
 import { AttentionPage } from "../../pages/AttentionPage"
 import { MissionControlPage } from "../../pages/MissionControlPage"
@@ -95,7 +95,7 @@ describe("the stream", () => {
       const of = view.items.find((each) => each.task_id === item.task_id)!
       expect(stateText(item.work!)).toBe(stateText(of))
       const mission = onMission.find((text) => text.includes(of.title!))!
-      expect(mission).toContain(of.decision!.reason)
+      expect(mission).toContain(decisionContext(of))
       expect(row).toHaveTextContent(of.decision!.reason)
       const name = within(row).getAllByLabelText(/: /)[0].getAttribute("aria-label")
       expect(buttons).toContain(name)

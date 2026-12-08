@@ -7,7 +7,7 @@ import { MissionControlPage } from "../MissionControlPage"
 import mission from "../../lib/__tests__/fixtures/mission.json"
 import missionBehind from "../../lib/__tests__/fixtures/mission-github-behind.json"
 import shipping from "../../lib/__tests__/fixtures/shipping.json"
-import { stateText } from "../../lib/mission"
+import { decisionContext, stateText } from "../../lib/mission"
 import type { ShippingLoop } from "../../lib/shipping"
 import type { WorkDecision, WorkView } from "../../lib/workItems"
 import { renderWithQueryClient } from "../../test/renderWithQueryClient"
@@ -70,7 +70,7 @@ describe("Shipping and Mission Control", () => {
       const why = item.decision?.reason ?? item.reason!
       expect(row).toHaveTextContent(why)
       if (item.lane === "needs_you") {
-        expect(onMission).toContain(why)
+        expect(onMission).toContain(decisionContext(item))
         const name = `${item.decision!.verb}: ${item.key}${/^Merge|^Review/.test(item.decision!.verb) ? ", in a new tab" : ""}`
         expect(buttons).toContain(name)
         expect(await within(row).findByLabelText(name)).toBeInTheDocument()
