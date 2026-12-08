@@ -579,6 +579,10 @@ func (s *Store) PruneUsage(ctx context.Context, eventsBefore, daysBefore time.Ti
 	if _, err := tx.ExecContext(ctx, `DELETE FROM usage_transcripts WHERE updated_ms < ? AND path NOT IN (SELECT path FROM usage_transcript_runs)`, cutoff); err != nil {
 		return err
 	}
+	// An agent's tool calls follow the same retention (LEG-906).
+	if err := pruneToolCalls(ctx, tx, cutoff); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO usage_pruned (id, before_ms) VALUES (1, ?)
 		ON CONFLICT (id) DO UPDATE SET before_ms = MAX(before_ms, excluded.before_ms)`, cutoff); err != nil {
 		return err

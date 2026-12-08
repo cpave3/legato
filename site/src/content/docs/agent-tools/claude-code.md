@@ -170,6 +170,10 @@ If the repository's own `.claude/settings.json`, or your `~/.claude/settings.jso
 
 With a `manticore:` block in the configuration, Legato loads a second mod, `legato-manticore`, into each Claude Code session. It reports the token counts of every model request to your Manticore instance, and never the prompt or the reply. It works with or without the native panel. See [Manticore](/legato/integrations/manticore/).
 
+## Tool calls
+
+With the native panel on, Legato records each tool call an agent makes: its name, when it started and ended, and whether it failed. It never keeps what the call was given, only a hash and size of it, and for a file tool the file's path. These records follow `usage.retention.event_days`. Without the native panel, tool calls are not recorded.
+
 ## Limits
 
 - The mod uses an early-access interface of Claude Code, which changes between releases. Legato was checked against Claude Code 2.1.296. If a hook of the mod fails, Claude Code skips it, and the session works through its terminal.

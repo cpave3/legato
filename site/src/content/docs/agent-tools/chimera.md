@@ -158,6 +158,10 @@ Inside Legato's sandbox, the installed mod and your Chimera `mods` and `hooks` f
 
 Chimera's own commands can still read the server secret from its process environment (`/proc/<pid>/environ`), including inside Legato's sandbox. Passing the secret by file descriptor or pipe is a pending Chimera fix (CHIM-86).
 
+## Tool calls
+
+Legato records each tool call a Chimera agent makes: its name, when it started and ended, and whether it failed. It never keeps what the call was given, only a hash and size of it, and for a file tool the file's path. These records follow `usage.retention.event_days`. An agent in a named slot (a reviewer) is not recorded yet.
+
 ## Limits
 
 - Legato connects to Chimera's endpoint only on the same machine.

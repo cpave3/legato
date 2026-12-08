@@ -46,6 +46,12 @@ type ApprovalWatcherOptions struct {
 	// TaskTitle names a task for the approval's details. Optional.
 	TaskTitle func(ctx context.Context, taskID string) string
 	Stream    NativeEventStream
+	// ToolCalls, when set, is told of every stream followed and each of its
+	// events (LEG-906): the tool-call capture. A watch then begins after the
+	// snapshot's last event, and a reattach to an execution the capture has
+	// followed before replays the stream from the capture's cursor; the
+	// replayed events reach only ToolCalls, as the rest had them already.
+	ToolCalls ToolCallObserver
 	// Interval between reconciles started by Start. Default 15s.
 	Interval   time.Duration
 	RetryDelay time.Duration
@@ -252,13 +258,41 @@ func (w *ApprovalWatcher) AgentEnded(ctx context.Context, taskID string) {
 func (w *ApprovalWatcher) follow(ctx context.Context, watch *approvalWatch) {
 	failures := 0
 	since := ""
+	// replayThrough is the last event of a replay only the tool-call
+	// capture is given: what the other listeners had before a restart.
+	replayThrough := ""
+	capture := w.opts.ToolCalls
+	if watch.ExecutionID == "" {
+		capture = nil
+	}
 	for ctx.Err() == nil {
-		w.readSnapshot(ctx, watch)
+		snapshot := w.readSnapshot(ctx, watch)
+		if since == "" && snapshot != nil && snapshot.LastEventID != "" {
+			// Every event after the snapshot, and none it holds already.
+			since = snapshot.LastEventID
+			if capture != nil {
+				if cursor := capture.Cursor(ctx, watch.ExecutionID); eventBefore(cursor, since) {
+					replayThrough, since = since, cursor
+				}
+			}
+		}
+		if capture != nil {
+			capture.Attach(ctx, watch.WatchedAgent, snapshot, since)
+		}
 		received := false
 		err := w.opts.Stream.Subscribe(ctx, watch.endpoint, watch.sessionID, since, func(event chimera.EventEnvelope) {
 			received = true
 			if event.EventID != "" {
 				since = event.EventID
+			}
+			if capture != nil {
+				capture.Observe(ctx, watch.WatchedAgent, event)
+			}
+			if replayThrough != "" && event.EventID != "" {
+				if !eventBefore(replayThrough, event.EventID) {
+					return
+				}
+				replayThrough = ""
 			}
 			w.handle(ctx, watch, event)
 			w.mu.Lock()
@@ -301,11 +335,12 @@ func (w *ApprovalWatcher) forget(watch *approvalWatch) {
 }
 
 // readSnapshot submits the session's pending requests and withdraws the
-// approvals of requests the session no longer has.
-func (w *ApprovalWatcher) readSnapshot(ctx context.Context, watch *approvalWatch) {
+// approvals of requests the session no longer has. It returns the snapshot,
+// nil when it could not be read.
+func (w *ApprovalWatcher) readSnapshot(ctx context.Context, watch *approvalWatch) *chimera.SessionSnapshot {
 	snapshot, err := w.opts.Stream.Snapshot(ctx, watch.endpoint, watch.sessionID)
 	if err != nil || snapshot == nil {
-		return
+		return nil
 	}
 	if snapshot.PendingPermissions != nil {
 		keep := map[string]bool{}
@@ -327,6 +362,7 @@ func (w *ApprovalWatcher) readSnapshot(ctx context.Context, watch *approvalWatch
 			_ = w.approvals.WithdrawExecution(ctx, ApprovalSourceAgentQuestion, watch.ExecutionID, keep, "settled at the agent")
 		}
 	}
+	return snapshot
 }
 
 type permissionRequest struct {

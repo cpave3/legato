@@ -514,6 +514,10 @@ func (s *agentSpawn) recordExecution(ctx context.Context) error {
 		return fmt.Errorf("creating execution: %w", err)
 	}
 	s.executionMade = true
+	// Whether its tool calls can be captured: by its adapter's capability.
+	if err := a.store.RecordToolCapture(ctx, s.executionID, reportsToolCalls(s.adapter)); err != nil {
+		return fmt.Errorf("recording the tool-call capture: %w", err)
+	}
 	if s.account != nil {
 		if err := a.store.PutExecutionAccount(ctx, s.executionID, *s.account); err != nil {
 			return fmt.Errorf("recording Claude account identity: %w", err)

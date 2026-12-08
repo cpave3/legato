@@ -186,6 +186,8 @@ Restoring the interrupted agent's conversation from the session history is `Resu
 
 **Compaction.** The bridge serves `POST /v1/sessions/{id}/compact` as the mod command `compact`, which runs `$.session.compact({ instructions })` and posts `compaction_started`, then `compaction_finished` (sizes measured as [Compacting an agent](compaction.md) § Claude Code's sizes says) or `compaction_failed`. 409 during a turn or a compaction; a `hello` or `reset` clears `compacting`.
 
+**Tool calls.** With the mod, `ClaudeCodeAdapter` reports the `ToolCallStream` capability, and Legato records every call of the session in `agent_tool_calls` (LEG-906; see [Agent states](agent-states.md) § Tool calls). For that the bridge sends Claude Code's own name of each call as `rawName` beside the panel's `name` (on `tool_call_start` and in the snapshot's `toolCalls`), and the snapshot names the newest event it includes (`lastEventId`, `replaystream.Stream.LastID`), so a subscriber since it misses nothing between the snapshot and the stream. A sub-agent's inner `tool_call_start` keeps Claude Code's name as `name`, and its successful calls get no result event.
+
 ## Requests the panel can answer
 
 Questions and allow options are part of the native agent protocol, not of the Claude Code bridge: any agent endpoint that emits them gets the same cards. Nothing in the panel checks which agent is on the other end. Chimera's `ask_question` speaks this shape too (its questions are `q1`, `q2`, …, each taking one answer, chosen or typed), so its questions are answered through the same card with no translation in Legato.
