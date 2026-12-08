@@ -398,6 +398,17 @@ func commandTree() *commandDef {
 	workflow := legacyVerbGroup("workflow", "Run and inspect reusable workflows", runWorkflowCmd,
 		[]string{"list", "add", "validate", "upgrade", "run", "runs", "show", "cancel", "retry", "trigger", "step"},
 		[]commandFlag{valueFlag("input", "key=value", "Workflow input (repeatable)"), valueFlag("output", "key=value", "Step output (repeatable)"), valueFlag("artifact", "key=path", "Step artifact (repeatable)"), valueFlag("run", "run-id", "Workflow run identity"), valueFlag("step", "step-id", "Workflow step identity"), valueFlag("attempt", "attempt-id", "Workflow attempt identity"), valueFlag("status", "status", "Filter runs"), valueFlag("limit", "count", "Maximum runs"), valueFlag("search", "words", "Workflows whose name, title, description or tags hold every word"), jsonFlag})
+	eval := group("eval", "Check and inspect evals, which measure workflows by scoring their runs", []string{"legato eval list", "legato eval validate"},
+		leaf("list", "List every eval, valid or not, with its kind, subject, variants and tags", runEvalListContract, nil,
+			[]commandFlag{valueFlag("tag", "tag", "Only evals with this tag"), jsonFlag},
+			"legato eval list", "legato eval list --tag nightly --json"),
+		leaf("show", "Show an eval: its subject, variants, scorers, budget, digest and problems", runEvalShowContract,
+			[]argumentDef{arg("name", "Eval name")}, []commandFlag{jsonFlag},
+			"legato eval show prod-errors", "legato eval show prod-errors --json"),
+		leaf("validate", "Check every eval, or one by name or file, and report its errors and warnings", runEvalValidateContract,
+			[]argumentDef{optionalArg("name-or-file", "An eval's name or a .eval.yaml file; every eval when left out")}, []commandFlag{jsonFlag},
+			"legato eval validate", "legato eval validate ./evals/prod-errors.eval.yaml --json"),
+	)
 	configureSwarmCommands(swarm)
 	configureWorkflowCommands(workflow)
 
@@ -491,7 +502,7 @@ func commandTree() *commandDef {
 		"It speaks MCP on stdin and stdout and acts on the session it was started in: showing artifacts and cards in the web UI, reading the task, recording notes and messaging peer agents."
 
 	root := group("", "Legato task management and AI-agent orchestration", []string{"legato task list", "legato workflow list --json"},
-		task, workspace, macro, clone, resource, secret, credentialGroup, device, integration, audit, columns, agent, plan, design, review, reviewPass, work, workflow, swarm, attention, learn, hooks, mcp,
+		task, workspace, macro, clone, resource, secret, credentialGroup, device, integration, audit, columns, agent, plan, design, review, reviewPass, work, workflow, eval, swarm, attention, learn, hooks, mcp,
 		leaf("serve", "Run the Legato web server", runServeCmd, nil, []commandFlag{valueFlag("port", "port", "Listening port"), boolFlag("hot-reload", "Supervise this foreground server and restart after binary replacement")}, "legato serve --port 3080", "legato --hot-reload serve --port 3080"),
 		authGroup,
 		configGroup,

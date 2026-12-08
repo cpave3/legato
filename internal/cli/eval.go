@@ -1,0 +1,225 @@
+package cli
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/service"
+)
+
+// EvalsTagged keeps the evals with the tag ("" keeps every one).
+func EvalsTagged(loaded []workflowengine.LoadedEval, tag string) []workflowengine.LoadedEval {
+	if tag == "" {
+		return loaded
+	}
+	var out []workflowengine.LoadedEval
+	for _, l := range loaded {
+		if l.Eval != nil && slices.Contains(l.Eval.Tags, tag) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// EvalListText is legato eval list's text: a line for each eval, with its
+// kind, subject, variants and tags, and whether it loads.
+func EvalListText(loaded []workflowengine.LoadedEval) string {
+	if len(loaded) == 0 {
+		return "No evals. Put <name>.eval.yaml files in an evals folder beside your workflows.\n"
+	}
+	var b strings.Builder
+	for _, l := range loaded {
+		s := service.SummarizeEval(l)
+		fmt.Fprintf(&b, "%s  %s\n", s.Name, evalState(s))
+		if l.Eval != nil {
+			kind := s.Kind
+			if s.Mode != "" {
+				kind += " · " + s.Mode
+			}
+			fmt.Fprintf(&b, "  %s of %s", kind, subjectText(s))
+			if len(s.Variants) > 0 {
+				fmt.Fprintf(&b, "; variants %s", strings.Join(s.Variants, ", "))
+			}
+			if len(s.Tags) > 0 {
+				fmt.Fprintf(&b, "; tags %s", strings.Join(s.Tags, ", "))
+			}
+			b.WriteString("\n")
+		}
+	}
+	return b.String()
+}
+
+func evalState(s service.EvalSummary) string {
+	parts := []string{}
+	if n := len(s.Errors); n > 0 {
+		parts = append(parts, plural(n, "error"))
+	}
+	if n := len(s.Warnings); n > 0 {
+		parts = append(parts, plural(n, "warning"))
+	}
+	if len(parts) == 0 {
+		return "ok"
+	}
+	return strings.Join(parts, ", ")
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return fmt.Sprintf("%d %ss", n, word)
+}
+
+func subjectText(s service.EvalSummary) string {
+	subject := s.Subject.Workflow
+	if s.Subject.Inline {
+		subject = "its own steps"
+	}
+	if s.Subject.Step != "" {
+		subject += " (step " + s.Subject.Step + ")"
+	}
+	return subject
+}
+
+// EvalDiagnosticsText is each diagnostic of an eval as file:line:column:
+// severity: message.
+func EvalDiagnosticsText(l workflowengine.LoadedEval) string {
+	var b strings.Builder
+	for _, d := range l.Diagnostics {
+		fmt.Fprintf(&b, "%s:%d:%d: %s: %s\n", l.Path, d.Line, d.Column, d.Severity, d.Message)
+	}
+	return b.String()
+}
+
+// EvalValidateText is legato eval validate's text: each eval's
+// diagnostics, or that it is valid.
+func EvalValidateText(loaded []workflowengine.LoadedEval) string {
+	var b strings.Builder
+	for _, l := range loaded {
+		b.WriteString(EvalDiagnosticsText(l))
+		if l.Valid {
+			fmt.Fprintf(&b, "%s: valid\n", l.Name)
+		} else {
+			fmt.Fprintf(&b, "%s: invalid\n", l.Name)
+		}
+	}
+	return b.String()
+}
+
+// EvalShowText is legato eval show's text: the eval's file, kind,
+// subject, variants, scorers, references, budget, cases and schedule, its
+// digest and its diagnostics.
+func EvalShowText(l workflowengine.LoadedEval) string {
+	var b strings.Builder
+	s := service.SummarizeEval(l)
+	fmt.Fprintf(&b, "%s  %s\n", s.Name, evalState(s))
+	fmt.Fprintf(&b, "  file: %s\n", l.Path)
+	for _, shadowed := range l.Shadows {
+		fmt.Fprintf(&b, "  replaces: %s\n", shadowed)
+	}
+	e := l.Eval
+	if e == nil {
+		b.WriteString(EvalDiagnosticsText(l))
+		return b.String()
+	}
+	kind := e.Kind
+	if e.Mode != "" {
+		kind += " · " + e.Mode
+	}
+	fmt.Fprintf(&b, "  kind: %s\n  subject: %s\n", kind, subjectText(s))
+	if len(e.Steps) > 0 {
+		fmt.Fprintf(&b, "  variant steps: %s\n", strings.Join(e.Steps, ", "))
+	}
+	if len(e.Tags) > 0 {
+		fmt.Fprintf(&b, "  tags: %s\n", strings.Join(e.Tags, ", "))
+	}
+	if len(e.Variants) > 0 {
+		b.WriteString("  variants:\n")
+		for _, v := range e.Variants {
+			fmt.Fprintf(&b, "    %s: %s\n", v.Name, variantText(v))
+		}
+	}
+	b.WriteString("  scorers:\n")
+	for _, scorer := range e.Scorers {
+		fmt.Fprintf(&b, "    %s: %s at %s, %s\n", scorer.Name, scorer.Kind, scorer.At, scorer.Type)
+	}
+	for _, name := range sortedNames(e.References) {
+		ref := e.References[name]
+		what := "file " + ref.File
+		switch {
+		case ref.Engram != "":
+			what = "engram " + ref.Engram
+			if len(ref.Tags) > 0 {
+				what += " (" + strings.Join(ref.Tags, ", ") + ")"
+			}
+		case ref.Command != "":
+			what = "command " + ref.Command
+		}
+		fmt.Fprintf(&b, "  reference %s: %s\n", name, what)
+	}
+	if budget := e.Budget; budget != nil {
+		fmt.Fprintf(&b, "  budget: %s\n", budgetText(budget))
+	}
+	for _, c := range e.Cases {
+		fixture := "files " + c.Fixture.Files
+		if c.Fixture.Repo != "" {
+			fixture = c.Fixture.Repo + "@" + c.Fixture.Ref
+		}
+		fmt.Fprintf(&b, "  case %s: %s\n", c.Name, fixture)
+	}
+	if e.Kind == workflowengine.EvalPure {
+		repeats := e.Repeats
+		if repeats == 0 {
+			repeats = 1
+		}
+		fmt.Fprintf(&b, "  repeats: %d\n", repeats)
+	}
+	if s.Schedule != "" {
+		fmt.Fprintf(&b, "  schedule: %s\n", s.Schedule)
+	}
+	if l.Digest != "" {
+		fmt.Fprintf(&b, "  digest: %s\n", l.Digest)
+	}
+	b.WriteString(EvalDiagnosticsText(l))
+	return b.String()
+}
+
+func variantText(v workflowengine.Variant) string {
+	switch {
+	case v.IsBaseline():
+		return "baseline (no change)"
+	case v.Profile != "":
+		return "profile " + v.Profile
+	}
+	text := v.Agent + " · " + v.Tier
+	if v.Account != "" {
+		text += " · account " + v.Account
+	}
+	return text
+}
+
+func budgetText(b *workflowengine.EvalBudget) string {
+	var parts []string
+	add := func(n int, what string) {
+		if n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, what))
+		}
+	}
+	add(b.TrialsPerDay, "trials a day")
+	add(b.TokensPerDay, "tokens a day")
+	add(b.TokensPerWeek, "tokens a week")
+	add(b.ScorerTokensPerDay, "judge tokens a day")
+	parts = append(parts, fmt.Sprintf("meter ceiling %d%%", b.Ceiling()))
+	return strings.Join(parts, ", ")
+}
+
+func sortedNames[V any](values map[string]V) []string {
+	names := make([]string, 0, len(values))
+	for name := range values {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
+}

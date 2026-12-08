@@ -83,6 +83,8 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
       if (message.kind && DEFINITION_KINDS.has(message.kind)) {
         exact(queryKeys.workflowDefinitions(baseUrl))
         exact(queryKeys.workflowMap(baseUrl))
+        // An eval is checked against the workflows it names.
+        exact(queryKeys.evals(baseUrl))
       }
       // A review loop moves with its run (kind review_loop among them),
       // and its brief with it: written, or an item's outcome recorded.

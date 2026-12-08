@@ -46,7 +46,7 @@ describe("invalidationsFor", () => {
     }
   })
 
-  it("reads the definitions, their trigger states and the map again when a trigger or a file changes", () => {
+  it("reads the definitions, their trigger states, the map and the evals checked against them again when a trigger or a file changes", () => {
     for (const kind of ["definitions", "trigger"]) {
       expect(keysOf({ type: "workflow_changed", kind })).toEqual([
         { queryKey: [base, "workflow-runs"], exact: true },
@@ -55,6 +55,7 @@ describe("invalidationsFor", () => {
         { queryKey: [base, "navigation-summary"], exact: true },
         { queryKey: [base, "workflow-definitions"], exact: true },
         { queryKey: [base, "workflow-map"], exact: true },
+        { queryKey: [base, "evals"], exact: true },
       ])
     }
   })

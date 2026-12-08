@@ -1,0 +1,147 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+
+	"github.com/cpave3/legato/config"
+	"github.com/cpave3/legato/internal/cli"
+	"github.com/cpave3/legato/internal/engine/store"
+	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/service"
+)
+
+// evalServiceFor is the eval service of this Legato: the evals folders
+// beside its workflows folders (repositories' included), checked against
+// its workflows and the built-ins. db may be nil, when the repositories
+// added in the web UI are not known.
+func evalServiceFor(cfg *config.Config, db *store.Store) *service.EvalService {
+	repositories := workflowRepositoriesFor(cfg, db)
+	return service.NewEvalService(service.EvalServiceOptions{
+		WorkflowFolders: func(context.Context) []workflowengine.Folder { return workflowFolders(repositories()) },
+		Workflows: func(context.Context) []*workflowengine.Definition {
+			return workflowengine.WithBuiltIns(workflowengine.DiscoverFolders(workflowFolders(repositories())), service.BuiltInWorkflows()...).Definitions
+		},
+	})
+}
+
+// evalCommandService is the eval service a command reads: with the
+// database when it opens, so repositories added in the web UI count, and
+// without it otherwise (as in a sandbox).
+func evalCommandService(command string, jsonMode bool) (*service.EvalService, func(), int) {
+	cfg, err := config.Load()
+	if err != nil {
+		return nil, nil, renderCommandError(command, &commandError{Code: "config_invalid", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
+	}
+	var db *store.Store
+	if !sandboxed() {
+		db, _ = openStore(cfg)
+	}
+	closeDB := func() {
+		if db != nil {
+			db.Close()
+		}
+	}
+	return evalServiceFor(cfg, db), closeDB, exitOK
+}
+
+func runEvalListContract(args []string) int {
+	const command = "eval.list"
+	parsed, parseErr := parseCommandArgs(args, commandFlagSpecs("eval", "list"))
+	jsonMode := parsed.Present["json"]
+	if parseErr != nil {
+		return renderCommandError(command, parseErr, jsonMode)
+	}
+	if len(parsed.Positionals) != 0 {
+		return renderCommandError(command, usageError("unexpected_argument", "eval list accepts no arguments"), jsonMode)
+	}
+	svc, done, code := evalCommandService(command, jsonMode)
+	if svc == nil {
+		return code
+	}
+	defer done()
+	loaded := cli.EvalsTagged(svc.List(context.Background()), parsed.Values["tag"])
+	summaries := make([]service.EvalSummary, 0, len(loaded))
+	for _, l := range loaded {
+		summaries = append(summaries, service.SummarizeEval(l))
+	}
+	return writeCommandSuccess(command, map[string]any{"evals": summaries}, cli.EvalListText(loaded), jsonMode)
+}
+
+func runEvalShowContract(args []string) int {
+	const command = "eval.show"
+	parsed, parseErr := parseCommandArgs(args, commandFlagSpecs("eval", "show"))
+	jsonMode := parsed.Present["json"]
+	if parseErr != nil {
+		return renderCommandError(command, parseErr, jsonMode)
+	}
+	if len(parsed.Positionals) != 1 {
+		return renderCommandError(command, usageError("usage", "usage: legato eval show <name>"), jsonMode)
+	}
+	svc, done, code := evalCommandService(command, jsonMode)
+	if svc == nil {
+		return code
+	}
+	defer done()
+	loaded, err := svc.Get(context.Background(), parsed.Positionals[0])
+	if err != nil {
+		return renderCommandError(command, &commandError{Code: "eval_not_found", Message: err.Error(), Exit: exitNotFound}, jsonMode)
+	}
+	return writeCommandSuccess(command, evalJSON(loaded), cli.EvalShowText(loaded), jsonMode)
+}
+
+// evalJSON is an eval as --json gives it: its summary, definition,
+// diagnostics and digests, as GET /api/evals/{name}.
+func evalJSON(loaded workflowengine.LoadedEval) map[string]any {
+	return map[string]any{"eval": service.SummarizeEval(loaded), "definition": loaded.Eval, "diagnostics": loaded.Diagnostics, "scorer_digests": loaded.ScorerDigests}
+}
+
+func runEvalValidateContract(args []string) int {
+	const command = "eval.validate"
+	parsed, parseErr := parseCommandArgs(args, commandFlagSpecs("eval", "validate"))
+	jsonMode := parsed.Present["json"]
+	if parseErr != nil {
+		return renderCommandError(command, parseErr, jsonMode)
+	}
+	if len(parsed.Positionals) > 1 {
+		return renderCommandError(command, usageError("usage", "usage: legato eval validate [name-or-file]"), jsonMode)
+	}
+	svc, done, code := evalCommandService(command, jsonMode)
+	if svc == nil {
+		return code
+	}
+	defer done()
+	ctx := context.Background()
+	var loaded []workflowengine.LoadedEval
+	switch {
+	case len(parsed.Positionals) == 0:
+		loaded = svc.List(ctx)
+	default:
+		target := parsed.Positionals[0]
+		if stat, err := os.Stat(target); err == nil && stat.Mode().IsRegular() {
+			loaded = []workflowengine.LoadedEval{svc.CheckFile(ctx, target)}
+		} else {
+			one, err := svc.Get(ctx, target)
+			if err != nil {
+				return renderCommandError(command, &commandError{Code: "eval_not_found", Message: err.Error(), Exit: exitNotFound}, jsonMode)
+			}
+			loaded = []workflowengine.LoadedEval{one}
+		}
+	}
+	summaries := make([]service.EvalSummary, 0, len(loaded))
+	invalid := 0
+	for _, l := range loaded {
+		summaries = append(summaries, service.SummarizeEval(l))
+		if !l.Valid {
+			invalid++
+		}
+	}
+	if invalid > 0 {
+		if !jsonMode {
+			os.Stderr.WriteString(cli.EvalValidateText(loaded))
+		}
+		return renderCommandError(command, &commandError{Code: "eval_invalid", Message: fmt.Sprintf("%d of %d evals do not load", invalid, len(loaded)), Exit: exitUsage, Details: map[string]any{"evals": summaries}}, jsonMode)
+	}
+	return writeCommandSuccess(command, map[string]any{"evals": summaries}, cli.EvalValidateText(loaded), jsonMode)
+}

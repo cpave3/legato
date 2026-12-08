@@ -157,6 +157,11 @@ var legatoCommandClasses = map[string]legatoCommandClass{
 	"workflow step complete": {"never", "Complete an agent's workflow step"},
 	"workflow step fail":     {"never", "Fail an agent's workflow step"},
 
+	// Evals.
+	"eval list":     {"read", "List the evals"},
+	"eval show":     {"read", "Show an eval"},
+	"eval validate": {"read", "Check the evals and report their problems"},
+
 	// Swarms.
 	"swarm validate-plan": {"read", "Validate a swarm plan"},
 	"swarm create":        {"change", "Start a swarm"},

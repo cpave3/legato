@@ -350,6 +350,14 @@ legato workflow run deploy --input environment=staging --json
 legato workflow step complete --output result=value --artifact review=review.md --json
 ```
 
+## Evals
+
+See [Evals](/legato/using/evals/). Each takes `--json`.
+
+- `legato eval list [--tag <tag>] [--json]`: list every eval, valid or not, with its kind, subject, variants, tags and how many errors and warnings it has; `--tag` keeps those with the tag.
+- `legato eval show <name> [--json]`: print an eval: its file, kind, subject, variants, scorers, references, budget, cases, schedule, digest and problems.
+- `legato eval validate [<name-or-file>] [--json]`: check every eval, or one by name or file. Each problem is printed as `file:line:col: severity: message`, and each eval as `name: valid` or `name: invalid`. When one does not load it exits with status 2; with `--json` the evals are in `error.details.evals`.
+
 ## Learning
 
 Legato Learn keeps what agents learn, for you to accept and give to later agents. Commands that change a learning take `--revision`, the revision you last read, so two edits cannot overwrite each other. See [Legato Learn](/legato/using/learn/).

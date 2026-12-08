@@ -734,6 +734,7 @@ func runServeCmd(args []string) int {
 		workflowSvc = built
 		globalWorkflows, projectWorkflows := workflowDirs()
 		srv.SetWorkflowService(workflowSvc, globalWorkflows, projectWorkflows, workflowRepositoryPresets(cfg)...)
+		srv.SetEvalService(evalServiceFor(cfg, db))
 		srv.SetReviewMaxReentries(func() int { return cfg.ReviewPasses.MaxReentries })
 		srv.SetBuiltInWorkflows(service.BuiltInWorkflows()...)
 		srv.SetReflectionWorkflowService(workflowSvc)
@@ -1213,6 +1214,7 @@ func runTUI() int {
 			if tuiWorkflowSvc != nil {
 				globalWorkflows, projectWorkflows := workflowDirs()
 				webSrv.SetWorkflowService(tuiWorkflowSvc, globalWorkflows, projectWorkflows, workflowRepositoryPresets(cfg)...)
+				webSrv.SetEvalService(evalServiceFor(cfg, db))
 				webSrv.SetReviewMaxReentries(func() int { return cfg.ReviewPasses.MaxReentries })
 				webSrv.SetBuiltInWorkflows(service.BuiltInWorkflows()...)
 				webSrv.SetReflectionWorkflowService(tuiWorkflowSvc)

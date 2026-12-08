@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { useServer } from "../hooks/useServer"
-import { ChevronRight, Plus, Workflow } from "lucide-react"
-import { useWorkflowMap, useWorkflows, useWorkflowRuns, useWorkflowStats } from "../hooks/useWorkflow"
+import { ChevronRight, Gauge, Plus, Workflow } from "lucide-react"
+import { useEvals, useWorkflowMap, useWorkflows, useWorkflowRuns, useWorkflowStats } from "../hooks/useWorkflow"
 import { useNow } from "../hooks/useNow"
 import { fetchWorkflowTemplates, type WorkflowDefinition, type WorkflowRun, type WorkflowStats, type WorkflowTemplate } from "../lib/workflow"
 import { ago, elapsed, parseTime, runState, runSubject, runSummary, runWaits, sourceLabel, stepPosition, stepSegments } from "../lib/workflowView"
 import { RunWorkflowDialog } from "../components/RunWorkflowDialog"
 import { LazyWorkflowStart } from "../components/workflow-editor/LazyWorkflowStart"
 import { WorkflowList } from "../components/workflows/WorkflowList"
+import { EvalList } from "../components/evals/EvalList"
 import { WorkflowMapView } from "../components/workflow-map/WorkflowMapView"
 import { StatePill, StepBar } from "../components/workflow-status/WorkflowRunStatus"
 import { toneText } from "../lib/workflowTones"
@@ -22,7 +23,8 @@ import { PageHeader } from "../components/shell/PageHeader"
 import { cn } from "../lib/utils"
 import { useMediaQuery } from "../hooks/useMediaQuery"
 
-type WorkflowTab = "runs" | "workflows"
+type WorkflowTab = "runs" | "workflows" | "evals"
+const TABS: WorkflowTab[] = ["runs", "workflows", "evals"]
 const TAB_KEY = "legato:workflows-tab"
 // The Workflows tab shows its list or its map (LEG-710).
 type WorkflowView = "list" | "map"
@@ -52,7 +54,7 @@ function useWorkflowsView(refreshes: (() => Promise<void>)[]) {
 function storedTab(): WorkflowTab | null {
   try {
     const value = localStorage.getItem(TAB_KEY)
-    return value === "runs" || value === "workflows" ? value : null
+    return TABS.includes(value as WorkflowTab) ? value as WorkflowTab : null
   } catch { // codeeval-ignore lost-errors/error-to-success: storage can throw (a private window, blocked site data); the default is used then
     return null
   }
@@ -69,14 +71,15 @@ type Freshness = { updatedAt: number; refreshing: boolean }
 
 type TabsProps = { tab: WorkflowTab; setTab: (tab: WorkflowTab) => void; needsYou: number }
 
-// PageTabs switch between the runs and the workflows.
+// PageTabs switch between the runs, the workflows and the evals.
 function PageTabs({ tab, setTab, needsYou, className }: TabsProps & { className?: string }) {
   const tabClass = (on: boolean) => cn("-mb-px flex min-h-11 items-center gap-1.5 border-b-2 px-3 text-sm", on ? "border-lw-accent text-lw-text" : "border-transparent text-lw-text-2 hover:text-lw-text")
-  return <div role="tablist" aria-label="Runs or workflows" className={cn("flex gap-1", className)}>
+  return <div role="tablist" aria-label="Runs, workflows or evals" className={cn("flex gap-1", className)}>
     <button role="tab" aria-selected={tab === "runs"} onClick={() => setTab("runs")} className={tabClass(tab === "runs")}>
       Runs{needsYou > 0 && <span aria-label={`${needsYou} need you`} className="rounded-full bg-lw-needs-soft px-1.5 text-xs text-lw-needs">{needsYou}</span>}
     </button>
     <button role="tab" aria-selected={tab === "workflows"} onClick={() => setTab("workflows")} className={tabClass(tab === "workflows")}>Workflows</button>
+    <button role="tab" aria-selected={tab === "evals"} onClick={() => setTab("evals")} className={tabClass(tab === "evals")}>Evals</button>
   </div>
 }
 
@@ -342,6 +345,23 @@ function WorkflowsTab({ setTab }: { setTab: (tab: WorkflowTab) => void }) {
   </WorkflowsFrame>
 }
 
+// EvalsTab lists every eval file, valid or not, with its errors and
+// warnings (LEG-911).
+function EvalsTab({ setTab }: { setTab: (tab: WorkflowTab) => void }) {
+  const evals = useEvals()
+  const runs = useWorkflowRuns()
+  const needsYou = (runs.data ?? []).filter(run => run.needs_attention).length
+  const list = evals.data ?? []
+  return <WorkflowsFrame tab="evals" setTab={setTab} needsYou={needsYou} refresh={evals.refresh} freshness={{ updatedAt: evals.updatedAt, refreshing: evals.refreshing && evals.data !== null }}>
+    {evals.loading && <LoadingState label="Loading evals…" />}
+    {evals.error && <LoadFailure error={evals.error} saved={evals.data !== null} label="evals" refreshing={evals.refreshing} refresh={evals.refresh} className="mb-4" />}
+    {list.length > 0 && <EvalList evals={list} />}
+    {!evals.loading && !evals.error && list.length === 0 && <EmptyState icon={Gauge} title="No evals yet"
+      fact="An eval measures a workflow by scoring its runs: a <name>.eval.yaml file in an evals folder beside your workflows."
+      action={<Button asChild variant="outline" size="sm"><a href="https://cpave3.github.io/legato/using/evals/" target="_blank" rel="noreferrer">Write an eval</a></Button>} />}
+  </WorkflowsFrame>
+}
+
 // DiscoveryErrors are the workflow files that could not be read.
 function DiscoveryErrors({ errors, className = "mt-4" }: { errors: { path: string; error: string }[] | null | undefined; className?: string }) {
   return <>{(errors ?? []).map(error => <p key={error.path} className={cn("break-words rounded-lg border border-lw-danger-line bg-lw-error-soft p-3 text-sm text-lw-danger", className)}><span className="font-lw-mono">{sourceLabel(error.path)}</span>: {error.error}</p>)}</>
@@ -387,11 +407,12 @@ function EmptyStart() {
 export function WorkflowsPage() {
   const [params, setParams] = useSearchParams()
   const asked = params.get("tab")
-  const [tab, setTabState] = useState<WorkflowTab>(() => asked === "runs" || asked === "workflows" ? asked : storedTab() ?? "runs")
+  const [tab, setTabState] = useState<WorkflowTab>(() => TABS.includes(asked as WorkflowTab) ? asked as WorkflowTab : storedTab() ?? "runs")
   const setTab = (next: WorkflowTab) => {
     setTabState(next)
     storeTab(next)
     if (params.has("tab")) setParams(current => { current.delete("tab"); return current }, { replace: true })
   }
+  if (tab === "evals") return <EvalsTab setTab={setTab} />
   return tab === "runs" ? <RunsTab setTab={setTab} /> : <WorkflowsTab setTab={setTab} />
 }

@@ -254,7 +254,7 @@ describe("the workflows map", () => {
     expect(map.closest("[data-page-column]")).toBeNull()
     const header = screen.getByRole("banner")
     expect(within(header).getByRole("heading", { name: "Workflows" })).toBeTruthy()
-    expect(within(header).getByRole("tablist", { name: "Runs or workflows" })).toBeTruthy()
+    expect(within(header).getByRole("tablist", { name: "Runs, workflows or evals" })).toBeTruthy()
     expect(within(header).getByRole("group", { name: "View" })).toBeTruthy()
     expect(within(header).getByRole("link", { name: "New workflow" })).toBeTruthy()
     expect(within(header).getByRole("button", { name: "Refresh" })).toBeTruthy()

@@ -1,3 +1,72 @@
+# Evals
+
+Evals measure workflows by scoring their runs (spec LEG-905). This doc is the reference for agents working on them; the user's page is [`site/src/content/docs/using/evals.md`](../../site/src/content/docs/using/evals.md). Each ticket of the spec adds its section here. Built so far: the definition (LEG-911).
+
+Rule for the whole eval engine: it never names an agent tool. What an agent tool can do (trace a stream, judge, run blind) is read from adapter capabilities. Unknown is never scored as zero or a pass.
+
+## Definition
+
+An eval is a `<name>.eval.yaml` (`.eval.yml` also reads) in an `evals/` folder beside a workflows folder. The model, its checks and its digests are in the workflow engine package (`internal/engine/workflow/eval.go`, `eval_check.go`, `eval_load.go`), which owns `Condition`, `${{ }}` paths, the schedule grammar and output types.
+
+### Folders
+
+`EvalFolders(workflowFolders)` puts an `evals` folder beside each workflows folder that `Folders` lists, in the same precedence and with the same IDs: `~/.legato/evals` (legacy), `<config>/evals` (ID `global`, the XDG folder, `XDGEvalFolder`), `<primary_dir>/.legato/evals` for each repository preset, then `.legato/evals` of the project. A later folder's eval replaces an earlier one's of the same name, and `LoadedEval.Shadows` names the files it replaced. Two files of one name in one folder make the eval invalid.
+
+### Fields
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `name` | string | `[a-z0-9][a-z0-9._-]*`. |
+| `kind` | `live` or `pure` | `EvalLive`, `EvalPure`. |
+| `subject` | `{workflow, step}` or, pure only, `{steps, inputs, outputs, step}` | A pure eval's own steps are a hidden workflow, `SubjectDefinition`: name `eval.<name>`, source `eval:<path>`, checked as a version 2 workflow (problems at `subject.…`). |
+| `tags` | list | As a workflow's tags (`ValidateTags`). `legato eval list --tag` keeps those with a tag. |
+| `variants` | list of `{name, agent, tier, account}` or `{name, profile}` | One naming nothing is the baseline (`Variant.IsBaseline`). A tier without its agent, an agent without a tier, an account without an agent, or a profile with an agent is refused. A `model` key is refused (unknown field). |
+| `steps` | list of step IDs | The steps a variant applies to besides `subject.step`. |
+| `mode` | `rotate` or `shadow` | Live only. Rotate needs a baseline; both need a variant besides it. |
+| `cases` | list of `{name, inputs, fixture}` | Pure only, at least one. Inputs are checked against the subject's (declared, required given). |
+| `repeats` | 1 to 20 | Pure only. |
+| `scorers` | list | At least one; names unique. See below. |
+| `references` | map of name to `{file}`, `{engram, tags}` or `{command}` | `command` only from the XDG folder. A `file` must be beside the eval. |
+| `budget` | `{trials_per_day, tokens_per_day, tokens_per_week, meter_ceiling, scorer_tokens_per_day}` | None negative; `meter_ceiling` 1 to 100, 80 when not given (`EvalBudget.Ceiling`). |
+| `schedule` | the workflow schedule grammar | Pure only. `catch_up` is `skip` unless given (`Eval.ScheduleCatchUp`). |
+
+A fixture is `{repo, ref}` or `{files}` (a folder beside the eval), plus `task: {title, description, notes}`, `knowledge: [{path, text | file}]` (paths ending `.md`) and `reeve: [{match, text} | {default: true, text}]` (one default at most).
+
+A scorer has `name`, `kind`, `at` (`run`, or `{step: <id>}`; `ScorerAt`), `type` (`pass`, `ratio`, `label`, `amount`), and by type `labels`/`pass_labels` (label) or `unit` (`s`, `tokens`, `count`, `usd`; amount), and `threshold` (`{gt, gte, lt, lte}`; a ratio's or an amount's, or a threshold scorer's). Each kind takes only its own fields:
+
+| Kind | Fields |
+| --- | --- |
+| `check` | `check`: one of `{schema, of}`, `{count: {of, at_least, at_most, equals}}`, `{order: {of, by, descending}}`, `{overlap: {reference, reference_key, of, key, where}}` (type ratio), or a plain `Condition`. Never reads `trace.`. |
+| `trace` | The same over `trace.` only; `count` may count `tool` (a normalized name such as `legato/report_stage`) and `order` may order `tools`. |
+| `threshold` | `metric` (under `trace.`) and `threshold`; type pass or amount. |
+| `skill_check` | `skill` and `script` (a path in the skill); type pass. |
+| `model` | `rubric` (a file beside the eval), `sees` (`outputs`, `inputs`, `artifacts`, `trace.summary`, `reference.<name>`, `steps.<id>.outputs` or `.effects`), `judge: {agent, tier, blind}` (`blind` may only be `full`), `samples` (1 to 5), `calibrates` (a human scorer of the eval). |
+| `human` | Nothing more. |
+
+The exact shapes of `count`, `order` and `overlap` are provisional: the auto-scoring ticket (LEG-912) fixes them and adds fields (`KnownFields` refuses any key not in the model).
+
+### Load checks
+
+`CheckEval(source, data)` decodes with unknown keys refused and checks the file on its own; the eval comes back whenever it decodes, so a list can show an invalid one. `LoadEvals(EvalLoad)` reads every folder and adds, per file (`envProblems`): the subject workflow exists; `subject.step`, `steps` and each `at.step` exist (an ID anywhere in the subject, a loop's body included; an ID found twice must be written `loop/id`); each scorer path resolves against what the subject declares (`inputs.<name>`, `outputs.<name>` of the run or, at a step, that step's, `steps.<id>.outputs.<name>`, `reference.<name>`); `trace.` and `steps.<id>.effects` paths are accepted here and checked by the scorers that read them (LEG-912); files named (schemas, rubrics, fixture folders and pages, file references) are beside the eval; command references only in the XDG folder. Then over the set (`checkRotateSubjects`): at most one rotate eval per subject workflow, every one of them refused when two claim it. Warning: a variant with an agent or profile overriding a step that pins `with.account`.
+
+Every problem is a `Diagnostic` anchored in the file (path, line, column) as a workflow file's are. `LoadedEval.Valid` is no error among them.
+
+Checks that need what the engine does not know come from the caller as `EvalCheck` functions (`EvalLoad.Checks`, `EvalServiceOptions.Checks`), anchored with `Eval.Diagnostic(severity, path, message)`: tiers and profiles exist (LEG-918), the judge tool reports the `Judge` capability and its blindness (LEG-931), `meter_ceiling` below the usage rules' thresholds (LEG-920).
+
+### Digests
+
+- **Scorer digest** (`ScorerDigest`): the scorer's JSON, its kind's version (`ScorerKindVersions`, all 1), the content hash of each file it names (schema, rubric), and for `skill_check` the script's content hash from `EvalLoad.SkillScriptHash` (LEG-929 wires it; without it the digest names the script only). Editing one scorer changes its digest and no other's.
+- **Eval digest** (`EvalDigest`): the eval's normalized JSON (without its source) with its scorers' digests, so comments and formatting change nothing, and a rubric's edit changes it too. A trial snapshots the eval's JSON and this digest.
+- **Subject digest**: the run's `definition_digest`. An eval lives in its own file, so editing it never changes the workflow's version.
+
+### The service, the API and the CLI
+
+`service.EvalService` (`internal/service/evals.go`) reads the folders and the workflows (built-ins included) on every call: `List`, `Get` (`ErrEvalNotFound`), `CheckFile` (a file anywhere, as in its folder, without the evals beside it), `Folders`. `SummarizeEval` is an eval as a list shows it (`EvalSummary`). `evalServiceFor` in `cmd/legato/eval_cmd.go` builds it for both web servers and the CLI.
+
+- `GET /api/evals` lists `EvalSummary`s; `GET /api/evals/{name}` adds the definition, every diagnostic and the scorer digests (`internal/server/evals.go`). Both are `ClassRead`.
+- `legato eval list [--tag t]`, `legato eval show <name>` and `legato eval validate [name-or-file]`, each with `--json` (the `{ok, command, data}` envelope). `validate` prints `file:line:col: severity: message` for each diagnostic and exits 2 when any eval does not load, with the summaries in `error.details.evals`.
+- The Evals tab on the Workflows page (`web/src/components/evals/EvalList.tsx`): the evals that do not load first, then live, then pure, each with its kind, mode, state, tags, subject, variants and problems. It refreshes on Refresh and when the workflows' definitions change (an eval is checked against them); nothing pushes a change of an eval file. The tab's last trial, budget used and next start come with the trials (LEG-914, LEG-920, LEG-930).
+
 ## The eval mark
 
 What an eval does is never shown to the operator as their work (LEG-916, spec LEG-905). Two task metadata marks say a task is an eval's, under `legato` (`internal/service/eval_mark.go`):
