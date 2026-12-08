@@ -14,6 +14,11 @@ function roots(layer: Layer): HTMLElement[] {
   return [layer.container, ...layer.branches, ...tabBars]
 }
 const layers: Layer[] = []
+
+// Whether any modal layer (dialog, phone sheet, command palette) is open now.
+export function hasOpenModalLayer(): boolean {
+  return layers.length > 0
+}
 const isolated = new Map<HTMLElement, string | null>()
 let bodyOverflow = ""
 

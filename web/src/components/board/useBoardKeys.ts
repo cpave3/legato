@@ -35,7 +35,7 @@ const moves: Record<string, (cursor: BoardCursor) => void> = {
 
 const dialogs: Record<string, Overlay> = {
   "?": { kind: "help" },
-  "/": { kind: "search" },
+  f: { kind: "search" },
   n: { kind: "create" },
   i: { kind: "import" },
   A: { kind: "archived" },

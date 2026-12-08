@@ -166,7 +166,7 @@ describe("Moving the cursor", () => {
 describe("Keys that open dialogs", () => {
   it.each([
     ["n", "New card"], ["m", "Move T-1"], ["M", "Move T-1"], ["d", "Delete T-1"], ["p", "Link PR"], ["t", /title/i],
-    ["X", /Archive/], ["A", "Archived cards"], ["/", "Search cards"], ["i", /Import/], ["?", /Keyboard|shortcuts|keys|Help/i],
+    ["X", /Archive/], ["A", "Archived cards"], ["f", "Search cards"], ["i", /Import/], ["?", /Keyboard|shortcuts|keys|Help/i],
   ] as [string, string | RegExp][])("opens with %s, and Escape closes it", async (key, name) => {
     renderBoard()
     press(key)

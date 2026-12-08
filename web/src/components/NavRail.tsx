@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useId, useRef, useState } from "react"
 import { Link, useLocation } from "react-router-dom"
-import { Server } from "lucide-react"
+import { Search, Server } from "lucide-react"
 import { cn } from "../lib/utils"
+import { useCommandPalette } from "../hooks/useCommandPalette"
 import { useServerTint, useServerVersion } from "../hooks/useServerTint"
 import { tintColor, tintWash } from "../lib/tints"
 import { badgeTone, railOrder, sectionActive, sectionBadge, sectionName, type NavSection } from "../lib/navSections"
@@ -64,11 +65,24 @@ function connectionTitle(connected: boolean, version: string): string {
 export function NavRail({ sections, connected, servers, activeServerName, baseUrl, onSwitchServer, tint }: NavRailProps) {
   const color = tintColor(tint)
   const version = useServerVersion(baseUrl)
+  const palette = useCommandPalette()
   // A wash of the server's tint over the rail, which keeps its own colour.
   const tinted = color ? { backgroundImage: `linear-gradient(${tintWash(color, 0.16)}, ${tintWash(color, 0.16)})`, borderRightColor: tintWash(color, 0.45) } : undefined
   return (
     <nav aria-label="Primary" data-tint={color ? tint : undefined} style={tinted}
-      className="hidden w-16 shrink-0 flex-col items-center gap-0.5 border-r border-lw-line bg-lw-rail pb-3.5 pt-3 font-lw md:flex">
+      className="board-column-scrollbar hidden w-16 shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-r border-lw-line bg-lw-rail pb-3.5 pt-2.5 font-lw md:flex">
+      {palette && (
+        <button
+          type="button"
+          onClick={palette.openPalette}
+          aria-label="Open command palette (/)"
+          title="Command palette (/)"
+          className="mb-1 flex h-8 w-14 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-lw-line-strong bg-lw-raised text-xs font-medium text-lw-text shadow-[var(--shadow-lw-control)] transition-colors hover:border-lw-accent hover:bg-lw-selected"
+        >
+          <Search size={14} aria-hidden="true" />
+          <kbd className="rounded-sm border border-lw-line bg-lw-surface px-1 font-lw-mono text-xs leading-4 text-lw-text-2">/</kbd>
+        </button>
+      )}
       {railOrder.map((key) => (
         <Fragment key={key}>
           {sections[key].separated && <div role="separator" className="my-1.5 h-px w-7 bg-lw-line" />}

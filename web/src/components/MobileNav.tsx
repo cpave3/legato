@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { Link, useLocation } from "react-router-dom"
-import { ChevronRight, X } from "lucide-react"
+import { ChevronRight, Search, X } from "lucide-react"
 import { cn } from "../lib/utils"
+import { useCommandPalette } from "../hooks/useCommandPalette"
 import { SectionLabel } from "./ui/SectionLabel"
 import { badgeTone, navIcons, sectionActive, sectionBadge, sectionName, type NavSection } from "../lib/navSections"
 import { animatedAgentActivityEnabled, setAnimatedAgentActivityEnabled } from "../lib/appearancePreferences"
@@ -134,6 +135,7 @@ export function MoreSheet({ sections, connected, servers, activeServerName, base
   const [animated, setAnimated] = useState(animatedAgentActivityEnabled)
 
   const containerRef = useRef<HTMLDivElement>(null)
+  const palette = useCommandPalette()
   useModalLayer({ open: true, onClose, containerRef, keepTabBar: true })
 
   const address = baseUrl ? baseUrl.replace(/^https?:\/\//, "") : window.location.host
@@ -184,6 +186,19 @@ export function MoreSheet({ sections, connected, servers, activeServerName, base
               </div>
             )}
           </div>
+          {palette && (
+            <button
+              type="button"
+              onClick={() => { onClose(); palette.openPalette() }}
+              className="flex min-h-13 w-full items-center justify-between gap-3 rounded-xl border border-lw-line-strong bg-lw-surface px-3.5 text-left text-sm font-medium text-lw-text"
+            >
+              <span className="flex items-center gap-2.5">
+                <Search size={16} aria-hidden="true" className="text-lw-text-2" />
+                <span>Search agents</span>
+              </span>
+              <ChevronRight size={16} aria-hidden="true" className="text-lw-faint" />
+            </button>
+          )}
           <Group label="Queues">
             <SectionRow section={sections.shipping} onClick={onClose} />
             <SectionRow section={sections.plans} />

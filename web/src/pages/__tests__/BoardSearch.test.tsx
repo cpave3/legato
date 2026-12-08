@@ -54,7 +54,7 @@ describe("Board search", () => {
   it("opens an archived search result with Enter", async () => {
     render(<MemoryRouter><AgentSelectionProvider><BoardPage /></AgentSelectionProvider></MemoryRouter>)
 
-    fireEvent.keyDown(window, { key: "/" })
+    fireEvent.keyDown(window, { key: "f" })
     const input = await screen.findByPlaceholderText("Title or key")
     fireEvent.change(input, { target: { value: "archived" } })
     await new Promise<void>((resolve) => {

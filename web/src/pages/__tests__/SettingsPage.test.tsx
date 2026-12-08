@@ -580,7 +580,7 @@ describe("SettingsPage layout", () => {
     renderPage()
     await loaded()
     const box = screen.getByRole("searchbox", { name: "Search settings" })
-    fireEvent.keyDown(document.body, { key: "/" })
+    box.focus()
     expect(document.activeElement).toBe(box)
     fireEvent.change(box, { target: { value: "plan" } })
     const links = await screen.findAllByRole("link", { current: true })

@@ -1,19 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { useNavigate } from "react-router-dom"
 import type { ConfigList, ConfigSetting } from "../../lib/configSettings"
 import { search as searchSettings } from "../../lib/settingsSearch"
 import { catalogEntries, type SettingsCatalogData } from "./settingsPageParts"
 
-// isField says a key was typed into a field, where `/` is text and not
-// the search shortcut.
-function isField(target: EventTarget | null): boolean {
-  const element = target as HTMLElement | null
-  if (!element) return false
-  return ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName) || element.isContentEditable
-}
-
-// useSettingsSearch is the page's search: the query, what it found, the
-// result the arrow keys are on, and `/` to focus the box from anywhere.
+// useSettingsSearch is the page's inline search: the query, what it found,
+// and keyboard navigation inside the box. Global `/` belongs to the command
+// palette so `/` behaves uniformly on every route.
 export function useSettingsSearch({ registry, catalog, lists, hotReload }: {
   registry: ConfigSetting[]; catalog: SettingsCatalogData; lists: ConfigList[] | undefined; hotReload: boolean
 }) {
@@ -26,16 +19,6 @@ export function useSettingsSearch({ registry, catalog, lists, hotReload }: {
   const flat = found.groups.flatMap((g) => g.results)
   const change = (value: string) => { setQuery(value); setActive(0) }
   const clear = () => change("")
-
-  useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey || isField(e.target)) return
-      e.preventDefault()
-      box.current?.focus()
-    }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [])
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     switch (e.key) {

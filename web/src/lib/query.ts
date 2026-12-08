@@ -58,6 +58,9 @@ export const queryKeys = {
   agentUIItems: (baseUrl: string, taskId: string) => [baseUrl, "agent-ui-items", taskId] as const,
   // revision 0 is "the latest", which changes when the agent shows it again.
   agentUIItem: (baseUrl: string, itemId: string, revision = 0) => [baseUrl, "agent-ui-item", itemId, revision] as const,
+  // Every running and recent agent session (GET /api/agents); populated by
+  // AgentsPage and agent_list pushes, and read lazily by the command palette.
+  agents: (baseUrl: string) => [baseUrl, "agents"] as const,
   // Agents being started in the background while their clone is made.
   preparingAgents: (baseUrl: string) => [baseUrl, "preparing-agents"] as const,
   interruptedAgents: (baseUrl: string) => [baseUrl, "interrupted-agents"] as const,
