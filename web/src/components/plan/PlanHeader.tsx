@@ -47,8 +47,8 @@ export function PlanHeader({ view, compareWith, viewingLatest, unanswered, feedb
 }) {
   const { plan } = view
   const actions = <div data-plan-actions className="flex w-full flex-wrap items-center gap-2 md:w-auto md:max-w-[36rem] md:justify-end">
-    <Button variant="outline" size="sm" onClick={onOpenFeedback} className="min-h-11 lg:hidden"><PanelRight size={14} aria-hidden="true"/>Feedback</Button>
     <GoToAgentButton taskId={plan.task_id} />
+    <Button variant="outline" size="sm" onClick={onOpenFeedback} className="min-h-11 lg:hidden"><PanelRight size={14} aria-hidden="true"/>Feedback</Button>
     <Verdicts view={view} viewingLatest={viewingLatest} feedback={feedback} unanswered={unanswered}/>
   </div>
   return <PageHeader title="Plans" actions={actions} tabs={<ItemHeading back={{ to: "/plans", label: "All plans" }} title={plan.title} meta={<>

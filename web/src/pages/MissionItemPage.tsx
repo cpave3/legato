@@ -30,6 +30,7 @@ import { age, cardPath, clock, engineLate, itemLastKnown, missionPath, sourcesBe
 import type { WorkItemView } from "../lib/workItem"
 import { WorkItemsError } from "../lib/workItems"
 import { cn } from "../lib/utils"
+import { GoToAgentButton } from "../components/GoToAgentButton"
 
 // One work item (LEG-744): every thread of it and why it is in its state, as
 // the state engine has it (GET /api/work-items/{id}). It works out no state.
@@ -75,7 +76,7 @@ function Known({ item, unanswered, now, retry }: { item: WorkItemView; unanswere
   const onAdd = item.worker || item.state === "done" ? undefined : () => setWaits({ adding: true })
   const onClear = (id: number) => setWaits({ clearing: { id, label: item.conditions?.find((each) => each.id === id)?.label ?? "it" } })
   return (
-    <Frame band={<Head item={item} now={now} />}>
+    <Frame band={<Head item={item} now={now} />} actions={<GoToAgentButton taskId={item.task_id} />}>
       <ActsProvider items={[item]} off={late}>
       <Freshness item={item} late={late} unanswered={unanswered} now={now} retry={retry} />
       {item.decision ? <DecisionHead item={item} now={now} /> : <StateHead item={item} off={late} now={now} />}
@@ -105,10 +106,10 @@ function Known({ item, unanswered, now, retry }: { item: WorkItemView; unanswere
   )
 }
 
-function Frame({ band, children }: { band?: React.ReactNode; children: React.ReactNode }) {
+function Frame({ band, actions, children }: { band?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-lw-ground font-lw text-lw-text">
-      <PageHeader width="list" title="Mission" tabs={band ?? <div className="pb-3"><Link to="/mission" className="inline-flex min-h-6 items-center gap-1 text-xs text-lw-text-2 hover:text-lw-text"><ArrowLeft size={14} aria-hidden="true" />All work items</Link></div>} />
+      <PageHeader width="list" title="Mission" actions={actions} tabs={band ?? <div className="pb-3"><Link to="/mission" className="inline-flex min-h-6 items-center gap-1 text-xs text-lw-text-2 hover:text-lw-text"><ArrowLeft size={14} aria-hidden="true" />All work items</Link></div>} />
       <KeepPlace className="@container min-h-0 flex-1 overflow-y-auto text-sm">
         <PageColumn width="list" className="flex flex-col gap-4 py-4 md:py-6">
           {children}

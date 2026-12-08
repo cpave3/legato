@@ -8,7 +8,9 @@ import { WorkflowRunPage } from "../WorkflowRunPage"
 
 const { fetchArtifact, fetchRun, triggerStep, retryStep, resumeStep, promptStep, anotherPass, cancelRun, stepAction } = vi.hoisted(() => ({ fetchArtifact: vi.fn(), fetchRun: vi.fn(), triggerStep: vi.fn(), retryStep: vi.fn(), resumeStep: vi.fn(), promptStep: vi.fn(), anotherPass: vi.fn(), cancelRun: vi.fn(), stepAction: vi.fn() }))
 
+const { goTo } = vi.hoisted(() => ({ goTo: vi.fn() }))
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
+vi.mock("../../hooks/useRunningAgent", () => ({ useSubjectAgent: goTo }))
 vi.mock("../../lib/workflow", async importOriginal => ({ ...(await importOriginal<typeof import("../../lib/workflow")>()), fetchWorkflowRun: fetchRun, fetchWorkflowArtifact: fetchArtifact, triggerWorkflowStep: triggerStep, retryWorkflowStep: retryStep, resumeWorkflowStep: resumeStep, promptWorkflowStep: promptStep, anotherReviewPass: anotherPass, cancelWorkflow: cancelRun, workflowStepAction: stepAction }))
 
 const run = { id: "wr-1", workflow_name: "plan-task", workflow_title: "Plan jgek1vt3", definition_source: "/w/plan-task.yaml", definition_digest: "d", definition_json: JSON.stringify({ title: "Plan a task" }), inputs_json: '{"task":"jgek1vt3"}', related_task_id: "jgek1vt3", related_task_title: "Sync retries hammer Jira", created_at: "2026-07-28T10:00:00Z", started_at: "2026-07-28T10:00:00Z" }
@@ -25,7 +27,7 @@ function show(data: unknown) {
 const now = () => screen.getByRole("region", { name: "Now" })
 
 describe("WorkflowRunPage", () => {
-  beforeEach(() => { cleanup(); fetchRun.mockReset(); fetchArtifact.mockReset(); triggerStep.mockReset(); retryStep.mockReset(); resumeStep.mockReset(); promptStep.mockReset(); anotherPass.mockReset(); cancelRun.mockReset(); stepAction.mockReset(); vi.stubGlobal("URL", { ...URL, createObjectURL: vi.fn(() => "blob:test"), revokeObjectURL: vi.fn() }) })
+  beforeEach(() => { cleanup(); fetchRun.mockReset(); fetchArtifact.mockReset(); triggerStep.mockReset(); retryStep.mockReset(); resumeStep.mockReset(); promptStep.mockReset(); anotherPass.mockReset(); cancelRun.mockReset(); stepAction.mockReset(); goTo.mockReset().mockReturnValue({ live: null, ended: null, related: [], loading: false }); vi.stubGlobal("URL", { ...URL, createObjectURL: vi.fn(() => "blob:test"), revokeObjectURL: vi.fn() }) })
 
   it("keeps the run and expanded steps on refresh failure, then retries", async () => {
     const data = { run: { ...run, status: "succeeded" }, steps: [stepRun("plan", 0, "Write the plan", "agent.run", "succeeded", { outputs_json: '{"risk":"low"}' })], attempts: [], artifacts: [] }
@@ -56,6 +58,25 @@ describe("WorkflowRunPage", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("Could not load the run: no run wr-1")
     expect(screen.getAllByRole("heading", { level: 1 }).map(h => h.textContent)).toEqual(["Workflows"])
     expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy()
+  })
+
+  it("leads the header's actions with Go to agent, to the agent of the step the run is on", () => {
+    goTo.mockReturnValue({ live: { id: 1, task_id: "wf-agent", task_title: "Write the plan", status: "running" }, ended: null, related: [], loading: false })
+    show({
+      run: { ...run, task_id: "wf-task", status: "running", current_step_id: "plan" },
+      steps: [stepRun("plan", 0, "Write the plan", "agent.run", "running", { latest_attempt: 2 })],
+      attempts: [agentAttempt({ agent_id: "old-agent" }), agentAttempt({ id: "wa-2", attempt_number: 2, agent_id: "wf-agent" })],
+      artifacts: [],
+    })
+    expect(goTo).toHaveBeenCalledWith({ agentId: "wf-agent", taskId: "wf-task", fallbackTaskId: "jgek1vt3" })
+    const link = screen.getByRole("link", { name: "Go to agent" })
+    expect(link.getAttribute("href")).toBe("/agents?task=wf-agent")
+    expect(link.compareDocumentPosition(screen.getByRole("button", { name: "Cancel run" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it("leads to the run's own task and then its card when the step it is on has no agent", () => {
+    show({ run: { ...run, task_id: "wf-task", status: "succeeded" }, steps: [stepRun("plan", 0, "Write the plan", "task.note", "succeeded")], attempts: [], artifacts: [] })
+    expect(goTo).toHaveBeenCalledWith({ agentId: undefined, taskId: "wf-task", fallbackTaskId: "jgek1vt3" })
   })
 
   it("warns when an agent step finished with no output (LEG-532)", () => {

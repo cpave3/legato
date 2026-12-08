@@ -19,7 +19,7 @@ vi.mock("mermaid", () => ({ default: { initialize: vi.fn(), render: renderMermai
 vi.mock("@wiremark/core", () => ({ render: renderWiremark }))
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
 vi.mock("../../hooks/useVoiceEnabled", () => ({ useVoiceEnabled: () => true }))
-vi.mock("../../hooks/useRunningAgent", () => ({ useRunningAgent: () => ({ agent: null, loading: false }) }))
+vi.mock("../../hooks/useRunningAgent", () => ({ useSubjectAgent: () => ({ live: null, ended: null, related: [], loading: false }) }))
 vi.mock("../../components/VoiceRecorder", () => ({
   VoiceRecorder: ({ onTranscription }: { onTranscription?: (text: string) => void }) => (
     <button type="button" aria-label="Dictate review question" onClick={() => onTranscription?.("Dictated follow-up")}>Dictate</button>

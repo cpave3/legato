@@ -22,6 +22,7 @@ const bare = (over: Partial<WorkItemView>): WorkItemView => of("ST-5", { stall: 
 type Served = WorkItemView | { status: number; error: string }
 let served: Record<string, Served>
 let usage: unknown
+let agents: unknown[]
 let writes: [string, string, unknown][]
 let onWrite: () => { status: number; body: unknown }
 let client: QueryClient
@@ -50,6 +51,7 @@ beforeEach(() => {
   served = {}
   writes = []
   usage = { totals: { requests: 0 }, rows: [] }
+  agents = []
   onWrite = () => ({ status: 200, body: { status: "ok" } })
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   apiFetch.mockImplementation((_: string, path: string, init?: RequestInit) => {
@@ -59,6 +61,7 @@ beforeEach(() => {
       return Promise.resolve(answer(status, body))
     }
     if (path.startsWith("/api/report/usage")) return Promise.resolve(answer(200, usage))
+    if (path === "/api/agents") return Promise.resolve(answer(200, agents))
     const view = served[decodeURIComponent(path.replace("/api/work-items/", ""))]
     if (!view) return Promise.resolve(answer(404, { error: "no such work item" }))
     return Promise.resolve("error" in view ? answer(view.status, { error: view.error }) : answer(200, view))
@@ -73,6 +76,25 @@ afterEach(() => {
 
 const region = (name: string | RegExp) => screen.getByRole("region", { name })
 const rowsOf = (name: string | RegExp) => within(region(name)).getAllByRole("listitem").map((row) => row.textContent)
+
+describe("Go to agent", () => {
+  const agent = (task_id: string, status: string) => ({ id: 1, task_id, task_title: "Work", status, activity: "working" })
+
+  it("is in the header while the card's main agent runs, and leads to it", async () => {
+    agents = [agent("ST-5_reviewer", "running"), agent("ST-5", "running")]
+    open("ST-5", bare({ task_id: "ST-5" }))
+    const link = await screen.findByRole("link", { name: "Go to agent" })
+    expect(link.getAttribute("href")).toBe("/agents?task=ST-5")
+    expect(link.closest("header")).not.toBeNull()
+  })
+
+  it("stays as a disabled Agent ended once the agent has ended", async () => {
+    agents = [agent("ST-5", "dead")]
+    open("ST-5", bare({ task_id: "ST-5" }))
+    expect(await screen.findByRole("button", { name: "Agent ended" })).toBeDisabled()
+    expect(screen.queryByRole("link", { name: "Go to agent" })).toBeNull()
+  })
+})
 
 describe("an item with a decision", () => {
   it("leads with its sentence, the facts behind it and its three choices, one primary", async () => {

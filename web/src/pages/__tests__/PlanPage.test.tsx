@@ -16,6 +16,7 @@ const { refresh, addPlanComment, updatePlanComment, askPlanQuestion, respondToPl
   renderMermaid: vi.fn(),
   renderWiremark: vi.fn(),
 }))
+const { goTo } = vi.hoisted(() => ({ goTo: vi.fn() }))
 
 const markdown = "# Block comments\n\nRepeat this paragraph.\n\nRepeat this paragraph.\n\n- First nested item\n- Second nested item\n\n```go\nfmt.Println(\"hello\")\n```\n"
 const secondStart = markdown.lastIndexOf("Repeat this paragraph.")
@@ -29,7 +30,7 @@ const planData = {
 vi.mock("mermaid",()=>({default:{initialize:initializeMermaid,render:renderMermaid}}))
 vi.mock("@wiremark/core",()=>({render:renderWiremark}))
 vi.mock("../../hooks/useServer",()=>({useServer:()=>({baseUrl:""})}))
-vi.mock("../../hooks/useRunningAgent",()=>({useRunningAgent:()=>({agent:null,loading:false})}))
+vi.mock("../../hooks/useRunningAgent",()=>({useSubjectAgent:goTo}))
 vi.mock("../../hooks/usePlan",()=>({usePlan:()=>({data:planData,loading:false,error:null,refresh}),usePlanRevisions:()=>({data:planRevisions,loading:false,error:null,refresh})}))
 vi.mock("../../lib/plan", async importOriginal => {
   const actual = await importOriginal<typeof import("../../lib/plan")>()
@@ -38,6 +39,7 @@ vi.mock("../../lib/plan", async importOriginal => {
 
 afterEach(cleanup)
 beforeEach(()=>{
+  goTo.mockReset().mockReturnValue({live:null,ended:null,related:[],loading:false})
   planData.revision.markdown=markdown
   planData.revision.revision=1
   planData.revision.id="rev-1"
@@ -55,6 +57,18 @@ beforeEach(()=>{
 })
 
 function renderPage(entry="/plans/pl-1"){return render(<MemoryRouter initialEntries={[entry]}><Routes><Route path="/plans/:planId" element={<PlanPage/>}/><Route path="/plans" element={<div>queue</div>}/></Routes></MemoryRouter>)}
+
+describe("PlanPage Go to agent",()=>{
+  it("leads the header's actions with Go to agent, to the plan's task's live agent",()=>{
+    goTo.mockReturnValue({live:{id:1,task_id:"T-1",task_title:"Block comments",status:"running"},ended:null,related:[],loading:false})
+    renderPage()
+    expect(goTo).toHaveBeenCalledWith({taskId:"T-1"})
+    const link=screen.getByRole("link",{name:"Go to agent"})
+    expect(link.getAttribute("href")).toBe("/agents?task=T-1")
+    const actions=link.closest("[data-plan-actions]")!
+    expect(actions.firstElementChild).toBe(link)
+  })
+})
 
 describe("PlanPage block comments",()=>{
 

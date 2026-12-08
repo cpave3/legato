@@ -1,6 +1,7 @@
 // What a run page reads from a run's records: pure, so each part of the
 // page reads them the same way.
 import { accountLabel } from "../../lib/agentKind"
+import type { AgentSubject } from "../../lib/subjectAgent"
 import type { WorkflowArtifact, WorkflowAttempt, WorkflowRunView, WorkflowStepRun } from "../../lib/workflow"
 import { isTopStep, stepPathOf } from "../../lib/workflowRunTree"
 import { ago, currentStep, elapsed, stepPosition, type StepLike } from "../../lib/workflowView"
@@ -55,6 +56,21 @@ export function currentRunStep(view: WorkflowRunView): WorkflowStepRun | undefin
 // keeps the run's task, so the agent's own ID comes first.
 export function attemptAgent(attempt: WorkflowAttempt): string {
   return attempt.agent_id || attempt.task_id || ""
+}
+
+// runAgentSubject is the agent a run's page leads back to (LEG-799): the
+// agent of the latest attempt of the step the run is on, when that attempt
+// ran one, then the run's own task, then its card.
+export function runAgentSubject(view: WorkflowRunView): AgentSubject {
+  const step = currentRunStep(view)
+  const latest = step && (view.attempts ?? [])
+    .filter(attempt => sameStep(attempt, step))
+    .reduce<WorkflowAttempt | undefined>((last, attempt) => !last || attempt.attempt_number > last.attempt_number ? attempt : last, undefined)
+  return {
+    agentId: latest?.agent_session_id ? attemptAgent(latest) || undefined : undefined,
+    taskId: view.run.task_id,
+    fallbackTaskId: view.run.related_task_id,
+  }
 }
 
 // attemptLabel is what ran an attempt: its agent tool (or executor), tier

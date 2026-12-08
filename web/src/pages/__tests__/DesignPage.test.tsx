@@ -12,9 +12,10 @@ const { fetchDesign, addDesignComment, updateDesignComment, designAction } = vi.
   updateDesignComment: vi.fn(),
   designAction: vi.fn(),
 }))
+const { goTo } = vi.hoisted(() => ({ goTo: vi.fn() }))
 
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
-vi.mock("../../hooks/useRunningAgent", () => ({ useRunningAgent: () => ({ agent: null, loading: false }) }))
+vi.mock("../../hooks/useRunningAgent", () => ({ useSubjectAgent: goTo }))
 vi.mock("../../lib/design", async importOriginal => {
   const actual = await importOriginal<typeof import("../../lib/design")>()
   return { ...actual, fetchDesign, addDesignComment, updateDesignComment, designAction }
@@ -61,6 +62,7 @@ beforeEach(() => {
     addEventListener: () => {},
     removeEventListener: () => {},
   }))
+  goTo.mockReset().mockReturnValue({ live: null, ended: null, related: [], loading: false })
   fetchDesign.mockReset().mockResolvedValue(view())
   addDesignComment.mockReset().mockImplementation(async (_base: string, _id: string, input: { body: string }) => comment({ id: "new", body: input.body }))
   updateDesignComment.mockReset().mockImplementation(async (_base: string, _id: string, commentId: string, change: { body?: string }) => comment({ id: commentId, body: change.body ?? "" }))
@@ -233,6 +235,16 @@ describe("DesignPage", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Sidebar navigation" })).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "All designs" }).getAttribute("href")).toBe("/designs")
     expect(screen.getByText("Proposed")).toBeInTheDocument()
+  })
+
+  it("leads the header's actions with Go to agent, to the design's task's live agent", async () => {
+    goTo.mockReturnValue({ live: { id: 1, task_id: "T-1", task_title: "Sidebar", status: "running" }, ended: null, related: [], loading: false })
+    renderPage()
+    const link = await screen.findByRole("link", { name: "Go to agent" })
+    expect(goTo).toHaveBeenCalledWith({ taskId: "T-1" })
+    expect(link.getAttribute("href")).toBe("/agents?task=T-1")
+    expect(link.parentElement!.firstElementChild).toBe(link)
+    expect(link.compareDocumentPosition(screen.getByRole("button", { name: "Reject" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it("orders the verdicts Reject, Request changes, Approve", async () => {
