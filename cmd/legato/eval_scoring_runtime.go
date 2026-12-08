@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/cpave3/legato/config"
+	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
 )
@@ -13,13 +14,12 @@ import (
 // (runs another process ended, or that ended while none scored), threshold
 // scores after a token-capture pass and a timeout retried once. It returns
 // what stops it.
-func (rt *approvalRuntime) scoreEvals(cfg *config.Config, db *store.Store, workflows *service.WorkflowService) (stop func()) {
+func (rt *approvalRuntime) scoreEvals(cfg *config.Config, db *store.Store, bus *events.Bus, workflows *service.WorkflowService) (stop func()) {
 	if rt == nil || rt.brokerOwner == nil {
 		return func() {}
 	}
-	evals := evalServiceFor(cfg, db)
-	scoring := service.NewEvalScoring(db, service.EvalScoringOptions{Evals: evals.List, Owner: rt.brokerOwner})
 	ctx, cancel := context.WithCancel(context.Background())
+	scoring := evalScoringFor(ctx, cfg, db, bus, rt.brokerOwner)
 	if workflows != nil {
 		workflows.OnRunEnded(scoreInBackground{ctx: ctx, scoring: scoring})
 	}
@@ -30,6 +30,16 @@ func (rt *approvalRuntime) scoreEvals(cfg *config.Config, db *store.Store, workf
 		whileBrokerOwner(ctx, rt.brokerOwner, service.EvalScoreSweepEvery, scoring.Sweep)
 	}()
 	return cancel
+}
+
+// evalScoringFor is a process's EvalScoring: what it writes is told on bus
+// and to the other processes (IPC eval_scores_changed, LEG-934), so a
+// writer of scores outside the sweep (a human score, a judge, a re-score)
+// builds its EvalScoring here too and writes through Write. owner says
+// whether this process scores; nil scores always.
+func evalScoringFor(ctx context.Context, cfg *config.Config, db *store.Store, bus *events.Bus, owner func() bool) *service.EvalScoring {
+	return service.NewEvalScoring(db, service.EvalScoringOptions{Evals: evalServiceFor(cfg, db).List, Owner: owner,
+		Bus: bus, Tell: evalScoresTeller(ctx, db, broadcastWorkItems)})
 }
 
 // scoreInBackground scores an ended run beside the advance loop that ended

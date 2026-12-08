@@ -92,6 +92,7 @@ Which part of Legato owns each fact, what else holds a copy or a view of it, and
 | `EventWorkConditionsChanged` | Declared conditions, IPC | Links | Sweep | wired |
 | `EventDesignChanged` | Design service, IPC `design_changed` | Bound gates, work Attention, links, web | Bound gates: 30 s reconcile | wired (LEG-780; it moves no stage, unlike a plan's, since a design is not the gate to implementation) |
 | `EventKnowledgeChanged` | The process that wrote a knowledge page, after the write (`knowledge_create`), as IPC `knowledge_changed` | Web (task activity refresh, LEG-843) | None needed: a missed one is made up for when the task's activity is next fetched | wired (LEG-836) |
+| `EventEvalScoresChanged` | `EvalScoring.Write`/`Changed` (`service/eval_scoring.go`), the one write path of eval scores (the broker owner's listener and sweep; later human scores, judges and re-scores), as IPC `eval_scores_changed` (`cmd/legato/eval_scores_ipc.go`, of this Legato only) | Web (`eval_scores_changed`: the run's Scores card and the eval page refetch) | None needed: a missed one is made up for when the scores are next fetched (`GET /api/workflow-runs/{run_id}/scores`) | wired (LEG-934) |
 
 `EventAgentOutput` was declared and never published or read; LEG-780 removed it.
 
