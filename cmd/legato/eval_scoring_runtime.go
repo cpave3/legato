@@ -6,6 +6,7 @@ import (
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/server"
 	"github.com/cpave3/legato/internal/service"
 )
 
@@ -85,4 +86,13 @@ func evalReferencesFor(cfg *config.Config, db *store.Store) *service.EvalReferen
 // the CLI).
 func evalRescorerFor(cfg *config.Config, db *store.Store, bus *events.Bus) *service.EvalScoring {
 	return evalScoringFor(context.Background(), cfg, db, bus, nil)
+}
+
+// wireEvalScores gives a web server a run's scores, with the choices each
+// human scorer declares now, and the operator's human score (LEG-915), which
+// any process may write: it is told on bus and to the other processes.
+func wireEvalScores(srv *server.Server, cfg *config.Config, db *store.Store, bus *events.Bus) {
+	evals := evalServiceFor(cfg, db).List
+	srv.SetEvalScoreReader(service.NewEvalScoreReader(db).WithEvals(evals))
+	srv.SetHumanScorer(evalScoringFor(context.Background(), cfg, db, bus, nil))
 }

@@ -12,6 +12,8 @@ const { goTo } = vi.hoisted(() => ({ goTo: vi.fn() }))
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
 vi.mock("../../hooks/useRunningAgent", () => ({ useSubjectAgent: goTo }))
 // The page also reads the run's trace (LEG-910); these tests are not about it.
+// The run's eval scores (LEG-915): none here, so the Scores card stays out of the way.
+vi.mock("../../lib/evalScores", async importOriginal => ({ ...(await importOriginal<typeof import("../../lib/evalScores")>()), fetchRunScores: async () => ({ run_id: "wr-1", scores: [] }) }))
 vi.mock("../../lib/evalTrace", async importOriginal => ({ ...(await importOriginal<typeof import("../../lib/evalTrace")>()), fetchRunTrace: async () => ({ run_id: "wr-1", workflow: "plan-task", digest: "d", status: "running", steps: [] }) }))
 vi.mock("../../lib/workflow", async importOriginal => ({ ...(await importOriginal<typeof import("../../lib/workflow")>()), fetchWorkflowRun: fetchRun, fetchWorkflowArtifact: fetchArtifact, triggerWorkflowStep: triggerStep, retryWorkflowStep: retryStep, resumeWorkflowStep: resumeStep, promptWorkflowStep: promptStep, anotherReviewPass: anotherPass, cancelWorkflow: cancelRun, workflowStepAction: stepAction }))
 

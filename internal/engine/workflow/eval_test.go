@@ -168,6 +168,7 @@ func TestAnUnknownStepPathOrCheckKindIsRefusedAtLoad(t *testing.T) {
 		{"output path", "of: outputs.issues", "of: outputs.issuez", "scorers[0].check.of", `declares no output "issuez"`},
 		{"check kind", "kind: check, at", "kind: regex, at", "scorers[0].kind", "kind must be one of"},
 		{"subject workflow", "workflow: autopilot-prod-errors,", "workflow: autopilot-nothing,", "subject.workflow", `workflow "autopilot-nothing" is not found`},
+		{"human type", "kind: human, at: run, type: label, labels: [good, mixed, bad], pass_labels: [good]", "kind: human, at: run, type: ratio", "scorers[3].type", "a human scorer's type is label or pass"},
 		{"check form", "check: { schema: schemas/issues.json, of: outputs.issues }", "check: { regex: x }", "", ""},
 	}
 	for _, c := range cases {
