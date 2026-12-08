@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/cpave3/legato/internal/leaf/linediff"
@@ -33,6 +34,7 @@ const outputLimit = 64 * 1024
 // tool_call_updates that followed, merged.
 type acpTool struct {
 	ID        string
+	Name      string
 	Title     string
 	Kind      string
 	Status    string
@@ -66,6 +68,7 @@ type toolLocation struct {
 // changed, and its content and locations replace the earlier ones.
 type toolFields struct {
 	ToolCallID string          `json:"toolCallId"`
+	Name       *string         `json:"name"`
 	Title      *string         `json:"title"`
 	Kind       *string         `json:"kind"`
 	Status     *string         `json:"status"`
@@ -78,6 +81,9 @@ type toolFields struct {
 func (t *acpTool) merge(fields toolFields) {
 	if fields.ToolCallID != "" {
 		t.ID = fields.ToolCallID
+	}
+	if fields.Name != nil {
+		t.Name = *fields.Name
 	}
 	if fields.Title != nil {
 		t.Title = *fields.Title
@@ -135,13 +141,46 @@ func (t acpTool) text() string {
 
 var mcpTitle = regexp.MustCompile(`^(?:mcp__)?([A-Za-z0-9_-]+?)(?:__|\.)([A-Za-z0-9_-]+)$`)
 
-// mcpName reads an MCP call from a title such as legato.show_card or
-// mcp__legato__show_card, which is how agents name calls to MCP servers.
-func (t acpTool) mcpName() (server, tool string, ok bool) {
+// mcpName reads an MCP call from the call's tool name or title:
+// legato.show_card, mcp__legato__show_card, or single-underscore
+// mcp_legato_show_card (as Antigravity names MCP tools while putting the
+// human summary in title).
+func (t acpTool) mcpName(servers []string) (server, tool string, ok bool) {
 	if t.Kind != "" && t.Kind != "other" {
 		return "", "", false
 	}
-	match := mcpTitle.FindStringSubmatch(strings.TrimSpace(t.Title))
+	for _, candidate := range []string{t.Name, t.Title} {
+		if server, tool, ok := parseMCPName(strings.TrimSpace(candidate), servers); ok {
+			return server, tool, true
+		}
+	}
+	return "", "", false
+}
+
+func parseMCPName(raw string, servers []string) (server, tool string, ok bool) {
+	if raw == "" {
+		return "", "", false
+	}
+	if strings.HasPrefix(raw, "mcp_") && !strings.HasPrefix(raw, "mcp__") {
+		rest := raw[len("mcp_"):]
+		// Check known MCP server names first (longest first) so server names
+		// containing underscores (such as my_server) split cleanly.
+		known := append([]string{LegatoServer}, servers...)
+		slices.SortFunc(known, func(a, b string) int { return len(b) - len(a) })
+		for _, srv := range known {
+			if srv == "" {
+				continue
+			}
+			if tool, matched := strings.CutPrefix(rest, srv+"_"); matched && tool != "" {
+				return srv, tool, true
+			}
+		}
+		if srv, tool, found := strings.Cut(rest, "_"); found && srv != "" && tool != "" {
+			return srv, tool, true
+		}
+		return "", "", false
+	}
+	match := mcpTitle.FindStringSubmatch(raw)
 	if match == nil {
 		return "", "", false
 	}
@@ -150,13 +189,17 @@ func (t acpTool) mcpName() (server, tool string, ok bool) {
 
 // native converts the call into the name, arguments and summary the native
 // panel renders.
-func (t acpTool) native() (name string, args map[string]any, summary string) {
-	if server, tool, ok := t.mcpName(); ok {
+func (t acpTool) native(servers ...string) (name string, args map[string]any, summary string) {
+	if server, tool, ok := t.mcpName(servers); ok {
 		args := t.input()
-		if server == LegatoServer && tool == nativeSpeak {
-			return nativeSpeak, args, toolsummary.FromArgs(args)
+		summary := toolsummary.FromArgs(args)
+		if summary == "" && t.Title != "" && t.Title != t.Name {
+			summary = toolsummary.Truncate(toolsummary.FirstLine(t.Title), 160)
 		}
-		return server + "." + tool, args, toolsummary.FromArgs(args)
+		if server == LegatoServer && tool == nativeSpeak {
+			return nativeSpeak, args, summary
+		}
+		return server + "." + tool, args, summary
 	}
 	switch t.Kind {
 	case "execute":

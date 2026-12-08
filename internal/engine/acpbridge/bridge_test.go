@@ -796,6 +796,97 @@ func getJSON(t *testing.T, url string, dst any) {
 	}
 }
 
+func TestMCPToolCallsNamedByNameAndSingleUnderscoresMapToLegatoTools(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, func(o *Options) {
+		o.MCPServers = []MCPServer{
+			{Name: "legato", Command: "/bin/legato", Args: []string{"mcp", "serve"}},
+			{Name: "my_server", Command: "/bin/custom"},
+		}
+	})
+	h.agent.holdPrompts()
+	h.start()
+	h.bridge.Send("show card")
+	id := h.agent.turn()
+
+	// agy acp sends top-level "name": "mcp_legato_show_card" while "title" is the human toolSummary.
+	h.agent.update(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "c-card",
+		"name":          "mcp_legato_show_card",
+		"kind":          "other",
+		"title":         "Show comparison card",
+		"status":        "in_progress",
+		"rawInput":      map[string]any{"title": "Badge comparison", "html": "<b>hi</b>", "fallback_text": "hi"},
+	})
+	h.agent.update(map[string]any{
+		"sessionUpdate": "tool_call_update",
+		"toolCallId":    "c-card",
+		"name":          "mcp_legato_show_card",
+		"status":        "completed",
+		"content":       []any{map[string]any{"type": "content", "content": text("Shown as a card [legato-ui:ui-0123456789:1].")}},
+	})
+
+	h.agent.update(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "c-speak",
+		"name":          "mcp_legato_speak",
+		"kind":          "other",
+		"title":         "Speak reply",
+		"status":        "completed",
+		"rawInput":      map[string]any{"text": "All done."},
+	})
+
+	h.agent.update(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "c-burnlite",
+		"name":          "mcp_legato_burnlite__get_task",
+		"kind":          "other",
+		"title":         "Get task",
+		"status":        "completed",
+		"rawInput":      map[string]any{"taskId": "LEG-959"},
+	})
+
+	h.agent.update(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "c-custom",
+		"name":          "mcp_my_server_do_thing",
+		"kind":          "other",
+		"title":         "Do thing",
+		"status":        "completed",
+		"rawInput":      map[string]any{"arg": "x"},
+	})
+
+	h.event("tool_call_result", func(e map[string]any) bool { return e["callId"] == "c-custom" })
+	h.agent.endTurn(id, "end_turn")
+	h.event("run_finished", nil)
+
+	startCard := h.event("tool_call_start", func(e map[string]any) bool { return e["callId"] == "c-card" })
+	if startCard["name"] != "legato.show_card" {
+		t.Fatalf("card start name = %v, want legato.show_card", startCard["name"])
+	}
+
+	calls := map[string]snapshotToolCall{}
+	for _, call := range h.snapshot().ToolCalls {
+		calls[call.CallID] = call
+	}
+	if calls["c-card"].Name != "legato.show_card" || calls["c-card"].Args["title"] != "Badge comparison" {
+		t.Errorf("c-card = %+v", calls["c-card"])
+	}
+	if out, _ := calls["c-card"].Result["output"].(string); !strings.Contains(out, "[legato-ui:ui-0123456789:1]") {
+		t.Errorf("c-card result = %+v", calls["c-card"].Result)
+	}
+	if calls["c-speak"].Name != "speak" {
+		t.Errorf("c-speak name = %q, want speak", calls["c-speak"].Name)
+	}
+	if calls["c-burnlite"].Name != "legato.burnlite__get_task" {
+		t.Errorf("c-burnlite name = %q, want legato.burnlite__get_task", calls["c-burnlite"].Name)
+	}
+	if calls["c-custom"].Name != "my_server.do_thing" {
+		t.Errorf("c-custom name = %q, want my_server.do_thing", calls["c-custom"].Name)
+	}
+}
+
 func readSSEUntil(t *testing.T, body io.Reader, want map[string]bool) map[string]map[string]any {
 	t.Helper()
 	found := map[string]map[string]any{}

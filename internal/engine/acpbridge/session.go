@@ -74,13 +74,16 @@ type session struct {
 	// modes and options are what the agent offers to change (slice 4).
 	modes   modeState
 	options []configOption
+	// mcpServers are the names of configured MCP servers, used to split
+	// single-underscore tool names such as mcp_my_server_tool.
+	mcpServers []string
 	// stops counts ended turns, to name each item uniquely.
 	turns int
 	seq   int
 }
 
-func newSession(cwd string) *session {
-	return &session{cwd: cwd, byID: map[string]int{}, open: -1}
+func newSession(cwd string, mcpServers ...string) *session {
+	return &session{cwd: cwd, mcpServers: mcpServers, byID: map[string]int{}, open: -1}
 }
 
 func (s *session) busy() bool { return s.prompts > 0 }

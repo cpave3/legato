@@ -185,7 +185,7 @@ func (s *session) applyTool(fields toolFields, now int64) []nativeEvent {
 	if !known || s.items[index].tool == nil {
 		call := &toolCall{callID: fields.ToolCallID, startedAt: now}
 		call.acp.merge(fields)
-		call.name, call.args, call.summary = call.acp.native()
+		call.name, call.args, call.summary = call.acp.native(s.mcpServers...)
 		index = s.add(item{kind: itemTool, id: fields.ToolCallID, tool: call, settled: true})
 		out = append(out, nativeEvent{
 			"type": "tool_call_start", "callId": call.callID, "name": call.name, "args": call.args,
@@ -197,7 +197,7 @@ func (s *session) applyTool(fields toolFields, now int64) []nativeEvent {
 		if call.result == nil {
 			// What the call is grows as it is drafted; the panel reads it
 			// from the snapshot.
-			_, call.args, call.summary = call.acp.native()
+			_, call.args, call.summary = call.acp.native(s.mcpServers...)
 		}
 	}
 	call := s.items[index].tool
