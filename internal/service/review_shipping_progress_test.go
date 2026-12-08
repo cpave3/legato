@@ -120,6 +120,13 @@ func TestShippingSaysTheAuthorWaitsOnTheReeve(t *testing.T) {
 	if got := f.shipping()[loop].Author; got == nil || got.State != ShippingAuthorReeve || got.ReeveSince != asked || got.ReeveWait != ReeveWaitUnanswered {
 		t.Fatalf("told 20 minutes ago, unanswered: %+v", got)
 	}
+	// The unanswered question is the operator's: the item needs them, as
+	// Mission Control says.
+	f.engine.opts.ReeveWakes = true
+	f.sweepAll()
+	if row := f.shipping()[loop]; !row.NeedsYou || row.Work == nil || row.Work.Decision == nil || row.Work.Decision.Kind != WorkDecideQuestion {
+		t.Fatalf("an unanswered question does not need the operator: needs you %v, work %+v", row.NeedsYou, row.Work)
+	}
 	// At its own prompt, it waits on the operator, not the Reeve.
 	f.exec(`UPDATE agent_sessions SET activity = 'waiting' WHERE task_id = 'author'`)
 	if got := f.shipping()[loop].Author; got == nil || got.State != "waiting" || got.ReeveSince != "" {

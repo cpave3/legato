@@ -224,10 +224,9 @@ func (w *ReeveWatcher) queue(ctx context.Context, taskID string, events []WatchE
 	return w.opts.Store.QueueReeveWatchNews(ctx, news)
 }
 
-// glanceCause is what of a running agent's glance says it needs the
-// operator: its own state, a plan, or an item it posted. A wait on the Reeve
-// never does (glanceReeve is the watcher's own, agentState).
-func glanceCause(a store.AgentSession) string {
+// glanceCause is what of a running agent's glance says it needs somebody:
+// its own state, a plan, its wait on the Reeve, or an item it posted.
+func glanceCause(a store.AgentSession, reeveWait string) string {
 	without := GlanceInput{Status: a.Status, Activity: a.Activity, Stage: a.WorkStage}
 	switch {
 	case Glance(without) == GlanceNeedsYou:
@@ -236,6 +235,8 @@ func glanceCause(a store.AgentSession) string {
 		return glancePlan
 	case a.OpenItems > a.OpenDoneItems:
 		return glanceItem
+	case reeveWait == ReeveWaitUnanswered:
+		return glanceReeve
 	}
 	return ""
 }

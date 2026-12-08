@@ -1,4 +1,4 @@
-import { reeveUnanswered } from "./agentStage"
+import { reeveQuestion } from "./agentStage"
 import { layerStatus } from "./pullStatus"
 import type { PullStatus } from "./pullStatus"
 import { stateText } from "./mission"
@@ -153,8 +153,8 @@ const untied: Rule = loop => loop.untied ? { tone: "wait", glyph: "○", label: 
 // An author's question the Reeve has not answered in time is the
 // operator's (LEG-1026): it says how long it has waited, ahead of the
 // decision's own words.
-const reeveQuestion: Rule = loop => loop.author?.state !== "reeve" || loop.author.reeve_wait !== "unanswered" ? null : {
-  tone: "needs", glyph: "◆", label: `${reeveUnanswered(loop.author.reeve_since)}: a question`,
+const unansweredQuestion: Rule = loop => loop.author?.state !== "reeve" || loop.author.reeve_wait !== "unanswered" ? null : {
+  tone: "needs", glyph: "◆", label: reeveQuestion(loop.author.reeve_since),
   why: "The agent asked the Reeve a question, and it has not answered", who: "You", next: "answer the agent, or tell the Reeve to.",
 }
 
@@ -212,7 +212,7 @@ const approved: Rule = loop => approvedPhases.has(loop.phase) ? first(approvedRu
 
 const first = (rules: Rule[], loop: ShippingLoop) => rules.reduce<ShippingStatus | null>((found, rule) => found ?? rule(loop), null)
 
-const rules: Rule[] = [ended, ready, reeveQuestion, needsYou, untied, onReeve, stalled, failing, phase, blocked, approved]
+const rules: Rule[] = [ended, ready, unansweredQuestion, needsYou, untied, onReeve, stalled, failing, phase, blocked, approved]
 
 // shippingStatus is what a row says of its loop: the first rule that
 // applies, else its phase.
