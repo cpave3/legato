@@ -557,19 +557,13 @@ func TestAQuestionTheReeveDidNotAnswer(t *testing.T) {
 			t.Errorf("%s: %+v", name, got.Decision)
 		}
 	}
-	// A review brief whose gate waits still shows beside it (LEG-787: a
-	// Reeve wait once hid the brief).
+	// A review brief whose gate waits stays beside it (LEG-787: a Reeve wait
+	// once hid the brief); the question leads, as every question does.
 	gated := facts(ReeveWaitUnanswered, "", GlanceNeedsYou)
 	gated.Briefs = []WorkBriefFact{{ID: "rb-1", LoopID: "rl-1", State: BriefReady, Pending: 1, HoldsGate: true}}
 	got = Derive(gated, workNow)
-	kinds := []string{}
-	if got.Decision != nil {
-		kinds = append(kinds, got.Decision.Kind)
-	}
-	for _, also := range got.Also {
-		kinds = append(kinds, also.Kind)
-	}
-	if !slices.Contains(kinds, WorkDecideBrief) || !slices.Contains(kinds, WorkDecideQuestion) {
+	if got.Decision == nil || got.Decision.Kind != WorkDecideQuestion ||
+		!slices.ContainsFunc(got.Also, func(d WorkDecision) bool { return d.Kind == WorkDecideBrief }) {
 		t.Errorf("brief gate beside an unanswered question: %+v", got)
 	}
 }
