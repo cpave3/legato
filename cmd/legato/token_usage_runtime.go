@@ -77,3 +77,10 @@ func startTokenUsageCapture(cfg *config.Config, db *store.Store) func() {
 	var once sync.Once
 	return func() { once.Do(func() { cancel(); <-done }) }
 }
+
+// transcriptRoots are the folders the agent tools keep their transcripts
+// in, as the token usage capture reads them: what a transcript import
+// (legato eval import-tool-calls) matches executions in.
+func transcriptRoots(cfg *config.Config, home string) []string {
+	return claudeUsageRoots(cfg, os.Getenv, home)
+}

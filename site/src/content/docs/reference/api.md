@@ -367,6 +367,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `POST` | `/api/workflow-triggers/{request_id}` | change | Answer a workflow trigger request |  |
 | `GET` | `/api/workflow-runs` | read | List the workflow runs |  |
 | `GET` | `/api/workflow-runs/{run_id}` | read | Read a workflow run, with the workflow graph of its own copy |  |
+| `GET` | `/api/workflow-runs/{run_id}/trace` | read | Read a workflow run's trace: each step attempt's time, tokens, tool calls and other signals, each with its coverage |  |
 | `POST` | `/api/workflow-runs/{run_id}/cancel` | risky | Cancel a workflow run |  |
 | `POST` | `/api/workflow-runs/{run_id}/resume-agent` | change | Start the run's card agent with a macro, or send the macro to the one running |  |
 | `POST` | `/api/workflow-runs/{run_id}/steps/{step_id}/retry` | change | Retry a workflow step |  |

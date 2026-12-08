@@ -221,3 +221,14 @@ func installAgentMods(cfg *config.Config, legatoBin string) agentMods {
 	}
 	return mods
 }
+
+// transcriptAdapters are the agent adapters by name, as bare as they come:
+// the import reads only whether each declares TranscriptToolCalls, so none
+// of their mods is installed for it.
+func transcriptAdapters() map[string]service.AIToolAdapter {
+	adapters := map[string]service.AIToolAdapter{}
+	for _, adapter := range []service.AIToolAdapter{hooks.NewClaudeCodeAdapter("legato"), hooks.NewChimeraAdapter("legato"), hooks.NewCodexAdapter("legato")} {
+		adapters[adapter.Name()] = adapter
+	}
+	return adapters
+}

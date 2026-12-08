@@ -151,3 +151,53 @@ func TestEvalImportToolCallsFillsAnEndedExecution(t *testing.T) {
 		t.Fatalf("text = %s", text)
 	}
 }
+
+func TestEvalTraceGivesARunsTraceAndFailsForAnUnknownRun(t *testing.T) {
+	dir := evalInstance(t)
+	ctx := context.Background()
+	db, err := store.New(filepath.Join(dir, "legato.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CreateWorkflowRun(ctx, store.WorkflowRun{ID: "run-1", WorkflowName: "health", WorkflowTitle: "Health", DefinitionJSON: "{}", InputsJSON: "{}", Status: "running"},
+		[]store.WorkflowStep{{RunID: "run-1", Path: "check", StepID: "check", Title: "Check", ExecutorType: "agent.run", DefinitionJSON: "{}", ResolvedInputsJSON: "{}", OutputsJSON: "{}", Status: "pending"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.StartWorkflowStepAttempt(ctx, store.WorkflowStepAttempt{ID: "att-1", RunID: "run-1", Path: "check", StepID: "check", AttemptNumber: 1, ExecutorType: "agent.run", Status: "running"}, "{}"); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	out := captureStdout(t, func() int { return runCLI([]string{"eval", "trace", "run-1", "--json"}) })
+	var got struct {
+		OK   bool `json:"ok"`
+		Data struct {
+			RunID string `json:"run_id"`
+			Steps []struct {
+				Attempts []struct {
+					WallMS struct {
+						Coverage struct{ State string } `json:"coverage"`
+					} `json:"wall_ms"`
+					Tokens struct {
+						Value    any                            `json:"value"`
+						Coverage struct{ State, Reason string } `json:"coverage"`
+					} `json:"tokens"`
+				} `json:"attempts"`
+			} `json:"steps"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil || !got.OK || got.Data.RunID != "run-1" || len(got.Data.Steps) != 1 {
+		t.Fatalf("trace = %s (%v)", out, err)
+	}
+	attempt := got.Data.Steps[0].Attempts[0]
+	if attempt.WallMS.Coverage.State != "captured" || attempt.Tokens.Value != nil || attempt.Tokens.Coverage.State != "not_applicable" {
+		t.Fatalf("attempt = %+v", attempt)
+	}
+	text := captureStdout(t, func() int { return runCLI([]string{"eval", "trace", "run-1"}) })
+	if !strings.Contains(text, "attempt 1  running") || !strings.Contains(text, "tokens not applicable (no_agent)") {
+		t.Fatalf("text =\n%s", text)
+	}
+	if code := runCLI([]string{"eval", "trace", "nothing"}); code != exitNotFound {
+		t.Fatalf("trace nothing = %d", code)
+	}
+}

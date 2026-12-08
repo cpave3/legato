@@ -411,6 +411,9 @@ func commandTree() *commandDef {
 		leaf("import-tool-calls", "Import agents' past tool calls from their transcripts, for adapters whose transcripts keep them; native captures are never replaced", runEvalImportToolCallsContract,
 			nil, []commandFlag{jsonFlag},
 			"legato eval import-tool-calls", "legato eval import-tool-calls --json"),
+		leaf("trace", "Show a workflow run's trace: each step attempt's time, tokens, tool calls and other signals, each with its coverage", runEvalTraceContract,
+			[]argumentDef{arg("run", "Workflow run ID")}, []commandFlag{jsonFlag},
+			"legato eval trace <run-id>", "legato eval trace <run-id> --json"),
 	)
 	configureSwarmCommands(swarm)
 	configureWorkflowCommands(workflow)

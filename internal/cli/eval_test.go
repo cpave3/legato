@@ -8,6 +8,7 @@ import (
 
 	"github.com/cpave3/legato/internal/cli"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/service"
 )
 
 func loadEvalsFrom(t *testing.T, files map[string]string) []workflowengine.LoadedEval {
@@ -70,5 +71,30 @@ func TestEvalListAndValidateSayWhichEvalsLoadAndWhy(t *testing.T) {
 		if !strings.Contains(show, want) {
 			t.Errorf("show has no %q:\n%s", want, show)
 		}
+	}
+}
+
+func TestEvalTraceTextSaysWhatIsNotKnownNeverZero(t *testing.T) {
+	t.Parallel()
+	calls, wall := int64(3), int64(12_500)
+	notCaptured := service.Coverage{State: service.CoverageNotCaptured, Reason: "no_usage_source"}
+	trace := &service.RunTrace{RunID: "run-1", Workflow: "health", Steps: []service.StepTrace{{
+		Path: "check", Status: "succeeded",
+		Retries: service.Signal[int64]{Value: new(int64), Coverage: service.Coverage{State: service.CoverageCaptured}},
+		Attempts: []service.AttemptTrace{{ID: "a1", Number: 1, Status: "succeeded", ExecutionID: "ex-1", TraceSums: service.TraceSums{
+			WallMS:    service.Signal[int64]{Value: &wall, Coverage: service.Coverage{State: service.CoverageCaptured}},
+			Tokens:    service.Signal[service.TraceTokens]{Coverage: notCaptured},
+			ToolCalls: service.Signal[service.TraceToolCalls]{Value: &service.TraceToolCalls{Total: calls, ByName: map[string]int64{"read": 2, "legato/report_stage": 1}}, Coverage: service.Coverage{State: service.CoverageCaptured}},
+			Stalls:    service.Signal[int64]{Value: new(int64), Coverage: service.Coverage{State: service.CoveragePartial, Reason: "card_level"}},
+		}}},
+	}}}
+	text := cli.EvalTraceText(trace)
+	for _, want := range []string{"health", "check", "attempt 1", "ex-1", "wall 12.5s", "tokens not captured (no_usage_source)", "tool calls 3", "legato/report_stage 1", "stalls 0 partial (card_level)"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("text lacks %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "tokens 0") {
+		t.Errorf("unknown tokens read as zero:\n%s", text)
 	}
 }

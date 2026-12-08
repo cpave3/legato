@@ -78,6 +78,13 @@ func accountPathContains(parent, child string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
+// ValidateAccountSelection says whether an agent tool can run on an
+// account: the tool-neutral question callers that know no tool ask (an
+// eval's variant). Only Claude Code has accounts today.
+func (cfg *Config) ValidateAccountSelection(agent, account string) error {
+	return cfg.ValidateClaudeSelection(agent, account)
+}
+
 func (cfg *Config) ValidateClaudeSelection(agent, account string) error {
 	if account == "" || (account == "default" && agent == "claude-code") {
 		return nil

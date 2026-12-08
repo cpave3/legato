@@ -502,6 +502,10 @@ _Avoid_: report, leaderboard
 A trial's step-by-step record, built when read: inputs, outputs, agent, model, tokens, time, tool calls and effects, each with its coverage.
 _Avoid_: log, transcript, history
 
+**Coverage**:
+How much of a trace signal is known: captured, partial (with a reason), not captured, pruned or not applicable. A signal that is not known has no value, never zero.
+_Avoid_: completeness, confidence, quality
+
 ### Neighbouring terms
 
 **Delegation**:
