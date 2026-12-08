@@ -25,6 +25,7 @@ let workflows: { data: WorkflowDiscovery | null; loading: boolean; error: string
 const copyBuiltInWorkflow = vi.fn()
 
 vi.mock("../../hooks/useWorkflow", () => ({
+  useEvals: () => ({ data: [], loading: false, error: null, refresh: vi.fn() }),
   useWorkflows: () => ({ ...workflows, refresh: vi.fn(async () => {}) }),
   useWorkflowRunsOf: () => ({ data: [], loading: false, error: null, refresh: vi.fn() }),
 }))

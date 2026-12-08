@@ -50,7 +50,10 @@ describe("the Evals tab", () => {
     expect(within(live).getByText("Shadow")).toBeTruthy()
     expect(within(live).getByText("nightly")).toBeTruthy()
     expect(within(live).getByText("1 warning")).toBeTruthy()
-    expect(within(live).getByRole("link", { name: "autopilot-prod-errors" }).getAttribute("href")).toBe("/workflows/autopilot-prod-errors")
+    // The row opens the eval's page; its subject is named in it, not a
+    // second link inside the row's.
+    expect(within(live).getAllByRole("link").map(link => link.getAttribute("href"))).toEqual(["/workflows/evals/prod-errors"])
+    expect(live.textContent).toContain("Measures autopilot-prod-errors")
     expect(live.textContent).toContain("variants baseline, chimera")
 
     const pure = within(screen.getByRole("region", { name: "Pure" })).getByRole("listitem", { name: "follows-instructions" })

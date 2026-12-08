@@ -16,6 +16,7 @@ export const DesignPage = lazy(() => import("./DesignPage").then(m => ({ default
 export const DesignsPage = lazy(() => import("./DesignsPage").then(m => ({ default: m.DesignsPage })))
 export const WorkflowsPage = lazy(() => import("./WorkflowsPage").then(m => ({ default: m.WorkflowsPage })))
 export const WorkflowRunPage = lazy(() => import("./WorkflowRunPage").then(m => ({ default: m.WorkflowRunPage })))
+export const EvalPage = lazy(() => import("./EvalPage").then(m => ({ default: m.EvalPage })))
 export const WorkflowPage = lazy(() => import("./WorkflowPage").then(m => ({ default: m.WorkflowPage })))
 export const WorkflowEditPage = lazy(() => import("./WorkflowEditPage").then(m => ({ default: m.WorkflowEditPage })))
 export const MissionItemPage = lazy(() => import("./MissionItemPage").then(m => ({ default: m.MissionItemPage })))

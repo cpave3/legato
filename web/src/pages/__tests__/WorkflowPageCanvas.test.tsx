@@ -42,6 +42,7 @@ const refresh = vi.fn(async () => {})
 const setTrigger = vi.fn(async () => ({ status: "ok" }))
 
 vi.mock("../../hooks/useWorkflow", () => ({
+  useEvals: () => ({ data: [], loading: false, error: null, refresh: vi.fn() }),
   useWorkflows: () => ({ data: discovery, loading: false, error: null, refresh }),
   useWorkflowRunsOf: () => ({ data: runs, loading: false, error: null, refresh: vi.fn() }),
 }))

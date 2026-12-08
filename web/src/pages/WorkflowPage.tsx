@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useState } from "react"
 import { useParams } from "react-router-dom"
-import { useWorkflows, useWorkflowRunsOf } from "../hooks/useWorkflow"
+import { useEvals, useWorkflows, useWorkflowRunsOf } from "../hooks/useWorkflow"
 import { useNow } from "../hooks/useNow"
 import { useMediaQuery } from "../hooks/useMediaQuery"
 import { knownTags } from "../lib/workflowList"
 import type { WorkflowDefinition } from "../lib/workflow"
+import type { EvalSummary } from "../lib/evals"
 import { RunWorkflowDialog } from "../components/RunWorkflowDialog"
 import { useCardFolds, useLargeScreen } from "../components/workflow-canvas/useCardFolds"
 import { WorkflowCanvas } from "../components/workflow-canvas/WorkflowCanvas"
@@ -19,19 +20,20 @@ const RECENT_RUNS = 10
 
 // WorkflowPage is one workflow by name (LEG-655): its graph is the page,
 // under a header with Edit, Copy and Run, and its triggers, inputs,
-// outputs, steps, recent runs and file are cards over it.
+// outputs, steps, recent runs, evals and file are cards over it.
 export function WorkflowPage() {
   const { name = "" } = useParams()
   const definitions = useWorkflows()
   // The runs load beside the definitions, not after them.
   const runs = useWorkflowRunsOf(name, RECENT_RUNS)
+  const evals = useEvals()
   const found = findWorkflow(definitions, name)
   if ("unavailable" in found) return <WorkflowUnavailable name={name} state={found.unavailable} />
-  return <LoadedWorkflow definition={found.definition} definitions={definitions} runs={runs} />
+  return <LoadedWorkflow definition={found.definition} definitions={definitions} runs={runs} evals={(evals.data ?? []).filter(item => item.subject.workflow === name)} />
 }
 
 // LoadedWorkflow is the page once it has the workflow.
-function LoadedWorkflow({ definition, definitions, runs }: { definition: WorkflowDefinition; definitions: ReturnType<typeof useWorkflows>; runs: ReturnType<typeof useWorkflowRunsOf> }) {
+function LoadedWorkflow({ definition, definitions, runs, evals }: { definition: WorkflowDefinition; definitions: ReturnType<typeof useWorkflows>; runs: ReturnType<typeof useWorkflowRunsOf>; evals: EvalSummary[] }) {
   const name = definition.name
   const now = useNow(30_000)
   const [running, setRunning] = useState(false)
@@ -44,7 +46,7 @@ function LoadedWorkflow({ definition, definitions, runs }: { definition: Workflo
   const large = useLargeScreen()
   // Inputs is open by default on a large screen only, as on a run's page;
   // the rest that the graph or the header already say start folded.
-  const folds = useCardFolds("legato:workflow-page:folds", { inputs: !large, outputs: true, steps: true, about: true })
+  const folds = useCardFolds("legato:workflow-page:folds", { inputs: !large, outputs: true, steps: true, evals: true, about: true })
   const triggerStates = definitions.data?.trigger_states?.[name]
   const states = useMemo(() => triggerStates ?? [], [triggerStates])
   const extras = useMemo(() => triggerExtras(states), [states])
@@ -60,7 +62,7 @@ function LoadedWorkflow({ definition, definitions, runs }: { definition: Workflo
   const selectedNode = nodes.find(node => node.id === selected)
   const warnings = definition.warnings ?? []
   const cards = <WorkflowCards definition={definition} triggers={triggers} steps={steps} states={states} selected={selected} onPick={focusNode}
-    onChanged={definitions.refresh} runs={{ data: runs.data ?? [], loading: runs.loading, now }} folds={folds} />
+    onChanged={definitions.refresh} runs={{ data: runs.data ?? [], loading: runs.loading, now }} evals={evals} folds={folds} />
   const notices = (copy.error || warnings.length > 0) && <WorkflowNotices copyError={copy.error} warnings={warnings} />
   return <main className="flex min-h-0 flex-1 flex-col overflow-hidden font-lw text-lw-text">
     <WorkflowHeader definition={definition} knownTags={knownTags(definitions.data?.definitions ?? [])} triggers={state}

@@ -42,6 +42,7 @@ const setTrigger = vi.fn(async () => {
 
 vi.mock("../../lib/workflow", async importOriginal => ({ ...await importOriginal<typeof import("../../lib/workflow")>(), setWorkflowTrigger: (...args: unknown[]) => setTrigger(...(args as [])) }))
 vi.mock("../../hooks/useWorkflow", () => ({
+  useEvals: () => ({ data: [], loading: false, error: null, refresh: vi.fn() }),
   useWorkflows: () => {
     const [, rerender] = useReducer((n: number) => n + 1, 0)
     useEffect(() => { listeners.add(rerender); return () => { listeners.delete(rerender) } }, [])

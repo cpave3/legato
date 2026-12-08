@@ -32,6 +32,12 @@ func evalServiceFor(cfg *config.Config, db *store.Store) *service.EvalService {
 	})
 }
 
+// evalScorecardsFor reads eval scorecards against the evals as loaded on
+// each call (LEG-914).
+func evalScorecardsFor(cfg *config.Config, db *store.Store) *service.EvalScorecards {
+	return service.NewEvalScorecards(db, service.EvalScorecardOptions{Evals: evalServiceFor(cfg, db).List})
+}
+
 // evalJudges are the agent tools that can judge a model scorer, with their
 // blindness, for the web UI's judge picker: read from bare adapters, as the
 // judge check reads them.

@@ -46,6 +46,14 @@ export const queryKeys = {
   evals: (baseUrl: string) => [baseUrl, "evals"] as const,
   // The agent tools that can judge a model scorer (GET /api/eval-judges).
   evalJudges: (baseUrl: string) => [baseUrl, "eval-judges"] as const,
+  // One eval, on its page (GET /api/evals/{name}).
+  eval: (baseUrl: string, name: string) => [baseUrl, "eval", name] as const,
+  // An eval's scorecards, one per filter (GET /api/evals/{name}/scorecard):
+  // evalScorecards is the prefix eval_scores_changed reads again (LEG-914).
+  evalScorecards: (baseUrl: string, name: string) => [baseUrl, "eval-scorecard", name] as const,
+  evalScorecard: (baseUrl: string, name: string, filter: string) => [baseUrl, "eval-scorecard", name, filter] as const,
+  // An eval's trials (GET /api/evals/{name}/trials).
+  evalTrials: (baseUrl: string, name: string) => [baseUrl, "eval-trials", name] as const,
   // day is the viewer's local date, so the 7 days move on at midnight.
   workflowStats: (baseUrl: string, day: string) => [baseUrl, "workflow-stats", day] as const,
   // One workflow's runs, as its page lists them; every one refreshes on

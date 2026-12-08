@@ -1,5 +1,5 @@
 // The cards over a workflow's graph: its triggers, inputs, outputs,
-// steps, recent runs and file.
+// steps, recent runs, the evals that measure it and its file.
 import type { ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { StatePill } from "../workflow-status/WorkflowRunStatus"
@@ -12,6 +12,8 @@ import { gateLabel, stepTypeLabel, triggerName } from "../../lib/workflowGraph"
 import { ago, inputText, runState } from "../../lib/workflowView"
 import { cn } from "../../lib/utils"
 import { triggerStateOf } from "./workflowPageParts"
+import type { EvalSummary } from "../../lib/evals"
+import { WorkflowEvals } from "../evals/WorkflowEvals"
 
 const rowButton = (picked: boolean) => cn("flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left text-body-dense hover:bg-lw-raised", picked && "bg-lw-selected")
 
@@ -117,7 +119,7 @@ function Card({ id, label, size, folds, children }: { id: string; label: string;
     heading={<h2 className={cardTitle}>{label}{size !== undefined && <span className="font-normal tabular-nums text-lw-text-2">{size}</span>}</h2>}>{children}</DockCard>
 }
 
-export function WorkflowCards({ definition, triggers, steps, states, selected, onPick, onChanged, runs, folds }: {
+export function WorkflowCards({ definition, triggers, steps, states, selected, onPick, onChanged, runs, evals = [], folds }: {
   definition: WorkflowDefinition
   triggers: GraphNode[]
   steps: GraphNode[]
@@ -126,6 +128,8 @@ export function WorkflowCards({ definition, triggers, steps, states, selected, o
   onPick: (node: string) => void
   onChanged: () => Promise<unknown>
   runs: { data: WorkflowRun[]; loading: boolean; now: number }
+  // The evals whose subject is this workflow (LEG-914).
+  evals?: EvalSummary[]
   folds: Folds
 }) {
   const inputs = Object.keys(definition.inputs ?? {}).length
@@ -136,6 +140,7 @@ export function WorkflowCards({ definition, triggers, steps, states, selected, o
     {outputs > 0 && <Card id="outputs" label="Outputs" size={outputs} folds={folds}><OutputList definition={definition} /></Card>}
     {steps.length > 0 && <Card id="steps" label="Steps" size={steps.length} folds={folds}><StepList steps={steps} selected={selected} onPick={onPick} /></Card>}
     <Card id="runs" label="Recent runs" size={runs.data.length} folds={folds}><RecentRuns runs={runs.data} loading={runs.loading} now={runs.now} /></Card>
+    {evals.length > 0 && <Card id="evals" label="Evals" size={evals.length} folds={folds}><WorkflowEvals evals={evals} /></Card>}
     <Card id="about" label="About" folds={folds}><About definition={definition} /></Card>
   </>
 }

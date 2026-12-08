@@ -27,6 +27,7 @@ const definition = {
 }
 
 vi.mock("../../hooks/useWorkflow", () => ({
+  useEvals: () => ({ data: [], loading: false, error: null, refresh: vi.fn() }),
   useWorkflows: () => ({ data: { definitions: [definition], errors: [] } as unknown as WorkflowDiscovery, loading: false, error: null, refresh: vi.fn() }),
   useWorkflowRuns: () => ({ data: [], loading: false, error: null, refresh: vi.fn() }),
   useWorkflowRunsOf: () => ({ data: [], loading: false, error: null, refresh: vi.fn() }),

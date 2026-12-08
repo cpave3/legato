@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { mockReactFlow } from "../../test/reactFlow"
 import type { WorkflowDiscovery, WorkflowRun } from "../../lib/workflow"
+import type { EvalSummary } from "../../lib/evals"
 import { WorkflowPage } from "../WorkflowPage"
 import { WorkflowsPage } from "../WorkflowsPage"
 
@@ -27,8 +28,11 @@ const triage = {
 
 let discovery: WorkflowDiscovery
 let runs: WorkflowRun[]
+let evals: EvalSummary[] = []
+const scorecard = vi.hoisted(() => ({ asked: [] as { name: string; filter: unknown }[] }))
 
 vi.mock("../../hooks/useWorkflow", () => ({
+  useEvals: () => ({ data: evals, loading: false, error: null, refresh: vi.fn() }),
   useWorkflows: () => ({ data: discovery, loading: false, error: null, refresh: vi.fn() }),
   useWorkflowRuns: () => ({ data: runs, loading: false, error: null, refresh: vi.fn() }),
   useWorkflowMap: () => ({ data: null, loading: false, error: null, refresh: vi.fn() }), useWorkflowStats: () => ({ data: null, loading: false, error: null, refresh: vi.fn() }),
@@ -36,6 +40,13 @@ vi.mock("../../hooks/useWorkflow", () => ({
   useWorkflowRunsOf: (name: string) => ({ data: runs.filter(run => run.workflow_name === name), loading: false, error: null, refresh: vi.fn() }),
 }))
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
+vi.mock("../../hooks/useEvalPage", () => ({
+  useEvalScorecard: (name: string, filter: unknown) => {
+    scorecard.asked.push({ name, filter })
+    const cell = { scorer: "issues", n: 5, passed: 4, failed: 1, pass_rate: 0.8, mean: null, min: null, max: null, pending: 0, unknown: 2, errors: 0, skipped: 0, thin: false }
+    return { data: { scorers: [{ name: "issues", kind: "check", type: "pass", digest: "d" }], totals: { variant: { label: "All variants", observed: false }, runs: 5, cells: [cell] } }, loading: false, error: null }
+  },
+}))
 const apiFetch = vi.hoisted(() => vi.fn())
 vi.mock("../../lib/api", async importOriginal => ({ ...(await importOriginal<object>()), apiFetch }))
 const copyBuiltInWorkflow = vi.fn()
@@ -50,6 +61,8 @@ function renderAt(path: string) {
 }
 
 beforeEach(() => {
+  evals = []
+  scorecard.asked = []
   discovery = { definitions: [triage] as unknown as WorkflowDiscovery["definitions"], errors: [{ path: "/w/broken.workflow.yaml", error: "validate workflow: schema_version must be 1" }] }
   runs = [
     { id: "wr-1", workflow_name: "triage", workflow_title: "Triage LEG-1", definition_source: "x", definition_digest: "d", inputs_json: "{}", status: "succeeded", current_step_id: "", created_at: "2026-11-20T10:00:00Z" },
@@ -90,6 +103,27 @@ describe("WorkflowPage", () => {
     const ready = await screen.findByRole("button", { name: "Step: Move to Ready" })
     fireEvent.click(ready)
     expect(ready.className).toContain("selected")
+  })
+
+  it("has a folded Evals card with each eval that measures it, read only once opened", () => {
+    evals = [
+      { name: "triage-quality", path: "/e/triage-quality.eval.yaml", valid: true, kind: "live", subject: { workflow: "triage" }, scorers: 1, errors: [], warnings: [] },
+      { name: "elsewhere", path: "/e/elsewhere.eval.yaml", valid: true, kind: "live", subject: { workflow: "other" }, scorers: 1, errors: [], warnings: [] },
+    ]
+    renderAt("/workflows/triage")
+    const card = screen.getByRole("region", { name: "Evals" })
+    expect(within(card).getByRole("button", { name: "Evals" }).getAttribute("aria-expanded")).toBe("false")
+    expect(scorecard.asked).toEqual([])
+    fireEvent.click(within(card).getByRole("button", { name: "Evals" }))
+    expect(within(card).getByRole("link", { name: "triage-quality" }).getAttribute("href")).toBe("/workflows/evals/triage-quality")
+    expect(within(card).queryByRole("link", { name: "elsewhere" })).toBeNull()
+    expect(within(card).getByRole("list", { name: "Scores of triage-quality" }).textContent).toContain("80% of 5")
+    expect(scorecard.asked[0]).toMatchObject({ name: "triage-quality", filter: { subject_digest: "newest" } })
+  })
+
+  it("has no Evals card when no eval measures it", () => {
+    renderAt("/workflows/triage")
+    expect(screen.queryByRole("region", { name: "Evals" })).toBeNull()
   })
 
   it("lists that workflow's recent runs and offers Run", async () => {

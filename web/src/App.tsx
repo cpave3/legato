@@ -7,7 +7,7 @@ import { BoardPage } from "./pages/Board"
 import {
   AttentionPage, AuditPage, DesignPage, DesignsPage, LearningDetailPage, LearningsPage, MacrosPage, MissionControlPage, MissionItemPage, PlanPage, PlanQueuePage, RemotePage, ReportsPage, UsagePage,
   ReviewBriefPage, ReviewQueuePage, ReviewTourPage, SessionHistoryPage, SettingsPage, ShippingPage, WorkflowEditPage,
-  WorkflowPage, WorkflowRunPage, WorkflowsPage,
+  EvalPage, WorkflowPage, WorkflowRunPage, WorkflowsPage,
 } from "./pages/lazyPages"
 import { clearToken } from "./lib/auth"
 import { SettingsRequestError, useSettings } from "./hooks/useSettings"
@@ -76,6 +76,7 @@ export default function App() {
           <Route path="/workflows" element={<WorkflowsPage />} />
           <Route path="/workflows/runs/:runId" element={<WorkflowRunPage />} />
           <Route path="/workflows/new" element={<WorkflowEditPage mode="new" />} />
+          <Route path="/workflows/evals/:evalName" element={<EvalPage />} />
           <Route path="/workflows/:name" element={<WorkflowPage />} />
           <Route path="/workflows/:name/edit" element={<WorkflowEditPage mode="edit" />} />
           <Route path="/mission" element={<MissionControlPage />} />

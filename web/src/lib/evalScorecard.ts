@@ -1,0 +1,200 @@
+import { apiFetch } from "./api"
+import type { EvalDiagnostic, EvalSummary } from "./evals"
+import { okJSON } from "./responseBody"
+
+// An eval's page (LEG-914): the eval itself, its scorecard, its trials and
+// a re-score of its runs. The shapes are internal/service/eval_scorecard.go's
+// and internal/server/evals.go's.
+
+// EvalDetail is one eval as GET /api/evals/{name} gives it.
+export interface EvalDetail extends EvalSummary {
+  diagnostics: EvalDiagnostic[]
+  scorer_digests?: Record<string, string>
+}
+
+export interface ScorecardScorer {
+  name: string
+  kind: string
+  type: string
+  unit?: string
+  at?: string
+  labels?: string[]
+  digest: string
+}
+
+export interface ScorecardVariant {
+  agent?: string
+  tier?: string
+  model?: string
+  account?: string
+  profile?: string
+  observed: boolean
+  label: string
+}
+
+// ScorecardCell is one scorer's scores in a row: n scored, of which passed
+// and failed had a pass. pending, unknown, errors and skipped did not score
+// and are never fails. thin is n below 3.
+export interface ScorecardCell {
+  scorer: string
+  n: number
+  passed: number
+  failed: number
+  pass_rate: number | null
+  mean: number | null
+  min: number | null
+  max: number | null
+  labels?: Record<string, number>
+  pending: number
+  unknown: number
+  errors: number
+  skipped: number
+  thin: boolean
+}
+
+// ScorecardMedian is a cost's median over the n of `of` runs that captured
+// it; partial runs are left out of it and counted.
+export interface ScorecardMedian {
+  value: number | null
+  n: number
+  partial: number
+  of: number
+}
+
+export interface ScorecardCost {
+  wall_s: ScorecardMedian
+  working_s: ScorecardMedian
+  tokens: ScorecardMedian
+  cost_usd: ScorecardMedian
+  tool_calls: ScorecardMedian
+  retries: ScorecardMedian
+}
+
+export interface ScorecardRow {
+  variant: ScorecardVariant
+  assigned?: string[]
+  runs: number
+  cells: ScorecardCell[]
+  cost: ScorecardCost
+}
+
+export interface ScorecardVersion {
+  subject_digest: string
+  first_at: string
+  last_at: string
+  runs: number
+  cells: ScorecardCell[]
+}
+
+export interface ScorecardRunNote {
+  run_id: string
+  assigned?: string
+  observed: string
+  reason: string
+}
+
+export interface EvalScorecard {
+  eval: string
+  definition_missing: boolean
+  valid: boolean
+  workflow?: string
+  digest?: string
+  subject_digest: string
+  scorers: ScorecardScorer[]
+  rows: ScorecardRow[]
+  totals: ScorecardRow
+  versions: ScorecardVersion[]
+  not_counted: ScorecardRunNote[]
+  options: { variants: string[]; agent_tools: string[]; tool_versions: string[]; modes: string[] }
+  truncated: boolean
+}
+
+// ScorecardFilter is what the scorecard route takes; empty is any.
+// subject_digest "newest" is the newest version with scored runs.
+export interface ScorecardFilter {
+  subject_digest?: string
+  tool_version?: string
+  mode?: string
+  variant?: string
+  agent_tool?: string
+  since?: string
+}
+
+export function scorecardQuery(filter: ScorecardFilter): string {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(filter)) if (value) params.set(key, value)
+  return params.toString()
+}
+
+export interface EvalTrial {
+  id: string
+  eval: string
+  eval_digest: string
+  mode: string
+  variant: string
+  primary_run_id?: string
+  due_at?: string
+  run_id?: string
+  status: "pending" | "applied" | "mixed" | "skipped" | "unscored" | string
+  reason?: string
+  created_ms: number
+  updated_ms: number
+}
+
+// EvalRescorePlan is what a re-score will write, counted first.
+export interface EvalRescorePlan {
+  eval: string
+  since?: string
+  until?: string
+  scorers: string[]
+  runs: number
+  scores: number
+  judgements: number
+  kept: number
+}
+
+export interface EvalRescoreResult {
+  plan: EvalRescorePlan
+  scored: number
+  unknown: number
+  errors: number
+  pending: number
+  skipped: number
+}
+
+// MIN_N is the fewest scores a cell needs to stand on its own (the
+// service's MinScorecardN); a thinner cell is dimmed and says so.
+export const MIN_N = 3
+
+export const shortDigest = (digest: string) => digest.replace(/^sha256:/, "").slice(0, 12)
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
+
+// rescoreSummary is what a re-score wrote, in a line.
+export function rescoreSummary(result: EvalRescoreResult): string {
+  const parts = [`${result.scored} scored`]
+  if (result.unknown) parts.push(`${result.unknown} unknown`)
+  if (result.errors) parts.push(plural(result.errors, "error"))
+  if (result.pending) parts.push(`${result.pending} pending`)
+  if (result.skipped) parts.push(`${result.skipped} skipped`)
+  return `Re-scored: ${parts.join(", ")}.`
+}
+
+const evalPath = (name: string) => `/api/evals/${encodeURIComponent(name)}`
+
+export const fetchEval = (baseUrl: string, name: string) =>
+  apiFetch(baseUrl, evalPath(name)).then(response => okJSON<EvalDetail>(response))
+
+export const fetchEvalScorecard = (baseUrl: string, name: string, query: string) =>
+  apiFetch(baseUrl, `${evalPath(name)}/scorecard${query ? `?${query}` : ""}`).then(response => okJSON<EvalScorecard>(response))
+
+export const fetchEvalTrials = (baseUrl: string, name: string) =>
+  apiFetch(baseUrl, `${evalPath(name)}/trials`).then(response => okJSON<{ trials: EvalTrial[] | null }>(response)).then(body => body.trials ?? [])
+
+const rescoreInit = (since?: string): RequestInit => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(since ? { since } : {}) })
+
+export const previewEvalRescore = (baseUrl: string, name: string, since?: string) =>
+  apiFetch(baseUrl, `${evalPath(name)}/rescore/preview`, rescoreInit(since)).then(response => okJSON<EvalRescorePlan>(response))
+
+export const runEvalRescore = (baseUrl: string, name: string, since?: string) =>
+  apiFetch(baseUrl, `${evalPath(name)}/rescore`, rescoreInit(since)).then(response => okJSON<EvalRescoreResult>(response))
