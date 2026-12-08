@@ -196,9 +196,22 @@ A live eval with `mode: shadow` runs a variant beside each real run of its workf
 
 Each shadow is a trial of its eval, kept with a copy of the eval as it was, so editing the eval later does not change it. A real run gets at most one shadow per eval, whatever restarts. The shadow takes the variant, other than the baseline, with the fewest finished shadows; the real run is the baseline.
 
-A shadow is skipped, with its reason, when Legato's sandbox is off (`sandbox_off`), or when `evals.max_concurrent` trials (2 unless you change it in Settings › Agents › Evals) are already running or waiting (`max_concurrent`). A shadow whose agent could not start (the sandbox off, no broker, a refused start) is `unscored`: `infra`, and none of its scores count.
+A shadow is skipped, with its reason, when its eval's budget is spent (`budget`), when a subscription meter its variant uses is at or above the eval's `meter_ceiling` (`meter_ceiling`) or a usage rule on it has latched (`usage_rule_latched`), when Legato's sandbox is off (`sandbox_off`), or when `evals.max_concurrent` trials (2 unless you change it in Settings › Agents › Evals) are already running or waiting (`max_concurrent`). A shadow whose agent could not start (the sandbox off, no broker, a refused start) is `unscored`: `infra`, and none of its scores count.
 
 `legato eval show <name>` lists the eval's latest trials with their state and reason.
+
+## Budgets
+
+An eval's `budget` keeps it from eating your shared quota. Its caps count your local days:
+
+- `trials_per_day`: trials started today.
+- `tokens_per_day` and `tokens_per_week` (the last 7 days): tokens of the eval's trial runs, counted as [token usage](/legato/using/token-usage/) counts them.
+- `scorer_tokens_per_day`: tokens the eval's model scorers spend judging.
+- `meter_ceiling` (80 unless given): no trial or judgement starts while a subscription meter it would use is at or above this percentage, or while a [usage rule](/legato/using/usage/) on that meter has latched. A meter Legato has no reading of does not stop it.
+
+A shadow over budget is skipped at once, with its reason. Work that can wait (a model score) stays `pending` and goes on when the budget allows, at the latest the next day; after 7 days pending it is `skipped (budget_expired)`. A running trial is never stopped, so its late tokens can take the eval one trial over.
+
+`legato eval score --over-budget` lifts the eval's own token and trial caps, never `meter_ceiling` or a latched usage rule. `legato eval show <name>` prints what the eval spent of each cap. Legato warns when an eval's `meter_ceiling` is not below a usage rule's threshold, since that rule would switch your work first.
 
 ## Shadow agents
 

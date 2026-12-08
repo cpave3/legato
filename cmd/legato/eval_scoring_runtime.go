@@ -30,6 +30,9 @@ func (rt *approvalRuntime) scoreEvals(cfg *config.Config, db *store.Store, bus *
 		}
 		whileBrokerOwner(ctx, rt.brokerOwner, service.EvalScoreSweepEvery, scoring.Sweep)
 	}()
+	// Pure cells (eval trials) and model scores that waited on their budget
+	// for 7 days are skipped (LEG-920).
+	go expireEvalBudgetWaits(ctx, rt.brokerOwner, evalBudgetsFor(cfg, db, service.EvalTrialWaits(db), scoring))
 	return cancel
 }
 
@@ -38,9 +41,12 @@ func (rt *approvalRuntime) scoreEvals(cfg *config.Config, db *store.Store, bus *
 // writer of scores outside the sweep (a human score, a judge, a re-score)
 // builds its EvalScoring here too and writes through Write. owner says
 // whether this process scores; nil scores always.
+// Each score is asked of the eval's budget first (LEG-920): a model
+// judgement over it waits pending.
 func evalScoringFor(ctx context.Context, cfg *config.Config, db *store.Store, bus *events.Bus, owner func() bool) *service.EvalScoring {
 	return service.NewEvalScoring(db, service.EvalScoringOptions{Evals: evalServiceFor(cfg, db).List, Owner: owner,
-		References: evalReferencesFor(cfg, db), Bus: bus, Tell: evalScoresTeller(ctx, db, broadcastWorkItems)})
+		References: evalReferencesFor(cfg, db), Bus: bus, Tell: evalScoresTeller(ctx, db, broadcastWorkItems),
+		Budget: evalBudgetsFor(cfg, db).ScoreBudget})
 }
 
 // scoreInBackground scores an ended run beside the advance loop that ended

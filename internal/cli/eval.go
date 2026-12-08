@@ -258,3 +258,28 @@ func EvalTrialsText(trials []store.EvalTrial, readable bool, shadowNote string) 
 	}
 	return b.String()
 }
+
+// EvalBudgetText is what legato eval show says of an eval's budget (LEG-920):
+// each cap it sets against what was spent, and the meter ceiling.
+func EvalBudgetText(budget *workflowengine.EvalBudget, use service.EvalBudgetUse) string {
+	var caps []string
+	if budget != nil {
+		if budget.TrialsPerDay > 0 {
+			caps = append(caps, fmt.Sprintf("%d of %d trials today", use.TrialsToday, budget.TrialsPerDay))
+		}
+		if budget.TokensPerDay > 0 {
+			caps = append(caps, fmt.Sprintf("%d of %d tokens today", use.TokensToday, budget.TokensPerDay))
+		}
+		if budget.TokensPerWeek > 0 {
+			caps = append(caps, fmt.Sprintf("%d of %d tokens in the last 7 days", use.TokensWeek, budget.TokensPerWeek))
+		}
+		if budget.ScorerTokensPerDay > 0 {
+			caps = append(caps, fmt.Sprintf("%d of %d judge tokens today", use.ScorerTokensToday, budget.ScorerTokensPerDay))
+		}
+	}
+	text := fmt.Sprintf("none (%d trials, %d tokens today)", use.TrialsToday, use.TokensToday)
+	if len(caps) > 0 {
+		text = strings.Join(caps, ", ")
+	}
+	return fmt.Sprintf("  budget: %s; meter_ceiling %d%%\n", text, budget.Ceiling())
+}

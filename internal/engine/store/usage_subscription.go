@@ -34,6 +34,13 @@ func usageSubscription(tool, account, model string) string {
 	return ""
 }
 
+// UsageSubscriptionOf is the subscription (the ID of the usage reader whose
+// meters it moves) an agent tool with an account draws on, as far as
+// Legato can tell before any request: "" when only a model would tell.
+func UsageSubscriptionOf(tool, account string) string {
+	return usageSubscription(tool, account, "")
+}
+
 // UsageMeterReading is what one window of a subscription's limits read.
 type UsageMeterReading struct {
 	Meter    string

@@ -13,6 +13,8 @@ Legato counts every model request its Claude Code and Chimera agents make, and w
 - **Chimera**: every request of a session and its subagents, reported by Legato's Chimera mod. Agents started before Legato was updated report nothing until they start again.
 - **Codex** is not counted yet.
 
+An [eval's budget](/legato/using/evals/#budgets) counts its trial runs' tokens from these same requests; a judge's requests count only against its `scorer_tokens_per_day`.
+
 A compaction's request is estimated from the size of the conversation before and after it, because neither tool records it.
 
 ## Subscription share

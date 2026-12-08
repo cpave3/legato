@@ -98,3 +98,18 @@ func TestEvalTraceTextSaysWhatIsNotKnownNeverZero(t *testing.T) {
 		t.Errorf("unknown tokens read as zero:\n%s", text)
 	}
 }
+
+// legato eval show says what the eval spent of its budget (LEG-920): each
+// cap it sets, against what it spent, and meter_ceiling.
+func TestEvalBudgetTextSaysWhatWasSpentOfEachCap(t *testing.T) {
+	t.Parallel()
+	budget := &workflowengine.EvalBudget{TrialsPerDay: 2, TokensPerWeek: 9000, MeterCeiling: 70}
+	got := cli.EvalBudgetText(budget, service.EvalBudgetUse{TrialsToday: 1, TokensToday: 300, TokensWeek: 4500})
+	want := "  budget: 1 of 2 trials today, 4500 of 9000 tokens in the last 7 days; meter_ceiling 70%\n"
+	if got != want {
+		t.Fatalf("text = %q, want %q", got, want)
+	}
+	if got := cli.EvalBudgetText(nil, service.EvalBudgetUse{TrialsToday: 3, TokensToday: 12}); got != "  budget: none (3 trials, 12 tokens today); meter_ceiling 80%\n" {
+		t.Fatalf("no budget: %q", got)
+	}
+}

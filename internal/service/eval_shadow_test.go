@@ -59,6 +59,13 @@ type shadowStartFixture struct {
 
 func newShadowStartFixture(t *testing.T, enabled bool, extra ...WorkflowExecutor) *shadowStartFixture {
 	t.Helper()
+	return newShadowStartFixtureWith(t, enabled, nil, extra...)
+}
+
+// newShadowStartFixtureWith is newShadowStartFixture with pre-start checks
+// made from the fixture (budgets, LEG-920).
+func newShadowStartFixtureWith(t *testing.T, enabled bool, preStart func(*shadowStartFixture) []EvalTrialCheck, extra ...WorkflowExecutor) *shadowStartFixture {
+	t.Helper()
 	chat := &byStepExecutor{typeName: ChatSendStepType, failures: map[string][]error{}, outputs: map[string]map[string]any{"post": {"message_id": "m1"}}}
 	workflows, db := controlService(t, append([]WorkflowExecutor{chat}, extra...)...)
 	f := &shadowStartFixture{db: db, workflows: workflows, chat: chat, evals: t.TempDir(), sandboxOn: true, max: 2}
@@ -80,6 +87,9 @@ func newShadowStartFixture(t *testing.T, enabled bool, extra ...WorkflowExecutor
 	}
 	if enabled {
 		opts.Enabled = func() bool { return true }
+	}
+	if preStart != nil {
+		opts.PreStart = preStart(f)
 	}
 	f.shadows = NewEvalShadows(db, workflows, opts)
 	workflows.OnRunCreated(f.shadows)

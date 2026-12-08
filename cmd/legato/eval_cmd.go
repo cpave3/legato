@@ -27,6 +27,7 @@ func evalServiceFor(cfg *config.Config, db *store.Store) *service.EvalService {
 		Checks: []workflowengine.EvalCheck{
 			service.VariantCheck(service.VariantCheckOptions{Config: evalVariantConfig(cfg, db)}),
 			service.JudgeCheck(service.JudgeCheckOptions{Adapters: bareAdapters}),
+			service.MeterCeilingCheck(evalVariantConfig(cfg, db)),
 		},
 	})
 }
@@ -120,9 +121,14 @@ func runEvalShowContract(args []string) int {
 	// Its trials, the newest first (LEG-919); the database is not open
 	// inside a sandbox.
 	var trials []store.EvalTrial
+	var use service.EvalBudgetUse
 	readable := db != nil
 	if readable {
 		if trials, err = service.ListEvalTrials(ctx, db, loaded.Name, evalShowTrials); err != nil {
+			return renderCommandError(command, &commandError{Code: "database_unavailable", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
+		}
+		// What it spent of its budget (LEG-920).
+		if use, err = service.NewEvalBudgets(db, service.EvalBudgetOptions{}).Use(ctx, loaded.Name); err != nil {
 			return renderCommandError(command, &commandError{Code: "database_unavailable", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
 		}
 	}
@@ -131,13 +137,18 @@ func runEvalShowContract(args []string) int {
 	if trials == nil {
 		trials = []store.EvalTrial{}
 	}
+	budgetText := ""
 	if readable {
 		data["trials"] = trials
+		data["budget_use"] = use
+		if loaded.Eval != nil {
+			budgetText = cli.EvalBudgetText(loaded.Eval.Budget, use)
+		}
 	}
 	if note != "" {
 		data["shadow_start"] = note
 	}
-	return writeCommandSuccess(command, data, cli.EvalShowText(loaded)+cli.EvalTrialsText(trials, readable, note), jsonMode)
+	return writeCommandSuccess(command, data, cli.EvalShowText(loaded)+budgetText+cli.EvalTrialsText(trials, readable, note), jsonMode)
 }
 
 // evalShowTrials is how many trials legato eval show lists.
