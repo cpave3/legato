@@ -179,11 +179,15 @@ type ShippingTask struct {
 // ShippingAuthor is a loop's agent author: its task and what its agent is
 // doing (working, background, waiting, idle, error, or reeve while it waits
 // on the Reeve's answer, since ReeveSince), or stopped when no agent runs.
+// ReeveWait is that wait's state, as the agent lists show it
+// (AgentSession.WaitingOnReeve): ReeveWaitOpen, or ReeveWaitUnanswered once
+// the Reeve has not answered in time and the operator is asked (LEG-1026).
 type ShippingAuthor struct {
 	Task       string `json:"task"`
 	Title      string `json:"title,omitempty"`
 	State      string `json:"state"`
 	ReeveSince string `json:"reeve_since,omitempty"`
+	ReeveWait  string `json:"reeve_wait,omitempty"`
 }
 
 // ShippingAuthorStopped is an author task with no agent running.
@@ -715,8 +719,13 @@ func (c *ReviewRunCaller) shippingAuthor(ctx context.Context, taskID string) *Sh
 		if author.State == "" {
 			author.State = "idle"
 		}
-		if session.ReeveWaitSince != "" {
-			author.State, author.ReeveSince = ShippingAuthorReeve, session.ReeveWaitSince
+		// The wait on the Reeve is shown as the agent lists show it: not
+		// when the agent is finished, works, or waits on the operator.
+		agent := storedAgent(ctx, c.engine.db, *session, func() bool {
+			return reeveReachableIn(ctx, c.engine.db, c.opts.ReeveWakes)
+		}, c.engine.opts.Now())
+		if wait := agent.WaitingOnReeve(); wait != "" {
+			author.State, author.ReeveSince, author.ReeveWait = ShippingAuthorReeve, session.ReeveWaitSince, wait
 		}
 	}
 	return author

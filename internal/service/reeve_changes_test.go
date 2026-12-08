@@ -435,7 +435,7 @@ func TestTheReevesAnswerEndsTheAgentsWait(t *testing.T) {
 			t.Fatal(err)
 		}
 		execution[slot] = session.ExecutionID
-		if _, err := MessageReeve(ctx, db, "T-1", session.ExecutionID, "One PR or two?", time.Now().UTC()); err != nil {
+		if _, err := MessageReeve(ctx, db, "T-1", session.ExecutionID, ReeveMessageQuestion, "One PR or two?", time.Now().UTC()); err != nil {
 			t.Fatal(err)
 		}
 	}

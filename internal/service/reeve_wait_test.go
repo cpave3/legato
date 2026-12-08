@@ -50,7 +50,7 @@ func (f *reeveWaitFixture) activity(t *testing.T, activity string) {
 
 func (f *reeveWaitFixture) ask(t *testing.T, at time.Time) {
 	t.Helper()
-	if _, err := MessageReeve(context.Background(), f.db, "T-1", f.exec, "Which shape: one PR or a stack?", at); err != nil {
+	if _, err := MessageReeve(context.Background(), f.db, "T-1", f.exec, ReeveMessageQuestion, "Which shape: one PR or a stack?", at); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -68,6 +68,112 @@ func (f *reeveWaitFixture) agent(t *testing.T) AgentSession {
 	}
 	t.Fatal("T-1 is not listed")
 	return AgentSession{}
+}
+
+// A report is not a question: an agent that tells the Reeve what it did
+// does not wait on the Reeve (LEG-1026), however long no one answers.
+func TestAReportToTheReeveIsNotAWait(t *testing.T) {
+	t.Parallel()
+	f := newReeveWaitFixture(t)
+	out, err := MessageReeve(context.Background(), f.db, "T-1", f.exec, ReeveMessageReport, "Draft PR #12 is open; the step is complete.", time.Now().UTC().Add(-3*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Waits {
+		t.Fatal("a report says the agent waits on the Reeve")
+	}
+	if a := f.agent(t); a.ReeveWait != "" || a.ReeveWaitSince != nil || a.Glance() != GlanceYourTurn {
+		t.Fatalf("after a report: wait %q since %v, glance %q", a.ReeveWait, a.ReeveWaitSince, a.Glance())
+	}
+	if _, err := MessageReeve(context.Background(), f.db, "T-1", f.exec, "status", "hello", time.Now().UTC()); err == nil {
+		t.Fatal("a message of no known kind was queued")
+	}
+}
+
+// A finished agent is not waiting: a question asked once its stage is
+// Finished opens no wait, and the result says why (LEG-1026).
+func TestAQuestionFromAFinishedAgentIsNotAWait(t *testing.T) {
+	t.Parallel()
+	f := newReeveWaitFixture(t)
+	ctx := context.Background()
+	session, err := f.db.GetAgentSessionByTaskID(ctx, "T-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReportWorkStage(ctx, f.db, *session, store.WorkStageFinished, "PR #12 open"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := MessageReeve(ctx, f.db, "T-1", f.exec, ReeveMessageQuestion, "Anything else?", time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Waits || !out.Finished {
+		t.Fatalf("outcome %+v, want no wait because finished", out)
+	}
+	if a := f.agent(t); a.ReeveWaitSince != nil {
+		t.Fatalf("a finished agent's question opened a wait since %v", a.ReeveWaitSince)
+	}
+}
+
+// A finished agent is not waiting: reaching Finished ends a wait on the
+// Reeve, whether the agent reports it or its step's completion records it,
+// in either order (LEG-1026).
+func TestFinishedEndsAWaitOnTheReeve(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	session := func(t *testing.T, f *reeveWaitFixture) store.AgentSession {
+		t.Helper()
+		s, err := f.db.GetAgentSessionByTaskID(ctx, "T-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return *s
+	}
+	stepDone := func(t *testing.T, f *reeveWaitFixture) {
+		t.Helper()
+		if _, err := RecordWorkMilestone(ctx, f.db, TaskPlace("T-1", ""), WorkMilestone{
+			Stage: store.WorkStageFinished, Reason: "step build-macro done", ExecutionID: f.exec,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waits := func(t *testing.T, f *reeveWaitFixture) bool {
+		t.Helper()
+		return session(t, f).ReeveWaitSince != ""
+	}
+
+	// The agent reports Finished.
+	f := newReeveWaitFixture(t)
+	f.ask(t, time.Now().UTC())
+	if _, err := ReportWorkStage(ctx, f.db, session(t, f), store.WorkStageFinished, "PR #12 open"); err != nil {
+		t.Fatal(err)
+	}
+	if waits(t, f) {
+		t.Fatal("an agent that reported Finished still waits on the Reeve")
+	}
+
+	// Its step completes.
+	g := newReeveWaitFixture(t)
+	g.ask(t, time.Now().UTC())
+	stepDone(t, g)
+	if waits(t, g) {
+		t.Fatal("an agent whose step completed still waits on the Reeve")
+	}
+
+	// It reported Finished, then asked anyway (as a question an older
+	// Legato let open), then its step completes: the forward-only milestone
+	// writes nothing, but the wait still ends.
+	h := newReeveWaitFixture(t)
+	if _, err := ReportWorkStage(ctx, h.db, session(t, h), store.WorkStageFinished, "PR #12 open"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.db.OpenReeveWait(ctx, "T-1", h.exec, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	stepDone(t, h)
+	if waits(t, h) {
+		t.Fatal("a step completed after Finished left the wait on the Reeve")
+	}
 }
 
 func TestAnAgentThatAskedTheReeveAndStoppedWaitsOnTheReeve(t *testing.T) {
@@ -125,19 +231,17 @@ func TestAQuestionTheReeveWasNotYetToldStaysWithTheReeve(t *testing.T) {
 		t.Fatalf("untold for 20 minutes: glance %q, waiting %q", a.Glance(), a.WaitingOnReeve())
 	}
 
-	// The backstop: a question never told for an hour is the operator's
-	// turn, still waiting on the Reeve; never Needs you (LEG-787).
+	// The backstop: a question never told for an hour needs the operator.
 	g := newReeveWaitFixture(t)
 	g.ask(t, time.Now().UTC().Add(-ReeveUntoldWait-time.Minute))
-	if a := g.agent(t); a.Glance() != GlanceYourTurn || a.WaitingOnReeve() != ReeveWaitUnanswered {
+	if a := g.agent(t); a.Glance() != GlanceNeedsYou || a.WaitingOnReeve() != ReeveWaitUnanswered {
 		t.Fatalf("untold past the backstop: glance %q, waiting %q", a.Glance(), a.WaitingOnReeve())
 	}
 }
 
 // Once the Reeve is told, it has ReeveAnswerWait to answer, counted from
-// then, not from when the agent asked. Past it the agent's turn has ended,
-// still waiting on the Reeve: it never needs the operator for it (LEG-787).
-func TestAReeveWaitNoOneAnswersIsTheOperatorsTurn(t *testing.T) {
+// then, not from when the agent asked.
+func TestAReeveWaitNoOneAnswersNeedsTheOperator(t *testing.T) {
 	t.Parallel()
 	if ReeveAnswerWait != 15*time.Minute {
 		t.Fatalf("ReeveAnswerWait is %v, want 15m", ReeveAnswerWait)
@@ -153,7 +257,7 @@ func TestAReeveWaitNoOneAnswersIsTheOperatorsTurn(t *testing.T) {
 	h := newReeveWaitFixture(t)
 	h.ask(t, now.Add(-40*time.Minute))
 	h.tell(t, now.Add(-ReeveAnswerWait-time.Minute))
-	if a := h.agent(t); a.Glance() != GlanceYourTurn || a.WaitingOnReeve() != ReeveWaitUnanswered {
+	if a := h.agent(t); a.Glance() != GlanceNeedsYou || a.WaitingOnReeve() != ReeveWaitUnanswered {
 		t.Fatalf("told 16 minutes ago: glance %q, waiting %q", a.Glance(), a.WaitingOnReeve())
 	}
 
@@ -162,7 +266,7 @@ func TestAReeveWaitNoOneAnswersIsTheOperatorsTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	g.ask(t, time.Now().UTC())
-	if a := g.agent(t); a.Glance() != GlanceYourTurn || a.WaitingOnReeve() != ReeveWaitUnanswered {
+	if a := g.agent(t); a.Glance() != GlanceNeedsYou || a.WaitingOnReeve() != ReeveWaitUnanswered {
 		t.Fatalf("with no Reeve: glance %q, waiting %q", a.Glance(), a.WaitingOnReeve())
 	}
 
@@ -227,7 +331,7 @@ func TestTheWatcherSaysWhenAReeveWaitGoesUnanswered(t *testing.T) {
 	f.watch = NewReeveWatcher(ReeveWatcherOptions{Store: f.db, Deliver: func(context.Context, string) error { return nil },
 		Now: func() time.Time { return f.now }, WaitsDue: func() { due++ }})
 	f.activity(t, f.reeve, store.ActivityWorking)
-	if _, err := MessageReeve(context.Background(), f.db, f.task, "ex-"+f.task, "One PR or two?", f.now); err != nil {
+	if _, err := MessageReeve(context.Background(), f.db, f.task, "ex-"+f.task, ReeveMessageQuestion, "One PR or two?", f.now); err != nil {
 		t.Fatal(err)
 	}
 	f.after(t, ReeveWatchCheckEvery)

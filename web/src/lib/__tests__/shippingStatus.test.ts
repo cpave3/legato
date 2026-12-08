@@ -77,6 +77,14 @@ describe("a row's look and words", () => {
     expect(shippingStatus(reeve)).toMatchObject({ tone: "wait", label: "Waiting on the Reeve", who: "The Reeve" })
   })
 
+  it("says the operator is asked once the Reeve has not answered the author's question, and how long it has waited (LEG-1026)", () => {
+    const asked = new Date(Date.now() - 2 * 60 * 60_000).toISOString()
+    const unanswered = loop({ loop_id: "rl-unanswered", phase: "stuck", needs_you: true, work: work("needs_decision", "needs_you"),
+      author: { task: "LEG-7", state: "reeve", reeve_since: asked, reeve_wait: "unanswered" } })
+    expect(shippingStatus(unanswered)).toMatchObject({ tone: "needs", glyph: "◆", label: "Waiting on the Reeve for 2h: a question", who: "You" })
+    expect(shippingSections([unanswered]).you.map(each => each.loop_id)).toEqual(["rl-unanswered"])
+  })
+
   it("says GitHub is rechecking the merge state, never ready", () => {
     expect(shippingStatus(recheck)).toMatchObject({ tone: "wait", busy: true, label: "Rechecking merge state", who: "GitHub" })
   })

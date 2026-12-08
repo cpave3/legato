@@ -12,6 +12,9 @@ import (
 const (
 	ReeveWaitReeveAnswered = "reeve_answered"
 	ReeveWaitOperatorTurn  = "operator_turn"
+	// ReeveWaitFinished: the agent reached the stage Finished, by its own
+	// report, its step's completion or the operator (LEG-1026).
+	ReeveWaitFinished = "finished"
 )
 
 // OpenReeveWait records that an execution's agent asked the Reeve at at and

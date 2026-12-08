@@ -46,7 +46,7 @@ func newWorkRuntime(ctx context.Context, cfg *config.Config, db *store.Store, bu
 	disagreements := service.NewWorkDisagreements(db, nil)
 	// Shipping's list only reads, so any process has it.
 	reviews := service.NewReviewPassService(db, service.ReviewPassOptions{Config: reviewPassConfig(cfg)})
-	shipping := service.NewReviewRunCaller(reviews, service.ReviewRunOptions{})
+	shipping := service.NewReviewRunCaller(reviews, service.ReviewRunOptions{ReeveWakes: cfg.Reeve.Watch.Wake})
 	disagreements.UseShipping(shipping)
 	go disagreements.Run(ctx)
 	contains := commitContainment(cfg)

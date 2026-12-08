@@ -24,7 +24,7 @@ func runReviewPassListContract(args []string) int {
 	}
 	defer db.Close()
 	engine := service.NewReviewPassService(db, service.ReviewPassOptions{Config: reviewPassConfig(cfg)})
-	caller := service.NewReviewRunCaller(engine, service.ReviewRunOptions{})
+	caller := service.NewReviewRunCaller(engine, service.ReviewRunOptions{ReeveWakes: cfg.Reeve.Watch.Wake})
 	// A command hears no sweep of the state engine: what it says is last known.
 	caller.SetWork(service.NewWorkEngine(db, service.WorkEngineOptions{}))
 	view, err := caller.Shipping(context.Background())

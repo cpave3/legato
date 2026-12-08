@@ -1,7 +1,7 @@
 import type { BoardCard } from "./board-types"
 import { agentToolLabel } from "./agentKind"
 import { providerLabel } from "./providers"
-import { reeveUnanswered } from "./agentStage"
+import { reeveQuestion } from "./agentStage"
 import { reeveName, type ReeveName } from "./reeveName"
 
 export function formatDuration(seconds: number): string {
@@ -67,10 +67,10 @@ export function agentStripLook(card: BoardCard, reeve: ReeveName = reeveName()):
     }
   }
   const spent = card.working_seconds + card.waiting_seconds + card.error_seconds
-  if (card.waiting_on === "reeve" && (card.glance === "working" || card.glance === "your_turn")) {
-    // Its turn ended on a message to the Reeve, which may not have answered
-    // for a while: the Reeve's to answer, never Needs you (LEG-787).
-    const label = card.glance === "working" ? `Waiting on ${reeve.mid}` : reeveUnanswered(card.waiting_since, reeve)
+  if (card.waiting_on === "reeve" && (card.glance === "working" || card.glance === "needs_you")) {
+    // Its turn ended on a question to the Reeve, which may not have answered
+    // for too long.
+    const label = card.glance === "working" ? `Waiting on ${reeve.mid}` : reeveQuestion(card.waiting_since, reeve)
     return { glyph: "◈", label, time: secondsSince(card.waiting_since), tint: reeveTint, tone: reeveTone, ...quiet }
   }
   if (card.glance === "finished") {

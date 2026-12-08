@@ -9,9 +9,8 @@ import (
 )
 
 // An agent waiting on the Reeve is listed under Working, as waiting on the
-// Reeve; once unanswered, under Your turn, never Needs you, saying what it
-// waits on and for how long (LEG-613, LEG-623, LEG-787). A named Reeve is
-// named.
+// Reeve; once unanswered, under Needs you, saying what it waits on and for
+// how long (LEG-613, LEG-623). A named Reeve is named.
 func TestAnAgentWaitingOnTheReeveSaysSoInTheList(t *testing.T) {
 	waiting := service.AgentSession{TaskID: "LEG-613", Status: "running", Stage: "implementing", ReeveWait: service.ReeveWaitOpen}
 	unanswered := waiting
@@ -23,7 +22,7 @@ func TestAnAgentWaitingOnTheReeveSaysSoInTheList(t *testing.T) {
 	if sectionOf(waiting) != sectionWorking || m.stateWord(stateOf(waiting)) != "waiting on the Reeve" {
 		t.Fatalf("waiting: section %v, word %q", sectionOf(waiting), m.stateWord(stateOf(waiting)))
 	}
-	if sectionOf(unanswered) != sectionYourTurn || m.stateWord(stateOf(unanswered)) != "waiting on the Reeve" {
+	if sectionOf(unanswered) != sectionNeedsYou || m.stateWord(stateOf(unanswered)) != "waiting on the Reeve" {
 		t.Fatalf("unanswered: section %v, word %q", sectionOf(unanswered), m.stateWord(stateOf(unanswered)))
 	}
 	if got := m.stateDuration(unanswered); got != "20m" {

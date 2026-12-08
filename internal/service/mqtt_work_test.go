@@ -61,7 +61,7 @@ func TestMQTTCountsGlanceAndLanes(t *testing.T) {
 		{Status: "running", PlanPending: true},                                // needs you: its plan
 		{Status: "running", Activity: store.ActivityWorking, OpenItems: 1},    // needs you: its question
 		{Status: "running", ReeveWait: ReeveWaitOpen},                         // working, on the Reeve's answer
-		{Status: "running", ReeveWait: ReeveWaitUnanswered},                   // your turn: the Reeve's to answer (LEG-787)
+		{Status: "running", ReeveWait: ReeveWaitUnanswered},                   // needs you
 		{Status: "running", OpenItems: 1, OpenDoneItems: 1},                   // your turn: a done note
 		{Status: "running", Stage: store.WorkStageFinished},                   // finished
 		{Status: "running", Activity: store.ActivityBackground},               //
@@ -74,7 +74,7 @@ func TestMQTTCountsGlanceAndLanes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for key, want := range map[string]string{
-		"agents_running": "9", "agents_working": "2", "agents_waiting": "2", "agents_idle": "3", "agents_background": "1", "agents_error": "1", "agent_waiting_on_you": "ON",
+		"agents_running": "9", "agents_working": "2", "agents_waiting": "3", "agents_idle": "2", "agents_background": "1", "agents_error": "1", "agent_waiting_on_you": "ON",
 		"work_needs_you": "4", "work_stalled": "2", "work_blocked": "3", "work_moving": "1", "work_done_today": "0",
 	} {
 		if got["legato/test/"+key+"/state"] != want {

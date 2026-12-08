@@ -1,6 +1,8 @@
 package service
 
 import (
+	"time"
+
 	"context"
 	"reflect"
 	"testing"
@@ -92,8 +94,50 @@ func TestShippingShowsTheBriefThatWaits(t *testing.T) {
 }
 
 // An author agent that asked the Reeve and has no answer yet is waiting on
-// the Reeve, and says since when.
+// the Reeve, and says since when; once the Reeve has had it ReeveAnswerWait
+// unanswered, it says so, as the agent lists do (LEG-1026).
 func TestShippingSaysTheAuthorWaitsOnTheReeve(t *testing.T) {
+	t.Parallel()
+	f := newShippingFixture(t)
+	f.caller.opts.ReeveWakes = true // a Reeve can answer
+	f.task("card", "author")
+	f.run("wr-1", "card", "")
+	f.exec(`UPDATE workflow_runs SET status = 'running' WHERE id = ?`, "wr-1")
+	loop := f.loop(store.ReviewLoop{RunID: "wr-1", HostTask: "own-wr-1", LinkedTask: "card", AuthorTask: "author"}, store.ReviewLoopPR{Number: 7})
+	f.status(7, "open", "sha", f.now)
+	f.session(store.Execution{ID: "ex-author", TaskID: "author", ExecutionTaskID: "author"}, "")
+
+	if got := f.shipping()[loop].Author; got == nil || got.State != "idle" || got.ReeveSince != "" {
+		t.Fatalf("before asking: %+v", got)
+	}
+	asked := f.now.Add(-5 * time.Minute).Format(time.RFC3339)
+	told := f.now.Add(-2 * time.Minute).Format(time.RFC3339)
+	f.exec(`INSERT INTO reeve_waits (execution_id, task_id, since, told_at) VALUES ('ex-author', 'author', ?, ?)`, asked, told)
+	if got := f.shipping()[loop].Author; got == nil || got.State != ShippingAuthorReeve || got.ReeveSince != asked || got.ReeveWait != ReeveWaitOpen {
+		t.Fatalf("asked the Reeve, told 2 minutes ago: %+v", got)
+	}
+	f.exec(`UPDATE reeve_waits SET told_at = ? WHERE execution_id = 'ex-author'`, f.now.Add(-ReeveAnswerWait-5*time.Minute).Format(time.RFC3339))
+	if got := f.shipping()[loop].Author; got == nil || got.State != ShippingAuthorReeve || got.ReeveSince != asked || got.ReeveWait != ReeveWaitUnanswered {
+		t.Fatalf("told 20 minutes ago, unanswered: %+v", got)
+	}
+	// The unanswered question is the operator's: the item needs them, as
+	// Mission Control says.
+	f.engine.opts.ReeveWakes = true
+	f.sweepAll()
+	if row := f.shipping()[loop]; !row.NeedsYou || row.Work == nil || row.Work.Decision == nil || row.Work.Decision.Kind != WorkDecideQuestion {
+		t.Fatalf("an unanswered question does not need the operator: needs you %v, work %+v", row.NeedsYou, row.Work)
+	}
+	// At its own prompt, it waits on the operator, not the Reeve.
+	f.exec(`UPDATE agent_sessions SET activity = 'waiting' WHERE task_id = 'author'`)
+	if got := f.shipping()[loop].Author; got == nil || got.State != "waiting" || got.ReeveSince != "" {
+		t.Fatalf("at its own prompt: %+v", got)
+	}
+}
+
+// The incident of LEG-1026: a finished author whose wait on the Reeve was
+// left open hours ago (a final report, before reports opened none) is not
+// waiting on the Reeve.
+func TestShippingNeverSaysAFinishedAuthorWaitsOnTheReeve(t *testing.T) {
 	t.Parallel()
 	f := newShippingFixture(t)
 	f.task("card", "author")
@@ -101,13 +145,12 @@ func TestShippingSaysTheAuthorWaitsOnTheReeve(t *testing.T) {
 	f.exec(`UPDATE workflow_runs SET status = 'running' WHERE id = ?`, "wr-1")
 	loop := f.loop(store.ReviewLoop{RunID: "wr-1", HostTask: "own-wr-1", LinkedTask: "card", AuthorTask: "author"}, store.ReviewLoopPR{Number: 7})
 	f.status(7, "open", "sha", f.now)
-	f.session(store.Execution{ID: "ex-author", TaskID: "author", ExecutionTaskID: "author"}, "waiting")
+	f.session(store.Execution{ID: "ex-author", TaskID: "author", ExecutionTaskID: "author"}, "")
+	threeHours := f.now.Add(-3 * time.Hour).Format(time.RFC3339)
+	f.exec(`INSERT INTO reeve_waits (execution_id, task_id, since, told_at) VALUES ('ex-author', 'author', ?, ?)`, threeHours, threeHours)
+	f.exec(`INSERT INTO agent_stages (task_id, slot, stage, reason, source, execution_id) VALUES ('author', 'main', 'finished', 'step build-macro done', 'milestone', 'ex-author')`)
 
-	if got := f.shipping()[loop].Author; got == nil || got.State != "waiting" || got.ReeveSince != "" {
-		t.Fatalf("before asking: %+v", got)
-	}
-	f.exec(`INSERT INTO reeve_waits (execution_id, task_id, since) VALUES ('ex-author', 'author', '2026-11-30T05:20:00Z')`)
-	if got := f.shipping()[loop].Author; got == nil || got.State != ShippingAuthorReeve || got.ReeveSince != "2026-11-30T05:20:00Z" {
-		t.Fatalf("asked the Reeve: %+v", got)
+	if got := f.shipping()[loop].Author; got == nil || got.State == ShippingAuthorReeve || got.ReeveSince != "" || got.ReeveWait != "" {
+		t.Fatalf("a finished author: %+v", got)
 	}
 }

@@ -120,16 +120,15 @@ func ReeveWaitsDue(ctx context.Context, db *store.Store, after, until time.Time)
 }
 
 // WaitingOnReeve is the agent's wait on the Reeve when that wait is what
-// its glance shows (ReeveWaitOpen: working; ReeveWaitUnanswered: its turn
-// ended on it, LEG-787), else "": no wait, or something else decides the
-// glance (it needs the operator, works, or finished).
+// its glance shows (ReeveWaitOpen: working; ReeveWaitUnanswered: needs
+// you), else "": no wait, or something else decides the glance.
 func (a AgentSession) WaitingOnReeve() string {
 	if a.ReeveWait == "" {
 		return ""
 	}
 	without := a
 	without.ReeveWait = ""
-	if without.Glance() != GlanceYourTurn {
+	if without.Glance() == a.Glance() {
 		return ""
 	}
 	return a.ReeveWait

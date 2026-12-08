@@ -46,8 +46,9 @@ export type ShippingLoop = {
   author_away?: ReviewAuthorAway
   fixes?: ReviewLoopFix[]
   // state is reeve while the author waits on the Reeve's answer, since
-  // reeve_since.
-  author?: { task: string; title?: string; state: string; reeve_since?: string }
+  // reeve_since; reeve_wait is unanswered once the Reeve has not answered
+  // in time and the operator is asked (LEG-1026), else waiting.
+  author?: { task: string; title?: string; state: string; reeve_since?: string; reeve_wait?: "waiting" | "unanswered" }
   reviewer?: string
   reviewer_model?: string
   actions?: ReviewLoopAction[]

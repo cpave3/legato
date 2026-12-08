@@ -20,12 +20,18 @@ func StoredAgents(ctx context.Context, db *store.Store, reeveWakes bool) ([]Agen
 	now := time.Now()
 	out := make([]AgentSession, 0, len(sessions))
 	for _, s := range sessions {
-		agent := AgentSession{TaskID: s.TaskID, ExecutionID: s.ExecutionID, Slot: s.Slot, Status: s.Status, Activity: s.Activity,
-			OpenItems: s.OpenItems, OpenDoneItems: s.OpenDoneItems, PlanPending: s.PlanPending, Stage: s.WorkStage, Reeve: IsReeveTask(ctx, db, s.TaskID)}
-		agent.ReeveWaitSince, agent.ReeveWait = sessionReeveWait(s, reachable, now)
-		out = append(out, agent)
+		out = append(out, storedAgent(ctx, db, s, reachable, now))
 	}
 	return out, nil
+}
+
+// storedAgent is one recorded session with what its glance is worked out
+// from, its wait on the Reeve at now included.
+func storedAgent(ctx context.Context, db *store.Store, s store.AgentSession, reachable func() bool, now time.Time) AgentSession {
+	agent := AgentSession{TaskID: s.TaskID, ExecutionID: s.ExecutionID, Slot: s.Slot, Status: s.Status, Activity: s.Activity,
+		OpenItems: s.OpenItems, OpenDoneItems: s.OpenDoneItems, PlanPending: s.PlanPending, Stage: s.WorkStage, Reeve: IsReeveTask(ctx, db, s.TaskID)}
+	agent.ReeveWaitSince, agent.ReeveWait = sessionReeveWait(s, reachable, now)
+	return agent
 }
 
 // StoredAgents are the agents as they are recorded, asking no tmux.

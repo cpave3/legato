@@ -15,18 +15,19 @@ const agent = (fields: Partial<AgentInfo>): AgentInfo => ({
 afterEach(cleanup)
 
 describe("AgentSidebar waiting on the Reeve", () => {
-  // Unanswered, it is the operator's turn, never Needs you (LEG-787).
-  it("lists an agent waiting on the Reeve under Working, then Your turn, saying so and for how long", () => {
+  // Only a question waits on the Reeve (LEG-1026): unanswered, it needs the
+  // operator, saying it is a question and for how long.
+  it("lists an agent waiting on the Reeve under Working, then Needs you, saying so and for how long", () => {
     const since = new Date(Date.now() - 4 * 60_000).toISOString()
     render(<AgentSidebar agents={[
       agent({ id: 1, task_id: "LEG-613", task_title: "Waiting on the Reeve", glance: "working", waiting_on: "reeve", waiting_since: since }),
-      agent({ id: 2, task_id: "LEG-614", task_title: "Unanswered", glance: "your_turn", waiting_on: "reeve", waiting_since: new Date(Date.now() - 20 * 60_000).toISOString() }),
+      agent({ id: 2, task_id: "LEG-614", task_title: "Unanswered", glance: "needs_you", waiting_on: "reeve", waiting_since: new Date(Date.now() - 20 * 60_000).toISOString() }),
     ]} selectedId={null} onSelect={() => {}} onSpawn={() => {}} />)
     const headings = screen.getAllByRole("heading").map((h) => h.textContent)
-    expect(headings).toEqual(["Your turn, 1", "Working, 1"])
+    expect(headings).toEqual(["Needs you, 1", "Working, 1"])
     const waiting = screen.getByRole("button", { name: /LEG-613/ })
     expect(within(waiting).getByRole("img", { name: "Waiting on the Reeve for 4m" })).toBeTruthy()
     const unanswered = screen.getByRole("button", { name: /LEG-614/ })
-    expect(within(unanswered).getByRole("img", { name: "Waiting on the Reeve for 20m" })).toBeTruthy()
+    expect(within(unanswered).getByRole("img", { name: "Waiting on the Reeve for 20 min: a question" })).toBeTruthy()
   })
 })

@@ -522,41 +522,48 @@ func TestWhatADecisionIsTakenOn(t *testing.T) {
 	}
 }
 
-// A message to the Reeve is the Reeve's to answer (LEG-787): answered or
-// not, it never puts the item in Needs you, nor hides what does. What the
-// agent asks the operator itself is still the operator's.
-func TestAMessageToTheReeveIsNeverTheOperatorsDecision(t *testing.T) {
+// A question the Reeve did not answer in time is the operator's, until it is
+// answered, the agent works again or it asks the operator itself. One the
+// Reeve has is the Reeve's. Only a question opens a wait (LEG-1026), so a
+// report never puts the item in Needs you.
+func TestAQuestionTheReeveDidNotAnswer(t *testing.T) {
 	t.Parallel()
 	facts := func(wait, activity, glance string) WorkFacts {
 		agent := workAgent(activity)
 		agent.ExecutionID, agent.Glance = "ex-1", glance
 		return WorkFacts{TaskID: "card", Agents: []WorkAgentFact{agent}, Waits: []WorkWaitFact{{Reason: WorkWaitReeve, Thread: "ex-1", Detail: wait}}}
 	}
-	for name, f := range map[string]WorkFacts{
-		"the Reeve has it":  facts(ReeveWaitOpen, "", GlanceWorking),
-		"unanswered":        facts(ReeveWaitUnanswered, "", GlanceYourTurn),
-		"it works again":    facts(ReeveWaitUnanswered, "working", GlanceWorking),
-		"a finished report": facts(ReeveWaitUnanswered, "", GlanceFinished),
-	} {
-		if got := Derive(f, workNow); got.Decision != nil || got.Lane == WorkLaneNeedsYou {
-			t.Errorf("%s: %+v", name, got)
-		}
+	unanswered := facts(ReeveWaitUnanswered, "", GlanceNeedsYou)
+	got := Derive(unanswered, workNow)
+	if got.State != WorkNeedsDecision || got.Rule != WorkRuleAgentAsks || got.Decision == nil || got.Decision.ID != "question:ex-1" ||
+		got.Decision.On.TaskID == "" || !strings.HasSuffix(got.Reason, "asked the Reeve a question it has not answered") {
+		t.Fatalf("unanswered: %+v", got)
+	}
+	if got := Derive(facts(ReeveWaitUnanswered, "waiting", GlanceNeedsYou), workNow); got.Decision == nil {
+		t.Errorf("unanswered at its prompt: %+v", got)
 	}
 	asks := facts(ReeveWaitUnanswered, "", GlanceNeedsYou)
 	asks.Asks = []WorkAskFact{{ID: "op-1", Kind: WorkAskOperatorItem, Source: "question", ExecutionID: "ex-1"}}
 	if got := Derive(asks, workNow); got.Decision == nil || got.Decision.ID != "question:op-1" || len(got.Also) != 0 {
 		t.Errorf("asked of the operator too: %+v", got)
 	}
-	// At its own prompt it asks the operator, whatever it told the Reeve.
-	prompt := facts(ReeveWaitUnanswered, "waiting", GlanceNeedsYou)
-	if got := Derive(prompt, workNow); got.Decision == nil || got.Decision.ID != "question:ex-1" || strings.Contains(got.Reason, "Reeve") {
-		t.Errorf("at its prompt: %+v", got)
+	answered := facts(ReeveWaitUnanswered, "", GlanceNeedsYou)
+	answered.Waits = nil
+	for name, f := range map[string]WorkFacts{
+		"the Reeve has it": facts(ReeveWaitOpen, "", GlanceWorking), "it works again": facts(ReeveWaitUnanswered, "working", GlanceWorking),
+		"a finished report": facts(ReeveWaitUnanswered, "", GlanceFinished), "answered": answered,
+	} {
+		if got := Derive(f, workNow); got.Decision != nil {
+			t.Errorf("%s: %+v", name, got.Decision)
+		}
 	}
-	// A review brief whose gate waits leads, the Reeve message beside it
-	// being nothing (LEG-787: the brief was hidden behind it).
-	gated := facts(ReeveWaitUnanswered, "", GlanceYourTurn)
+	// A review brief whose gate waits stays beside it (LEG-787: a Reeve wait
+	// once hid the brief); the question leads, as every question does.
+	gated := facts(ReeveWaitUnanswered, "", GlanceNeedsYou)
 	gated.Briefs = []WorkBriefFact{{ID: "rb-1", LoopID: "rl-1", State: BriefReady, Pending: 1, HoldsGate: true}}
-	if got := Derive(gated, workNow); got.Decision == nil || got.Decision.Kind != WorkDecideBrief || len(got.Also) != 0 {
-		t.Errorf("brief gate: %+v", got)
+	got = Derive(gated, workNow)
+	if got.Decision == nil || got.Decision.Kind != WorkDecideQuestion ||
+		!slices.ContainsFunc(got.Also, func(d WorkDecision) bool { return d.Kind == WorkDecideBrief }) {
+		t.Errorf("brief gate beside an unanswered question: %+v", got)
 	}
 }

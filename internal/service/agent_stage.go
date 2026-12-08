@@ -88,9 +88,8 @@ const (
 	ReeveWaitOpen = "waiting"
 	// ReeveWaitUnanswered: no Reeve can answer, or it has not answered
 	// within ReeveAnswerWait of being told (ReeveUntoldWait of the asking,
-	// never told). It is still the Reeve's to answer: the agent's turn has
-	// ended, and the lists say it waits on the Reeve, but it never needs
-	// the operator for it (LEG-787).
+	// never told), so the operator should know. Only a question opens a
+	// wait (LEG-1026), so a report never needs the operator.
 	ReeveWaitUnanswered = "unanswered"
 )
 
@@ -106,8 +105,11 @@ func Glance(in GlanceInput) string {
 	case in.Activity == store.ActivityWorking, in.Activity == store.ActivityBackground:
 		return GlanceWorking
 	case in.Stage == store.WorkStageFinished:
-		// Finished wins over a wait: message_reeve also carries reports.
+		// Finished wins over a wait: a finished agent is not waiting, and
+		// reaching Finished ends any wait (LEG-1026).
 		return GlanceFinished
+	case in.ReeveWait == ReeveWaitUnanswered:
+		return GlanceNeedsYou
 	case in.ReeveWait == ReeveWaitOpen:
 		// Its turn ended on a question to the Reeve: it works on the
 		// operator's behalf until the answer comes.
@@ -333,6 +335,12 @@ func (s *WorkStageService) apply(ctx context.Context, place WorkStagePlace, next
 	}
 	if IsReeveTask(ctx, s.store, place.TaskID) {
 		return false, nil
+	}
+	// A finished agent is not waiting on the Reeve (LEG-1026). It ends the
+	// wait whether or not the stage is written: a step's Finished milestone
+	// after the agent reported Finished writes nothing.
+	if next.Stage == store.WorkStageFinished {
+		endReeveWait(ctx, s.store, place.TaskID, next.ExecutionID, store.ReeveWaitFinished)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
