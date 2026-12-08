@@ -11,7 +11,8 @@ import (
 )
 
 // The rescan's store calls (LEG-842): the keys a scan diffs against, the
-// compare-and-set delete, the root change, and knowledge_scans.
+// compare-and-set delete and knowledge_scans; the root change is
+// DropOtherOperatorRoots (knowledge_roots.go).
 
 // KnowledgePageKey is what a scan knows of a row: its id, real path,
 // folded path and change key as stored.
@@ -55,19 +56,6 @@ func (s *Store) DeleteKnowledgePageIf(ctx context.Context, id int64, prevKey str
 		return resolveKnowledgeLinks(ctx, tx, page.Root, resolve, 0, page.BaseKey)
 	})
 	return deleted && err == nil, err
-}
-
-// DeleteKnowledgePagesOutsideRoot deletes the rows of every root but this
-// one, with their tags, links and search rows, and those roots' scan
-// records. Write records are never deleted.
-func (s *Store) DeleteKnowledgePagesOutsideRoot(ctx context.Context, root string) error {
-	return s.knowledgeTx(ctx, func(tx *sqlx.Tx) error {
-		if err := deleteKnowledgePages(ctx, tx, `SELECT id FROM knowledge_pages WHERE root <> ?`, root); err != nil {
-			return err
-		}
-		_, err := tx.ExecContext(ctx, `DELETE FROM knowledge_scans WHERE root <> ?`, root)
-		return err
-	})
 }
 
 // deleteKnowledgePages deletes the pages whose ids the query (with its one

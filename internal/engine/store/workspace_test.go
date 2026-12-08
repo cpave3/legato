@@ -148,6 +148,7 @@ func TestListTasksByStatusAndWorkspace(t *testing.T) {
 	wid1, _ := s.CreateWorkspace(ctx, Workspace{Name: "Work"})
 	wid2, _ := s.CreateWorkspace(ctx, Workspace{Name: "Personal"})
 	workflowID, _ := s.CreateWorkspace(ctx, Workspace{Name: "Workflows"})
+	evalsID, _ := s.CreateWorkspace(ctx, Workspace{Name: "Evals"})
 
 	// Create tasks: 2 in Work, 1 in Personal, 1 unassigned, 1 workflow — all "Backlog"
 	s.CreateTask(ctx, Task{ID: "t1", Title: "Work 1", Status: "Backlog", WorkspaceID: &wid1, CreatedAt: now, UpdatedAt: now})
@@ -155,8 +156,9 @@ func TestListTasksByStatusAndWorkspace(t *testing.T) {
 	s.CreateTask(ctx, Task{ID: "t3", Title: "Personal 1", Status: "Backlog", WorkspaceID: &wid2, CreatedAt: now, UpdatedAt: now})
 	s.CreateTask(ctx, Task{ID: "t4", Title: "Unassigned", Status: "Backlog", CreatedAt: now, UpdatedAt: now})
 	s.CreateTask(ctx, Task{ID: "t5", Title: "Workflow", Status: "Backlog", WorkspaceID: &workflowID, CreatedAt: now, UpdatedAt: now})
+	s.CreateTask(ctx, Task{ID: "t6", Title: "Fixture", Status: "Backlog", WorkspaceID: &evalsID, CreatedAt: now, UpdatedAt: now})
 
-	// ViewAll excludes workflow tasks unless that workspace is selected explicitly.
+	// ViewAll excludes workflow and eval tasks unless that workspace is selected explicitly.
 	tasks, _ := s.ListTasksByStatusAndWorkspace(ctx, "Backlog", WorkspaceView{Kind: ViewAll})
 	if got := taskIDs(tasks); !reflect.DeepEqual(got, []string{"t1", "t2", "t3", "t4"}) {
 		t.Errorf("ViewAll IDs = %v, want [t1 t2 t3 t4]", got)
@@ -164,6 +166,10 @@ func TestListTasksByStatusAndWorkspace(t *testing.T) {
 	tasks, _ = s.ListTasksByStatusAndWorkspace(ctx, "Backlog", WorkspaceView{Kind: ViewWorkspace, WorkspaceID: workflowID})
 	if len(tasks) != 1 || tasks[0].ID != "t5" {
 		t.Errorf("ViewWorkspace(Workflows): expected t5, got %#v", tasks)
+	}
+	tasks, _ = s.ListTasksByStatusAndWorkspace(ctx, "Backlog", WorkspaceView{Kind: ViewWorkspace, WorkspaceID: evalsID})
+	if len(tasks) != 1 || tasks[0].ID != "t6" {
+		t.Errorf("ViewWorkspace(Evals): expected t6, got %#v", tasks)
 	}
 
 	// ViewWorkspace(Work): returns 2

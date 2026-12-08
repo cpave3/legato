@@ -42,6 +42,7 @@ Captured terminal output is filled the same way: `Fill` also resumes after a seq
 
 `internal/tui/board`: `view.go` (layout, header, task panel), `column.go`, `card.go`.
 
+- **Hidden workspaces.** The All view leaves out the reserved **Workflows** (a workflow run's own tasks) and **Evals** (an eval trial's fixture tasks, LEG-926) workspaces; each shows only when chosen with `w` (`store.ListTasksByStatusAndWorkspace`).
 - **Header.** How many tasks, how many have an agent, the workspace filter and `hide empty: on|off` as chips, then the sync state and the web server.
 - **Columns.** A name, a count and a rule in the column's color (`theme.ColumnBorderColor`; the name of the column in progress is in the accent). Open columns share the width, between 24 and 72 columns each. When they do not all fit, the ones nearest the cursor are kept.
 - **Collapsed columns.** A column with no cards is drawn as a rail five columns wide: its rule, its count, and its name written downwards. `z` opens them all and collapses them again. `h` and `l` step over a collapsed column; a number key still reaches one. A board with nothing on it keeps its columns open.

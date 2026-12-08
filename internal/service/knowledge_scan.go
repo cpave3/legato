@@ -8,6 +8,7 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/obsidianvault"
@@ -56,36 +57,54 @@ func conflictOf(pagePath string) string {
 	return m[1] + ".md"
 }
 
-// Scan brings the index in line with the current root: it drops other
-// roots' rows, indexes new and changed pages, removes gone ones, and
-// records the scan in knowledge_scans. A root that cannot be read leaves
-// every row in place, records why, and is knowledge_unavailable. Any
-// process may call it; one scan runs at a time in a process. It checks
-// ctx between pages, and a scan cut off keeps what it indexed but records
-// no scan.
+// Scan brings the index in line with the caller's root (a bound trial
+// root, else the configured vault): it indexes new and changed pages,
+// removes gone ones, and records the scan in knowledge_scans. A scan of
+// the vault also drops the rows of the operator's older roots, never a
+// trial root's; a trial root's scan touches no other root. A root that
+// cannot be read leaves every row in place, records why, and is
+// knowledge_unavailable. Any process may call it; one scan of a root runs
+// at a time in a process, and scans of two roots never wait on each other.
+// It checks ctx between pages, and a scan cut off keeps what it indexed
+// but records no scan.
 func (s *KnowledgeService) Scan(ctx context.Context) (ScanStats, error) {
-	s.scanMu.Lock()
-	defer s.scanMu.Unlock()
-	return s.scanLocked(ctx)
+	root, err := s.scanRoot(ctx)
+	if err != nil {
+		return ScanStats{}, err
+	}
+	state := s.rootState(root.key)
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	return s.scanLocked(ctx, root, state)
 }
 
-func (s *KnowledgeService) scanLocked(ctx context.Context) (ScanStats, error) {
+// scanRoot is the root a scan of ctx's caller covers, or why there is
+// none, recorded on the vault's scan record when it is unavailable.
+func (s *KnowledgeService) scanRoot(ctx context.Context) (knowledgeRoot, error) {
+	if dir, ok := boundKnowledgeRoot(ctx); ok {
+		return s.trialRoot(ctx, dir)
+	}
 	cfg, err := s.settings.Effective(ctx)
 	if err != nil {
-		return ScanStats{}, knowledgeErr(KnowledgeUnavailable, err.Error())
+		return knowledgeRoot{}, knowledgeErr(KnowledgeUnavailable, err.Error())
 	}
-	key := knowledgeRootKey(cfg.Knowledge)
 	root, err := s.rootFor(cfg.Knowledge)
 	if err != nil {
-		return ScanStats{}, s.scanUnavailable(ctx, key, err)
+		return knowledgeRoot{}, s.scanUnavailable(ctx, knowledgeRootKey(cfg.Knowledge), err)
 	}
+	return root, nil
+}
+
+func (s *KnowledgeService) scanLocked(ctx context.Context, root knowledgeRoot, state *rootScanState) (ScanStats, error) {
 	// A root Legato cannot write is still read: only a missing or
 	// unreadable root stops a scan.
 	if h := root.driver.Health(); h.State != obsidianvault.StateOK && h.State != obsidianvault.StateNotWritable {
-		return ScanStats{}, s.scanUnavailable(ctx, key, &KnowledgeError{Code: KnowledgeUnavailable, Message: h.Detail, state: h.State})
+		return ScanStats{}, s.scanUnavailable(ctx, root.key, &KnowledgeError{Code: KnowledgeUnavailable, Message: h.Detail, state: h.State})
 	}
-	if err := s.db.DeleteKnowledgePagesOutsideRoot(ctx, root.key); err != nil {
-		return ScanStats{}, fmt.Errorf("drop other roots' pages: %w", err)
+	if !root.trial {
+		if err := s.db.DropOtherOperatorRoots(ctx, root.key); err != nil {
+			return ScanStats{}, fmt.Errorf("drop other roots' pages: %w", err)
+		}
 	}
 	rows, err := s.db.KnowledgePageKeys(ctx, root.key)
 	if err != nil {
@@ -100,9 +119,9 @@ func (s *KnowledgeService) scanLocked(ctx context.Context) (ScanStats, error) {
 	}
 	diff, err := root.driver.Scan(known)
 	if err != nil {
-		return ScanStats{}, s.scanUnavailable(ctx, key, err)
+		return ScanStats{}, s.scanUnavailable(ctx, root.key, err)
 	}
-	s.logSkipped(diff.Skipped)
+	state.logSkipped(diff.Skipped)
 	stats := ScanStats{Root: root.key, Skipped: len(diff.Skipped)}
 	// taken are the folded paths a new or changed page holds now, so a
 	// page renamed in case only is not deleted as gone.
@@ -196,9 +215,10 @@ func (s *KnowledgeService) scanUnavailable(ctx context.Context, rootKey string, 
 	return err
 }
 
-// logSkipped logs what a scan passed over, once for each set of paths:
-// a file that stays skipped is not logged again.
-func (s *KnowledgeService) logSkipped(skipped []KnowledgeSkip) {
+// logSkipped logs what a scan of the root passed over, once for each set
+// of paths: a file that stays skipped is not logged again. Called under
+// the root's scan lock.
+func (s *rootScanState) logSkipped(skipped []KnowledgeSkip) {
 	paths := make([]string, len(skipped))
 	for i, skip := range skipped {
 		paths[i] = skip.Path + " (" + skip.Reason + ")"
@@ -227,10 +247,8 @@ func (s *KnowledgeService) logSkipped(skipped []KnowledgeSkip) {
 // search answers from the index.
 func (s *KnowledgeService) preScan(ctx context.Context, rootKey string) error {
 	now := s.opts.Now()
-	s.partialMu.Lock()
-	partial := s.lastPartialScanAt
-	s.partialMu.Unlock()
-	if !partial.IsZero() && now.Sub(partial) <= knowledgeScanFresh {
+	state := s.rootState(rootKey)
+	if partial := s.partialScanAt(state); !partial.IsZero() && now.Sub(partial) <= knowledgeScanFresh {
 		return nil
 	}
 	rec, err := s.db.KnowledgeScanByRoot(ctx, rootKey)
@@ -242,26 +260,77 @@ func (s *KnowledgeService) preScan(ctx context.Context, rootKey string) error {
 	if rec.LastScanAt != nil && now.Sub(*rec.LastScanAt) <= knowledgeScanFresh {
 		return nil
 	}
-	if !s.scanMu.TryLock() {
+	if !state.mu.TryLock() {
 		return nil
 	}
-	defer s.scanMu.Unlock()
+	defer state.mu.Unlock()
 	scanCtx, cancel := context.WithTimeout(ctx, s.preScanDeadline)
 	defer cancel()
-	_, err = s.scanLocked(scanCtx)
+	root, err := s.scanRoot(scanCtx)
+	if err == nil && root.key != rootKey {
+		// The root changed since the search read it: the next search
+		// scans the new one.
+		return nil
+	}
+	if err == nil {
+		_, err = s.scanLocked(scanCtx, root, state)
+	}
 	var kerr *KnowledgeError
 	switch {
 	case err == nil:
 	case scanCtx.Err() != nil:
-		s.partialMu.Lock()
-		s.lastPartialScanAt = now
-		s.partialMu.Unlock()
+		s.statesMu.Lock()
+		state.partialAt = now
+		s.statesMu.Unlock()
 	case errors.As(err, &kerr) && (kerr.Code == KnowledgeUnavailable || kerr.Code == KnowledgeOff):
 		return err
 	default:
 		log.Printf("knowledge: the scan before a search failed: %v", err)
 	}
 	return nil
+}
+
+// rootScanState is what this process knows of one root's scans: its lock,
+// which lets one scan of the root run at a time (and guards lastSkipped),
+// and when a search's scan of it was last cut off at its deadline
+// (partialAt, guarded by KnowledgeService.statesMu). Each root has its
+// own, so a trial root's scan never waits on the vault's, nor is cut off
+// by it.
+type rootScanState struct {
+	mu          sync.Mutex
+	lastSkipped string
+	partialAt   time.Time
+}
+
+// rootState is a root's scan state, made on first use.
+func (s *KnowledgeService) rootState(key string) *rootScanState {
+	s.statesMu.Lock()
+	defer s.statesMu.Unlock()
+	if s.states == nil {
+		s.states = map[string]*rootScanState{}
+	}
+	state, ok := s.states[key]
+	if !ok {
+		state = &rootScanState{}
+		s.states[key] = state
+	}
+	return state
+}
+
+// scanLock is the lock of a root's scans.
+func (s *KnowledgeService) scanLock(key string) *sync.Mutex { return &s.rootState(key).mu }
+
+// forgetRootState drops a removed root's scan state.
+func (s *KnowledgeService) forgetRootState(key string) {
+	s.statesMu.Lock()
+	defer s.statesMu.Unlock()
+	delete(s.states, key)
+}
+
+func (s *KnowledgeService) partialScanAt(state *rootScanState) time.Time {
+	s.statesMu.Lock()
+	defer s.statesMu.Unlock()
+	return state.partialAt
 }
 
 // readPageKey is the folded path a page asked for by path has in the

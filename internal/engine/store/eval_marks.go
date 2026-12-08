@@ -81,3 +81,12 @@ func (s *Store) RunEvalMarked(ctx context.Context, runID string) (bool, error) {
 		runID)
 	return marked, err
 }
+
+// EvalTrialTasks lists the tasks whose legato.eval mark names a trial: a
+// pure trial's fixture task (LEG-926).
+func (s *Store) EvalTrialTasks(ctx context.Context, trial string) ([]string, error) {
+	var ids []string
+	err := s.db.SelectContext(ctx, &ids, `SELECT t.id FROM tasks t
+		WHERE json_valid(t.metadata) AND json_extract(t.metadata, '$.legato.eval.trial') = ? ORDER BY t.id`, trial)
+	return ids, err
+}
