@@ -289,8 +289,17 @@ func TestTearingDownAWorldLeavesNothingButTheOperatorsVault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The trial proposed a plan.
+	if err := f.db.InsertPlanRevision(ctx, store.Plan{ID: "pl-1", TaskID: world.TaskID, Name: "fix", Title: "Fix it", Status: "proposed"},
+		store.PlanRevision{ID: "pr-1", PlanID: "pl-1", Revision: 1, Markdown: "# Fix it"}, nil); err != nil {
+		t.Fatal(err)
+	}
 	if err := f.worlds.TearDown(ctx, "et-1"); err != nil {
 		t.Fatal(err)
+	}
+	// Its plans are withdrawn, their rows kept for the trace.
+	if plan, err := f.db.GetPlan(ctx, "pl-1"); err != nil || plan.Status != store.PlanWithdrawn {
+		t.Fatalf("plan %+v, %v", plan, err)
 	}
 	task, err := f.db.GetTask(ctx, world.TaskID)
 	if err != nil || task.ArchivedAt == nil {

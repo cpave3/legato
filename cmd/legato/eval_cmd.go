@@ -24,6 +24,8 @@ func evalServiceFor(cfg *config.Config, db *store.Store) *service.EvalService {
 		Workflows: func(context.Context) []*workflowengine.Definition {
 			return workflowengine.WithBuiltIns(workflowengine.DiscoverFolders(workflowFolders(repositories())), service.BuiltInWorkflows()...).Definitions
 		},
+		// A skill_check's digest holds its script's content hash (LEG-929).
+		SkillScriptHash: service.SkillScriptHash(skillsDir(cfg)),
 		Checks: []workflowengine.EvalCheck{
 			service.VariantCheck(service.VariantCheckOptions{Config: evalVariantConfig(cfg, db)}),
 			service.JudgeCheck(service.JudgeCheckOptions{Adapters: bareAdapters}),

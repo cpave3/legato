@@ -40,6 +40,9 @@ func (rt *approvalRuntime) startShadows(cfg *config.Config, db *store.Store, wor
 		PreStart: []service.EvalTrialCheck{evalBudgetsFor(cfg, db).ShadowCheck(), evalAvailabilityFor(cfg, db).Check()},
 		// The engram copy (LEG-922), taken after every check passed.
 		Engrams: copies,
+		// Its artifacts are kept and its skill_check scorers run before its
+		// engram copy goes (LEG-929).
+		Ended: evalAfterTrialFor(cfg, db),
 		Queued: func() {
 			select {
 			case wake <- struct{}{}:

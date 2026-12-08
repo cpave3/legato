@@ -315,7 +315,7 @@ func (w *EvalWorlds) commitFiles(ctx context.Context, req EvalWorldRequest, worl
 
 // TearDown removes what a trial's world left, found from the trial alone,
 // so it works after a restart and finds nothing to do a second time: its
-// tasks are archived, its clones removed, its scratch folder and its
+// tasks are archived and their plans withdrawn, its clones removed, its scratch folder and its
 // knowledge root (rows and folder) removed. Write records are kept, and
 // so is what was kept of the trial before (its artifacts). Each part is
 // tried; the errors are joined.
@@ -328,6 +328,9 @@ func (w *EvalWorlds) TearDown(ctx context.Context, trial string) error {
 	errs = append(errs, err)
 	for _, id := range tasks {
 		errs = append(errs, w.opts.Store.ArchiveTask(ctx, id))
+		// Its plans are withdrawn, their rows kept for the trace (LEG-929).
+		_, err := w.opts.Store.WithdrawTaskPlans(ctx, id)
+		errs = append(errs, err)
 	}
 	clones, err := w.opts.Store.LiveJobClonesOfExecution(ctx, trial)
 	errs = append(errs, err)

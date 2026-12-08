@@ -6,6 +6,7 @@ import (
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
+	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
 	"github.com/cpave3/legato/internal/server"
 	"github.com/cpave3/legato/internal/service"
 )
@@ -44,9 +45,13 @@ func (rt *approvalRuntime) scoreEvals(cfg *config.Config, db *store.Store, bus *
 // Each score is asked of the eval's budget first (LEG-920): a model
 // judgement over it waits pending.
 func evalScoringFor(ctx context.Context, cfg *config.Config, db *store.Store, bus *events.Bus, owner func() bool) *service.EvalScoring {
-	return service.NewEvalScoring(db, service.EvalScoringOptions{Evals: evalServiceFor(cfg, db).List, Owner: owner,
+	scoring := service.NewEvalScoring(db, service.EvalScoringOptions{Evals: evalServiceFor(cfg, db).List, Owner: owner,
 		References: evalReferencesFor(cfg, db), Bus: bus, Tell: evalScoresTeller(ctx, db, broadcastWorkItems),
 		Budget: evalBudgetsFor(cfg, db).ScoreBudget})
+	// skill_check reads a trial's kept files (LEG-929), so a re-score
+	// scores as the first score did.
+	scoring.SetKind(workflowengine.ScorerKindSkillCheck, evalSkillCheckFor(cfg, db).Score)
+	return scoring
 }
 
 // scoreInBackground scores an ended run beside the advance loop that ended

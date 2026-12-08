@@ -59,9 +59,9 @@ func evalPureFor(cfg *config.Config, db *store.Store, workflows *service.Workflo
 		References: func(ctx context.Context, loaded workflowengine.LoadedEval, run store.WorkflowRun) {
 			references.Snapshot(ctx, loaded, run)
 		},
-		// LEG-929 keeps a trial's artifacts and runs its skill_check
-		// scorers here, before its world is torn down.
-		Ended:  nil,
+		// A trial's artifacts are kept and its skill_check scorers run,
+		// before its world is torn down (LEG-929).
+		Ended:  evalAfterTrialFor(cfg, db),
 		Queued: wake,
 	})
 }

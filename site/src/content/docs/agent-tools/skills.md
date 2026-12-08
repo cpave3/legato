@@ -69,3 +69,7 @@ The Reeve can turn a skill on or off too: it proposes the change, and you approv
 ## Skills and the sandbox
 
 Each agent gets its own copy of the skills that are on when it starts. In the [sandbox](/legato/security/sandbox/) that copy is read-only, and the skills folder itself is not shown at all, so an agent cannot change the skills that later agents get. The copy holds only what is inside each skill's folder: a link in a skill to a file outside it is left out.
+
+## Skills in evals
+
+An eval can score a trial with a skill's check script: a `skill_check` scorer names the skill and the script, such as clean-ui's `scripts/slop-scan.sh`. Legato runs it from your skills folder, read-only in a sandbox of its own, on the files the trial changed. When the skill is off, missing or broken, the score is `unknown`. See [Checking a trial with a skill](/legato/using/evals/#checking-a-trial-with-a-skill).
