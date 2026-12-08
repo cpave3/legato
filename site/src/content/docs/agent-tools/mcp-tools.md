@@ -69,6 +69,8 @@ A swarm worker's `task_context` and `add_task_note` act on the swarm's parent ta
 
 A shadow run's agent (see [Evals](/legato/using/evals/#shadow-agents)) gets only the `show_` tools, `report_stage`, `session_info`, `task_context`, `knowledge_read` and `knowledge_search`, and no tools of the MCP servers you connect.
 
+A pure eval trial's agent (see [Evals](/legato/using/evals/#what-a-trials-agent-may-do)) gets the `show_` tools, `session_info`, `task_context`, `add_task_note`, the knowledge tools on its trial's own knowledge base, `report_stage` and `message_reeve`, which a stand-in answers instead of your Reeve. It gets no operator, peer, block or access tools and no tools of the MCP servers you connect; a call of one is refused and recorded in the trial's trace.
+
 Agents are told to subscribe the origin of a dev server they start or know of, so you rarely need to ask. A pin you send reaches the subscribing agent as one `[legato scope]` message per batch, and waits in Legato until an agent subscribes if none has.
 
 Outside a Legato session, `legato mcp serve` offers no tools. Each call also checks that the task still has a running agent.

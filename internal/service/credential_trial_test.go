@@ -76,20 +76,27 @@ func TestATrialAgentUsesACredentialOnlyForAReadAnAutoRuleAllows(t *testing.T) {
 	}
 }
 
-// A trial's agent is refused an SSH login, which could carry a push past
-// Legato's proxy, and every push, whatever the rules say.
+// A trial's agent, a shadow's or a pure trial's (LEG-928), is refused an
+// SSH login, which could carry a push past Legato's proxy, and every push,
+// whatever the rules say; each refusal is audited, where the trace reads it.
 func TestATrialAgentIsRefusedPushesAndSSHLogins(t *testing.T) {
-	f := newBrokerFixture(t, eleven(rule("auto", "git.read", "git.push", "ssh.login", "pr.create")))
-	ctx := context.Background()
-	if err := f.store.SetExecutionEvalMark(ctx, "ex-1", store.ExecutionEvalShadow); err != nil {
-		t.Fatal(err)
-	}
-	if d, err := f.broker.Authorize(ctx, use("git.read", "github:acme/app")); err != nil || !d.Allowed {
-		t.Fatalf("fetch = %+v, %v", d, err)
-	}
-	for _, op := range []string{"git.push", "ssh.login", "pr.create"} {
-		if d, err := f.broker.Authorize(ctx, use(op, "github:acme/app")); err != nil || d.Allowed || d.ApprovalID != "" {
-			t.Errorf("%s = %+v, %v", op, d, err)
+	for _, mark := range []string{store.ExecutionEvalShadow, store.ExecutionEvalTrial} {
+		f := newBrokerFixture(t, eleven(rule("auto", "git.read", "git.push", "ssh.login", "pr.create")))
+		ctx := context.Background()
+		if err := f.store.SetExecutionEvalMark(ctx, "ex-1", mark); err != nil {
+			t.Fatal(err)
+		}
+		if d, err := f.broker.Authorize(ctx, use("git.read", "github:acme/app")); err != nil || !d.Allowed {
+			t.Fatalf("%s: fetch = %+v, %v", mark, d, err)
+		}
+		for _, op := range []string{"git.push", "ssh.login", "pr.create"} {
+			if d, err := f.broker.Authorize(ctx, use(op, "github:acme/app")); err != nil || d.Allowed || d.ApprovalID != "" {
+				t.Errorf("%s: %s = %+v, %v", mark, op, d, err)
+			}
+		}
+		refusals, err := f.store.ListCredentialAudit(ctx, store.CredentialAuditFilter{Event: "refuse", ExecutionID: "ex-1"})
+		if err != nil || len(refusals) != 3 {
+			t.Errorf("%s: audited refusals %d (%v), want 3", mark, len(refusals), err)
 		}
 	}
 }

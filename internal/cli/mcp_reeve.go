@@ -618,19 +618,28 @@ type messageOwnReeveInput struct {
 // words: "15 minutes".
 var reeveAnswerWaitText = fmt.Sprintf("%d minutes", int(service.ReeveAnswerWait.Minutes()))
 
+// messageOwnReeveDefinition is message_reeve as every session but the
+// Reeve's sees it; the Reeve stand-in of an eval trial (LEG-928) offers the
+// same definition and input, so the agent cannot tell them apart.
+var messageOwnReeveDefinition = mcpserver.Definition{
+	Name: "message_reeve", Title: "Message this Legato's Reeve",
+	Description: "Sends a message to this Legato's Reeve: the agent that runs this Legato instance and may have started you. " +
+		"Say its kind. A report tells the Reeve what you did (what you finished, the pull requests, what is left) and expects no answer. A final status report is a report, and so is any message that only tells: send it with kind report. " +
+		"A question asks something you need answered before you go on: send it with kind question, then end your turn. " +
+		"It is told between its own turns, within a minute or so, and a suspended Reeve is woken for it. Its answer, if any, comes as a message in this conversation. " +
+		"Only a question shows you as waiting on the Reeve, until it answers or the operator writes to you, and only while your stage is not finished; if it has not answered within " + reeveAnswerWaitText + ", the operator is asked. " +
+		"Record findings that should last in a task note as well (add_task_note): the Reeve and the operator read those.",
+}
+
+// messageOwnReeveQueued is what message_reeve says of a message queued for
+// a running Reeve.
+const messageOwnReeveQueued = "Queued for the Reeve; it is told between its turns."
+
 // messageOwnReeve is message_reeve for every session but the Reeve's: a
 // message to this instance's own Reeve, queued and told between its turns
 // (service.MessageReeve).
 func (m *mcpTools) messageOwnReeve() mcpserver.Tool {
-	return mcpserver.NewTool(mcpserver.Definition{
-		Name: "message_reeve", Title: "Message this Legato's Reeve",
-		Description: "Sends a message to this Legato's Reeve: the agent that runs this Legato instance and may have started you. " +
-			"Say its kind. A report tells the Reeve what you did (what you finished, the pull requests, what is left) and expects no answer. A final status report is a report, and so is any message that only tells: send it with kind report. " +
-			"A question asks something you need answered before you go on: send it with kind question, then end your turn. " +
-			"It is told between its own turns, within a minute or so, and a suspended Reeve is woken for it. Its answer, if any, comes as a message in this conversation. " +
-			"Only a question shows you as waiting on the Reeve, until it answers or the operator writes to you, and only while your stage is not finished; if it has not answered within " + reeveAnswerWaitText + ", the operator is asked. " +
-			"Record findings that should last in a task note as well (add_task_note): the Reeve and the operator read those.",
-	}, func(ctx context.Context, in messageOwnReeveInput) (mcpserver.Result, error) {
+	return mcpserver.NewTool(messageOwnReeveDefinition, func(ctx context.Context, in messageOwnReeveInput) (mcpserver.Result, error) {
 		session, err := m.session(ctx)
 		if err != nil {
 			return mcpserver.Result{}, err
@@ -642,7 +651,7 @@ func (m *mcpTools) messageOwnReeve() mcpserver.Tool {
 		if err != nil {
 			return mcpserver.Result{}, err
 		}
-		text := "Queued for the Reeve; it is told between its turns."
+		text := messageOwnReeveQueued
 		if out.State == service.ReeveMessageWaiting {
 			text = "No Reeve session runs now: your message waits for the next one. If the operator needs to know now, say so in your reply or a task note."
 		}

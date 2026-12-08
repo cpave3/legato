@@ -348,6 +348,10 @@ func hostBrokerDeps(cfg *config.Config, db *store.Store, agents service.AgentSer
 			opts.Reviews = reviews()
 		}
 		opts.Reeve = reeveTools(cfg, db)
+		// A pure trial's message_reeve reaches the stand-in (LEG-928).
+		if delivery, ok := agents.(service.EvalReeveDelivery); ok && agents != nil {
+			opts.EvalReeve = service.NewEvalReeve(db, delivery)
+		}
 		opts.Upstream = upstream
 		opts.Scope, opts.Work = scope, work
 		return opts

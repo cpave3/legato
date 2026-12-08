@@ -104,6 +104,10 @@ func runMCPServe(args []string, in io.ReadCloser, out io.WriteCloser) int {
 		workDir, _ := os.Getwd()
 		agents := service.NewAgentService(db, manager, workDir, service.AgentServiceOptions{DisablePeerAwareness: true, PeerMessageSent: peerMessageSent})
 		opts.Agents = agents
+		// A pure trial's message_reeve reaches the stand-in (LEG-928).
+		if delivery, ok := agents.(service.EvalReeveDelivery); ok {
+			opts.EvalReeve = service.NewEvalReeve(db, delivery)
+		}
 		// The page_pin tools act on the pool here; a takeover notice reaches
 		// the other agent through the same agent service.
 		messenger, _ := agents.(service.ScopeMessenger)

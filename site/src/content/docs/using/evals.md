@@ -285,4 +285,13 @@ cases:
 - `knowledge` seeds pages into the trial's own knowledge base, never your vault. See [Evals and the knowledge base](/legato/using/knowledge/#evals-and-the-knowledge-base).
 - `reeve` holds scripted answers to the questions the trial's agent asks the Reeve: each answers the questions its `match` fits, and one may be the `default` for any other.
 
+### What a trial's agent may do
+
+A pure trial's agent works only inside its trial:
+
+- Its knowledge tools read and write the trial's own knowledge base, never your vault.
+- Its `message_reeve` never reaches your Reeve. A stand-in answers it from the case's `reeve` answers: the first whose `match` the question contains, ignoring case, else the `default`. The answer arrives as a `[legato reeve]` message, as the real Reeve's would. When nothing fits, no answer comes. Every question is recorded with the answer it got.
+- It can read its task and add notes to it, say where its work stands, and complete or fail its step.
+- It cannot post for you, message other agents, declare or clear what its card waits for, ask for a credential, or use the MCP servers you connect, and it can use a credential only to read. Each refusal is in the credential audit log and in the trial's trace.
+
 Pure evals cannot be run yet: `legato eval run` comes with a later release.
