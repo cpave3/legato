@@ -52,7 +52,6 @@ export function useAgentFeed(selectedId: string | null, onMessage: (message: WSM
       if (msg.type === "agent_list" && msg.agents) {
         shown.current = ++asked.current
         setAgents(msg.agents)
-        syncCache(msg.agents)
       }
       // A swarm that changed may have new workers.
       if (CHANGES_AGENTS.has(msg.type) || (msg.type === "swarm_changed" && msg.parent_task_id)) reread()

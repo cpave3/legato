@@ -102,7 +102,7 @@ describe("the words", () => {
 
 it("reads the items and the count again when the engine writes", () => {
   expect(invalidationsFor({ type: "work_items_changed" }, "").map((each) => each.queryKey)).toEqual([
-    ["", "work-items"], ["", "attention"], ["", "attention", "rail"], ["", "shipping"], ["", "board"], ["", "task"], ["", "workflow-runs"], ["", "workflow-stats"], ["", "workflow-runs-of"], ["", "workflow-run"], ["", "navigation-summary"]])
+    ["", "agents"], ["", "work-items"], ["", "attention"], ["", "attention", "rail"], ["", "shipping"], ["", "board"], ["", "task"], ["", "workflow-runs"], ["", "workflow-stats"], ["", "workflow-runs-of"], ["", "workflow-run"], ["", "navigation-summary"]])
 })
 
 it("shows an approval on Mission Control, whose rail has a fold of its own", () => {

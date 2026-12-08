@@ -2,7 +2,7 @@ import { useCallback, useState, useRef, useEffect, type KeyboardEvent, type Reac
 import type { AgentInfo } from "../lib/agentWire"
 import { cn } from "../lib/utils"
 import { ChevronDown, ChevronRight, LayoutGrid, Plus, Search } from "lucide-react"
-import { useCommandPalette } from "./command-palette/CommandPaletteContext"
+import { useCommandPalette } from "../hooks/useCommandPalette"
 import { agentToolLabel } from "../lib/agentKind"
 import { formatAgentTime, stateSeconds } from "../lib/agentList"
 import { taskEntries, taskGroupOf, taskSections, type TaskEntry, type TaskGroup, type TaskSlot } from "../lib/agentTasks"

@@ -118,10 +118,12 @@ describe("invalidationsFor", () => {
       { queryKey: [base, "designs"], exact: true },
     ])
     expect(keysOf({ type: "agent_stage_changed" })).toEqual([
+      { queryKey: [base, "agents"], exact: true },
       { queryKey: [base, "board"], exact: false },
       { queryKey: [base, "agent-stage-history"], exact: false },
     ])
     expect(keysOf({ type: "agents_changed" })).toEqual([
+      { queryKey: [base, "agents"], exact: true },
       { queryKey: [base, "job-clones"], exact: true },
       { queryKey: [base, "reeve"], exact: true },
       { queryKey: [base, "navigation-summary"], exact: true },

@@ -11,7 +11,7 @@ export function readRecentAgents(baseUrl: string): string[] {
     if (!raw) return []
     const parsed = JSON.parse(raw)
     return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string").slice(0, MAX_RECENT) : []
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: storage can throw in private windows or hold corrupt JSON; an empty recent list is safe
     return []
   }
 }
@@ -21,7 +21,6 @@ export function recordRecentAgent(baseUrl: string, taskId: string): void {
   try {
     const next = [taskId, ...readRecentAgents(baseUrl).filter((id) => id !== taskId)].slice(0, MAX_RECENT)
     localStorage.setItem(storageKey(baseUrl), JSON.stringify(next))
-  } catch {
-    // Storage unavailable (private window or quota); palette still opens cleanly.
+  } catch { // codeeval-ignore lost-errors/empty-handler: storage can throw in private windows or when full; opening the agent still succeeds
   }
 }

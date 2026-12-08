@@ -10,6 +10,7 @@ import type { AgentInfo } from "../../../lib/agentWire"
 import { createQueryClient, queryKeys } from "../../../lib/query"
 import type { PaletteProvider } from "../../../lib/commandPalette/types"
 import { CommandPalette } from "../CommandPalette"
+import { useCommandPaletteShortcut } from "../useCommandPaletteShortcut"
 
 function makeAgent(overrides: Partial<AgentInfo> & { task_id: string }): AgentInfo {
   return {
@@ -84,6 +85,7 @@ function Harness({
   client?: ReturnType<typeof createQueryClient>
 }) {
   const [open, setOpen] = useState(initialOpen)
+  useCommandPaletteShortcut(open, () => setOpen(true))
   return (
     <ServerProvider>
       <QueryClientProvider client={client}>
@@ -95,7 +97,7 @@ function Harness({
             <Routes>
               <Route path="*" element={<LocationProbe />} />
             </Routes>
-            <CommandPalette open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)} providers={providers} />
+            {open && <CommandPalette onClose={() => setOpen(false)} providers={providers} />}
           </AgentSelectionProvider>
         </MemoryRouter>
       </QueryClientProvider>
@@ -204,6 +206,23 @@ describe("CommandPalette", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }))
     await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(3))
+  })
+
+  it("does not hijack Enter when a button inside the palette has focus", () => {
+    const client = createQueryClient()
+    client.setQueryData(queryKeys.agents(""), sampleAgents)
+    render(<Harness initialPath="/board" initialOpen client={client} />)
+
+    const combobox = screen.getByRole("combobox", { name: "Search agents" })
+    fireEvent.change(combobox, { target: { value: "grav" } })
+    const clearBtn = screen.getByRole("button", { name: "Clear search" })
+    clearBtn.focus()
+    const event = new KeyboardEvent("keydown", { key: "Enter", cancelable: true, bubbles: true })
+    clearBtn.dispatchEvent(event)
+
+    expect(event.defaultPrevented).toBe(false)
+    expect(screen.getByRole("dialog", { name: "Command palette" })).toBeTruthy()
+    expect(screen.getByTestId("loc").textContent).toBe("/board")
   })
 
   it("supports pluggable providers alongside the built-in agents provider", () => {

@@ -4,7 +4,7 @@ import type { ReactNode, Ref } from "react"
 import { useNow } from "../../hooks/useNow"
 import { updatedWords } from "../../lib/shipping"
 import { cn } from "../../lib/utils"
-import { useCommandPalette } from "../command-palette/CommandPaletteContext"
+import { useCommandPalette } from "../../hooks/useCommandPalette"
 import { Button } from "../ui/Button"
 import { guttersFor, pageWidths, usePageWidth, type PageWidth } from "./pageWidth"
 

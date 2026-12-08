@@ -36,7 +36,8 @@ import { MainWidthContext } from "../../hooks/useMainWidth"
 import { useElementWidth } from "../../hooks/useElementWidth"
 import { Button } from "../ui/Button"
 import { CommandPalette } from "../command-palette/CommandPalette"
-import { CommandPaletteContext } from "../command-palette/CommandPaletteContext"
+import { useCommandPaletteShortcut } from "../command-palette/useCommandPaletteShortcut"
+import { CommandPaletteContext } from "../../hooks/useCommandPalette"
 
 // useLeft is told of each navigation, to the page in view too. An address a page
 // puts right itself (its filter, an approval it took) is none; a link to where
@@ -80,6 +81,7 @@ export function Layout() {
     setPaletteOpen(true)
   }, [])
   const closePalette = useCallback(() => setPaletteOpen(false), [])
+  useCommandPaletteShortcut(paletteOpen, openPalette)
   const paletteControl = useMemo(
     () => ({ open: paletteOpen, openPalette, closePalette }),
     [paletteOpen, openPalette, closePalette],
@@ -160,7 +162,7 @@ export function Layout() {
       {notificationsSupported() && <ApprovalNotifier />}
       <OfflineDialog />
       <PlanApprovalModal />
-      <CommandPalette open={paletteOpen} onOpen={openPalette} onClose={closePalette} />
+      {paletteOpen && <CommandPalette onClose={closePalette} />}
       <VoiceLauncher baseUrl={baseUrl} />
       </div>
     </FocusNoticeProvider>

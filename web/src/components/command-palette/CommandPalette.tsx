@@ -8,16 +8,13 @@ import type { AgentInfo } from "../../lib/agentWire"
 import { createAgentProvider } from "../../lib/commandPalette/agentProvider"
 import { tokenizeQuery } from "../../lib/commandPalette/highlight"
 import { readRecentAgents, recordRecentAgent } from "../../lib/commandPalette/recentAgents"
-import { shouldOpenCommandPalette } from "../../lib/commandPalette/shortcut"
 import type { PaletteProvider, PaletteResult } from "../../lib/commandPalette/types"
 import { Button } from "../ui/Button"
 import { InlineNotice } from "../ui/InlineNotice"
-import { hasOpenModalLayer, useModalLayer } from "../ui/useModalLayer"
+import { useModalLayer } from "../ui/useModalLayer"
 import { AgentResultRow } from "./AgentResultRow"
 
 interface CommandPaletteProps {
-  open: boolean
-  onOpen: () => void
   onClose: () => void
   // Additional providers can be passed in for v2+ sources or tests.
   providers?: PaletteProvider[]
@@ -31,14 +28,14 @@ function Kbd({ children }: { children: string }) {
   )
 }
 
-export function CommandPalette({ open, onOpen, onClose, providers: extraProviders }: CommandPaletteProps) {
+export function CommandPalette({ onClose, providers: extraProviders }: CommandPaletteProps) {
   const { baseUrl } = useServer()
   const { setSelectedAgentId } = useAgentSelection()
   const navigate = useNavigate()
   const location = useLocation()
   const [query, setQuery] = useState("")
   const [activeIndex, setActiveIndex] = useState(0)
-  const [recentIds, setRecentIds] = useState<string[]>([])
+  const [recentIds] = useState<string[]>(() => readRecentAgents(baseUrl))
   const containerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -46,31 +43,9 @@ export function CommandPalette({ open, onOpen, onClose, providers: extraProvider
   const listboxId = useId()
   const optionPrefix = useId()
 
-  const { agents, hasData, loading, error, refetch } = usePaletteAgents(open)
+  const { agents, hasData, loading, error, refetch } = usePaletteAgents(true)
 
-  // Reset search state and refresh recents each time the palette opens.
-  useEffect(() => {
-    if (!open) return
-    setQuery("")
-    setActiveIndex(0)
-    setRecentIds(readRecentAgents(baseUrl))
-  }, [open, baseUrl])
-
-  // Global "/" (and secondary Cmd/Ctrl+K) listener installed in a layout
-  // effect so opening is ready in the same commit as the route mounts.
-  useLayoutEffect(() => {
-    if (open) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      const modalOpen = hasOpenModalLayer() || document.querySelector('[role="dialog"]') !== null
-      if (!shouldOpenCommandPalette(event, modalOpen)) return
-      event.preventDefault()
-      onOpen()
-    }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
-  }, [open, onOpen])
-
-  useModalLayer({ open, onClose, containerRef })
+  useModalLayer({ open: true, onClose, containerRef })
 
   const openAgent = useCallback((agent: AgentInfo) => {
     recordRecentAgent(baseUrl, agent.task_id)
@@ -104,17 +79,19 @@ export function CommandPalette({ open, onOpen, onClose, providers: extraProvider
 
   // Scroll the highlighted option into view when moving with the keyboard.
   useEffect(() => {
-    if (!open || !activeOptionId) return
+    if (!activeOptionId) return
     const el = document.getElementById(activeOptionId)
     if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "nearest" })
-  }, [open, activeOptionId])
+  }, [activeOptionId])
 
   // Keyboard navigation in a layout effect so Enter acts on visible results in
   // the same commit they render (matching SearchModal's readiness contract).
+  // Buttons inside the dialog (Clear search, Retry, Cancel) keep native Enter.
   useLayoutEffect(() => {
-    if (!open) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return
+      const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      if (focused?.closest("button, a")) return
       if (event.key === "ArrowDown" || (event.ctrlKey && event.key === "n")) {
         if (flatItems.length === 0) return
         event.preventDefault()
@@ -132,9 +109,7 @@ export function CommandPalette({ open, onOpen, onClose, providers: extraProvider
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [open, flatItems, clampedIndex])
-
-  if (!open) return null
+  }, [flatItems, clampedIndex])
 
   const clearQuery = () => {
     setQuery("")

@@ -1,6 +1,6 @@
 import type { AgentInfo } from "../agentWire"
 import { agentKindLabel } from "../agentKind"
-import { glanceLabels, glanceOrder, glanceSection, stageLabel } from "../agentStage"
+import { glanceLabels, glanceSection, glanceUrgency, stageLabel, type GlanceSection } from "../agentStage"
 import { tokenizeQuery } from "./highlight"
 import type { PaletteMatch, PaletteProvider, PaletteResult, PaletteSection } from "./types"
 
@@ -12,6 +12,22 @@ type AgentWithOptionalMeta = AgentInfo & {
   worker_instance?: string
 }
 
+export type AgentStatusKey = GlanceSection | "error"
+
+export function agentDisplayKey(agent: Pick<AgentInfo, "reeve" | "card_task_id" | "task_id">): string {
+  if (agent.reeve) return "Reeve"
+  return agent.card_task_id || agent.task_id
+}
+
+export function agentStatusKey(agent: Pick<AgentInfo, "glance" | "activity" | "status">): AgentStatusKey {
+  if (agent.activity === "error") return "error"
+  return glanceSection(agent)
+}
+
+export function agentStatusLabel(statusKey: AgentStatusKey): string {
+  return statusKey === "error" ? "Error" : glanceLabels[statusKey]
+}
+
 interface SearchField {
   key: string
   label: string
@@ -21,24 +37,13 @@ interface SearchField {
   inline: boolean
 }
 
-function displayKey(agent: AgentInfo): string {
-  if (agent.reeve) return "Reeve"
-  return agent.card_task_id || agent.task_id
-}
-
-function glanceRank(agent: AgentInfo): number {
-  const index = glanceOrder.indexOf(glanceSection(agent))
-  return index === -1 ? 0 : glanceOrder.length - index
-}
-
 function searchableFields(agent: AgentWithOptionalMeta): SearchField[] {
   const toolLabel = agentKindLabel(agent.agent_kind)
   const stage = stageLabel(agent.stage)
-  const section = glanceSection(agent)
-  const statusLabel = agent.activity === "error" ? "Error" : glanceLabels[section]
+  const statusLabel = agentStatusLabel(agentStatusKey(agent))
   const worker = agent.worker_instance || agent.worker || ""
+  const key = agentDisplayKey(agent)
 
-  const key = displayKey(agent)
   return [
     { key: "key", label: "Task", value: key, weight: 100, inline: true },
     { key: "title", label: "Title", value: agent.task_title || "", weight: 80, inline: true },
@@ -98,9 +103,9 @@ export function createAgentProvider({ onOpen }: { onOpen: (agent: AgentInfo) => 
           .filter((agent) => !recentOrder.has(agent.task_id))
           .sort((a, b) => {
             if (Boolean(a.reeve) !== Boolean(b.reeve)) return a.reeve ? 1 : -1
-            return glanceRank(b) - glanceRank(a)
+            return glanceUrgency(b) - glanceUrgency(a)
           })
-          .map((agent) => toResult(agent, 50 + glanceRank(agent), [], onOpen))
+          .map((agent) => toResult(agent, 50 + glanceUrgency(agent), [], onOpen))
 
         const sections: PaletteSection[] = []
         if (recent.length > 0) sections.push({ id: "recent", label: "Recent", items: recent })
@@ -156,7 +161,7 @@ export function createAgentProvider({ onOpen }: { onOpen: (agent: AgentInfo) => 
         }
 
         if (allMatched) {
-          totalScore += glanceRank(agent) * 3 + (recentRank.get(agent.task_id) ?? 0) * 2
+          totalScore += glanceUrgency(agent) * 3 + (recentRank.get(agent.task_id) ?? 0) * 2
           hits.push(toResult(agent, totalScore, Array.from(secondaryMatches.values()).slice(0, 2), onOpen))
         }
       }

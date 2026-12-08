@@ -3,14 +3,11 @@ import { useServer } from "./useServer"
 import { apiFetch } from "../lib/api"
 import type { AgentInfo } from "../lib/agentWire"
 import { queryKeys } from "../lib/query"
+import { okJSON } from "../lib/responseBody"
 
 async function fetchAgentsList(baseUrl: string, signal?: AbortSignal): Promise<AgentInfo[]> {
   const response = await apiFetch(baseUrl, "/api/agents", { signal })
-  if (!response.ok) {
-    const text = (await response.text().catch(() => "")).trim()
-    throw new Error(text || `server returned ${response.status}`)
-  }
-  return await response.json() as AgentInfo[]
+  return okJSON<AgentInfo[]>(response)
 }
 
 // usePaletteAgents reads the shared /api/agents query cache lazily while the

@@ -2,31 +2,20 @@ import { Check, Circle, CircleStop, Crown, Diamond, MessageSquare, TriangleAlert
 import type { AgentInfo } from "../../lib/agentWire"
 import { agentKindLabel, agentKindTone } from "../../lib/agentKind"
 import { formatAgentTime, stateSeconds } from "../../lib/agentList"
-import { glanceLabels, glanceSection, stageLabel, type GlanceSection } from "../../lib/agentStage"
+import { stageLabel } from "../../lib/agentStage"
+import { agentDisplayKey, agentStatusKey, agentStatusLabel, type AgentStatusKey } from "../../lib/commandPalette/agentProvider"
 import type { PaletteResult } from "../../lib/commandPalette/types"
 import { cn } from "../../lib/utils"
 import { StageTrack } from "../StageTrack"
 import { HighlightedText } from "./HighlightedText"
 
-type StatusKey = GlanceSection | "error"
-
-const statusMeta: Record<StatusKey, { label: string; icon: LucideIcon; tone: string }> = {
-  "needs-you": { label: glanceLabels["needs-you"], icon: Diamond, tone: "bg-lw-needs-soft text-lw-needs" },
-  "your-turn": { label: glanceLabels["your-turn"], icon: MessageSquare, tone: "bg-lw-needs-soft text-lw-needs" },
-  working: { label: glanceLabels.working, icon: Circle, tone: "bg-lw-live-soft text-lw-live" },
-  finished: { label: glanceLabels.finished, icon: Check, tone: "bg-lw-done-soft text-lw-done" },
-  error: { label: "Error", icon: TriangleAlert, tone: "bg-lw-error-soft text-lw-error" },
-  ended: { label: glanceLabels.ended, icon: CircleStop, tone: "bg-lw-idle-soft text-lw-text-2" },
-}
-
-function statusKeyOf(agent: AgentInfo): StatusKey {
-  if (agent.activity === "error") return "error"
-  return glanceSection(agent)
-}
-
-function displayKey(agent: AgentInfo): string {
-  if (agent.reeve) return "Reeve"
-  return agent.card_task_id || agent.task_id
+const statusMeta: Record<AgentStatusKey, { icon: LucideIcon; tone: string }> = {
+  "needs-you": { icon: Diamond, tone: "bg-lw-needs-soft text-lw-needs" },
+  "your-turn": { icon: MessageSquare, tone: "bg-lw-needs-soft text-lw-needs" },
+  working: { icon: Circle, tone: "bg-lw-live-soft text-lw-live" },
+  finished: { icon: Check, tone: "bg-lw-done-soft text-lw-done" },
+  error: { icon: TriangleAlert, tone: "bg-lw-error-soft text-lw-error" },
+  ended: { icon: CircleStop, tone: "bg-lw-idle-soft text-lw-text-2" },
 }
 
 interface AgentResultRowProps {
@@ -42,11 +31,13 @@ export function AgentResultRow({ result, optionId, selected, tokens, onHover, on
   const agent = result.agent
   if (!agent) return null
 
-  const key = displayKey(agent)
+  const key = agentDisplayKey(agent)
   const title = agent.task_title || agent.command || agent.task_id
   const toolLabel = agentKindLabel(agent.agent_kind)
   const stage = stageLabel(agent.stage)
-  const status = statusMeta[statusKeyOf(agent)]
+  const statusKey = agentStatusKey(agent)
+  const status = statusMeta[statusKey]
+  const statusLabel = agentStatusLabel(statusKey)
   const StatusIcon = status.icon
   const repo = agent.clone?.repo || ""
   const time = formatAgentTime(stateSeconds(agent))
@@ -104,7 +95,7 @@ export function AgentResultRow({ result, optionId, selected, tokens, onHover, on
           >
             <StatusIcon size={12} aria-hidden="true" className="shrink-0" />
             <span>
-              <HighlightedText text={status.label} tokens={tokens} />
+              <HighlightedText text={statusLabel} tokens={tokens} />
             </span>
           </span>
         </div>
@@ -125,7 +116,7 @@ export function AgentResultRow({ result, optionId, selected, tokens, onHover, on
         >
           <StatusIcon size={12} aria-hidden="true" className="shrink-0" />
           <span>
-            <HighlightedText text={status.label} tokens={tokens} />
+            <HighlightedText text={statusLabel} tokens={tokens} />
           </span>
         </span>
         {repo && (

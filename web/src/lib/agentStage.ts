@@ -39,6 +39,12 @@ export type GlanceSection = "needs-you" | "your-turn" | "working" | "finished" |
 
 export const glanceOrder: GlanceSection[] = ["needs-you", "your-turn", "working", "finished", "ended"]
 
+// Higher number sorts earlier in operational urgency (needs-you first, ended last).
+export function glanceUrgency(agent: Pick<AgentInfo, "glance" | "activity" | "status">): number {
+  const index = glanceOrder.indexOf(glanceSection(agent))
+  return index === -1 ? 0 : glanceOrder.length - index
+}
+
 export const glanceLabels: Record<GlanceSection, string> = {
   "needs-you": "Needs you",
   "your-turn": "Your turn",

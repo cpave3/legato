@@ -1,4 +1,8 @@
-import { isEditableTarget } from "../../hooks/useMacroHotkeys"
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  if (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return true
+  return target.isContentEditable || target.closest('[contenteditable]:not([contenteditable="false"])') !== null
+}
 
 function isTerminalTarget(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.closest(".xterm") !== null
