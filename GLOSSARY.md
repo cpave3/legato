@@ -414,6 +414,14 @@ A step that failed under `on_failure: pause`. Its run waits for the operator to 
 An `agent.run` step whose agent was interrupted. It is still open: resuming the agent goes on with it, on the same attempt. Its run is suspended too. Not a failed step.
 _Avoid_: paused step, interrupted step
 
+**Captured effect**:
+A side effect a shadow or pure trial would have made, recorded and shown instead of sent: a step effect in state `captured`, with its payload and provider.
+_Avoid_: held, suppressed, mocked
+
+**Stand-in**:
+What an eval gives in place of something real: a captured effect's placeholder (`captured:<run>/<step path>`), the Reeve's scripted answers, a trial's own knowledge root.
+_Avoid_: mock, fake, stub
+
 ### Knowledge base
 
 **Knowledge base**:

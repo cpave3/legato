@@ -532,6 +532,8 @@ func withoutMissingWorkflowTables(queryer migrationQueryer, name, migrationSQL s
 	case strings.HasSuffix(name, "_work_links.sql"):
 		tables = append(tables, "workflow_step_attempts", "executions")
 		kept, _, _ = strings.Cut(migrationSQL, "-- Which runs name a task")
+	case strings.HasSuffix(name, "_workflow_trials.sql"):
+		kept, _, _ = strings.Cut(migrationSQL, "-- A run an eval starts is a trial")
 	default:
 		return migrationSQL, nil
 	}

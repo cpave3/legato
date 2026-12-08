@@ -209,11 +209,17 @@ func (s *WorkflowService) StartTriggered(ctx context.Context, definition *workfl
 }
 
 func (s *WorkflowService) start(ctx context.Context, definition *workflowengine.Definition, rawInputs map[string]string, triggerRequestID string) (*store.WorkflowRunView, error) {
+	return s.startRun(ctx, definition, rawInputs, store.WorkflowRun{TriggerRequestID: triggerRequestID})
+}
+
+// startRun records a run linked as link says (its trigger request, its
+// trial mode) and starts it.
+func (s *WorkflowService) startRun(ctx context.Context, definition *workflowengine.Definition, rawInputs map[string]string, link store.WorkflowRun) (*store.WorkflowRunView, error) {
 	inputs, err := definition.NormalizeInputs(rawInputs)
 	if err != nil {
 		return nil, err
 	}
-	created, err := s.createRun(ctx, definition, inputs, store.WorkflowRun{TriggerRequestID: triggerRequestID})
+	created, err := s.createRun(ctx, definition, inputs, link)
 	if err != nil {
 		return nil, err
 	}
@@ -243,7 +249,7 @@ type createdRun struct {
 // object), and its task, without starting any step. link carries what the
 // run is linked to: its trigger request, for a child run its parent's
 // step and attempt, or the card a handoff's review-loop run is for
-// (RelatedTaskID).
+// (RelatedTaskID); and its trial mode, for a run an eval started.
 func (s *WorkflowService) createRun(ctx context.Context, definition *workflowengine.Definition, inputs map[string]any, link store.WorkflowRun) (createdRun, error) {
 	relatedTaskID, relatedKey := link.RelatedTaskID, ""
 	for key, spec := range definition.Inputs {
@@ -319,7 +325,8 @@ func (s *WorkflowService) createRun(ctx context.Context, definition *workfloweng
 	definitionJSON, _ := json.Marshal(definition)
 	inputsJSON, _ := json.Marshal(inputs)
 	run := store.WorkflowRun{ID: runID, WorkflowName: definition.Name, WorkflowTitle: runTitle, DefinitionSource: definition.Source, DefinitionDigest: digestBytes(definitionJSON), DefinitionJSON: string(definitionJSON), InputsJSON: string(inputsJSON), Status: "running", CurrentStepID: definition.Steps[0].ID, TaskID: taskID, RelatedTaskID: relatedTaskID,
-		TriggerRequestID: link.TriggerRequestID, ParentRunID: link.ParentRunID, ParentStepPath: link.ParentStepPath, ParentAttempt: link.ParentAttempt, SchemaVersion: definition.SchemaVersion}
+		TriggerRequestID: link.TriggerRequestID, ParentRunID: link.ParentRunID, ParentStepPath: link.ParentStepPath, ParentAttempt: link.ParentAttempt, SchemaVersion: definition.SchemaVersion,
+		TrialMode: link.TrialMode}
 	// The run reaches its own steps when it starts; a nested scope's steps
 	// are created when the run reaches them.
 	steps := stepInstances(runID, "", nil, definition.Steps)

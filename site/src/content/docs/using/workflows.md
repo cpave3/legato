@@ -1867,7 +1867,16 @@ File outputs must match the definition's resolved declared path and resolve bene
 
 Workflow JSON outputs have a 10 MiB size limit and maximum depth of 32; input JSON is type-checked but does not yet apply those limits. Definition templates are intentionally not a general expression or shell language. The deterministic PR executor uses an exact head SHA and head repository identity, including fork PRs, rather than trusting a branch name.
 
-Workflow prompts may ask agents to invoke local skills and tools. Remote mutation or publication is not a native workflow operation; definitions must explicitly authorize any such agent behavior.
+Workflow prompts may ask agents to invoke local skills and tools. Some steps change things outside Legato themselves: `chat.message.send` and the chat reactions post to Slack or Discord, `ticket.create`, `ticket.comment`, `ticket.update` and `burnlite.task.close` write to Jira or Burnlite, and the review loop posts to GitHub as its Apps. Anything else an agent does outside Legato is what its prompt asks of it, within its sandbox and the credential rules.
+
+### Runs an eval starts
+
+An eval can start a run of a workflow to measure it: a shadow run beside a real one, or a pure trial on a case. In such a run every step type behaves as declared for it, and nothing reaches people or other systems:
+
+- Steps that only read (`task.context`, `tickets.list`, `tasks.list`, the knowledge reads, `plan.read`, `chat.thread.read`, `github.pr.wait`, `repo.ensure`) run as usual. So does `workflow.run`, whose child runs the same way.
+- Steps that would send something are **captured**: `chat.message.send` (with no buttons posted), the chat reactions, `ticket.create`, `ticket.comment`, `ticket.update` (which still reads the ticket), `burnlite.task.close`, `ticket.import`, and the board steps on any card but the run's own. Each records what it would have sent, and its outputs are **stand-ins** such as `captured:wr-…/post`, so later steps go on as the real run would: a `chat.thread.read` of a captured message reads it back.
+- Agent steps run on the run's own task only; one that names another card is refused.
+- Everything else is refused, and the step fails naming its type: `knowledge.write`, `plan.publish`, Learn, GitHub pull-request writes and the review loop, refine, `gate`, `handoff.agent`, `agent.interview` and the cleanup steps. A step type Legato adds later is refused until it declares what it does in such a run.
 
 ## Web UI
 

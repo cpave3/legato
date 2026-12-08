@@ -15,13 +15,21 @@ import (
 
 var ErrWorkflowStateConflict = errors.New("workflow state conflict")
 
+// Trial modes of a workflow run (WorkflowRun.TrialMode).
+const (
+	// TrialShadow: an extra run an eval starts beside a real one.
+	TrialShadow = "shadow"
+	// TrialPure: a run an eval starts on a case's fixture.
+	TrialPure = "pure"
+)
+
 const workflowRunSelect = `SELECT id, workflow_name, workflow_title, definition_source,
 	definition_digest, definition_json, inputs_json, status, current_step_id,
 	COALESCE(task_id, '') AS task_id, error, created_at, started_at, completed_at,
 	COALESCE(related_task_id, '') AS related_task_id,
 	COALESCE(trigger_request_id, '') AS trigger_request_id,
 	COALESCE(parent_run_id, '') AS parent_run_id, parent_step_path, COALESCE(parent_attempt, 0) AS parent_attempt,
-	outputs_json, schema_version,
+	outputs_json, schema_version, trial_mode,
 	COALESCE((SELECT title FROM tasks WHERE tasks.id = workflow_runs.related_task_id), '') AS related_task_title,
 	` + workflowWaitingAt + ` AS waiting_at
 	FROM workflow_runs`
@@ -82,7 +90,11 @@ type WorkflowRun struct {
 	// OutputsJSON is the run's own outputs, computed when it succeeds.
 	OutputsJSON string `db:"outputs_json" json:"outputs_json,omitempty"`
 	// SchemaVersion is the schema version of the definition the run runs.
-	SchemaVersion   int     `db:"schema_version" json:"schema_version"`
+	SchemaVersion int `db:"schema_version" json:"schema_version"`
+	// TrialMode is TrialShadow or TrialPure for a run an eval started (a
+	// child run inherits its parent's), "" for any other run. In a trial
+	// each step follows its executor's shadow mode (LEG-917).
+	TrialMode       string  `db:"trial_mode" json:"trial_mode,omitempty"`
 	Error           string  `db:"error" json:"error,omitempty"`
 	CreatedAt       string  `db:"created_at" json:"created_at"`
 	StartedAt       *string `db:"started_at" json:"started_at,omitempty"`
@@ -290,8 +302,8 @@ func insertWorkflowRun(ctx context.Context, tx *sqlx.Tx, run WorkflowRun, steps 
 		run.OutputsJSON = "{}"
 	}
 	if _, err := tx.NamedExecContext(ctx, `INSERT INTO workflow_runs
-		(id, workflow_name, workflow_title, definition_source, definition_digest, definition_json, inputs_json, status, current_step_id, task_id, related_task_id, trigger_request_id, parent_run_id, parent_step_path, parent_attempt, outputs_json, schema_version, error, started_at)
-		VALUES (:id, :workflow_name, :workflow_title, :definition_source, :definition_digest, :definition_json, :inputs_json, :status, :current_step_id, NULLIF(:task_id,''), NULLIF(:related_task_id,''), NULLIF(:trigger_request_id,''), NULLIF(:parent_run_id,''), :parent_step_path, NULLIF(:parent_attempt, 0), :outputs_json, :schema_version, :error, datetime('now'))`, run); err != nil {
+		(id, workflow_name, workflow_title, definition_source, definition_digest, definition_json, inputs_json, status, current_step_id, task_id, related_task_id, trigger_request_id, parent_run_id, parent_step_path, parent_attempt, outputs_json, schema_version, trial_mode, error, started_at)
+		VALUES (:id, :workflow_name, :workflow_title, :definition_source, :definition_digest, :definition_json, :inputs_json, :status, :current_step_id, NULLIF(:task_id,''), NULLIF(:related_task_id,''), NULLIF(:trigger_request_id,''), NULLIF(:parent_run_id,''), :parent_step_path, NULLIF(:parent_attempt, 0), :outputs_json, :schema_version, :trial_mode, :error, datetime('now'))`, run); err != nil {
 		return err
 	}
 	for _, step := range steps {
