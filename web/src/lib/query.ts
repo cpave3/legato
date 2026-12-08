@@ -50,6 +50,9 @@ export const queryKeys = {
   // workflow_changed through the prefix.
   workflowRunsOf: (baseUrl: string, name: string) => [baseUrl, "workflow-runs-of", name] as const,
   workflowRun: (baseUrl: string, runId: string) => [baseUrl, "workflow-run", runId] as const,
+  // A run's trace (GET /api/workflow-runs/{run_id}/trace); stamp changes
+  // when the run's attempts do, so the trace is read again (LEG-910).
+  workflowRunTrace: (baseUrl: string, runId: string, stamp: string) => [baseUrl, "workflow-run-trace", runId, stamp] as const,
   // Every work item, on Mission Control (GET /api/work-items).
   // It is the prefix of each one's.
   workItems: (baseUrl: string) => [baseUrl, "work-items"] as const,

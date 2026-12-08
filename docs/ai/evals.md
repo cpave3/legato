@@ -118,7 +118,7 @@ A step with no agent has `wall_ms` and every other signal `not_applicable (no_ag
 
 Not yet in the trace: sub-agents' time, inputs and outputs (the run view has them), effects, brokered MCP calls, knowledge writes, UI items and artifacts. A workflow.run attempt lists its `child_runs`, each with a trace of its own.
 
-**Surfaces.** `GET /api/workflow-runs/{run_id}/trace` (`ClassRead`, `internal/server/eval_trace.go`; `Server.SetTraceReader`, wired for both web servers in `cmd/legato/main.go`) and `legato eval trace <run> [--json]` (text in `internal/cli/eval_trace.go`: a signal that is not known prints its coverage, never 0).
+**Surfaces.** `GET /api/workflow-runs/{run_id}/trace` (`ClassRead`, `internal/server/eval_trace.go`; `Server.SetTraceReader`, wired for both web servers in `cmd/legato/main.go`) and `legato eval trace <run> [--json]` (text in `internal/cli/eval_trace.go`: a signal that is not known prints its coverage, never 0). The run page shows each step's trace in its row and its panel, the latest attempt first (LEG-910; see [Web UI](web-ui.md), **A step's trace**).
 
 **The guard** (AC 48): `TestTheEvalEngineNamesNoAgentTool` (`internal/service/eval_tool_names_test.go`) scans the code of every eval file (`evalEngineFiles`: `eval*.go` in the workflow engine, the store, the service, the server, the CLI and `cmd/legato`; comments and tests left out) and fails on an agent tool's name in an identifier or a string. A pattern that matches nothing fails, so name new eval files `eval*.go` or add a pattern.
 

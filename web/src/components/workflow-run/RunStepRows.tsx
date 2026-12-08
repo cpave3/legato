@@ -10,6 +10,7 @@ import { cn } from "../../lib/utils"
 import { redact } from "../workflow-canvas/canvasStyles"
 import { ValueList } from "../workflow-canvas/ValueList"
 import { Artifact } from "./RunArtifact"
+import { StepTraceSection } from "./RunTrace"
 import { asStepLike, attemptLabel, objectEntries, runLink, stepDuration, stepOutputs } from "./runParts"
 
 // ValueSection is a step's inputs or outputs under their heading.
@@ -56,6 +57,7 @@ function StepDetails({ step, attempts, artifacts, context }: { step: WorkflowSte
     <ValueSection title="Outputs" values={outputs} secrets={secrets} />
     {shownArtifacts.length > 0 && <div className="grid gap-2">{shownArtifacts.map(artifact => <Artifact key={artifact.id} artifact={artifact} />)}</div>}
     <AgentAttempts attempts={agentAttempts} secrets={secrets} />
+    <StepTraceSection path={stepPathOf(step)} />
     {empty && <p className="text-lw-faint">No inputs or outputs</p>}
   </div>
 }

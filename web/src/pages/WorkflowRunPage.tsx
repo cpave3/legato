@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { useParams } from "react-router-dom"
 import { useWorkflowRun } from "../hooks/useWorkflow"
+import { RunTraceContext, useRunTrace } from "../hooks/useRunTrace"
 import { useServer } from "../hooks/useServer"
 import { useNow } from "../hooks/useNow"
 import { useMediaQuery } from "../hooks/useMediaQuery"
@@ -172,6 +173,7 @@ export function WorkflowRunPage() {
   const [graphOn, setGraphOn] = useState(false)
   const selection = useSelection()
   const graph = useRunGraphExtras(data, now)
+  const trace = useRunTrace(runId, data)
   if (loading || !data) return <DetailPage header={<WorkflowItemHeader back={allRuns} />}>
     {loading ? <LoadingState label="Loading the workflow run…" /> : <InlineNotice variant="error">
       <p className="m-0">Could not load the run: {error || "no run has this ID"}</p>
@@ -194,7 +196,9 @@ export function WorkflowRunPage() {
     nowPanel: <Now key={graphKey} view={data} runId={runId} refresh={refresh} now={now} secrets={secrets} />,
     inputs: objectEntries(run.inputs_json).filter(([, value]) => value !== "" && value !== null),
   }
-  if (graph.graph && (!narrow || graphOn)) return <RunCanvas page={page} graph={graph} selection={selection} narrow={narrow} onList={() => setGraphOn(false)} />
+  // Each step's trace (LEG-910) is read once for the page and shown in its
+  // row in the list and its panel beside the graph.
+  if (graph.graph && (!narrow || graphOn)) return <RunTraceContext.Provider value={trace}><RunCanvas page={page} graph={graph} selection={selection} narrow={narrow} onList={() => setGraphOn(false)} /></RunTraceContext.Provider>
   const needsYou = graph.graph && <NeedsYouList rows={graph.needsYou} steps={data.steps ?? []} runId={runId} refresh={refresh} onFocus={selection.focusNode} />
-  return <RunList page={page} needsYou={needsYou} onGraph={graph.graph ? () => setGraphOn(true) : undefined} />
+  return <RunTraceContext.Provider value={trace}><RunList page={page} needsYou={needsYou} onGraph={graph.graph ? () => setGraphOn(true) : undefined} /></RunTraceContext.Provider>
 }
