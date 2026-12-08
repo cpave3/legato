@@ -213,6 +213,10 @@ type WatchEvent struct {
 	NothingRunning bool   `json:"nothing_running,omitempty"`
 	// Asks is the question or permission the agent waits on.
 	Asks string `json:"asks,omitempty"`
+	// Report says an agent's own message (WatchAgentMessage) is a report,
+	// which expects no answer; false is a question (LEG-1026), as every
+	// message an older Legato queued is read.
+	Report bool `json:"report,omitempty"`
 	// Detail is a note's text, or why a work item is where it is.
 	Detail string `json:"detail,omitempty"`
 	// Watched says the watch of an agent that exited goes on, for its work
@@ -803,8 +807,11 @@ func watchAdvice(events []WatchEvent, onMission bool) string {
 	if any(WatchEvent.concernsOperator) {
 		said = append(said, presenceAdvice(events, onMission))
 	}
-	if any(func(e WatchEvent) bool { return e.Kind == WatchAgentMessage }) {
-		said = append(said, "Answer an agent's message by messaging it (legato agent message <task>), in a change set like any other.")
+	if any(func(e WatchEvent) bool { return e.Kind == WatchAgentMessage && !e.Report }) {
+		said = append(said, "Answer an agent's question by messaging it (legato agent message <task>), in a change set like any other.")
+	}
+	if any(func(e WatchEvent) bool { return e.Kind == WatchAgentMessage && e.Report }) {
+		said = append(said, "A report needs no answer: pass on what matters; do not message the agent only to acknowledge it.")
 	}
 	if any(WatchEvent.asksOperator) {
 		never := "Never answer a permission prompt yourself."
@@ -847,7 +854,10 @@ func (e WatchEvent) text() string {
 	case WatchWork:
 		return workLine(e)
 	case WatchAgentMessage:
-		return fmt.Sprintf("- %s sent you a message (message_reeve): %q\n", name, e.Detail)
+		if e.Report {
+			return fmt.Sprintf("- %s reports (message_reeve; no answer expected): %q\n", name, e.Detail)
+		}
+		return fmt.Sprintf("- %s asks you (message_reeve; it waits for your answer): %q\n", name, e.Detail)
 	case WatchNote:
 		return fmt.Sprintf("- %s added a note: %q\n", name, e.Detail)
 	case WatchOperatorItem:
@@ -949,9 +959,26 @@ const (
 	ReeveMessageWaiting = "waiting"
 )
 
+// The kinds of an agent's message to the Reeve (LEG-1026).
+const (
+	// ReeveMessageQuestion asks the Reeve something the agent needs
+	// answered: the agent waits on the Reeve until it or the operator
+	// answers.
+	ReeveMessageQuestion = "question"
+	// ReeveMessageReport tells the Reeve what the agent did (a final status
+	// report is one): no answer is expected, so it opens no wait.
+	ReeveMessageReport = "report"
+)
+
 // ReeveMessageOutcome is what became of an agent's message to the Reeve.
 type ReeveMessageOutcome struct {
 	State string `json:"state"`
+	// Waits says the agent now waits on the Reeve's answer: a question from
+	// an agent that is not finished.
+	Waits bool `json:"waits"`
+	// Finished says a question opened no wait because the agent's stage is
+	// Finished: a finished agent is not waiting.
+	Finished bool `json:"finished,omitempty"`
 }
 
 // MessageReeve queues an agent's message to this instance's Reeve (the
@@ -959,9 +986,16 @@ type ReeveMessageOutcome struct {
 // it between the Reeve's turns, beside what watched agents did, and resumes
 // a suspended session for it. It needs only the store, so it works from
 // any process: the host's broker or an agent's own `legato mcp serve`.
-func MessageReeve(ctx context.Context, db *store.Store, taskID, executionID, text string, at time.Time) (ReeveMessageOutcome, error) {
+// kind is ReeveMessageQuestion or ReeveMessageReport; empty is a question,
+// so nothing that really asks is hidden.
+func MessageReeve(ctx context.Context, db *store.Store, taskID, executionID, kind, text string, at time.Time) (ReeveMessageOutcome, error) {
 	text = strings.TrimSpace(text)
+	if kind == "" {
+		kind = ReeveMessageQuestion
+	}
 	switch {
+	case kind != ReeveMessageQuestion && kind != ReeveMessageReport:
+		return ReeveMessageOutcome{}, fmt.Errorf("a message to the Reeve is a %q (you need its answer) or a %q (you tell it what you did), not %q", ReeveMessageQuestion, ReeveMessageReport, kind)
 	case text == "":
 		return ReeveMessageOutcome{}, errors.New("give the text of the message")
 	case len([]rune(text)) > ReeveMessageMax:
@@ -969,7 +1003,7 @@ func MessageReeve(ctx context.Context, db *store.Store, taskID, executionID, tex
 	case IsReeveTask(ctx, db, taskID):
 		return ReeveMessageOutcome{}, errors.New("this session is the Reeve's own")
 	}
-	e := WatchEvent{TaskID: taskID, Kind: WatchAgentMessage, At: at, Detail: text, ExecutionID: executionID}
+	e := WatchEvent{TaskID: taskID, Kind: WatchAgentMessage, At: at, Detail: text, ExecutionID: executionID, Report: kind == ReeveMessageReport}
 	if task, err := db.GetTask(ctx, taskID); err == nil {
 		e.Title = task.Title
 	}
@@ -977,17 +1011,36 @@ func MessageReeve(ctx context.Context, db *store.Store, taskID, executionID, tex
 	if err := db.QueueReeveWatchEvent(ctx, taskID, string(raw)); err != nil {
 		return ReeveMessageOutcome{}, err
 	}
-	// Its agent now waits on the Reeve's answer, until the Reeve or the
-	// operator turns to it (LEG-613).
-	if executionID != "" {
-		if err := db.OpenReeveWait(ctx, taskID, executionID, at); err != nil {
-			return ReeveMessageOutcome{}, err
+	var out ReeveMessageOutcome
+	// A question's agent now waits on the Reeve's answer, until the Reeve
+	// or the operator turns to it (LEG-613), unless it is finished: a
+	// finished agent is not waiting (LEG-1026).
+	if kind == ReeveMessageQuestion && executionID != "" {
+		if agentFinished(ctx, db, taskID, executionID) {
+			out.Finished = true
+		} else {
+			if err := db.OpenReeveWait(ctx, taskID, executionID, at); err != nil {
+				return ReeveMessageOutcome{}, err
+			}
+			out.Waits = true
+			NotifyReeveWaitChanged(taskID)
 		}
-		NotifyReeveWaitChanged(taskID)
 	}
 	current, err := db.CurrentReeveSession(ctx)
 	if err != nil || current == nil {
-		return ReeveMessageOutcome{State: ReeveMessageWaiting}, nil
+		out.State = ReeveMessageWaiting
+		return out, nil
 	}
-	return ReeveMessageOutcome{State: ReeveMessageQueued}, nil
+	out.State = ReeveMessageQueued
+	return out, nil
+}
+
+// agentFinished says the running agent of an execution has reached the
+// stage Finished.
+func agentFinished(ctx context.Context, db *store.Store, taskID, executionID string) bool {
+	session, err := db.GetRunningAgentSession(ctx, taskID, executionID)
+	if err != nil || session == nil || session.ExecutionID != executionID {
+		return false
+	}
+	return session.WorkStage == store.WorkStageFinished
 }

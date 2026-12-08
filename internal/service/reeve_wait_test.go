@@ -50,7 +50,7 @@ func (f *reeveWaitFixture) activity(t *testing.T, activity string) {
 
 func (f *reeveWaitFixture) ask(t *testing.T, at time.Time) {
 	t.Helper()
-	if _, err := MessageReeve(context.Background(), f.db, "T-1", f.exec, "Which shape: one PR or a stack?", at); err != nil {
+	if _, err := MessageReeve(context.Background(), f.db, "T-1", f.exec, ReeveMessageQuestion, "Which shape: one PR or a stack?", at); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -68,6 +68,51 @@ func (f *reeveWaitFixture) agent(t *testing.T) AgentSession {
 	}
 	t.Fatal("T-1 is not listed")
 	return AgentSession{}
+}
+
+// A report is not a question: an agent that tells the Reeve what it did
+// does not wait on the Reeve (LEG-1026), however long no one answers.
+func TestAReportToTheReeveIsNotAWait(t *testing.T) {
+	t.Parallel()
+	f := newReeveWaitFixture(t)
+	out, err := MessageReeve(context.Background(), f.db, "T-1", f.exec, ReeveMessageReport, "Draft PR #12 is open; the step is complete.", time.Now().UTC().Add(-3*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Waits {
+		t.Fatal("a report says the agent waits on the Reeve")
+	}
+	if a := f.agent(t); a.ReeveWait != "" || a.ReeveWaitSince != nil || a.Glance() != GlanceYourTurn {
+		t.Fatalf("after a report: wait %q since %v, glance %q", a.ReeveWait, a.ReeveWaitSince, a.Glance())
+	}
+	if _, err := MessageReeve(context.Background(), f.db, "T-1", f.exec, "status", "hello", time.Now().UTC()); err == nil {
+		t.Fatal("a message of no known kind was queued")
+	}
+}
+
+// A finished agent is not waiting: a question asked once its stage is
+// Finished opens no wait, and the result says why (LEG-1026).
+func TestAQuestionFromAFinishedAgentIsNotAWait(t *testing.T) {
+	t.Parallel()
+	f := newReeveWaitFixture(t)
+	ctx := context.Background()
+	session, err := f.db.GetAgentSessionByTaskID(ctx, "T-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReportWorkStage(ctx, f.db, *session, store.WorkStageFinished, "PR #12 open"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := MessageReeve(ctx, f.db, "T-1", f.exec, ReeveMessageQuestion, "Anything else?", time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Waits || !out.Finished {
+		t.Fatalf("outcome %+v, want no wait because finished", out)
+	}
+	if a := f.agent(t); a.ReeveWaitSince != nil {
+		t.Fatalf("a finished agent's question opened a wait since %v", a.ReeveWaitSince)
+	}
 }
 
 func TestAnAgentThatAskedTheReeveAndStoppedWaitsOnTheReeve(t *testing.T) {
@@ -227,7 +272,7 @@ func TestTheWatcherSaysWhenAReeveWaitGoesUnanswered(t *testing.T) {
 	f.watch = NewReeveWatcher(ReeveWatcherOptions{Store: f.db, Deliver: func(context.Context, string) error { return nil },
 		Now: func() time.Time { return f.now }, WaitsDue: func() { due++ }})
 	f.activity(t, f.reeve, store.ActivityWorking)
-	if _, err := MessageReeve(context.Background(), f.db, f.task, "ex-"+f.task, "One PR or two?", f.now); err != nil {
+	if _, err := MessageReeve(context.Background(), f.db, f.task, "ex-"+f.task, ReeveMessageQuestion, "One PR or two?", f.now); err != nil {
 		t.Fatal(err)
 	}
 	f.after(t, ReeveWatchCheckEvery)

@@ -419,14 +419,38 @@ func TestEveryAgentTheReeveStartsCanMessageIt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := listedDescription(t, listed, "message_reeve"); !strings.Contains(got, "this Legato's Reeve") {
+		got := listedDescription(t, listed, "message_reeve")
+		if !strings.Contains(got, "this Legato's Reeve") {
 			t.Fatalf("%s is not offered message_reeve for its own Reeve: %q", task, got)
 		}
-		got, err := call(h, tokens[task], "mcp.call", map[string]any{"name": "message_reeve", "arguments": map[string]any{"text": "Report from " + task}})
+		// It says which kind a final status report is, and how long the
+		// Reeve has (LEG-1026).
+		for _, want := range []string{"A final status report is a report", "15 minutes"} {
+			if !strings.Contains(got, want) {
+				t.Fatalf("message_reeve's description does not say %q: %q", want, got)
+			}
+		}
+		// A message must say its kind: none is refused by the schema, any
+		// other is refused naming both.
+		missing, err := call(h, tokens[task], "mcp.call", map[string]any{"name": "message_reeve", "arguments": map[string]any{"text": "Hello"}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		raw, _ := json.Marshal(got)
+		if raw, _ := json.Marshal(missing); !strings.Contains(string(raw), `"is_error":true`) {
+			t.Fatalf("%s: message_reeve without a kind = %s", task, raw)
+		}
+		refused, err := call(h, tokens[task], "mcp.call", map[string]any{"name": "message_reeve", "arguments": map[string]any{"kind": "status", "text": "Hello"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if raw, _ := json.Marshal(refused); !strings.Contains(string(raw), `"is_error":true`) || !strings.Contains(string(raw), `\"question\"`) || !strings.Contains(string(raw), `\"report\"`) {
+			t.Fatalf("%s: message_reeve of kind status = %s", task, raw)
+		}
+		got2, err := call(h, tokens[task], "mcp.call", map[string]any{"name": "message_reeve", "arguments": map[string]any{"kind": "question", "text": "Question from " + task}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := json.Marshal(got2)
 		if strings.Contains(string(raw), `"is_error":true`) {
 			t.Fatalf("%s: message_reeve = %s", task, raw)
 		}
