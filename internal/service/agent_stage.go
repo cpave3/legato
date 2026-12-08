@@ -334,6 +334,12 @@ func (s *WorkStageService) apply(ctx context.Context, place WorkStagePlace, next
 	if IsReeveTask(ctx, s.store, place.TaskID) {
 		return false, nil
 	}
+	// A finished agent is not waiting on the Reeve (LEG-1026). It ends the
+	// wait whether or not the stage is written: a step's Finished milestone
+	// after the agent reported Finished writes nothing.
+	if next.Stage == store.WorkStageFinished {
+		endReeveWait(ctx, s.store, place.TaskID, next.ExecutionID, store.ReeveWaitFinished)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	current, err := s.store.GetWorkStage(ctx, place)

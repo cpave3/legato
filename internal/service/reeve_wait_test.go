@@ -115,6 +115,67 @@ func TestAQuestionFromAFinishedAgentIsNotAWait(t *testing.T) {
 	}
 }
 
+// A finished agent is not waiting: reaching Finished ends a wait on the
+// Reeve, whether the agent reports it or its step's completion records it,
+// in either order (LEG-1026).
+func TestFinishedEndsAWaitOnTheReeve(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	session := func(t *testing.T, f *reeveWaitFixture) store.AgentSession {
+		t.Helper()
+		s, err := f.db.GetAgentSessionByTaskID(ctx, "T-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return *s
+	}
+	stepDone := func(t *testing.T, f *reeveWaitFixture) {
+		t.Helper()
+		if _, err := RecordWorkMilestone(ctx, f.db, TaskPlace("T-1", ""), WorkMilestone{
+			Stage: store.WorkStageFinished, Reason: "step build-macro done", ExecutionID: f.exec,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waits := func(t *testing.T, f *reeveWaitFixture) bool {
+		t.Helper()
+		return session(t, f).ReeveWaitSince != ""
+	}
+
+	// The agent reports Finished.
+	f := newReeveWaitFixture(t)
+	f.ask(t, time.Now().UTC())
+	if _, err := ReportWorkStage(ctx, f.db, session(t, f), store.WorkStageFinished, "PR #12 open"); err != nil {
+		t.Fatal(err)
+	}
+	if waits(t, f) {
+		t.Fatal("an agent that reported Finished still waits on the Reeve")
+	}
+
+	// Its step completes.
+	g := newReeveWaitFixture(t)
+	g.ask(t, time.Now().UTC())
+	stepDone(t, g)
+	if waits(t, g) {
+		t.Fatal("an agent whose step completed still waits on the Reeve")
+	}
+
+	// It reported Finished, then asked anyway (as a question an older
+	// Legato let open), then its step completes: the forward-only milestone
+	// writes nothing, but the wait still ends.
+	h := newReeveWaitFixture(t)
+	if _, err := ReportWorkStage(ctx, h.db, session(t, h), store.WorkStageFinished, "PR #12 open"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.db.OpenReeveWait(ctx, "T-1", h.exec, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	stepDone(t, h)
+	if waits(t, h) {
+		t.Fatal("a step completed after Finished left the wait on the Reeve")
+	}
+}
+
 func TestAnAgentThatAskedTheReeveAndStoppedWaitsOnTheReeve(t *testing.T) {
 	t.Parallel()
 	f := newReeveWaitFixture(t)
