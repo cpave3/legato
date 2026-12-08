@@ -159,7 +159,9 @@ func (s *UpdateService) Status(ctx context.Context) UpdateStatus {
 	mode := s.mode(ctx)
 	tools := make([]ToolStatus, 0, len(s.opts.Tools))
 	for _, tool := range s.opts.Tools {
-		tools = append(tools, tool.Status())
+		st := tool.Status()
+		st.RequiresConsent = requiresConsent(tool)
+		tools = append(tools, st)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -376,10 +378,11 @@ func (s *UpdateService) checkToolsWhenChanged(ctx context.Context, changed <-cha
 
 // keepToolsCurrent checks each tool and, in auto mode, installs a newer
 // release at once: a tool's file is replaced by renaming, so a run of it
-// that is under way is not disturbed and agents need not be waited for.
+// that is under way is not disturbed and agents need not be waited for. A
+// ConsentTool is only checked: it moves when the operator asks.
 func (s *UpdateService) keepToolsCurrent(ctx context.Context, mode string) {
 	for _, tool := range s.opts.Tools {
-		if st := tool.Check(ctx); mode == UpdateModeAuto && st.Available {
+		if st := tool.Check(ctx); mode == UpdateModeAuto && st.Available && !requiresConsent(tool) {
 			if err := tool.Apply(ctx); err != nil && ctx.Err() == nil {
 				log.Printf("updates: %v", err)
 			}
@@ -389,11 +392,20 @@ func (s *UpdateService) keepToolsCurrent(ctx context.Context, mode string) {
 
 // ApplyTool installs a tool's newest release: ErrToolNotManaged for a tool
 // the updater does not look after, ErrNoUpdate when nothing newer is out.
+// Once it is in place, this process hears EventToolsChanged, so what else
+// reads the tool (the knowledge base's ob) looks again.
 func (s *UpdateService) ApplyTool(ctx context.Context, name string) error {
 	for _, tool := range s.opts.Tools {
-		if tool.Name() == name {
-			return tool.Apply(ctx)
+		if tool.Name() != name {
+			continue
 		}
+		if err := tool.Apply(ctx); err != nil {
+			return err
+		}
+		if s.opts.Bus != nil {
+			s.opts.Bus.Publish(events.Event{Type: events.EventToolsChanged, At: time.Now()})
+		}
+		return nil
 	}
 	return ErrToolNotManaged
 }

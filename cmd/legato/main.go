@@ -681,7 +681,7 @@ func runServeCmd(args []string) int {
 	addr := ":" + port
 	srv := server.NewWithSwarm(boardSvc, agentSvc, tmuxMgr, addr, swarmSvc, bus, wd)
 	srv.SetAgentsOff(agentsOff)
-	doctorReports := startDoctorReports(cfg)
+	doctorReports := startDoctorReports(cfg, db)
 	srv.SetDoctor(doctorReports)
 	srv.SetWorkspaceDefaults(workspaceDefaults.Task, workspaceDefaults.Import)
 	srv.SetHotReloadBuildTrigger(configuredHotReloadBuildTrigger())
@@ -708,7 +708,7 @@ func runServeCmd(args []string) int {
 	srv.SetSkillService(skillService(cfg, db))
 	srv.SetManagedHookService(managedHookService(cfg, db))
 	srv.SetTintService(service.NewTintService(service.StringSetting{Settings: settingsFor(db)}))
-	srv.SetKnowledge(knowledgeFor(cfg, db))
+	srv.SetKnowledge(knowledgeOnBus(cfg, db, bus))
 	defer wireServerTheme(srv, db, bus)()
 	usage := subscriptionUsageFor(cfg, db, bus)
 	if usage != nil {
@@ -1195,7 +1195,7 @@ func runTUI() int {
 		} else {
 			webSrv = server.NewWithSwarm(boardSvc, agentSvc, tmuxMgr, ln.Addr().String(), swarmSvc, bus, wd)
 			webSrv.SetAgentsOff(agentsOff)
-			webDoctor := startDoctorReports(cfg)
+			webDoctor := startDoctorReports(cfg, db)
 			webSrv.SetDoctor(webDoctor)
 			webSrv.SetWorkspaceDefaults(workspaceDefaults.Task, workspaceDefaults.Import)
 			webSrv.SetHotReloadBuildTrigger(configuredHotReloadBuildTrigger())
@@ -1246,7 +1246,7 @@ func runTUI() int {
 			webSrv.SetSkillService(skillService(cfg, db))
 			webSrv.SetManagedHookService(managedHookService(cfg, db))
 			webSrv.SetTintService(service.NewTintService(service.StringSetting{Settings: settingsFor(db)}))
-			webSrv.SetKnowledge(knowledgeFor(cfg, db))
+			webSrv.SetKnowledge(knowledgeOnBus(cfg, db, bus))
 			defer wireServerTheme(webSrv, db, bus)()
 			if subscriptionUsage != nil {
 				webSrv.SetSubscriptionUsage(subscriptionUsage)

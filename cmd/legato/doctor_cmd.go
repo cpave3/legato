@@ -53,29 +53,21 @@ func claudeAccountDirs(cfg *config.Config) []string {
 // in use depends on.
 func doctorConfig(cfg *config.Config, workflows []*workflow.Definition) service.DoctorConfig {
 	out := service.DoctorConfig{
-		DefaultAgent:   firstNonEmpty(cfg.DefaultAgentTool(), "claude-code"),
-		SandboxEnabled: cfg.Agents.Sandbox.Enabled,
-		SandboxBackend: cfg.Agents.Sandbox.ResolvedBackend(runtime.GOOS),
-		ClaudeTokenSet: cfg.Agents.Sandbox.ClaudeToken != "",
-		RequiredBy:     map[string]string{},
-		ProfileDirs:    credentialProfileDirs(),
-		ClaudeModDir:   filepath.Join(config.ResolveDataDir(cfg), "claude-mod"),
-	}
-	// Where Claude Code keeps transcripts: the default login's and each
-	// account's, each once.
-	defaultClaude := os.Getenv("CLAUDE_CONFIG_DIR")
-	if defaultClaude == "" {
-		if home, err := os.UserHomeDir(); err == nil {
-			defaultClaude = filepath.Join(home, ".claude")
-		}
-	}
-	for _, dir := range append([]string{defaultClaude}, claudeAccountDirs(cfg)...) {
-		if dir != "" && !slices.Contains(out.ClaudeConfigDirs, dir) {
-			out.ClaudeConfigDirs = append(out.ClaudeConfigDirs, dir)
-		}
+		DefaultAgent:     firstNonEmpty(cfg.DefaultAgentTool(), "claude-code"),
+		SandboxEnabled:   cfg.Agents.Sandbox.Enabled,
+		SandboxBackend:   cfg.Agents.Sandbox.ResolvedBackend(runtime.GOOS),
+		ClaudeTokenSet:   cfg.Agents.Sandbox.ClaudeToken != "",
+		RequiredBy:       map[string]string{},
+		ProfileDirs:      credentialProfileDirs(),
+		ClaudeModDir:     filepath.Join(config.ResolveDataDir(cfg), "claude-mod"),
+		ClaudeConfigDirs: doctorClaudeConfigDirs(cfg),
 	}
 	if cfg.ReviewPasses.Enabled {
 		out.RequiredBy["profiles.app"] = "review passes (review_passes.enabled)"
+	}
+	if cfg.Knowledge.Obsidian.RunSync {
+		out.ObsidianRunSync = true
+		out.RequiredBy["ob"] = "Obsidian Sync (knowledge.obsidian.run_sync)"
 	}
 	if cfg.GitHub.Auth == "gh" {
 		out.RequiredBy["gh"] = "PR tracking (github.auth: gh)"
@@ -89,6 +81,24 @@ func doctorConfig(cfg *config.Config, workflows []*workflow.Definition) service.
 		}
 	}
 	return out
+}
+
+// doctorClaudeConfigDirs is where Claude Code keeps transcripts: the
+// default login's and each account's, each once.
+func doctorClaudeConfigDirs(cfg *config.Config) []string {
+	defaultClaude := os.Getenv("CLAUDE_CONFIG_DIR")
+	if defaultClaude == "" {
+		if home, err := os.UserHomeDir(); err == nil {
+			defaultClaude = filepath.Join(home, ".claude")
+		}
+	}
+	var dirs []string
+	for _, dir := range append([]string{defaultClaude}, claudeAccountDirs(cfg)...) {
+		if dir != "" && !slices.Contains(dirs, dir) {
+			dirs = append(dirs, dir)
+		}
+	}
+	return dirs
 }
 
 func runDoctorCmd(args []string) int {

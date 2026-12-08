@@ -59,6 +59,27 @@ type ToolStatus struct {
 	// Detail says what updating does, for Attention; "" for the tool's own
 	// update command.
 	Detail string `json:"detail,omitempty"`
+	// ActionLabel names what updating does where "Update <name>" would
+	// not (ob: "Move ob to 0.0.14", up or down); "" for the usual words.
+	ActionLabel string `json:"action_label,omitempty"`
+	// Quiet keeps the tool out of Attention: ob while Legato does not run
+	// Obsidian Sync.
+	Quiet bool `json:"quiet,omitempty"`
+	// RequiresConsent says the tool is installed or moved only when the
+	// operator asks, even in auto mode (ConsentTool).
+	RequiresConsent bool `json:"requires_consent,omitempty"`
+}
+
+// ConsentTool is a ManagedTool that the updater never applies by itself,
+// even in auto mode: only the operator's request moves it (ob).
+type ConsentTool interface {
+	RequiresConsent() bool
+}
+
+// requiresConsent reports whether tool waits for the operator's word.
+func requiresConsent(tool ManagedTool) bool {
+	c, ok := tool.(ConsentTool)
+	return ok && c.RequiresConsent()
 }
 
 // ManagedTool is a command-line tool the updater keeps current beside
@@ -94,6 +115,37 @@ type ToolUpdaterOptions struct {
 	Timeout time.Duration
 }
 
+// toolState is a managed tool's status as last checked, and whom to tell
+// when it changes.
+type toolState struct {
+	mu       sync.Mutex
+	status   ToolStatus
+	onChange func()
+}
+
+func (t *toolState) current() ToolStatus {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.status
+}
+
+func (t *toolState) set(st ToolStatus) ToolStatus {
+	t.mu.Lock()
+	t.status = st
+	notify := t.onChange
+	t.mu.Unlock()
+	if notify != nil {
+		notify()
+	}
+	return st
+}
+
+func (t *toolState) setOnChange(fn func()) {
+	t.mu.Lock()
+	t.onChange = fn
+	t.mu.Unlock()
+}
+
 // ToolUpdater keeps a command-line tool that updates itself current: it
 // finds it on Legato's PATH, asks it its version and whether a newer
 // release exists, and has it install that release. The tool downloads and
@@ -102,9 +154,7 @@ type ToolUpdater struct {
 	name    string
 	timeout time.Duration
 
-	mu       sync.Mutex
-	status   ToolStatus
-	onChange func()
+	toolState
 }
 
 // NewSTUpdater looks after Staccato's st, which updates itself with
@@ -122,18 +172,14 @@ func newToolUpdater(name string, opts ToolUpdaterOptions) *ToolUpdater {
 	if opts.Timeout <= 0 {
 		opts.Timeout = toolTimeout
 	}
-	return &ToolUpdater{name: name, timeout: opts.Timeout, status: ToolStatus{Name: name, State: UpdateUnchecked}}
+	return &ToolUpdater{name: name, timeout: opts.Timeout, toolState: toolState{status: ToolStatus{Name: name, State: UpdateUnchecked}}}
 }
 
 // Name is the tool's command.
 func (u *ToolUpdater) Name() string { return u.name }
 
 // Status is where the tool's updates stand.
-func (u *ToolUpdater) Status() ToolStatus {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return u.status
-}
+func (u *ToolUpdater) Status() ToolStatus { return u.current() }
 
 // Check finds the tool, asks its version and, for a release build, whether
 // a newer release exists.
@@ -207,23 +253,6 @@ func (u *ToolUpdater) Apply(ctx context.Context) error {
 		return errors.New(after.Error)
 	}
 	return nil
-}
-
-func (u *ToolUpdater) set(st ToolStatus) ToolStatus {
-	u.mu.Lock()
-	u.status = st
-	notify := u.onChange
-	u.mu.Unlock()
-	if notify != nil {
-		notify()
-	}
-	return st
-}
-
-func (u *ToolUpdater) setOnChange(fn func()) {
-	u.mu.Lock()
-	u.onChange = fn
-	u.mu.Unlock()
 }
 
 // run runs the tool and returns what it printed; a failure is its last

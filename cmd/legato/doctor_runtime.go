@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/cpave3/legato/config"
+	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
 )
 
@@ -40,11 +41,26 @@ func agentsOffReason(ctx context.Context, cfg *config.Config) string {
 }
 
 // startDoctorReports gives a web server the doctor's reports, read with
-// this process's configuration, and runs the checks once at start.
-func startDoctorReports(cfg *config.Config) *service.DoctorReports {
-	reports := service.NewDoctorReports(processDoctor(cfg), func() service.DoctorConfig {
-		return doctorConfigFor(cfg)
-	})
+// the effective configuration at each report, and runs the checks once at
+// start.
+func startDoctorReports(cfg *config.Config, db *store.Store) *service.DoctorReports {
+	reports := service.NewDoctorReports(processDoctor(cfg), doctorReportsConfig(cfg, db))
 	go reports.Recheck(context.Background())
 	return reports
+}
+
+// doctorReportsConfig is what the settings require of the machine, read
+// at each call from the live settings (the file, then the database), so
+// the Settings doctor agrees with legato doctor after a change. cfg stands
+// when the settings cannot be read.
+func doctorReportsConfig(cfg *config.Config, db *store.Store) func() service.DoctorConfig {
+	settings := settingsFor(db)
+	return func() service.DoctorConfig {
+		effective, err := settings.Effective(context.Background())
+		// codeeval-ignore lost-errors/error-to-success: the start-up configuration is the doctor's fallback; Settings reports a settings read that fails on its own.
+		if err != nil || effective == nil {
+			effective = cfg
+		}
+		return doctorConfigFor(effective)
+	}
 }

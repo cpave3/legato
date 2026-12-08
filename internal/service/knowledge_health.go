@@ -22,6 +22,9 @@ type KnowledgeHealthReport struct {
 	UnavailableSince *time.Time
 	ScanError        *string
 	Sync             KnowledgeSyncReport
+	// Ob is ob for Obsidian Sync (LEG-850): nil while Legato does not run
+	// it, else found at most a minute ago.
+	Ob *ObReport
 }
 
 // KnowledgeSyncReport is how Obsidian Sync, run by Legato, stands (LEG-848):
@@ -56,6 +59,7 @@ func (s *KnowledgeService) HealthReport(ctx context.Context) (KnowledgeHealthRep
 		return KnowledgeHealthReport{}, err
 	}
 	report.Sync = sync
+	report.Ob = s.obReport(ctx, sync.Enabled)
 	if report.Root == "" {
 		return report, nil
 	}

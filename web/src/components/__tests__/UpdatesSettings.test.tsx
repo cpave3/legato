@@ -157,4 +157,15 @@ describe("UpdatesSettings", () => {
     expect(screen.getByText(/Your own claude/)).toBeTruthy()
     expect(screen.queryByText(/Not a release build/)).toBeNull()
   })
+
+  it("lists ob and moves it to the tested version, saying which way", async () => {
+    render(<UpdatesSettings status={{ ...upToDate, tools: [
+      { name: "ob", managed: true, version: "0.1.0", latest: "0.0.14", available: true, state: "available",
+        action_label: "Move ob to 0.0.14", detail: "installed 0.1.0 is newer than the tested 0.0.14", requires_consent: true },
+    ] }} baseUrl="http://legato" />)
+    expect(screen.getByText("installed 0.1.0 is newer than the tested 0.0.14")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /Update ob/ })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Move ob to 0.0.14" }))
+    await waitFor(() => expect(mockApplyTool).toHaveBeenCalledWith("http://legato", "ob"))
+  })
 })
