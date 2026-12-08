@@ -11,6 +11,16 @@ interface RunningAgentState {
   loading: boolean
 }
 
+// readAgents reads every agent, or null when the server refuses (what is
+// shown stays). Anything but a list (a server too old, a proxy's page)
+// offers no agent.
+async function readAgents(baseUrl: string): Promise<AgentInfo[] | null> {
+  const res = await apiFetch(baseUrl, "/api/agents")
+  if (!res.ok) return null
+  const body: unknown = await res.json()
+  return Array.isArray(body) ? body as AgentInfo[] : []
+}
+
 // useSubjectAgent is the agent a page's subject leads to (subjectAgent),
 // kept current from the agents list the server pushes. It reads nothing for
 // a subject that names no agent and no task.
@@ -24,17 +34,9 @@ export function useSubjectAgent(subject: AgentSubject): SubjectAgent & { loading
   const [loading, setLoading] = useState(named)
 
   const refresh = useCallback(async () => {
-    if (!named) {
-      setAgents([])
-      setLoading(false)
-      return
-    }
     try {
-      const res = await apiFetch(baseUrl, "/api/agents")
-      if (!res.ok) return
-      // Anything but a list (a server too old, a proxy's page) offers no agent.
-      const body: unknown = await res.json()
-      setAgents(Array.isArray(body) ? body as AgentInfo[] : [])
+      const read = named ? await readAgents(baseUrl) : []
+      if (read) setAgents(read)
     } catch {
       // codeeval-ignore lost-errors/error-to-success: the button is a shortcut; without the list it is not offered, and the next agents_changed reads it again
       setAgents([])
