@@ -21,7 +21,7 @@ function TrialRow({ trial, now }: { trial: EvalTrial; now: number }) {
   const when = minutes < 1 ? "just now" : minutes < 60 ? `${minutes}m ago` : minutes < 1440 ? `${Math.floor(minutes / 60)}h ago` : `${Math.floor(minutes / 1440)}d ago`
   return <ListRow label={trial.id}
     meta={<><Chip>{trial.mode}</Chip><Chip tone={state.tone}>{state.label}</Chip><span title={new Date(trial.created_ms).toLocaleString()}>{when}</span></>}
-    title={<>Variant {trial.variant}</>}
+    title={trial.case ? <>{trial.case} · {trial.variant || "no variant"} · repeat {trial.repeat}</> : <>Variant {trial.variant}</>}
     summary={trial.reason && <ReasonLine reason={trial.reason} />}
     actions={trial.run_id && <Link to={`/workflows/runs/${encodeURIComponent(trial.run_id)}`} className="px-4 font-lw-mono text-xs text-lw-link hover:underline">Run {trial.run_id}</Link>}
     footer={trial.primary_run_id && <p className="m-0 px-4 pb-3 text-xs text-lw-text-2">Beside <Link to={`/workflows/runs/${encodeURIComponent(trial.primary_run_id)}`} className="font-lw-mono text-lw-link hover:underline">{trial.primary_run_id}</Link></p>} />

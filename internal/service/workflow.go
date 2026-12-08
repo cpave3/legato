@@ -55,6 +55,9 @@ type ResolvedWorkflowStep struct {
 	// "" for a run that is no trial: an agent step starts a trial's agent
 	// (trialSpawnOptions).
 	TrialMode string
+	// TrialDir is a pure trial's world, the folder an agent step that names
+	// none starts its agent in (LEG-927, placeInTrialWorld); "" otherwise.
+	TrialDir string
 }
 
 // hookOffs are the managed hooks the step and its workflow turn off for the

@@ -56,10 +56,19 @@ type EvalTrial struct {
 	Reason    string  `db:"reason" json:"reason,omitempty"`
 	CreatedMs int64   `db:"created_ms" json:"created_ms"`
 	UpdatedMs int64   `db:"updated_ms" json:"updated_ms"`
+	// A pure trial's (LEG-927): its case and repeat (from 1), the
+	// subject's definition as it was when the cell was made, and its world
+	// once made: the folder its agent works in and its fixture task.
+	CaseName       string `db:"case_name" json:"case,omitempty"`
+	Repeat         int    `db:"repeat_n" json:"repeat,omitempty"`
+	DefinitionJSON string `db:"definition_json" json:"-"`
+	WorldDir       string `db:"world_dir" json:"world_dir,omitempty"`
+	WorldTaskID    string `db:"world_task_id" json:"world_task_id,omitempty"`
 }
 
 const evalTrialColumns = `id, eval_name, eval_json, eval_digest, mode, variant_name, variant_json, primary_run_id,
-	inputs_json, due_at, run_id, status, reason, created_ms, updated_ms`
+	inputs_json, due_at, run_id, status, reason, created_ms, updated_ms,
+	case_name, repeat_n, definition_json, world_dir, world_task_id`
 
 // InsertEvalTrial records a trial; ErrEvalTrialExists when its eval already
 // has a shadow trial of the same primary run.
@@ -74,7 +83,8 @@ func (s *Store) InsertEvalTrial(ctx context.Context, trial EvalTrial) error {
 	}
 	result, err := s.db.NamedExecContext(ctx, `INSERT INTO eval_trials (`+evalTrialColumns+`)
 		VALUES (:id, :eval_name, :eval_json, :eval_digest, :mode, :variant_name, :variant_json, :primary_run_id,
-			:inputs_json, :due_at, :run_id, :status, :reason, :created_ms, :updated_ms)
+			:inputs_json, :due_at, :run_id, :status, :reason, :created_ms, :updated_ms,
+			:case_name, :repeat_n, :definition_json, :world_dir, :world_task_id)
 		ON CONFLICT DO NOTHING`, trial)
 	if err != nil {
 		return err
@@ -128,11 +138,12 @@ func (s *Store) PendingEvalTrials(ctx context.Context) ([]EvalTrial, error) {
 	return out, err
 }
 
-// SetEvalTrialRun records a pending trial's run and makes it applied. It
+// SetEvalTrialRun records a pending trial's run and makes it applied, its
+// reason cleared (a pure cell's queued or budget wait). It
 // is false when the trial already has a run or is no longer pending, so a
 // trial never gets two.
 func (s *Store) SetEvalTrialRun(ctx context.Context, id, runID string) (bool, error) {
-	result, err := s.db.ExecContext(ctx, `UPDATE eval_trials SET run_id = ?, status = 'applied', updated_ms = ?
+	result, err := s.db.ExecContext(ctx, `UPDATE eval_trials SET run_id = ?, status = 'applied', reason = '', updated_ms = ?
 		WHERE id = ? AND run_id IS NULL AND status = 'pending'`, runID, time.Now().UnixMilli(), id)
 	if err != nil {
 		return false, err
@@ -282,7 +293,8 @@ func (s *Store) PickRotateEvalTrial(ctx context.Context, evalName, runID string,
 		}
 		if _, err := tx.NamedExecContext(ctx, `INSERT INTO eval_trials (`+evalTrialColumns+`)
 			VALUES (:id, :eval_name, :eval_json, :eval_digest, :mode, :variant_name, :variant_json, :primary_run_id,
-				:inputs_json, :due_at, :run_id, :status, :reason, :created_ms, :updated_ms)`, trial); err != nil {
+				:inputs_json, :due_at, :run_id, :status, :reason, :created_ms, :updated_ms,
+			:case_name, :repeat_n, :definition_json, :world_dir, :world_task_id)`, trial); err != nil {
 			return RotateEvalChoice{}, err
 		}
 	}

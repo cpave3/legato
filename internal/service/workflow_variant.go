@@ -179,6 +179,10 @@ type EvalRunOptions struct {
 	// restart never starts a second (LEG-919). Its error leaves the run
 	// unstarted.
 	Recorded func(runID string) error
+	// RelatedTaskID is the card the run is for when no task input names
+	// one: a pure trial's fixture task (LEG-927), which its agents are
+	// attributed to.
+	RelatedTaskID string
 }
 
 // StartEvalRun starts a run for an eval: a trial when TrialMode says so,
@@ -187,7 +191,7 @@ func (s *WorkflowService) StartEvalRun(ctx context.Context, definition *workflow
 	if opts.TrialMode != "" && opts.TrialMode != store.TrialShadow && opts.TrialMode != store.TrialPure {
 		return nil, fmt.Errorf("trial mode must be %s, %s or none, not %q", store.TrialShadow, store.TrialPure, opts.TrialMode)
 	}
-	link := store.WorkflowRun{TrialMode: opts.TrialMode}
+	link := store.WorkflowRun{TrialMode: opts.TrialMode, RelatedTaskID: opts.RelatedTaskID}
 	if opts.Variant != nil {
 		data, err := json.Marshal(opts.Variant)
 		if err != nil {
