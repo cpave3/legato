@@ -796,6 +796,180 @@ func getJSON(t *testing.T, url string, dst any) {
 	}
 }
 
+func TestMCPToolCallsNamedByNameAndSingleUnderscoresMapToLegatoTools(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, func(o *Options) {
+		o.MCPServers = []MCPServer{
+			{Name: "legato", Command: "/bin/legato", Args: []string{"mcp", "serve"}},
+			{Name: "my_server", Command: "/bin/custom"},
+		}
+	})
+	h.agent.holdPrompts()
+	h.start()
+	h.bridge.Send("show card")
+	id := h.agent.turn()
+
+	// agy acp sends top-level "name": "mcp_legato_show_card" while "title" is the human toolSummary.
+	h.agent.update(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "c-card",
+		"name":          "mcp_legato_show_card",
+		"kind":          "other",
+		"title":         "Show comparison card",
+		"status":        "in_progress",
+		"rawInput":      map[string]any{"title": "Badge comparison", "html": "<b>hi</b>", "fallback_text": "hi"},
+	})
+	h.agent.update(map[string]any{
+		"sessionUpdate": "tool_call_update",
+		"toolCallId":    "c-card",
+		"name":          "mcp_legato_show_card",
+		"status":        "completed",
+		"content":       []any{map[string]any{"type": "content", "content": text("Shown as a card [legato-ui:ui-0123456789:1].")}},
+	})
+
+	h.agent.update(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "c-speak",
+		"name":          "mcp_legato_speak",
+		"kind":          "other",
+		"title":         "Speak reply",
+		"status":        "completed",
+		"rawInput":      map[string]any{"text": "All done."},
+	})
+
+	h.agent.update(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "c-burnlite",
+		"name":          "mcp_legato_burnlite__get_task",
+		"kind":          "other",
+		"title":         "Get task",
+		"status":        "completed",
+		"rawInput":      map[string]any{"taskId": "LEG-959"},
+	})
+
+	h.agent.update(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "c-custom",
+		"name":          "mcp_my_server_do_thing",
+		"kind":          "other",
+		"title":         "Do thing",
+		"status":        "completed",
+		"rawInput":      map[string]any{"arg": "x"},
+	})
+
+	h.event("tool_call_result", func(e map[string]any) bool { return e["callId"] == "c-custom" })
+	h.agent.endTurn(id, "end_turn")
+	h.event("run_finished", nil)
+
+	startCard := h.event("tool_call_start", func(e map[string]any) bool { return e["callId"] == "c-card" })
+	if startCard["name"] != "legato.show_card" {
+		t.Fatalf("card start name = %v, want legato.show_card", startCard["name"])
+	}
+
+	calls := map[string]snapshotToolCall{}
+	for _, call := range h.snapshot().ToolCalls {
+		calls[call.CallID] = call
+	}
+	if calls["c-card"].Name != "legato.show_card" || calls["c-card"].Args["title"] != "Badge comparison" {
+		t.Errorf("c-card = %+v", calls["c-card"])
+	}
+	if out, _ := calls["c-card"].Result["output"].(string); !strings.Contains(out, "[legato-ui:ui-0123456789:1]") {
+		t.Errorf("c-card result = %+v", calls["c-card"].Result)
+	}
+	if calls["c-speak"].Name != "speak" {
+		t.Errorf("c-speak name = %q, want speak", calls["c-speak"].Name)
+	}
+	if calls["c-burnlite"].Name != "legato.burnlite__get_task" {
+		t.Errorf("c-burnlite name = %q, want legato.burnlite__get_task", calls["c-burnlite"].Name)
+	}
+	if calls["c-custom"].Name != "my_server.do_thing" {
+		t.Errorf("c-custom name = %q, want my_server.do_thing", calls["c-custom"].Name)
+	}
+}
+
+func TestBackgroundExecuteCallsBecomeBackgroundShells(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil)
+	h.agent.holdPrompts()
+	h.start()
+	h.bridge.Send("watch ci")
+	id := h.agent.turn()
+
+	// Path 1: IsDaemon: true promotes immediately to a running background shell.
+	h.agent.update(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "c-bg1",
+		"name":          "run_command",
+		"kind":          "execute",
+		"title":         "npm run dev",
+		"status":        "in_progress",
+		"rawInput":      map[string]any{"CommandLine": "npm run dev", "IsDaemon": true, "toolSummary": "Dev server"},
+	})
+	h.event("tool_call_result", func(e map[string]any) bool { return e["callId"] == "c-bg1" })
+	h.event("background_shell", func(e map[string]any) bool {
+		shell, _ := e["shell"].(map[string]any)
+		return shell["shellId"] == "c-bg1" && shell["status"] == "running" && shell["description"] == "Dev server"
+	})
+
+	// Path 2: ordinary execute call starts foreground, then agent replies while it is still open.
+	h.agent.update(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "c-bg2",
+		"name":          "run_command",
+		"kind":          "execute",
+		"title":         "gh pr checks 660 --watch",
+		"status":        "in_progress",
+		"rawInput":      map[string]any{"CommandLine": "gh pr checks 660 --watch", "WaitMsBeforeAsync": 500, "toolSummary": "Watch PR CI"},
+	})
+	h.event("tool_call_start", func(e map[string]any) bool { return e["callId"] == "c-bg2" })
+	if snap := h.snapshot(); len(snap.BackgroundShells) != 1 {
+		t.Fatalf("foreground execute promoted too early: %+v", snap.BackgroundShells)
+	}
+
+	// Agent speaks while c-bg2 is still in_progress -> c-bg2 is now running in background.
+	h.agent.update(map[string]any{"sessionUpdate": "agent_message_chunk", "content": text("Watching CI in the background.")})
+	h.event("tool_call_result", func(e map[string]any) bool { return e["callId"] == "c-bg2" })
+	h.event("background_shell", func(e map[string]any) bool {
+		shell, _ := e["shell"].(map[string]any)
+		return shell["shellId"] == "c-bg2" && shell["status"] == "running" && shell["command"] == "gh pr checks 660 --watch"
+	})
+
+	// Later, c-bg1 exits cleanly and c-bg2 fails with exit code 1.
+	h.agent.update(map[string]any{
+		"sessionUpdate": "tool_call_update",
+		"toolCallId":    "c-bg1",
+		"status":        "completed",
+		"rawOutput":     map[string]any{"exit_code": 0, "stdout": "stopped cleanly\n"},
+		"content":       []any{map[string]any{"type": "content", "content": text("stopped cleanly\n")}},
+	})
+	h.agent.update(map[string]any{
+		"sessionUpdate": "tool_call_update",
+		"toolCallId":    "c-bg2",
+		"status":        "failed",
+		"rawOutput":     map[string]any{"exit_code": 1},
+		"content":       []any{map[string]any{"type": "content", "content": text("check failed\n")}},
+	})
+	h.event("background_shell_output", func(e map[string]any) bool { return e["shellId"] == "c-bg2" && e["chunk"] == "check failed\n" })
+	h.event("background_shell", func(e map[string]any) bool {
+		shell, _ := e["shell"].(map[string]any)
+		return shell["shellId"] == "c-bg2" && shell["status"] == "exited"
+	})
+
+	h.agent.endTurn(id, "end_turn")
+	h.event("run_finished", nil)
+
+	snap := h.snapshot()
+	if len(snap.BackgroundShells) != 2 {
+		t.Fatalf("backgroundShells = %+v", snap.BackgroundShells)
+	}
+	if snap.BackgroundShells[0].ShellID != "c-bg1" || snap.BackgroundShells[0].Status != "exited" || snap.BackgroundShells[0].ExitCode == nil || *snap.BackgroundShells[0].ExitCode != 0 || snap.BackgroundShells[0].Output.Text != "stopped cleanly\n" {
+		t.Errorf("shell[0] = %+v", snap.BackgroundShells[0])
+	}
+	if snap.BackgroundShells[1].ShellID != "c-bg2" || snap.BackgroundShells[1].Status != "exited" || snap.BackgroundShells[1].ExitCode == nil || *snap.BackgroundShells[1].ExitCode != 1 || snap.BackgroundShells[1].Output.Text != "check failed\n" {
+		t.Errorf("shell[1] = %+v", snap.BackgroundShells[1])
+	}
+}
+
 func readSSEUntil(t *testing.T, body io.Reader, want map[string]bool) map[string]map[string]any {
 	t.Helper()
 	found := map[string]map[string]any{}

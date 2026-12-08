@@ -259,6 +259,12 @@ func New(opts Options) *Bridge {
 		opts.Profile.ModelProvider = opts.Profile.Kind
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	serverNames := make([]string, 0, len(opts.MCPServers))
+	for _, srv := range opts.MCPServers {
+		if srv.Name != "" {
+			serverNames = append(serverNames, srv.Name)
+		}
+	}
 	b := &Bridge{
 		opts:       opts,
 		profile:    opts.Profile,
@@ -270,7 +276,7 @@ func New(opts Options) *Bridge {
 		closed:     make(chan struct{}),
 		ended:      make(chan struct{}),
 		activities: make(chan string, 64),
-		session:    newSession(opts.CWD),
+		session:    newSession(opts.CWD, serverNames...),
 		stream:     replaystream.New(randomHex(4), replayLimit, subscriberBuffer),
 	}
 	b.activityWG.Add(1)
@@ -408,7 +414,7 @@ func (b *Bridge) load(ctx context.Context, resume string, servers []MCPServer) (
 		return true, nil
 	}
 	// What a failed load replayed is not this session's history.
-	b.session = newSession(b.opts.CWD)
+	b.session = newSession(b.opts.CWD, b.session.mcpServers...)
 	b.publish([]nativeEvent{{"type": "run_finished", "reason": "reset"}})
 	b.mu.Unlock()
 	switch {

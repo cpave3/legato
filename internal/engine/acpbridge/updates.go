@@ -12,10 +12,14 @@ import (
 // b.mu held.
 var updateHandlers = map[string]func(b *Bridge, update sessionUpdate) []nativeEvent{
 	"agent_message_chunk": func(b *Bridge, u sessionUpdate) []nativeEvent {
-		return append(b.session.settleReplayedUser(), b.session.chunk(itemAssistant, blockText(u.Content))...)
+		out := b.session.promoteRunningExecutes(b.now().UnixMilli())
+		out = append(out, b.session.settleReplayedUser()...)
+		return append(out, b.session.chunk(itemAssistant, blockText(u.Content))...)
 	},
 	"agent_thought_chunk": func(b *Bridge, u sessionUpdate) []nativeEvent {
-		return append(b.session.settleReplayedUser(), b.session.chunk(itemReasoning, blockText(u.Content))...)
+		out := b.session.promoteRunningExecutes(b.now().UnixMilli())
+		out = append(out, b.session.settleReplayedUser()...)
+		return append(out, b.session.chunk(itemReasoning, blockText(u.Content))...)
 	},
 	// The bridge is the session's only client, and shows what it sends as
 	// it sends it. A user message is news only in a replayed history.
@@ -185,7 +189,7 @@ func (s *session) applyTool(fields toolFields, now int64) []nativeEvent {
 	if !known || s.items[index].tool == nil {
 		call := &toolCall{callID: fields.ToolCallID, startedAt: now}
 		call.acp.merge(fields)
-		call.name, call.args, call.summary = call.acp.native()
+		call.name, call.args, call.summary = call.acp.native(s.mcpServers...)
 		index = s.add(item{kind: itemTool, id: fields.ToolCallID, tool: call, settled: true})
 		out = append(out, nativeEvent{
 			"type": "tool_call_start", "callId": call.callID, "name": call.name, "args": call.args,
@@ -197,12 +201,18 @@ func (s *session) applyTool(fields toolFields, now int64) []nativeEvent {
 		if call.result == nil {
 			// What the call is grows as it is drafted; the panel reads it
 			// from the snapshot.
-			_, call.args, call.summary = call.acp.native()
+			_, call.args, call.summary = call.acp.native(s.mcpServers...)
 		}
 	}
 	call := s.items[index].tool
-	if call.result != nil || !call.acp.settled() {
+	if !call.acp.settled() {
+		if call.result == nil && call.name == nativeBash && call.acp.isBackground() && !s.hasPendingForCall(call.callID) {
+			out = append(out, s.promoteShell(call, now)...)
+		}
 		return out
+	}
+	if call.result != nil {
+		return append(out, s.finishShell(call, now)...)
 	}
 	call.result = call.acp.result()
 	call.endedAt = now

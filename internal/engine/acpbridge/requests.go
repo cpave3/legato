@@ -142,7 +142,7 @@ func (s *session) permissionRequest(id json.RawMessage, params permissionParams)
 		call = s.items[index].tool.acp
 	}
 	call.merge(params.ToolCall)
-	name, args, summary := call.native()
+	name, args, summary := call.native(s.mcpServers...)
 	raised.tool = name
 	switch name {
 	case nativeBash:
