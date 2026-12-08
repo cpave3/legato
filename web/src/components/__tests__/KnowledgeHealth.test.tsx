@@ -5,9 +5,11 @@ import type { KnowledgeHealth as Health, KnowledgeSync } from "../../lib/knowled
 
 const mockFetch = vi.fn()
 const mockRetry = vi.fn()
+const mockConfirm = vi.fn()
 vi.mock("../../lib/knowledge", () => ({
   fetchKnowledgeHealth: (...a: unknown[]) => mockFetch(...a),
   retryKnowledgeSync: (...a: unknown[]) => mockRetry(...a),
+  confirmDesktopApp: (...a: unknown[]) => mockConfirm(...a),
 }))
 
 import { KnowledgeHealth } from "../settings/KnowledgeHealth"
@@ -19,13 +21,19 @@ function health(over: Partial<Health>): Health {
     configured: true, driver: "obsidian", vault: "/home/x/vault", folder: "legato", root: "/home/x/vault/legato",
     state: "ok", detail: "",
     last_scan_at: null, page_count: null, conflicted: null, unavailable_since: null, error: null,
-    sync: { enabled: false, state: "stopped", detail: "turned off in Settings", since: null, last_synced_at: null, retry_offered: false },
+    sync: {
+      enabled: false, state: "stopped", detail: "turned off in Settings", since: null, last_synced_at: null, retry_offered: false,
+      vault: "~/vault", duplicate: null, needs_confirmation: false, known: [],
+    },
     ...over,
   }
 }
 
 function synced(over: Partial<KnowledgeSync>): Health {
-  return health({ sync: { enabled: true, state: "running", detail: "", since: "2026-12-05T04:00:00Z", last_synced_at: null, retry_offered: false, ...over } })
+  return health({ sync: {
+    enabled: true, state: "running", detail: "", since: "2026-12-05T04:00:00Z", last_synced_at: null, retry_offered: false,
+    vault: "~/vault", duplicate: null, needs_confirmation: false, known: [], ...over,
+  } })
 }
 
 function show() {
@@ -36,6 +44,7 @@ describe("KnowledgeHealth", () => {
   beforeEach(() => {
     mockFetch.mockReset()
     mockRetry.mockReset()
+    mockConfirm.mockReset()
     vi.useFakeTimers({ toFake: ["Date"] })
     vi.setSystemTime(now)
   })
@@ -101,7 +110,10 @@ describe("KnowledgeHealth", () => {
     [synced({ state: "restarting", detail: "ob exited (exit code 1); trying again in 5s" }), "ob stopped; Legato starts it again shortly.", false],
     [synced({ state: "not_logged_in", detail: "run ob login on this host", retry_offered: true }), "Not logged in to Obsidian. Run ob login on this host, then Try again.", true],
     [synced({ state: "not_set_up", detail: "run ob sync-setup --path /home/x/vault on this host", retry_offered: true }), "Obsidian Sync is not set up for this vault. Run ob sync-setup --path /home/x/vault on this host, then Try again.", true],
-    [synced({ state: "another_sync", detail: "another ob sync is running for this vault", retry_offered: true }), "Another ob sync runs for this vault. Stop it, then Try again.", true],
+    [synced({ state: "another_sync", detail: "the Obsidian app (flatpak) is running with /home/x/vault open", retry_offered: true, duplicate: { kind: "flatpak", path: "/home/x/vault", detected_at: "2026-12-05T04:00:00Z" } }), "Another sync of this vault was found: flatpak at /home/x/vault. Stop it, then Try again.", true],
+    [synced({ state: "another_sync", detail: "cannot check for the Obsidian app on this system", retry_offered: true, duplicate: { kind: "unsupported", path: "", detected_at: "2026-12-05T04:00:00Z" } }), "Another sync of this vault was found: cannot check for the Obsidian app on this system.", true],
+    [synced({ state: "another_sync", detail: "the Obsidian app (native) is running with /home/x/vault open", retry_offered: true }), "The other sync is gone. Press Try again to start.", true],
+    [synced({ state: "needs_confirmation", needs_confirmation: true, known: [{ kind: "native", path: "/home/x/vault", unresolvable: false, error: "" }] }), "Obsidian Sync waits for you to confirm the Obsidian app on this machine.", false],
     [synced({ state: "auth_failing", detail: "ob cannot sign in to Obsidian; Legato stops it after 5 minutes of this" }), "ob cannot sign in to Obsidian. Legato stops it after 5 minutes of this.", false],
     [synced({ state: "auth_failing", detail: "stopped after 5 minutes of failed sign-in", retry_offered: true }), "Legato stopped ob after 5 minutes of failed sign-in. Run ob login on this host, then Try again.", true],
     [synced({ state: "not_installed", detail: "ob is not on Legato's PATH; install obsidian-headless@0.0.14", retry_offered: true }), "ob is not installed. Install it with npm install -g obsidian-headless@0.0.14, then Try again.", true],
@@ -135,5 +147,52 @@ describe("KnowledgeHealth", () => {
     show()
     fireEvent.click(await screen.findByRole("button", { name: "Try again" }))
     expect((await screen.findByRole("alert")).textContent).toContain("Could not ask Obsidian Sync to try again: connection refused")
+  })
+
+  it("asks to confirm the app, naming each install and vault, and saves the vault as typed", async () => {
+    mockFetch.mockResolvedValue(synced({
+      state: "needs_confirmation", needs_confirmation: true, known: [
+        { kind: "native", path: "/home/x/vault", unresolvable: false, error: "" },
+        { kind: "flatpak", path: "/run/user/1000/doc/ab12/vault", unresolvable: true, error: "" },
+        { kind: "snap", path: "/home/x/snap/obsidian/current/.config/obsidian", unresolvable: false, error: "could not read the app's known vaults" },
+      ],
+    }))
+    mockConfirm.mockResolvedValue("saved")
+    show()
+    const question = await screen.findByTestId("knowledge-sync-confirm")
+    expect(question.textContent).toContain("Obsidian (native) on this machine knows /home/x/vault")
+    expect(question.textContent).toContain("Obsidian (flatpak) on this machine knows /run/user/1000/doc/ab12/vault (a sandboxed path Legato cannot check)")
+    expect(question.textContent).toContain("Obsidian (snap): could not read the app's known vaults")
+    expect(question.textContent).toContain("Legato will sync ~/vault; the app must not sync it too. Confirm?")
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }))
+    await waitFor(() => expect(mockConfirm).toHaveBeenCalledWith("http://legato", "~/vault"))
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2))
+  })
+
+  it("asks while ob runs too, and never while it is not asked for", async () => {
+    mockFetch.mockResolvedValue(synced({ state: "synced", needs_confirmation: true, known: [{ kind: "native", path: "/home/x", unresolvable: false, error: "" }] }))
+    show()
+    expect((await screen.findByTestId("knowledge-sync-confirm")).textContent).toContain("Obsidian (native) on this machine knows /home/x")
+    cleanup()
+    mockFetch.mockResolvedValue(synced({ state: "running" }))
+    show()
+    await screen.findByTestId("knowledge-sync-state")
+    expect(screen.queryByTestId("knowledge-sync-confirm")).toBeNull()
+  })
+
+  it("says where to change a confirmation config.yaml pins", async () => {
+    mockFetch.mockResolvedValue(synced({ state: "needs_confirmation", needs_confirmation: true, known: [{ kind: "native", path: "/home/x/vault", unresolvable: false, error: "" }] }))
+    mockConfirm.mockResolvedValue("pinned")
+    show()
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm" }))
+    expect(await screen.findByText("Set in config.yaml: change it there")).toBeTruthy()
+  })
+
+  it("shows a failed confirmation as an error", async () => {
+    mockFetch.mockResolvedValue(synced({ state: "needs_confirmation", needs_confirmation: true, known: [{ kind: "native", path: "/home/x/vault", unresolvable: false, error: "" }] }))
+    mockConfirm.mockRejectedValue(new Error("connection refused"))
+    show()
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm" }))
+    expect((await screen.findByRole("alert")).textContent).toContain("Could not confirm the Obsidian app: connection refused")
   })
 })

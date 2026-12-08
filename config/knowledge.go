@@ -30,6 +30,10 @@ type KnowledgeObsidianConfig struct {
 	// RunSync has Legato run Obsidian Headless's `ob sync --continuous` for
 	// the vault (LEG-848): for a host with no Obsidian app.
 	RunSync bool `yaml:"run_sync"`
+	// DesktopConfirmed is the vault, as typed in Vault, for which the
+	// operator confirmed that the Obsidian app on this machine does not sync
+	// it too (LEG-849). It counts only while it equals Vault.
+	DesktopConfirmed string `yaml:"desktop_confirmed"`
 }
 
 // ValidateKnowledgeConfig refuses a knowledge setting no Legato could use:

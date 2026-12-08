@@ -68,12 +68,25 @@ The Knowledge card says how the sync stands:
 | ob stopped; Legato starts it again shortly. | Nothing, unless it goes on: the line under it says how `ob` ended. Legato waits 5 seconds, then 10, and up to 5 minutes between tries. |
 | Not logged in to Obsidian. | Run `ob login` on that machine, then press **Try again**. |
 | Obsidian Sync is not set up for this vault. | Run `ob sync-setup --path <vault>` on that machine, then **Try again**. |
-| Another ob sync runs for this vault. | Stop the other one, then **Try again**. |
+| Another sync of this vault was found: … at … | Stop the other sync (another `ob`, or the Obsidian app with the vault open), then **Try again**. See [Another sync of the vault](#another-sync-of-the-vault). |
+| The other sync is gone. Press Try again to start. | Press **Try again**. |
+| Obsidian Sync waits for you to confirm the Obsidian app on this machine. | Answer the question under it. See [Another sync of the vault](#another-sync-of-the-vault). |
 | ob cannot sign in to Obsidian. | Legato stops `ob` after 5 minutes of this. Then run `ob login` and press **Try again**. |
 | ob is not installed. | Install it (step 1), then **Try again**. |
 | Obsidian Sync is stopped: … | The reason follows: the switch is off, no vault is set, or the vault folder does not exist. |
 
-When the sync needs you (not logged in, not set up, another sync, not installed, or stopped for failed sign-in), [Attention](/legato/using/attention/) shows an alert that opens **Settings › Knowledge**. It goes once the sync runs again. Turning the switch off and on also tries again.
+When the sync needs you (not logged in, not set up, another sync, not installed, stopped for failed sign-in, or waiting for you to confirm the Obsidian app), [Attention](/legato/using/attention/) shows an alert that opens **Settings › Knowledge**. It goes once the sync runs again. Turning the switch off and on also tries again.
+
+### Another sync of the vault
+
+Two syncs of one folder can lose or duplicate your notes, so Legato never runs `ob` on a vault that something else on this machine syncs. Before it starts `ob`, and every 30 seconds after, it looks for:
+
+- **another `ob`** syncing the vault, or a vault that holds it;
+- **the Obsidian app running** (installed natively, as a Flatpak or as a Snap) with the vault, a vault that holds it, or a vault inside it open. Legato cannot read the app's own Sync settings, so an open vault counts whether or not the app syncs it.
+
+When it finds one, Legato does not start `ob`, or stops the one it runs, and the card says what it found and where. It does not start `ob` again by itself, even once the other sync has gone, so an app you open and close cannot make the sync stop and start: press **Try again**, or turn the switch off and on. On a system where Legato cannot check for the Obsidian app, it does not start `ob` at all.
+
+When the Obsidian app on this machine merely knows the vault (it has opened it before, but does not have it open now), Legato asks you once before it starts `ob`. The card names each install of the app and the vault it knows, and asks you to confirm that the app will not sync the vault too. **Confirm** saves the vault as **App confirmed for this vault**, and Legato starts `ob` within seconds. It asks again if you change the vault. Confirming does not let Legato run beside the app: while the app has the vault open, Legato still does not sync it.
 
 ## Agents and the knowledge base
 
@@ -199,6 +212,7 @@ A page that is no longer where it was written, because you moved, renamed or del
 - Legato indexes an Obsidian Sync conflicted copy as a page of its own, marks it as a conflicted copy in `knowledge_search` results, and counts the conflicted copies in **Settings › Knowledge**.
 - Each Legato, such as a [worker instance](/legato/running/instances/), has its own knowledge base setting and indexes its own copy of the vault. Nothing about the knowledge base goes with a [handoff](/legato/using/handoff/), and an agent on a worker with no knowledge base has no knowledge tools.
 - Detecting a Snap Obsidian rests on Obsidian's shipped code and has not been confirmed on a real install.
+- When Legato runs Obsidian Sync, it looks for another `ob` on the vault and on the folders that hold it, not on vaults inside it, and passes over a folder above the vault that it cannot look into.
 
 ### Obsidian Sync
 

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/obsidiansync"
+	"github.com/cpave3/legato/internal/engine/obsidianvault"
 	"github.com/cpave3/legato/internal/engine/store"
 )
 
@@ -30,6 +31,9 @@ const (
 	KnowledgeSyncAuthFailing  = "auth_failing"
 	KnowledgeSyncNotInstalled = "not_installed"
 	KnowledgeSyncStopped      = "stopped"
+	// KnowledgeSyncNeedsConfirmation: the desktop app knows the vault, and
+	// the operator has not confirmed it will not sync it too (LEG-849).
+	KnowledgeSyncNeedsConfirmation = "needs_confirmation"
 )
 
 const (
@@ -80,6 +84,9 @@ type KnowledgeSyncOptions struct {
 	// CommandLine reads a process's command line, to know an ob an earlier
 	// Legato left running (obsidiansync.ReadCommandLine when nil).
 	CommandLine func(pid int) (obsidiansync.CommandLine, error)
+	// DesktopApps lists the desktop app's installs (LEG-849);
+	// HostDesktopApps when nil.
+	DesktopApps func() ([]obsidianvault.DesktopApp, error)
 	Logf        func(string, ...any)
 }
 
@@ -99,6 +106,10 @@ type KnowledgeSync struct {
 	// retry request that write was to clear.
 	unsaved      bool
 	unsavedRetry *time.Time
+	// lastCheck is when checks 1-3 last ran; ownExit when this holder's ob
+	// last ended, or when it took the lock (LEG-849).
+	lastCheck time.Time
+	ownExit   time.Time
 }
 
 func NewKnowledgeSync(opts KnowledgeSyncOptions) *KnowledgeSync {
@@ -114,6 +125,9 @@ func NewKnowledgeSync(opts KnowledgeSyncOptions) *KnowledgeSync {
 	if opts.CommandLine == nil {
 		opts.CommandLine = obsidiansync.ReadCommandLine
 	}
+	if opts.DesktopApps == nil {
+		opts.DesktopApps = HostDesktopApps
+	}
 	if opts.Logf == nil {
 		opts.Logf = log.Printf
 	}
@@ -121,13 +135,25 @@ func NewKnowledgeSync(opts KnowledgeSyncOptions) *KnowledgeSync {
 }
 
 // Run supervises ob until ctx ends, then stops it and writes stopped. Only
-// the holder of knowledge-sync.lock runs it.
+// the holder of knowledge-sync.lock runs it, as soon as it takes the lock:
+// it stops an ob an earlier Legato left, then waits knowledgeSyncLockWait
+// before anything else, so a lock of Legato's own is never taken for
+// another sync (LEG-849).
 func (s *KnowledgeSync) Run(ctx context.Context) {
 	rec, err := s.opts.Store.KnowledgeSync(ctx)
 	if err != nil {
 		s.opts.Logf("knowledge: Obsidian Sync: read its state: %v", err)
 	}
 	s.rec = rec
+	if t, err := s.desired(ctx); err == nil && t.configured != "" {
+		s.stopOrphan(t.configured)
+	}
+	select {
+	case <-ctx.Done():
+		s.shutdown()
+		return
+	case <-s.opts.After(knowledgeSyncLockWait):
+	}
 	s.tick(ctx)
 	tick := s.opts.After(KnowledgeSyncTick)
 	for {
@@ -177,19 +203,26 @@ func (s *KnowledgeSync) tick(ctx context.Context) {
 	}
 	if s.proc != nil && s.vault != vault {
 		s.stopOb()
-		s.startOb(ctx, vault, nil)
+		s.startOb(ctx, target, nil)
 		return
 	}
-	if retry := row.RetryRequestedAt; retry != nil && s.retry(ctx, vault, retry) {
+	if s.opts.Now().Sub(s.lastCheck) >= knowledgeSyncCheckEvery && s.recheck(ctx, target) {
 		return
 	}
-	s.advance(ctx, vault)
+	if retry := row.RetryRequestedAt; retry != nil && s.retry(ctx, target, retry) {
+		return
+	}
+	s.advance(ctx, target)
 }
 
 // syncTarget is what the settings ask of the supervisor: the vault ob
 // should run on, or "" and why it should not run; configured is the vault
-// set, whether or not ob should run on it.
-type syncTarget struct{ vault, configured, why string }
+// set, whether or not ob should run on it; confirmed, whether the operator
+// confirmed the desktop app for it.
+type syncTarget struct {
+	vault, configured, why string
+	confirmed              bool
+}
 
 // desired reads the settings into a syncTarget.
 func (s *KnowledgeSync) desired(ctx context.Context) (syncTarget, error) {
@@ -198,7 +231,7 @@ func (s *KnowledgeSync) desired(ctx context.Context) (syncTarget, error) {
 		return syncTarget{}, err
 	}
 	o := cfg.Knowledge.Obsidian
-	t := syncTarget{configured: expandHome(o.Vault)}
+	t := syncTarget{configured: expandHome(o.Vault), confirmed: KnowledgeDesktopConfirmed(o)}
 	if o.Vault == "" {
 		t.configured = ""
 	}
@@ -226,8 +259,8 @@ func (s *KnowledgeSync) desired(ctx context.Context) (syncTarget, error) {
 
 // halt stops ob, and one an earlier Legato left on the configured vault
 // before its PID is forgotten, and writes stopped with why, clearing a
-// retry request and the sign-in clock: turning the switch on again starts
-// afresh.
+// retry request, the sign-in clock and the duplicate: turning the switch
+// on again starts afresh, with its checks.
 func (s *KnowledgeSync) halt(ctx context.Context, target syncTarget, retry *time.Time) {
 	why := target.why
 	s.stopOb()
@@ -235,7 +268,7 @@ func (s *KnowledgeSync) halt(ctx context.Context, target syncTarget, retry *time
 		s.stopOrphan(target.configured)
 	}
 	s.wait = 0
-	if s.rec.State == KnowledgeSyncStopped && s.rec.Detail == why && retry == nil {
+	if s.rec.State == KnowledgeSyncStopped && s.rec.Detail == why && retry == nil && s.rec.Duplicate == nil {
 		return
 	}
 	next := s.next(KnowledgeSyncStopped, why, 0)
@@ -258,12 +291,12 @@ func KnowledgeSyncWaitsForRetry(rec store.KnowledgeSyncRecord) bool {
 // retry consumes a retry request: in a state that waits for one, or while
 // ob waits to restart, a request made since the state began starts ob at
 // once; otherwise it is cleared and ignored. It says whether it started ob.
-func (s *KnowledgeSync) retry(ctx context.Context, vault string, retry *time.Time) bool {
+func (s *KnowledgeSync) retry(ctx context.Context, t syncTarget, retry *time.Time) bool {
 	waits := KnowledgeSyncWaitsForRetry(s.rec) || s.rec.State == KnowledgeSyncRestarting
 	if waits && (s.rec.Since == nil || retry.After(*s.rec.Since)) {
 		s.wait = 0
 		s.rec.AuthFailingSince = nil
-		s.startOb(ctx, vault, retry)
+		s.startOb(ctx, t, retry)
 		return true
 	}
 	s.set(ctx, s.rec, retry)
@@ -271,8 +304,8 @@ func (s *KnowledgeSync) retry(ctx context.Context, vault string, retry *time.Tim
 }
 
 // advance acts on the clocks: synced going stale, the sign-in limit, and
-// the restart wait.
-func (s *KnowledgeSync) advance(ctx context.Context, vault string) {
+// the restart wait; and on a confirmation, read each tick.
+func (s *KnowledgeSync) advance(ctx context.Context, t syncTarget) {
 	now := s.opts.Now()
 	switch {
 	case s.proc != nil:
@@ -281,8 +314,9 @@ func (s *KnowledgeSync) advance(ctx context.Context, vault string) {
 		s.authStop(ctx)
 	case s.rec.State == KnowledgeSyncRestarting && now.Before(s.restartAt):
 	case KnowledgeSyncWaitsForRetry(s.rec):
+	case s.rec.State == KnowledgeSyncNeedsConfirmation && !t.confirmed:
 	default:
-		s.startOb(ctx, vault, nil)
+		s.startOb(ctx, t, nil)
 	}
 }
 
@@ -312,9 +346,19 @@ func (s *KnowledgeSync) authStop(ctx context.Context) {
 	s.set(ctx, s.next(KnowledgeSyncAuthFailing, knowledgeSyncAuthStopDetail, 0), nil)
 }
 
-// startOb starts ob on vault, first stopping one an earlier Legato left
-// running there.
-func (s *KnowledgeSync) startOb(ctx context.Context, vault string, consumed *time.Time) {
+// startOb starts ob on the vault unless a check refuses it, first stopping
+// one an earlier Legato left running there.
+func (s *KnowledgeSync) startOb(ctx context.Context, t syncTarget, consumed *time.Time) {
+	s.startChecked(ctx, t, s.check(t.vault), consumed)
+}
+
+// startChecked starts ob after checks that found f. A start clears the
+// duplicate.
+func (s *KnowledgeSync) startChecked(ctx context.Context, t syncTarget, f knowledgeSyncFinding, consumed *time.Time) {
+	if s.refused(ctx, t, f, consumed) {
+		return
+	}
+	vault := t.vault
 	path, err := s.opts.Command()
 	if err != nil {
 		s.set(ctx, s.next(KnowledgeSyncNotInstalled, knowledgeSyncNotInstalled, 0), consumed)
@@ -354,7 +398,7 @@ func (s *KnowledgeSync) stopOb() {
 		return
 	}
 	s.proc.Stop(s.opts.After(knowledgeSyncStopGrace))
-	s.proc = nil
+	s.proc, s.ownExit = nil, s.opts.Now()
 }
 
 // line reads what ob printed.
@@ -383,14 +427,17 @@ func (s *KnowledgeSync) line(ctx context.Context, text string) {
 // exited reads how ob ended: the exits that wait for the operator, or a
 // restart after a wait.
 func (s *KnowledgeSync) exited(ctx context.Context, exit obsidiansync.Exit) {
-	s.proc = nil
+	s.proc, s.ownExit = nil, s.opts.Now()
 	switch {
 	case exit.Code == obsidiansync.ExitNotLoggedIn:
 		s.set(ctx, s.next(KnowledgeSyncNotLoggedIn, knowledgeSyncNotLoggedInDetail, 0), nil)
 	case exit.Code == obsidiansync.ExitNotSetUp:
 		s.set(ctx, s.next(KnowledgeSyncNotSetUp, fmt.Sprintf("run ob sync-setup --path %s on this host", s.vault), 0), nil)
 	case exit.Code == 1 && s.sawAnother:
-		s.set(ctx, s.next(KnowledgeSyncAnotherSync, knowledgeSyncAnotherDetail, 0), nil)
+		s.anotherSync(ctx, knowledgeSyncFinding{
+			dup:    &store.KnowledgeSyncDuplicate{Kind: KnowledgeSyncDuplicateOb, Path: s.vault, DetectedAt: s.opts.Now()},
+			detail: knowledgeSyncAnotherDetail,
+		}, nil)
 	default:
 		s.restartLater(ctx, fmt.Sprintf("ob exited (%s)", exit), nil)
 	}
@@ -417,7 +464,8 @@ func (s *KnowledgeSync) shutdown() {
 	s.set(context.Background(), s.next(KnowledgeSyncStopped, knowledgeSyncShutdownDetail, 0), nil)
 }
 
-// next is the row in a state, keeping the sign-in and synced times.
+// next is the row in a state, keeping the sign-in and synced times; the
+// duplicate is the caller's to set.
 func (s *KnowledgeSync) next(state, detail string, pid int) store.KnowledgeSyncRecord {
 	return store.KnowledgeSyncRecord{
 		State: state, Detail: detail, PID: pid, Since: s.rec.Since,

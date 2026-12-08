@@ -176,10 +176,11 @@ var settingLayout = map[string]settingPlace{
 	"learning.prompt_max_bytes":        {SectionLearn, "Advanced", UnitBytes},
 
 	// Knowledge.
-	"knowledge.driver":            {SectionKnowledge, GroupLead, ""},
-	"knowledge.obsidian.vault":    {SectionKnowledge, "Knowledge base", ""},
-	"knowledge.obsidian.folder":   {SectionKnowledge, "Knowledge base", ""},
-	"knowledge.obsidian.run_sync": {SectionKnowledge, "Obsidian Sync", ""},
+	"knowledge.driver":                     {SectionKnowledge, GroupLead, ""},
+	"knowledge.obsidian.vault":             {SectionKnowledge, "Knowledge base", ""},
+	"knowledge.obsidian.folder":            {SectionKnowledge, "Knowledge base", ""},
+	"knowledge.obsidian.run_sync":          {SectionKnowledge, "Obsidian Sync", ""},
+	"knowledge.obsidian.desktop_confirmed": {SectionKnowledge, "Obsidian Sync", ""},
 
 	// Board and tickets.
 	"default_workspace":              {SectionBoard, "Workspaces", ""},

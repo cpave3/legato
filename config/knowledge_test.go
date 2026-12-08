@@ -124,3 +124,21 @@ func TestLegatoRunsObsidianSyncIsALiveRiskySwitchOffByDefault(t *testing.T) {
 		t.Fatalf("run_sync from config.yaml: %v, %+v", err, cfg.Knowledge.Obsidian)
 	}
 }
+
+// LEG-849: the vault the operator confirmed the desktop app will not sync.
+func TestTheDesktopAppConfirmationIsALiveRiskyStringInObsidianSync(t *testing.T) {
+	s, ok := LookupSetting("knowledge.obsidian.desktop_confirmed")
+	if !ok {
+		t.Fatal("knowledge.obsidian.desktop_confirmed is not registered")
+	}
+	if s.Kind != KindString || s.Mode != ModeLive || s.Class != ClassRisky {
+		t.Errorf("kind %s, mode %s, class %s, want a live, risky string", s.Kind, s.Mode, s.Class)
+	}
+	if s.Section != SectionKnowledge || s.Group != "Obsidian Sync" || s.Title != "App confirmed for this vault" {
+		t.Errorf("section %q group %q title %q", s.Section, s.Group, s.Title)
+	}
+	cfg, err := LoadBytes([]byte("knowledge:\n  obsidian:\n    desktop_confirmed: ~/vault\n"))
+	if err != nil || cfg.Knowledge.Obsidian.DesktopConfirmed != "~/vault" || !cfg.Pinned("knowledge.obsidian.desktop_confirmed") {
+		t.Fatalf("desktop_confirmed from config.yaml: %v, %+v", err, cfg.Knowledge.Obsidian)
+	}
+}

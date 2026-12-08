@@ -19,6 +19,14 @@ var knowledgeSyncAlertTitles = map[string]string{
 	KnowledgeSyncAnotherSync:  "Obsidian Sync: another sync owns this vault",
 	KnowledgeSyncAuthFailing:  "Obsidian Sync: sign-in failing",
 	KnowledgeSyncNotInstalled: "Obsidian Sync: ob is not installed",
+	// Confirm in the card; Try again does nothing for it.
+	KnowledgeSyncNeedsConfirmation: "Confirm Obsidian Sync on this machine",
+}
+
+// knowledgeSyncWaitsForOperator says whether a state raises the alert:
+// those that wait for Try again, and the wait for confirmation.
+func knowledgeSyncWaitsForOperator(rec store.KnowledgeSyncRecord) bool {
+	return KnowledgeSyncWaitsForRetry(rec) || rec.State == KnowledgeSyncNeedsConfirmation
 }
 
 // KnowledgeSyncAttentionAdapter raises one alert while knowledge_sync waits
@@ -34,7 +42,7 @@ func (a *KnowledgeSyncAttentionAdapter) Producer() string { return "knowledge" }
 
 func (a *KnowledgeSyncAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInput, error) {
 	rec, err := a.db.KnowledgeSync(ctx)
-	if err != nil || !KnowledgeSyncWaitsForRetry(rec) {
+	if err != nil || !knowledgeSyncWaitsForOperator(rec) {
 		return nil, err
 	}
 	revision := ""

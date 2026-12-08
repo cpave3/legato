@@ -115,6 +115,7 @@ type syncFixture struct {
 	done     chan struct{}
 	command  func() (string, error)
 	cmdline  func(int) (obsidiansync.CommandLine, error)
+	desktop  *desktopFixture
 }
 
 // newSyncFixture is a supervisor over an empty vault with the switch on,
@@ -126,6 +127,7 @@ func newSyncFixture(t *testing.T) *syncFixture {
 		db: storetest.New(t), vault: vault, clock: newSyncClock(),
 		settings: &knowledgeSettings{cfg: config.KnowledgeConfig{Obsidian: config.KnowledgeObsidianConfig{Vault: vault, RunSync: true}}},
 		command:  func() (string, error) { return os.Args[0], nil },
+		desktop:  newDesktopFixture(t),
 	}
 }
 
@@ -138,12 +140,14 @@ func (f *syncFixture) start(t *testing.T) {
 	}
 	f.sync = NewKnowledgeSync(KnowledgeSyncOptions{
 		Store: st, Settings: f.settings, Command: f.command, Now: f.clock.Now, After: f.clock.After,
-		CommandLine: f.cmdline, Logf: t.Logf,
+		CommandLine: f.cmdline, DesktopApps: f.desktop.apps, Logf: t.Logf,
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	f.cancel, f.done = cancel, make(chan struct{})
 	go func() { defer close(f.done); f.sync.Run(ctx) }()
 	t.Cleanup(func() { f.stop(t) })
+	// Taking the lock waits for a lock of Legato's own to go stale first.
+	f.clock.fire(t, knowledgeSyncLockWait)
 }
 
 // stop ends the supervisor, firing any stop's grace, as Legato's shutdown.

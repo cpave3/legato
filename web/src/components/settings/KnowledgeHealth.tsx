@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Library } from "lucide-react"
-import { fetchKnowledgeHealth, retryKnowledgeSync, type KnowledgeHealth as Health } from "../../lib/knowledge"
+import { confirmDesktopApp, fetchKnowledgeHealth, retryKnowledgeSync, type KnowledgeHealth as Health, type KnowledgeSyncKnown } from "../../lib/knowledge"
 import { queryKeys } from "../../lib/query"
 import { couldNot } from "../../lib/couldNot"
 import { agoText } from "../../lib/usage"
@@ -49,7 +49,8 @@ function syncLine(h: Health): ReactNode {
     case "restarting": return "ob stopped; Legato starts it again shortly."
     case "not_logged_in": return <>Not logged in to Obsidian. Run <code>ob login</code> on this host{thenTryAgain}</>
     case "not_set_up": return <>Obsidian Sync is not set up for this vault. Run <code>ob sync-setup --path {h.vault || "<vault>"}</code> on this host{thenTryAgain}</>
-    case "another_sync": return <>Another ob sync runs for this vault. Stop it{thenTryAgain}</>
+    case "another_sync": return anotherSyncLine(h)
+    case "needs_confirmation": return "Obsidian Sync waits for you to confirm the Obsidian app on this machine."
     case "auth_failing": return sync.retry_offered
       ? <>Legato stopped ob after 5 minutes of failed sign-in. Run <code>ob login</code> on this host{thenTryAgain}</>
       : "ob cannot sign in to Obsidian. Legato stops it after 5 minutes of this."
@@ -57,6 +58,52 @@ function syncLine(h: Health): ReactNode {
     case "stopped": return sync.detail ? `Obsidian Sync is stopped: ${sync.detail}` : "Obsidian Sync is stopped."
     default: return `Obsidian Sync: ${sync.state}`
   }
+}
+
+// anotherSyncLine names the other sync Legato found, or says it has gone:
+// Legato never starts ob again by itself.
+function anotherSyncLine(h: Health): ReactNode {
+  const dup = h.sync.duplicate
+  if (!dup) return "The other sync is gone. Press Try again to start."
+  if (!dup.path) return `Another sync of this vault was found: ${h.sync.detail}.`
+  return <>Another sync of this vault was found: <code>{dup.kind}</code> at <code>{dup.path}</code>. Stop it{thenTryAgain}</>
+}
+
+// knownLine names one install of the Obsidian app that knows the vault.
+function knownLine(k: KnowledgeSyncKnown): ReactNode {
+  if (k.error) return <>Obsidian ({k.kind}): {k.error}</>
+  return <>Obsidian ({k.kind}) on this machine knows <code>{k.path}</code>{k.unresolvable ? " (a sandboxed path Legato cannot check)" : ""}</>
+}
+
+// ConfirmDesktop asks the operator to confirm that the Obsidian app, which
+// knows the vault, will not sync it too; Confirm saves the vault as typed.
+function ConfirmDesktop({ baseUrl, h, onConfirmed }: { baseUrl: string; h: Health; onConfirmed: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const [pinned, setPinned] = useState(false)
+  const confirm = async () => {
+    setBusy(true)
+    setError("")
+    try {
+      if (await confirmDesktopApp(baseUrl, h.sync.vault) === "pinned") setPinned(true)
+      else await onConfirmed()
+    } catch (reason) {
+      setError(couldNot("confirm the Obsidian app", reason))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div data-testid="knowledge-sync-confirm" className="flex flex-col items-start gap-2">
+      <ul className="flex flex-col gap-1 text-lw-text">
+        {h.sync.known.map((k, i) => <li key={i}>{knownLine(k)}</li>)}
+      </ul>
+      <p className="text-lw-text">Legato will sync <code>{h.sync.vault}</code>; the app must not sync it too. Confirm?</p>
+      <Button variant="outline" size="sm" disabled={busy} onClick={() => void confirm()}>Confirm</Button>
+      {pinned && <InlineNotice variant="info">Set in config.yaml: change it there</InlineNotice>}
+      {error && <InlineNotice variant="error">{error}</InlineNotice>}
+    </div>
+  )
 }
 
 const syncVariantOf = (state: string) =>
@@ -87,6 +134,7 @@ function SyncStatus({ baseUrl, h, onRetried }: { baseUrl: string; h: Health; onR
       </InlineNotice>
       {h.sync.retry_offered && <Button variant="outline" size="sm" disabled={busy} onClick={() => void retry()}>Try again</Button>}
       {error && <InlineNotice variant="error">{error}</InlineNotice>}
+      {h.sync.needs_confirmation && <ConfirmDesktop baseUrl={baseUrl} h={h} onConfirmed={onRetried} />}
     </div>
   )
 }

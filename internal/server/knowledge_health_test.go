@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/config"
+	"github.com/cpave3/legato/internal/engine/obsidianvault"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
 	"github.com/cpave3/legato/internal/storetest"
@@ -29,12 +30,18 @@ func (k knowledgeConfig) Effective(context.Context) (*config.Config, error) {
 // path (a copy of the template made on first use).
 func knowledgeHealthServer(t *testing.T, path string, k config.KnowledgeConfig) (*Server, *service.KnowledgeService) {
 	t.Helper()
+	return knowledgeHealthServerWith(t, path, k, service.KnowledgeOptions{})
+}
+
+func knowledgeHealthServerWith(t *testing.T, path string, k config.KnowledgeConfig, opts service.KnowledgeOptions) (*Server, *service.KnowledgeService) {
+	t.Helper()
 	db, err := storetest.Open(t, path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	svc := service.NewKnowledgeService(db, knowledgeConfig(k), service.KnowledgeOptions{DataDir: t.TempDir()})
+	opts.DataDir = t.TempDir()
+	svc := service.NewKnowledgeService(db, knowledgeConfig(k), opts)
 	srv := New(nil, nil, nil, ":0")
 	srv.SetAuthToken("secret")
 	srv.SetKnowledge(svc)
@@ -220,7 +227,7 @@ func TestTheKnowledgeHealthReportsObsidianSyncAndWhenToOfferTryAgain(t *testing.
 			}
 			other := knowledgeHealthOf(t, second)["sync"].(map[string]any)
 			for field, v := range got {
-				if other[field] != v {
+				if !reflect.DeepEqual(other[field], v) {
 					t.Fatalf("%s: first %v, second %v", field, v, other[field])
 				}
 			}
@@ -254,5 +261,62 @@ func TestTryAgainAsksTheSupervisingProcessToStartObAgain(t *testing.T) {
 	row, err := db.KnowledgeSync(context.Background())
 	if err != nil || row.RetryRequestedAt == nil {
 		t.Fatalf("row %+v, %v", row, err)
+	}
+}
+
+// LEG-849: the duplicate as stored, the vault as typed, and whether the
+// card asks for confirmation, with the installs and vaults it names: read
+// from the row, and from the desktop app now while ob runs.
+func TestTheKnowledgeHealthReportsAnotherSyncAndWhatTheAppKnows(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	since := knowledgeScanTime
+	vault := t.TempDir()
+	apps := func() ([]obsidianvault.DesktopApp, error) {
+		return []obsidianvault.DesktopApp{
+			{Install: "native", ConfigDir: "/home/x/.config/obsidian", Vaults: []obsidianvault.KnownVault{{Path: vault}, {Path: "/elsewhere"}}},
+			{Install: "flatpak", ConfigDir: "/home/x/.var/app/md.obsidian.Obsidian/config/obsidian", Err: "could not read the app's known vaults"},
+		}, nil
+	}
+	known := []any{
+		map[string]any{"kind": "native", "path": vault, "unresolvable": false, "error": ""},
+		map[string]any{"kind": "flatpak", "path": "/home/x/.var/app/md.obsidian.Obsidian/config/obsidian", "unresolvable": false, "error": "could not read the app's known vaults"},
+	}
+	cases := []struct {
+		name      string
+		rec       store.KnowledgeSyncRecord
+		confirmed string
+		dup       any
+		asks      bool
+		known     []any
+	}{
+		{"another sync", store.KnowledgeSyncRecord{State: "another_sync", Since: &since, Duplicate: &store.KnowledgeSyncDuplicate{Kind: "snap", Path: "/v", DetectedAt: since}}, "",
+			map[string]any{"kind": "snap", "path": "/v", "detected_at": "2026-12-05T04:00:00Z"}, false, []any{}},
+		{"waiting for confirmation", store.KnowledgeSyncRecord{State: "needs_confirmation", Since: &since}, "", nil, true, known},
+		{"running, the app knows the vault", store.KnowledgeSyncRecord{State: "running", Since: &since, PID: 42}, "", nil, true, known},
+		{"running, confirmed", store.KnowledgeSyncRecord{State: "running", Since: &since, PID: 42}, vault + "/", nil, false, []any{}},
+		{"stopped", store.KnowledgeSyncRecord{State: "stopped", Since: &since}, "", nil, false, []any{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			path := storetest.Path(t)
+			k := obsidian(vault, "")
+			k.Obsidian.RunSync = true
+			k.Obsidian.DesktopConfirmed = tc.confirmed
+			srv, _ := knowledgeHealthServerWith(t, path, k, service.KnowledgeOptions{DesktopApps: apps})
+			db, err := store.New(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { db.Close() })
+			if err := db.PutKnowledgeSync(ctx, tc.rec, nil); err != nil {
+				t.Fatal(err)
+			}
+			got := knowledgeHealthOf(t, srv)["sync"].(map[string]any)
+			if got["vault"] != vault || !reflect.DeepEqual(got["duplicate"], tc.dup) || got["needs_confirmation"] != tc.asks || !reflect.DeepEqual(got["known"], tc.known) {
+				t.Fatalf("sync = %v", got)
+			}
+		})
 	}
 }
