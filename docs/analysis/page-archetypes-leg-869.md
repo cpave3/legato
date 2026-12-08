@@ -43,7 +43,7 @@ LEG-854 put every page of the web UI on one design system: tokens, type, colours
 | Learning (`/learning`) | Find and curate learnings | List | Adopts the list parts and lw roles. |
 | Learning detail (`/learning/:id`) | Curate one learning | Detail | Adopts `DetailPage` and `ItemHeading`. |
 | Shipping (`/shipping`) | See which loops wait for you and why the rest are not ready | Overview | Adopts `PageFrame` on the list column: its sections are rows of loops, so it reads like a list with a summary strip. |
-| Mission (`/mission`) | See every work item by what it waits for | Overview | Adopts `PageHeader` (h1 "Mission"), keeps its lanes on the full width: its lanes are a board-like composition the column would cramp. |
+| Mission (`/mission`) | See every work item by what it waits for | Overview | Adopts `PageHeader` (h1 "Mission") with lane tabs (`?lane=`) on the `list` column (`1080px`, LEG-1025 Direction C): one lane in focus at a time, dense rows with an inline inspect drawer, and a compact fleet pulse footer. |
 | Mission item (`/mission/:id`) | Everything about one work item | Detail | Adopts `PageHeader` (h1 Mission, a back link to All work) on the list column (it holds panels and tables, not one document); its own head, now an h2, keeps the item's key, title and state. |
 | Reports, Time (`/reports`) | How time was spent in a period | Overview | Adopts `PageFrame` on the wide column, h1 "Reports" with the Time and Usage tabs. |
 | Reports, Usage (`/reports/usage`) | Tokens and cost by group | Overview | Same frame as Time, so switching tabs does not move the page. |

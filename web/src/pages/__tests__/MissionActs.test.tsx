@@ -157,6 +157,7 @@ describe("Merge", () => {
     leaves(LEG731, { state: "done", lane: "done", reason: "#511 merged" })
     await told()
     expect(within(screen.getByRole("region", { name: "Needs you" })).queryByText(LEG731)).toBeNull()
+    fireEvent.click(screen.getByRole("tab", { name: /^Done today\b/ }))
     expect(screen.getByRole("region", { name: "Done today" })).toHaveTextContent("LEG-731")
   })
 
@@ -168,7 +169,7 @@ describe("Merge", () => {
     decide(LEG731, { waiting: undefined })
     await told()
     expect(within(row).getByRole("link", { name: /^Merge #511/ })).toBeInTheDocument()
-    expect(row).toHaveTextContent("#511 is ready to merge")
+    expect(row).toHaveTextContent("Ready")
   })
 
   it("says why, and what it is now, when it no longer holds", async () => {
@@ -181,6 +182,7 @@ describe("Merge", () => {
     expect(writes).toHaveLength(1)
     leaves(LEG731, { state: "building", lane: "moving", reason: "#511 is open: Checks running (go)" })
     await told()
+    fireEvent.click(screen.getByRole("tab", { name: /^Moving\b/ }))
     expect(screen.getByRole("region", { name: "Moving" })).toHaveTextContent("Checks running (go)")
     // What happened to it stays to be read.
     const note = screen.getByText("#511 changed: checks running (go)").closest("p")!
