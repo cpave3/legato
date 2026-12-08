@@ -87,6 +87,54 @@ func stopDeadline(now time.Time, longest time.Duration) time.Time {
 	return now.Add(longest + stopHoldGrace)
 }
 
+// StopHoldOp is the broker op a bridge that runs its agent's managed stop
+// hooks itself (an ACP agent) holds a stop through before its runner runs:
+// the state hook's side of the pairing, which its agent tool has no hook
+// to give (LEG-979).
+const StopHoldOp = "agent.stop_hold"
+
+func brokerStopHold(db *store.Store) BrokerOp {
+	return func(ctx context.Context, caller BrokerCaller, raw json.RawMessage) (any, error) {
+		var args struct {
+			StopID string `json:"stop_id"`
+		}
+		if err := json.Unmarshal(raw, &args); err != nil || strings.TrimSpace(args.StopID) == "" || len(args.StopID) > 128 {
+			return nil, refuse("bad_request", "stop_id is required")
+		}
+		if err := applyStopHold(ctx, db, caller.TaskID, caller.ExecutionID, args.StopID, time.Now().UTC()); err != nil {
+			return nil, refuse("rejected", err.Error())
+		}
+		return map[string]bool{"ok": true}, nil
+	}
+}
+
+// applyStopHold holds a bridge's stop while its managed stop hooks run:
+// the stops of the execution still held are superseded (a bridge runs one
+// at a time, so an older one is one whose answer never came), and the
+// agent's card names the hooks it waits on. Its activity is the bridge's to
+// report, and the runner's answer settles it (pairRunnerStop).
+func applyStopHold(ctx context.Context, s *store.Store, taskID, executionID, stopID string, now time.Time) error {
+	session, err := s.GetRunningAgentSession(ctx, taskID, executionID)
+	if err != nil {
+		return fmt.Errorf("getting agent session: %w", err)
+	}
+	if session.ExecutionID != executionID {
+		return fmt.Errorf("execution %q does not own the running agent of task %s", executionID, taskID)
+	}
+	if err := s.SupersedePendingStops(ctx, executionID); err != nil {
+		return err
+	}
+	_, gate, err := holdStop(ctx, s, executionID, stopID, now)
+	if err != nil || gate == "" {
+		return err
+	}
+	if err := s.SetAgentHookGate(ctx, session.ID, gate); err != nil {
+		return err
+	}
+	ipc.Broadcast(ipc.Message{Type: "agent_state", TaskID: taskID, Status: session.Activity})
+	return nil
+}
+
 // stopOutcome is a runner report's outcome for its stop: block when any
 // hook blocked, else the first run's.
 func stopOutcome(runs []ManagedHookRun) string {
