@@ -304,6 +304,7 @@ var routeClassTable = []routeClassEntry{
 	{"POST", "/api/evals/{name}/rescore/preview", ClassRead, "Count what a re-score of a live eval's runs over a window would write: runs, scores, judgements and the rows it keeps"},
 	{"POST", "/api/evals/{name}/rescore", ClassChange, "Re-score a live eval's runs over a window of local time with its current scorers, never replacing a scored row"},
 	{"GET", "/api/evals/{name}/scorecard", ClassRead, "Read an eval's scorecard: its scores by observed variant and scorer at each scorer's current digest, with unknown and error apart, cost medians and a table by subject version; filters variant, agent_tool, tool_version, subject_digest, mode and since"},
+	{"GET", "/api/evals/{name}/meets", ClassRead, "Read whether a variant meets a bar on an eval's scorecard: min_n judged scores and a min_pass rate on every scorer at the newest subject version, for tool_version when given; unknown never counts as a pass. Nothing acts on it"},
 	{"GET", "/api/evals/{name}/trials", ClassRead, "List an eval's trials, the newest first, each with its mode, variant, status and the reason it was skipped or not scored"},
 	{"GET", "/api/eval-judges", ClassRead, "List the agent tools that can judge a model scorer, each with how blind its judge is"},
 	{"GET", "/api/workflow-schema", ClassRead, "Read the JSON Schema of a workflow file: version 2, or 1 with ?version=1"},

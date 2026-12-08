@@ -99,6 +99,19 @@ describe("the eval page", () => {
     expect(thin.textContent).toContain("fewer than 3 scores")
   })
 
+  it("says a row's ? tier was not recorded, and names a profile only where the variant named one", () => {
+    state.card = { ...card, rows: [...card.rows,
+      { variant: { observed: true, agent: "tool-a", tier: "?", model: "model-1", label: "tool-a · ? · model-1" }, runs: 1, cost, cells: [cell({ n: 1, passed: 1, pass_rate: 1 })] },
+      { variant: { observed: true, agent: "tool-a", tier: "fast", model: "model-1", profile: "Fallback", label: "tool-a · fast · model-1 · profile Fallback" }, assigned: ["fallback"], runs: 1, cost,
+        cells: [cell({ n: 1, passed: 1, pass_rate: 1 })] },
+    ] }
+    open()
+    const table = screen.getByRole("table", { name: "Scorecard" })
+    expect(within(table).getByRole("row", { name: /tool-a · \? · model-1/ }).textContent).toContain("tier not recorded")
+    expect(within(table).getByRole("row", { name: /tool-a · fast · model-1 · profile Fallback/ }).textContent).toContain("assigned fallback")
+    expect(within(table).getByRole("row", { name: /^tool-a · fast · model-1$/ }).textContent).not.toContain("tier not recorded")
+  })
+
   it("puts the cost medians beside the scorecard, an unknown one never as 0", () => {
     open()
     const fast = within(screen.getByRole("table", { name: "Cost medians" })).getByRole("row", { name: /tool-a · fast · model-1/ })

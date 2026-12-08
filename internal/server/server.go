@@ -410,6 +410,7 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/evals/{name}/rescore/preview", s.evalRescoreHandler(true))
 	mux.HandleFunc("/api/evals/{name}/scorecard", s.evalScorecardHandler())
 	mux.HandleFunc("/api/evals/{name}/trials", s.evalTrialsHandler())
+	mux.HandleFunc("/api/evals/{name}/meets", s.evalMeetsHandler())
 	mux.HandleFunc("/api/workflows/{name}/runs", s.workflowStartHandler())
 	mux.HandleFunc("/api/workflows/{name}/file", s.workflowFileHandler())
 	mux.HandleFunc("/api/workflows/{name}/copy", s.workflowCopyHandler())

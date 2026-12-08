@@ -32,6 +32,9 @@ var legacyFixes = []legacyFix{
 	{suffixed("_trial_facts.sql"), withoutStatementUnlessTable("plans", "ALTER TABLE plans ADD COLUMN execution_id TEXT;")},
 	{suffixed("_trial_facts.sql"), withoutStatementUnlessTable("plan_revisions", "ALTER TABLE plan_revisions ADD COLUMN execution_id TEXT;")},
 	{suffixed("_trial_facts.sql"), withoutStatementUnlessTable("executions", "ALTER TABLE executions ADD COLUMN launch_tier TEXT;\nALTER TABLE executions ADD COLUMN tool_version TEXT;")},
+	// Nor the attempts a spawn under a run's variant is recorded on
+	// (LEG-924).
+	{suffixed("_attempt_spawn.sql"), onlyWithTables("workflow_step_attempts")},
 	{named("060_review_hunk_note_metadata.sql"), onlyWithTables("review_hunk_notes")},
 	{named("103_reeve_peers.sql"), withoutStatementUnlessTable("integration_tokens",
 		`UPDATE integration_tokens SET scopes = '["handoff","reeve"]' WHERE kind = 'main' AND scopes = '["handoff"]';`)},

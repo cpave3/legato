@@ -46,11 +46,97 @@ func RunVariantFor(e *workflowengine.Eval, v workflowengine.Variant) RunVariant 
 // AppliesTo says whether the variant changes the step at path (a run's
 // step path, whose loop passes are numbers) with that ID.
 func (v *RunVariant) AppliesTo(path, id string) bool {
-	if v == nil || v.Variant.IsBaseline() {
+	return v.Governs(path, id) && !v.Variant.IsBaseline()
+}
+
+// Governs says whether the variant governs the step at path with that ID:
+// a step it lists, the baseline's included, whose spawn changes nothing
+// but is the baseline's.
+func (v *RunVariant) Governs(path, id string) bool {
+	if v == nil {
 		return false
 	}
 	_, last := workflowengine.SplitStepPath(path)
 	return last == id && v.lists([]string{path})
+}
+
+// Reuse steps and mixed trials (LEG-924). A step that reuses a card's kept
+// agent (agent.run with on: <task> and reuse: true, or agent.dispatch)
+// inherits the variant when that agent is the variant's: one an attempt
+// of the run started under it. Alive, the agent is messaged as it is;
+// dead, its respawn takes the variant. Listing a reuse step matters only
+// on a respawn. A step the variant does not govern that starts a fresh
+// agent makes a non-baseline trial mixed; the baseline changes nothing,
+// so its trial never is.
+
+// reusedTask is the task whose kept agent a step reuses, "" for a step
+// that reuses none.
+func reusedTask(stepType string, with map[string]any) string {
+	var value any
+	switch {
+	case stepType == "agent.dispatch":
+		value = with["task"]
+	case stepType == "agent.run" && workflowengine.AgentOnTask(with):
+		if reuse, _ := with["reuse"].(bool); !reuse {
+			return ""
+		}
+		value = with["on"]
+	default:
+		return ""
+	}
+	taskID, err := interviewTaskID(value)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(taskID)
+}
+
+// bindStepVariant gives a step the run's variant when the variant governs
+// it, or when the step reuses a kept agent the variant started.
+func (s *WorkflowService) bindStepVariant(ctx context.Context, variant *RunVariant, step *ResolvedWorkflowStep, id string) error {
+	if variant == nil {
+		return nil
+	}
+	if variant.Governs(step.StepID, id) {
+		step.Variant = variant
+		return nil
+	}
+	task := reusedTask(step.Type, step.With)
+	if task == "" {
+		return nil
+	}
+	inherited, err := s.store.RunVariantSpawnedOn(ctx, step.RunID, task)
+	if err != nil {
+		return fmt.Errorf("find the variant's kept agent: %w", err)
+	}
+	if inherited {
+		step.Variant = variant
+	}
+	return nil
+}
+
+// noteStepSpawn records a fresh agent a step started in a run with a
+// variant: under the variant or outside it, and an outside spawn makes a
+// non-baseline trial mixed.
+func (s *WorkflowService) noteStepSpawn(ctx context.Context, variant *RunVariant, step ResolvedWorkflowStep, result WorkflowExecutionResult) error {
+	if variant == nil || !result.SpawnedAgent {
+		return nil
+	}
+	task := result.TaskID
+	if task == "" && result.AgentSession != nil {
+		task = result.AgentSession.TaskID
+	}
+	spawn := store.AttemptSpawnVariant
+	if step.Variant == nil {
+		spawn = store.AttemptSpawnOutside
+	}
+	if err := s.store.RecordAttemptSpawn(ctx, step.AttemptID, spawn, task); err != nil {
+		return err
+	}
+	if spawn == store.AttemptSpawnOutside && !variant.Variant.IsBaseline() {
+		return s.store.MarkEvalTrialMixed(ctx, step.RunID, definitionPath(step.StepID))
+	}
+	return nil
 }
 
 // definitionPath is a run's step path without its loop passes: the path
@@ -154,7 +240,8 @@ type ObservedVariant struct {
 }
 
 // ObserveRunVariant reads a run's observed variant from its agents: those
-// of the steps its bound variant lists, or every agent of a run with none.
+// of the steps its bound variant lists and those started under it (a reuse
+// step's respawn of its kept agent), or every agent of a run with none.
 func ObserveRunVariant(ctx context.Context, db *store.Store, runID string) (ObservedVariant, error) {
 	view, err := db.GetWorkflowRun(ctx, runID)
 	if err != nil {
@@ -180,7 +267,7 @@ func ObserveRunVariant(ctx context.Context, db *store.Store, runID string) (Obse
 		}
 	}
 	for _, fact := range facts {
-		if bound != nil && !bound.lists(fact.Paths) {
+		if bound != nil && !fact.UnderVariant && !bound.lists(fact.Paths) {
 			continue
 		}
 		out.Executions++

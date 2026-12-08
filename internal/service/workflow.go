@@ -47,8 +47,9 @@ type ResolvedWorkflowStep struct {
 	// WorkflowHooksOff are the managed hooks the workflow turns off for its
 	// agents (managed_hooks.off).
 	WorkflowHooksOff []string
-	// Variant is the variant an eval bound to the run, when it applies to
-	// this step (RunVariant.AppliesTo); its agent spawns with it.
+	// Variant is the variant an eval bound to the run, when it governs this
+	// step (RunVariant.Governs, the baseline's included) or the step reuses
+	// a kept agent the variant started (LEG-924); its agent spawns with it.
 	Variant *RunVariant
 	// TrialMode is the run's trial mode (store.TrialShadow, store.TrialPure),
 	// "" for a run that is no trial: an agent step starts a trial's agent
@@ -82,6 +83,9 @@ type WorkflowExecutionResult struct {
 	// TaskID is the task whose agent the step waits on, when it is not the
 	// run's own: an agent.run step with task (LEG-540).
 	TaskID string
+	// SpawnedAgent: the step started a fresh agent (AgentSession), not one
+	// it messaged. A run's variant reads it (LEG-924).
+	SpawnedAgent bool
 }
 
 type WorkflowExecutor interface {

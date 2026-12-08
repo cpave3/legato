@@ -166,6 +166,10 @@ export interface EvalRescoreResult {
 // service's MinScorecardN); a thinner cell is dimmed and says so.
 export const MIN_N = 3
 
+// UNKNOWN_TIER is an observed tier Legato did not record: an agent started
+// before launch tiers were kept (service.UnknownTier).
+export const UNKNOWN_TIER = "?"
+
 export const shortDigest = (digest: string) => digest.replace(/^sha256:/, "").slice(0, 12)
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`

@@ -148,7 +148,9 @@ func (e *AgentRunExecutor) startOnTask(ctx context.Context, step ResolvedWorkflo
 		return WorkflowExecutionResult{}, trialSpawnError(step.TrialMode, fmt.Errorf("start the agent of task %s: %w", taskID, err))
 	}
 	e.grantBranch(ctx, step, taskID, opts, session)
-	return taskAgentResult(session, taskID, workingDir, true, wait), nil
+	result := taskAgentResult(session, taskID, workingDir, true, wait)
+	result.SpawnedAgent = true
+	return result, nil
 }
 
 // taskAgent is the running agent in a task's main slot, or nil.
