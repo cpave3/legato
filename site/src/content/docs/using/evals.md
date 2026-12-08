@@ -182,6 +182,18 @@ legato eval score prod-errors --since 2026-11-01 --until 2026-11-30
 
 A score already made by the same version of a scorer is never replaced, so running it again changes nothing. `--retry-errors` scores `unknown` and `error` rows again, and rows skipped because the sandbox was off. Runs whose tool calls or token events have passed their retention score `unknown (pruned)`; runs from before references were kept score their references `unknown`. `--over-budget` lifts the eval's own daily token and trial caps, never its `meter_ceiling` or a usage rule that has latched. The web API has the same, with a preview that returns the counts: `POST /api/evals/{name}/rescore/preview` and `POST /api/evals/{name}/rescore`.
 
+## Shadow runs
+
+A live eval with `mode: shadow` runs a variant beside each real run of its workflow: the same definition, the same inputs and the same schedule time, started just after the real run. Its Slack posts, ticket writes, Burnlite closes and changes to other cards are captured, never sent.
+
+**Not on yet.** Shadow runs do not start on a real Legato yet: they wait for the shadow's engram to boot in a copy, which comes in a later release. Until then `legato eval show` says `shadow start not enabled yet` for a shadow eval.
+
+Each shadow is a trial of its eval, kept with a copy of the eval as it was, so editing the eval later does not change it. A real run gets at most one shadow per eval, whatever restarts. The shadow takes the variant, other than the baseline, with the fewest finished shadows; the real run is the baseline.
+
+A shadow is skipped, with its reason, when Legato's sandbox is off (`sandbox_off`), or when `evals.max_concurrent` trials (2 unless you change it in Settings › Agents › Evals) are already running or waiting (`max_concurrent`). A shadow whose agent could not start (the sandbox off, no broker, a refused start) is `unscored`: `infra`, and none of its scores count.
+
+`legato eval show <name>` lists the eval's latest trials with their state and reason.
+
 ## Shadow agents
 
 A shadow run does the real run's work again, and sends nothing. Its agents may only read:

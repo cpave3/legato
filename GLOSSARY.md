@@ -471,7 +471,7 @@ A live eval's mode that gives each real run of its workflow one variant, whose e
 _Avoid_: A/B test, round robin
 
 **Shadow run**:
-An extra run of a variant that an eval starts beside a real run, on the same inputs, whose side effects are captured, not sent.
+An extra run of a variant that an eval starts just after a real run (its primary), on the same definition, inputs and schedule time, whose side effects are captured, not sent. At most one per eval and primary; each is a trial.
 _Avoid_: dry run, replay, held run
 
 **Captured effect**:

@@ -2075,6 +2075,17 @@
       "mode": "restart"
     },
     {
+      "key": "evals.max_concurrent",
+      "title": "Eval trials at once",
+      "section": "agents",
+      "group": "Evals",
+      "help": "Eval trials that may run, or wait to start, at once; a shadow run over it is skipped.",
+      "description": "Eval trials that may run, or wait to start, at once; a shadow run over it is skipped.",
+      "kind": "int",
+      "class": "change",
+      "mode": "live"
+    },
+    {
       "key": "review_passes.review_column",
       "title": "Review column",
       "section": "review-passes",

@@ -51,9 +51,16 @@ func evalVariantConfig(cfg *config.Config, db *store.Store) func() (*config.Conf
 // database when it opens, so repositories added in the web UI count, and
 // without it otherwise (as in a sandbox).
 func evalCommandService(command string, jsonMode bool) (*service.EvalService, func(), int) {
+	svc, _, done, code := evalCommandServiceAndStore(command, jsonMode)
+	return svc, done, code
+}
+
+// evalCommandServiceAndStore is evalCommandService with the database it
+// opened, nil when it did not.
+func evalCommandServiceAndStore(command string, jsonMode bool) (*service.EvalService, *store.Store, func(), int) {
 	cfg, err := config.Load()
 	if err != nil {
-		return nil, nil, renderCommandError(command, &commandError{Code: "config_invalid", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
+		return nil, nil, nil, renderCommandError(command, &commandError{Code: "config_invalid", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
 	}
 	var db *store.Store
 	if !sandboxed() {
@@ -64,7 +71,7 @@ func evalCommandService(command string, jsonMode bool) (*service.EvalService, fu
 			db.Close()
 		}
 	}
-	return evalServiceFor(cfg, db), closeDB, exitOK
+	return evalServiceFor(cfg, db), db, closeDB, exitOK
 }
 
 func runEvalListContract(args []string) int {
@@ -100,17 +107,41 @@ func runEvalShowContract(args []string) int {
 	if len(parsed.Positionals) != 1 {
 		return renderCommandError(command, usageError("usage", "usage: legato eval show <name>"), jsonMode)
 	}
-	svc, done, code := evalCommandService(command, jsonMode)
+	svc, db, done, code := evalCommandServiceAndStore(command, jsonMode)
 	if svc == nil {
 		return code
 	}
 	defer done()
-	loaded, err := svc.Get(context.Background(), parsed.Positionals[0])
+	ctx := context.Background()
+	loaded, err := svc.Get(ctx, parsed.Positionals[0])
 	if err != nil {
 		return renderCommandError(command, &commandError{Code: "eval_not_found", Message: err.Error(), Exit: exitNotFound}, jsonMode)
 	}
-	return writeCommandSuccess(command, evalJSON(loaded), cli.EvalShowText(loaded), jsonMode)
+	// Its trials, the newest first (LEG-919); the database is not open
+	// inside a sandbox.
+	var trials []store.EvalTrial
+	readable := db != nil
+	if readable {
+		if trials, err = service.ListEvalTrials(ctx, db, loaded.Name, evalShowTrials); err != nil {
+			return renderCommandError(command, &commandError{Code: "database_unavailable", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
+		}
+	}
+	note := service.EvalShadowStartNote(loaded.Eval)
+	data := evalJSON(loaded)
+	if trials == nil {
+		trials = []store.EvalTrial{}
+	}
+	if readable {
+		data["trials"] = trials
+	}
+	if note != "" {
+		data["shadow_start"] = note
+	}
+	return writeCommandSuccess(command, data, cli.EvalShowText(loaded)+cli.EvalTrialsText(trials, readable, note), jsonMode)
 }
+
+// evalShowTrials is how many trials legato eval show lists.
+const evalShowTrials = 20
 
 // evalJSON is an eval as --json gives it: its summary, definition,
 // diagnostics and digests, as GET /api/evals/{name}.

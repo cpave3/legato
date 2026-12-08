@@ -88,6 +88,11 @@ func (v *RunVariant) apply(kind, tier, account *string, profile *string) {
 type EvalRunOptions struct {
 	TrialMode string
 	Variant   *RunVariant
+	// Recorded, when set, is called with the run's ID once it is recorded
+	// and before any step starts: a trial records its run there, so a
+	// restart never starts a second (LEG-919). Its error leaves the run
+	// unstarted.
+	Recorded func(runID string) error
 }
 
 // StartEvalRun starts a run for an eval: a trial when TrialMode says so,
@@ -104,7 +109,7 @@ func (s *WorkflowService) StartEvalRun(ctx context.Context, definition *workflow
 		}
 		link.VariantJSON = string(data)
 	}
-	return s.startRun(ctx, definition, rawInputs, link)
+	return s.startRunWith(ctx, definition, rawInputs, link, opts.Recorded)
 }
 
 // RunVariantOf is the variant bound to a run, nil for none.

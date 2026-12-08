@@ -856,6 +856,14 @@ The publisher exposes ten aggregate entities. Independent theme control adds a d
 
 Topic roots must have nonempty segments, without MQTT wildcards, NUL, or a trailing slash. Discovery roots can be at most 65,456 bytes and state roots 65,508 bytes, to leave room for topic suffixes. TLS verifies certificates and hostnames. Retained data and HA history can outlive Legato.
 
+## Evals
+
+[Evals](/legato/using/evals/) score workflow runs. A shadow eval starts an extra run of a variant beside each real run of its workflow; these settings limit them.
+
+| Setting | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `evals.max_concurrent` | number | `2` | Eval trials that may run, or wait to start, at once. A shadow run that would go past it is skipped, with the reason `max_concurrent` on the eval. Applies at once. |
+
 ## Review passes
 
 A reviewer on another model reviews pull requests in passes until a pass is clean: on a worker instance, those of each make-a-change handoff when its author finishes; on any instance, any pull request a `review-loop` workflow run names (or an old `review-pr-passes` copy's). Settings alone start nothing; `review_passes.enabled` turns it on. The main instance can change the reviewer, the skill and the number of passes for one handoff in the Hand off dialog. See [Handing off a task](/legato/using/handoff/) and [Review passes](/legato/using/review-passes/).

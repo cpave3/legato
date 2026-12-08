@@ -125,6 +125,10 @@ type WorkflowService struct {
 	// step (OnRunStarted, workflow_run_started.go).
 	startedMu        sync.Mutex
 	startedListeners []WorkflowRunStartedListener
+	// createdListeners are told of each top-level run before its first
+	// step (OnRunCreated, workflow_run_created.go).
+	createdMu        sync.Mutex
+	createdListeners []WorkflowRunCreatedListener
 	// agentOutputSources fill agent steps' outputs at their signal
 	// (workflow_agent_wait.go).
 	agentOutputSources AgentOutputSources
@@ -226,6 +230,13 @@ func (s *WorkflowService) start(ctx context.Context, definition *workflowengine.
 // startRun records a run linked as link says (its trigger request, its
 // trial mode) and starts it.
 func (s *WorkflowService) startRun(ctx context.Context, definition *workflowengine.Definition, rawInputs map[string]string, link store.WorkflowRun) (*store.WorkflowRunView, error) {
+	return s.startRunWith(ctx, definition, rawInputs, link, nil)
+}
+
+// startRunWith is startRun, calling recorded (when given) once the run is
+// recorded and before any step starts: an error there leaves the run
+// recorded and unstarted, and is returned.
+func (s *WorkflowService) startRunWith(ctx context.Context, definition *workflowengine.Definition, rawInputs map[string]string, link store.WorkflowRun, recorded func(runID string) error) (*store.WorkflowRunView, error) {
 	inputs, err := definition.NormalizeInputs(rawInputs)
 	if err != nil {
 		return nil, err
@@ -233,6 +244,14 @@ func (s *WorkflowService) startRun(ctx context.Context, definition *workflowengi
 	created, err := s.createRun(ctx, definition, inputs, link)
 	if err != nil {
 		return nil, err
+	}
+	if recorded != nil {
+		if err := recorded(created.RunID); err != nil {
+			return nil, err
+		}
+	}
+	if link.ParentRunID == "" && link.TrialMode == "" {
+		s.runCreated(ctx, created.RunID, rawInputs)
 	}
 	if err := s.advance(ctx, created.RunID, "", false); err != nil {
 		// The run is already durable and the executor records its failure.

@@ -103,6 +103,7 @@ var settingLayout = map[string]settingPlace{
 	"managed_hooks.dir":           {SectionAgents, "Managed hooks", ""},
 	"plugins.dir":                 {SectionAgents, "Plugins", ""},
 	"engram.":                     {SectionAgents, "Engrams", ""},
+	"evals.":                      {SectionAgents, "Evals", ""},
 
 	// Repositories.
 	"repository_cache.": {SectionRepositories, "Fresh clones", ""},

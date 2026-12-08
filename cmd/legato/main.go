@@ -768,6 +768,7 @@ func runServeCmd(args []string) int {
 	srv.SetAgentLoadService(service.NewAgentLoadService(service.AgentLoadOptions{Store: db}))
 	defer approvalsRT.compactWaits(workflowSvc)()
 	defer approvalsRT.scoreEvals(cfg, db, bus, workflowSvc)()
+	defer approvalsRT.startShadows(cfg, db, workflowSvc)()
 	approvalsRT.attach(srv)
 	updates := newUpdateService(cfg, db, bus, agentSvc, serveRestarter())
 	serveReviewPrompt := newReviewPrompt(cfg, db, workflowSvc)
@@ -1190,6 +1191,7 @@ func runTUI() int {
 	defer startWorkflowLoops(triggerCoordinator, tuiWorkflowSvc, bus)()
 	defer approvalsRT.compactWaits(tuiWorkflowSvc)()
 	defer approvalsRT.scoreEvals(cfg, db, bus, tuiWorkflowSvc)()
+	defer approvalsRT.startShadows(cfg, db, tuiWorkflowSvc)()
 	// The review-pass engine, whether or not this TUI serves the web UI: it
 	// ticks while the TUI serves the broker (spec LEG-559 D9).
 	tuiReviewEngine := startReviewEngine(integrationDeps{cfg: cfg, db: db, bus: bus, agents: agentSvc, board: boardSvc, approvals: approvalsRT, repos: repos, workflows: tuiWorkflowSvc, reviewPrompt: reviewPrompt, prs: prSvc})

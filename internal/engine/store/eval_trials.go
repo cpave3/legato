@@ -1,0 +1,206 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+)
+
+// Eval trials (LEG-919, spec LEG-905 § Variants and rotate): one row per
+// trial an eval started or changed. A run a live eval only scores has none.
+
+// A trial's modes (EvalTrial.Mode): TrialShadow and TrialPure are a run's
+// trial modes too; a rotate trial is a real run.
+const EvalTrialRotate = "rotate"
+
+// A trial's states (EvalTrial.Status).
+const (
+	// EvalTrialPending: made, its run not started yet.
+	EvalTrialPending = "pending"
+	// EvalTrialApplied: its run started with the assigned variant.
+	EvalTrialApplied = "applied"
+	// EvalTrialMixed: an unlisted step spawned a fresh agent (LEG-924).
+	EvalTrialMixed = "mixed"
+	// EvalTrialSkipped: never started, for Reason.
+	EvalTrialSkipped = "skipped"
+	// EvalTrialUnscored: started or meant to, but infrastructure failed
+	// it (Reason "infra: <code>"): no score counts.
+	EvalTrialUnscored = "unscored"
+)
+
+// ErrEvalTrialExists is a second shadow trial of one eval for one primary.
+var ErrEvalTrialExists = errors.New("the eval already has a trial for this run")
+
+// EvalTrial is one trial of an eval.
+type EvalTrial struct {
+	ID       string `db:"id" json:"id"`
+	EvalName string `db:"eval_name" json:"eval"`
+	// EvalJSON and EvalDigest are the eval as it was when the trial was
+	// made.
+	EvalJSON   string `db:"eval_json" json:"-"`
+	EvalDigest string `db:"eval_digest" json:"eval_digest"`
+	Mode       string `db:"mode" json:"mode"`
+	// VariantName is the variant assigned; VariantJSON its spec, as the
+	// run binds it.
+	VariantName  string `db:"variant_name" json:"variant"`
+	VariantJSON  string `db:"variant_json" json:"variant_spec,omitempty"`
+	PrimaryRunID string `db:"primary_run_id" json:"primary_run_id,omitempty"`
+	// InputsJSON is the trigger values the run is normalized from.
+	InputsJSON string `db:"inputs_json" json:"-"`
+	// DueAt is the primary's schedule time, "" for none.
+	DueAt     string  `db:"due_at" json:"due_at,omitempty"`
+	RunID     *string `db:"run_id" json:"run_id,omitempty"`
+	Status    string  `db:"status" json:"status"`
+	Reason    string  `db:"reason" json:"reason,omitempty"`
+	CreatedMs int64   `db:"created_ms" json:"created_ms"`
+	UpdatedMs int64   `db:"updated_ms" json:"updated_ms"`
+}
+
+const evalTrialColumns = `id, eval_name, eval_json, eval_digest, mode, variant_name, variant_json, primary_run_id,
+	inputs_json, due_at, run_id, status, reason, created_ms, updated_ms`
+
+// InsertEvalTrial records a trial; ErrEvalTrialExists when its eval already
+// has a shadow trial of the same primary run.
+func (s *Store) InsertEvalTrial(ctx context.Context, trial EvalTrial) error {
+	now := time.Now().UnixMilli()
+	if trial.CreatedMs == 0 {
+		trial.CreatedMs = now
+	}
+	trial.UpdatedMs = trial.CreatedMs
+	if trial.InputsJSON == "" {
+		trial.InputsJSON = "{}"
+	}
+	result, err := s.db.NamedExecContext(ctx, `INSERT INTO eval_trials (`+evalTrialColumns+`)
+		VALUES (:id, :eval_name, :eval_json, :eval_digest, :mode, :variant_name, :variant_json, :primary_run_id,
+			:inputs_json, :due_at, :run_id, :status, :reason, :created_ms, :updated_ms)
+		ON CONFLICT DO NOTHING`, trial)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return ErrEvalTrialExists
+	}
+	return nil
+}
+
+// GetEvalTrial reads one trial; ErrNotFound when there is none.
+func (s *Store) GetEvalTrial(ctx context.Context, id string) (EvalTrial, error) {
+	var trial EvalTrial
+	err := s.db.GetContext(ctx, &trial, `SELECT `+evalTrialColumns+` FROM eval_trials WHERE id = ?`, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return EvalTrial{}, ErrNotFound
+	}
+	return trial, err
+}
+
+// EvalTrialFilter narrows ListEvalTrials: by eval, by state, at most Limit
+// (all when 0).
+type EvalTrialFilter struct {
+	EvalName string
+	Status   string
+	Limit    int
+}
+
+// ListEvalTrials lists trials, the newest first.
+func (s *Store) ListEvalTrials(ctx context.Context, filter EvalTrialFilter) ([]EvalTrial, error) {
+	query := `SELECT ` + evalTrialColumns + ` FROM eval_trials WHERE (? = '' OR eval_name = ?) AND (? = '' OR status = ?)
+		ORDER BY created_ms DESC, id DESC`
+	args := []any{filter.EvalName, filter.EvalName, filter.Status, filter.Status}
+	if filter.Limit > 0 {
+		query += ` LIMIT ?`
+		args = append(args, filter.Limit)
+	}
+	var out []EvalTrial
+	err := s.db.SelectContext(ctx, &out, query, args...)
+	return out, err
+}
+
+// PendingEvalTrials are the trials whose run has not started, the oldest
+// first.
+func (s *Store) PendingEvalTrials(ctx context.Context) ([]EvalTrial, error) {
+	var out []EvalTrial
+	err := s.db.SelectContext(ctx, &out, `SELECT `+evalTrialColumns+` FROM eval_trials
+		WHERE status = 'pending' AND run_id IS NULL ORDER BY created_ms, id`)
+	return out, err
+}
+
+// SetEvalTrialRun records a pending trial's run and makes it applied. It
+// is false when the trial already has a run or is no longer pending, so a
+// trial never gets two.
+func (s *Store) SetEvalTrialRun(ctx context.Context, id, runID string) (bool, error) {
+	result, err := s.db.ExecContext(ctx, `UPDATE eval_trials SET run_id = ?, status = 'applied', updated_ms = ?
+		WHERE id = ? AND run_id IS NULL AND status = 'pending'`, runID, time.Now().UnixMilli(), id)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n == 1, err
+}
+
+// SetEvalTrialStatus sets a trial's state and its reason.
+func (s *Store) SetEvalTrialStatus(ctx context.Context, id, status, reason string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE eval_trials SET status = ?, reason = ?, updated_ms = ? WHERE id = ?`,
+		status, reason, time.Now().UnixMilli(), id)
+	return err
+}
+
+// EvalTrialOfRun is the trial whose run it is; ErrNotFound for none.
+func (s *Store) EvalTrialOfRun(ctx context.Context, runID string) (EvalTrial, error) {
+	var trial EvalTrial
+	err := s.db.GetContext(ctx, &trial, `SELECT `+evalTrialColumns+` FROM eval_trials WHERE run_id = ?`, runID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return EvalTrial{}, ErrNotFound
+	}
+	return trial, err
+}
+
+// runEnded is a run status that is final.
+const runEnded = `('succeeded', 'failed', 'cancelled', 'stopped')`
+
+// ActiveEvalTrials counts the trials that hold a place: pending, or whose
+// run has not ended.
+func (s *Store) ActiveEvalTrials(ctx context.Context) (int, error) {
+	var n int
+	err := s.db.GetContext(ctx, &n, `SELECT COUNT(*) FROM eval_trials t WHERE t.status = 'pending'
+		OR (t.status IN ('applied', 'mixed') AND EXISTS (SELECT 1 FROM workflow_runs r WHERE r.id = t.run_id AND r.status NOT IN `+runEnded+`))`)
+	return n, err
+}
+
+// CompletedEvalTrials counts an eval's trials of a mode whose run ended,
+// applied or mixed, by assigned variant.
+func (s *Store) CompletedEvalTrials(ctx context.Context, evalName, mode string) (map[string]int, error) {
+	var rows []struct {
+		Variant string `db:"variant_name"`
+		N       int    `db:"n"`
+	}
+	err := s.db.SelectContext(ctx, &rows, `SELECT t.variant_name, COUNT(*) AS n FROM eval_trials t
+		JOIN workflow_runs r ON r.id = t.run_id
+		WHERE t.eval_name = ? AND t.mode = ? AND t.status IN ('applied', 'mixed') AND r.status IN `+runEnded+`
+		GROUP BY t.variant_name`, evalName, mode)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]int{}
+	for _, row := range rows {
+		out[row.Variant] = row.N
+	}
+	return out, nil
+}
+
+// RunMarkedForTrial is the top-level run whose own task an eval marked for
+// the trial (legato.eval or legato.eval_shadow with that trial), "" for
+// none: a run made before its trial row was told of it.
+func (s *Store) RunMarkedForTrial(ctx context.Context, trialID string) (string, error) {
+	var id string
+	err := s.db.GetContext(ctx, &id, `SELECT r.id FROM workflow_runs r JOIN tasks t ON t.id = r.task_id
+		WHERE COALESCE(r.parent_run_id, '') = '' AND json_valid(t.metadata)
+		AND (json_extract(t.metadata, '$.legato.eval_shadow.trial') = ? OR json_extract(t.metadata, '$.legato.eval.trial') = ?)
+		ORDER BY r.created_at LIMIT 1`, trialID, trialID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
+}

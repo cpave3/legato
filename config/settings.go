@@ -290,6 +290,7 @@ var registry = []Setting{
 	{Key: "review_passes.pass_timeout", Title: "Time for one pass", Help: "How long a reviewer has for one pass.", Kind: KindDuration, Class: ClassChange, Mode: ModeRestart},
 	{Key: "review_passes.max_reentries", Title: "Re-entries after approval", Help: "Times a stewarded pull request may go back to review after it was approved. A workflow may set fewer, never more.", Kind: KindInt, Class: ClassChange, Mode: ModeRestart},
 	{Key: "review_passes.max_concurrent", Title: "Reviewers at once", Help: "Reviewers that run at once on this worker; more wait.", Kind: KindInt, Class: ClassChange, Mode: ModeRestart},
+	{Key: "evals.max_concurrent", Title: "Eval trials at once", Help: "Eval trials that may run, or wait to start, at once; a shadow run over it is skipped.", Kind: KindInt, Class: ClassChange, Mode: ModeLive, Check: notNegative},
 	{Key: "review_passes.review_column", Title: "Review column", Help: "The column a card is in while it is reviewed.", Kind: KindString, Class: ClassChange, Mode: ModeRestart},
 	{Key: "review_passes.poll_interval", Title: "Check for new reviews every", Help: "How often pull requests are checked for new comments.", Kind: KindDuration, Class: ClassChange, Mode: ModeRestart},
 	{Key: "review_passes.quiet_time", Title: "Wait after the last review", Help: "How long new feedback waits for more before the author is told.", Kind: KindDuration, Class: ClassChange, Mode: ModeRestart},

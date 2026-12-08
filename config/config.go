@@ -68,6 +68,8 @@ type Config struct {
 	Integrations IntegrationsConfig `yaml:"integrations"`
 	// ReviewPasses are a worker's review loop for make-a-change handoffs.
 	ReviewPasses ReviewPassesConfig `yaml:"review_passes"`
+	// Evals are how evals run here. See docs/ai/evals.md.
+	Evals EvalsConfig `yaml:"evals"`
 	// Updates is how this Legato takes new releases.
 	Updates UpdatesConfig `yaml:"updates"`
 	// Usage is reading the Claude and Codex subscriptions' usage limits.
@@ -774,6 +776,9 @@ func validate(cfg *Config) error {
 	if err := ValidateReviewPasses(cfg); err != nil {
 		return err
 	}
+	if err := validateEvals(cfg); err != nil {
+		return err
+	}
 	for _, m := range cfg.Macros {
 		if err := m.Validate(); err != nil {
 			return err
@@ -1049,6 +1054,7 @@ func defaults() *Config {
 			Columns:             defaultBurnliteColumns,
 		},
 		ReviewPasses: defaultReviewPasses(),
+		Evals:        EvalsConfig{MaxConcurrent: DefaultEvalsMaxConcurrent},
 		Integrations: IntegrationsConfig{MQTT: MQTTConfig{DiscoveryPrefix: "homeassistant"}},
 		Board: BoardConfig{
 			Columns: DefaultColumns(),
