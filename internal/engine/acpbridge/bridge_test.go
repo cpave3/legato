@@ -887,6 +887,89 @@ func TestMCPToolCallsNamedByNameAndSingleUnderscoresMapToLegatoTools(t *testing.
 	}
 }
 
+func TestBackgroundExecuteCallsBecomeBackgroundShells(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil)
+	h.agent.holdPrompts()
+	h.start()
+	h.bridge.Send("watch ci")
+	id := h.agent.turn()
+
+	// Path 1: IsDaemon: true promotes immediately to a running background shell.
+	h.agent.update(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "c-bg1",
+		"name":          "run_command",
+		"kind":          "execute",
+		"title":         "npm run dev",
+		"status":        "in_progress",
+		"rawInput":      map[string]any{"CommandLine": "npm run dev", "IsDaemon": true, "toolSummary": "Dev server"},
+	})
+	h.event("tool_call_result", func(e map[string]any) bool { return e["callId"] == "c-bg1" })
+	h.event("background_shell", func(e map[string]any) bool {
+		shell, _ := e["shell"].(map[string]any)
+		return shell["shellId"] == "c-bg1" && shell["status"] == "running" && shell["description"] == "Dev server"
+	})
+
+	// Path 2: ordinary execute call starts foreground, then agent replies while it is still open.
+	h.agent.update(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "c-bg2",
+		"name":          "run_command",
+		"kind":          "execute",
+		"title":         "gh pr checks 660 --watch",
+		"status":        "in_progress",
+		"rawInput":      map[string]any{"CommandLine": "gh pr checks 660 --watch", "WaitMsBeforeAsync": 500, "toolSummary": "Watch PR CI"},
+	})
+	h.event("tool_call_start", func(e map[string]any) bool { return e["callId"] == "c-bg2" })
+	if snap := h.snapshot(); len(snap.BackgroundShells) != 1 {
+		t.Fatalf("foreground execute promoted too early: %+v", snap.BackgroundShells)
+	}
+
+	// Agent speaks while c-bg2 is still in_progress -> c-bg2 is now running in background.
+	h.agent.update(map[string]any{"sessionUpdate": "agent_message_chunk", "content": text("Watching CI in the background.")})
+	h.event("tool_call_result", func(e map[string]any) bool { return e["callId"] == "c-bg2" })
+	h.event("background_shell", func(e map[string]any) bool {
+		shell, _ := e["shell"].(map[string]any)
+		return shell["shellId"] == "c-bg2" && shell["status"] == "running" && shell["command"] == "gh pr checks 660 --watch"
+	})
+
+	// Later, c-bg1 exits cleanly and c-bg2 fails with exit code 1.
+	h.agent.update(map[string]any{
+		"sessionUpdate": "tool_call_update",
+		"toolCallId":    "c-bg1",
+		"status":        "completed",
+		"rawOutput":     map[string]any{"exit_code": 0, "stdout": "stopped cleanly\n"},
+		"content":       []any{map[string]any{"type": "content", "content": text("stopped cleanly\n")}},
+	})
+	h.agent.update(map[string]any{
+		"sessionUpdate": "tool_call_update",
+		"toolCallId":    "c-bg2",
+		"status":        "failed",
+		"rawOutput":     map[string]any{"exit_code": 1},
+		"content":       []any{map[string]any{"type": "content", "content": text("check failed\n")}},
+	})
+	h.event("background_shell_output", func(e map[string]any) bool { return e["shellId"] == "c-bg2" && e["chunk"] == "check failed\n" })
+	h.event("background_shell", func(e map[string]any) bool {
+		shell, _ := e["shell"].(map[string]any)
+		return shell["shellId"] == "c-bg2" && shell["status"] == "exited"
+	})
+
+	h.agent.endTurn(id, "end_turn")
+	h.event("run_finished", nil)
+
+	snap := h.snapshot()
+	if len(snap.BackgroundShells) != 2 {
+		t.Fatalf("backgroundShells = %+v", snap.BackgroundShells)
+	}
+	if snap.BackgroundShells[0].ShellID != "c-bg1" || snap.BackgroundShells[0].Status != "exited" || snap.BackgroundShells[0].ExitCode == nil || *snap.BackgroundShells[0].ExitCode != 0 || snap.BackgroundShells[0].Output.Text != "stopped cleanly\n" {
+		t.Errorf("shell[0] = %+v", snap.BackgroundShells[0])
+	}
+	if snap.BackgroundShells[1].ShellID != "c-bg2" || snap.BackgroundShells[1].Status != "exited" || snap.BackgroundShells[1].ExitCode == nil || *snap.BackgroundShells[1].ExitCode != 1 || snap.BackgroundShells[1].Output.Text != "check failed\n" {
+		t.Errorf("shell[1] = %+v", snap.BackgroundShells[1])
+	}
+}
+
 func readSSEUntil(t *testing.T, body io.Reader, want map[string]bool) map[string]map[string]any {
 	t.Helper()
 	found := map[string]map[string]any{}

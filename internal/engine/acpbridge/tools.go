@@ -256,6 +256,27 @@ func (t acpTool) command() string {
 	return strings.TrimSpace(strings.Trim(strings.TrimSpace(t.Title), "`"))
 }
 
+func (t acpTool) isBackground() bool {
+	args := t.input()
+	for _, key := range []string{"IsDaemon", "isDaemon", "run_in_background", "runInBackground"} {
+		if flag, ok := args[key].(bool); ok && flag {
+			return true
+		}
+	}
+	return false
+}
+
+func (t acpTool) shellDescription() string {
+	args := t.input()
+	cmd := t.command()
+	for _, key := range []string{"toolSummary", "description"} {
+		if text, _ := args[key].(string); text != "" && text != cmd {
+			return toolsummary.Truncate(toolsummary.FirstLine(text), 160)
+		}
+	}
+	return ""
+}
+
 func (t acpTool) path() string {
 	if len(t.Locations) > 0 && t.Locations[0].Path != "" {
 		return t.Locations[0].Path
@@ -317,6 +338,31 @@ func hunks(before, after string) string {
 	return diff
 }
 
+// bashOutcome extracts an execute call's output text and exit code.
+func (t acpTool) bashOutcome() (output string, code int) {
+	failed := t.Status == "failed"
+	output = t.text()
+	if output == "" {
+		output = rawText(t.RawOutput)
+	}
+	output = toolsummary.Truncate(output, outputLimit)
+	var raw map[string]any
+	if json.Unmarshal(t.RawOutput, &raw) == nil {
+		for _, key := range []string{"exit_code", "exitCode"} {
+			if value, ok := raw[key].(float64); ok {
+				code = int(value)
+			}
+		}
+		if stdout, _ := raw["stdout"].(string); stdout != "" && t.text() == "" {
+			output = toolsummary.Truncate(stdout, outputLimit)
+		}
+	}
+	if failed && code == 0 {
+		code = 1
+	}
+	return output, code
+}
+
 // result is the record the panel renders for a call that is over.
 func (t acpTool) result() map[string]any {
 	failed := t.Status == "failed"
@@ -328,25 +374,11 @@ func (t acpTool) result() map[string]any {
 	name, _, _ := t.native()
 	switch name {
 	case nativeBash:
-		code := 0
-		var raw map[string]any
-		if json.Unmarshal(t.RawOutput, &raw) == nil {
-			for _, key := range []string{"exit_code", "exitCode"} {
-				if value, ok := raw[key].(float64); ok {
-					code = int(value)
-				}
-			}
-			if stdout, _ := raw["stdout"].(string); stdout != "" && t.text() == "" {
-				output = toolsummary.Truncate(stdout, outputLimit)
-			}
-		}
-		if failed && code == 0 {
-			code = 1
-		}
+		bashOut, code := t.bashOutcome()
 		if code != 0 {
-			return map[string]any{"stderr": output, "exit_code": code}
+			return map[string]any{"stderr": bashOut, "exit_code": code}
 		}
-		return map[string]any{"stdout": output, "exit_code": 0}
+		return map[string]any{"stdout": bashOut, "exit_code": 0}
 	case nativePatch:
 		if failed {
 			return map[string]any{"error": firstNonEmpty(output, "The change failed.")}

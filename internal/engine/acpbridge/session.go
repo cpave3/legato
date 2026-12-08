@@ -77,6 +77,8 @@ type session struct {
 	// mcpServers are the names of configured MCP servers, used to split
 	// single-underscore tool names such as mcp_my_server_tool.
 	mcpServers []string
+	// shells are execute calls promoted to background shells.
+	shells []*shellRecord
 	// stops counts ended turns, to name each item uniquely.
 	turns int
 	seq   int
@@ -278,6 +280,7 @@ type sessionSnapshot struct {
 	// are what a Legato that restarted shows again (LEG-875).
 	PendingPermissions []snapshotPermission `json:"pendingPermissions"`
 	PendingQuestions   []snapshotQuestion   `json:"pendingQuestions"`
+	BackgroundShells   []snapshotShell      `json:"backgroundShells"`
 	ContextWindow      int                  `json:"contextWindow,omitempty"`
 	UsedContextTokens  *int                 `json:"usedContextTokens,omitempty"`
 }
@@ -350,6 +353,7 @@ func (s *session) snapshot(taskID, provider string) sessionSnapshot {
 		ModelSettingsOverrides: map[string]map[string]any{settings.Model: settings.Overrides},
 		PendingPermissions:     permissions,
 		PendingQuestions:       questions,
+		BackgroundShells:       s.shellsSnapshot(),
 		ContextWindow:          s.context.window,
 		UsedContextTokens:      s.context.tokens,
 	}
