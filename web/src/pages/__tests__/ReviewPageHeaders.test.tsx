@@ -13,12 +13,13 @@ import { ReviewTourPage } from "../ReviewTourPage"
 
 const mocks = vi.hoisted(() => ({
   state: { data: null as unknown, loading: false, error: null as string | null },
+  goTo: vi.fn(),
 }))
 
 vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => [] })))
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
 vi.mock("../../hooks/useVoiceEnabled", () => ({ useVoiceEnabled: () => false }))
-vi.mock("../../hooks/useRunningAgent", () => ({ useRunningAgent: () => ({ agent: null, loading: false }) }))
+vi.mock("../../hooks/useRunningAgent", () => ({ useSubjectAgent: mocks.goTo }))
 vi.mock("../../hooks/useReview", () => {
   const read = () => ({ ...mocks.state, refresh: async () => {} })
   return {
@@ -62,7 +63,10 @@ function expectOneTitle() {
 
 describe("Review pages", () => {
   afterEach(cleanup)
-  beforeEach(() => { mocks.state = { data: null, loading: false, error: null } })
+  beforeEach(() => {
+    mocks.state = { data: null, loading: false, error: null }
+    mocks.goTo.mockReset().mockReturnValue({ live: null, ended: null, related: [], loading: false })
+  })
 
   describe.each(Object.keys(pages) as (keyof typeof pages)[])("%s", (page) => {
     it("has one title, Review, while it loads", () => {
@@ -96,6 +100,33 @@ describe("Review pages", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Show briefs without a tour" })).toBeTruthy()
     expect(screen.getByText("Loop closed")).toBeTruthy()
     expect(screen.getByText("Out of the queue")).toBeTruthy()
+  })
+
+  it("leads the tour's actions with Go to agent, to its task's live agent", () => {
+    mocks.goTo.mockReturnValue({ live: { id: 1, task_id: "T-1", task_title: "Auth", status: "running" }, ended: null, related: [], loading: false })
+    mocks.state = { data: tour, loading: false, error: null }
+    renderPage("tour")
+    expect(mocks.goTo).toHaveBeenCalledWith({ taskId: "T-1" })
+    const link = screen.getByRole("link", { name: "Go to agent" })
+    expect(link.getAttribute("href")).toBe("/agents?task=T-1")
+    expect(link.closest("[data-review-actions]")!.firstElementChild).toBe(link)
+  })
+
+  it("leads the brief's actions with Go to agent, to the author agent its questions go to", () => {
+    mocks.goTo.mockReturnValue({ live: { id: 1, task_id: "T-2_author", task_title: "Briefs", status: "running" }, ended: null, related: [], loading: false })
+    mocks.state = { data: { ...brief, agent: { task_id: "T-2_author", state: "working" } }, loading: false, error: null }
+    renderPage("brief")
+    expect(mocks.goTo).toHaveBeenCalledWith({ taskId: "T-2", agentId: "T-2_author" })
+    const link = screen.getByRole("link", { name: "Go to agent" })
+    expect(link.getAttribute("href")).toBe("/agents?task=T-2_author")
+    expect(link.compareDocumentPosition(screen.getByRole("button", { name: "More actions" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it("keeps a disabled Agent ended on the brief once its agent has ended", () => {
+    mocks.goTo.mockReturnValue({ live: null, ended: { id: 1, task_id: "T-2", task_title: "Briefs", status: "dead" }, related: [], loading: false })
+    mocks.state = { data: brief, loading: false, error: null }
+    renderPage("brief")
+    expect((screen.getByRole("button", { name: "Agent ended" }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it("says when there is nothing to review, with one way on", () => {

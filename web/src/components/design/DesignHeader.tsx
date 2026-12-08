@@ -43,8 +43,8 @@ export function DesignHeader({ data, busy, phone, onPick, onDecide, onToggleComm
 }) {
   const { design } = data
   const actions = <div className="flex flex-wrap items-center gap-2">
-    {!phone && <Button variant="outline" size="sm" onClick={onToggleComments} className="min-h-11 lg:hidden"><PanelRight size={14} aria-hidden="true" />Comments</Button>}
     <GoToAgentButton taskId={design.task_id} />
+    {!phone && <Button variant="outline" size="sm" onClick={onToggleComments} className="min-h-11 lg:hidden"><PanelRight size={14} aria-hidden="true" />Comments</Button>}
     <DecisionBar design={design} busy={busy} onDecide={onDecide} />
   </div>
   return <PageHeader title="Designs" actions={actions} tabs={<div className="min-w-0 pb-3">

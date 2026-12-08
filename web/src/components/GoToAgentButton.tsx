@@ -1,30 +1,32 @@
 import { Link } from "react-router-dom"
-import { ArrowRightCircle } from "lucide-react"
-import { useRunningAgent } from "../hooks/useRunningAgent"
+import { Bot } from "lucide-react"
+import { useSubjectAgent } from "../hooks/useRunningAgent"
+import type { AgentSubject } from "../lib/subjectAgent"
 import { Button } from "./ui/Button"
 
-interface GoToAgentButtonProps {
-  taskId: string
-}
-
 /**
- * A compact "Go to agent" link that appears only when there's a running agent
- * for the given task. Links to the agents page with the task preselected.
+ * Go to agent (LEG-799): the way back from an item's page (a plan, a design,
+ * a review, a brief, a run, a work item) to the agent behind it. It is the
+ * first of the page header's actions. It leads to the subject's live agent;
+ * once that agent has ended it stays, disabled, as Agent ended; and it is not
+ * there when the subject has no agent, or several and none is its own.
  */
-export function GoToAgentButton({ taskId }: GoToAgentButtonProps) {
-  const { agent, agents = [], loading } = useRunningAgent(taskId)
-
-  if (loading || agents.length === 0) return null
-
-  return (
-    <Button asChild variant="outline" size="sm" className="border-indigo-800 bg-indigo-950/50 text-indigo-300 hover:bg-indigo-900/60">
-      <Link
-        to={agent ? `/agents?task=${encodeURIComponent(agent.task_id)}` : "/agents"}
-        title={agent ? `Go to agent: ${agent.task_title || taskId}` : "Go to related agents"}
-      >
-        <ArrowRightCircle size={14} />
-        Go to agent
-      </Link>
-    </Button>
-  )
+export function GoToAgentButton({ agentId, taskId, fallbackTaskId }: AgentSubject) {
+  const { live, ended, loading } = useSubjectAgent({ agentId, taskId, fallbackTaskId })
+  if (loading) return null
+  if (live) {
+    const slot = live.slot && live.slot !== "main" ? `, in its ${live.slot} slot` : ""
+    return (
+      <Button asChild variant="outline" size="sm">
+        <Link to={`/agents?task=${encodeURIComponent(live.task_id)}`} title={`Go to agent: ${live.task_title || live.task_id}${slot}`}>
+          <Bot size={14} aria-hidden="true" />
+          Go to agent
+        </Link>
+      </Button>
+    )
+  }
+  if (ended) {
+    return <Button variant="outline" size="sm" disabled><Bot size={14} aria-hidden="true" />Agent ended</Button>
+  }
+  return null
 }

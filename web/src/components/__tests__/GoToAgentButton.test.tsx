@@ -2,59 +2,74 @@ import { render, screen, cleanup } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { GoToAgentButton } from "../GoToAgentButton"
+import type { AgentInfo } from "../../lib/agentWire"
 
 vi.mock("../../hooks/useRunningAgent", () => ({
-  useRunningAgent: vi.fn(),
+  useSubjectAgent: vi.fn(),
 }))
 
-import { useRunningAgent } from "../../hooks/useRunningAgent"
+import { useSubjectAgent } from "../../hooks/useRunningAgent"
 
 afterEach(() => {
   cleanup()
-  vi.mocked(useRunningAgent).mockReset()
+  vi.mocked(useSubjectAgent).mockReset()
 })
 
+const none = { live: null, ended: null, related: [], loading: false }
+const agent = (task_id: string, extra: Partial<AgentInfo> = {}) => ({ id: 1, task_id, task_title: "Build feature", status: "running", activity: "working", ...extra }) as AgentInfo
+
+function show(props: Parameters<typeof GoToAgentButton>[0] = { taskId: "T-1" }) {
+  return render(<MemoryRouter><GoToAgentButton {...props} /></MemoryRouter>)
+}
+
 describe("GoToAgentButton", () => {
-  it("renders nothing when no agent is running", () => {
-    vi.mocked(useRunningAgent).mockReturnValue({ agent: null, agents: [], loading: false })
-    const { container } = render(<MemoryRouter><GoToAgentButton taskId="T-1" /></MemoryRouter>)
-    expect(container.firstChild).toBeNull()
+  it("renders nothing when the subject has no agent", () => {
+    vi.mocked(useSubjectAgent).mockReturnValue(none)
+    expect(show().container.firstChild).toBeNull()
   })
 
   it("renders nothing while loading", () => {
-    vi.mocked(useRunningAgent).mockReturnValue({ agent: null, agents: [], loading: true })
-    const { container } = render(<MemoryRouter><GoToAgentButton taskId="T-1" /></MemoryRouter>)
-    expect(container.firstChild).toBeNull()
+    vi.mocked(useSubjectAgent).mockReturnValue({ ...none, loading: true })
+    expect(show().container.firstChild).toBeNull()
   })
 
-  it("renders a link to the agent when one is running", () => {
-    vi.mocked(useRunningAgent).mockReturnValue({
-      agent: { id: 1, task_id: "workflow-T-1", task_title: "Build feature", status: "running", activity: "working" } as never,
-      agents: [{ id: 1, task_id: "workflow-T-1" }] as never,
-      loading: false,
-    })
-    render(<MemoryRouter><GoToAgentButton taskId="T-1" /></MemoryRouter>)
-    const link = screen.getByRole("link", { name: /go to agent/i })
-    expect(link.getAttribute("href")).toBe("/agents?task=workflow-T-1")
+  it("links to the live agent by its address", () => {
+    vi.mocked(useSubjectAgent).mockReturnValue({ ...none, live: agent("T-1") })
+    show()
+    const link = screen.getByRole("link", { name: "Go to agent" })
+    expect(link.getAttribute("href")).toBe("/agents?task=T-1")
+    expect(link.getAttribute("title")).toBe("Go to agent: Build feature")
   })
 
-  it("links to the agents page without selection when several secondary agents run", () => {
-    vi.mocked(useRunningAgent).mockReturnValue({
-      agent: null,
-      agents: [{ task_id: "workflow-1" }, { task_id: "workflow-2" }] as never,
-      loading: false,
-    })
-    render(<MemoryRouter><GoToAgentButton taskId="T-1" /></MemoryRouter>)
-    expect(screen.getByRole("link", { name: /go to agent/i }).getAttribute("href")).toBe("/agents")
+  it("links to a named slot's agent and names its slot", () => {
+    vi.mocked(useSubjectAgent).mockReturnValue({ ...none, live: agent("T-1_reviewer", { slot: "reviewer" }) })
+    show({ taskId: "T-1", agentId: "T-1_reviewer" })
+    const link = screen.getByRole("link", { name: "Go to agent" })
+    expect(link.getAttribute("href")).toBe("/agents?task=T-1_reviewer")
+    expect(link.getAttribute("title")).toBe("Go to agent: Build feature, in its reviewer slot")
   })
 
-  it("shows the agent title as a tooltip", () => {
-    vi.mocked(useRunningAgent).mockReturnValue({
-      agent: { id: 1, task_id: "workflow-T-1", task_title: "Build feature", status: "running", activity: "working" } as never,
-      agents: [{ id: 1, task_id: "workflow-T-1" }] as never,
-      loading: false,
-    })
-    render(<MemoryRouter><GoToAgentButton taskId="T-1" /></MemoryRouter>)
-    expect(screen.getByRole("link", { name: /go to agent/i }).getAttribute("title")).toContain("Build feature")
+  it("passes the page's subject to the resolver", () => {
+    vi.mocked(useSubjectAgent).mockReturnValue(none)
+    show({ taskId: "RUN", agentId: "wf-1", fallbackTaskId: "CARD" })
+    expect(useSubjectAgent).toHaveBeenCalledWith({ taskId: "RUN", agentId: "wf-1", fallbackTaskId: "CARD" })
+  })
+
+  it("shows a disabled Agent ended when the agent has ended", () => {
+    vi.mocked(useSubjectAgent).mockReturnValue({ ...none, ended: agent("T-1", { status: "dead" }) })
+    show()
+    expect(screen.queryByRole("link")).toBeNull()
+    expect((screen.getByRole("button", { name: "Agent ended" }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it("renders nothing when several agents run and none is the subject's", () => {
+    vi.mocked(useSubjectAgent).mockReturnValue({ ...none, related: [agent("wf-1"), agent("wf-2")] })
+    expect(show().container.firstChild).toBeNull()
+  })
+
+  it("uses the theme's roles, not raw palette colours", () => {
+    vi.mocked(useSubjectAgent).mockReturnValue({ ...none, live: agent("T-1") })
+    show()
+    expect(screen.getByRole("link", { name: "Go to agent" }).className).not.toMatch(/indigo-/)
   })
 })
