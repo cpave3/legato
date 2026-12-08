@@ -5,6 +5,7 @@ import { nextCompaction, type Compaction } from "../lib/compaction"
 import { createNativeSyncState, type NativeEvent, type NativeSyncState } from "../lib/nativeAgentSync"
 import { endsTurn, MESSAGE_REQUEST, reopenRequest, subagentsRunning } from "../lib/nativeFeed"
 import { TERMINAL_ANSWER_REQUEST } from "../lib/terminalAnswer"
+import type { CatalogRefreshOptions } from "./useAgentCatalog"
 import type { NativeSync } from "./useNativeAgentSync"
 
 // What the routing of the panel's WebSocket messages acts on.
@@ -15,6 +16,7 @@ interface FeedContext {
   state: () => NativeSyncState
   replaceSyncState: (next: NativeSyncState) => void
   applyEvent: (event: NativeEvent) => void
+  refreshCatalog: (options?: CatalogRefreshOptions) => void
   stopUnconfirmedWorking: () => void
   // The session reported the message: Working is no longer only a guess.
   confirmWorking: () => void
@@ -109,6 +111,11 @@ function handleEvent(event: NativeEvent, ctx: FeedContext) {
   if (event.type === "session_started" || event.type === "user_message") ctx.confirmWorking()
   ctx.setCompaction((current) => nextCompaction(current, event))
   ctx.applyEvent(event)
+  if (event.type === "model_changed" || event.type === "model_settings_changed") {
+    ctx.refreshCatalog({ models: true, modes: false, emptyCommands: true })
+  } else if (event.type === "mode_changed") {
+    ctx.refreshCatalog({ models: false, modes: true, emptyCommands: true })
+  }
   if (endsTurn(event, ctx.agentKind)) {
     clearResyncTimer(ctx.timer)
     startResyncTimer(ctx)
@@ -138,6 +145,7 @@ export interface FeedOptions {
   subscribe: (handler: (message: WSMessage) => void) => () => void
   sync: NativeSync
   resync: (scrollAfterSync?: boolean, initialHydration?: boolean) => Promise<void>
+  refreshCatalog: (options?: CatalogRefreshOptions) => void
   restartInitialScroll: () => void
   followLatest: () => void
   onTerminalMessage: (msg: WSMessage) => void
@@ -150,7 +158,7 @@ export interface FeedOptions {
 // useNativeAgentFeed follows a native agent over Legato's WebSocket while
 // the panel is in view: its events, Legato's answers about what the panel
 // sent, and the prompts its terminal shows. It starts over for a new agent.
-export function useNativeAgentFeed({ agentId, agentKind, following, send, subscribe, sync, resync, restartInitialScroll, followLatest, onTerminalMessage, settleMessage, failByWords, commandRefused, runNextBang }: FeedOptions) {
+export function useNativeAgentFeed({ agentId, agentKind, following, send, subscribe, sync, resync, refreshCatalog, restartInitialScroll, followLatest, onTerminalMessage, settleMessage, failByWords, commandRefused, runNextBang }: FeedOptions) {
   const runFinishTimerRef = useRef<number | null>(null)
   const hydratedAgentRef = useRef<string | null>(null)
   // The agent's latest compaction, as its events tell it.
@@ -173,7 +181,7 @@ export function useNativeAgentFeed({ agentId, agentKind, following, send, subscr
 
   useEffect(() => {
     const ctx: FeedContext = {
-      agentId, agentKind, following, state: () => syncStateRef.current, replaceSyncState, applyEvent, stopUnconfirmedWorking,
+      agentId, agentKind, following, state: () => syncStateRef.current, replaceSyncState, applyEvent, refreshCatalog, stopUnconfirmedWorking,
       confirmWorking: () => { workingUnconfirmedRef.current = false },
       resync, timer: runFinishTimerRef, onTerminalMessage, settleMessage, failByWords, commandRefused, setCompaction, runNextBang, followLatest,
     }
@@ -189,7 +197,7 @@ export function useNativeAgentFeed({ agentId, agentKind, following, send, subscr
       unsubscribe()
       if (following) send({ type: "unsubscribe_agent", agent_id: agentId })
     }
-  }, [subscribe, agentId, agentKind, applyEvent, replaceSyncState, resync, runNextBang, following, send, stopUnconfirmedWorking, followLatest, settleMessage, failByWords, commandRefused, onTerminalMessage, syncStateRef, workingUnconfirmedRef])
+  }, [subscribe, agentId, agentKind, applyEvent, refreshCatalog, replaceSyncState, resync, runNextBang, following, send, stopUnconfirmedWorking, followLatest, settleMessage, failByWords, commandRefused, onTerminalMessage, syncStateRef, workingUnconfirmedRef])
 
   return { compaction }
 }

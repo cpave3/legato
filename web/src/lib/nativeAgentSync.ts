@@ -234,6 +234,7 @@ export interface NativeEvent {
   endedAt?: number
   from?: string
   to?: string
+  mode?: string
   effectiveModel?: string
   event?: Omit<NativeEvent, "eventId">
   // background_shell and background_shell_output

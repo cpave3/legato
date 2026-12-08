@@ -403,10 +403,7 @@ func (b *Bridge) load(ctx context.Context, resume string, servers []MCPServer) (
 	b.publish(b.session.settleReplayedUser())
 	if err == nil {
 		b.resumed = true
-		b.session.setModes(opened.Modes)
-		if opened.ConfigOptions != nil {
-			b.session.options = opened.ConfigOptions
-		}
+		b.applyOpened(opened.Modes, opened.ConfigOptions)
 		b.mu.Unlock()
 		return true, nil
 	}
@@ -444,10 +441,23 @@ func (b *Bridge) openNew(ctx context.Context, servers []MCPServer) error {
 	}
 	b.mu.Lock()
 	b.session.id = opened.SessionID
-	b.session.setModes(opened.Modes)
-	b.session.options = opened.ConfigOptions
+	b.applyOpened(opened.Modes, opened.ConfigOptions)
 	b.mu.Unlock()
 	return nil
+}
+
+// applyOpened records the modes and config options a session opened or loaded
+// with and announces them so a viewer that connected before open refreshes its
+// pickers. The caller holds b.mu.
+func (b *Bridge) applyOpened(modes *modeSet, options []configOption) {
+	beforeMode, beforeAvailable := b.session.modes.current, len(b.session.modes.available)
+	b.session.setModes(modes)
+	if current := b.session.modes.current; current != "" && (current != beforeMode || len(b.session.modes.available) != beforeAvailable) {
+		b.publish([]nativeEvent{{"type": "mode_changed", "mode": current}})
+	}
+	if options != nil {
+		b.publish(b.applyOptions(options))
+	}
 }
 
 // choose applies the model and mode Legato chose for the session. A choice

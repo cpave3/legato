@@ -45,6 +45,7 @@ export function useNativeSyncState() {
       queuedEventsRef.current.push(event)
       return
     }
+    if (event.type === "mode_changed" && event.mode) setMode(event.mode)
     replaceSyncState(reduceNativeEvent(syncStateRef.current, event))
   }, [replaceSyncState])
 
@@ -68,10 +69,18 @@ async function fetchSnapshot(baseUrl: string, agentId: string, initialHydration:
   return response.json()
 }
 
+function modeAfterEvents(initial: string, events: NativeEvent[]): string {
+  let mode = initial
+  for (const event of events) {
+    if (event.type === "mode_changed" && event.mode) mode = event.mode
+  }
+  return mode
+}
+
 // A snapshot replaces what the panel knew, with the events that arrived
 // while it loaded on top.
 function applySnapshot(snapshot: NativeSnapshot, eventQueue: NativeEvent[], sync: Pick<NativeSync, "setMode" | "workingUnconfirmedRef" | "syncStateRef" | "replaceSyncState">) {
-  sync.setMode(snapshot.mode || "")
+  sync.setMode(modeAfterEvents(snapshot.mode || "", eventQueue))
   if (snapshotTurnRuns(snapshot.status)) sync.workingUnconfirmedRef.current = false
   sync.replaceSyncState(reconcileNativeSnapshot(snapshot, sync.syncStateRef.current, eventQueue))
 }
@@ -84,7 +93,14 @@ export interface ResyncScroll {
 // useSnapshotResync refreshes the panel from the session's snapshot, the
 // newest refresh winning, and offers it to a menu outside the panel and to
 // picking the open agent again.
-export function useSnapshotResync(agentId: string, baseUrl: string, sync: NativeSync, scroll: ResyncScroll, resyncRef?: { current: (() => void) | null }) {
+export function useSnapshotResync(
+  agentId: string,
+  baseUrl: string,
+  sync: NativeSync,
+  scroll: ResyncScroll,
+  resyncRef?: { current: (() => void) | null },
+  onResync?: (snapshot: NativeSnapshot, initialHydration: boolean) => void,
+) {
   const syncGenerationRef = useRef(0)
   const { queuedEventsRef, syncStateRef, replaceSyncState, setLoading, setSyncing, setMode, workingUnconfirmedRef } = sync
   const { scrollRef, restoreAfterSync } = scroll
@@ -102,9 +118,14 @@ export function useSnapshotResync(agentId: string, baseUrl: string, sync: Native
       const snapshot = await fetchSnapshot(baseUrl, agentId, initialHydration)
       if (!latest()) return
       applySnapshot(snapshot, eventQueue, { setMode, workingUnconfirmedRef, syncStateRef, replaceSyncState })
+      onResync?.(snapshot, initialHydration)
       restoreAfterSync(scrollAnchor, scrollAfterSync)
     } catch (reason) {
-      if (latest()) replaceSyncState({ ...replayEvents(syncStateRef.current, eventQueue), error: reasonText(reason) })
+      if (latest()) {
+        const queuedMode = modeAfterEvents("", eventQueue)
+        if (queuedMode) setMode(queuedMode)
+        replaceSyncState({ ...replayEvents(syncStateRef.current, eventQueue), error: reasonText(reason) })
+      }
     } finally {
       if (latest()) {
         queuedEventsRef.current = null
@@ -112,7 +133,7 @@ export function useSnapshotResync(agentId: string, baseUrl: string, sync: Native
         setSyncing(false)
       }
     }
-  }, [agentId, baseUrl, replaceSyncState, scrollRef, restoreAfterSync, queuedEventsRef, syncStateRef, setLoading, setSyncing, setMode, workingUnconfirmedRef])
+  }, [agentId, baseUrl, onResync, replaceSyncState, scrollRef, restoreAfterSync, queuedEventsRef, syncStateRef, setLoading, setSyncing, setMode, workingUnconfirmedRef])
 
   useEffect(() => {
     if (!resyncRef) return
