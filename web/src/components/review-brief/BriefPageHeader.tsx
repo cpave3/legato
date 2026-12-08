@@ -6,6 +6,7 @@ import { PageHeader } from "../shell/PageHeader"
 import { Button } from "../ui/Button"
 import { Chip } from "../ui/Chip"
 import { Dropdown } from "../ui/Dropdown"
+import { GoToAgentButton } from "../GoToAgentButton"
 import { BriefProgress } from "./parts"
 import type { BriefModel } from "../../lib/briefItems"
 import { pullText, pullToneClass } from "../../lib/pullStatus"
@@ -86,6 +87,8 @@ function Actions({ data, model, busy, onComplete, onExport, onPost, onRemove }: 
   const pick = (act: () => void) => () => { setMenuOpen(false); act() }
   return (
     <div className="flex shrink-0 items-start gap-2">
+      {/* The author agent is the brief's subject: its questions go there. */}
+      <GoToAgentButton taskId={data.task_id} agentId={data.agent?.task_id} />
       <Dropdown open={menuOpen} onOpenChange={setMenuOpen} minWidth={260}
         trigger={<Button variant="ghost" size="icon-sm" aria-label="More actions" onClick={() => setMenuOpen(!menuOpen)}><MoreHorizontal aria-hidden size={16} /></Button>}>
         {ready && <MenuItem icon={<FileDown size={14} />} label="Export as Markdown" detail="Downloads the brief as a .md file" onClick={pick(onExport)} />}

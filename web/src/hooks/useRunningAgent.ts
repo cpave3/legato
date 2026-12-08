@@ -32,7 +32,9 @@ export function useSubjectAgent(subject: AgentSubject): SubjectAgent & { loading
     try {
       const res = await apiFetch(baseUrl, "/api/agents")
       if (!res.ok) return
-      setAgents(await res.json() as AgentInfo[])
+      // Anything but a list (a server too old, a proxy's page) offers no agent.
+      const body: unknown = await res.json()
+      setAgents(Array.isArray(body) ? body as AgentInfo[] : [])
     } catch {
       // codeeval-ignore lost-errors/error-to-success: the button is a shortcut; without the list it is not offered, and the next agents_changed reads it again
       setAgents([])

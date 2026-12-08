@@ -28,7 +28,8 @@ import { AuthorLeftRunning } from "../components/workflow-run/RunReviewLoop"
 import { NeedsYouList } from "../components/workflow-run/RunNeedsYou"
 import { RunStepPanel, RunTriggerPanel, StepOutline } from "../components/workflow-run/RunNodePanels"
 import { StepRows } from "../components/workflow-run/RunStepRows"
-import { allRuns, asStepLike, objectEntries, runWhere } from "../components/workflow-run/runParts"
+import { allRuns, asStepLike, objectEntries, runAgentSubject, runWhere } from "../components/workflow-run/runParts"
+import { GoToAgentButton } from "../components/GoToAgentButton"
 
 const live = new Set(["running", "waiting", "suspended"])
 
@@ -59,6 +60,7 @@ type RunPage = {
   now: number
   secrets: string[]
   where: string
+  goTo: ReactNode
   cancel: ReactNode
   notices: Notices
   nowPanel: ReactNode
@@ -71,7 +73,7 @@ type RunPage = {
 function RunList({ page, onGraph, needsYou }: { page: RunPage; onGraph?: () => void; needsYou: ReactNode }) {
   const { view, now, secrets, notices } = page
   const run = view.run
-  return <DetailPage header={<RunHeader view={view} now={now} where={page.where} actions={page.cancel} />}
+  return <DetailPage header={<RunHeader view={view} now={now} where={page.where} actions={<>{page.goTo}{page.cancel}</>} />}
     notices={<>{notices.ended}{notices.refreshFailed}{notices.changed}</>}>
         {page.nowPanel}
         <AuthorLeftRunning key={`author:${page.graphKey}`} view={view} />
@@ -132,6 +134,7 @@ function RunCanvas({ page, graph, selection, narrow, onList }: { page: RunPage; 
   const shownNotices = anyNotice && <>{notices.refreshFailed}{notices.changed}{notices.ended && <div className="rounded-lg border border-lw-line bg-lw-surface px-3 py-2">{notices.ended}</div>}</>
   return <main className="flex min-h-0 flex-1 flex-col overflow-hidden font-lw text-lw-text">
     <RunHeader view={view} now={page.now} where={page.where} actions={<>
+      {page.goTo}
       {narrow && <div role="group" aria-label="View" className="flex rounded-lg border border-lw-line bg-lw-ground p-0.5">
         <button type="button" aria-pressed={false} onClick={onList} className="h-8 rounded-md px-3 text-xs text-lw-text-2">List</button>
         <button type="button" aria-pressed={true} className="h-8 rounded-md bg-lw-selected px-3 text-xs font-medium text-lw-text">Graph</button>
@@ -185,6 +188,7 @@ export function WorkflowRunPage() {
     // The bar and the position count the run's own steps; a loop's passes
     // are under it in the list.
     where: runWhere(run, (data.steps ?? []).filter(isTopStep).map(asStepLike)),
+    goTo: <GoToAgentButton {...runAgentSubject(data)} />,
     cancel: cancellable && <Button variant="outline" size="sm" className="shrink-0" onClick={async () => { await cancelWorkflow(baseUrl, runId); await refresh() }}>Cancel run</Button>,
     notices: runNotices(data, secrets, { error, refreshing, refresh }),
     nowPanel: <Now key={graphKey} view={data} runId={runId} refresh={refresh} now={now} secrets={secrets} />,

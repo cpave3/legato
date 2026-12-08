@@ -25,8 +25,8 @@ type HeaderProps = {
 export function TourHeader({ data, actions, progress, view, onShow, onSteps, onNotes, onRegenerate, onDelete }: HeaderProps) {
   const { baseUrl, tourId, busy } = actions
   const buttons = <div data-review-actions className="flex flex-wrap items-center gap-2">
-    <span className="text-xs tabular-nums text-lw-text-2">{progress.reviewed}/{progress.reviewable} reviewed</span>
     <GoToAgentButton taskId={data.tour.task_id} />
+    <span className="text-xs tabular-nums text-lw-text-2">{progress.reviewed}/{progress.reviewable} reviewed</span>
     <Button variant="outline" size="sm" disabled={busy} onClick={() => void actions.run(() => syncReviewTour(baseUrl, tourId))} title="Reconcile this review with its Git repository">
       <RefreshCw aria-hidden size={14} /> Sync changes
     </Button>

@@ -21,7 +21,7 @@ const planData = {
 vi.mock("mermaid", () => ({ default: { initialize: vi.fn(), render: vi.fn() } }))
 vi.mock("@wiremark/core", () => ({ render: vi.fn() }))
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
-vi.mock("../../hooks/useRunningAgent", () => ({ useRunningAgent: () => ({ agent: null, loading: false }) }))
+vi.mock("../../hooks/useRunningAgent", () => ({ useSubjectAgent: () => ({ live: null, ended: null, related: [], loading: false }) }))
 vi.mock("../../hooks/usePlan", () => ({ usePlan: () => ({ data: planData, loading: false, error: null, refresh: vi.fn() }), usePlanRevisions: () => ({ data: [], loading: false, error: null, refresh: vi.fn() }) }))
 
 afterEach(cleanup)
