@@ -210,11 +210,9 @@ The same scorecard is in the API: `GET /api/evals/{name}/scorecard`, filtered by
 
 A live eval with `mode: shadow` runs a variant beside each real run of its workflow: the same definition, the same inputs and the same schedule time, started just after the real run. Its Slack posts, ticket writes, Burnlite closes and changes to other cards are captured, never sent.
 
-**Not on yet.** Shadow runs do not start on a real Legato yet: they wait for the shadow's engram to boot in a copy, which comes in a later release. Until then `legato eval show` says `shadow start not enabled yet` for a shadow eval.
-
 Each shadow is a trial of its eval, kept with a copy of the eval as it was, so editing the eval later does not change it. A real run gets at most one shadow per eval, whatever restarts. The shadow takes the variant, other than the baseline, with the fewest finished shadows; the real run is the baseline.
 
-A shadow is skipped, with its reason, when its eval's budget is spent (`budget`), when a subscription meter its variant uses is at or above the eval's `meter_ceiling` (`meter_ceiling`) or a usage rule on it has latched (`usage_rule_latched`), when Legato's sandbox is off (`sandbox_off`), or when `evals.max_concurrent` trials (2 unless you change it in Settings › Agents › Evals) are already running or waiting (`max_concurrent`). A shadow whose agent could not start (the sandbox off, no broker, a refused start) is `unscored`: `infra`, and none of its scores count.
+A shadow is skipped, with its reason, when its eval's budget is spent (`budget`), when a subscription meter its variant uses is at or above the eval's `meter_ceiling` (`meter_ceiling`) or a usage rule on it has latched (`usage_rule_latched`), when Legato's sandbox is off (`sandbox_off`), or when `evals.max_concurrent` trials (2 unless you change it in Settings › Agents › Evals) are already running or waiting (`max_concurrent`). A shadow whose workflow starts an agent as an [engram](/legato/agent-tools/engrams/) boots that engram in a copy taken just before the real run starts, and the copy is deleted when the shadow ends, so the shadow never changes your engram's memories; if the copy cannot be made the shadow is skipped (`engram_copy_failed`). A shadow whose agent could not start (the sandbox off, no broker, a refused start) is `unscored`: `infra`, and none of its scores count.
 
 `legato eval show <name>` lists the eval's latest trials with their state and reason.
 

@@ -24,12 +24,12 @@ import (
 // and primary, so a reconcile never starts a second.
 
 // ShadowStartEnabled is the one gate on shadow runs. While it is false no
-// trial is made and no shadow starts, whatever evals are loaded: a shadow
-// must not run before its engram boots in a copy (LEG-922), which is
-// blocked by budgets (LEG-920) and the read-only shadow agent (LEG-921).
-// LEG-922 turns it on. `legato eval show` says "shadow start not enabled
-// yet" while it is off.
-const ShadowStartEnabled = false
+// trial is made and no shadow starts, whatever evals are loaded, and
+// `legato eval show` says "shadow start not enabled yet". It was off until
+// a shadow was contained: its budget and meter checks (LEG-920), its
+// read-only agent (LEG-921) and its engram booted in a copy (LEG-922),
+// which turned it on.
+const ShadowStartEnabled = true
 
 // ShadowStartDisabledNote is what a shadow eval says while
 // ShadowStartEnabled is off.
@@ -63,8 +63,9 @@ type EvalTrialCandidate struct {
 // EvalTrialCheck is a pre-start check of a shadow trial: it returns the
 // reason to skip it ("" to go on). An error skips the trial too
 // (EvalSkipCheckFailed): a check that cannot tell never lets a shadow
-// start. Budgets and the meter ceiling (LEG-920) and the engram copy
-// (LEG-922) are checks; the sandbox and evals.max_concurrent are built in.
+// start. Budgets and the meter ceiling (LEG-920) are checks; the sandbox
+// and evals.max_concurrent are built in, and the engram copy (LEG-922,
+// EvalShadowOptions.Engrams) comes after them all.
 type EvalTrialCheck func(ctx context.Context, candidate EvalTrialCandidate) (skip string, err error)
 
 // EvalShadowOptions are what shadow start reads, each on every call.
@@ -82,9 +83,24 @@ type EvalShadowOptions struct {
 	// PreStart are the checks a trial passes before it is queued, in
 	// order, after the sandbox and the concurrency.
 	PreStart []EvalTrialCheck
+	// Engrams copies the engrams a trial's agents boot (LEG-922), after
+	// every other check, so no copy is taken for a shadow that would not
+	// start; nil takes none, and a trial's agent that boots an engram is
+	// then refused.
+	Engrams EvalTrialEngrams
 	// Queued is told a trial was queued, to wake what starts it; nil for
 	// nothing.
 	Queued func()
+}
+
+// EvalTrialEngrams take and remove a trial's engram copy
+// (EvalEngramCopies).
+type EvalTrialEngrams interface {
+	// Take copies the engrams the trial's agents boot: "" when taken or
+	// none is needed, else the reason to skip the trial.
+	Take(ctx context.Context, candidate EvalTrialCandidate) string
+	// Remove removes the trial's copy, if it has one.
+	Remove(trialID string)
 }
 
 // EvalShadows makes shadow trials and starts their runs.
@@ -182,11 +198,20 @@ func (s *EvalShadows) queue(ctx context.Context, loaded workflowengine.LoadedEva
 	if reason := s.preStart(ctx, EvalTrialCandidate{Eval: loaded, Primary: primary, Trial: trial}); reason != "" {
 		trial.Status, trial.Reason = store.EvalTrialSkipped, reason
 	}
+	if trial.Status != store.EvalTrialPending {
+		// A skipped trial keeps no copy (a failed copy leaves none).
+		s.removeCopy(trial.ID)
+	}
 	// Reference snapshots (LEG-913) are taken when the shadow's run starts,
 	// by the run-start hook (EvalReferences.RunStarted) every run of a
 	// covered workflow passes through: keyed by run, a trial has none to
 	// key them by until its run is made.
 	err = s.db.InsertEvalTrial(ctx, trial)
+	if err != nil {
+		// A trial not written keeps no copy: the one written before has
+		// its own.
+		s.removeCopy(trial.ID)
+	}
 	if errors.Is(err, store.ErrEvalTrialExists) {
 		return false, nil
 	}
@@ -219,7 +244,18 @@ func (s *EvalShadows) preStart(ctx context.Context, candidate EvalTrialCandidate
 			return skip
 		}
 	}
+	// The engram copy is last: it is taken only for a trial that starts.
+	if s.opts.Engrams != nil {
+		return s.opts.Engrams.Take(ctx, candidate)
+	}
 	return ""
+}
+
+// removeCopy removes a trial's engram copy, if it has one.
+func (s *EvalShadows) removeCopy(trialID string) {
+	if s.opts.Engrams != nil {
+		s.opts.Engrams.Remove(trialID)
+	}
 }
 
 // pickVariant is the non-baseline variant with the fewest completed shadow
@@ -302,6 +338,7 @@ func (s *EvalShadows) start(ctx context.Context, trial store.EvalTrial) error {
 		return err
 	}
 	if !s.sandboxOn(ctx) {
+		s.removeCopy(trial.ID)
 		return s.db.SetEvalTrialStatus(ctx, trial.ID, store.EvalTrialSkipped, EvalSkipSandboxOff)
 	}
 	primary, err := s.db.GetWorkflowRun(ctx, trial.PrimaryRunID)
@@ -341,20 +378,23 @@ func (s *EvalShadows) start(ctx context.Context, trial store.EvalTrial) error {
 }
 
 func (s *EvalShadows) unscored(ctx context.Context, trial store.EvalTrial, cause error) error {
+	s.removeCopy(trial.ID)
 	if err := s.db.SetEvalTrialStatus(ctx, trial.ID, store.EvalTrialUnscored, EvalUnscoredStartFailed+": "+cause.Error()); err != nil {
 		return err
 	}
 	return cause
 }
 
-// RunEnded ends a trial whose run failed with an infrastructure code
-// unscored: infra (WorkflowRunEndedListener). It is idempotent.
+// RunEnded removes a trial's engram copy when its run ends, and ends a
+// trial whose run failed with an infrastructure code unscored: infra
+// (WorkflowRunEndedListener). It is idempotent.
 func (s *EvalShadows) RunEnded(ctx context.Context, end WorkflowRunEnd) {
-	if end.Gone || end.Status != "failed" {
+	trial, err := s.db.EvalTrialOfRun(ctx, end.RunID)
+	if err != nil {
 		return
 	}
-	trial, err := s.db.EvalTrialOfRun(ctx, end.RunID)
-	if err != nil || trial.Status == store.EvalTrialUnscored {
+	s.removeCopy(trial.ID)
+	if end.Gone || end.Status != "failed" || trial.Status == store.EvalTrialUnscored {
 		return
 	}
 	view, err := s.db.GetWorkflowRun(ctx, end.RunID)

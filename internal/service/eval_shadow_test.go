@@ -16,8 +16,8 @@ import (
 // Shadow start (LEG-919, spec LEG-905 § Shadow): a primary run of a
 // workflow a loaded shadow eval covers gets one shadow trial, which starts
 // a shadow run of the same definition, inputs and schedule time off the
-// schedule tick. Tests drive it with fake triggers and executors; no live
-// trigger reaches it until ShadowStartEnabled.
+// schedule tick. Tests drive it with fake triggers and executors; live
+// triggers reach it while ShadowStartEnabled is on.
 
 const shadowedWorkflow = `schema_version: 2
 name: morning
@@ -66,6 +66,17 @@ func newShadowStartFixture(t *testing.T, enabled bool, extra ...WorkflowExecutor
 // made from the fixture (budgets, LEG-920).
 func newShadowStartFixtureWith(t *testing.T, enabled bool, preStart func(*shadowStartFixture) []EvalTrialCheck, extra ...WorkflowExecutor) *shadowStartFixture {
 	t.Helper()
+	var configure func(*shadowStartFixture, *EvalShadowOptions)
+	if preStart != nil {
+		configure = func(f *shadowStartFixture, opts *EvalShadowOptions) { opts.PreStart = preStart(f) }
+	}
+	return newShadowStartFixtureOpts(t, enabled, configure, extra...)
+}
+
+// newShadowStartFixtureOpts is newShadowStartFixture with the shadow
+// options set from the fixture by configure.
+func newShadowStartFixtureOpts(t *testing.T, enabled bool, configure func(*shadowStartFixture, *EvalShadowOptions), extra ...WorkflowExecutor) *shadowStartFixture {
+	t.Helper()
 	chat := &byStepExecutor{typeName: ChatSendStepType, failures: map[string][]error{}, outputs: map[string]map[string]any{"post": {"message_id": "m1"}}}
 	workflows, db := controlService(t, append([]WorkflowExecutor{chat}, extra...)...)
 	f := &shadowStartFixture{db: db, workflows: workflows, chat: chat, evals: t.TempDir(), sandboxOn: true, max: 2}
@@ -88,8 +99,8 @@ func newShadowStartFixtureWith(t *testing.T, enabled bool, preStart func(*shadow
 	if enabled {
 		opts.Enabled = func() bool { return true }
 	}
-	if preStart != nil {
-		opts.PreStart = preStart(f)
+	if configure != nil {
+		configure(f, &opts)
 	}
 	f.shadows = NewEvalShadows(db, workflows, opts)
 	workflows.OnRunCreated(f.shadows)
@@ -303,12 +314,17 @@ func TestEditingTheEvalAfterATrialStartsChangesNotThatTrial(t *testing.T) {
 	}
 }
 
-// Fail closed: until the gate is on (ShadowStartEnabled, which LEG-922
-// turns on), a loaded shadow eval makes no trial and starts no shadow.
-func TestNoShadowStartsUntilShadowStartIsEnabled(t *testing.T) {
+// Live shadows are on (LEG-922, once the budget, the read-only agent and
+// the engram copy were in place), and the gate still fails closed: with
+// shadow start off, a loaded shadow eval makes no trial and starts no
+// shadow.
+func TestShadowsStartOnlyWhileShadowStartIsOn(t *testing.T) {
 	t.Parallel()
-	if ShadowStartEnabled {
-		t.Fatal("ShadowStartEnabled is on before LEG-922's engram copy")
+	if !ShadowStartEnabled {
+		t.Fatal("ShadowStartEnabled is off: live triggers start no shadow")
+	}
+	if note := EvalShadowStartNote(&workflowengine.Eval{Mode: workflowengine.EvalModeShadow}); note != "" {
+		t.Fatalf("a shadow eval still says %q", note)
 	}
 	f := newShadowStartFixture(t, false)
 	f.due(t, time.Date(2026, 11, 23, 9, 0, 0, 0, time.UTC))

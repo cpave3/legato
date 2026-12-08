@@ -61,6 +61,8 @@ When an engram agent ends for good, Legato tells engram the session is over (`en
 
 A workflow's `agent.run` step can start its agent as an engram with `with.engram`. See [Workflows](/legato/using/workflows/).
 
+In an [eval](/legato/using/evals/)'s shadow run, the agent's engram boots in a copy of its identity folder, taken just before the real run starts and kept in Legato's data folder. Whatever the shadow remembers or notes stays in the copy, which is deleted when the shadow ends: your engram's memories are never changed by it. If the copy cannot be made, the shadow is skipped (`engram_copy_failed`).
+
 ## Not offered
 
 Swarm conductors and workers, and tasks handed off to another Legato, cannot be started as an engram. Legato does not create or edit engrams: use the engram command for that. The one exception is [the Reeve](/legato/using/reeve/#its-memory)'s own engram, which Legato makes, in a store of its own that never shows among yours.

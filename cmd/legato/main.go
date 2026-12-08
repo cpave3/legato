@@ -644,6 +644,7 @@ func runServeCmd(args []string) int {
 		recoverNativeEndpoints(agentSvc)
 		wireTaskAgents(boardSvc, agentSvc)
 		giveAgentsEngrams(agentSvc, db)
+		giveAgentsEvalEngrams(agentSvc, cfg, db)
 		giveAgentsWorkStages(agentSvc, db, bus)
 	}
 	// Without tmux nothing refuses to start: agents are off, and every
@@ -1100,6 +1101,7 @@ func runTUI() int {
 		recoverNativeEndpoints(agentSvc)
 		wireTaskAgents(boardSvc, agentSvc)
 		giveAgentsEngrams(agentSvc, db)
+		giveAgentsEvalEngrams(agentSvc, cfg, db)
 		giveAgentsWorkStages(agentSvc, db, bus)
 	}
 	// Without tmux nothing refuses to start: agents are off, and every

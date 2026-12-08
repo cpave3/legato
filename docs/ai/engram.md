@@ -117,6 +117,10 @@ The spawn overlay's `engram` row (see [TUI](tui.md) § Spawning an agent) shows 
 
 `agent.run` takes `with.engram` (see [Workflows](workflows.md)); a value that resolves to anything but text fails the step: `EngramRequired` makes an engram that `identity list` does not list fail the step before the agent starts; any other failed boot starts it without the engram. Workflows never read or write bindings. A finished workflow agent's execution ends outside `EndExecution`, so `FinishWorkflowAgent` calls `EndEngramSession`.
 
+## In an eval trial
+
+A trial's agent (a shadow's or a pure trial's) that names an engram boots it in its trial's copy, `<data_dir>/eval-engrams/<trial>`, taken before the primary starts: `AgentSpawnOptions.EngramHome` is set to the copy, so `where`, the boot, the session's writes, `engram session end` and the sandbox's store mount are all the copy's, and the real store is never touched. No copy, no start. See [Evals](evals.md) § The engram copy.
+
 ## Not offered
 
 Swarm conductors and workers (`bootEngram` refuses a spawn with a role, parent or sub-task), and tasks handed off to worker instances (the handoff's spawn passes no engram). Legato does not create or edit engrams, except the Reeve's own (see [The Reeve](reeve.md) § Its engram), keeps no bindings in `config.yaml`, asks for no handoff when a session closes, and has no report breakdown by engram.

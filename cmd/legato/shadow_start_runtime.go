@@ -11,14 +11,16 @@ import (
 
 // startShadows makes shadow trials of the runs this process starts, and in
 // the process that serves the broker starts their shadow runs off the
-// schedule tick (LEG-919). While service.ShadowStartEnabled is off, which it
-// is until LEG-922's engram copy, it does nothing at all: no trial is made
-// and no shadow starts, whatever evals are loaded. It returns what stops it.
+// schedule tick (LEG-919), each shadow's engram copied first (LEG-922).
+// Were service.ShadowStartEnabled off it would do nothing at all: no trial
+// made and no shadow started, whatever evals are loaded. It returns what
+// stops it.
 func (rt *approvalRuntime) startShadows(cfg *config.Config, db *store.Store, workflows *service.WorkflowService) (stop func()) {
 	if !service.ShadowStartEnabled || rt == nil || rt.brokerOwner == nil || workflows == nil || db == nil {
 		return func() {}
 	}
 	evals := evalServiceFor(cfg, db)
+	copies := evalEngramCopiesFor(cfg, db)
 	wake := make(chan struct{}, 1)
 	shadows := service.NewEvalShadows(db, workflows, service.EvalShadowOptions{
 		Evals:   evals.List,
@@ -35,6 +37,8 @@ func (rt *approvalRuntime) startShadows(cfg *config.Config, db *store.Store, wor
 		// The budget and the meter ceiling (LEG-920): a shadow over either
 		// is skipped at once.
 		PreStart: []service.EvalTrialCheck{evalBudgetsFor(cfg, db).ShadowCheck()},
+		// The engram copy (LEG-922), taken after every check passed.
+		Engrams: copies,
 		Queued: func() {
 			select {
 			case wake <- struct{}{}:
@@ -50,6 +54,9 @@ func (rt *approvalRuntime) startShadows(cfg *config.Config, db *store.Store, wor
 		defer ticker.Stop()
 		for {
 			if rt.brokerOwner() {
+				// Copies no live trial holds (a restart, a run that ended
+				// in another process) go first.
+				copies.Sweep(ctx)
 				shadows.StartPending(ctx)
 			}
 			select {
