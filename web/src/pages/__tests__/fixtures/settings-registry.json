@@ -1617,6 +1617,17 @@
       "mode": "live"
     },
     {
+      "key": "knowledge.obsidian.run_sync",
+      "title": "Legato runs Obsidian Sync",
+      "section": "knowledge",
+      "group": "Obsidian Sync",
+      "help": "Runs `ob sync` for the vault on this machine. Only where neither the Obsidian app nor another sync already syncs it (a headless server).",
+      "description": "Runs `ob sync` for the vault on this machine. Only where neither the Obsidian app nor another sync already syncs it (a headless server).",
+      "kind": "bool",
+      "class": "risky",
+      "mode": "live"
+    },
+    {
       "key": "engram.enabled",
       "title": "Offer engrams",
       "section": "agents",

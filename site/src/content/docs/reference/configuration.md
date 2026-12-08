@@ -750,6 +750,7 @@ The knowledge base: Markdown pages in a folder of an Obsidian vault that Legato 
 | `knowledge.driver` | string | none | `obsidian` keeps pages in an Obsidian vault; empty means no knowledge base. |
 | `knowledge.obsidian.vault` | path | none | The vault's folder on this machine: an absolute path, or one that starts with `~/`. Legato never creates it, and refuses a vault that is, holds or lies inside its data folder. |
 | `knowledge.obsidian.folder` | string | none | A folder inside the vault that holds the pages, relative, with no `..` and no leading `/`. Empty uses the whole vault. |
+| `knowledge.obsidian.run_sync` | true or false | `false` | Legato runs Obsidian Sync (`ob sync --continuous`) for the vault on this machine, and stops it within seconds when turned off. Only for a machine where neither the Obsidian app nor another sync already syncs the vault, such as a headless server. You run `ob login` and `ob sync-setup` yourself, once; Legato never asks for your Obsidian password. See [Legato runs Obsidian Sync](/legato/using/knowledge/#legato-runs-obsidian-sync). |
 
 ## Engram
 

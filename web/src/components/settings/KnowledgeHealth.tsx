@@ -1,10 +1,11 @@
-import type { ReactNode } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useState, type ReactNode } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Library } from "lucide-react"
-import { fetchKnowledgeHealth, type KnowledgeHealth as Health } from "../../lib/knowledge"
+import { fetchKnowledgeHealth, retryKnowledgeSync, type KnowledgeHealth as Health } from "../../lib/knowledge"
 import { queryKeys } from "../../lib/query"
 import { couldNot } from "../../lib/couldNot"
 import { agoText } from "../../lib/usage"
+import { Button } from "../ui/Button"
 import { InlineNotice } from "../ui/InlineNotice"
 import { SettingsCard } from "./SettingsUI"
 
@@ -36,10 +37,66 @@ function stateLine(h: Health): ReactNode {
 
 const variantOf = (state: string) => state === "ok" ? "success" : state === "off" ? "info" : "warning"
 
+const thenTryAgain = ", then Try again."
+
+// syncLine is what Obsidian Sync's state means, naming the command to run on
+// the host where there is one.
+function syncLine(h: Health): ReactNode {
+  const sync = h.sync
+  switch (sync.state) {
+    case "running": return "Obsidian Sync is running."
+    case "synced": return sync.last_synced_at ? <>Obsidian Sync: synced <Ago at={sync.last_synced_at} /></> : "Obsidian Sync: synced"
+    case "restarting": return "ob stopped; Legato starts it again shortly."
+    case "not_logged_in": return <>Not logged in to Obsidian. Run <code>ob login</code> on this host{thenTryAgain}</>
+    case "not_set_up": return <>Obsidian Sync is not set up for this vault. Run <code>ob sync-setup --path {h.vault || "<vault>"}</code> on this host{thenTryAgain}</>
+    case "another_sync": return <>Another ob sync runs for this vault. Stop it{thenTryAgain}</>
+    case "auth_failing": return sync.retry_offered
+      ? <>Legato stopped ob after 5 minutes of failed sign-in. Run <code>ob login</code> on this host{thenTryAgain}</>
+      : "ob cannot sign in to Obsidian. Legato stops it after 5 minutes of this."
+    case "not_installed": return <>ob is not installed. Install it with <code>npm install -g obsidian-headless@0.0.14</code>{thenTryAgain}</>
+    case "stopped": return sync.detail ? `Obsidian Sync is stopped: ${sync.detail}` : "Obsidian Sync is stopped."
+    default: return `Obsidian Sync: ${sync.state}`
+  }
+}
+
+const syncVariantOf = (state: string) =>
+  state === "running" || state === "synced" ? "success" : state === "restarting" || state === "stopped" ? "info" : "warning"
+
+// SyncStatus says how Obsidian Sync, run by Legato, stands, with Try again
+// for the states that wait for it. Its switch is drawn by the registry.
+function SyncStatus({ baseUrl, h, onRetried }: { baseUrl: string; h: Health; onRetried: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const retry = async () => {
+    setBusy(true)
+    setError("")
+    try {
+      await retryKnowledgeSync(baseUrl)
+      await onRetried()
+    } catch (reason) {
+      setError(couldNot("ask Obsidian Sync to try again", reason))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <InlineNotice variant={syncVariantOf(h.sync.state)}>
+        <span data-testid="knowledge-sync-state">{syncLine(h)}</span>
+        {h.sync.state === "restarting" && h.sync.detail && <span className="block text-lw-text-2">{h.sync.detail}</span>}
+      </InlineNotice>
+      {h.sync.retry_offered && <Button variant="outline" size="sm" disabled={busy} onClick={() => void retry()}>Try again</Button>}
+      {error && <InlineNotice variant="error">{error}</InlineNotice>}
+    </div>
+  )
+}
+
 // KnowledgeHealth says whether the knowledge base works: the state probed
 // now, the last scan's pages and conflicted copies, and since when its
-// folder has been unavailable. It sits beside the driver switch.
+// folder has been unavailable, and how Obsidian Sync stands when Legato
+// runs it. It sits beside the driver switch.
 export function KnowledgeHealth({ baseUrl }: { baseUrl: string }) {
+  const queryClient = useQueryClient()
   const health = useQuery({
     queryKey: queryKeys.knowledgeHealth(baseUrl),
     queryFn: () => fetchKnowledgeHealth(baseUrl),
@@ -60,6 +117,8 @@ export function KnowledgeHealth({ baseUrl }: { baseUrl: string }) {
         {h && (h.conflicted ?? 0) > 0 && <p className="text-lw-text">
           {h.conflicted === 1 ? "1 conflicted copy: resolve it in Obsidian" : `${h.conflicted} conflicted copies: resolve them in Obsidian`}
         </p>}
+        {h && (h.sync.enabled || h.sync.state !== "stopped") && <SyncStatus baseUrl={baseUrl} h={h}
+          onRetried={() => queryClient.invalidateQueries({ queryKey: queryKeys.knowledgeHealth(baseUrl) })} />}
       </div>
     </SettingsCard>
   )

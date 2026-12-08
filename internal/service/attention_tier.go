@@ -48,6 +48,7 @@ var attentionTiers = map[string]string{
 	AttentionSignalWorkerNotAccepting:     AttentionTierAlert,
 	AttentionSignalRestartRolledBack:      AttentionTierAlert,
 	AttentionSignalSSHAgentUnserved:       AttentionTierAlert,
+	AttentionSignalKnowledgeSync:          AttentionTierAlert,
 }
 
 // AttentionTierOf is the tier of a signal kind: FYI for one given none.

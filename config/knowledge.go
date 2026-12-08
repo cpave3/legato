@@ -27,6 +27,9 @@ type KnowledgeObsidianConfig struct {
 	Vault string `yaml:"vault"`
 	// Folder is a relative path inside the vault; empty is the vault.
 	Folder string `yaml:"folder"`
+	// RunSync has Legato run Obsidian Headless's `ob sync --continuous` for
+	// the vault (LEG-848): for a host with no Obsidian app.
+	RunSync bool `yaml:"run_sync"`
 }
 
 // ValidateKnowledgeConfig refuses a knowledge setting no Legato could use:

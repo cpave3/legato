@@ -100,3 +100,27 @@ func TestKnowledgeSettingsCheckWhatIsSavedHere(t *testing.T) {
 		}
 	}
 }
+
+func TestLegatoRunsObsidianSyncIsALiveRiskySwitchOffByDefault(t *testing.T) {
+	s, ok := LookupSetting("knowledge.obsidian.run_sync")
+	if !ok {
+		t.Fatal("knowledge.obsidian.run_sync is not registered")
+	}
+	if s.Kind != KindBool || s.Mode != ModeLive || s.Class != ClassRisky {
+		t.Errorf("kind %s, mode %s, class %s, want a live, risky bool", s.Kind, s.Mode, s.Class)
+	}
+	if s.Section != SectionKnowledge || s.Group != "Obsidian Sync" || s.Title != "Legato runs Obsidian Sync" {
+		t.Errorf("section %q group %q title %q", s.Section, s.Group, s.Title)
+	}
+	cfg, err := LoadBytes([]byte(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Knowledge.Obsidian.RunSync {
+		t.Fatal("run_sync is on by default")
+	}
+	cfg, err = LoadBytes([]byte("knowledge:\n  obsidian:\n    run_sync: true\n"))
+	if err != nil || !cfg.Knowledge.Obsidian.RunSync || !cfg.Pinned("knowledge.obsidian.run_sync") {
+		t.Fatalf("run_sync from config.yaml: %v, %+v", err, cfg.Knowledge.Obsidian)
+	}
+}

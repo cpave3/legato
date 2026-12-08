@@ -31,7 +31,7 @@ Attention's own items for plans, pull requests, agents and workflows are gone, a
 
 ### Alerts
 
-A security incident, approval devices that were reset, a worker that cannot be reached or no longer accepts your main, a restart that was rolled back, an agent's SSH agent that stopped working, and work that waits and is **tied to no card**: a run at a gate or a paused step, a review that stopped, an agent asking at its prompt, a plan, a brief, or a handoff that ended. Choose its card on Mission Control, and it becomes a decision. A thread whose card is archived says so, and has no card to choose: open it from the alert. A review's steward that you hold raises nothing. You can dismiss an alert.
+A security incident, approval devices that were reset, a worker that cannot be reached or no longer accepts your main, a restart that was rolled back, an agent's SSH agent that stopped working, [Obsidian Sync run by Legato](/legato/using/knowledge/#legato-runs-obsidian-sync) that needs you, and work that waits and is **tied to no card**: a run at a gate or a paused step, a review that stopped, an agent asking at its prompt, a plan, a brief, or a handoff that ended. Choose its card on Mission Control, and it becomes a decision. A thread whose card is archived says so, and has no card to choose: open it from the alert. A review's steward that you hold raises nothing. You can dismiss an alert.
 
 ### Everything else
 

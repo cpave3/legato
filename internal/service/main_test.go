@@ -6,6 +6,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/gitrepo"
 	"github.com/cpave3/legato/internal/engine/mcpstdio/mcpstdiotest"
+	"github.com/cpave3/legato/internal/engine/obsidiansync/obsidiansynctest"
 	"github.com/cpave3/legato/internal/storetest"
 	"github.com/cpave3/legato/internal/testenv"
 )
@@ -15,6 +16,8 @@ import (
 func TestMain(m *testing.M) {
 	// The fake local MCP server is this test binary, started as one.
 	mcpstdiotest.Serve()
+	// So is the fake ob, Obsidian Sync's (LEG-848).
+	obsidiansynctest.Serve()
 	if gitrepo.IsAskPass(os.Getenv) {
 		os.Exit(gitrepo.AskPass(os.Args[1:], os.Stdout, os.Stderr))
 	}
