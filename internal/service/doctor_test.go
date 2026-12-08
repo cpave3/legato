@@ -505,3 +505,18 @@ func TestTheToolVersionIsWhatTheLastCheckRead(t *testing.T) {
 		t.Fatalf("version of a tool that fails = %q", got)
 	}
 }
+
+// The full check of one agent tool (the eval availability preflight,
+// LEG-925): installed, then signed in, and nothing for a tool the doctor
+// does not know.
+func TestTheFullCheckOfOneAgentToolSaysInstalledAndSignedIn(t *testing.T) {
+	m := healthyMachine()
+	m.answer("codex login status", "Not logged in", errExit1)
+	checks, known := NewDoctor(m.options()).CheckAgentTool(context.Background(), "codex")
+	if !known || len(checks) != 2 || checks[0].ID != "codex" || checks[0].Result != DoctorOK || checks[1].ID != "codex.auth" || checks[1].Result != DoctorNotSignedIn {
+		t.Fatalf("checks = %+v, known %v", checks, known)
+	}
+	if _, known := NewDoctor(m.options()).CheckAgentTool(context.Background(), "aider"); known {
+		t.Fatal("the doctor knows a tool it has no check of")
+	}
+}

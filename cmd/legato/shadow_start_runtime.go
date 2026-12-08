@@ -35,8 +35,9 @@ func (rt *approvalRuntime) startShadows(cfg *config.Config, db *store.Store, wor
 			return effective.Evals.MaxConcurrentTrials()
 		},
 		// The budget and the meter ceiling (LEG-920): a shadow over either
-		// is skipped at once.
-		PreStart: []service.EvalTrialCheck{evalBudgetsFor(cfg, db).ShadowCheck()},
+		// is skipped at once. Then the availability preflight (LEG-925),
+		// which runs the doctor, so it goes after the cheap checks.
+		PreStart: []service.EvalTrialCheck{evalBudgetsFor(cfg, db).ShadowCheck(), evalAvailabilityFor(cfg, db).Check()},
 		// The engram copy (LEG-922), taken after every check passed.
 		Engrams: copies,
 		Queued: func() {

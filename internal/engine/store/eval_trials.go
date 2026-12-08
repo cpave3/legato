@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"time"
 )
 
@@ -171,11 +172,12 @@ const runEnded = `('succeeded', 'failed', 'cancelled', 'stopped')`
 
 // ActiveEvalTrials counts the trials that hold a place: queued (pending
 // with no reason; one pending on a budget waits outside, LEG-920), or whose
-// run has not ended.
+// run has not ended. A rotate trial holds none: its run is a real run, which
+// the eval did not add (LEG-925).
 func (s *Store) ActiveEvalTrials(ctx context.Context) (int, error) {
 	var n int
-	err := s.db.GetContext(ctx, &n, `SELECT COUNT(*) FROM eval_trials t WHERE (t.status = 'pending' AND t.reason = '')
-		OR (t.status IN ('applied', 'mixed') AND EXISTS (SELECT 1 FROM workflow_runs r WHERE r.id = t.run_id AND r.status NOT IN `+runEnded+`))`)
+	err := s.db.GetContext(ctx, &n, `SELECT COUNT(*) FROM eval_trials t WHERE t.mode <> 'rotate' AND ((t.status = 'pending' AND t.reason = '')
+		OR (t.status IN ('applied', 'mixed') AND EXISTS (SELECT 1 FROM workflow_runs r WHERE r.id = t.run_id AND r.status NOT IN `+runEnded+`)))`)
 	return n, err
 }
 
@@ -213,4 +215,87 @@ func (s *Store) RunMarkedForTrial(ctx context.Context, trialID string) (string, 
 		return "", nil
 	}
 	return id, err
+}
+
+// RotateEvalChoice is what a rotate pick writes: the trial of the run (its
+// RunID set, applied, or skipped with no run when no variant could run),
+// the rows of the variants skipped for it, and the variant the run binds
+// (its RunVariant as JSON; "" binds none).
+type RotateEvalChoice struct {
+	Trial       EvalTrial
+	Skipped     []EvalTrial
+	VariantJSON string
+}
+
+// ErrRunHasVariant is a rotate pick for a run that already has a variant
+// bound.
+var ErrRunHasVariant = errors.New("the run already has a variant")
+
+// PickRotateEvalTrial picks and records a rotate trial of a run in one
+// transaction (LEG-925): it reads the eval's rotate trials by variant
+// (applied or mixed, the run ended or not, so a trial in flight holds its
+// variant's place and runs started at once never take the same one), asks
+// choose for the rows to write, writes them and binds the run's variant.
+// The transaction takes the write lock when it begins, so picks in several
+// processes on one database follow one another. ErrEvalTrialExists when
+// the eval already has the run's trial; ErrRunHasVariant when the run has
+// a variant bound.
+func (s *Store) PickRotateEvalTrial(ctx context.Context, evalName, runID string, choose func(counts map[string]int) (RotateEvalChoice, error)) (RotateEvalChoice, error) {
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return RotateEvalChoice{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var exists int
+	if err := tx.GetContext(ctx, &exists, `SELECT COUNT(*) FROM eval_trials WHERE eval_name = ? AND mode = 'rotate' AND run_id = ?`, evalName, runID); err != nil {
+		return RotateEvalChoice{}, err
+	}
+	if exists > 0 {
+		return RotateEvalChoice{}, ErrEvalTrialExists
+	}
+	var rows []struct {
+		Variant string `db:"variant_name"`
+		N       int    `db:"n"`
+	}
+	if err := tx.SelectContext(ctx, &rows, `SELECT variant_name, COUNT(*) AS n FROM eval_trials
+		WHERE eval_name = ? AND mode = 'rotate' AND status IN ('applied', 'mixed') AND run_id IS NOT NULL
+		GROUP BY variant_name`, evalName); err != nil {
+		return RotateEvalChoice{}, err
+	}
+	counts := map[string]int{}
+	for _, row := range rows {
+		counts[row.Variant] = row.N
+	}
+	choice, err := choose(counts)
+	if err != nil {
+		return RotateEvalChoice{}, err
+	}
+	now := time.Now().UnixMilli()
+	for _, trial := range append(slices.Clone(choice.Skipped), choice.Trial) {
+		trial.Mode = EvalTrialRotate
+		if trial.CreatedMs == 0 {
+			trial.CreatedMs = now
+		}
+		trial.UpdatedMs = trial.CreatedMs
+		if trial.InputsJSON == "" {
+			trial.InputsJSON = "{}"
+		}
+		if _, err := tx.NamedExecContext(ctx, `INSERT INTO eval_trials (`+evalTrialColumns+`)
+			VALUES (:id, :eval_name, :eval_json, :eval_digest, :mode, :variant_name, :variant_json, :primary_run_id,
+				:inputs_json, :due_at, :run_id, :status, :reason, :created_ms, :updated_ms)`, trial); err != nil {
+			return RotateEvalChoice{}, err
+		}
+	}
+	if choice.VariantJSON != "" {
+		result, err := tx.ExecContext(ctx, `UPDATE workflow_runs SET variant_json = ? WHERE id = ? AND variant_json = ''`, choice.VariantJSON, runID)
+		if err != nil {
+			return RotateEvalChoice{}, err
+		}
+		if n, err := result.RowsAffected(); err != nil {
+			return RotateEvalChoice{}, err
+		} else if n != 1 {
+			return RotateEvalChoice{}, ErrRunHasVariant
+		}
+	}
+	return choice, tx.Commit()
 }

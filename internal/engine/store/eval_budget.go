@@ -20,12 +20,13 @@ const UsageRoleScorer = "scorer"
 // EvalTrialsStartedBetween counts an eval's trials that started in [from,
 // to): those whose run was made then, and those queued then (pending with
 // no reason) whose run is about to be. A trial skipped, or pending on a
-// budget, spent nothing.
+// budget, spent nothing; nor did a rotate trial, whose run is a real run
+// (LEG-925).
 func (s *Store) EvalTrialsStartedBetween(ctx context.Context, evalName string, from, to time.Time) (int, error) {
 	var n int
 	err := s.db.GetContext(ctx, &n, `SELECT COUNT(*) FROM eval_trials t
 		LEFT JOIN workflow_runs r ON r.id = t.run_id
-		WHERE t.eval_name = ? AND (
+		WHERE t.eval_name = ? AND t.mode <> 'rotate' AND (
 			(t.run_id IS NOT NULL AND r.id IS NOT NULL AND CAST(strftime('%s', r.created_at) AS INTEGER) * 1000 >= ? AND CAST(strftime('%s', r.created_at) AS INTEGER) * 1000 < ?)
 			OR (t.run_id IS NULL AND t.status = 'pending' AND t.reason = '' AND t.created_ms >= ? AND t.created_ms < ?))`,
 		evalName, from.UnixMilli(), to.UnixMilli(), from.UnixMilli(), to.UnixMilli())
@@ -35,12 +36,12 @@ func (s *Store) EvalTrialsStartedBetween(ctx context.Context, evalName string, f
 // EvalTrialTokensBetween sums the tokens (input, output, cache read and
 // write) of the model requests made in [from, to) for an eval's trial runs:
 // requests of spans whose outermost run is one of its trials' runs, a
-// judge's (UsageRoleScorer) left out. Days kept only as rollups count by
-// their local day.
+// judge's (UsageRoleScorer) and rotate trials' real runs (LEG-925) left
+// out. Days kept only as rollups count by their local day.
 func (s *Store) EvalTrialTokensBetween(ctx context.Context, evalName string, from, to time.Time) (int64, error) {
 	const tokens = `input_tokens + output_tokens + cache_read_tokens + cache_write_tokens`
 	const spans = `SELECT u.id FROM usage_spans u WHERE u.role <> '` + UsageRoleScorer + `' AND u.root_run_id IN
-		(SELECT t.run_id FROM eval_trials t WHERE t.eval_name = ? AND t.run_id IS NOT NULL)`
+		(SELECT t.run_id FROM eval_trials t WHERE t.eval_name = ? AND t.mode <> 'rotate' AND t.run_id IS NOT NULL)`
 	var n int64
 	err := s.db.GetContext(ctx, &n, `SELECT
 		COALESCE((SELECT SUM(`+tokens+`) FROM usage_events WHERE span_id IN (`+spans+`) AND at_ms >= ? AND at_ms < ?), 0) +
