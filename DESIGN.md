@@ -297,9 +297,9 @@ Every page is one of five archetypes. Pages of one archetype share their structu
   - *Side panel:* a panel the item needs beside it (plan feedback) docks at the right of the reading column from `lg`, 25rem wide. The column and the panel are centred together (at most 960px plus 25rem), and the header's row spans both, so the h1 shares the document's left edge and the actions end above the panel. Below `lg` it is a sheet opened from the header.
   - *States:* loading and failure keep the header band with the rail word, and show `LoadingState` or the error in the column.
 - **Overview** (Shipping, Mission, Reports, Audit, Remote, Session history). Built with `PageFrame`.
-  - *Header:* `PageHeader` with Updated and Refresh, and the view tabs (Reports' Time and Usage).
-  - *Column:* wide for figures and tables (Reports, Audit, Remote, Session history), list for an overview made of rows (Shipping). Mission keeps the full width: its lanes are a board-like composition the column would cramp.
-  - *Order:* a summary first (figures or a strip of counts), then sections, what waits for you first; a period or range picker sits at the top of the column like a list's filters.
+  - *Header:* `PageHeader` with Updated and Refresh, and the view tabs (Reports' Time and Usage, Mission's lane tabs).
+  - *Column:* wide for figures and tables (Reports, Audit, Remote, Session history), list for an overview made of rows (Shipping, Mission).
+  - *Order:* a summary first (figures or a strip of counts), or focused lane tabs (Mission) with a compact fleet pulse footer, then sections, what waits for you first; a period or range picker sits at the top of the column like a list's filters.
 - **Workspace** (Board, Agents, the design canvas, a workflow's graph and its editor, the tour's Diff view, the Workflows map). The surface uses the whole window. Its header is `PageHeader` or `CanvasHeader` on the full width; it has no content column, and its gutters are 16px, then 24px from `sm`, as the board's columns are.
 - **Settings** keeps its own frame: the category nav beside one category, centred at 1152px with the category's content at 768px.
 

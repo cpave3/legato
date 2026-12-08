@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { MissionControlPage } from "../MissionControlPage"
 import page1 from "../../lib/__tests__/fixtures/mission.json"
 import githubBehind from "../../lib/__tests__/fixtures/mission-github-behind.json"
+import detailFixtures from "../../lib/__tests__/fixtures/mission-items.json"
 import type { WorkItem, WorkView } from "../../lib/workItems"
 import { getRailStateForTests, resetRailState } from "../../lib/railState"
 import { queryKeys } from "../../lib/query"
@@ -21,6 +22,7 @@ vi.mock("../../components/WorkflowTaskInput", () => ({
 
 const main = page1 as unknown as WorkView
 const behind = githubBehind as unknown as WorkView
+const details = detailFixtures as unknown as Record<string, Record<string, unknown>>
 const at = Date.parse("2026-11-30T05:21:10Z")
 const ago = (minutes: number) => new Date(at - minutes * 60_000).toISOString()
 const item = (key: string, over: Partial<WorkItem> = {}): WorkItem => ({ task_id: `t-${key}`, key, title: `Work ${key}`, state: "building", lane: "moving", rule: "agent_running", reason: "An agent works",
@@ -34,22 +36,32 @@ function viewOf(items: WorkItem[], over: Partial<WorkView> = {}): WorkView {
 
 let client: QueryClient
 let served: WorkView | Error | "never"
+let itemDetails: Record<string, unknown>
 
 function answer(status: number, body: unknown) {
   return { ok: status < 400, status, json: () => Promise.resolve(body), text: () => Promise.resolve(JSON.stringify(body)) }
 }
 
-function open(view: WorkView | Error | "never") {
+function open(view: WorkView | Error | "never", initialPath = "/mission") {
   served = view
+  itemDetails = {}
   apiFetch.mockImplementation((_: string, path: string, init?: RequestInit) => {
     if (init?.method === "POST") return Promise.resolve(answer(200, {}))
-    if (path !== "/api/work-items") return Promise.resolve(answer(404, {}))
-    if (served === "never") return new Promise(() => {})
-    if (served instanceof Error) return Promise.resolve(answer(503, { error: served.message }))
-    return Promise.resolve(answer(200, served))
+    if (path === "/api/work-items") {
+      if (served === "never") return new Promise(() => {})
+      if (served instanceof Error) return Promise.resolve(answer(503, { error: served.message }))
+      return Promise.resolve(answer(200, served))
+    }
+    const one = /^\/api\/work-items\/([^/]+)$/.exec(path)
+    if (one) {
+      const id = decodeURIComponent(one[1])
+      if (id in itemDetails) return Promise.resolve(answer(200, itemDetails[id]))
+      if (id in details) return Promise.resolve(answer(200, details[id]))
+    }
+    return Promise.resolve(answer(404, {}))
   })
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(<QueryClientProvider client={client}><MemoryRouter><MissionControlPage /></MemoryRouter></QueryClientProvider>)
+  return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[initialPath]}><MissionControlPage /></MemoryRouter></QueryClientProvider>)
 }
 
 async function serve(view: WorkView | Error) {
@@ -61,8 +73,9 @@ async function serve(view: WorkView | Error) {
 }
 
 const region = (name: string) => screen.getByRole("region", { name })
-const lanes = () => within(screen.getByRole("navigation", { name: "Lanes" }))
-const strip = () => Object.fromEntries(["Needs you", "Stalled", "Blocked", "Moving", "Done today"].map((label) => [label, lanes().getByText(label).previousElementSibling!.textContent]))
+const tablist = () => within(screen.getByRole("tablist", { name: "Mission lanes" }))
+const tabCount = (label: string) => tablist().getByRole("tab", { name: new RegExp(`^${label}\\b`) }).querySelector("[data-tab-count]")!.textContent
+const switchTab = (label: string) => fireEvent.click(tablist().getByRole("tab", { name: new RegExp(`^${label}\\b`) }))
 const posts = () => apiFetch.mock.calls.filter(([, , init]) => init?.method === "POST").map(([, path, init]) => [path, init.body])
 
 beforeEach(() => {
@@ -76,36 +89,93 @@ afterEach(() => {
   apiFetch.mockReset()
 })
 
-describe("page 1 of the design", () => {
-  it("draws the lanes, whose counts are their rows", async () => {
+describe("Direction C focus tabs and dense rows", () => {
+  it("shows one lane at a time via PageHeader tabs whose counts match their rows", async () => {
     open(main)
-    await screen.findByRole("heading", { level: 2, name: "Needs you" })
-    expect(strip()).toEqual({ "Needs you": "4", Stalled: "2", Blocked: "3", Moving: "0", "Done today": "0" })
-    expect(lanes().getByRole("link", { name: /Stalled/ })).toHaveAttribute("href", "#mission-stalled")
-    expect(within(region("Stalled")).getAllByRole("listitem")).toHaveLength(2)
-    expect(within(region("Blocked")).getAllByRole("link")).toHaveLength(3)
+    await screen.findByRole("region", { name: "Needs you" })
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Mission")
+    expect(tabCount("Needs you")).toBe("4")
+    expect(tabCount("Stalled")).toBe("2")
+    expect(tabCount("Blocked")).toBe("3")
+    expect(tabCount("Moving")).toBe("0")
+    expect(tabCount("Done today")).toBe("0")
+    expect(tabCount("Untied")).toBe("2")
+    // Only Needs you is rendered on the default tab.
+    expect(screen.queryByRole("region", { name: "Stalled" })).toBeNull()
+    expect(screen.queryByRole("region", { name: "Blocked" })).toBeNull()
+    expect(screen.queryByRole("region", { name: "Not tied to any work" })).toBeNull()
+
+    switchTab("Stalled")
+    expect(within(region("Stalled")).getAllByRole("listitem")).toHaveLength(2)
+    expect(screen.queryByRole("region", { name: "Needs you" })).toBeNull()
+
+    switchTab("Blocked")
+    expect(within(region("Blocked")).getAllByRole("link")).toHaveLength(3)
   })
 
-  it("ranks Needs you in an ordered list, each row with one button", async () => {
+  it("hides Blocked and Untied tabs when they are empty", async () => {
+    open(viewOf([decided("LEG-1")]))
+    await screen.findByRole("region", { name: "Needs you" })
+    expect(tablist().queryByRole("tab", { name: /^Blocked\b/ })).toBeNull()
+    expect(tablist().queryByRole("tab", { name: /^Untied\b/ })).toBeNull()
+  })
+
+  it("ranks Needs you in an ordered list, shows inline Unblocks only when non-empty, and never prints Unblocks nothing else", async () => {
     open(main)
     const rows = within(await screen.findByRole("region", { name: "Needs you" })).getAllByRole("listitem")
     expect(rows).toHaveLength(4)
     expect(rows[0].closest("ol")).not.toBeNull()
-    expect(rows[0]).toHaveTextContent("1LEG-731Make the timing-dependent Go tests deterministic")
-    expect(rows[0]).toHaveTextContent("Unblocks 2LEG-730CE-8")
-    expect(rows[2]).toHaveTextContent("Unblocks nothing else")
+    expect(rows[0]).toHaveTextContent("LEG-731Make the timing-dependent Go tests deterministic")
+    expect(rows[0]).toHaveTextContent("Unblocks 2")
+    expect(rows[0]).toHaveTextContent("LEG-730")
+    expect(rows[0]).toHaveTextContent("CE-8")
+    // Rows that unblock nothing do not show "Unblocks nothing else".
+    expect(rows[2]).not.toHaveTextContent(/Unblocks/i)
+    expect(screen.queryByText(/Unblocks nothing else/i)).toBeNull()
+
     const merge = within(rows[0]).getByRole("link", { name: /^Merge #511: LEG-731/ })
     expect(merge).toHaveAttribute("href", "https://github.com/cpave3/legato/pull/511")
     expect(merge).toHaveAttribute("target", "_blank")
     expect(within(rows[1]).getByRole("button", { name: "Decide: PROP-629" })).toBeEnabled()
-    expect(within(rows[1]).getAllByRole("button")).toHaveLength(1)
     expect(within(rows[0]).getByRole("link", { name: /Make the timing/ })).toHaveAttribute("href", "/mission/LEG-731")
   })
 
+  it("expands an inline inspect drawer with live Go to agent (LEG-799), PR checks, and Open work item", async () => {
+    open(main)
+    const rows = within(await screen.findByRole("region", { name: "Needs you" })).getAllByRole("listitem")
+    // No per-item detail fetches until expanded.
+    expect(apiFetch.mock.calls.filter(([, path]) => path === "/api/work-items/LEG-731")).toHaveLength(0)
+
+    itemDetails["LEG-731"] = {
+      ...details["LEG-731"],
+      agents: [{ execution_id: "ex-1", task_id: "LEG-731", agent_id: "LEG-731", role: "main", kind: "claude-code", status: "running", activity: "waiting" }],
+      prs: [{ repo: "cpave3/legato", number: 511, url: "https://github.com/cpave3/legato/pull/511", status: { verdict: "ready", headline: "Checks passing" } }],
+    }
+
+    const toggle = within(rows[0]).getByRole("button", { name: "Inspect LEG-731" })
+    expect(toggle).toHaveAttribute("aria-expanded", "false")
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute("aria-expanded", "true")
+
+    const go = await within(rows[0]).findByRole("link", { name: "Go to agent" })
+    expect(go).toHaveAttribute("href", "/agents?task=LEG-731")
+    expect(rows[0]).toHaveTextContent("cpave3/legato#511")
+    expect(rows[0]).toHaveTextContent("Checks passing")
+    expect(within(rows[0]).getByRole("link", { name: "Open work item" })).toHaveAttribute("href", "/mission/LEG-731")
+
+    // Ended agent shows disabled "Agent ended" (LEG-799 2026-12-08 note).
+    itemDetails["PROP-629"] = {
+      ...details["PROP-629"],
+      agents: [{ execution_id: "ex-2", task_id: "PROP-629", role: "main", kind: "claude-code", status: "ended", ended_at: ago(10) }],
+      prs: [],
+    }
+    fireEvent.click(within(rows[1]).getByRole("button", { name: "Inspect PROP-629" }))
+    expect(await within(rows[1]).findByRole("button", { name: "Agent ended" })).toBeDisabled()
+  })
+
   // LEG-788: a brief is the most common thing that waits for the operator,
-  // and says so as loudly here as on Shipping.
-  it("sets a brief apart, with the way into it", async () => {
+  // and keeps the sanctioned needs wash and Brief chip without repeating words.
+  it("sets a brief apart with deduplicated copy and the way into it", async () => {
     const brief = item("LEG-781", { state: "needs_decision", lane: "needs_you", decision: { id: "brief:rb-1", kind: "brief", verb: "Work through brief", target: "/review/brief/rl-7",
       reason: "The review waits for you to work through its brief: 7 things", since: ago(25) } })
     open(viewOf([brief, decided("LEG-1")]))
@@ -113,18 +183,21 @@ describe("page 1 of the design", () => {
     const row = rows.find((each) => within(each).queryByText("LEG-781"))!
     expect(row).toHaveAttribute("data-decision", "brief")
     expect(within(row).getByText("Brief")).toBeInTheDocument()
-    expect(row).toHaveTextContent("The review waits for you to work through its brief: 7 things")
+    expect(row).toHaveTextContent("7 things, holds review gate")
     expect(within(row).getByRole("link", { name: "Work through brief: LEG-781" })).toHaveAttribute("href", "/review/brief/rl-7")
     expect(rows.find((each) => each !== row)).not.toHaveAttribute("data-decision", "brief")
   })
 
-  it("says what heals itself and what needs a nudge, and nudges", async () => {
+  it("shows Stalled with sanctioned Legato healing notice chip and working Nudge", async () => {
     open(main)
-    const rows = within(await screen.findByRole("region", { name: "Stalled" })).getAllByRole("listitem")
+    await screen.findByRole("region", { name: "Needs you" })
+    switchTab("Stalled")
+    const rows = within(region("Stalled")).getAllByRole("listitem")
     expect(rows[0]).toHaveTextContent("ST-5")
-    expect(rows[0]).toHaveTextContent("Needs a nudge")
-    expect(rows[1]).toHaveTextContent(/CE-7.*Healing itself.*try \d of 3 at \d\d:\d\d/)
-    expect(within(rows[1]).queryByRole("button")).toBeNull()
+    expect(rows[0]).not.toHaveTextContent("Needs a nudge")
+    expect(rows[1]).toHaveTextContent(/CE-7.*Legato · healing 2\/3 at \d\d:\d\d/)
+    expect(within(rows[1]).queryByRole("button", { name: /^Nudge/ })).toBeNull()
+
     const button = within(rows[0]).getByRole("button", { name: /^Nudge ST-5/ })
     button.focus()
     fireEvent.click(button)
@@ -139,7 +212,7 @@ describe("page 1 of the design", () => {
   })
 
   it("says why a nudge was refused", async () => {
-    open(main)
+    open(main, "/mission?lane=stalled")
     const row = within(await screen.findByRole("region", { name: "Stalled" })).getAllByRole("listitem")[0]
     apiFetch.mockResolvedValue(answer(409, { error: "it moved meanwhile" }))
     fireEvent.click(within(row).getByRole("button", { name: /^Nudge/ }))
@@ -147,19 +220,26 @@ describe("page 1 of the design", () => {
   })
 
   it("groups the blocked by what clears them, through-items beneath", async () => {
-    open(main)
+    open(main, "/mission?lane=blocked")
     const groups = within(await screen.findByRole("region", { name: "Blocked" }))
     expect(groups.getByText("#511 to merge").closest("div")).toHaveTextContent("Needs youLEG-731: #511 to mergeunblocks 2")
     expect(groups.getByText("CE-8").closest("li")).toHaveTextContent("Waits for LEG-730 to run here")
   })
 
-  it("counts the parked cards, and ties what is tied to no work to a card", async () => {
+  it("shows parked cards in the pulse footer and ties untied threads on the Untied tab", async () => {
     open(main)
     const parked = await screen.findByRole("link", { name: "7 cards in Doing or Review with nothing running" })
     expect(parked).toHaveAttribute("href", "/board")
-    expect(parked.parentElement).toBe(screen.getByRole("region", { name: "Not tied to any work" }).parentElement)
+
+    switchTab("Untied")
     const untied = within(region("Not tied to any work"))
     expect(untied.getAllByRole("listitem")).toHaveLength(2)
+    // Filter by kind when multiple kinds are present.
+    fireEvent.click(untied.getByRole("button", { name: /^Pull requests/ }))
+    expect(untied.getAllByRole("listitem")).toHaveLength(1)
+    fireEvent.click(untied.getByRole("button", { name: /^All/ }))
+    expect(untied.getAllByRole("listitem")).toHaveLength(2)
+
     for (const [name, path, body] of [
       ["Choose a card for Run wr-9", "/api/work-items/LEG-1/threads", { kind: "run", thread_id: "wr-9" }],
       ["Choose a card for Pull request cpave3/legato#505", "/api/tasks/LEG-1/link-pr", { owner: "cpave3", repo: "legato", pr_number: 505 }],
@@ -175,7 +255,7 @@ describe("page 1 of the design", () => {
   })
 
   it("chooses no card for a thread whose card is archived", async () => {
-    open({ ...main, untied: main.untied.map((thread, i) => i ? thread : { ...thread, archived: true }) })
+    open({ ...main, untied: main.untied.map((thread, i) => i ? thread : { ...thread, archived: true }) }, "/mission?lane=untied")
     const [archived, other] = within(await screen.findByRole("region", { name: "Not tied to any work" })).getAllByRole("listitem")
     expect(archived).toHaveTextContent("its card is archived")
     expect(within(archived).queryByRole("button")).toBeNull()
@@ -183,7 +263,7 @@ describe("page 1 of the design", () => {
   })
 
   it("ties nothing from a dialog opened before the states stopped, until they are worked out again", async () => {
-    open(main)
+    open(main, "/mission?lane=untied")
     const untied = within(await screen.findByRole("region", { name: "Not tied to any work" }))
     fireEvent.click(untied.getByRole("button", { name: "Choose a card for Run wr-9" }))
     const dialog = within(screen.getByRole("dialog", { name: "Choose a card" }))
@@ -200,7 +280,7 @@ describe("page 1 of the design", () => {
     expect(dialog.getByLabelText("Card")).toHaveValue("LEG-1")
   })
 
-  it("says the load, as of when, and when GitHub was read", async () => {
+  it("says the load, as of when, and when GitHub was read in the pulse footer", async () => {
     open(main)
     expect(await screen.findByText(/agents working/)).toHaveTextContent("5 agents working, 2 of them reviewers")
     expect(screen.getByText(/As of/)).toHaveTextContent(/As of \d\d:21:08/)
@@ -215,44 +295,52 @@ describe("page 1 of the design", () => {
 })
 
 describe("what moves and what is done", () => {
-  it("says its state in words, and when it last moved, and since when a clock of it runs, slow from half its threshold", async () => {
-    open(viewOf([item("A-1", { slow: { since: ago(2), at: ago(-5) } }), item("A-2", { state: "in_review", pass: 2, last_progress_at: ago(3), slow: { since: ago(31), at: ago(9) }, worker: { instance_id: "w", name: "legato-1" } })]))
+  it("says its state in words without boilerplate building text, and shows slow from half its threshold", async () => {
+    open(viewOf([
+      item("A-1", { slow: { since: ago(2), at: ago(-5) } }),
+      item("A-2", { state: "in_review", pass: 2, reason: "Pass 2 running", last_progress_at: ago(3), slow: { since: ago(31), at: ago(9) }, worker: { instance_id: "w", name: "legato-1" } }),
+    ]), "/mission?lane=moving")
     const rows = within(await screen.findByRole("region", { name: "Moving" })).getAllByRole("listitem")
-    expect(rows[0]).toHaveTextContent(/Building · An agent works.*2m$/)
+    expect(rows[0]).toHaveTextContent(/Building.*2m$/)
+    expect(rows[0]).not.toHaveTextContent("An agent works")
     expect(rows[0]).not.toHaveTextContent("slow")
-    expect(rows[1]).toHaveTextContent(/on legato-1.*Review pass 2.*slow 31m$/)
+    expect(rows[1]).toHaveTextContent(/on legato-1.*Review pass 2.*Pass 2 running.*slow 31m$/)
   })
 
-  it("lists five done, newest first, and the rest when asked", async () => {
-    open(viewOf(Array.from({ length: 7 }, (_, i) => item(`D-${i}`, { state: "done", lane: "done", last_progress_at: ago(60 - i) }))))
+  it("lists done today newest first and folds past ten", async () => {
+    open(viewOf(Array.from({ length: 12 }, (_, i) => item(`D-${i}`, { state: "done", lane: "done", last_progress_at: ago(60 - i) }))), "/mission?lane=done")
     const done = within(await screen.findByRole("region", { name: "Done today" }))
-    expect(done.getAllByRole("listitem").map((row) => /D-\d/.exec(row.textContent!)![0])).toEqual(["D-6", "D-5", "D-4", "D-3", "D-2"])
+    expect(done.getAllByRole("listitem")).toHaveLength(10)
+    expect(done.getAllByRole("listitem")[0]).toHaveTextContent("D-11")
     fireEvent.click(done.getByRole("button", { name: "2 more" }))
-    expect(done.getAllByRole("listitem")).toHaveLength(7)
+    expect(done.getAllByRole("listitem")).toHaveLength(12)
     expect(done.getByRole("button", { name: "Show fewer" })).toHaveAttribute("aria-expanded", "true")
   })
 })
 
-it("folds lists past eight on a busy day, and counts every row", async () => {
+it("folds lists past fifteen on a busy day, and counts every row on its tab", async () => {
   open(viewOf([
-    ...Array.from({ length: 11 }, (_, i) => decided(`N-${i}`)),
-    ...Array.from({ length: 10 }, (_, i) => item(`M-${i}`)),
-    ...Array.from({ length: 9 }, (_, i) => item(`B-${i}`, { lane: "blocked", state: "blocked" })),
+    ...Array.from({ length: 18 }, (_, i) => decided(`N-${i}`)),
+    ...Array.from({ length: 17 }, (_, i) => item(`M-${i}`)),
   ]))
   const needs = within(await screen.findByRole("region", { name: "Needs you" }))
-  expect(needs.getAllByRole("listitem")).toHaveLength(8)
-  expect(strip()).toMatchObject({ "Needs you": "11", Moving: "10", Blocked: "9" })
+  expect(needs.getAllByRole("listitem")).toHaveLength(15)
+  expect(tabCount("Needs you")).toBe("18")
+  expect(tabCount("Moving")).toBe("17")
   fireEvent.click(needs.getByRole("button", { name: "3 more" }))
-  expect(needs.getAllByRole("listitem")).toHaveLength(11)
+  expect(needs.getAllByRole("listitem")).toHaveLength(18)
+  switchTab("Moving")
   expect(within(region("Moving")).getByRole("button", { name: "2 more" })).toBeInTheDocument()
-  expect(within(region("Blocked")).getByRole("button", { name: "1 more" })).toBeInTheDocument()
 })
 
 describe("the states of the page", () => {
   it("shows skeletons and dashes while it loads", () => {
     open("never")
     expect(screen.getByRole("status")).toHaveTextContent("Reading agents, runs and GitHub…")
-    expect(strip()).toEqual({ "Needs you": "–", Stalled: "–", Blocked: "–", Moving: "–", "Done today": "–" })
+    expect(tabCount("Needs you")).toBe("–")
+    expect(tabCount("Stalled")).toBe("–")
+    expect(tabCount("Moving")).toBe("–")
+    expect(tabCount("Done today")).toBe("–")
     expect(screen.getByTestId("mission-skeleton")).toHaveAttribute("aria-hidden", "true")
   })
 
@@ -266,7 +354,7 @@ describe("the states of the page", () => {
       await serve({ ...quiet, needs_you: { ...quiet.needs_you, certain: false }, sources: [{ name, read_at: ago(40), behind: true }] })
       expect(screen.queryByText("Nothing needs you")).toBeNull()
       expect(screen.getByText(/None known/)).toBeInTheDocument()
-      expect(strip()["Needs you"]).toBe("0+")
+      expect(tabCount("Needs you")).toBe("0+")
     }
     // Nor when the last read failed.
     await serve(quiet)
@@ -278,12 +366,12 @@ describe("the states of the page", () => {
   it("sets apart what is last known while GitHub is behind", async () => {
     open(behind)
     const may = within(await screen.findByRole("region", { name: "May need you" }))
-    expect(strip()["Needs you"]).toBe("1–4")
+    expect(tabCount("Needs you")).toBe("1–4")
     expect(screen.getByText(/^GitHub was last read at \d\d:57\.$/)).toBeInTheDocument()
     expect(screen.getByText(/GitHub read 24m ago, behind/)).toBeInTheDocument()
     const rows = may.getAllByRole("listitem")
     expect(rows).toHaveLength(3)
-    expect(rows[2]).toHaveTextContent(/LEG-731.*At \d\d:57: #511 is ready to merge.*Last known/)
+    expect(rows[2]).toHaveTextContent(/LEG-731.*At \d\d:57: Ready.*Last known/)
     expect(within(rows[2]).getByRole("button", { name: "Check #511: LEG-731" })).toBeEnabled()
     expect(within(region("Needs you")).getAllByRole("listitem")).toHaveLength(1)
   })
@@ -295,12 +383,19 @@ describe("the states of the page", () => {
     const alert = await screen.findByRole("alert")
     expect(alert).toHaveTextContent(/Legato stopped working out states at \d\d:10\..*Buttons are off until it answers/)
     expect(screen.getByText("11m ago")).toBeInTheDocument()
-    for (const name of [/^Check #511/, /^Choose a card for Run/]) expect(screen.getByRole("button", { name })).toBeDisabled()
+    expect(screen.getByRole("button", { name: /^Check #511/ })).toBeDisabled()
+    expect(screen.queryByRole("link", { name: /^Check/ })).toBeNull()
+
+    switchTab("Stalled")
     const nudge = screen.getByRole("button", { name: /^Nudge ST-5/ })
     expect(nudge).toHaveAttribute("aria-disabled", "true")
     fireEvent.click(nudge)
     expect(posts()).toEqual([])
-    expect(screen.queryByRole("link", { name: /^Check/ })).toBeNull()
+
+    switchTab("Untied")
+    expect(screen.getByRole("button", { name: /^Choose a card for Run/ })).toBeDisabled()
+
+    switchTab("Needs you")
     served = main
     fireEvent.click(within(alert).getByRole("button", { name: "Try again" }))
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
@@ -336,8 +431,8 @@ describe("the states of the page", () => {
   })
 })
 
-describe("as rows move", () => {
-  it("keeps the focus on a row that moves in its lane or to another, and the scroll", async () => {
+describe("as rows move (LEG-876 flap stability)", () => {
+  it("keeps focus and scroll when rows reorder, and updates tab counts cleanly when an item moves to Moving", async () => {
     const [a, b, c] = ["A", "B", "C"].map((key) => decided(key))
     open(viewOf([a, b, c]))
     const merge = await screen.findByRole("link", { name: /^Merge #7: C/ })
@@ -347,8 +442,13 @@ describe("as rows move", () => {
     await serve(viewOf([c, a, b]))
     expect(screen.getByRole("link", { name: /^Merge #7: C/ })).toHaveFocus()
     expect(box.scrollTop).toBe(120)
+
+    // When C flaps to Moving (landing), Needs you stays active and Moving tab count increments without reflowing columns.
     await serve(viewOf([a, b, { ...c, lane: "moving", state: "landing", decision: undefined }]))
-    expect(screen.getByRole("link", { name: "Work C" })).toHaveFocus()
+    expect(tabCount("Needs you")).toBe("2")
+    expect(tabCount("Moving")).toBe("1")
+    expect(box.scrollTop).toBe(120)
+
     // Focus elsewhere stays there.
     const title = screen.getByRole("link", { name: "Work A" })
     title.focus()

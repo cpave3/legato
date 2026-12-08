@@ -1,4 +1,5 @@
 import { shortAge } from "./needsYou"
+import type { WorkItemAgent } from "./workItem"
 import type { WorkBlockGroup, WorkItem, WorkLane, WorkLoad, WorkSource, WorkUnblocked, WorkView } from "./workItems"
 
 // Mission Control's rows (LEG-743): what GET /api/work-items says, put in the
@@ -219,4 +220,94 @@ export function sourceNotice(source: WorkSource, now: number, names: Record<stri
 
 export function workerNames(items: WorkItem[]): Record<string, string> {
   return Object.fromEntries(items.flatMap((item) => item.worker ? [[item.worker.instance_id, item.worker.name]] : []))
+}
+
+export type MissionTab = WorkLane | "untied"
+
+const validTabs: Record<string, MissionTab> = {
+  needs: "needs_you",
+  needs_you: "needs_you",
+  stalled: "stalled",
+  blocked: "blocked",
+  moving: "moving",
+  done: "done",
+  untied: "untied",
+}
+
+// missionTab resolves the active lane tab from the URL (?lane=), defaulting to needs_you.
+export function missionTab(param: string | null): MissionTab {
+  return (param && validTabs[param]) || "needs_you"
+}
+
+// decisionContext trims words that merely restate the row's action verb or
+// target (e.g. "#511 is ready to merge" beside "Merge #511"), keeping every
+// distinct fact the state engine reported.
+export function decisionContext(item: Pick<WorkItem, "title" | "reason" | "decision">): string {
+  const raw = (item.decision?.reason || item.reason || "").trim()
+  const kind = item.decision?.kind
+  if (!raw || !kind) return raw
+
+  if (kind === "merge") {
+    if (/^#\d+ is ready to merge$/i.test(raw)) return "Ready"
+    const despite = /^#\d+ is mergeable,\s*(?:but\s+)?(.+)$/i.exec(raw)
+    if (despite) return despite[1]
+    return raw
+  }
+
+  if (kind === "review") {
+    const only = /^#\d+ waits only for a required review(?:\s*\((.+)\))?$/i.exec(raw)
+    if (only) return only[1] ? `Waits for required review (${only[1]})` : "Waits for required review"
+    return raw
+  }
+
+  if (kind === "brief") {
+    const gate = /^The review waits for you to work through its brief:\s*(.+)$/i.exec(raw)
+    if (gate) return `${gate[1]}, holds review gate`
+    const open = /^The review brief has (.+?) for you$/i.exec(raw)
+    if (open) return open[1]
+    return raw
+  }
+
+  if (kind === "plan") {
+    const verdict = /^The (?:plan|design) "(.+)" waits for your verdict$/i.exec(raw)
+    if (verdict) {
+      return item.title && verdict[1].toLowerCase() === item.title.toLowerCase()
+        ? "Waits for verdict"
+        : `"${verdict[1]}" waits for verdict`
+    }
+    return raw
+  }
+
+  if (kind === "approval") {
+    const approval = /^Waits for your approval:\s*(.+)$/i.exec(raw)
+    if (approval) return `Approval: ${approval[1]}`
+    return raw
+  }
+
+  return raw
+}
+
+// movingDetail omits redundant boilerplate when the state word ("Building")
+// already states that the agent is working.
+export function movingDetail(item: Pick<WorkItem, "state" | "reason">): string {
+  const raw = (item.reason ?? "").trim()
+  if (!raw) return ""
+  if (item.state === "building" && /^(?:The agent is working|An agent works)$/i.test(raw)) return ""
+  return raw
+}
+
+// drawerAgent resolves an item's live agent (preferring the primary slot) or
+// reports that its agent has ended (LEG-799).
+export function drawerAgent(agents: WorkItemAgent[]): { state: "live"; agent: WorkItemAgent } | { state: "ended"; agent: WorkItemAgent } | { state: "none" } {
+  const running = agents.filter((agent) => agent.status === "running" && agent.agent_id)
+  if (running.length > 0) {
+    const preferred = running.find((agent) => agent.role === "main")
+      ?? running.find((agent) => agent.role === "author")
+      ?? running.find((agent) => agent.role === "conductor")
+      ?? running[0]
+    return { state: "live", agent: preferred }
+  }
+  const ended = agents.find((agent) => agent.status === "ended" || agent.ended_at)
+  if (ended) return { state: "ended", agent: ended }
+  return { state: "none" }
 }

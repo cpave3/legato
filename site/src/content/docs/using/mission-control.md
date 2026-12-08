@@ -9,13 +9,13 @@ sidebar:
 
 | Lane | What is in it |
 | --- | --- |
-| **Needs you** | What only you can do: answer a question, decide a plan, merge a pull request. Each row has one button, and they are ranked by how much other work they free, then by how long they have waited. |
-| **Stalled** | Work that made no progress for too long. **Healing itself** says when Legato tries next. **Nudge** does the one thing that fits, such as telling the agent or running a paused step again. |
-| **Blocked** | Work that waits for something else, grouped by what clears it. Work that waits for the blocked work is indented beneath it. |
+| **Needs you** | What only you can do: answer a question, decide a plan, merge a pull request. Each row has one button, ranked by how much other work it frees (with an inline **Unblocks** chip when it does), then by how long it has waited. Expand a row's chevron to inspect its live agent (**Go to agent**), PR checks and conditions inline. |
+| **Stalled** | Work that made no progress for too long. **Legato · healing** says when Legato tries next. **Nudge** does the one thing that fits, such as telling the agent or running a paused step again. |
+| **Blocked** | Work that waits for something else, grouped by what clears it (shown as a tab whenever anything is blocked). Work that waits for the blocked work is indented beneath it. |
 | **Moving** | Work that goes on, with when it last moved. **slow** in amber says how long one of its threads has gone without progress, once half the time is over after which it counts as stalled. |
 | **Done today** | What finished since midnight, newest first. |
 
-The strip at the top counts each lane's rows and leads to it. The badge on **Mission** counts **Needs you**. Every title opens [that work's own page](#one-piece-of-work).
+The tabs under the header count each lane and keep one lane in focus at a time (`?lane=`). The badge on **Mission** counts **Needs you**. Every title opens [that work's own page](#one-piece-of-work).
 
 ## The buttons
 
@@ -46,17 +46,15 @@ On a phone the sections after **Agents** are rows that open.
 
 ## How current it is
 
-The header says when the page last read the work, with **Refresh**. The line under it says how many agents work, how much memory is free and the machine's load, when the states were last worked out, and when GitHub was last read. The cards in Doing or Review with nothing running are the last row of the lanes, and lead to the board.
+The header says when the page last read the work, with **Refresh**. A compact footer bar beneath the active tab shows how many agents work, how much memory is free and the machine's load, when the states were last worked out, when GitHub was last read, and a link to the board for any cards in Doing or Review with nothing running.
 
 - **Something is behind**, such as GitHub: a notice says since when. What rests on it is listed apart under **May need you**, with **Last known** and a **Check** button that reads it now. The count is then a range, such as **1–4**, and the badge says **1+**.
 - **Nothing needs you** is said only when nothing is behind. It also names what likely needs you next.
 - **Legato stopped working out states**: everything shown is as it last was, and the buttons are off. **Try again** asks again.
 
-## Not tied to any work
+## Untied threads
 
-A run, review loop, agent or pull request that Legato cannot tie to a card is listed under **Not tied to any work**. **Choose a card** ties it to one. If Legato later finds another card for it, that card wins. An agent that is restarted needs its card chosen again. One whose card is archived says so, and none is chosen for it. What waits for you among them is an alert in Attention.
-
-At the foot, a link to the board counts the cards in Doing or Review with nothing running.
+A run, review loop, agent or pull request that Legato cannot tie to a card lives in the **Untied** tab (shown whenever any untied threads exist), with kind filters when more than one kind is present. **Choose a card** ties it to one. If Legato later finds another card for it, that card wins. An agent that is restarted needs its card chosen again. One whose card is archived says so, and none is chosen for it. What waits for you among them is an alert in Attention.
 
 ## On a phone
 

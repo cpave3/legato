@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import mission from "./fixtures/mission.json"
 import behind from "./fixtures/mission-github-behind.json"
 import { invalidationsFor } from "../querySync"
-import { buildMission, checkLabel, clock, decisionHref, knownAt, machineText, missionBadge, sourceNotice } from "../mission"
+import { buildMission, checkLabel, clock, decisionContext, decisionHref, knownAt, machineText, missionBadge, missionTab, movingDetail, sourceNotice } from "../mission"
 import { legatoHref } from "../navigation"
 import { railPage } from "../needsYou"
 import type { WorkItem, WorkView } from "../workItems"
@@ -108,4 +108,39 @@ it("reads the items and the count again when the engine writes", () => {
 it("shows an approval on Mission Control, whose rail has a fold of its own", () => {
   expect(legatoHref({ kind: "approval", target: "ap-1" })).toBe("/mission?approval=ap-1")
   expect([railPage("/mission", ""), railPage("/attention", "?approval=x"), railPage("/attention", "?view=all"), railPage("/board", "")]).toEqual(["mission", "mission", "", ""])
+})
+
+describe("Direction C copy and tabs", () => {
+  it("resolves lane tabs from the URL, defaulting to needs_you", () => {
+    expect(missionTab(null)).toBe("needs_you")
+    expect(missionTab("needs")).toBe("needs_you")
+    expect(missionTab("stalled")).toBe("stalled")
+    expect(missionTab("blocked")).toBe("blocked")
+    expect(missionTab("moving")).toBe("moving")
+    expect(missionTab("done")).toBe("done")
+    expect(missionTab("untied")).toBe("untied")
+    expect(missionTab("bogus")).toBe("needs_you")
+  })
+
+  it("trims repeated verb and target words from decision reasons without inventing facts", () => {
+    const withDecision = (kind: string, verb: string, reason: string, title = "Work") =>
+      item({ title, decision: { id: `${kind}:1`, kind, verb, target: "/x", reason } })
+
+    expect(decisionContext(withDecision("merge", "Merge #511", "#511 is ready to merge"))).toBe("Ready")
+    expect(decisionContext(withDecision("merge", "Merge #511 despite e2e failing", "#511 is mergeable, but e2e failing (also failing on main)"))).toBe("e2e failing (also failing on main)")
+    expect(decisionContext(withDecision("review", "Review #2170", "#2170 waits only for a required review"))).toBe("Waits for required review")
+    expect(decisionContext(withDecision("brief", "Work through brief", "The review waits for you to work through its brief: 7 things"))).toBe("7 things, holds review gate")
+    expect(decisionContext(withDecision("brief", "Work through brief", "The review brief has 3 things for you"))).toBe("3 things")
+    expect(decisionContext(withDecision("plan", "Open plan", 'The plan "Work" waits for your verdict', "Work"))).toBe("Waits for verdict")
+    expect(decisionContext(withDecision("plan", "Open design", 'The design "New layout" waits for your verdict', "Work"))).toBe('"New layout" waits for verdict')
+    expect(decisionContext(withDecision("approval", "Answer", "Waits for your approval: git push"))).toBe("Approval: git push")
+    expect(decisionContext(withDecision("stuck_review", "Decide", "The review stopped: passes 4 and 5 each found new blockers"))).toBe("The review stopped: passes 4 and 5 each found new blockers")
+  })
+
+  it("omits redundant building boilerplate from moving detail while keeping real context", () => {
+    expect(movingDetail(item({ state: "building", reason: "The agent is working" }))).toBe("")
+    expect(movingDetail(item({ state: "building", reason: "An agent works" }))).toBe("")
+    expect(movingDetail(item({ state: "building", reason: "#511 is open: Checks running (go)" }))).toBe("#511 is open: Checks running (go)")
+    expect(movingDetail(item({ state: "in_review", reason: "Pass 2 is running" }))).toBe("Pass 2 is running")
+  })
 })

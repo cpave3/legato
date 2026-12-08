@@ -22,12 +22,13 @@ export function useWorkItems(enabled = true) {
   })
 }
 
-// useWorkItem is one work item, read again as the list is.
-export function useWorkItem(taskId: string) {
+// useWorkItem is one work item, read again as the list is. enabled false asks nothing.
+export function useWorkItem(taskId: string, enabled = true) {
   const { baseUrl } = useServer()
   return useQuery<WorkItemView, Error>({
     queryKey: queryKeys.workItem(baseUrl, taskId),
     queryFn: () => fetchWorkItem(baseUrl, taskId),
+    enabled: enabled && Boolean(taskId),
     refetchInterval: WORK_ITEMS_EVERY,
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
