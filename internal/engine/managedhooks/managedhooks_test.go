@@ -222,3 +222,15 @@ func TestScanSeesAHookChangedOnDisk(t *testing.T) {
 		t.Fatalf("after the change = %+v", list)
 	}
 }
+
+func TestAManifestMayNameAntigravity(t *testing.T) {
+	dir := t.TempDir()
+	writeHook(t, dir, "gate", "name: gate\ndescription: A gate.\nagent_tools: [antigravity]\nevents:\n  stop: {command: ./stop.sh}\n")
+	list, err := Scan(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].Err != "" || !reflect.DeepEqual(list[0].AgentTools, []string{"antigravity"}) {
+		t.Fatalf("hooks = %+v", list)
+	}
+}
