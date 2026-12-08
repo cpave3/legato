@@ -46,7 +46,7 @@ describe("GoToAgentButton", () => {
     show({ taskId: "T-1", agentId: "T-1_reviewer" })
     const link = screen.getByRole("link", { name: "Go to agent" })
     expect(link.getAttribute("href")).toBe("/agents?task=T-1_reviewer")
-    expect(link.getAttribute("title")).toBe("Go to agent: Build feature · reviewer")
+    expect(link.getAttribute("title")).toBe("Go to agent: Build feature, in its reviewer slot")
   })
 
   it("passes the page's subject to the resolver", () => {

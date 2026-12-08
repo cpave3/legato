@@ -15,7 +15,7 @@ export function GoToAgentButton({ agentId, taskId, fallbackTaskId }: AgentSubjec
   const { live, ended, loading } = useSubjectAgent({ agentId, taskId, fallbackTaskId })
   if (loading) return null
   if (live) {
-    const slot = live.slot && live.slot !== "main" ? ` · ${live.slot}` : ""
+    const slot = live.slot && live.slot !== "main" ? `, in its ${live.slot} slot` : ""
     return (
       <Button asChild variant="outline" size="sm">
         <Link to={`/agents?task=${encodeURIComponent(live.task_id)}`} title={`Go to agent: ${live.task_title || live.task_id}${slot}`}>

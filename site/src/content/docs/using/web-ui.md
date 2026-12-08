@@ -190,6 +190,8 @@ Select any agent of a [swarm](/legato/using/swarms/) and the page shows the swar
 - **Review** is the queue of review tours; open one to step through the changes and ask the agent about them. See [Reviews](/legato/using/reviews/).
 - **Workflows** shows workflow runs, those that need you first, and the workflows you can run. Select a workflow's title to see it drawn as a graph of its steps; on a phone the graph runs top to bottom, a run keeps its list of steps with a **Graph** button, and a step's details open in a sheet from the bottom. See [Workflows](/legato/using/workflows/#runs-and-workflows-in-the-web-ui).
 
+A plan, a design, a review, a review brief, a workflow run and a work item each have **Go to agent** first among the buttons at the top of the page while the agent behind them runs. It opens that agent on the Agents page: a brief's author agent, the agent of the step a run is on, otherwise the main agent of the item's task. Once that agent has ended, the button stays, greyed out, as **Agent ended**.
+
 Requests from agents that wait for you (permissions, questions, credentials) are in the rail on the right of every page, the **Attention** sheet on a phone. See [Approvals](/legato/using/attention/#approvals).
 
 ## Reports, learning and audit
