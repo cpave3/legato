@@ -16,6 +16,8 @@ import (
 type spawnRecorder struct {
 	*fakeWorkflowAgentService
 	byStep map[string]AgentSpawnOptions
+	// refuse, when set, is the error every spawn fails with.
+	refuse error
 }
 
 func newSpawnRecorder() *spawnRecorder {
@@ -23,6 +25,9 @@ func newSpawnRecorder() *spawnRecorder {
 }
 
 func (f *spawnRecorder) SpawnWorkflowAgent(ctx context.Context, taskID, name string, opts AgentSpawnOptions) (*store.AgentSession, error) {
+	if f.refuse != nil {
+		return nil, f.refuse
+	}
 	f.byStep[opts.ExtraEnv["LEGATO_WORKFLOW_STEP_ID"]] = opts
 	return f.fakeWorkflowAgentService.SpawnWorkflowAgent(ctx, taskID, name, opts)
 }

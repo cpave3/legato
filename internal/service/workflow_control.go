@@ -33,6 +33,9 @@ type WorkflowStepError struct {
 	// child stopped says stopped, with the child's run_id (LEG-489).
 	Status  string
 	Outputs map[string]any
+	// Final fails the step and its run whatever on_failure says
+	// (store.StepFailure.Final): an eval trial's infrastructure failure.
+	Final bool
 }
 
 func (e *WorkflowStepError) Error() string {
@@ -53,7 +56,7 @@ func stepFailure(err error) store.StepFailure {
 	failure := store.StepFailure{Message: err.Error()}
 	var typed *WorkflowStepError
 	if errors.As(err, &typed) {
-		failure.Code, failure.Link, failure.Status, failure.Outputs = typed.Code, typed.Link, typed.Status, typed.Outputs
+		failure.Code, failure.Link, failure.Status, failure.Outputs, failure.Final = typed.Code, typed.Link, typed.Status, typed.Outputs, typed.Final
 	}
 	return failure
 }
