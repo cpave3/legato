@@ -11,7 +11,12 @@ import (
 // laterColumns are the columns today's store writes on a run's start that
 // migrations after the conversion added: an older Legato never had them.
 var laterColumns = []struct{ table, column, kind string }{
-	{"workflow_runs", "parent_attempt", "INTEGER"}, // migration 154 (LEG-489)
+	{"workflow_runs", "parent_attempt", "INTEGER"},                          // migration 154 (LEG-489)
+	{"workflow_runs", "trial_mode", "TEXT NOT NULL DEFAULT ''"},             // 20261207T135830 (LEG-917)
+	{"workflow_step_attempts", "outputs_json", "TEXT"},                      // 20261207T140030 (LEG-908)
+	{"workflow_runs", "variant_json", "TEXT NOT NULL DEFAULT ''"},           // 20261207T151809 (LEG-918)
+	{"workflow_step_attempts", "spawn", "TEXT NOT NULL DEFAULT ''"},         // 20261207T181912 (LEG-924)
+	{"workflow_step_attempts", "spawn_task_id", "TEXT NOT NULL DEFAULT ''"}, // 20261207T181912 (LEG-924)
 }
 
 // writeAsOlderLegato runs write, which uses today's store, against a
