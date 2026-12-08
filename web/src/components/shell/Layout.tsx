@@ -1,4 +1,4 @@
-import { Suspense, useState, useEffect, useMemo, useRef } from "react"
+import { Suspense, useCallback, useState, useEffect, useMemo, useRef } from "react"
 import { Outlet, useLocation, useNavigationType } from "react-router-dom"
 import { AlertTriangle } from "lucide-react"
 import { useWebSocket } from "../../hooks/useWebSocket"
@@ -35,6 +35,8 @@ import { LoadingState } from "../ui/LoadingState"
 import { MainWidthContext } from "../../hooks/useMainWidth"
 import { useElementWidth } from "../../hooks/useElementWidth"
 import { Button } from "../ui/Button"
+import { CommandPalette } from "../command-palette/CommandPalette"
+import { CommandPaletteContext } from "../command-palette/CommandPaletteContext"
 
 // useLeft is told of each navigation, to the page in view too. An address a page
 // puts right itself (its filter, an approval it took) is none; a link to where
@@ -71,13 +73,24 @@ export function Layout() {
   // On a phone the Attention rail is a sheet that Mission Control's bell
   // opens.
   const [needsYouOpen, setNeedsYouOpen] = useState(false)
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const openPalette = useCallback(() => {
+    setMoreOpen(false)
+    setNeedsYouOpen(false)
+    setPaletteOpen(true)
+  }, [])
+  const closePalette = useCallback(() => setPaletteOpen(false), [])
+  const paletteControl = useMemo(
+    () => ({ open: paletteOpen, openPalette, closePalette }),
+    [paletteOpen, openPalette, closePalette],
+  )
   const location = useLocation()
   useMissionPresence(location.pathname)
   // Pages lay out by the room they have beside the rail.
   const mainRef = useRef<HTMLElement>(null)
   const mainWidth = useElementWidth(mainRef)
 
-  useLeft(() => { setMoreOpen(false); setNeedsYouOpen(false) })
+  useLeft(() => { setMoreOpen(false); setNeedsYouOpen(false); setPaletteOpen(false) })
   // ?approval= or a notification opens the sheet on a phone, as the rail
   // opens on it from md up.
   const phone = useMediaQuery("(max-width: 767px)")
@@ -97,6 +110,7 @@ export function Layout() {
   return (
     <ReeveNameContext.Provider value={settings?.reeve_name ?? ""}>
     <AgentSelectionProvider>
+    <CommandPaletteContext.Provider value={paletteControl}>
     <FocusNoticeProvider>
       <div className="flex h-dvh w-full overflow-hidden">
       <TintBand tint={tint} />
@@ -146,9 +160,11 @@ export function Layout() {
       {notificationsSupported() && <ApprovalNotifier />}
       <OfflineDialog />
       <PlanApprovalModal />
+      <CommandPalette open={paletteOpen} onOpen={openPalette} onClose={closePalette} />
       <VoiceLauncher baseUrl={baseUrl} />
       </div>
     </FocusNoticeProvider>
+    </CommandPaletteContext.Provider>
     </AgentSelectionProvider>
     </ReeveNameContext.Provider>
   )

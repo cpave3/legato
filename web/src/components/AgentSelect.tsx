@@ -1,7 +1,8 @@
 import { useCallback, useState, useRef, useEffect, type KeyboardEvent, type ReactNode, type RefObject } from "react"
 import type { AgentInfo } from "../lib/agentWire"
 import { cn } from "../lib/utils"
-import { ChevronDown, ChevronRight, LayoutGrid, Plus } from "lucide-react"
+import { ChevronDown, ChevronRight, LayoutGrid, Plus, Search } from "lucide-react"
+import { useCommandPalette } from "./command-palette/CommandPaletteContext"
 import { agentToolLabel } from "../lib/agentKind"
 import { formatAgentTime, stateSeconds } from "../lib/agentList"
 import { taskEntries, taskGroupOf, taskSections, type TaskEntry, type TaskGroup, type TaskSlot } from "../lib/agentTasks"
@@ -639,11 +640,23 @@ interface AgentPickerBarProps extends AgentSelectProps {
 // the ensemble and a new agent. The open list spans the bar, so it is as
 // wide as the screen less the bar's padding.
 export function AgentPickerBar({ onEnsemble, onSpawn, usage, ...picker }: AgentPickerBarProps) {
+  const palette = useCommandPalette()
   const square = "flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors"
   return (
     <div className="relative flex shrink-0 items-center gap-1.5 border-b border-[var(--theme-border,#222228)] bg-lw-ground p-2">
       <AgentSelect {...picker} />
       {usage}
+      {palette && (
+        <button
+          type="button"
+          onClick={palette.openPalette}
+          aria-label="Open command palette"
+          title="Search agents"
+          className={cn(square, "border border-lw-line-strong bg-lw-raised text-lw-text shadow-[var(--shadow-lw-control)] hover:bg-lw-selected")}
+        >
+          <Search size={18} aria-hidden="true" />
+        </button>
+      )}
       <button type="button" onClick={onEnsemble} aria-label="Ensemble" title="Ensemble: every agent at once" className={cn(square, "text-[var(--theme-text,#c9c8d0)] hover:bg-lw-raised hover:text-lw-text")}>
         <LayoutGrid size={18} aria-hidden="true" />
       </button>

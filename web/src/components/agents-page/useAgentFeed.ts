@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useContext, useEffect, useRef, useState } from "react"
+import { QueryClientContext } from "@tanstack/react-query"
 import { useServer } from "../../hooks/useServer"
 import { useWebSocket } from "../../hooks/useWebSocket"
 import { apiFetch } from "../../lib/api"
 import type { AgentInfo, WSMessage } from "../../lib/agentWire"
+import { queryKeys } from "../../lib/query"
 import { coalesce } from "../../lib/querySync"
 
 const CHANGES_AGENTS = new Set<WSMessage["type"]>(["agents_changed", "agent_stage_changed", "work_items_changed"])
@@ -13,11 +15,16 @@ const CHANGES_AGENTS = new Set<WSMessage["type"]>(["agents_changed", "agent_stag
 export function useAgentFeed(selectedId: string | null, onMessage: (message: WSMessage) => void) {
   const { subscribe } = useWebSocket()
   const { baseUrl } = useServer()
+  const queryClient = useContext(QueryClientContext)
   const [agents, setAgents] = useState<AgentInfo[]>([])
 
   // Which read asked last, and which the list shown is from.
   const asked = useRef(0)
   const shown = useRef(0)
+
+  const syncCache = useCallback((list: AgentInfo[]) => {
+    queryClient?.setQueryData(queryKeys.agents(baseUrl), list)
+  }, [queryClient, baseUrl])
 
   const fetchAgents = useCallback(async () => {
     const read = ++asked.current
@@ -33,9 +40,10 @@ export function useAgentFeed(selectedId: string | null, onMessage: (message: WSM
       if (read < shown.current) return
       shown.current = read
       setAgents(data)
+      syncCache(data)
     } catch { // codeeval-ignore lost-errors/empty-handler: the server is away; the list stays as it was, the connection badge says so, and the next agents_changed reads it again
     }
-  }, [baseUrl])
+  }, [baseUrl, syncCache])
 
   useEffect(() => {
     fetchAgents()
@@ -44,6 +52,7 @@ export function useAgentFeed(selectedId: string | null, onMessage: (message: WSM
       if (msg.type === "agent_list" && msg.agents) {
         shown.current = ++asked.current
         setAgents(msg.agents)
+        syncCache(msg.agents)
       }
       // A swarm that changed may have new workers.
       if (CHANGES_AGENTS.has(msg.type) || (msg.type === "swarm_changed" && msg.parent_task_id)) reread()
@@ -53,7 +62,7 @@ export function useAgentFeed(selectedId: string | null, onMessage: (message: WSM
       reread.cancel()
       unsubscribe?.()
     }
-  }, [fetchAgents, subscribe, selectedId, onMessage])
+  }, [fetchAgents, subscribe, selectedId, onMessage, syncCache])
 
   return { agents, fetchAgents }
 }

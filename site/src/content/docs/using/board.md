@@ -180,7 +180,7 @@ Press `w` to show one workspace, the tasks with no workspace, or all of them. Th
 
 ## Finding tasks
 
-Press `/` to search tasks by title or ID. Pick a result to jump to its card. In the web UI, `/` searches every task, archived ones too, and **Filter cards** narrows the board as you type.
+In the TUI, press `/` to search tasks by title or ID and pick a result to jump to its card. In the web UI, press `f` to search every task, archived ones too (`/` opens the global command palette), and **Filter cards** narrows the board as you type.
 
 ## Archiving
 

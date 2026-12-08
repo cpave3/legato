@@ -17,6 +17,7 @@ const sections = [
       { key: "g/G", desc: "Jump to first/last card" },
       { key: "1-5", desc: "Jump to column by number" },
       { key: "z", desc: "Show or fold empty columns" },
+      { key: "/", desc: "Open command palette" },
     ],
   },
   {
@@ -36,7 +37,7 @@ const sections = [
       { key: "o", desc: "Open URL" },
       { key: "X", desc: "Archive done cards" },
       { key: "A", desc: "Browse archived tasks" },
-      { key: "/", desc: "Search all tasks, archived too" },
+      { key: "f", desc: "Search all tasks, archived too" },
       { key: "w", desc: "Workspace filter" },
       { key: "esc", desc: "Back / close" },
     ],

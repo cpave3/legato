@@ -22,7 +22,9 @@
    Transfer its cue to the boundary, not to the toolbar's individual buttons.
    Match the named-theme rule's specificity so it cannot restore a square ring. */
 :root[data-theme] .native-agent-composer textarea:focus-visible,
-.native-agent-composer textarea:focus-visible {
+.native-agent-composer textarea:focus-visible,
+:root[data-theme] .command-palette-search input:focus-visible,
+.command-palette-search input:focus-visible {
   outline: none;
 }
 .native-agent-composer:has(textarea:focus-visible) {

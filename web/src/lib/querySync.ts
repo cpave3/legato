@@ -122,11 +122,13 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
       prefix([baseUrl, "review-brief"])
       break
     case "agent_stage_changed":
-      // An agent's stage moved: its card's strip and its stage history.
+      // An agent's stage moved: its card's strip, its stage history, and the agents cache.
+      exact(queryKeys.agents(baseUrl))
       prefix([baseUrl, "board"])
       prefix([baseUrl, "agent-stage-history"])
       break
     case "agents_changed":
+      exact(queryKeys.agents(baseUrl))
       exact(queryKeys.jobClones(baseUrl))
       exact(queryKeys.reeve(baseUrl))
       exact(queryKeys.navigationSummary(baseUrl))
@@ -144,6 +146,7 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
       // The state engine wrote: Mission Control, its count, and the open
       // page of any item, which shows what other items wait for of it;
       // and the state beside a card, a task and a run.
+      exact(queryKeys.agents(baseUrl))
       prefix(queryKeys.workItems(baseUrl))
       // Attention's decisions are of them, as they are now.
       exact(queryKeys.attention(baseUrl))

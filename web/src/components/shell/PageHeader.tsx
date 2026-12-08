@@ -1,9 +1,10 @@
-import { RefreshCw } from "lucide-react"
+import { RefreshCw, Search } from "lucide-react"
 import type { ReactNode, Ref } from "react"
 
 import { useNow } from "../../hooks/useNow"
 import { updatedWords } from "../../lib/shipping"
 import { cn } from "../../lib/utils"
+import { useCommandPalette } from "../command-palette/CommandPaletteContext"
 import { Button } from "../ui/Button"
 import { guttersFor, pageWidths, usePageWidth, type PageWidth } from "./pageWidth"
 
@@ -39,6 +40,7 @@ export function PageHeader({ title, count, tabs, actions, updatedAt, now, onRefr
   const clock = useNow(15_000)
   const framed = usePageWidth()
   const column = width ?? framed
+  const palette = useCommandPalette()
   return (
     <header className={cn("shrink-0 border-b border-lw-line bg-lw-ground pt-4 font-lw text-lw-text", tabs ? "pb-0" : "pb-4", className)}>
       <div data-page-column={column} className={cn("mx-auto w-full min-w-0", pageWidths[column], guttersFor(column))}>
@@ -47,7 +49,7 @@ export function PageHeader({ title, count, tabs, actions, updatedAt, now, onRefr
             <h1 className="m-0 truncate text-xl font-semibold leading-7">{title}</h1>
             {count !== undefined && <span className="text-sm tabular-nums text-lw-text-2">{count}</span>}
           </div>
-          {(updatedAt || onRefresh || actions) && (
+          {(updatedAt || onRefresh || actions || palette) && (
             <div className="flex flex-wrap items-center gap-2">
               {updatedAt ? <span title={new Date(updatedAt).toLocaleString()} className="text-xs text-lw-text-2">{updatedWords(updatedAt, now ?? clock)}</span> : null}
               {onRefresh && (
@@ -59,6 +61,17 @@ export function PageHeader({ title, count, tabs, actions, updatedAt, now, onRefr
                 </Button>
               )}
               {actions}
+              {palette && (
+                <button
+                  type="button"
+                  onClick={palette.openPalette}
+                  aria-label="Open command palette"
+                  title="Search agents"
+                  className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-lw-line-strong bg-lw-raised text-lw-text shadow-[var(--shadow-lw-control)] transition-colors hover:bg-lw-selected md:hidden"
+                >
+                  <Search size={18} aria-hidden="true" />
+                </button>
+              )}
             </div>
           )}
         </div>

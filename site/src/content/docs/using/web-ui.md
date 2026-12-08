@@ -204,6 +204,12 @@ Requests from agents that wait for you (permissions, questions, credentials) are
 
 The header shows **Updated …** beside **Refresh**, with the exact time on hover. With no clones, the page says **No managed clones**.
 
+## Command palette
+
+Press `/` anywhere outside a text field, code editor, terminal or open dialog (or `⌘K` / `Ctrl+K` outside a terminal) to open the command palette. On wide screens you can also select the Search `/` button at the top of the left rail; on a phone, tap the Search button in the top bar or **Search agents** in **More**.
+
+Type to filter running agents across their task key, title, agent tool (for example `grav` finds Antigravity agents), repository, branch, working folder, slot, stage, status, workflow run, engram, account and group. Matched fields are highlighted inline, and secondary matches (such as a branch, folder or workflow run) show why the row matched. With an empty query, the palette lists your recent agents above those that need you or are active. Use ↑ and ↓ to move, **Enter** to open the agent, and **Esc** to close.
+
 ## Settings
 
 Settings is split into sections, grouped by what you are doing. On a wide screen the sections stay on the left, and the open section lists its groups under its name so you can jump within it. On a phone, Settings opens on the list of sections; open one, and **Back to Settings** returns to the list. The header shows the server in use (select it to open **Connections**) and the search, which finds a setting by its label, key or help.
@@ -219,7 +225,7 @@ On a phone, search sits below the title. **Cancel** clears the search and return
 | Access | **Security** (approval devices, credentials, credential channels, integration tokens), **Connections** (this browser's servers, pairing, TLS, workers and main instances, the network) |
 | System | **System** (restart, updates, moving settings out of config.yaml, export and import, the settings only config.yaml holds) |
 
-Search finds a setting by its label, its config key, a word of its help, or its value. Results are grouped by section, and each section in the list shows how many it has. Press `/` to search from anywhere on the page, ↑ and ↓ to move through the results, **Enter** to open one and **Esc** to clear. On a phone, search is a page of its own; **Cancel** returns to the sections.
+Search finds a setting by its label, its config key, a word of its help, or its value. Results are grouped by section, and each section in the list shows how many it has. Focus the search box to filter, then use ↑ and ↓ to move through the results, **Enter** to open one and **Esc** to clear. On a phone, search is a page of its own; **Cancel** returns to the sections.
 
 Beside a section's name, **On** or **Off** says whether a feature is on, a dot on **Security** means no approval device is enrolled, and a number on **System** counts the changes that wait for a restart. Links to settings from Attention, the docs and the Reeve open the setting in its section.
 

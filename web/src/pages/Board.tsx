@@ -39,7 +39,8 @@ function boardKeys(showEmpty: boolean, canStartAgent: boolean): [string, string]
     ["j/k", "card"],
     ["↵", "open"],
     ...(canStartAgent ? [["s", "start agent"] as [string, string]] : []),
-    ["/", "search"],
+    ["f", "find cards"],
+    ["/", "palette"],
     ["z", showEmpty ? "fold empty columns" : "show empty columns"],
     ["?", "keys"],
   ]

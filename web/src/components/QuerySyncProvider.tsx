@@ -51,6 +51,7 @@ export function QuerySyncProvider({ children }: { children: ReactNode }) {
           break
         case "agent_list":
           if (message.agents) {
+            queryClient.setQueryData<AgentInfo[]>(queryKeys.agents(baseUrl), message.agents)
             queryClient.setQueryData<NavigationSummary>(queryKeys.navigationSummary(baseUrl), (current) => current ? {
               ...current,
               agents: countActiveAgents(message.agents ?? []),
