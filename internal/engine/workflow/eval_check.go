@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"gopkg.in/yaml.v3"
 )
@@ -148,14 +149,18 @@ func (e *Eval) variantProblems() []*PathError {
 		}
 		names[v.Name] = true
 		switch {
-		case v.Profile != "" && (v.Agent != "" || v.Tier != "" || v.Account != ""):
-			add(at, "variant %q gives a profile or an agent and tier, not both", v.Name)
+		case v.Profile != "" && (v.Agent != "" || v.Tier != "" || v.Model != "" || v.Account != ""):
+			add(at, "variant %q gives a profile or an agent, not both", v.Name)
 		case v.Tier != "" && v.Agent == "":
 			add(at+".tier", "variant %q gives a tier without its agent: a tier belongs to an agent tool", v.Name)
-		case v.Agent != "" && v.Tier == "":
-			add(at+".agent", "variant %q gives an agent without a tier", v.Name)
+		case v.Model != "" && v.Agent == "":
+			add(at+".model", "variant %q gives a model without its agent: a model belongs to an agent tool", v.Name)
+		case v.Model != "" && v.Tier != "":
+			add(at+".model", "variant %q gives a model and a tier: give one, as a tier chooses the model", v.Name)
+		case strings.ContainsFunc(v.Model, unicode.IsSpace):
+			add(at+".model", "variant %q: %q is not a model: a model is one word, such as manticore/sol", v.Name, v.Model)
 		case v.Account != "" && v.Agent == "":
-			add(at+".account", "variant %q gives an account without its agent and tier", v.Name)
+			add(at+".account", "variant %q gives an account without its agent", v.Name)
 		}
 		if v.IsBaseline() {
 			baseline = true

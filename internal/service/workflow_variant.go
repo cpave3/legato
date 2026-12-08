@@ -153,19 +153,20 @@ func definitionPath(path string) string {
 	return strings.Join(kept, "/")
 }
 
-// apply puts the variant on a spawn's agent, tier and account, over what
-// the step and its macro chose. A profile variant names the usage profile
-// the spawn takes its tool, tier and account from (AgentSpawnOptions.
-// UsageProfile), so the step's choice is cleared.
-func (v *RunVariant) apply(kind, tier, account *string, profile *string) {
+// apply puts the variant on a spawn's agent, tier, model and account, over
+// what the step and its macro chose. A profile variant names the usage
+// profile the spawn takes its tool, tier and account from (AgentSpawnOptions.
+// UsageProfile), so the step's choice is cleared. A tool variant with
+// neither tier nor model runs the tool on its default model (LEG-1031).
+func (v *RunVariant) apply(kind, tier, model, account, profile *string) {
 	if v == nil || v.Variant.IsBaseline() {
 		return
 	}
 	if v.Variant.Profile != "" {
-		*kind, *tier, *account, *profile = "", "", "", v.Variant.Profile
+		*kind, *tier, *model, *account, *profile = "", "", "", "", v.Variant.Profile
 		return
 	}
-	*kind, *tier, *account = v.Variant.Agent, v.Variant.Tier, v.Variant.Account
+	*kind, *tier, *model, *account = v.Variant.Agent, v.Variant.Tier, v.Variant.Model, v.Variant.Account
 }
 
 // EvalRunOptions are what an eval starts a run with: its trial mode

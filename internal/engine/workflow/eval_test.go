@@ -393,14 +393,33 @@ func TestAPureEvalDefinesItsSubjectsStepsInline(t *testing.T) {
 	requireProblem(t, only(t, home.load(t)), "cases[0].fixture.files", "not beside the eval")
 }
 
-func TestVariantsAreAnAgentAndTierOrAProfile(t *testing.T) {
+func TestVariantsAreAnAgentWithATierOrModelOrAProfile(t *testing.T) {
 	t.Parallel()
 	home := newEvalHome(t)
 	writeEvalFile(t, filepath.Join(home.evals, "fixtures", "small", "README.md"), "# readme")
 	writeEvalFile(t, filepath.Join(home.evals, "prompts", "rubric.md"), "Score it.")
+	// An agent alone is its tool on its default model; with a model, that
+	// model (LEG-1031).
+	for _, variant := range []string{
+		"{ name: other, agent: some-tool }",
+		"{ name: other, agent: chimera, model: manticore/sol }",
+		"{ name: other, agent: some-tool, account: work, model: m }",
+	} {
+		writeEvalFile(t, filepath.Join(home.evals, "pure.eval.yaml"), strings.Replace(pureEval, "{ name: other, agent: some-tool, tier: fast }", variant, 1))
+		if loaded := only(t, home.load(t)); !loaded.Valid {
+			t.Fatalf("%s is refused: %v", variant, errorsOf(loaded))
+		}
+	}
+	writeEvalFile(t, filepath.Join(home.evals, "pure.eval.yaml"), strings.Replace(pureEval, "{ name: other, agent: some-tool, tier: fast }", "{ name: other, agent: chimera, model: manticore/sol }", 1))
+	if v := only(t, home.load(t)).Eval.Variants[1]; v.Model != "manticore/sol" || v.IsBaseline() {
+		t.Fatalf("variant = %+v", v)
+	}
 	for variant, path := range map[string]string{
 		"{ name: other, tier: fast }":                            "variants[1].tier",
-		"{ name: other, agent: some-tool }":                      "variants[1].agent",
+		"{ name: other, model: manticore/sol }":                  "variants[1].model",
+		"{ name: other, agent: some-tool, tier: f, model: m }":   "variants[1].model",
+		"{ name: other, agent: some-tool, model: \"a model\" }":  "variants[1].model",
+		"{ name: other, profile: p, model: m }":                  "variants[1]",
 		"{ name: other, agent: some-tool, tier: f, profile: p }": "variants[1]",
 		"{ name: other, account: work }":                         "variants[1].account",
 		"{ name: baseline, profile: p }":                         "variants[1].name",

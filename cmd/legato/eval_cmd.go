@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/cli"
@@ -27,7 +29,7 @@ func evalServiceFor(cfg *config.Config, db *store.Store) *service.EvalService {
 		// A skill_check's digest holds its script's content hash (LEG-929).
 		SkillScriptHash: service.SkillScriptHash(skillsDir(cfg)),
 		Checks: []workflowengine.EvalCheck{
-			service.VariantCheck(service.VariantCheckOptions{Config: evalVariantConfig(cfg, db)}),
+			service.VariantCheck(service.VariantCheckOptions{Config: evalVariantConfig(cfg, db), Tools: evalAgentTools}),
 			service.JudgeCheck(service.JudgeCheckOptions{Adapters: bareAdapters}),
 			service.MeterCeilingCheck(evalVariantConfig(cfg, db)),
 		},
@@ -45,10 +47,13 @@ func evalScorecardsFor(cfg *config.Config, db *store.Store) *service.EvalScoreca
 // judge check reads them.
 func evalJudges() []service.JudgeTool { return service.JudgeTools(bareAdapters()) }
 
+// evalAgentTools are the agent tools an eval variant may name: those
+// Legato can start, read from bare adapters so no mod is installed.
+func evalAgentTools() []string { return slices.Sorted(maps.Keys(bareAdapters())) }
+
 // evalVariantConfig is the configuration variants are checked against:
 // the effective one (settings kept in the database over config.yaml) when
-// the database is open, else config.yaml's. A variant's tool needs no list
-// of its own: a tool Legato has no adapters.<agent>.tiers for has no tier.
+// the database is open, else config.yaml's.
 func evalVariantConfig(cfg *config.Config, db *store.Store) func() (*config.Config, error) {
 	if db == nil {
 		return func() (*config.Config, error) { return cfg, nil }

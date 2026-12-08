@@ -207,6 +207,14 @@ func (s *WorkflowService) checkAgentWait(ctx context.Context, step store.Workflo
 	} else if event != nil {
 		return s.resolveFinished(ctx, step, *attempt, live, event)
 	}
+	// A trial's agent its tool left in error: no one will answer it
+	// (LEG-1031). One whose tool exits is failed as the agent service
+	// hears of its end (settleWaitingAttempts).
+	if failure, err := s.trialAgentFailure(ctx, step, live); err != nil {
+		return err
+	} else if failure != nil {
+		return s.failWaited(ctx, step, *attempt, failure)
+	}
 	if !ended {
 		return nil
 	}

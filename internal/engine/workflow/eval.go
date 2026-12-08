@@ -116,21 +116,24 @@ type EvalSubject struct {
 // Inline says the subject's steps are the eval's own.
 func (s EvalSubject) Inline() bool { return len(s.Steps) > 0 }
 
-// Variant is one choice a subject runs under: an agent tool and tier (and
-// account), or a usage profile. One that names nothing is the baseline.
-// Whether the tier and profile exist is checked by the service, which
-// knows the configuration (EvalCheck).
+// Variant is one choice a subject runs under: an agent tool, on its
+// default model or with a tier or a model (and an account), or a usage
+// profile (LEG-1031). One that names nothing is the baseline. Whether the
+// tool, tier, account and profile exist is checked by the service, which
+// knows the configuration (EvalCheck); a model is the tool's to accept at
+// spawn, as a handoff's is.
 type Variant struct {
 	Name    string `yaml:"name" json:"name"`
 	Agent   string `yaml:"agent,omitempty" json:"agent,omitempty"`
 	Tier    string `yaml:"tier,omitempty" json:"tier,omitempty"`
+	Model   string `yaml:"model,omitempty" json:"model,omitempty"`
 	Account string `yaml:"account,omitempty" json:"account,omitempty"`
 	Profile string `yaml:"profile,omitempty" json:"profile,omitempty"`
 }
 
 // IsBaseline says the variant changes nothing.
 func (v Variant) IsBaseline() bool {
-	return v.Agent == "" && v.Tier == "" && v.Account == "" && v.Profile == ""
+	return v.Agent == "" && v.Tier == "" && v.Model == "" && v.Account == "" && v.Profile == ""
 }
 
 // EvalCase is one fixture plus the inputs a pure eval gives its subject.

@@ -81,6 +81,10 @@ func TestAVariantOverridesTheStepTheMacroAndTheProfileAtSpawnOfTheSubjectStep(t 
 		{"agent and tier", workflowengine.Variant{Name: "deep", Agent: "other-tool", Tier: "deep"}, AgentSpawnOptions{AgentKind: "other-tool", Tier: "deep"}},
 		{"agent, tier and account", workflowengine.Variant{Name: "deep", Agent: "other-tool", Tier: "deep", Account: "personal"}, AgentSpawnOptions{AgentKind: "other-tool", Tier: "deep", Account: "personal"}},
 		{"profile", workflowengine.Variant{Name: "fallback", Profile: "Fallback"}, AgentSpawnOptions{UsageProfile: "Fallback"}},
+		// LEG-1031: a tool alone is its default model, the step's tier and
+		// account cleared; with a model, that model.
+		{"agent alone", workflowengine.Variant{Name: "plain", Agent: "other-tool"}, AgentSpawnOptions{AgentKind: "other-tool"}},
+		{"agent and model", workflowengine.Variant{Name: "sol", Agent: "chimera", Model: "manticore/sol"}, AgentSpawnOptions{AgentKind: "chimera", Model: "manticore/sol"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -90,8 +94,8 @@ func TestAVariantOverridesTheStepTheMacroAndTheProfileAtSpawnOfTheSubjectStep(t 
 				t.Fatal(err)
 			}
 			got := spawner.byStep["check"]
-			if got.AgentKind != tc.want.AgentKind || got.Tier != tc.want.Tier || got.Account != tc.want.Account || got.UsageProfile != tc.want.UsageProfile {
-				t.Fatalf("check spawned with agent=%q tier=%q account=%q profile=%q; want %+v", got.AgentKind, got.Tier, got.Account, got.UsageProfile, tc.want)
+			if got.AgentKind != tc.want.AgentKind || got.Tier != tc.want.Tier || got.Model != tc.want.Model || got.Account != tc.want.Account || got.UsageProfile != tc.want.UsageProfile {
+				t.Fatalf("check spawned with agent=%q tier=%q model=%q account=%q profile=%q; want %+v", got.AgentKind, got.Tier, got.Model, got.Account, got.UsageProfile, tc.want)
 			}
 		})
 	}

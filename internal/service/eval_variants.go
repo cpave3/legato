@@ -16,15 +16,16 @@ type VariantCheckOptions struct {
 	// usage profiles and the accounts.
 	Config func() (*config.Config, error)
 	// Tools are the agent tools Legato can start (its adapters' names); nil
-	// leaves a variant's tool to its tier check.
+	// does not check a variant's tool by name.
 	Tools func() []string
 }
 
 // VariantCheck is the eval check of variants against the configuration
-// (LEG-918): a variant's tier must be in adapters.<agent>.tiers, its tool
-// one Legato can start, its profile a usage profile and its account one
-// the tool can use. The engine has already refused a bare tier, a model
-// and a variant that gives both a profile and a tool.
+// (LEG-918): a variant's tool must be one Legato can start, its tier (when
+// it gives one) in adapters.<agent>.tiers, its profile a usage profile and
+// its account one the tool can use. A model is the tool's to accept at
+// spawn (LEG-1031). The engine has already refused a bare tier or model, a
+// model beside a tier, and a variant that gives both a profile and a tool.
 func VariantCheck(opts VariantCheckOptions) workflowengine.EvalCheck {
 	return func(e *workflowengine.Eval) []workflowengine.Diagnostic {
 		var out []workflowengine.Diagnostic
@@ -56,7 +57,9 @@ func VariantCheck(opts VariantCheckOptions) workflowengine.EvalCheck {
 					add(at+".agent", "%q is not an agent tool Legato can start: it starts %s", v.Agent, listOrNone(tools))
 					continue
 				}
-				if _, ok := cfg.Adapters[v.Agent].Tiers[v.Tier]; !ok {
+				// No tier is the tool's base launch: its default model, or
+				// the variant's model (LEG-1031).
+				if _, ok := cfg.Adapters[v.Agent].Tiers[v.Tier]; v.Tier != "" && !ok {
 					add(at+".tier", "tier %q is not configured for %s: adapters.%s.tiers has %s", v.Tier, v.Agent, v.Agent, listOrNone(tierNames(cfg.Adapters[v.Agent].Tiers)))
 				}
 				if err := cfg.ValidateAccountSelection(v.Agent, v.Account); err != nil {

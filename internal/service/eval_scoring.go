@@ -50,7 +50,7 @@ const (
 
 // EvalInfraCodes are the step error codes that mean infrastructure
 // trouble: a failed run with one scores unknown (infra).
-var EvalInfraCodes = []string{"clone_failed", "spawn_refused", "no_broker", "interrupted", "sandbox_off"}
+var EvalInfraCodes = []string{"clone_failed", "spawn_refused", "no_broker", "interrupted", "sandbox_off", "agent_error"}
 
 // EvalScoreRequest is what a scorer kind scores: one target of one run (the
 // run, or a step instance's final attempt).
