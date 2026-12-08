@@ -65,7 +65,12 @@ See [Web UI](web-ui.md) § Background shell tiles.
   answered, and `error` when agy is not signed in. A turn that ended other
   than `end_turn` is also reported as `TurnEnded` (`interrupted`, `failed`).
   agy keeps a turn open while its background tasks run, so there is no
-  `background`. See [ACP native integration](acp-native.md).
+  `background`. With managed stop hooks, a turn that ended with `end_turn`
+  stays `working` while they run, its stop held (`agent.stop_hold`, the gate
+  "checking <names>"), and a block keeps it `working`; the idle report, which
+  also writes `turn_ended_at`, comes once the stop goes through (see
+  [Managed hooks](managed-hooks.md) § ACP agents). See
+  [ACP native integration](acp-native.md).
 - **Chimera with the mod:** the ordered mod stream reaches `ParseChimeraHook`
   and `ApplyChimeraHook`, through broker op `agent.hook` with `kind: chimera`
   inside the sandbox, or directly through the store outside it. The first main

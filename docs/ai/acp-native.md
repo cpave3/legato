@@ -78,7 +78,8 @@ agy keeps its Google login in the OS keyring (Secret Service over D-Bus) unless 
 | Review-loop reviewer | yes: `review_passes.reviewer.agent: antigravity` (advertised by `review_passes_runtime.go`); it reports with `submit_review` through Legato's MCP server |
 | Subscription usage | yes, opt in (`usage.antigravity.enabled`): `agyusage` reads `agy usage --json`, meters `antigravity.five_hour` and `antigravity.weekly` (see [Subscription usage](usage.md)) |
 | Token usage report | not yet: the `session/prompt` result carries `usage`, which could be reported as Chimera's `agent.usage` is |
-| Managed skills and managed hooks, the hook gate | not yet: agy has skills and plugins of its own, their format not researched |
+| Managed hooks, the hook gate | yes (LEG-979): the bridge runs `session_start` at open and `stop` at each clean turn end, holds the stop (`agent.stop_hold`, "checking <names>"), and sends a block back as the next prompt of the turn; `pre_tool`/`post_tool` are not run (see [Managed hooks](managed-hooks.md) § ACP agents) |
+| Managed skills | not yet: agy has skills and plugins of its own, their format not researched |
 | Accounts | no: one Google login per home |
 | Session history | listed; transcripts not read (`transcript.ErrUnsupported`): agy's store is not documented |
 | Engram, blind sessions, sub-agent time | not yet |

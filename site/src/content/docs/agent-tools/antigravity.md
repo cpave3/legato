@@ -118,9 +118,21 @@ If agy no longer has the session, the agent starts a new one and the panel says 
 
 A restart of Legato itself needs none of this: the agent runs on in its pane, and Legato connects to it again, with any permission or question still open.
 
+## Managed hooks
+
+Antigravity agents get their [managed hooks](/legato/agent-tools/managed-hooks/), such as CodeEval's check at the end of each turn. agy runs none of them itself: Legato's bridge, which drives agy, runs them.
+
+- `session_start` hooks run when the session opens, and what they say goes ahead of the first message.
+- `stop` hooks run each time a turn ends normally. While they run, the card says `checking <hook>` and the agent stays `running`. If one blocks, Legato sends its reasons to agy as the next message of the same turn, labelled `[legato hook <name>]`, and agy carries on. When they pass, fail or run out of time, the turn ends with one "finished" notification.
+- A turn you interrupt, one that fails, and a `/compact` are not checked. Interrupting while the hooks run stops them and ends the turn.
+- A message you send while the hooks run waits. If a hook blocks, your message goes with its reasons; otherwise it starts the next turn.
+- `pre_tool` and `post_tool` hooks are not run for Antigravity, as for every tool so far.
+
+To limit a hook to some tools, name `antigravity` in its `agent_tools`.
+
 ## Not yet
 
-- [Skills](/legato/agent-tools/skills/) and [managed hooks](/legato/agent-tools/managed-hooks/): agy has skills and plugins of its own, which Legato does not write into.
+- [Skills](/legato/agent-tools/skills/): agy has skills and plugins of its own, which Legato does not write into.
 - **Claude accounts** do not apply: agy has one Google login per machine.
 - **Session history** lists Antigravity conversations, but cannot read their transcripts, which agy keeps in a form of its own.
 - [Engrams](/legato/agent-tools/engrams/), [blind sessions](/legato/security/sandbox/) and the report of sub-agents' time.
