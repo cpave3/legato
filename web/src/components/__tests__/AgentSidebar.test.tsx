@@ -102,6 +102,21 @@ describe("AgentSidebar", () => {
     expect(bar.querySelector('[data-state="working"]')!.className).toContain("-skew-x")
   })
 
+  it("tags an eval's agent Eval beside its key, and no other agent", () => {
+    render(
+      <AgentSidebar
+        agents={[{ ...longAgent, task_id: "wr-shadow", eval: true }, { ...longAgent, id: 2, task_id: "real-work" }]}
+        selectedId={null}
+        onSelect={() => {}}
+        onSpawn={() => {}}
+      />,
+    )
+    const tags = screen.getAllByText("Eval")
+    expect(tags).toHaveLength(1)
+    expect(tags[0].closest("button")!.getAttribute("aria-label") ?? tags[0].closest("button")!.textContent).toMatch(/wr-shadow/)
+    expect(tags[0].getAttribute("title")).toMatch(/eval/i)
+  })
+
   it("marks an agent outside the sandbox beside its key, apart from its tool", () => {
     render(
       <AgentSidebar

@@ -373,6 +373,9 @@ func (m Model) renderTile(a service.AgentSession, selected bool, width, height i
 	if a.ParentTaskID != "" && a.Role != "" {
 		parts = append(parts, a.Role)
 	}
+	if a.Eval {
+		parts = append(parts, evalTag)
+	}
 	if a.Title != "" {
 		parts = append(parts, a.Title)
 	}

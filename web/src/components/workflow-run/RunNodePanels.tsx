@@ -19,6 +19,7 @@ import { Artifact } from "./RunArtifact"
 import { ReviewsPosted } from "./RunReviewLoop"
 import { ChildRunLine, ValueSection } from "./RunStepRows"
 import { StepTraceSection } from "./RunTrace"
+import { CapturedBadge, TrialRefusals } from "./RunShadow"
 import { asStepLike, attemptAgent, attemptLabel, clock, objectEntries, stepDuration, stepOutputs } from "./runParts"
 
 function PanelAttempts({ attempts, runId, secrets }: { attempts: WorkflowAttempt[]; runId: string; secrets: string[] }) {
@@ -81,12 +82,13 @@ export function RunStepPanel({ view, node, runId, secrets, state, onClose, now }
   const yaml = redact(yamlText(redactSecrets(graphStep.definition, new Set(secrets))), secrets)
   return <aside aria-label={graphStep.title} className={cn("flex min-w-0 flex-col gap-4 rounded-xl border border-lw-line bg-lw-surface p-4 text-body-dense", onClose && floatingPanel)}>
     <div>
-      <PanelHead kind={<>Step · {stepTypeLabel(graphStep.type)}{state && <> · {state}</>}</>} title={graphStep.title} onClose={onClose} />
+      <PanelHead kind={<>Step · {stepTypeLabel(graphStep.type)}{state && <> · {state}</>}{step?.captured && <> <CapturedBadge className="ml-1" /></>}</>} title={graphStep.title} onClose={onClose} />
       <StepFacts step={step} instances={instances.length} secrets={secrets} />
     </div>
     <ValueSection title="Inputs" values={step ? objectEntries(step.resolved_inputs_json) : []} secrets={secrets} clamp={clamp} />
     <ValueSection title="Outputs" values={step ? stepOutputs(step, artifacts) : []} secrets={secrets} clamp={clamp} />
     <PanelAttempts attempts={attempts} runId={runId} secrets={secrets} />
+    <TrialRefusals lines={step?.trial_refusals} />
     {step && <StepTraceSection path={path} />}
     {artifacts.length > 0 && <div className="grid gap-2"><h3 className="text-xs text-lw-text-2">Artifacts</h3>{artifacts.map(artifact => <Artifact key={artifact.id} artifact={artifact} />)}</div>}
     <PanelReviewLoop details={view.details?.[path] as ReviewRunDetails | undefined} now={now} />

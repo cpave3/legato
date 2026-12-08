@@ -63,6 +63,8 @@ With [Docker in the sandbox](/legato/security/sandbox/#docker-in-the-sandbox) on
 
 An agent that runs outside the sandbox is marked in amber: with `⊘` beside its ID in the agents list (an open padlock with Nerd Fonts), and with **unsandboxed** over its terminal and on its tile in the ensemble. When the sandbox is off, no agent is marked.
 
+An agent an [eval](/legato/using/evals/) started (a shadow's, a pure trial's or a judge's) is tagged **Eval**: after its tool in the agents list, over its terminal and on its tile in the ensemble, and beside its key in the web UI's lists. It is not your work, and nothing asks you about it.
+
 ### The web spawn dialog
 
 The web UI's dialog asks the same questions and adds these:

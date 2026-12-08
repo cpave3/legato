@@ -222,6 +222,10 @@ func toolLabel(a service.AgentSession) string {
 	}
 }
 
+// evalTag marks an eval's agent (a trial's, a judge's) in the list, its
+// header and its tile, as the web UI's agent lists do (LEG-923).
+const evalTag = "Eval"
+
 // unsandboxed is true when the sandbox is on and this agent runs outside it.
 // With the sandbox off every agent runs outside it, so none is marked.
 func (m Model) unsandboxed(a service.AgentSession) bool {
@@ -432,6 +436,9 @@ func (m Model) renderSidebarEntry(a service.AgentSession, selected bool, width i
 	first := theme.Spread(colored(theme.StateColor(stateOf(a)), m.stateMark(a))+" "+id+marks, note, text)
 
 	parts := []string{kindLabel(a)}
+	if a.Eval {
+		parts = append(parts, evalTag)
+	}
 	if a.ParentTaskID != "" && a.Role != "" {
 		parts = append(parts, a.Role)
 	}
@@ -583,6 +590,9 @@ func (m Model) renderHeader(width int) string {
 	step := " " + colored(theme.TextFaint, "›") + " "
 	trail := lipgloss.NewStyle().Foreground(theme.TextPrimary).Bold(true).Render(a.TaskID) +
 		step + colored(theme.TextSecondary, kindLabel(*a))
+	if a.Eval {
+		trail += step + colored(theme.Accent, evalTag)
+	}
 	if m.unsandboxed(*a) {
 		trail += step + unsandboxedTag()
 	}

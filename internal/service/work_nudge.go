@@ -97,6 +97,13 @@ func (e *WorkEngine) stalledItem(ctx context.Context, by WorkCaller, taskID stri
 	if err := RefuseAway(ctx, e.db, card.ID); err != nil {
 		return nil, nil, err
 	}
+	// A trial runs as real work does, with Legato's own healing and no
+	// one's nudge (spec LEG-905 story 73).
+	if eval, err := IsEval(ctx, e.db, card.ID); err != nil {
+		return nil, nil, err
+	} else if eval {
+		return nil, nil, fmt.Errorf("%w: it is an eval's task, which runs without nudges", ErrNudgeNotAllowed)
+	}
 	f, err := e.Facts(ctx, card.ID)
 	if err != nil {
 		return nil, nil, err

@@ -42,6 +42,9 @@ export const queryKeys = {
   // The map of every workflow and the calls between them (GET /api/workflows/graph).
   workflowMap: (baseUrl: string) => [baseUrl, "workflow-map"] as const,
   workflowRuns: (baseUrl: string) => [baseUrl, "workflow-runs"] as const,
+  // The runs list with the runs an eval started (the Eval trials filter,
+  // LEG-923): under workflowRuns, so what refreshes it refreshes this.
+  workflowRunsWithTrials: (baseUrl: string) => [baseUrl, "workflow-runs", "trials"] as const,
   // Every eval file, valid or not (GET /api/evals).
   evals: (baseUrl: string) => [baseUrl, "evals"] as const,
   // The agent tools that can judge a model scorer (GET /api/eval-judges).

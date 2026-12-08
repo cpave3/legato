@@ -365,7 +365,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `DELETE` | `/api/workflows/{name}/triggers/{trigger}` | change | Leave a workflow's trigger to its file |  |
 | `GET` | `/api/workflow-triggers/{request_id}` | read | Read a workflow trigger request |  |
 | `POST` | `/api/workflow-triggers/{request_id}` | change | Answer a workflow trigger request |  |
-| `GET` | `/api/workflow-runs` | read | List the workflow runs |  |
+| `GET` | `/api/workflow-runs` | read | List the workflow runs: filtered by status, workflow_name, input.<name> and limit, and by trials (all, exclude or only the runs an eval started) |  |
 | `GET` | `/api/workflow-runs/{run_id}` | read | Read a workflow run, with the workflow graph of its own copy |  |
 | `PUT` | `/api/workflow-runs/{run_id}/scores/human` | never | Set the operator's human score of a workflow run or step: {eval, scorer, step_path?, label}; the earlier one is kept, superseded. Only the operator's web token sets one |  |
 | `GET` | `/api/workflow-runs/{run_id}/scores` | read | Read a workflow run's eval scores: each with its status, value or label, pass, reason, evidence, coverage and observed variant |  |

@@ -196,7 +196,7 @@ Each eval on the **Evals** tab opens its own page under Workflows. It shows:
 - **Cost medians** for each row: wall and working time, tokens, cost, tool calls and retries, read from the runs' traces. A cost no run captured says **Not captured**, never 0.
 - **Not counted**: a run whose agents ran another variant than the one its trial assigned, or a mixed trial, is listed with why and left out of the scorecard.
 - **By subject version**: the same scores for each version of the workflow, every variant together; choose one to see its scorecard.
-- **Recent trials**: the runs the eval started, each with its state and, for a skipped one, why.
+- **Recent trials**: the runs the eval started, each with its state, the real run it was beside, and, for a skipped or unscored one, why in words (the sandbox was off, `evals.max_concurrent` trials were running, the budget or a meter's ceiling held it, its run could not start) with the reason's code after it.
 
 Filter it by subject version (the newest with runs unless you choose), tool version, mode (live runs, shadow, rotate, pure) and period (the last 30 days unless you choose). It updates as runs are scored, whichever Legato process scores them.
 
@@ -215,6 +215,10 @@ Each shadow is a trial of its eval, kept with a copy of the eval as it was, so e
 A shadow is skipped, with its reason, when its eval's budget is spent (`budget`), when a subscription meter its variant uses is at or above the eval's `meter_ceiling` (`meter_ceiling`) or a usage rule on it has latched (`usage_rule_latched`), when Legato's sandbox is off (`sandbox_off`), or when `evals.max_concurrent` trials (2 unless you change it in Settings › Agents › Evals) are already running or waiting (`max_concurrent`). A shadow whose workflow starts an agent as an [engram](/legato/agent-tools/engrams/) boots that engram in a copy taken just before the real run starts, and the copy is deleted when the shadow ends, so the shadow never changes your engram's memories; if the copy cannot be made the shadow is skipped (`engram_copy_failed`). A shadow whose agent could not start (the sandbox off, no broker, a refused start) is `unscored`: `infra`, and none of its scores count.
 
 `legato eval show <name>` lists the eval's latest trials with their state and reason.
+
+**On the run pages.** A shadow's run page says at the top **Shadow of wr-… — nothing sent**, linking the real run, with the eval and variant. Each step it captured has a **Captured** badge, and the **Captured effects** card shows what it would have sent beside what the real run's same step sent: a Slack message as Slack would show it, its buttons drawn but disabled. A step whose agent was refused something lists it under **Refused without asking**. The real run's page lists its shadows, and why one was skipped.
+
+**Elsewhere.** The Runs tab leaves the runs an eval started out unless you turn on **Eval trials**. Agent lists in the web UI and the TUI tag an eval's agents **Eval**. Nothing offers a nudge on an eval's task, and the Reeve cannot nudge one either.
 
 ## Budgets
 

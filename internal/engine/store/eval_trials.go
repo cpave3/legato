@@ -157,6 +157,15 @@ func (s *Store) EvalTrialOfRun(ctx context.Context, runID string) (EvalTrial, er
 	return trial, err
 }
 
+// EvalTrialsOfPrimary are the trials made beside a primary run (shadows,
+// started or skipped), the oldest first.
+func (s *Store) EvalTrialsOfPrimary(ctx context.Context, primaryRunID string) ([]EvalTrial, error) {
+	var out []EvalTrial
+	err := s.db.SelectContext(ctx, &out, `SELECT `+evalTrialColumns+` FROM eval_trials
+		WHERE primary_run_id = ? ORDER BY created_ms, id`, primaryRunID)
+	return out, err
+}
+
 // runEnded is a run status that is final.
 const runEnded = `('succeeded', 'failed', 'cancelled', 'stopped')`
 

@@ -11,6 +11,7 @@ import { redact } from "../workflow-canvas/canvasStyles"
 import { ValueList } from "../workflow-canvas/ValueList"
 import { Artifact } from "./RunArtifact"
 import { StepTraceSection } from "./RunTrace"
+import { CapturedBadge, TrialRefusals } from "./RunShadow"
 import { asStepLike, attemptLabel, objectEntries, runLink, stepDuration, stepOutputs } from "./runParts"
 
 // ValueSection is a step's inputs or outputs under their heading.
@@ -57,18 +58,19 @@ function StepDetails({ step, attempts, artifacts, context }: { step: WorkflowSte
     <ValueSection title="Outputs" values={outputs} secrets={secrets} />
     {shownArtifacts.length > 0 && <div className="grid gap-2">{shownArtifacts.map(artifact => <Artifact key={artifact.id} artifact={artifact} />)}</div>}
     <AgentAttempts attempts={agentAttempts} secrets={secrets} />
+    <TrialRefusals lines={step.trial_refusals} />
     <StepTraceSection path={stepPathOf(step)} />
     {empty && <p className="text-lw-faint">No inputs or outputs</p>}
   </div>
 }
 
 function StepRow({ step, attempts, artifacts, context, children }: { step: WorkflowStepRun; attempts: WorkflowAttempt[]; artifacts: WorkflowArtifact[]; context: RowContext; children?: ReactNode }) {
-  const [open, setOpen] = useState(step.status === "failed" || !!step.output_warning)
+  const [open, setOpen] = useState(step.status === "failed" || !!step.output_warning || (step.trial_refusals?.length ?? 0) > 0)
   const mark = stepMark(asStepLike(step), context.run)
   return <li className="border-t border-lw-line first:border-t-0">
     <button aria-expanded={open} onClick={() => setOpen(!open)} className="grid min-h-11 w-full grid-cols-[1.25rem_minmax(0,1fr)_auto_0.75rem] items-center gap-3 px-3.5 py-2.5 text-left hover:bg-lw-raised sm:grid-cols-[1.25rem_minmax(0,1fr)_auto_auto_0.75rem]">
       <span aria-hidden="true" className={cn("text-center text-body-dense", mark.tone ? toneText[mark.tone] : "text-lw-faint")}>{mark.glyph}</span>
-      <span className={cn("min-w-0 font-medium", step.status === "pending" && "text-lw-text-2")}>{step.title || step.step_id}</span>
+      <span className={cn("flex min-w-0 items-center gap-2 font-medium", step.status === "pending" && "text-lw-text-2")}><span className="min-w-0 truncate">{step.title || step.step_id}</span>{step.captured && <CapturedBadge />}</span>
       <span className="hidden font-lw-mono text-xs text-lw-faint sm:inline">{step.executor_type || "loop"}</span>
       <span className="min-w-12 text-right font-lw-mono text-xs text-lw-faint">{stepDuration(step, context.now)}</span>
       <span aria-hidden="true" className="text-lw-faint">{open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</span>

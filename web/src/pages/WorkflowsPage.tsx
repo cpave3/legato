@@ -14,6 +14,7 @@ import { WorkflowMapView } from "../components/workflow-map/WorkflowMapView"
 import { StatePill, StepBar } from "../components/workflow-status/WorkflowRunStatus"
 import { toneText } from "../lib/workflowTones"
 import { Button } from "../components/ui/Button"
+import { Chip } from "../components/ui/Chip"
 import { LoadingState } from "../components/ui/LoadingState"
 import { EmptyState } from "../components/ui/EmptyState"
 import { FilterBar, FilterSelect } from "../components/shell/FilterBar"
@@ -133,6 +134,10 @@ function descendants(run: WorkflowRun, tree: RunTree): WorkflowRun[] {
   return (tree.get(run.id) ?? []).flatMap(child => [child, ...descendants(child, tree)])
 }
 
+// trialWords name a run an eval started (LEG-923), which the Runs tab lists
+// only with its Eval trials filter on.
+const trialWords: Record<string, string> = { shadow: "Shadow trial", pure: "Pure trial" }
+
 // RunRow is a run, with its children folded under it. reveal says which
 // runs the list is showing for: a row opens on one among its descendants,
 // as it does on one still active.
@@ -154,7 +159,7 @@ function RunRow({ run, now, tree, reveal, child = false }: { run: WorkflowRun; n
     <Link to={`/workflows/runs/${encodeURIComponent(run.id)}`} className={cn("grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 px-4 py-3 hover:bg-lw-raised md:grid-cols-[6.5rem_minmax(0,1fr)_8rem_4.5rem_3rem] md:items-center md:gap-4", child && "pl-10")}>
       <StatePill tone={state.tone} label={state.label} className="justify-self-start" />
       <span className="col-span-2 row-start-2 min-w-0 md:col-span-1 md:row-start-auto">
-        <span className="block truncate font-semibold">{run.workflow_title}{subject && <span className="hidden font-normal text-lw-text-2 md:inline"> · {subject}</span>}</span>
+        <span className="flex min-w-0 items-center gap-2"><span className="truncate font-semibold">{run.workflow_title}{subject && <span className="hidden font-normal text-lw-text-2 md:inline"> · {subject}</span>}</span>{run.trial_mode && <Chip>{trialWords[run.trial_mode] ?? "Eval trial"}</Chip>}</span>
         {subject && <span className="block truncate text-lw-text-2 md:hidden">{subject}</span>}
         {summary.text && <span className={cn("mt-0.5 block text-body-dense md:truncate", summary.tone ? toneText[summary.tone] : "text-lw-text-2")}>{summary.text}</span>}
       </span>
@@ -208,7 +213,9 @@ const statusFilters: { value: StatusFilter; label: string; test: (run: WorkflowR
 ]
 
 function RunsTab({ setTab }: { setTab: (tab: WorkflowTab) => void }) {
-  const runs = useWorkflowRuns()
+  // The runs an eval started are left out unless asked for (LEG-923).
+  const [trials, setTrials] = useState(false)
+  const runs = useWorkflowRuns(trials)
   const now = useNow(30_000)
   const [status, setStatus] = useState<StatusFilter>("all")
   const [workflow, setWorkflow] = useState("")
@@ -242,7 +249,7 @@ function RunsTab({ setTab }: { setTab: (tab: WorkflowTab) => void }) {
   return <WorkflowsFrame tab="runs" setTab={setTab} needsYou={needsYou} refresh={runs.refresh} freshness={{ updatedAt: runs.updatedAt, refreshing: runs.refreshing && runs.data !== null }}>
     {runs.loading && <LoadingState label="Loading runs…" />}
     {runs.error && <LoadFailure error={runs.error} saved={runs.data !== null} label="runs" refreshing={runs.refreshing} refresh={runs.refresh} className="mb-4" />}
-    {top.length > 0 && <FilterBar label="Filter runs" className="mb-8">
+    {(top.length > 0 || trials) && <FilterBar label="Filter runs" className="mb-8">
       <div className="flex flex-col gap-1">
         <span id="run-status-label" className="text-xs font-medium text-lw-text-2">Status</span>
         <div role="group" aria-labelledby="run-status-label" className="flex flex-wrap gap-2">
@@ -254,6 +261,11 @@ function RunsTab({ setTab }: { setTab: (tab: WorkflowTab) => void }) {
             </button>
           })}
         </div>
+      </div>
+      <div className="flex flex-col gap-1">
+        <span className="text-xs font-medium text-lw-text-2">Evals</span>
+        <button type="button" aria-pressed={trials} onClick={() => setTrials(value => !value)} title="Show the runs evals started: shadows and pure trials"
+          className={cn("inline-flex min-h-11 items-center self-start rounded-full border px-3 text-body-dense sm:min-h-9", trials ? "border-lw-accent bg-lw-selected text-lw-text" : "border-lw-line-strong bg-lw-surface text-lw-text-2 hover:text-lw-text")}>Eval trials</button>
       </div>
       {workflows.length > 1 && <div className="md:ml-auto"><FilterSelect label="Workflow" any="Any workflow" value={workflow} onChange={setWorkflow} options={workflows.map(name => ({ value: name, label: name }))} /></div>}
     </FilterBar>}

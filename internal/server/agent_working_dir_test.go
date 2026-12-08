@@ -54,3 +54,22 @@ func TestTheAgentsSayWhatAHeldStopWaitsOn(t *testing.T) {
 		t.Fatalf("compact = %v", compact[0])
 	}
 }
+
+// An eval's agent is marked eval, full and compact, so lists tag it
+// (LEG-923); any other agent has no field.
+func TestTheAgentsSayWhichAreAnEvals(t *testing.T) {
+	t.Parallel()
+	srv := agentsServer()
+	srv.agents.(*manyAgents).list[0].Eval = true
+
+	full := getAgents(t, srv, "?task=T-1,T-2")
+	if full[0]["eval"] != true {
+		t.Fatalf("agent = %v", full[0])
+	}
+	if _, ok := full[1]["eval"]; ok {
+		t.Fatalf("an agent of no eval is marked: %v", full[1])
+	}
+	if compact := getAgents(t, srv, "?view=compact&task=T-1"); compact[0]["eval"] != true {
+		t.Fatalf("compact = %v", compact[0])
+	}
+}
