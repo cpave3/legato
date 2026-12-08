@@ -159,7 +159,7 @@ func (h *storeBridgeHost) Activity(_ context.Context, activity, workingDir strin
 }
 
 func (h *storeBridgeHost) HoldStop(ctx context.Context, stopID string) error {
-	return applyStopHold(ctx, h.s, h.taskID, h.session.ExecutionID, stopID, time.Now().UTC())
+	return applyStopHold(ctx, h.s, BrokerCaller{TaskID: h.taskID, ExecutionID: h.session.ExecutionID}, stopID)
 }
 
 func (h *storeBridgeHost) ManagedHooks(ctx context.Context, report ManagedHooksReport) error {

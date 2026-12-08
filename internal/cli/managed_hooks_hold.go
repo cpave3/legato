@@ -101,7 +101,7 @@ func brokerStopHold(db *store.Store) BrokerOp {
 		if err := json.Unmarshal(raw, &args); err != nil || strings.TrimSpace(args.StopID) == "" || len(args.StopID) > 128 {
 			return nil, refuse("bad_request", "stop_id is required")
 		}
-		if err := applyStopHold(ctx, db, caller.TaskID, caller.ExecutionID, args.StopID, time.Now().UTC()); err != nil {
+		if err := applyStopHold(ctx, db, caller, args.StopID); err != nil {
 			return nil, refuse("rejected", err.Error())
 		}
 		return map[string]bool{"ok": true}, nil
@@ -113,7 +113,8 @@ func brokerStopHold(db *store.Store) BrokerOp {
 // at a time, so an older one is one whose answer never came), and the
 // agent's card names the hooks it waits on. Its activity is the bridge's to
 // report, and the runner's answer settles it (pairRunnerStop).
-func applyStopHold(ctx context.Context, s *store.Store, taskID, executionID, stopID string, now time.Time) error {
+func applyStopHold(ctx context.Context, s *store.Store, caller BrokerCaller, stopID string) error {
+	taskID, executionID := caller.TaskID, caller.ExecutionID
 	session, err := s.GetRunningAgentSession(ctx, taskID, executionID)
 	if err != nil {
 		return fmt.Errorf("getting agent session: %w", err)
@@ -124,7 +125,7 @@ func applyStopHold(ctx context.Context, s *store.Store, taskID, executionID, sto
 	if err := s.SupersedePendingStops(ctx, executionID); err != nil {
 		return err
 	}
-	_, gate, err := holdStop(ctx, s, executionID, stopID, now)
+	_, gate, err := holdStop(ctx, s, executionID, stopID, time.Now().UTC())
 	if err != nil || gate == "" {
 		return err
 	}

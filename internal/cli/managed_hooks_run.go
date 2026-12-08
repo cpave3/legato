@@ -271,17 +271,7 @@ func (r *hookRunner) run(ctx context.Context, payload []byte, payloadErr error) 
 		}
 	}
 	results := r.runAll(ctx, hooks, fields, current)
-	runs := make([]ManagedHookRun, 0, len(results))
-	var blocks, contexts []hookFeedback
-	for _, res := range results {
-		runs = append(runs, res.run)
-		if res.run.Outcome == ManagedHookBlock {
-			blocks = append(blocks, hookFeedback{name: res.run.Hook, text: res.reason})
-		}
-		if res.context != "" {
-			contexts = append(contexts, hookFeedback{name: res.run.Hook, text: res.context})
-		}
-	}
+	runs, blocks, contexts := splitResults(results)
 	if event == "stop" && len(blocks) > 0 {
 		if _, err := state.update(func(s *runnerState) { s.StopBlocksThisTurn++; s.StopBlocksSession++ }); err != nil {
 			fmt.Fprintf(r.opts.Stderr, "legato managed hooks: counting the block: %v\n", err)
@@ -295,6 +285,22 @@ func (r *hookRunner) run(ctx context.Context, payload []byte, payloadErr error) 
 		outcome.Context = combineHookFeedback(append(blocks, contexts...))
 	}
 	return outcome, nil
+}
+
+// splitResults is each hook's run for the report, and what the blocking
+// hooks and those with context said.
+func splitResults(results []hookResult) (runs []ManagedHookRun, blocks, contexts []hookFeedback) {
+	runs = make([]ManagedHookRun, 0, len(results))
+	for _, res := range results {
+		runs = append(runs, res.run)
+		if res.run.Outcome == ManagedHookBlock {
+			blocks = append(blocks, hookFeedback{name: res.run.Hook, text: res.reason})
+		}
+		if res.context != "" {
+			contexts = append(contexts, hookFeedback{name: res.run.Hook, text: res.context})
+		}
+	}
+	return runs, blocks, contexts
 }
 
 // answer tells Claude Code what the hooks decided, in its dialect: a

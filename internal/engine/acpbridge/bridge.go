@@ -730,26 +730,10 @@ func (b *Bridge) await(id string, blocks []map[string]any) {
 	}
 	reason, failure := turnEnd(answered.StopReason, err, b.label())
 	if reason == "stop" && b.opts.StopGate != nil && !b.compacting {
-		// The turn stays open while the gate runs.
-		b.session.prompts = 1
-		b.publish(b.session.closeOpen())
-		decision, cancelled := b.gate(id)
-		if b.session.id != id {
-			b.mu.Unlock()
+		var goesOn bool
+		if reason, goesOn = b.gateTurn(id); goesOn {
 			return
 		}
-		if cancelled {
-			reason = "interrupted"
-		} else if decision.Block && strings.TrimSpace(decision.Reason) != "" {
-			b.continuing = true
-			b.publish(b.session.userMessage(decision.Reason))
-			texts := append([]string{decision.Reason}, b.session.held...)
-			b.session.held = nil
-			b.mu.Unlock()
-			b.send(texts)
-			return
-		}
-		b.session.prompts = 0
 	}
 	b.continuing = false
 	b.publish(toolclock.Follow(b.tools, b.session.finishTurn(reason, failure), b.now()))
@@ -774,6 +758,34 @@ func (b *Bridge) await(id string, blocks []map[string]any) {
 	if len(held) > 0 && !errors.Is(err, errClosed) {
 		b.prompt(held)
 	}
+}
+
+// gateTurn runs the stop gate on a turn that ended cleanly, the turn kept
+// open meanwhile. The caller holds b.mu. goesOn says the turn did not end
+// (the gate blocked, or the session changed): b.mu is then let go of, and
+// the caller returns. Otherwise reason is how the turn ends.
+func (b *Bridge) gateTurn(id string) (reason string, goesOn bool) {
+	b.session.prompts = 1
+	b.publish(b.session.closeOpen())
+	decision, cancelled := b.gate(id)
+	switch {
+	case b.session.id != id:
+		b.mu.Unlock()
+		return "", true
+	case cancelled:
+		b.session.prompts = 0
+		return "interrupted", false
+	case !decision.Block || strings.TrimSpace(decision.Reason) == "":
+		b.session.prompts = 0
+		return "stop", false
+	}
+	b.continuing = true
+	b.publish(b.session.userMessage(decision.Reason))
+	texts := append([]string{decision.Reason}, b.session.held...)
+	b.session.held = nil
+	b.mu.Unlock()
+	b.send(texts)
+	return "", true
 }
 
 // gate asks the stop gate about the turn that just ended. The caller holds
