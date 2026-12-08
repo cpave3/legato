@@ -408,6 +408,9 @@ func commandTree() *commandDef {
 		leaf("validate", "Check every eval, or one by name or file, and report its errors and warnings", runEvalValidateContract,
 			[]argumentDef{optionalArg("name-or-file", "An eval's name or a .eval.yaml file; every eval when left out")}, []commandFlag{jsonFlag},
 			"legato eval validate", "legato eval validate ./evals/prod-errors.eval.yaml --json"),
+		leaf("import-tool-calls", "Import agents' past tool calls from their transcripts, for adapters whose transcripts keep them; native captures are never replaced", runEvalImportToolCallsContract,
+			nil, []commandFlag{jsonFlag},
+			"legato eval import-tool-calls", "legato eval import-tool-calls --json"),
 	)
 	configureSwarmCommands(swarm)
 	configureWorkflowCommands(workflow)

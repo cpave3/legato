@@ -141,6 +141,11 @@ func (a *ClaudeCodeAdapter) ToolCallStream() bool {
 	return a.modDir != ""
 }
 
+// TranscriptToolCalls implements service.TranscriptToolCallsAdapter: Claude
+// Code's transcripts keep each tool call and its result, so past sessions'
+// calls can be imported (LEG-907), with the mod or without it.
+func (a *ClaudeCodeAdapter) TranscriptToolCalls() bool { return true }
+
 // BindsNativeEndpoint implements service.NativeBindingAdapter: with the mod
 // loaded, a session's bridge binds itself moments after Claude Code starts,
 // so messages sent at launch wait for it rather than being typed.
