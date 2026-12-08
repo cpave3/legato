@@ -177,6 +177,9 @@ type usageExecutionRow struct {
 	WorkingDir  string `db:"working_dir"`
 	Slot        string `db:"slot"`
 	Account     string `db:"account"`
+	// AttemptEnded says the workflow step attempt that started the
+	// execution has ended: its later requests are not the step's.
+	AttemptEnded bool `db:"attempt_ended"`
 }
 
 func noRows(err error) error {
@@ -192,7 +195,8 @@ func fillUsageSpan(ctx context.Context, tx *sqlx.Tx, span *UsageSpan) error {
 	if err := noRows(tx.GetContext(ctx, &e, `SELECT COALESCE(e.task_id, '') AS task_id, COALESCE(e.execution_task_id, '') AS agent_task_id, e.task_title,
 			COALESCE(e.workflow_run_id, '') AS run_id, COALESCE(e.workflow_attempt_id, '') AS attempt_id, e.agent_kind AS tool, e.role, e.working_dir,
 			COALESCE((SELECT a.slot FROM agent_sessions a WHERE a.id = e.agent_session_id), '') AS slot,
-			COALESCE((SELECT json_extract(x.identity_json, '$.account') FROM execution_accounts x WHERE x.execution_id = e.id), '') AS account
+			COALESCE((SELECT json_extract(x.identity_json, '$.account') FROM execution_accounts x WHERE x.execution_id = e.id), '') AS account,
+			EXISTS (SELECT 1 FROM workflow_step_attempts w WHERE w.id = e.workflow_attempt_id AND w.ended_at IS NOT NULL) AS attempt_ended
 		FROM executions e WHERE e.id = ?`, span.ExecutionID)); err != nil {
 		return err
 	}
@@ -201,7 +205,7 @@ func fillUsageSpan(ctx context.Context, tx *sqlx.Tx, span *UsageSpan) error {
 	span.Tool = cmp.Or(span.Tool, e.Tool)
 	span.Slot = cmp.Or(span.Slot, e.Slot, SlotMain)
 	span.Account = cmp.Or(span.Account, e.Account)
-	if span.RunID == "" && span.AttemptID == "" && span.LoopID == "" {
+	if span.RunID == "" && span.AttemptID == "" && span.LoopID == "" && !e.AttemptEnded {
 		span.RunID, span.AttemptID = e.RunID, e.AttemptID
 	}
 	if err := fillUsagePass(ctx, tx, span); err != nil {
@@ -843,4 +847,28 @@ func (s *Store) PlaceUsageSpan(ctx context.Context, executionID, attemptID strin
 		return err
 	}
 	return tx.Commit()
+}
+
+// endAttemptUsage ends the usage spans of a step attempt that ends: each
+// execution whose newest span is the attempt's (a kept agent, a reused
+// one) goes on in a span with the same task, place and loop but no run,
+// attempt or step, so its later requests are not charged to the step
+// (LEG-908). It begins at now and is written as it is, never filled from
+// its execution, which would name the attempt that started it again.
+func endAttemptUsage(ctx context.Context, tx *sqlx.Tx, attemptID string, now time.Time) error {
+	var spans []UsageSpan
+	if err := tx.SelectContext(ctx, &spans, `SELECT `+usageSpanColumns+` FROM usage_spans s
+		WHERE s.attempt_id = ? AND s.role <> 'hook' AND s.id = (SELECT n.id FROM usage_spans n
+			WHERE n.execution_id = s.execution_id AND n.role <> 'hook' ORDER BY n.started_ms DESC, n.id DESC LIMIT 1)`, attemptID); err != nil {
+		return err
+	}
+	for _, span := range spans {
+		span.StartedMS = max(now.UnixMilli(), span.StartedMS)
+		span.RunID, span.AttemptID, span.Workflow, span.Digest, span.StepPath = "", "", "", "", ""
+		span.RootRunID, span.RootWorkflow, span.RootDigest, span.RootStepPath, span.Chain = "", "", "", "", ""
+		if _, err := insertUsageSpan(ctx, tx, span); err != nil {
+			return err
+		}
+	}
+	return nil
 }

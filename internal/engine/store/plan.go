@@ -49,9 +49,10 @@ func (s *Store) InsertPlanRevisionWithOrigins(ctx context.Context, plan Plan, re
 	}
 	defer tx.Rollback()
 	if _, err := tx.NamedExecContext(ctx, `
-		INSERT INTO plans (id, task_id, name, title, summary, status, latest_revision, source_bundle_path, kind, approval, source)
-		VALUES (:id, :task_id, :name, :title, :summary, :status, :latest_revision, :source_bundle_path, :kind, :approval, :source)
+		INSERT INTO plans (id, task_id, name, title, summary, status, latest_revision, source_bundle_path, kind, approval, source, execution_id)
+		VALUES (:id, :task_id, :name, :title, :summary, :status, :latest_revision, :source_bundle_path, :kind, :approval, :source, :execution_id)
 		ON CONFLICT(task_id, name) DO UPDATE SET title = excluded.title,
+			execution_id = COALESCE(excluded.execution_id, plans.execution_id),
 			summary = excluded.summary, status = excluded.status,
 			kind = excluded.kind, approval = excluded.approval, source = excluded.source,
 			latest_revision = excluded.latest_revision, source_bundle_path = excluded.source_bundle_path,
@@ -59,8 +60,8 @@ func (s *Store) InsertPlanRevisionWithOrigins(ctx context.Context, plan Plan, re
 		return err
 	}
 	if _, err := tx.NamedExecContext(ctx, `
-		INSERT INTO plan_revisions (id, plan_id, revision, markdown, manifest_json, images)
-		VALUES (:id, :plan_id, :revision, :markdown, :manifest_json, :images)`, revision); err != nil {
+		INSERT INTO plan_revisions (id, plan_id, revision, markdown, manifest_json, images, execution_id)
+		VALUES (:id, :plan_id, :revision, :markdown, :manifest_json, :images, :execution_id)`, revision); err != nil {
 		return err
 	}
 	for _, question := range questions {

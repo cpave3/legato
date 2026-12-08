@@ -49,7 +49,7 @@ const workflowStepColumns = `run_id, path, parent_path, step_id, pass, step_orde
 	wait_session_id, deadline_at, COALESCE(child_run_id, '') AS child_run_id, started_at, completed_at`
 
 const workflowAttemptColumns = `id, run_id, path, step_id, attempt_number, executor_type, agent_session_id,
-	task_id, tmux_session, agent_kind, tier, working_dir, status, error, started_at, ended_at`
+	task_id, tmux_session, agent_kind, tier, working_dir, status, error, started_at, ended_at, outputs_json`
 
 const workflowArtifactColumns = `id, run_id, path, step_id, attempt_id, task_id, output_key, managed_path,
 	original_path, media_type, size_bytes, digest, created_at`
@@ -174,7 +174,12 @@ type WorkflowStepAttempt struct {
 	Error          string  `db:"error" json:"error,omitempty"`
 	StartedAt      string  `db:"started_at" json:"started_at"`
 	EndedAt        *string `db:"ended_at" json:"ended_at,omitempty"`
-	AgentActivity  string  `db:"-" json:"agent_activity,omitempty"`
+	// OutputsJSON is this attempt's own outputs, written when it ended
+	// (its completion, or its failure); its step shows the latest
+	// attempt's. Nil for an attempt that has not ended, or ended before
+	// attempts kept theirs (not captured).
+	OutputsJSON   *string `db:"outputs_json" json:"outputs_json,omitempty"`
+	AgentActivity string  `db:"-" json:"agent_activity,omitempty"`
 	// AgentID is the agent its session is (the session's task, with a named
 	// slot's suffix): an interview's attempt keeps the run's task, not the
 	// borrowed agent's. The service fills it.
@@ -486,8 +491,9 @@ func (s *Store) TriggerWorkflowStep(ctx context.Context, runID, path string) err
 // github.pr.wait), so the step stops that agent, and no other, when it
 // ends. ErrWorkflowStateConflict when the attempt no longer waits.
 func (s *Store) RecordWorkflowAttemptAgent(ctx context.Context, attemptID string, session AgentSession) error {
-	result, err := s.db.ExecContext(ctx, `UPDATE workflow_step_attempts SET agent_session_id = ?, tmux_session = ?, agent_kind = ?
-		WHERE id = ? AND status = 'waiting'`, session.ID, session.TmuxSession, session.AgentKind, attemptID)
+	result, err := s.db.ExecContext(ctx, `UPDATE workflow_step_attempts SET agent_session_id = ?, tmux_session = ?, agent_kind = ?,
+		tier = `+attemptTierFromExecution+` WHERE id = ? AND status = 'waiting'`, session.ID, session.TmuxSession, session.AgentKind,
+		session.ExecutionID, session.ExecutionID, session.ID, attemptID)
 	if err != nil {
 		return err
 	}
@@ -564,8 +570,8 @@ func (s *Store) completeWorkflowStep(ctx context.Context, runID, path, attemptID
 
 func completeWorkflowStepTx(ctx context.Context, tx *sqlx.Tx, runID, path, attemptID, outputsJSON, nextPath string, advanceDue bool) error {
 	{
-		result, err := tx.ExecContext(ctx, `UPDATE workflow_step_attempts SET status = 'succeeded', ended_at = datetime('now')
-			WHERE id = ? AND run_id = ? AND path = ? AND status IN ('running','waiting_agent','waiting')`, attemptID, runID, path)
+		result, err := tx.ExecContext(ctx, `UPDATE workflow_step_attempts SET status = 'succeeded', ended_at = datetime('now'), outputs_json = ?
+			WHERE id = ? AND run_id = ? AND path = ? AND status IN ('running','waiting_agent','waiting')`, outputsJSON, attemptID, runID, path)
 		if err != nil {
 			return err
 		}
@@ -575,6 +581,9 @@ func completeWorkflowStepTx(ctx context.Context, tx *sqlx.Tx, runID, path, attem
 		}
 		if rows != 1 {
 			return ErrWorkflowStateConflict
+		}
+		if err := endAttemptUsage(ctx, tx, attemptID, time.Now()); err != nil {
+			return err
 		}
 		result, err = tx.ExecContext(ctx, `UPDATE workflow_steps SET status = 'succeeded', outputs_json = ?, completed_at = datetime('now'), error = '',
 			advance_due = ?, advance_claimed_at = NULL
@@ -621,6 +630,15 @@ func completeWorkflowStepTx(ctx context.Context, tx *sqlx.Tx, runID, path, attem
 	}
 }
 
+// attemptTierFromExecution is the tier an attempt's agent was launched at,
+// read from its execution (named, else the newest of its agent session):
+// a step that started the agent and one that reuses it alike. Its
+// arguments are the execution ID twice, then the session ID. An execution
+// from before launch tiers were recorded leaves the attempt's tier as it
+// was.
+const attemptTierFromExecution = `COALESCE((SELECT e.launch_tier FROM executions e
+	WHERE e.id = NULLIF(?, '') OR (? = '' AND e.agent_session_id = ?) ORDER BY e.started_at DESC LIMIT 1), tier)`
+
 // MarkWorkflowStepWaiting ties a running step to the agent it waits on.
 // taskID, when not empty, is the task the agent works on, which replaces the
 // run's task on the attempt: an agent.run step on a card's own agent
@@ -629,15 +647,16 @@ func completeWorkflowStepTx(ctx context.Context, tx *sqlx.Tx, runID, path, attem
 // the attempt keeps after the session ends and is deleted.
 func (s *Store) MarkWorkflowStepWaiting(ctx context.Context, runID, path, attemptID string, session *AgentSession, workingDir, taskID string) error {
 	var sessionID any
-	var tmuxName, agentKind string
+	var tmuxName, agentKind, executionID string
 	if session != nil {
-		sessionID, tmuxName, agentKind = session.ID, session.TmuxSession, session.AgentKind
+		sessionID, tmuxName, agentKind, executionID = session.ID, session.TmuxSession, session.AgentKind, session.ExecutionID
 		if workingDir == "" {
 			workingDir = session.WorkingDir
 		}
 	}
 	return withTx(ctx, s.db, func(tx *sqlx.Tx) error {
-		result, err := tx.ExecContext(ctx, `UPDATE workflow_step_attempts SET status = 'waiting_agent', agent_session_id = ?, tmux_session = ?, agent_kind = ?, working_dir = ?, task_id = COALESCE(NULLIF(?, ''), task_id) WHERE id = ? AND run_id = ? AND path = ? AND status = 'running'`, sessionID, tmuxName, agentKind, workingDir, taskID, attemptID, runID, path)
+		result, err := tx.ExecContext(ctx, `UPDATE workflow_step_attempts SET status = 'waiting_agent', agent_session_id = ?, tmux_session = ?, agent_kind = ?, working_dir = ?, task_id = COALESCE(NULLIF(?, ''), task_id),
+			tier = `+attemptTierFromExecution+` WHERE id = ? AND run_id = ? AND path = ? AND status = 'running'`, sessionID, tmuxName, agentKind, workingDir, taskID, executionID, executionID, sessionID, attemptID, runID, path)
 		if err != nil {
 			return err
 		}
@@ -853,7 +872,10 @@ func (s *Store) FailWorkflowStepWith(ctx context.Context, runID, path, attemptID
 				mode = FailurePassEnded
 			}
 		}
-		if err := execOne(ctx, tx, `UPDATE workflow_step_attempts SET status = 'failed', error = ?, ended_at = datetime('now') WHERE id = ? AND run_id = ? AND path = ? AND status IN ('running','waiting_agent','waiting','suspended')`, failure.Message, attemptID, runID, path); err != nil {
+		if err := execOne(ctx, tx, `UPDATE workflow_step_attempts SET status = 'failed', error = ?, ended_at = datetime('now'), outputs_json = ? WHERE id = ? AND run_id = ? AND path = ? AND status IN ('running','waiting_agent','waiting','suspended')`, failure.Message, string(encoded), attemptID, runID, path); err != nil {
+			return err
+		}
+		if err := endAttemptUsage(ctx, tx, attemptID, time.Now()); err != nil {
 			return err
 		}
 		stepStatus := "failed"

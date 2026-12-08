@@ -53,6 +53,8 @@ The figures at the top are for the range you choose:
 
 Below them, group the usage by workflow, run, step, task, agent, role, model, repository, subscription, account, day or execution. Choose a row to break it down: a workflow into its runs, a run into its steps, a step into the agents that worked on it. Each choice becomes a filter you can remove.
 
+A step is charged only for the requests its agent made while the step ran. An agent that stays running after its step (`keep_agent`, or a card's own agent) goes on with its card and role, but what it does next counts toward no step until another step gives it work.
+
 A step keeps its name when its workflow changes, and the passes of a loop count as one step (`review/*/pass`). When a workflow changed in the range, the row lists each version by the day it was first used. A workflow that another one calls counts as the step that called it; turn on **Show called workflows on their own** to see its own steps.
 
 Usage also shows on each workflow run's page, in **Agent info**, and on each review loop in **Shipping**.

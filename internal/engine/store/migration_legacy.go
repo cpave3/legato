@@ -26,6 +26,12 @@ var legacyFixes = []legacyFix{
 	{named("131_agent_conversations.sql"), conversationsWithoutBackfillSources},
 	{suffixed("_antigravity_agent_kind.sql"), agentKindsWhereTablesAreShaped},
 	{suffixed("_plan_kinds_critic_comments.sql"), onlyWithTables("plans", "plan_comments")},
+	// A legacy database built in part may lack a table a trial's facts
+	// add a column to (LEG-908).
+	{suffixed("_trial_facts.sql"), withoutStatementUnlessTable("workflow_step_attempts", "ALTER TABLE workflow_step_attempts ADD COLUMN outputs_json TEXT;")},
+	{suffixed("_trial_facts.sql"), withoutStatementUnlessTable("plans", "ALTER TABLE plans ADD COLUMN execution_id TEXT;")},
+	{suffixed("_trial_facts.sql"), withoutStatementUnlessTable("plan_revisions", "ALTER TABLE plan_revisions ADD COLUMN execution_id TEXT;")},
+	{suffixed("_trial_facts.sql"), withoutStatementUnlessTable("executions", "ALTER TABLE executions ADD COLUMN launch_tier TEXT;\nALTER TABLE executions ADD COLUMN tool_version TEXT;")},
 	{named("060_review_hunk_note_metadata.sql"), onlyWithTables("review_hunk_notes")},
 	{named("103_reeve_peers.sql"), withoutStatementUnlessTable("integration_tokens",
 		`UPDATE integration_tokens SET scopes = '["handoff","reeve"]' WHERE kind = 'main' AND scopes = '["handoff"]';`)},

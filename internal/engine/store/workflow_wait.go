@@ -184,10 +184,18 @@ func (s *Store) ClaimWorkflowStepTimeout(ctx context.Context, runID, path, deadl
 }
 
 // MergeWorkflowStepOutputs sets a recorded step's outputs: what a host
-// fills in for an agent's completion before it advances the run.
+// fills in for an agent's completion before it advances the run. Its
+// latest attempt, the one that recorded the completion, keeps them too.
 func (s *Store) MergeWorkflowStepOutputs(ctx context.Context, runID, path, outputsJSON string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE workflow_steps SET outputs_json = ? WHERE run_id = ? AND path = ?`, outputsJSON, runID, path)
-	return err
+	return withTx(ctx, s.db, func(tx *sqlx.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE workflow_steps SET outputs_json = ? WHERE run_id = ? AND path = ?`, outputsJSON, runID, path); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE workflow_step_attempts SET outputs_json = ?
+			WHERE run_id = ? AND path = ? AND status = 'succeeded'
+				AND attempt_number = (SELECT latest_attempt FROM workflow_steps WHERE run_id = ? AND path = ?)`, outputsJSON, runID, path, runID, path)
+		return err
+	})
 }
 
 // FailRecordedWorkflowStep fails a step recorded as completed whose run has
@@ -246,8 +254,8 @@ func (s *Store) FailRecordedWorkflowStep(ctx context.Context, runID, path, attem
 			// The record ended the run: there is nothing to send it back to.
 			return ErrWorkflowStateConflict
 		}
-		if err := execOne(ctx, tx, `UPDATE workflow_step_attempts SET status = 'failed', error = ?, ended_at = datetime('now')
-			WHERE id = ? AND run_id = ? AND path = ? AND status = 'succeeded'`, failure.Message, attemptID, runID, path); err != nil {
+		if err := execOne(ctx, tx, `UPDATE workflow_step_attempts SET status = 'failed', error = ?, ended_at = datetime('now'), outputs_json = ?
+			WHERE id = ? AND run_id = ? AND path = ? AND status = 'succeeded'`, failure.Message, string(encoded), attemptID, runID, path); err != nil {
 			return err
 		}
 		stepStatus := "failed"

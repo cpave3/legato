@@ -488,7 +488,7 @@ func (s *agentSpawn) recordExecution(ctx context.Context) error {
 	if attributionTaskID == "" && kind != store.ExecutionWorkflowAgent {
 		attributionTaskID = s.taskID
 	}
-	taskTitle := ""
+	taskTitle, tier := "", opt.Tier
 	if task, err := a.store.GetTask(ctx, attributionTaskID); err == nil {
 		taskTitle = task.Title
 	}
@@ -500,6 +500,7 @@ func (s *agentSpawn) recordExecution(ctx context.Context) error {
 		AgentKind: s.agentKind, Role: opt.Role, WorkingDir: s.workDir, StartedAt: time.Now().UTC(),
 		SubagentTelemetry: reportsSubagents(s.adapter), Label: strings.TrimSpace(opt.Label),
 		StartKind: string(recordedStart(s.taskID, opt.Start)), StartHead: startHead(s.workDir),
+		LaunchTier: &tier, ToolVersion: s.toolVersion(ctx),
 	}
 	// A channel host reads an execution as soon as it is recorded.
 	preparer, _ := a.credentialEnv().(sessionPreparer)
@@ -524,6 +525,18 @@ func (s *agentSpawn) recordExecution(ctx context.Context) error {
 	}
 	s.env["LEGATO_EXECUTION_ID"] = s.executionID
 	s.resetStage(ctx)
+	return nil
+}
+
+// toolVersion is the version of the execution's agent tool at spawn, nil
+// when it is not known.
+func (s *agentSpawn) toolVersion(ctx context.Context) *string {
+	if s.a.toolVersion == nil || s.adapter == nil {
+		return nil
+	}
+	if version := strings.TrimSpace(s.a.toolVersion(ctx, s.adapter.Name())); version != "" {
+		return &version
+	}
 	return nil
 }
 
