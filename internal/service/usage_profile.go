@@ -110,6 +110,15 @@ func (s *UsagePolicyService) Pin(ctx context.Context, request *UsagePinRequest) 
 	return s.evaluate(ctx, request, true)
 }
 
+// UsageProfileNamed is the usage profile of that name, ignoring case; ok
+// is false for none, and for an empty name.
+func UsageProfileNamed(profiles []config.UsageProfile, name string) (config.UsageProfile, bool) {
+	if strings.TrimSpace(name) == "" {
+		return config.UsageProfile{}, false
+	}
+	return usageProfileNamed(profiles, name)
+}
+
 func usageProfileNamed(profiles []config.UsageProfile, name string) (config.UsageProfile, bool) {
 	for _, p := range profiles {
 		if strings.EqualFold(p.Name, name) {

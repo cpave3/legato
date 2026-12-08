@@ -145,7 +145,7 @@ func (s *WorkflowService) StartTrial(ctx context.Context, definition *workflowen
 	if mode != store.TrialShadow && mode != store.TrialPure {
 		return nil, fmt.Errorf("trial mode must be %s or %s, not %q", store.TrialShadow, store.TrialPure, mode)
 	}
-	return s.startRun(ctx, definition, rawInputs, store.WorkflowRun{TrialMode: mode})
+	return s.StartEvalRun(ctx, definition, rawInputs, EvalRunOptions{TrialMode: mode})
 }
 
 // startStep starts a step with its executor: as it is in a run that is no

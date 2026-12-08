@@ -528,7 +528,7 @@ func withoutMissingWorkflowTables(queryer migrationQueryer, name, migrationSQL s
 	// What of the migration is kept without them.
 	kept := ""
 	switch {
-	case strings.HasSuffix(name, "_workflow_child_runs.sql"), strings.HasSuffix(name, "_workflow_runs_by_name.sql"):
+	case strings.HasSuffix(name, "_workflow_child_runs.sql"), strings.HasSuffix(name, "_workflow_runs_by_name.sql"), strings.HasSuffix(name, "_run_variant.sql"):
 	case strings.HasSuffix(name, "_work_links.sql"):
 		tables = append(tables, "workflow_step_attempts", "executions")
 		kept, _, _ = strings.Cut(migrationSQL, "-- Which runs name a task")

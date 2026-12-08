@@ -104,6 +104,8 @@ Migration 152 adds `workflow_step_effects`: what a step instance made outside Le
 
 Migration `20261207T135830_workflow_trials` (LEG-917) adds `workflow_runs.trial_mode` (`shadow` or `pure` for a run an eval started, `''` otherwise; a `workflow.run` child copies its parent's) and `workflow_step_effects.payload`, with the state `captured`: what a trial's step would have sent, as JSON, with its `provider` (`CaptureWorkflowStepEffect`, which a later attempt of the step overwrites; `ListCapturedWorkflowStepEffects`). See [Workflows](workflows.md) § Shadow modes and captured effects.
 
+Migration `20261207T151809_run_variant` (LEG-918) adds `workflow_runs.variant_json`: the variant an eval bound to the run (`service.RunVariant` as JSON: eval, variant, steps), `''` for none; not copied to a child run. `store.RunAgentFacts(run)` reads what the run's agents ran, for its observed variant. See [Evals](evals.md) § Variants.
+
 ### Agent UI items
 
 Migration 063 adds `agent_ui_items` and `agent_ui_item_revisions`: what agents asked Legato to show through `legato mcp serve`. An item (`ui-<10 hex>`) has a placement (`panel` for an artifact, `inline` for a card), an optional agent-chosen key that is unique per task and placement, and a current revision; each revision holds its format (`html`, `markdown`, `components`, `video` or `studio`), title, content and fallback text. `task_id` is the agent's own identity, which is a sub-task ID for a swarm worker, so it has no foreign key: `Store.DeleteTask` removes a task's items and its workers', and `Store.DeleteSubtask` a worker's. `SaveAgentUIItem` trims an item to its newest revisions and a task to its newest items in the same transaction; the limits are the service's. See [Agent tools](agent-mcp.md).

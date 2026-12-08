@@ -113,6 +113,8 @@ func (e *AgentRunExecutor) startOnTask(ctx context.Context, step ResolvedWorkflo
 	if err != nil {
 		return WorkflowExecutionResult{}, err
 	}
+	var profile string
+	step.Variant.apply(&kind, &tier, &account, &profile)
 	// A plain agent of the task, as an operator's spawn: no workflow run or
 	// attempt of its own, so its stage is the card's and it outlives the
 	// step. The contract names the step it completes.
@@ -123,7 +125,7 @@ func (e *AgentRunExecutor) startOnTask(ctx context.Context, step ResolvedWorkflo
 	opts := AgentSpawnOptions{
 		Start:          StartWorkflow,
 		ChosenHooksOff: hooksOff,
-		AgentKind:      kind, Tier: tier, Account: strings.TrimSpace(account), WorkingDir: workingDir, Assignment: assignment,
+		AgentKind:      kind, Tier: tier, Account: strings.TrimSpace(account), UsageProfile: profile, WorkingDir: workingDir, Assignment: assignment,
 		ExtraEnv: map[string]string{},
 		Usage:    &store.UsageSpan{AttemptID: step.AttemptID},
 	}
