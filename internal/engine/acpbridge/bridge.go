@@ -136,12 +136,20 @@ type Options struct {
 	// OnSessionOpen, when set, is told once the session is open, new or
 	// resumed, before the first prompt. What it returns, when not empty,
 	// goes ahead of the next message as context.
-	OnSessionOpen func(ctx context.Context, resumed bool) string
+	OnSessionOpen func(ctx context.Context, opened Opened) string
 	// OnTurnStart, when set, is told when a turn starts: not when a
 	// steering prompt or a stop gate's continuation joins one.
 	OnTurnStart func()
 	// Now overrides the clock in tests.
 	Now func() time.Time
+}
+
+// Opened is the session as it opened.
+type Opened struct {
+	SessionID string
+	CWD       string
+	// Resumed says it was loaded from the agent's history.
+	Resumed bool
 }
 
 // Stop is a turn that ended cleanly, as the StopGate is asked about it.
@@ -312,7 +320,7 @@ func (b *Bridge) Start(ctx context.Context) error {
 	}
 	b.choose(callCtx)
 	if b.opts.OnSessionOpen != nil {
-		if context := b.opts.OnSessionOpen(b.ctx, resumed); context != "" {
+		if context := b.opts.OnSessionOpen(b.ctx, Opened{SessionID: id, CWD: cwd, Resumed: resumed}); context != "" {
 			b.mu.Lock()
 			b.session.appended = append([]string{context}, b.session.appended...)
 			b.mu.Unlock()

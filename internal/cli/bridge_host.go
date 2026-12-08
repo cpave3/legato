@@ -41,6 +41,12 @@ type BridgeHost interface {
 	// "" between turns) and where, for an agent tool with no hooks of its
 	// own to report it (an ACP agent).
 	Activity(ctx context.Context, activity, workingDir string) error
+	// HoldStop holds a stop of the agent while the bridge runs its managed
+	// stop hooks, as Claude Code's state hook does at a Stop: its card names
+	// the hooks, and the runner's report (ManagedHooks) settles it.
+	HoldStop(ctx context.Context, stopID string) error
+	// ManagedHooks records a report of the managed hooks the bridge ran.
+	ManagedHooks(ctx context.Context, report ManagedHooksReport) error
 }
 
 // BridgeSession is the running agent session a bridge serves.
@@ -152,6 +158,14 @@ func (h *storeBridgeHost) Activity(_ context.Context, activity, workingDir strin
 	return AgentState(h.s, AgentStateReport{TaskID: h.taskID, ExecutionID: h.session.ExecutionID, Activity: activity, WorkingDir: workingDir}, h.push, h.os)
 }
 
+func (h *storeBridgeHost) HoldStop(ctx context.Context, stopID string) error {
+	return applyStopHold(ctx, h.s, h.taskID, h.session.ExecutionID, stopID, time.Now().UTC())
+}
+
+func (h *storeBridgeHost) ManagedHooks(ctx context.Context, report ManagedHooksReport) error {
+	return recordManagedHooks(ctx, h.s, BrokerDeps{Push: h.push, OS: h.os}, BrokerCaller{TaskID: h.taskID, ExecutionID: h.session.ExecutionID}, report)
+}
+
 // brokerBridgeHost is the host as reached through the broker.
 type brokerBridgeHost struct{ socket, token string }
 
@@ -206,6 +220,18 @@ func (h *brokerBridgeHost) ToolCalls(ctx context.Context, at, since time.Time) e
 
 func (h *brokerBridgeHost) Activity(ctx context.Context, activity, workingDir string) error {
 	return h.call(ctx, "agent.state", map[string]string{"activity": activity, "working_dir": workingDir}, nil)
+}
+
+func (h *brokerBridgeHost) HoldStop(ctx context.Context, stopID string) error {
+	return h.call(ctx, StopHoldOp, map[string]string{"stop_id": stopID}, nil)
+}
+
+// ManagedHooks reports as the runner does: never waiting for a broker that
+// is not listening, so the report goes to the runner's outbox instead.
+func (h *brokerBridgeHost) ManagedHooks(ctx context.Context, report ManagedHooksReport) error {
+	ctx, cancel := context.WithTimeout(broker.WithoutWaiting(ctx), 2*time.Second)
+	defer cancel()
+	return broker.Call(ctx, h.socket, h.token, ManagedHooksOp, report, nil)
 }
 
 // reportToolCalls reports a bridge's tool calls to its host, without waiting.

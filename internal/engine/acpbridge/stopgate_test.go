@@ -295,8 +295,11 @@ func TestOnSessionOpenRunsBeforeTheFirstPromptAndItsContextLeadsIt(t *testing.T)
 	var opened []bool
 	h := newHarness(t, func(o *Options) {
 		o.Prompt = "Brief."
-		o.OnSessionOpen = func(_ context.Context, resumed bool) string {
-			opened = append(opened, resumed)
+		o.OnSessionOpen = func(_ context.Context, open Opened) string {
+			if open.SessionID != "sess-1" || open.CWD != "/work" {
+				t.Errorf("opened = %+v", open)
+			}
+			opened = append(opened, open.Resumed)
 			return "From a hook."
 		}
 	})
@@ -314,8 +317,8 @@ func TestOnSessionOpenIsToldOfAResumedSession(t *testing.T) {
 	var opened []bool
 	h := newHarness(t, func(o *Options) {
 		o.ResumeSessionID = "sess-1"
-		o.OnSessionOpen = func(_ context.Context, resumed bool) string {
-			opened = append(opened, resumed)
+		o.OnSessionOpen = func(_ context.Context, open Opened) string {
+			opened = append(opened, open.Resumed)
 			return ""
 		}
 	})

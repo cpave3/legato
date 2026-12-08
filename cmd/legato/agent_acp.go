@@ -10,6 +10,7 @@ import (
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/cli"
+	"github.com/cpave3/legato/internal/engine/hooks"
 )
 
 // runAgentACPContract runs an agent tool that speaks ACP for a Legato agent
@@ -87,6 +88,8 @@ func runAgentACPContract(args []string) int {
 		SystemPrompt: systemPrompt, ResumeSessionID: resume,
 		Model: strings.TrimSpace(parsed.Values["model"]), Mode: strings.TrimSpace(parsed.Values["mode"]),
 		LegatoBin: legatoBin, Host: host, Transcript: os.Stdout, In: os.Stdin,
+		// The spawn's managed hooks, which the bridge runs (LEG-979).
+		HooksBundle: strings.TrimSpace(os.Getenv(hooks.ACPHooksBundleEnv)),
 	})
 	if err != nil {
 		return renderCommandError(command, commandDomainError(err), false)
