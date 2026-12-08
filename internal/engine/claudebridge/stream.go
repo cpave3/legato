@@ -50,13 +50,32 @@ func (b *Bridge) handleEvents(w http.ResponseWriter, r *http.Request) {
 		b.mu.Lock()
 		viewers := b.stream.Unsubscribe(subscriber)
 		if viewers == 0 {
-			// Nobody is left to answer in Legato: every open permission
-			// prompt goes back to the terminal.
-			b.publish(b.session.expirePermissions())
-			b.releaseSettledWaiters()
+			b.afterLastViewerLeft()
 		}
 		b.mu.Unlock()
 		b.notifyViewers(viewers)
 	}()
 	subscriber.Serve(r.Context(), w, flusher, b.closed, heartbeatEvery)
+}
+
+// afterLastViewerLeft hands every open permission prompt back to the
+// terminal once viewerGrace has passed with nobody watching: nobody is left
+// to answer in Legato. A bridge that closes first answers "closed" instead,
+// so a viewer that stopped for a Legato restart is not taken for nobody
+// watching. The caller holds b.mu.
+func (b *Bridge) afterLastViewerLeft() {
+	time.AfterFunc(b.viewerGrace, func() {
+		select {
+		case <-b.closed:
+			return
+		default:
+		}
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		if b.stream.Viewers() > 0 {
+			return
+		}
+		b.publish(b.session.expirePermissions())
+		b.releaseSettledWaiters()
+	})
 }

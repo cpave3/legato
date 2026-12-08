@@ -891,6 +891,7 @@ func TestDecisionForAnUnknownPermissionIsNotFound(t *testing.T) {
 
 func TestPermissionFallsBackToTheTerminalWhenTheLastViewerLeaves(t *testing.T) {
 	h := newHarness(t)
+	h.bridge.viewerGrace = 50 * time.Millisecond
 	h.mod(hello(nil))
 	open := func() context.CancelFunc {
 		ctx, leave := context.WithCancel(context.Background())

@@ -127,6 +127,18 @@ type Bridge struct {
 	// holdFor is how long one call is held before it is answered "wait",
 	// inside the 30 seconds Claude Code gives a mod's HTTP call.
 	holdFor time.Duration
+	// described is closed once the mod has said what the session is.
+	described     chan struct{}
+	describedOnce sync.Once
+	// viewerGrace is how long held requests wait after the last viewer
+	// left before they go back to the terminal. At a Legato restart its
+	// own viewer stops a moment before the bridge does; the hook must hear
+	// that the bridge is going, not that nobody watches.
+	viewerGrace time.Duration
+	// resumedViewerWait is how long a request asked again after a restart
+	// waits for a viewer before it goes back to the terminal: Legato's
+	// viewers find a new bridge only some seconds after it starts.
+	resumedViewerWait time.Duration
 }
 
 // permissionHold is how long the bridge holds one call of the mod.
@@ -135,6 +147,13 @@ const permissionHold = 25 * time.Second
 // permissionGrace is how long a held request waits for the mod to ask again
 // after its call ended.
 const permissionGrace = 10 * time.Second
+
+// viewerLeftGrace is viewerGrace's default.
+const viewerLeftGrace = time.Second
+
+// resumedRequestViewerWait is resumedViewerWait's default: longer than the
+// 15 seconds between the ApprovalWatcher's reconciles.
+const resumedRequestViewerWait = 30 * time.Second
 
 // New creates a Bridge with an empty session.
 func New(opts Options) *Bridge {
@@ -180,6 +199,10 @@ func New(opts Options) *Bridge {
 		parked:        map[string]permissionAnswer{},
 		grace:         permissionGrace,
 		holdFor:       permissionHold,
+		described:     make(chan struct{}),
+
+		viewerGrace:       viewerLeftGrace,
+		resumedViewerWait: resumedRequestViewerWait,
 	}
 }
 
@@ -289,6 +312,7 @@ func (b *Bridge) handleModEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	b.releaseSettledWaiters()
 	b.watchShells()
+	b.noteDescribed()
 	b.mu.Unlock()
 	b.eventMu.Unlock()
 	if b.onTurnEnded != nil {
@@ -306,6 +330,14 @@ func (b *Bridge) handleModEvents(w http.ResponseWriter, r *http.Request) {
 	// to let go of the task.
 	if ended {
 		b.disconnect()
+	}
+}
+
+// noteDescribed lets the requests waiting for the mod's hello go on once
+// the session is described. The caller holds b.mu.
+func (b *Bridge) noteDescribed() {
+	if b.session.described {
+		b.describedOnce.Do(func() { close(b.described) })
 	}
 }
 
