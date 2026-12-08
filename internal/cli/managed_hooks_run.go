@@ -3,6 +3,7 @@ package cli
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -141,8 +142,54 @@ type ManagedHooksRunOptions struct {
 }
 
 // RunManagedHooks runs one call of the runner and returns its exit code,
-// which is always 0.
+// which is always 0. It answers Claude Code, the one agent tool that runs
+// it as a command.
 func RunManagedHooks(opts ManagedHooksRunOptions) int {
+	r := newHookRunner(opts)
+	if r.opts.Tool != "claude-code" {
+		fmt.Fprintf(r.opts.Stderr, "legato managed hooks: the tool %q has no managed hooks runner; passing\n", r.opts.Tool)
+		return 0
+	}
+	payload, payloadErr := io.ReadAll(io.LimitReader(r.opts.Stdin, 16<<20))
+	outcome, err := r.run(context.Background(), payload, payloadErr)
+	if err == nil {
+		err = r.answer(outcome)
+	}
+	if err != nil {
+		fmt.Fprintf(r.opts.Stderr, "legato managed hooks: %v; passing\n", err)
+	}
+	return 0
+}
+
+// ManagedHookOutcome is what one event's hooks decided.
+type ManagedHookOutcome struct {
+	// Block says a stop hook blocked; Reason is then every block's
+	// feedback, combined, for the agent.
+	Block  bool
+	Reason string
+	// Context is what session_start hooks said (their block reasons with
+	// it, which a session's start cannot act on), combined.
+	Context string
+	// StopID names a stop as ManagedHookStopID does.
+	StopID string
+}
+
+// RunManagedHookEvent runs one event of the bundle for an agent tool that
+// runs its hooks in its own process (an ACP bridge), with the same caps
+// and reports as RunManagedHooks, and returns what they decided. Every
+// failure of the runner passes, written to opts.Stderr. Cancelling ctx
+// ends the hooks still running, as failed.
+func RunManagedHookEvent(ctx context.Context, opts ManagedHooksRunOptions, payload []byte) ManagedHookOutcome {
+	r := newHookRunner(opts)
+	outcome, err := r.run(ctx, payload, nil)
+	if err != nil {
+		fmt.Fprintf(r.opts.Stderr, "legato managed hooks: %v; passing\n", err)
+		return ManagedHookOutcome{StopID: r.stopID}
+	}
+	return outcome
+}
+
+func newHookRunner(opts ManagedHooksRunOptions) *hookRunner {
 	r := &hookRunner{opts: opts}
 	if r.opts.StateRoot == "" {
 		r.opts.StateRoot = service.ManagedHookStateRoot
@@ -156,10 +203,7 @@ func RunManagedHooks(opts ManagedHooksRunOptions) int {
 	if r.opts.Stdin == nil {
 		r.opts.Stdin = strings.NewReader("")
 	}
-	if err := r.run(); err != nil {
-		fmt.Fprintf(r.opts.Stderr, "legato managed hooks: %v; passing\n", err)
-	}
-	return 0
+	return r
 }
 
 type hookRunner struct {
@@ -170,51 +214,48 @@ type hookRunner struct {
 	stopID string
 }
 
-func (r *hookRunner) run() error {
-	if r.opts.Tool != "claude-code" {
-		return fmt.Errorf("the tool %q has no managed hooks runner", r.opts.Tool)
-	}
+func (r *hookRunner) run(ctx context.Context, payload []byte, payloadErr error) (ManagedHookOutcome, error) {
 	event := r.opts.Event
 	if event != managedHookEventCanary && event != managedHookEventTurnReset && event != "session_start" && event != "stop" {
-		return fmt.Errorf("the event %q is not delivered", event)
+		return ManagedHookOutcome{}, fmt.Errorf("the event %q is not delivered", event)
 	}
-	payload, payloadErr := io.ReadAll(io.LimitReader(r.opts.Stdin, 16<<20))
 	if err := r.readBundle(); err != nil {
-		return err
+		return ManagedHookOutcome{}, err
 	}
 	state, err := r.openState()
 	if err != nil {
-		return err
+		return ManagedHookOutcome{}, err
 	}
 	switch event {
 	case managedHookEventTurnReset:
 		_, err := state.update(func(s *runnerState) { s.Turn++; s.StopBlocksThisTurn = 0 })
-		return err
+		return ManagedHookOutcome{}, err
 	case managedHookEventCanary:
 		current, err := state.read()
 		if err != nil {
-			return err
+			return ManagedHookOutcome{}, err
 		}
 		r.report(event, current.Turn, []ManagedHookRun{{Event: event, Outcome: ManagedHookCanary, Turn: current.Turn}})
-		return nil
+		return ManagedHookOutcome{}, nil
 	}
 	if payloadErr != nil {
-		return payloadErr
+		return ManagedHookOutcome{}, payloadErr
 	}
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(payload, &fields); err != nil || fields == nil {
-		return fmt.Errorf("the payload is not a JSON object")
+		return ManagedHookOutcome{}, fmt.Errorf("the payload is not a JSON object")
 	}
 	if event == "stop" {
 		r.stopID = ManagedHookStopID(payload)
 	}
+	outcome := ManagedHookOutcome{StopID: r.stopID}
 	hooks := r.hooksFor(event)
 	if len(hooks) == 0 {
-		return nil
+		return outcome, nil
 	}
 	current, err := state.read()
 	if err != nil {
-		return err
+		return outcome, err
 	}
 	if event == "stop" && (current.StopBlocksThisTurn >= ManagedHookStopBlocksPerTurn || current.StopBlocksSession >= ManagedHookStopBlocksPerSession) {
 		runs := make([]ManagedHookRun, 0, len(hooks))
@@ -222,14 +263,14 @@ func (r *hookRunner) run() error {
 			runs = append(runs, ManagedHookRun{Hook: hook.Name, Event: event, Outcome: ManagedHookCapped, Turn: current.Turn, StopID: r.stopID})
 		}
 		r.report(event, current.Turn, runs)
-		return nil
+		return outcome, nil
 	}
 	if event == "stop" {
 		if _, ok := fields["stop_hook_active"]; !ok {
 			fields["stop_hook_active"] = json.RawMessage("false")
 		}
 	}
-	results := r.runAll(hooks, fields, current)
+	results := r.runAll(ctx, hooks, fields, current)
 	runs := make([]ManagedHookRun, 0, len(results))
 	var blocks, contexts []hookFeedback
 	for _, res := range results {
@@ -247,21 +288,27 @@ func (r *hookRunner) run() error {
 		}
 	}
 	r.report(event, current.Turn, runs)
-	return r.answer(event, blocks, contexts)
+	switch {
+	case event == "stop" && len(blocks) > 0:
+		outcome.Block, outcome.Reason = true, combineHookFeedback(blocks)
+	case event == "session_start" && len(blocks)+len(contexts) > 0:
+		outcome.Context = combineHookFeedback(append(blocks, contexts...))
+	}
+	return outcome, nil
 }
 
 // answer tells Claude Code what the hooks decided, in its dialect: a
 // Stop block as its JSON decision, SessionStart's context (and any block
 // reasons, which SessionStart cannot act on) as additionalContext.
-func (r *hookRunner) answer(event string, blocks, contexts []hookFeedback) error {
+func (r *hookRunner) answer(outcome ManagedHookOutcome) error {
 	var out any
 	switch {
-	case event == "stop" && len(blocks) > 0:
-		out = map[string]string{"decision": "block", "reason": combineHookFeedback(blocks)}
-	case event == "session_start" && len(blocks)+len(contexts) > 0:
+	case outcome.Block:
+		out = map[string]string{"decision": "block", "reason": outcome.Reason}
+	case outcome.Context != "":
 		out = map[string]any{"hookSpecificOutput": map[string]string{
 			"hookEventName":     "SessionStart",
-			"additionalContext": combineHookFeedback(append(blocks, contexts...)),
+			"additionalContext": outcome.Context,
 		}}
 	default:
 		return nil
@@ -434,21 +481,21 @@ type hookResult struct {
 }
 
 // runAll runs every hook at once and returns their results in name order.
-func (r *hookRunner) runAll(hooks []service.ManagedHookIndexEntry, fields map[string]json.RawMessage, state runnerState) []hookResult {
+func (r *hookRunner) runAll(ctx context.Context, hooks []service.ManagedHookIndexEntry, fields map[string]json.RawMessage, state runnerState) []hookResult {
 	results := make([]hookResult, len(hooks))
 	var wg sync.WaitGroup
 	for i, hook := range hooks {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results[i] = r.runHook(hook, fields, state)
+			results[i] = r.runHook(ctx, hook, fields, state)
 		}()
 	}
 	wg.Wait()
 	return results
 }
 
-func (r *hookRunner) runHook(hook service.ManagedHookIndexEntry, fields map[string]json.RawMessage, state runnerState) (res hookResult) {
+func (r *hookRunner) runHook(ctx context.Context, hook service.ManagedHookIndexEntry, fields map[string]json.RawMessage, state runnerState) (res hookResult) {
 	event := r.opts.Event
 	handler := hook.Events[event]
 	res = hookResult{run: ManagedHookRun{Hook: hook.Name, Event: event, Turn: state.Turn, StopID: r.stopID}}
@@ -510,6 +557,12 @@ func (r *hookRunner) runHook(hook service.ManagedHookIndexEntry, fields map[stri
 		// The outcome is decided before the group is killed, so a kill
 		// that takes long cannot change it.
 		res = fail(ManagedHookTimeout, fmt.Sprintf("timed out after %s", timeout))
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		<-done
+		return res
+	case <-ctx.Done():
+		// The agent was interrupted: the hook's answer is no longer wanted.
+		res = fail(ManagedHookFailed, "interrupted")
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		<-done
 		return res
