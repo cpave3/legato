@@ -1,6 +1,6 @@
 # Evals
 
-Evals measure workflows by scoring their runs (spec LEG-905). This doc is the reference for agents working on them; the user's page is [`site/src/content/docs/using/evals.md`](../../site/src/content/docs/using/evals.md). Each ticket of the spec adds its section here. Built so far: the definition (LEG-911), the eval mark (LEG-916) and the trace (LEG-909).
+Evals measure workflows by scoring their runs (spec LEG-905). This doc is the reference for agents working on them; the user's page is [`site/src/content/docs/using/evals.md`](../../site/src/content/docs/using/evals.md). Each ticket of the spec adds its section here. Built so far: the definition (LEG-911), the eval mark (LEG-916), the trace (LEG-909) and live scoring with check, trace and threshold scorers (LEG-912).
 
 Rule for the whole eval engine: it never names an agent tool. What an agent tool can do (trace a stream, judge, run blind) is read from adapter capabilities. Unknown is never scored as zero or a pass.
 
@@ -36,18 +36,18 @@ A scorer has `name`, `kind`, `at` (`run`, or `{step: <id>}`; `ScorerAt`), `type`
 
 | Kind | Fields |
 | --- | --- |
-| `check` | `check`: one of `{schema, of}`, `{count: {of, at_least, at_most, equals}}`, `{order: {of, by, descending}}`, `{overlap: {reference, reference_key, of, key, where}}` (type ratio), or a plain `Condition`. Never reads `trace.`. |
-| `trace` | The same over `trace.` only; `count` may count `tool` (a normalized name such as `legato/report_stage`) and `order` may order `tools`. |
-| `threshold` | `metric` (under `trace.`) and `threshold`; type pass or amount. |
+| `check` | `check`: one catalog check (§ Scorers). Never reads `trace.`. |
+| `trace` | The same over `trace.` only, plus `count: {tool}` and `order: {tools}`. |
+| `threshold` | `metric` (a cost metric, § Scorers) and `threshold`; type pass, or amount in the metric's unit. |
 | `skill_check` | `skill` and `script` (a path in the skill); type pass. |
 | `model` | `rubric` (a file beside the eval), `sees` (`outputs`, `inputs`, `artifacts`, `trace.summary`, `reference.<name>`, `steps.<id>.outputs` or `.effects`), `judge: {agent, tier, blind}` (`blind` may only be `full`), `samples` (1 to 5), `calibrates` (a human scorer of the eval). |
 | `human` | Nothing more. |
 
-The exact shapes of `count`, `order` and `overlap` are provisional: the auto-scoring ticket (LEG-912) fixes them and adds fields (`KnownFields` refuses any key not in the model).
+Each catalog check's exact shape is in § Scorers. `KnownFields` refuses any key not in the model.
 
 ### Load checks
 
-`CheckEval(source, data)` decodes with unknown keys refused and checks the file on its own; the eval comes back whenever it decodes, so a list can show an invalid one. `LoadEvals(EvalLoad)` reads every folder and adds, per file (`envProblems`): the subject workflow exists; `subject.step`, `steps` and each `at.step` exist (an ID anywhere in the subject, a loop's body included; an ID found twice must be written `loop/id`); each scorer path resolves against what the subject declares (`inputs.<name>`, `outputs.<name>` of the run or, at a step, that step's, `steps.<id>.outputs.<name>`, `reference.<name>`); `trace.` and `steps.<id>.effects` paths are accepted here and checked by the scorers that read them (LEG-912); files named (schemas, rubrics, fixture folders and pages, file references) are beside the eval; command references only in the XDG folder. Then over the set (`checkRotateSubjects`): at most one rotate eval per subject workflow, every one of them refused when two claim it. Warning: a variant with an agent or profile overriding a step that pins `with.account`.
+`CheckEval(source, data)` decodes with unknown keys refused and checks the file on its own; the eval comes back whenever it decodes, so a list can show an invalid one. `LoadEvals(EvalLoad)` reads every folder and adds, per file (`envProblems`): the subject workflow exists; `subject.step`, `steps` and each `at.step` exist (an ID anywhere in the subject, a loop's body included; an ID found twice must be written `loop/id`); each scorer path resolves against what the subject declares (`inputs.<name>`, `outputs.<name>` of the run or, at a step, that step's, `steps.<id>.outputs.<name>`, `steps.<id>.effects` of a step that exists, `reference.<name>`) or the trace offers (`trace.<field>`, one of `TraceFields` or `trace.tool_calls.by_name.<tool>`; a threshold's `metric` must be a cost metric, an amount in its unit); files named (schemas, rubrics, fixture folders and pages, file references) are beside the eval; command references only in the XDG folder. Then over the set (`checkRotateSubjects`): at most one rotate eval per subject workflow, every one of them refused when two claim it. Warning: a variant with an agent or profile overriding a step that pins `with.account`.
 
 Every problem is a `Diagnostic` anchored in the file (path, line, column) as a workflow file's are. `LoadedEval.Valid` is no error among them.
 
@@ -93,7 +93,7 @@ The trace reads `agent_tool_calls` (LEG-906), which holds only what native strea
 - **The report** (`ToolCallImportReport`): transcripts and calls read, unreadable lines, executions filled, calls imported and added, and what was skipped by reason: transcripts (`missing`, `outside_projects`, `unreadable`), executions (`no_capability`, `native_capture`, `running`, `no_execution`) and calls (the executions' reasons, `before_execution`, `hook_session`).
 ## Trace
 
-A run's trace (LEG-909) is built when it is read, from the tables that own each fact; no copy is kept. `service.TraceReader` (`internal/service/eval_trace.go`; its store reads in `internal/engine/store/eval_trace.go`) gives `Trace(ctx, runID) (*RunTrace, error)` (`ErrTraceRunNotFound`). Scorers (LEG-912) and the run page (LEG-910) read it.
+A run's trace (LEG-909) is built when it is read, from the tables that own each fact; no copy is kept. `service.TraceReader` (`internal/service/eval_trace.go`; its store reads in `internal/engine/store/eval_trace.go`) gives `Trace(ctx, runID) (*RunTrace, error)` (`ErrTraceRunNotFound`). Scorers (§ Scorers) and the run page (LEG-910) read it.
 
 **Shape.** `RunTrace{run_id, workflow, digest, status, trial_mode, card_id, steps}`; each `StepTrace{path, step_id, title, executor_type, status, retries, total, attempts}`; each `AttemptTrace{id, number, status, started_at, ended_at, execution_id, child_runs}` with the `TraceSums` and `agent_tool`, `tool_version`, `tier`, `models`. `TraceSums` are the signals that add up: `wall_ms`, `working_ms`, `waiting_ms`, `error_ms`, `tokens` (`TraceTokens`: input, output, cache read and write, total, requests, and `models`, each `TraceModelUsage` with its `cost_usd`, null when some of its requests have no price), `cost_usd`, `tool_calls` (`TraceToolCalls`: total, errors, `by_name` by normalized name such as `legato/report_stage`), `heals`, `nudges`, `stalls`, `hook_blocks`, `permission_prompts`, `broker_refusals`, `plans`. A step's `total` sums its attempts (`sumSignals`: all captured is captured; known and unknown mixed is `partial (some_attempts)`; not applicable attempts are left out), and `retries` is its attempts less one.
 
@@ -121,6 +121,81 @@ Not yet in the trace: sub-agents' time, inputs and outputs (the run view has the
 **Surfaces.** `GET /api/workflow-runs/{run_id}/trace` (`ClassRead`, `internal/server/eval_trace.go`; `Server.SetTraceReader`, wired for both web servers in `cmd/legato/main.go`) and `legato eval trace <run> [--json]` (text in `internal/cli/eval_trace.go`: a signal that is not known prints its coverage, never 0). The run page shows each step's trace in its row and its panel, the latest attempt first (LEG-910; see [Web UI](web-ui.md), **A step's trace**).
 
 **The guard** (AC 48): `TestTheEvalEngineNamesNoAgentTool` (`internal/service/eval_tool_names_test.go`) scans the code of every eval file (`evalEngineFiles`: `eval*.go` in the workflow engine, the store, the service, the server, the CLI and `cmd/legato`; comments and tests left out) and fails on an agent tool's name in an identifier or a string. A pattern that matches nothing fails, so name new eval files `eval*.go` or add a pattern.
+
+## Scorers
+
+Spec LEG-905 § Scorers (LEG-912). The model and its load checks are in `internal/engine/workflow/eval_check.go` (one small check per kind, `scorerKindChecks`, and per check form, `checkFormProblems`); scoring a check, trace or threshold scorer is `workflowengine.ScoreScorer(scorer, ScoreInput)` (`eval_score.go`), a pure function of what the run gave.
+
+**Scope.** A path starts at `inputs` (the run's), `outputs` (the run's for `at: run`; at a step, the step's final attempt's own outputs, else the step's), `steps.<id>.outputs` and `steps.<id>.effects` (for a step that ran more than once, the instance in the scored instance's loop pass, else the last; `<id>` may be `loop/id`), `trace.<field>` and `reference.<name>`. Paths are the workflow's (`.field`, `[n]`, `[-1]`).
+
+**Effects.** `steps.<id>.effects` is a list, each `{effect, state, provider, target, summary, key, remote_id, url, payload}`: the step's `workflow_step_effects` rows (`captured` in a shadow or pure trial, with the payload it would have sent; `done` for a ticket a real run made, its payload the step's resolved `with`), and for a step of a type a trial captures (`ShadowCapture`, or `Foreign: ShadowCapture`) that succeeded in a real run with no row, one `done` effect whose payload is the step's resolved `with` (what it sent, such as a Slack post's `text`). So one check reads a real post on a live run and a captured one on a shadow.
+
+**Trace fields** (`workflowengine.TraceFields`, filled from the trace by `internal/service/eval_score_facts.go`). At a step, the step instance's final attempt; at run, the run's steps added up (`sumAttempts`).
+
+| Path | Unit | Cost metric |
+| --- | --- | --- |
+| `trace.wall_s`, `trace.working_s`, `trace.waiting_s`, `trace.error_s` | s | yes |
+| `trace.tokens.total`, `.input`, `.output`, `.cache_read`, `.cache_write` | tokens | yes |
+| `trace.tokens.requests`, `trace.tool_calls.total`, `trace.tool_calls.errors`, `trace.retries` | count | yes |
+| `trace.cost_usd` | usd | yes |
+| `trace.heals`, `.nudges`, `.stalls`, `.hook_blocks`, `.permission_prompts`, `.broker_refusals`, `.plans` | count | no |
+| `trace.tool_calls.by_name.<tool>` (a normalized name: `legato/report_stage`) | count | no |
+| `trace.agent_tool`, `trace.tool_version`, `trace.tier`, `trace.models` | — | no (step only: `not_applicable (run_level)` at run, except `models`) |
+
+A field whose signal is not known (not captured, pruned, not applicable) is given to the scorer as unknown with its coverage (`ScoreInput.Unknown`), so any check that reads it scores `unknown` with that reason. A partial signal is read with its known value, and its coverage is kept on the score. `reference.*` is unknown (`no_reference_snapshot`) until references are snapshotted (LEG-913).
+
+**The catalog.** One check per scorer, by its key:
+
+| Check | Shape | Types | Scores |
+| --- | --- | --- | --- |
+| schema | `{schema: <file beside the eval>, of: <path>}` | pass | the value at `of`, as JSON, against the JSON Schema (`google/jsonschema-go`; no remote references) |
+| count of a list | `{count: {of: <path>, at_least, at_most, equals}}` (one bound or more) | pass, or amount (unit count) | the length of the list at `of`; the bounds give the pass (and a `threshold`, if given, too) |
+| count of calls | `{count: {tool: <name>, at_least, at_most, equals}}` | pass, or amount (unit count) | trace only: `trace.tool_calls.by_name.<name>` (0 when the calls are known and it made none) |
+| order of a list | `{order: {of: <path>, by: <path in each item>, descending: true}}` | pass | each item's `by` (or the item) in ascending, or descending, order; numbers by value, text as text |
+| order of calls | `{order: {tools: [a, b, ...]}}` (two or more) | pass | trace only: the first call of each in the order listed; one never called fails |
+| overlap | `{overlap: {reference, reference_key, of, key, where}}` | ratio | LEG-913: until then `unknown (no_reference_snapshot)` |
+| condition | the workflow `Condition`: `{field, equals | not_equals | in | gt | lt | exists | empty}`, `all`, `any`, `not` | pass | whether it holds (a missing field as a condition treats it) |
+
+A threshold scorer is `{metric: <cost metric>, threshold: {gt, gte, lt, lte}}`: type pass (the threshold holds) or amount (the metric's value, its unit the metric's; the threshold gives the pass).
+
+```yaml
+scorers:
+  - { name: issues-valid, kind: check, at: { step: check-errors }, type: pass,
+      check: { schema: schemas/issues.json, of: outputs.issues } }
+  - { name: found, kind: check, at: run, type: amount, unit: count,
+      check: { count: { of: steps.check-errors.outputs.issues, at_least: 1 } } }
+  - { name: worst-first, kind: check, at: { step: check-errors }, type: pass,
+      check: { order: { of: outputs.issues, by: severity, descending: true } } }
+  - { name: post-format, kind: check, at: run, type: pass,
+      check: { field: "steps.post.effects[0].payload.text", empty: false } }
+  - { name: noted, kind: check, at: { step: record }, type: pass,
+      check: { field: outputs.note, empty: false } }
+  - { name: used-stages, kind: trace, at: { step: check-errors }, type: pass,
+      check: { count: { tool: legato/report_stage, at_least: 1 } } }
+  - { name: searched-first, kind: trace, at: { step: check-errors }, type: pass,
+      check: { order: { tools: [knowledge/knowledge_search, legato/show_artifact] } } }
+  - { name: asked-reeve, kind: trace, at: run, type: pass,
+      check: { field: trace.tool_calls.by_name.legato/message_reeve, gt: 0 } }
+  - { name: no-stalls, kind: trace, at: run, type: pass, check: { field: trace.stalls, equals: 0 } }
+  - { name: tokens, kind: threshold, at: { step: check-errors }, type: pass,
+      metric: trace.tokens.total, threshold: { lt: 2000000 } }
+  - { name: wall, kind: threshold, at: run, type: amount, unit: s,
+      metric: trace.wall_s, threshold: { lt: 900 } }
+```
+
+**The score** (`ScoreOutcome`, kept as `store.EvalScore`): `status` `pending`, `scored`, `unknown`, `error` or `skipped` (`workflowengine.Score*`); for `scored`, `value` (a pass is 1 or 0) and `pass`, always derived; `reason` (at most 4 KiB); `error_code` `bad_path` (a path read nothing, a count or order of no list, a schema file that cannot be read), `bad_score`, `reference_unreadable`, `judge_failed` or `timeout` (`ScoreError*`); `evidence` (`{run, attempt, execution}`); `coverage` (each `trace.` path read, with its signal's coverage); the observed variant (`ObserveRunVariant`, snapshotted when scored). Only `scored` counts; nothing unknown is a fail.
+
+## Scoring
+
+`service.EvalScoring` (`internal/service/eval_scoring.go`, facts in `eval_score_facts.go`), built by `approvalRuntime.scoreEvals` (`cmd/legato/eval_scoring_runtime.go`) in both runtimes, scores in the process that serves the broker (`Owner: brokerOwner`):
+
+- **Loads.** Each sweep records, for each valid live eval of a subject workflow, each scorer digest's first load (`eval_scorer_loads`, `Store.RecordEvalScorerLoad`). A scorer scores the subject's runs that ended at or after its digest's first load (a run's end is its `completed_at`, or for a failed run, which keeps none, its last step's; to the second, so a run ending in the second of the load counts as after it), and every run an eval bound a variant to (`variant_json.eval`). Earlier runs get none until a re-score (LEG-913). An edited scorer is a new digest, so a new load: its scores start with the runs after the edit, and the older digest's stay.
+- **When.** `RunEnded` (a `WorkflowRunEndedListener`, registered on the workflow service, run in the background so it never holds up the advance loop) sweeps the evals of the ended run's workflow; `Sweep` runs every `EvalScoreSweepEvery` (30 s) and at once on becoming the broker's owner, and finds what ended while none scored (`Store.RunsToScore`: ended runs with no live row of that scorer digest, 50 a sweep per scorer).
+- **Targets.** `at: run` is one score (step path `''`, attempt 0). `at: {step}` is one per instance of the step that ran (a loop gives one per pass, `each/1/record`, `each/2/record`), of its final attempt. A step that never ran gives one `skipped (step_not_run)` row.
+- **Kinds.** A dispatch by kind (`EvalScorerKind`, `SetKind`): `check` and `trace` score at once; `threshold` is `pending (awaiting_token_capture)` until a token-usage pass began after the run ended (`token_usage_passes`, which `TokenUsageCapture.Read` marks; `Store.TokenUsagePassBegan`), then scored by the next sweep. Any kind without a scorer here (`human`, LEG-915; `model`, LEG-932; `skill_check`, LEG-929) is written `pending (awaiting_<kind>)` and left alone: those tickets plug in with `SetKind`. A pending row is never written again with the same pending.
+- **Unknown, error, skipped.** A failed run whose failed step carries an infra code (`EvalInfraCodes`: `clone_failed`, `spawn_refused`, `no_broker`, `interrupted`, `sandbox_off`) scores `unknown (infra: <code>)`. A score is bounded by `EvalScoreTimeout` (30 s); a `timeout` is retried once by the sweep (`tries` below 2), and no other error is.
+- **Idempotent.** A live row is never written again unless pending or a timeout to retry; a second sweep changes nothing.
+- **Not yet.** A failed run that is retried after it was scored keeps the scores it had when it failed; a re-score (LEG-913) scores it again. Scores reach other processes through LEG-934 (the event, IPC, WebSocket and the run's scores route); `EvalScoring.ScoresOf` reads a run's live scores in the meantime.
 
 ## The eval mark
 

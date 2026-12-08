@@ -114,4 +114,34 @@ On a run's page in the web UI, open a step (its row in the list, or its node on 
 
 In the web UI, the **Evals** tab on the Workflows page lists every eval: those that do not load first, with their errors, then the live and the pure ones, each with its kind, subject, variants, tags and warnings.
 
+## Scoring live runs
+
+A live eval scores its workflow's runs by itself: each run that ends after the eval (or one of its scorers) was first loaded gets its scores, with nothing to ask. Runs that ended before get none. Editing a scorer makes it a new version: runs after the edit get its new scores, and earlier scores stay as they were. `check` and `trace` scores come as the run ends; a `threshold` score comes a little later, once Legato has read the run's token usage. `human`, `model` and `skill_check` scores wait as `pending`.
+
+Each score is `scored`, or says why not: `unknown` (something it needs was not recorded, such as the tool calls of an agent tool that does not report them, or a run that failed for an infrastructure reason), `error` (`bad_path` when a path reads nothing, `timeout`, retried once) or `skipped` (its step never ran). None of these counts as a fail. A scorer `at: { step: <id> }` scores the step's last attempt, once for each pass of a loop.
+
+A scorer reads paths that start at `inputs`, `outputs` (the run's, or at a step that step's), `steps.<id>.outputs`, `steps.<id>.effects` and `trace`. A step's effects are what it sent: a chat post's text, a ticket it made. On a real run that is what the step was given; on a shadow run, what it would have sent. So one check can judge a post's format on both.
+
+The checks a `check` or `trace` scorer can make:
+
+| Check | Written as | Scores |
+| --- | --- | --- |
+| schema | `{ schema: issues.json, of: outputs.issues }` | a pass: the value matches the JSON Schema file beside the eval |
+| count | `{ count: { of: outputs.issues, at_least: 1 } }` | a pass, or the count as an `amount` (unit `count`); `at_most` and `equals` too |
+| count of tool calls | `{ count: { tool: legato/report_stage, at_least: 1 } }` | trace only |
+| order | `{ order: { of: outputs.issues, by: severity, descending: true } }` | a pass: the items are in that order |
+| order of tool calls | `{ order: { tools: [knowledge/knowledge_search, legato/show_artifact] } }` | trace only: each tool was first called in that order |
+| condition | `{ field: outputs.note, empty: false }`, with `equals`, `not_equals`, `in`, `gt`, `lt`, `exists`, `empty`, `all`, `any` and `not` | a pass, as a workflow's `if:` |
+
+A `trace` scorer reads `trace.wall_s`, `trace.working_s`, `trace.waiting_s`, `trace.error_s` (seconds), `trace.tokens.total` (and `.input`, `.output`, `.cache_read`, `.cache_write`, `.requests`), `trace.cost_usd`, `trace.tool_calls.total`, `trace.tool_calls.errors`, `trace.tool_calls.by_name.<tool>`, `trace.retries`, `trace.stalls`, `trace.heals`, `trace.nudges`, `trace.hook_blocks`, `trace.permission_prompts`, `trace.broker_refusals`, `trace.plans`, and at a step `trace.agent_tool`, `trace.tool_version`, `trace.tier` and `trace.models`. A `threshold` scorer turns a cost into a score: `metric` is one of the time, token, cost, tool call and retry fields, and `threshold` is `gt`, `gte`, `lt` or `lte`. Legato refuses a path the trace does not offer when it loads the eval.
+
+```yaml
+scorers:
+  - { name: post-format, kind: check, at: run, type: pass,
+      check: { field: "steps.post.effects[0].payload.text", empty: false } }
+  - { name: no-stalls, kind: trace, at: run, type: pass, check: { field: trace.stalls, equals: 0 } }
+  - { name: wall, kind: threshold, at: run, type: amount, unit: s,
+      metric: trace.wall_s, threshold: { lt: 900 } }
+```
+
 Internals: [docs/ai/evals.md on GitHub](https://github.com/cpave3/legato/blob/main/docs/ai/evals.md).

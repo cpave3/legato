@@ -463,7 +463,7 @@ One choice of agent tool and tier (and account), or of usage profile, that a sub
 _Avoid_: arm, config, model
 
 **Trial**:
-One workflow run that an eval scores: one the eval started, or a real run of a live eval's workflow.
+One workflow run that an eval scores: one the eval started, or a real run of a live eval's workflow that ended after the eval's scorer was loaded (an earlier run only when re-scored).
 _Avoid_: eval run, repeat, pass, round
 
 **Rotate**:
@@ -483,7 +483,7 @@ What an eval gives in place of something real: a captured effect's placeholder (
 _Avoid_: mock, fake, stub
 
 **Scorer**:
-A named rule that reads a trial's outputs and trace and gives a score, for the run or for one step.
+A named rule that reads a trial's outputs, effects and trace and gives a score, for the run or for one step (one per loop pass, of the step's final attempt). Each scorer version (its digest) scores the runs that end after it was first loaded.
 _Avoid_: judge, grader, check, metric
 
 **Model scorer**:
@@ -491,7 +491,7 @@ A scorer whose score comes from a blind agent judging a prepared view against a 
 _Avoid_: judge, LLM-as-judge, critic
 
 **Score**:
-One scorer's result for one trial or step, at one scorer version: a pass, a ratio, a label or an amount, with a reason.
+One scorer's result for one trial or step, at one scorer version: a pass, a ratio, a label or an amount, with a reason. Only a scored score counts; one that could not be computed is unknown, in error or skipped, with why, and one still to come is pending: none of them is a fail.
 _Avoid_: grade, verdict, ruling, finding
 
 **Scorecard**:
