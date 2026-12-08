@@ -1,0 +1,69 @@
+package service
+
+import (
+	"context"
+	"strings"
+
+	"github.com/cpave3/legato/internal/engine/store"
+)
+
+// trialSpawnOptions makes an agent a trial run starts a trial's agent
+// (LEG-921, spec LEG-905 § Shadow): a shadow run's is unattended, on a
+// read-only, throwaway checkout, its execution marked shadow; a pure
+// trial's is unattended and marked eval, working in its own clone or
+// scratch folder. A run that is no trial's changes nothing. The spawn
+// refuses a trial's agent it cannot contain (agentSpawn.checkTrial).
+func trialSpawnOptions(trialMode string, opts *AgentSpawnOptions) {
+	switch trialMode {
+	case store.TrialShadow:
+		opts.EvalMark, opts.Unattended, opts.ReadOnlyCheckout, opts.ThrowawayCheckout = store.ExecutionEvalShadow, true, true, true
+	case store.TrialPure:
+		opts.EvalMark, opts.Unattended = store.ExecutionEvalTrial, true
+	}
+}
+
+// addTrialRefusals says, on each step of a trial run it shows, what the
+// step's agents were refused without asking (LEG-921): each refusal the
+// credential broker and the host broker audited for the executions of the
+// step's attempts, so a shadow's read its rule would have asked for shows
+// as refused, never as a silent gap. A run that is no trial's is left as
+// it is. What cannot be read is left out: the trace still counts it.
+func (s *WorkflowService) addTrialRefusals(ctx context.Context, view *store.WorkflowRunView) {
+	if view.Run.TrialMode == "" {
+		return
+	}
+	byPath := map[string][]string{}
+	for _, attempt := range view.Attempts {
+		execution, err := s.store.AttemptExecution(ctx, attempt.ID, attempt.AgentSessionID)
+		if err != nil {
+			continue
+		}
+		entries, err := s.store.ListCredentialAudit(ctx, store.CredentialAuditFilter{Event: "refuse", ExecutionID: execution.ID})
+		if err != nil {
+			continue
+		}
+		// Oldest first, as they happened.
+		for i := len(entries) - 1; i >= 0; i-- {
+			byPath[attempt.Path] = append(byPath[attempt.Path], trialRefusalLine(entries[i]))
+		}
+	}
+	for i := range view.Steps {
+		step := &view.Steps[i]
+		step.TrialRefusals = byPath[step.Path]
+		view.Run.TrialRefusals += len(step.TrialRefusals)
+	}
+}
+
+// trialRefusalLine is one refusal as a step says it: what was refused, and
+// why.
+func trialRefusalLine(e store.CredentialAuditEntry) string {
+	what := strings.TrimSpace(e.Credential + " " + e.Operation)
+	if e.Resource != "" {
+		what += " on " + e.Resource
+	}
+	line := what + " was refused without asking"
+	if e.Detail != "" {
+		line += ": " + e.Detail
+	}
+	return line
+}

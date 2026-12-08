@@ -145,3 +145,14 @@ scorers:
 ```
 
 Internals: [docs/ai/evals.md on GitHub](https://github.com/cpave3/legato/blob/main/docs/ai/evals.md).
+
+## Shadow agents
+
+A shadow run does the real run's work again, and sends nothing. Its agents may only read:
+
+- An agent step of a shadow run starts its agent in Legato's sandbox, with no one watching, on a copy of its folder that it can change but that is thrown away when it ends. It is refused when the sandbox is off, and when the step names a card the shadow does not own.
+- It can use a credential only to read, and only where the rule is `auto`. A write, a push, an SSH login, or a read whose rule would ask you is refused at once, without asking. Each refusal is in the credential audit log and in the run's trace, and the step on the run page lists what was refused and why. Nothing shows in Attention.
+- Of Legato's commands it can run only `legato workflow step complete` and `fail`. Of Legato's agent tools it has the `show_` tools, `report_stage`, `session_info`, `task_context`, `knowledge_read` and `knowledge_search`.
+
+A shadow reads Jira only when the Jira credential's rule for `search` and `read` is `auto`, as the default rules are. If your rule asks, the shadow's reads are refused and the run says so. Changing that rule is your decision.
+

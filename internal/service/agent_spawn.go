@@ -281,8 +281,38 @@ func (s *agentSpawn) checkAllowed() error {
 	if s.wantsClone() && opt.WorkingDir != "" {
 		return fmt.Errorf("an agent works in a job clone or in %s, not both", opt.WorkingDir)
 	}
+	if opt.EvalMark != "" {
+		if err := s.checkTrial(); err != nil {
+			return err
+		}
+	}
 	if opt.Blind {
 		return s.checkBlind()
+	}
+	return nil
+}
+
+// checkTrial refuses a trial's agent (LEG-921) what would let it change
+// what is real, be asked, or be watched: it fails closed.
+func (s *agentSpawn) checkTrial() error {
+	a, opt := s.a, s.opt
+	switch {
+	case opt.EvalMark != store.ExecutionEvalShadow && opt.EvalMark != store.ExecutionEvalTrial:
+		return fmt.Errorf("an agent's eval mark is %s or %s, not %q", store.ExecutionEvalShadow, store.ExecutionEvalTrial, opt.EvalMark)
+	case a.sandbox == nil:
+		return errors.New("a trial's agent runs only in Legato's sandbox, which is off here (agents.sandbox.enabled)")
+	case opt.EvalMark == store.ExecutionEvalTrial:
+		return nil
+	case !opt.Unattended:
+		return errors.New("a shadow's agent is started unattended: no one is asked anything for it")
+	case !opt.ReadOnlyCheckout || !opt.ThrowawayCheckout:
+		return errors.New("a shadow's agent works on a read-only, throwaway checkout: nothing it writes reaches the host")
+	case opt.Engram != "":
+		return errors.New("a shadow's agent is not started as an engram: its boot would change the real ledger")
+	case opt.SessionPolicy == "resume" || opt.ResumeSessionID != "":
+		return errors.New("a shadow's agent never resumes a conversation")
+	case s.isSwarm() || s.reeve:
+		return errors.New("a shadow's agent is neither a swarm's nor the Reeve")
 	}
 	return nil
 }
@@ -573,9 +603,14 @@ func (s *agentSpawn) toolVersion(ctx context.Context) *string {
 }
 
 // markExecution marks the execution read-only (a checkout that may only be
-// looked at, or a blind agent) and blind.
+// looked at, a blind agent, a shadow's), blind, and with its eval mark.
 func (s *agentSpawn) markExecution(ctx context.Context) error {
-	if s.opt.ReadOnlyCheckout || s.opt.Blind {
+	if s.opt.EvalMark != "" {
+		if err := s.a.store.SetExecutionEvalMark(ctx, s.executionID, s.opt.EvalMark); err != nil {
+			return fmt.Errorf("marking the execution a trial's: %w", err)
+		}
+	}
+	if s.opt.ReadOnlyCheckout || s.opt.Blind || s.opt.EvalMark == store.ExecutionEvalShadow {
 		if err := s.a.store.SetExecutionReadOnly(ctx, s.executionID); err != nil {
 			return fmt.Errorf("marking the execution read-only: %w", err)
 		}

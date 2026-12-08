@@ -50,6 +50,10 @@ type ResolvedWorkflowStep struct {
 	// Variant is the variant an eval bound to the run, when it applies to
 	// this step (RunVariant.AppliesTo); its agent spawns with it.
 	Variant *RunVariant
+	// TrialMode is the run's trial mode (store.TrialShadow, store.TrialPure),
+	// "" for a run that is no trial: an agent step starts a trial's agent
+	// (trialSpawnOptions).
+	TrialMode string
 }
 
 // hookOffs are the managed hooks the step and its workflow turn off for the
@@ -447,6 +451,7 @@ func (s *WorkflowService) Show(ctx context.Context, runID string) (*store.Workfl
 	s.enrichWorkflowAttention(ctx, view)
 	s.addDetails(ctx, view)
 	addOutputWarnings(view)
+	s.addTrialRefusals(ctx, view)
 	s.addRunOutputs(ctx, view)
 	s.addAttemptAgents(ctx, view)
 	s.addResumable(ctx, view)

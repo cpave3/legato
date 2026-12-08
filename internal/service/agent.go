@@ -347,6 +347,16 @@ type AgentSpawnOptions struct {
 	// its workflow step need. A tool Legato cannot blind is refused
 	// (ErrBlindUnsupported). See sandbox_blind.go.
 	Blind bool
+	// EvalMark starts a trial's agent (LEG-921, spec LEG-905):
+	// store.ExecutionEvalShadow for a shadow run's, store.ExecutionEvalTrial
+	// for a pure trial's, recorded on its execution beside read_only. A
+	// trial's agent runs only in Legato's sandbox, and the credential broker
+	// lets it only read through auto rules, never asking (credential_trial.go).
+	// A shadow's must also be Unattended on a ReadOnlyCheckout that is a
+	// ThrowawayCheckout, with no engram and no resumed conversation; Legato's
+	// MCP server offers it the shadow set and the host broker little else.
+	// "" for any other agent.
+	EvalMark string
 	// BlindRepository is the bare clone in Legato's repository cache a
 	// blind agent may read (the refine workflow's repo_access); "" for none.
 	BlindRepository string

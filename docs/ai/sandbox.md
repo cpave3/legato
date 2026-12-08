@@ -127,6 +127,10 @@ A blind session (`AgentSpawnOptions.Blind`, LEG-762) sees only what it is given:
 
 `TestInsideABlindSandboxNoOtherConversationCanBeRead` checks the walls with a real `bwrap`.
 
+## Shadow agents
+
+A shadow run's agent (`AgentSpawnOptions.EvalMark` `shadow`, LEG-921) runs only in the sandbox, unattended (its tool's prompts off), on its checkout beneath a throwaway layer (`ReadOnlyCheckout` with `ThrowawayCheckout`), so nothing it writes reaches the host; its execution is marked `shadow` and `read_only`. It keeps its credential channels, so it can read through the proxy, but the broker lets it only read, and pushes through the proxy are refused and audited. A pure trial's agent (`eval`) runs only in the sandbox too. See [Evals](evals.md) § The shadow agent.
+
 ## Commands an agent runs
 
 In the sandbox, `legato task|plan|review|swarm|learn …`, `credential request|get|list`, `agent peers|message|broadcast`, `workflow step|show` and a few read-only listings are forwarded through the broker (`cli.run`, `cmd/legato/cli_forward.go`): the host runs its own binary with the caller's task and execution from the token (never from the agent), the agent's working directory, its stdin when the command reads `-`, and paths under the sandbox's `/tmp` mapped to the session's host folder. `credential exec` fetches the value that way and runs its command inside. Host-only commands (`device`, `secret`, `audit`, `hooks`, `auth`, `serve`, …) are not forwarded, and `openStore` refuses in the sandbox. A sandbox never inherits `LEGATO_CONFIG` (`secretVars`), so one set inside it is the agent's, for a scratch instance: an agent command is then refused (`scratch_instance_in_sandbox`, `scratchInstance` in `cli_forward.go`) instead of forwarded to the Legato running the session, with the way to reach the scratch instance (unset `LEGATO_SANDBOXED` and the `LEGATO_BROKER_*` variables). See `docs/agents/scratch-instance.md`.

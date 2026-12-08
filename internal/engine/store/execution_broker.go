@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 )
 
 // SetExecutionBrokerToken records the hash of the token an execution's
@@ -91,4 +92,52 @@ func (s *Store) executionFlag(ctx context.Context, executionID, column string) (
 		return false, nil
 	}
 	return set, err
+}
+
+// An execution's eval mark (LEG-921): ExecutionEvalShadow for the agent of
+// a shadow run, ExecutionEvalTrial for a pure trial's. Any other
+// execution's is "".
+const (
+	ExecutionEvalShadow = "shadow"
+	ExecutionEvalTrial  = "eval"
+)
+
+// SetExecutionEvalMark marks an execution as a trial's agent. The mark is
+// set once: setting another is refused, and it is never cleared.
+func (s *Store) SetExecutionEvalMark(ctx context.Context, executionID, mark string) error {
+	if mark != ExecutionEvalShadow && mark != ExecutionEvalTrial {
+		return fmt.Errorf("an execution's eval mark is %s or %s, not %q", ExecutionEvalShadow, ExecutionEvalTrial, mark)
+	}
+	result, err := s.db.ExecContext(ctx, `UPDATE executions SET eval_mark = ? WHERE id = ? AND eval_mark IN ('', ?)`, mark, executionID, mark)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil {
+		return err
+	} else if n == 1 {
+		return nil
+	}
+	current, err := s.ExecutionEvalMark(ctx, executionID)
+	if err != nil {
+		return err
+	}
+	var exists bool
+	if err := s.db.GetContext(ctx, &exists, `SELECT EXISTS(SELECT 1 FROM executions WHERE id = ?)`, executionID); err != nil {
+		return err
+	}
+	if !exists {
+		return ErrNotFound
+	}
+	return fmt.Errorf("execution %s is marked %s already", executionID, current)
+}
+
+// ExecutionEvalMark is an execution's eval mark: "" for one that is no
+// trial's, or that this store does not know.
+func (s *Store) ExecutionEvalMark(ctx context.Context, executionID string) (string, error) {
+	var mark string
+	err := s.db.GetContext(ctx, &mark, `SELECT eval_mark FROM executions WHERE id = ?`, executionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return mark, err
 }

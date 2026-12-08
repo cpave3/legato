@@ -38,3 +38,55 @@ func TestABrokerTokenHashResolvesToItsRunningExecution(t *testing.T) {
 		t.Fatalf("a terminal execution still resolves: %v", err)
 	}
 }
+
+// An execution's eval mark (LEG-921) is shadow or eval, set once at spawn:
+// it reads back, it cannot be changed or cleared, and a marked execution is
+// an eval execution whatever task it concerns.
+func TestAnExecutionsEvalMarkIsSetOnceAndMakesItAnEvalExecution(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	start := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	for _, id := range []string{"ex-shadow", "ex-eval", "ex-plain"} {
+		if err := s.CreateExecution(ctx, executionAt(id, "task-real", start)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.SetExecutionEvalMark(ctx, "ex-shadow", ExecutionEvalShadow); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetExecutionEvalMark(ctx, "ex-eval", ExecutionEvalTrial); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{"ex-shadow": "shadow", "ex-eval": "eval", "ex-plain": "", "ex-unknown": ""} {
+		if got, err := s.ExecutionEvalMark(ctx, id); err != nil || got != want {
+			t.Errorf("%s mark = %q, %v; want %q", id, got, err, want)
+		}
+	}
+	if err := s.SetExecutionEvalMark(ctx, "ex-shadow", ExecutionEvalTrial); err == nil {
+		t.Error("a shadow's mark was changed to eval")
+	}
+	if err := s.SetExecutionEvalMark(ctx, "ex-shadow", ExecutionEvalShadow); err != nil {
+		t.Errorf("setting the same mark again: %v", err)
+	}
+	if err := s.SetExecutionEvalMark(ctx, "ex-plain", "judge"); err == nil {
+		t.Error("an unknown mark was set")
+	}
+	if err := s.SetExecutionEvalMark(ctx, "ex-plain", ""); err == nil {
+		t.Error("an empty mark was set")
+	}
+	if err := s.SetExecutionEvalMark(ctx, "ex-missing", ExecutionEvalShadow); !errors.Is(err, ErrNotFound) {
+		t.Errorf("unknown execution: %v", err)
+	}
+	marked, err := s.ListEvalMarked(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, id := range marked.Executions {
+		got[id] = true
+	}
+	if !got["ex-shadow"] || !got["ex-eval"] || got["ex-plain"] {
+		t.Fatalf("eval executions = %v", marked.Executions)
+	}
+}

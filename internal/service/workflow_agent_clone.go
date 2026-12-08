@@ -60,7 +60,8 @@ func stepCloneOptions(step ResolvedWorkflowStep, taskID string, opts *AgentSpawn
 // grantBranch grants the session the branch a version 2 step named. A grant
 // that fails is logged: the session then asks as any other would.
 func (e *AgentRunExecutor) grantBranch(ctx context.Context, step ResolvedWorkflowStep, taskID string, opts AgentSpawnOptions, session *store.AgentSession) {
-	if e.grants == nil || step.SchemaVersion < 2 || opts.Branch == "" || opts.Repo == "" || session == nil || session.ExecutionID == "" {
+	// A trial's agent is granted nothing: the broker would refuse its push.
+	if e.grants == nil || step.SchemaVersion < 2 || opts.EvalMark != "" || opts.Branch == "" || opts.Repo == "" || session == nil || session.ExecutionID == "" {
 		return
 	}
 	if _, err := e.grants.GrantBranches(ctx, BranchGrant{TaskID: taskID, ExecutionID: session.ExecutionID, Repo: opts.Repo,

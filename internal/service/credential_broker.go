@@ -560,11 +560,12 @@ func (b *CredentialBroker) SetMCPRules(src MCPRuleSource) {
 // spends no grant and records nothing: for listing tools.
 func (b *CredentialBroker) permits(ctx context.Context, executionID, taskID, name, operation, resource string) bool {
 	c, ok := b.lookup(ctx, name)
-	if !ok || c.profile.HostOnly || !b.executionRunning(ctx, executionID, taskID) || b.readOnlyRefusal(ctx, executionID, operation) != "" {
+	if !ok || c.profile.HostOnly || !b.executionRunning(ctx, executionID, taskID) || b.readOnlyRefusal(ctx, executionID, operation) != "" ||
+		b.trialOperationRefusal(ctx, executionID, operation) != "" {
 		return false
 	}
 	r := b.selectRule(ctx, c, pair{operation, resource}, nil)
-	return r != nil && r.Approve != "deny"
+	return r != nil && r.Approve != "deny" && b.trialRuleRefusal(ctx, executionID, name, operation, resource, r) == ""
 }
 
 // GitHubRepositories are the repositories (owner/name, owner/*) the
@@ -887,6 +888,9 @@ func (b *CredentialBroker) Request(ctx context.Context, req AccessRequest) (Acce
 		if reason := b.readOnlyRefusal(ctx, req.ExecutionID, op); reason != "" {
 			return b.refuse(ctx, req, reason), nil
 		}
+		if reason := b.trialOperationRefusal(ctx, req.ExecutionID, op); reason != "" {
+			return b.refuse(ctx, req, reason), nil
+		}
 	}
 	ps := pairs(req.Operations, req.Resources)
 	var strictest *config.CredentialRule
@@ -897,6 +901,9 @@ func (b *CredentialBroker) Request(ctx context.Context, req AccessRequest) (Acce
 		}
 		if r.Approve == "deny" {
 			return b.refuse(ctx, req, fmt.Sprintf("%s does not allow %s on %s", req.Credential, p.operation, orAll(p.resource))), nil
+		}
+		if reason := b.trialRuleRefusal(ctx, req.ExecutionID, req.Credential, p.operation, p.resource, r); reason != "" {
+			return b.refuse(ctx, req, reason), nil
 		}
 		if strictest == nil || strictness[r.Approve] > strictness[strictest.Approve] {
 			strictest = r
@@ -1235,8 +1242,9 @@ func (b *CredentialBroker) CheckUse(ctx context.Context, use CredentialUse) (Use
 
 // screenUse runs the refusals Authorize and CheckUse share, in order: an
 // unknown credential (an error), an agent that is not running, a host-only
-// credential, a read-only execution, a pull request mode, then no rule or a
-// deny rule. A refusal is recorded in the audit log with the use's call,
+// credential, a read-only execution, a trial's non-read (credential_trial.go),
+// a pull request mode, then no rule, a deny rule, or, for a trial, a rule
+// that would ask. A refusal is recorded in the audit log with the use's call,
 // as it is final, and its reason returned bare; otherwise the rule that
 // decides the use is returned, never a deny rule.
 func (b *CredentialBroker) screenUse(ctx context.Context, use CredentialUse) (*config.CredentialRule, string, error) {
@@ -1253,6 +1261,8 @@ func (b *CredentialBroker) screenUse(ctx context.Context, use CredentialUse) (*c
 			reason = noRuleReason(c, use.Operation, use.Resource)
 		case r.Approve == "deny":
 			reason = fmt.Sprintf("%s does not allow %s on %s", use.Credential, use.Operation, orAll(use.Resource))
+		default:
+			reason = b.trialRuleRefusal(ctx, use.ExecutionID, use.Credential, use.Operation, use.Resource, r)
 		}
 	}
 	if reason != "" {
@@ -1273,6 +1283,9 @@ func (b *CredentialBroker) useRefusal(ctx context.Context, c brokerCredential, u
 		return hostOnlyReason(use.Credential)
 	}
 	if reason := b.readOnlyRefusal(ctx, use.ExecutionID, use.Operation); reason != "" {
+		return reason
+	}
+	if reason := b.trialOperationRefusal(ctx, use.ExecutionID, use.Operation); reason != "" {
 		return reason
 	}
 	return b.pullRequestModeRefusal(ctx, use.Operation, use.Resource)

@@ -114,6 +114,8 @@ To let agents read and never write, replace the default rules:
 
 Only Jira Cloud with an email and API token is supported. Jira Data Center tokens and OAuth apps are not.
 
+A shadow run's agent (see [Evals](/legato/using/evals/#shadow-agents)) reads Jira only when the rule for `search` or `read` is `auto`, as the default rules are. Under a rule that asks, Legato refuses the read without asking you, and the run says so. Whether to change that rule is your call.
+
 ### Secrets handed over
 
 For a credential with the `secret` profile, the agent runs one command with the value in an environment variable:
@@ -157,6 +159,10 @@ credentials:
 A `limit` counts requests, bytes or characters per minute, hour, day or week. When a use would pass the limit, the next matching rule decides instead: above, speech is automatic up to 20,000 characters a day, then needs your approval once an hour. Counts survive a restart.
 
 See the [configuration reference](/legato/reference/configuration/) for every credential setting.
+
+### Agents of eval trials
+
+An agent that an [eval](/legato/using/evals/) starts (a shadow run's, or a pure trial's) never asks you. It can use a credential only to read (operations such as `read`, `search`, `git.read` and `api.read`), and only where the rule is `auto`. Everything else is refused at once: a write or a push whatever its rule, an SSH login, and a read whose rule would ask. Each refusal is in the audit log and in the run's trace, and none shows in Attention.
 
 ## Grants
 

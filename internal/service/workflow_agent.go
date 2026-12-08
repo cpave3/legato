@@ -351,6 +351,7 @@ func (e *AgentRunExecutor) Start(ctx context.Context, step ResolvedWorkflowStep)
 	}
 	opts.ChosenHooksOff = hooksOff
 	stepCloneOptions(step, spawnTask, &opts)
+	trialSpawnOptions(step.TrialMode, &opts)
 	session, err := e.agents.SpawnWorkflowAgent(ctx, spawnTask, name, opts)
 	if err != nil {
 		return WorkflowExecutionResult{}, err

@@ -21,7 +21,8 @@ const evalRuns = `WITH RECURSIVE marked_runs(id) AS (
 // EvalMarked is every eval task, run and execution: the tasks marked, the
 // runs whose own task is marked or that a marked run called (at any depth),
 // those runs' own tasks, and the executions that run on, concern or were
-// started by any of them.
+// started by any of them, or that carry an eval mark of their own
+// (SetExecutionEvalMark).
 type EvalMarked struct {
 	Tasks      []string
 	Runs       []string
@@ -44,7 +45,7 @@ func (s *Store) ListEvalMarked(ctx context.Context) (EvalMarked, error) {
 	err = s.db.SelectContext(ctx, &out.Executions, evalRuns+`,
 		eval_tasks(id) AS (SELECT t.id FROM tasks t WHERE `+evalMarked+` UNION SELECT r.task_id FROM workflow_runs r JOIN marked_runs m ON m.id = r.id)
 		SELECT e.id FROM executions e WHERE e.execution_task_id IN (SELECT id FROM eval_tasks) OR e.task_id IN (SELECT id FROM eval_tasks)
-			OR e.workflow_run_id IN (SELECT id FROM marked_runs) ORDER BY e.id`)
+			OR e.workflow_run_id IN (SELECT id FROM marked_runs) OR e.eval_mark != '' ORDER BY e.id`)
 	if err != nil {
 		return EvalMarked{}, fmt.Errorf("list eval executions: %w", err)
 	}

@@ -67,6 +67,8 @@ Some tools are offered only when they can work:
 
 A swarm worker's `task_context` and `add_task_note` act on the swarm's parent task, and a swarm worker cannot subscribe to a page.
 
+A shadow run's agent (see [Evals](/legato/using/evals/#shadow-agents)) gets only the `show_` tools, `report_stage`, `session_info`, `task_context`, `knowledge_read` and `knowledge_search`, and no tools of the MCP servers you connect.
+
 Agents are told to subscribe the origin of a dev server they start or know of, so you rarely need to ask. A pin you send reaches the subscribing agent as one `[legato scope]` message per batch, and waits in Legato until an agent subscribes if none has.
 
 Outside a Legato session, `legato mcp serve` offers no tools. Each call also checks that the task still has a running agent.
