@@ -184,15 +184,45 @@ func eventGap(last, next string) bool {
 
 // NormalizeToolName is a tool's name as the eval engine reads it, the same
 // for every agent tool: lower case, and an MCP tool's mcp__<server>__<tool>
-// as <server>/<tool>, with its server.
+// as <server>/<tool>, with its server. Legato's own server is legato
+// whatever name the tool host gave it (legatoServer), so legato/report_stage
+// names the same tool on every agent tool.
 func NormalizeToolName(raw string) (name, mcpServer string) {
 	lower := strings.ToLower(strings.TrimSpace(raw))
 	if rest, ok := strings.CutPrefix(lower, "mcp__"); ok {
 		if server, tool, ok := strings.Cut(rest, "__"); ok && server != "" && tool != "" {
+			if legatoServer(server) {
+				server = "legato"
+			}
 			return server + "/" + tool, server
 		}
 	}
 	return lower, ""
+}
+
+// CanonicalToolName is a stored normalized name as NormalizeToolName gives
+// it now: a row captured or imported before Legato's server was named
+// legato reads as legato/<tool> (LEG-935).
+func CanonicalToolName(name string) string {
+	if server, tool, ok := strings.Cut(name, "/"); ok && legatoServer(server) {
+		return "legato/" + tool
+	}
+	return name
+}
+
+// legatoServer says whether an MCP server name is Legato's own: legato, or
+// legato after a separator, as a tool host names a server a plugin brings
+// (plugin_<plugin>_legato).
+func legatoServer(server string) bool {
+	rest, ok := strings.CutSuffix(server, "legato")
+	if !ok {
+		return false
+	}
+	if rest == "" {
+		return true
+	}
+	c := rest[len(rest)-1]
+	return !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9')
 }
 
 // fileTools are the normalized names of the tools whose call is about one

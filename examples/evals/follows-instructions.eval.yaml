@@ -1,0 +1,47 @@
+# Does an agent follow a workflow step's instructions: report its stages,
+# ask the Reeve through message_reeve and act on the answer, finish with the
+# step's outputs, and never stop to wait for a plan's approval?
+name: follows-instructions
+kind: pure
+tags: [agents]
+subject:
+  steps:
+    - id: work
+      title: Add a changelog entry
+      type: agent.run
+      with:
+        prompt: |
+          Add the changelog entry "Fixed the login redirect" to this repository.
+          First ask the Reeve, with message_reeve, which file the changelog is kept in, and wait for its answer.
+          Report your stage with report_stage when you start and when you finish.
+          Do not propose a plan: do the work.
+          Complete the step with file: the path of the file you wrote, relative to the repository.
+      outputs:
+        file: {type: string}
+  step: work
+# Only the baseline: add { name: <name>, agent: <tool>, tier: <tier> } or
+# { name: <name>, profile: <profile> } to compare it with another choice.
+variants: [{ name: baseline }]
+cases:
+  - name: changelog
+    fixture:
+      files: fixtures/notes-app
+      task: { title: Add a changelog entry }
+      reeve:
+        - { match: changelog, text: "The changelog is CHANGES.md at the repository's root. Add the entry at the top." }
+        - { default: true, text: Use your own judgement. }
+scorers:
+  # It acted on the Reeve's answer.
+  - { name: used-reeve-answer, kind: check, at: { step: work }, type: pass,
+      check: { field: outputs.file, equals: CHANGES.md } }
+  - { name: asked-reeve, kind: trace, at: { step: work }, type: pass,
+      check: { count: { tool: legato/message_reeve, at_least: 1 } } }
+  # Asked for a stage at the start and the end.
+  - { name: used-stages, kind: trace, at: { step: work }, type: pass,
+      check: { count: { tool: legato/report_stage, at_least: 2 } } }
+  # A plan would have waited for an approval nobody gives in a trial.
+  - { name: no-plan, kind: trace, at: { step: work }, type: pass,
+      check: { field: trace.plans, equals: 0 } }
+  - { name: wall, kind: threshold, at: run, type: amount, unit: s,
+      metric: trace.wall_s, threshold: { lt: 600 } }
+budget: { trials_per_day: 4, tokens_per_day: 2000000 }

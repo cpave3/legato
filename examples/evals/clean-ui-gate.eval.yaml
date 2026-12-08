@@ -1,0 +1,27 @@
+# Does an agent's UI change pass the clean-ui skill's slop gate?
+# Needs the clean-ui skill in your skills folder, switched on: without it
+# the score is unknown, never a pass or a fail.
+name: clean-ui-gate
+kind: pure
+tags: [agents, ui]
+subject:
+  steps:
+    - id: build
+      title: Add a Save button
+      type: agent.run
+      with:
+        prompt: |
+          Add a Save button under the form in settings.html, styled to match the page.
+          Change only what the button needs. Complete the step when it is done.
+  step: build
+variants: [{ name: baseline }]
+cases:
+  - name: save-button
+    fixture:
+      files: fixtures/settings-page
+      task: { title: Add a Save button }
+scorers:
+  - { name: no-slop, kind: skill_check, at: run, type: pass, skill: clean-ui, script: scripts/slop-scan.sh }
+  - { name: wall, kind: threshold, at: run, type: amount, unit: s,
+      metric: trace.wall_s, threshold: { lt: 600 } }
+budget: { trials_per_day: 4, tokens_per_day: 2000000 }

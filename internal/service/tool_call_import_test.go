@@ -129,7 +129,7 @@ func TestImportFillsAnExecutionsToolCallsAsTheNativeStreamNamesThem(t *testing.T
 	}{
 		{id: "toolu_bash", raw: "Bash", name: "bash", outcome: store.ToolCallOK, hash: bashHash, size: bashSize, started: msAt(t, "2026-11-06T02:00:02Z"), ended: msAt(t, "2026-11-06T02:00:03.5Z")},
 		{id: "toolu_read", raw: "Read", name: "read", outcome: store.ToolCallError, hash: readHash, size: readSize, path: "/work/README.md", started: msAt(t, "2026-11-06T02:00:04Z"), ended: msAt(t, "2026-11-06T02:00:05Z")},
-		{id: "toolu_mcp", raw: "mcp__plugin_legato-tools_legato__report_stage", name: "plugin_legato-tools_legato/report_stage", server: "plugin_legato-tools_legato", outcome: store.ToolCallOK, started: msAt(t, "2026-11-06T02:00:04Z"), ended: msAt(t, "2026-11-06T02:00:06Z")},
+		{id: "toolu_mcp", raw: "mcp__plugin_legato-tools_legato__report_stage", name: "legato/report_stage", server: "legato", outcome: store.ToolCallOK, started: msAt(t, "2026-11-06T02:00:04Z"), ended: msAt(t, "2026-11-06T02:00:06Z")},
 		{id: "toolu_agent", raw: "Agent", name: "spawn_agent", outcome: store.ToolCallUnknown, hash: agentHash, started: msAt(t, "2026-11-06T02:00:07Z")},
 		{id: "toolu_open", raw: "Edit", name: "edit", outcome: store.ToolCallUnknown, path: "/work/a.go", started: msAt(t, "2026-11-06T02:00:09Z")},
 		{id: "toolu_grep", raw: "Grep", name: "grep", subagent: "sub_0001", outcome: store.ToolCallOK, started: msAt(t, "2026-11-06T02:00:07.5Z"), ended: msAt(t, "2026-11-06T02:00:08Z")},
