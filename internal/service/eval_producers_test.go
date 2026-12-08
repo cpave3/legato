@@ -44,6 +44,7 @@ var evalExempt = map[string]string{
 	"internal/service/usage_attention.go:UsageAttentionAdapter.Snapshot":                    "its items are subscription usage profiles, of no task",
 	"internal/service/restart_attention.go:RestartAttentionAdapter.Snapshot":                "its item is Legato's own restart, of no task",
 	"internal/service/update_attention.go:UpdateAttentionAdapter.Snapshot":                  "its items are Legato's updates, of no task",
+	"internal/service/knowledge_sync_attention.go:KnowledgeSyncAttentionAdapter.Snapshot":   "its one item is Obsidian Sync of the operator's vault, which Legato runs on this machine, of no task; a trial's knowledge root is never synced",
 	"internal/service/attention_devices.go:DeviceAttentionAdapter.Snapshot":                 "its items are enrolled devices, of no task",
 	"internal/service/attention_burnlite_access.go:BurnliteAccessAttentionAdapter.Snapshot": "its item is the Burnlite connection, of no task",
 	"internal/service/handoff_attention.go:HandoffAttentionAdapter.Snapshot":                "its items are handoffs of the operator's cards to workers; an eval task is on no board and is never handed off",
