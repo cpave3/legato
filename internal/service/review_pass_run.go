@@ -85,6 +85,9 @@ type ReviewRunOptions struct {
 	Discover ReviewRunDiscover
 	// SummaryDir holds each run's Markdown summary of its loop.
 	SummaryDir string
+	// ReeveWakes is reeve.watch.wake: a message to the Reeve starts one, so
+	// an author's question has a Reeve to answer it (Shipping's author).
+	ReeveWakes bool
 }
 
 // ReviewRunCaller is the review-pass engine's caller for workflow runs: the

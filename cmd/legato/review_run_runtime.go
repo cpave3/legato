@@ -31,6 +31,7 @@ func attachReviewRuns(deps integrationDeps, reviews *service.ReviewPassService) 
 		Clones:     service.ReviewRunRepositories{Repos: deps.repos, Checkout: service.GitReviewCheckout{Store: deps.db}},
 		Owners:     service.NewOwnerLookupService(deps.db, deps.agents, deps.cfg.Web.PublicURL),
 		SummaryDir: filepath.Join(workflowArtifactRoot(deps.cfg), "review-summaries"),
+		ReeveWakes: deps.cfg.Reeve.Watch.Wake,
 	})
 	caller.SetWorkflows(deps.workflows)
 	if deps.approvals != nil && deps.approvals.work != nil {
