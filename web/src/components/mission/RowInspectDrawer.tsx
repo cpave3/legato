@@ -1,19 +1,30 @@
 import { Link } from "react-router-dom"
-import { ArrowRightCircle } from "lucide-react"
 import { useWorkItem } from "../../hooks/useWorkItems"
 import { agentKindLabel } from "../../lib/agentKind"
-import { drawerAgent, missionPath } from "../../lib/mission"
+import { missionPath } from "../../lib/mission"
+import { pullText } from "../../lib/pullStatus"
+import type { WorkItemAgent } from "../../lib/workItem"
 import type { WorkItem } from "../../lib/workItems"
+import { GoToAgentButton } from "../GoToAgentButton"
 import { Button } from "../ui/Button"
 
-// RowInspectDrawer opens inline under a Mission row to surface its live agent
-// (LEG-799), pull request checks, and conditions without leaving the list.
-// It fetches GET /api/work-items/{task_id} lazily only while mounted.
+function agentSummary(agent: WorkItemAgent): string {
+  const kind = agentKindLabel(agent.kind)
+  if (agent.status === "running") return agent.activity ? `${kind} (${agent.activity})` : kind
+  if (agent.status === "interrupted") return `${kind} (interrupted)`
+  if (agent.ended_at) return `${kind} (ended)`
+  return `${kind} (${agent.status})`
+}
+
+// RowInspectDrawer opens inline under a Mission row to surface the shared
+// GoToAgentButton (LEG-799), pull request status, and conditions without
+// leaving the list. It reads GET /api/work-items/{task_id} lazily while mounted.
 export function RowInspectDrawer({ item }: { item: WorkItem }) {
   const query = useWorkItem(item.task_id)
   const detail = query.data
-  const resolved = detail ? drawerAgent(detail.agents) : null
+  const leadAgent = detail?.agents[0]
   const pr = detail?.prs[0]
+  const prSummary = pr ? pullText(pr.status) : ""
   const morePRs = (detail?.prs.length ?? 0) - 1
 
   return (
@@ -21,16 +32,10 @@ export function RowInspectDrawer({ item }: { item: WorkItem }) {
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
         {query.isPending && !detail && <span role="status">Reading details…</span>}
         {query.isError && !detail && <span role="alert" className="text-lw-error">Could not read details: {query.error.message}</span>}
-        {detail && resolved?.state === "live" && (
+        {leadAgent && (
           <span>
-            Agent:{" "}
-            <span className="font-medium text-lw-text">
-              {agentKindLabel(resolved.agent.kind)}{resolved.agent.activity ? ` (${resolved.agent.activity})` : ""}
-            </span>
+            Agent: <span className="font-medium text-lw-text">{agentSummary(leadAgent)}</span>
           </span>
-        )}
-        {detail && resolved?.state === "ended" && (
-          <span>Agent: <span className="font-medium text-lw-text">{agentKindLabel(resolved.agent.kind)} (ended)</span></span>
         )}
         {pr && (
           <span>
@@ -39,9 +44,7 @@ export function RowInspectDrawer({ item }: { item: WorkItem }) {
               {pr.repo}#{pr.number}
             </a>
             {morePRs > 0 && <span className="ml-1">+{morePRs}</span>}
-            {(pr.status.headline || pr.status.verdict) && (
-              <span className="ml-2 text-lw-text">{pr.status.headline || pr.status.verdict}</span>
-            )}
+            {prSummary && <span className="ml-2 text-lw-text">{prSummary}</span>}
           </span>
         )}
         {!!item.conditions?.length && (
@@ -58,19 +61,7 @@ export function RowInspectDrawer({ item }: { item: WorkItem }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        {resolved?.state === "live" && resolved.agent.agent_id && (
-          <Button asChild variant="outline" size="sm" className="max-md:min-h-11">
-            <Link to={`/agents?task=${encodeURIComponent(resolved.agent.agent_id)}`} className="no-underline">
-              <ArrowRightCircle size={14} aria-hidden="true" />
-              Go to agent
-            </Link>
-          </Button>
-        )}
-        {resolved?.state === "ended" && (
-          <Button variant="outline" size="sm" className="max-md:min-h-11" disabled>
-            Agent ended
-          </Button>
-        )}
+        <GoToAgentButton taskId={item.task_id} />
         <Button asChild variant="ghost" size="sm" className="max-md:min-h-11">
           <Link to={missionPath(item.task_id)} className="no-underline">
             Open work item

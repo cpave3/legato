@@ -5,12 +5,13 @@ import { BlockedLane, DoneLane, MovingLane, Parked, StalledLane } from "../compo
 import { NeedsYouLane } from "../components/mission/NeedsYouLane"
 import { Behind, Stopped } from "../components/mission/Notices"
 import { UntiedLane } from "../components/mission/UntiedLane"
-import { type Tone } from "../components/mission/look"
+import { chipTone, type Tone } from "../components/mission/look"
 import { KeepPlace, RowsSkeleton } from "../components/mission/parts"
 import { useAnswered, type Retry } from "../hooks/useAnswered"
 import { PageColumn } from "../components/shell/PageFrame"
 import { PageHeader } from "../components/shell/PageHeader"
 import { Button } from "../components/ui/Button"
+import { Chip } from "../components/ui/Chip"
 import { useNavigationSummary } from "../hooks/useNavigationSummary"
 import { useNow } from "../hooks/useNow"
 import { useWorkItems } from "../hooks/useWorkItems"
@@ -29,14 +30,6 @@ interface TabSpec {
   label: string
   count: string
   tone: Tone
-}
-
-const badgeTones: Record<Tone, string> = {
-  needs: "bg-lw-needs-soft text-lw-needs",
-  error: "bg-lw-error-soft text-lw-error",
-  live: "bg-lw-live-soft text-lw-live",
-  done: "bg-lw-done-soft text-lw-done",
-  plain: "bg-lw-raised text-lw-text-2",
 }
 
 function visibleTabs(active: MissionTab, mission?: Mission, untiedCount = 0): TabSpec[] {
@@ -190,9 +183,9 @@ function LaneTabs({ active, mission, untiedCount, onSelect }: {
             )}
           >
             <span>{tab.label}</span>{" "}
-            <span data-tab-count className={cn("rounded-sm px-1.5 py-0.5 font-lw-mono text-xs tabular-nums", badgeTones[tab.tone])}>
-              {tab.count}
-            </span>
+            <Chip tone={tab.tone === "plain" ? "neutral" : chipTone(tab.tone)} className="px-1.5 font-lw-mono tabular-nums">
+              <span data-tab-count>{tab.count}</span>
+            </Chip>
           </button>
         )
       })}

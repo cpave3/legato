@@ -37,6 +37,7 @@ function viewOf(items: WorkItem[], over: Partial<WorkView> = {}): WorkView {
 let client: QueryClient
 let served: WorkView | Error | "never"
 let itemDetails: Record<string, unknown>
+let servedAgents: Record<string, unknown>[]
 
 function answer(status: number, body: unknown) {
   return { ok: status < 400, status, json: () => Promise.resolve(body), text: () => Promise.resolve(JSON.stringify(body)) }
@@ -45,8 +46,10 @@ function answer(status: number, body: unknown) {
 function open(view: WorkView | Error | "never", initialPath = "/mission") {
   served = view
   itemDetails = {}
+  servedAgents = []
   apiFetch.mockImplementation((_: string, path: string, init?: RequestInit) => {
     if (init?.method === "POST") return Promise.resolve(answer(200, {}))
+    if (path === "/api/agents") return Promise.resolve(answer(200, servedAgents))
     if (path === "/api/work-items") {
       if (served === "never") return new Promise(() => {})
       if (served instanceof Error) return Promise.resolve(answer(503, { error: served.message }))
@@ -140,16 +143,20 @@ describe("Direction C focus tabs and dense rows", () => {
     expect(within(rows[0]).getByRole("link", { name: /Make the timing/ })).toHaveAttribute("href", "/mission/LEG-731")
   })
 
-  it("expands an inline inspect drawer with live Go to agent (LEG-799), PR checks, and Open work item", async () => {
+  it("expands an inline inspect drawer with shared GoToAgentButton (live + interrupted), PR status, and Open work item", async () => {
     open(main)
     const rows = within(await screen.findByRole("region", { name: "Needs you" })).getAllByRole("listitem")
     // No per-item detail fetches until expanded.
     expect(apiFetch.mock.calls.filter(([, path]) => path === "/api/work-items/LEG-731")).toHaveLength(0)
 
+    servedAgents = [
+      { task_id: "LEG-731", task_title: "Make tests deterministic", status: "running", activity: "waiting" },
+      { task_id: "PROP-629", task_title: "Editor inspector", status: "interrupted" },
+    ]
     itemDetails["LEG-731"] = {
       ...details["LEG-731"],
-      agents: [{ execution_id: "ex-1", task_id: "LEG-731", agent_id: "LEG-731", role: "main", kind: "claude-code", status: "running", activity: "waiting" }],
-      prs: [{ repo: "cpave3/legato", number: 511, url: "https://github.com/cpave3/legato/pull/511", status: { verdict: "ready", headline: "Checks passing" } }],
+      agents: [{ execution_id: "ex-1", task_id: "LEG-731", agent_id: "LEG-731", role: "author", kind: "claude-code", status: "running", activity: "waiting" }],
+      prs: [{ repo: "cpave3/legato", number: 511, url: "https://github.com/cpave3/legato/pull/511", status: { state: "ready", label: "Ready to merge", tone: "live" } }],
     }
 
     const toggle = within(rows[0]).getByRole("button", { name: "Inspect LEG-731" })
@@ -160,17 +167,18 @@ describe("Direction C focus tabs and dense rows", () => {
     const go = await within(rows[0]).findByRole("link", { name: "Go to agent" })
     expect(go).toHaveAttribute("href", "/agents?task=LEG-731")
     expect(rows[0]).toHaveTextContent("cpave3/legato#511")
-    expect(rows[0]).toHaveTextContent("Checks passing")
+    expect(rows[0]).toHaveTextContent("Ready to merge")
     expect(within(rows[0]).getByRole("link", { name: "Open work item" })).toHaveAttribute("href", "/mission/LEG-731")
 
-    // Ended agent shows disabled "Agent ended" (LEG-799 2026-12-08 note).
+    // Interrupted agent (status !== "running") shows disabled "Agent ended" via shared GoToAgentButton (LEG-799).
     itemDetails["PROP-629"] = {
       ...details["PROP-629"],
-      agents: [{ execution_id: "ex-2", task_id: "PROP-629", role: "main", kind: "claude-code", status: "ended", ended_at: ago(10) }],
+      agents: [{ execution_id: "ex-2", task_id: "PROP-629", agent_id: "PROP-629", role: "author", kind: "claude-code", status: "interrupted" }],
       prs: [],
     }
     fireEvent.click(within(rows[1]).getByRole("button", { name: "Inspect PROP-629" }))
     expect(await within(rows[1]).findByRole("button", { name: "Agent ended" })).toBeDisabled()
+    expect(rows[1]).toHaveTextContent("Claude Code (interrupted)")
   })
 
   // LEG-788: a brief is the most common thing that waits for the operator,

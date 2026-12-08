@@ -5,6 +5,7 @@ import { cn } from "../../lib/utils"
 import { missionPath } from "../../lib/mission"
 import type { WorkItem } from "../../lib/workItems"
 import { Chip } from "../ui/Chip"
+import { DisclosureIcon } from "../ui/DisclosureIcon"
 import { ink, panel, type Tone } from "./look"
 
 // What Mission's lanes are made of.
@@ -41,6 +42,37 @@ export function ItemTitle({ item, className }: { item: Pick<WorkItem, "task_id" 
 
 export function Why({ children }: { children: ReactNode }) {
   return <p className="m-0 min-w-0 break-words text-body-dense text-lw-text-2">{children}</p>
+}
+
+// EmptyTab is the single quiet line shown when a focused lane tab has no rows.
+export function EmptyTab({ message }: { message: string }) {
+  return <div className={cn(panel, "px-5 py-6 text-sm text-lw-text-2")}>{message}</div>
+}
+
+// RowDisclosure toggles a Mission row's inline inspect drawer: 44px touch
+// button below @xl, 28px quiet chevron from @xl.
+export function RowDisclosure({ label, open, keep, onToggle, className }: {
+  label: string
+  open: boolean
+  keep?: string
+  onToggle: () => void
+  className?: string
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-label={label}
+      data-keep={keep}
+      onClick={onToggle}
+      className={cn(
+        "inline-flex size-11 shrink-0 items-center justify-center rounded-md text-lw-text-2 transition-colors hover:bg-lw-selected hover:text-lw-text @max-xl:border @max-xl:border-lw-line-strong @xl:size-7",
+        className,
+      )}
+    >
+      <DisclosureIcon open={open} />
+    </button>
+  )
 }
 
 export function More({ fold }: { fold: { id: string; open: boolean; rest: number; toggle: () => void } | null }) {

@@ -1,5 +1,4 @@
 import { shortAge } from "./needsYou"
-import type { WorkItemAgent } from "./workItem"
 import type { WorkBlockGroup, WorkItem, WorkLane, WorkLoad, WorkSource, WorkUnblocked, WorkView } from "./workItems"
 
 // Mission Control's rows (LEG-743): what GET /api/work-items says, put in the
@@ -225,7 +224,6 @@ export function workerNames(items: WorkItem[]): Record<string, string> {
 export type MissionTab = WorkLane | "untied"
 
 const validTabs: Record<string, MissionTab> = {
-  needs: "needs_you",
   needs_you: "needs_you",
   stalled: "stalled",
   blocked: "blocked",
@@ -294,20 +292,4 @@ export function movingDetail(item: Pick<WorkItem, "state" | "reason">): string {
   if (!raw) return ""
   if (item.state === "building" && /^(?:The agent is working|An agent works)$/i.test(raw)) return ""
   return raw
-}
-
-// drawerAgent resolves an item's live agent (preferring the primary slot) or
-// reports that its agent has ended (LEG-799).
-export function drawerAgent(agents: WorkItemAgent[]): { state: "live"; agent: WorkItemAgent } | { state: "ended"; agent: WorkItemAgent } | { state: "none" } {
-  const running = agents.filter((agent) => agent.status === "running" && agent.agent_id)
-  if (running.length > 0) {
-    const preferred = running.find((agent) => agent.role === "main")
-      ?? running.find((agent) => agent.role === "author")
-      ?? running.find((agent) => agent.role === "conductor")
-      ?? running[0]
-    return { state: "live", agent: preferred }
-  }
-  const ended = agents.find((agent) => agent.status === "ended" || agent.ended_at)
-  if (ended) return { state: "ended", agent: ended }
-  return { state: "none" }
 }

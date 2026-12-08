@@ -113,7 +113,7 @@ it("shows an approval on Mission Control, whose rail has a fold of its own", () 
 describe("Direction C copy and tabs", () => {
   it("resolves lane tabs from the URL, defaulting to needs_you", () => {
     expect(missionTab(null)).toBe("needs_you")
-    expect(missionTab("needs")).toBe("needs_you")
+    expect(missionTab("needs_you")).toBe("needs_you")
     expect(missionTab("stalled")).toBe("stalled")
     expect(missionTab("blocked")).toBe("blocked")
     expect(missionTab("moving")).toBe("moving")

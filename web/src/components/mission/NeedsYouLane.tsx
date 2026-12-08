@@ -6,8 +6,7 @@ import { cn } from "../../lib/utils"
 import { ActSaid, DecisionAction } from "./act/DecisionAction"
 import { panel, useFold } from "./look"
 import { Chip } from "../ui/Chip"
-import { DisclosureIcon } from "../ui/DisclosureIcon"
-import { ItemTitle, LastKnown, More, Section, Why } from "./parts"
+import { ItemTitle, LastKnown, More, RowDisclosure, Section, Why } from "./parts"
 import { RowInspectDrawer } from "./RowInspectDrawer"
 
 type RowProps = {
@@ -71,16 +70,13 @@ function Row({ item, ranked, expanded, onToggle, sources, now }: RowProps) {
       )}
     >
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-2 px-3.5 py-2.5 transition-colors hover:bg-lw-raised @xl:grid-cols-[1.75rem_minmax(0,1fr)_auto] @xl:gap-x-3 @xl:px-4">
-        <button
-          type="button"
-          aria-expanded={expanded}
-          aria-label={`Inspect ${item.key}`}
-          data-keep={`inspect:${item.task_id}`}
-          onClick={onToggle}
-          className="col-start-2 row-start-2 inline-flex size-11 shrink-0 items-center justify-center rounded-md text-lw-text-2 transition-colors hover:bg-lw-selected hover:text-lw-text @max-xl:border @max-xl:border-lw-line-strong @xl:col-start-1 @xl:row-start-1 @xl:size-7"
-        >
-          <DisclosureIcon open={expanded} size={14} />
-        </button>
+        <RowDisclosure
+          label={`Inspect ${item.key}`}
+          open={expanded}
+          keep={`inspect:${item.task_id}`}
+          onToggle={onToggle}
+          className="col-start-2 row-start-2 @xl:col-start-1 @xl:row-start-1"
+        />
 
         <div className="col-span-2 row-start-1 flex min-w-0 flex-col gap-0.5 @xl:col-span-1 @xl:col-start-2 @xl:row-start-1">
           <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-1">

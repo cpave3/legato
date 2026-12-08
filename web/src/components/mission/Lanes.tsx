@@ -7,16 +7,11 @@ import { cn } from "../../lib/utils"
 import { NudgeButton } from "./Nudge"
 import { useNudge } from "./useNudge"
 import { Chip } from "../ui/Chip"
-import { DisclosureIcon } from "../ui/DisclosureIcon"
 import { chipTone, panel, useFold, type Tone } from "./look"
-import { ItemTitle, LastKnown, More, Why } from "./parts"
+import { EmptyTab, ItemTitle, LastKnown, More, RowDisclosure, Why } from "./parts"
 import { RowInspectDrawer } from "./RowInspectDrawer"
 
 const rowLook = "flex flex-wrap items-center gap-x-3.5 gap-y-2 border-t border-lw-line px-4 py-2.5 transition-colors first:border-t-0 hover:bg-lw-raised"
-
-function EmptyTab({ message }: { message: string }) {
-  return <div className={cn(panel, "px-5 py-6 text-sm text-lw-text-2")}>{message}</div>
-}
 
 function StalledIcon({ healing }: { healing: boolean }) {
   return healing
@@ -30,15 +25,7 @@ function StalledRow({ item, now, off, expanded, onToggle }: { item: WorkItem; no
   return (
     <li className="border-t border-lw-line first:border-t-0">
       <div className={cn(rowLook, "border-t-0")}>
-        <button
-          type="button"
-          aria-expanded={expanded}
-          aria-label={`Inspect ${item.key}`}
-          onClick={onToggle}
-          className="hidden size-7 items-center justify-center rounded-md text-lw-text-2 transition-colors hover:bg-lw-selected hover:text-lw-text @xl:inline-flex"
-        >
-          <DisclosureIcon open={expanded} size={14} />
-        </button>
+        <RowDisclosure label={`Inspect ${item.key}`} open={expanded} keep={`inspect:${item.task_id}`} onToggle={onToggle} />
         <StalledIcon healing={!!healing} />
         <div className="flex min-w-0 flex-[1_1_12rem] flex-col gap-0.5">
           <ItemTitle item={item} />
@@ -137,15 +124,7 @@ function MovingRow({ item, now, expanded, onToggle }: { item: WorkItem; now: num
   return (
     <li className="border-t border-lw-line first:border-t-0">
       <div className={cn(rowLook, "border-t-0")}>
-        <button
-          type="button"
-          aria-expanded={expanded}
-          aria-label={`Inspect ${item.key}`}
-          onClick={onToggle}
-          className="hidden size-7 items-center justify-center rounded-md text-lw-text-2 transition-colors hover:bg-lw-selected hover:text-lw-text @xl:inline-flex"
-        >
-          <DisclosureIcon open={expanded} size={14} />
-        </button>
+        <RowDisclosure label={`Inspect ${item.key}`} open={expanded} keep={`inspect:${item.task_id}`} onToggle={onToggle} />
         <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", item.state === "building" ? "bg-lw-live" : "bg-lw-done")} />
         <div className="flex min-w-0 flex-[1_1_12rem] flex-col gap-0.5">
           <ItemTitle item={item} />

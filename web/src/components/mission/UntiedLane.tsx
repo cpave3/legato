@@ -11,7 +11,7 @@ import { Dialog, DialogBody, DialogClose, DialogFooter, DialogHeader, DialogPane
 import { InlineNotice } from "../ui/InlineNotice"
 import { WorkflowTaskInput } from "../WorkflowTaskInput"
 import { panel, useFold } from "./look"
-import { More } from "./parts"
+import { EmptyTab, More } from "./parts"
 
 const kinds: Record<string, string> = { run: "Run", loop: "Review loop", agent: "Agent", pr: "Pull request" }
 const pluralKinds: Record<string, string> = { pr: "Pull requests", run: "Runs", loop: "Review loops", agent: "Agents" }
@@ -103,7 +103,7 @@ export function UntiedLane({ threads, now, off }: { threads: UntiedThread[]; now
       )}
 
       {filtered.length === 0 ? (
-        <div className={cn(panel, "px-5 py-6 text-sm text-lw-text-2")}>Everything live is tied to a work item.</div>
+        <EmptyTab message="Everything live is tied to a work item." />
       ) : (
         <div className={panel}>
           <ul id={fold.id} className="m-0 list-none p-0">
