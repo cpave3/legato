@@ -414,6 +414,14 @@ func commandTree() *commandDef {
 		leaf("trace", "Show a workflow run's trace: each step attempt's time, tokens, tool calls and other signals, each with its coverage", runEvalTraceContract,
 			[]argumentDef{arg("run", "Workflow run ID")}, []commandFlag{jsonFlag},
 			"legato eval trace <run-id>", "legato eval trace <run-id> --json"),
+		leaf("score", "Re-score a live eval's runs over a window of local time with its current scorers; prints what it will write first, and never replaces a scored row", runEvalScoreContract,
+			[]argumentDef{arg("eval", "Live eval name")},
+			[]commandFlag{valueFlag("since", "time", "Runs that ended at or after this local date or time (2026-11-01, 2026-11-01 09:00, or RFC 3339)"),
+				valueFlag("until", "time", "Runs that ended before this local time; a date includes that whole day"),
+				valueFlag("scorer", "name", "Only this scorer"),
+				boolFlag("retry-errors", "Score unknown and error rows again, and rows skipped because the sandbox was off"),
+				boolFlag("over-budget", "Lift the eval's own token and trial caps; never meter_ceiling or a latched usage rule"), jsonFlag},
+			"legato eval score prod-errors --since 2026-11-01", "legato eval score prod-errors --since 2026-11-01 --until 2026-11-30 --scorer issues-valid --json"),
 	)
 	configureSwarmCommands(swarm)
 	configureWorkflowCommands(workflow)

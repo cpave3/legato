@@ -122,7 +122,7 @@ A live eval scores its workflow's runs by itself: each run that ends after the e
 
 Each score is `scored`, or says why not: `unknown` (something it needs was not recorded, such as the tool calls of an agent tool that does not report them, or a run that failed for an infrastructure reason), `error` (`bad_path` when a path reads nothing, `timeout`, retried once) or `skipped` (its step never ran). None of these counts as a fail. A scorer `at: { step: <id> }` scores the step's last attempt, once for each pass of a loop.
 
-A scorer reads paths that start at `inputs`, `outputs` (the run's, or at a step that step's), `steps.<id>.outputs`, `steps.<id>.effects` and `trace`. A step's effects are what it sent: a chat post's text, a ticket it made. On a real run that is what the step was given; on a shadow run, what it would have sent. So one check can judge a post's format on both.
+A scorer reads paths that start at `inputs`, `outputs` (the run's, or at a step that step's), `steps.<id>.outputs`, `steps.<id>.effects`, `trace` and `reference.<name>` (see [References](#references)). A step's effects are what it sent: a chat post's text, a ticket it made. On a real run that is what the step was given; on a shadow run, what it would have sent. So one check can judge a post's format on both.
 
 The checks a `check` or `trace` scorer can make:
 
@@ -133,6 +133,7 @@ The checks a `check` or `trace` scorer can make:
 | count of tool calls | `{ count: { tool: legato/report_stage, at_least: 1 } }` | trace only |
 | order | `{ order: { of: outputs.issues, by: severity, descending: true } }` | a pass: the items are in that order |
 | order of tool calls | `{ order: { tools: [knowledge/knowledge_search, legato/show_artifact] } }` | trace only: each tool was first called in that order |
+| overlap | `{ overlap: { reference: ledger, reference_key: data.key, of: outputs.issues, key: key, where: { field: data.status, not_equals: resolved } } }` | a `ratio`: the share of the reference's keys (the items `where` keeps) found among the keys of the items at `of`; its pass comes from a `threshold`, if you give one |
 | condition | `{ field: outputs.note, empty: false }`, with `equals`, `not_equals`, `in`, `gt`, `lt`, `exists`, `empty`, `all`, `any` and `not` | a pass, as a workflow's `if:` |
 
 A `trace` scorer reads `trace.wall_s`, `trace.working_s`, `trace.waiting_s`, `trace.error_s` (seconds), `trace.tokens.total` (and `.input`, `.output`, `.cache_read`, `.cache_write`, `.requests`), `trace.cost_usd`, `trace.tool_calls.total`, `trace.tool_calls.errors`, `trace.tool_calls.by_name.<tool>`, `trace.retries`, `trace.stalls`, `trace.heals`, `trace.nudges`, `trace.hook_blocks`, `trace.permission_prompts`, `trace.broker_refusals`, `trace.plans`, and at a step `trace.agent_tool`, `trace.tool_version`, `trace.tier` and `trace.models`. A `threshold` scorer turns a cost into a score: `metric` is one of the time, token, cost, tool call and retry fields, and `threshold` is `gt`, `gte`, `lt` or `lte`. Legato refuses a path the trace does not offer when it loads the eval.
@@ -149,6 +150,37 @@ scorers:
 Scores show up without a reload: whichever Legato process scores a run, every web page open on that Legato hears of it and reads the run's scores again. A run's scores, with each one's reason, evidence, coverage and the variant the run ran, are at `GET /api/workflow-runs/{run_id}/scores` (see the [API reference](/legato/reference/api/)).
 
 Internals: [docs/ai/evals.md on GitHub](https://github.com/cpave3/legato/blob/main/docs/ai/evals.md).
+
+## References
+
+A reference is what a run is compared with: a `file` beside the eval, an `engram` identity's memories with the listed `tags`, or a `command`'s output. Legato reads each one when a run of the eval's workflow starts, before its first step, and keeps a copy, so a scorer compares the run with what was true before it ran, and a later re-score compares with the same copy. Editing the file, or the engram learning more, changes nothing for runs already started.
+
+- A file is read as YAML when it ends in `.yaml` or `.yml`, as JSON when it is JSON, and otherwise as text. At most 4 MiB.
+- An engram reference is a list of memories, each with `id`, `kind`, `scope`, `source`, `created`, `tags` and `body`, and `data` when the body is a JSON object or list.
+- A command runs with `sh` in the eval's folder, for at most 30 seconds and 4 MiB of output, with `LEGATO_RUN_ID`, `LEGATO_WORKFLOW`, `LEGATO_EVAL`, `LEGATO_EVAL_REFERENCE` and `LEGATO_RUN_STARTED_AT` set. Its output is JSON when it is JSON, else text. Only an eval in the evals folder beside your own workflows may have one.
+
+A run with no copy of a reference (one that started before the eval had it, or whose reading failed) scores anything that reads it `unknown`, never a fail. A copy that is lost later scores `error` (`reference_unreadable`).
+
+The health check's "consistency with baseline" is an `overlap` over its ledger: the share of the ledger's open issues that the run reported. It is a ratio for each run that has a copy of the ledger. It is not recall: the ledger only knows what earlier runs found.
+
+```yaml
+references:
+  ledger: { engram: autopilot-health, tags: [issue] }
+scorers:
+  - { name: consistency, kind: check, at: { step: check-errors }, type: ratio, threshold: { gte: 0.8 },
+      check: { overlap: { reference: ledger, reference_key: data.key, of: outputs.issues, key: key,
+                          where: { field: data.status, not_equals: resolved } } } }
+```
+
+## Re-scoring past runs
+
+`legato eval score <eval>` scores a live eval's runs again with its scorers as they are now, including runs that ended before the eval existed. `--since` and `--until` choose the runs by when they ended, in your local time (`2026-11-01`, `2026-11-01 09:00`, or an RFC 3339 time; a date as `--until` includes that day), and `--scorer` one scorer. It first prints how many runs, scores and model judgements it will make, then scores.
+
+```sh
+legato eval score prod-errors --since 2026-11-01 --until 2026-11-30
+```
+
+A score already made by the same version of a scorer is never replaced, so running it again changes nothing. `--retry-errors` scores `unknown` and `error` rows again, and rows skipped because the sandbox was off. Runs whose tool calls or token events have passed their retention score `unknown (pruned)`; runs from before references were kept score their references `unknown`. `--over-budget` lifts the eval's own daily token and trial caps, never its `meter_ceiling` or a usage rule that has latched. The web API has the same, with a preview that returns the counts: `POST /api/evals/{name}/rescore/preview` and `POST /api/evals/{name}/rescore`.
 
 ## Shadow agents
 

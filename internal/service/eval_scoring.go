@@ -9,6 +9,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -78,7 +79,19 @@ type EvalScoringOptions struct {
 	// Owner says whether this process scores: the one that serves the
 	// broker. Nil scores always.
 	Owner func() bool
-	Now   func() time.Time
+	// References reads the runs' reference snapshots; without it every
+	// reference is unknown (no_reference_snapshot).
+	References *EvalReferences
+	// Budget says whether a score may be made now, and why not: a score it
+	// refuses waits pending with that reason. overBudget is a re-score's
+	// --over-budget, which may lift only the eval's own token and trial
+	// caps, never meter_ceiling or a latched usage rule. Nil allows all;
+	// budgets are LEG-920's.
+	Budget func(ctx context.Context, req EvalScoreRequest, overBudget bool) (allowed bool, reason string)
+	// Location is the operator's time zone, which a re-score's window is
+	// read in; time.Local when nil.
+	Location *time.Location
+	Now      func() time.Time
 	// Bus hears EventEvalScoresChanged of each write; nil for none.
 	Bus *events.Bus
 	// Tell tells the other processes the same (IPC eval_scores_changed);
@@ -266,6 +279,24 @@ type scoreTarget struct {
 // scoreRun scores a run with one scorer: once for the run, or once per
 // instance of its step (a step in a loop has one per pass).
 func (s *EvalScoring) scoreRun(ctx context.Context, written *scoresWritten, loaded workflowengine.LoadedEval, scorer workflowengine.Scorer, runID string) error {
+	return s.scoreRunAs(ctx, loaded, scorer, runID, scorePolicy{by: "auto", due: s.due, written: written})
+}
+
+// scorePolicy is how a scoring pass treats a run: who scores (auto or
+// rescore), which live rows it writes again, and whether it lifts the
+// eval's own caps (--over-budget).
+type scorePolicy struct {
+	by         string
+	due        func(store.EvalScore) bool
+	overBudget bool
+	// tally, when set, is told each score written.
+	tally func(store.EvalScore)
+	// written, when set, collects the runs and evals written, to be told
+	// of once (Changed).
+	written *scoresWritten
+}
+
+func (s *EvalScoring) scoreRunAs(ctx context.Context, loaded workflowengine.LoadedEval, scorer workflowengine.Scorer, runID string, policy scorePolicy) error {
 	view, err := s.db.GetWorkflowRun(ctx, runID)
 	if err != nil {
 		return err
@@ -277,14 +308,25 @@ func (s *EvalScoring) scoreRun(ctx context.Context, written *scoresWritten, load
 	if err != nil {
 		return err
 	}
+	refs, err := s.opts.References.read(ctx, loaded, runID)
+	if err != nil {
+		return err
+	}
 	digest := loaded.ScorerDigests[scorer.Name]
 	base := store.EvalScore{RunID: runID, ScorerName: scorer.Name, ScorerDigest: digest, ScorerKind: scorer.Kind,
 		EvalName: loaded.Name, EvalDigest: loaded.Digest, SubjectDigest: view.Run.DefinitionDigest, Type: scorer.Type, Unit: scorer.Unit,
-		ObservedVariantJSON: facts.observed}
+		ObservedVariantJSON: facts.observed, By: policy.by}
 	targets := scoreTargets(view, scorer)
 	if len(targets) == 0 {
 		base.StepPath, base.Status, base.Reason = scorer.At.Step, workflowengine.ScoreSkipped, EvalStepNotRun
-		return s.put(ctx, written, base)
+		existing, err := s.db.GetEvalScore(ctx, store.EvalScoreKey{RunID: runID, StepPath: base.StepPath, ScorerName: scorer.Name, Digest: digest})
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+		if existing != nil && !policy.due(*existing) {
+			return nil
+		}
+		return s.putAs(ctx, base, policy)
 	}
 	for _, target := range targets {
 		score := base
@@ -296,31 +338,40 @@ func (s *EvalScoring) scoreRun(ctx context.Context, written *scoresWritten, load
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return err
 		}
-		if existing != nil && !s.due(*existing) {
+		if existing != nil && !policy.due(*existing) {
 			continue
 		}
-		outcome := s.outcome(ctx, loaded, scorer, view, facts, target)
+		outcome := s.outcome(ctx, loaded, scorer, view, facts, refs, target, policy)
 		if existing != nil && existing.Status == workflowengine.ScorePending && outcome.Status == workflowengine.ScorePending {
 			continue
 		}
-		fillScore(&score, outcome, facts, target)
-		if err := s.put(ctx, written, score); err != nil {
+		fillScore(&score, outcome, facts, refs, target)
+		if err := s.putAs(ctx, score, policy); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// put writes a score and notes it among what was written.
-func (s *EvalScoring) put(ctx context.Context, written *scoresWritten, score store.EvalScore) error {
+func (s *EvalScoring) putAs(ctx context.Context, score store.EvalScore, policy scorePolicy) error {
 	if len(score.Reason) > maxScoreReason {
 		score.Reason = score.Reason[:maxScoreReason]
 	}
 	if err := s.db.PutEvalScore(ctx, score); err != nil {
 		return err
 	}
-	written.add(score.RunID, score.EvalName)
+	if policy.written != nil {
+		policy.written.add(score.RunID, score.EvalName)
+	}
+	if policy.tally != nil {
+		policy.tally(score)
+	}
 	return nil
+}
+
+// put writes a score and notes it among what was written.
+func (s *EvalScoring) put(ctx context.Context, written *scoresWritten, score store.EvalScore) error {
+	return s.putAs(ctx, score, scorePolicy{written: written})
 }
 
 // Write writes scores over the live rows of their keys and tells of them
@@ -390,13 +441,21 @@ func (w *scoresWritten) payload() events.EvalScoresChangedPayload {
 }
 
 // outcome scores one target with its kind, within EvalScoreTimeout.
-func (s *EvalScoring) outcome(ctx context.Context, loaded workflowengine.LoadedEval, scorer workflowengine.Scorer, view *store.WorkflowRunView, facts *scoreFacts, target scoreTarget) workflowengine.ScoreOutcome {
+func (s *EvalScoring) outcome(ctx context.Context, loaded workflowengine.LoadedEval, scorer workflowengine.Scorer, view *store.WorkflowRunView, facts *scoreFacts, refs evalReferenceRead, target scoreTarget, policy scorePolicy) workflowengine.ScoreOutcome {
 	if code := infraCode(view); code != "" {
 		return workflowengine.ScoreOutcome{Status: workflowengine.ScoreUnknown, Reason: EvalInfra + ": " + code}
 	}
 	input := facts.input(view, target)
 	input.Dir = filepath.Dir(loaded.Path)
+	input.Roots["reference"] = refs.values
+	maps.Copy(input.Unknown, refs.unknown)
+	input.Unreadable = refs.unreadable
 	req := EvalScoreRequest{Eval: loaded, Scorer: scorer, Run: view.Run, StepPath: target.path, Input: input, TokensCaptured: facts.tokensCaptured}
+	if s.opts.Budget != nil {
+		if allowed, reason := s.opts.Budget(ctx, req, policy.overBudget); !allowed {
+			return workflowengine.ScoreOutcome{Status: workflowengine.ScorePending, Reason: reason}
+		}
+	}
 	ctx, cancel := context.WithTimeout(ctx, EvalScoreTimeout)
 	defer cancel()
 	done := make(chan workflowengine.ScoreOutcome, 1)
@@ -412,7 +471,7 @@ func (s *EvalScoring) outcome(ctx context.Context, loaded workflowengine.LoadedE
 
 // fillScore puts an outcome on a score: its status, value and pass, and the
 // coverage of the trace fields it read.
-func fillScore(score *store.EvalScore, outcome workflowengine.ScoreOutcome, facts *scoreFacts, target scoreTarget) {
+func fillScore(score *store.EvalScore, outcome workflowengine.ScoreOutcome, facts *scoreFacts, refs evalReferenceRead, target scoreTarget) {
 	score.Status, score.ErrorCode, score.Reason = outcome.Status, outcome.Code, outcome.Reason
 	if outcome.Status == workflowengine.ScoreScored {
 		score.Value, score.Pass = outcome.Value, outcome.Pass
@@ -423,6 +482,17 @@ func fillScore(score *store.EvalScore, outcome workflowengine.ScoreOutcome, fact
 	}
 	if execution := facts.executionOf(target); execution != "" {
 		evidence["execution"] = execution
+	}
+	// The reference snapshots it read, by digest.
+	read := map[string]string{}
+	for _, path := range outcome.Read {
+		name, _, _ := strings.Cut(strings.TrimPrefix(path, "reference."), ".")
+		if digest, ok := refs.digests[name]; ok && strings.HasPrefix(path, "reference.") {
+			read[name] = digest
+		}
+	}
+	if len(read) > 0 {
+		evidence["references"] = read
 	}
 	score.EvidenceJSON = mustJSON(evidence)
 	coverage := map[string]Coverage{}

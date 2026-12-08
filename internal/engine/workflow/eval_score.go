@@ -53,6 +53,10 @@ type ScoreInput struct {
 	// trace field (trace.cost_usd, trace.tool_calls) or a root (reference):
 	// its coverage and reason. A path under one is unknown, never missing.
 	Unknown map[string]string
+	// Unreadable says why what a path reads could not be read, by the path
+	// of a reference (reference.<name>) whose snapshot is gone or damaged:
+	// a path under one is an error (reference_unreadable), never missing.
+	Unreadable map[string]string
 	// ToolCalls are the normalized names of the calls, in the order they
 	// started, for an order of tools; nil when trace.tool_calls is unknown.
 	ToolCalls []string
@@ -76,6 +80,11 @@ type ScoreOutcome struct {
 type unknownError struct{ path, reason string }
 
 func (e *unknownError) Error() string { return e.path + ": " + e.reason }
+
+// unreadableError is a path whose snapshot could not be read.
+type unreadableError struct{ path, reason string }
+
+func (e *unreadableError) Error() string { return e.path + ": " + e.reason }
 
 // badPathError is a path that read nothing a check could score.
 type badPathError struct{ message string }
@@ -103,10 +112,13 @@ func ScoreScorer(s Scorer, in ScoreInput) ScoreOutcome {
 	}
 	out := ScoreOutcome{Read: reader.read}
 	var unknown *unknownError
+	var unreadable *unreadableError
 	var bad *badPathError
 	switch {
 	case errors.As(err, &unknown):
 		out.Status, out.Reason = ScoreUnknown, unknown.Error()
+	case errors.As(err, &unreadable):
+		out.Status, out.Code, out.Reason = ScoreError, ScoreErrorReferenceUnreadable, unreadable.Error()
 	case errors.As(err, &bad):
 		out.Status, out.Code, out.Reason = ScoreError, ScoreErrorBadPath, bad.Error()
 	case err != nil:
@@ -123,6 +135,15 @@ func ScoreScorer(s Scorer, in ScoreInput) ScoreOutcome {
 			}
 		}
 		out.Value, out.Pass = &value, &pass
+		if s.Type == ScoreRatio {
+			// A ratio's pass is derived from its threshold only; with none
+			// it has no pass.
+			out.Pass = nil
+			if s.Threshold != nil {
+				held := s.Threshold.Passes(value)
+				out.Pass = &held
+			}
+		}
 	}
 	return out
 }
@@ -145,6 +166,9 @@ func (r *scoreReader) value(text string) (any, bool, error) {
 	for n := len(names); n >= 1; n-- {
 		if reason, ok := r.in.Unknown[strings.Join(names[:n], ".")]; ok {
 			return nil, false, &unknownError{path: text, reason: reason}
+		}
+		if reason, ok := r.in.Unreadable[strings.Join(names[:n], ".")]; ok {
+			return nil, false, &unreadableError{path: text, reason: reason}
 		}
 	}
 	value, ok := reach(map[string]any(r.in.Roots), path)
@@ -173,12 +197,7 @@ func (r *scoreReader) check(s Scorer) (bool, float64, string, error) {
 	case "order":
 		return r.order(*c.Order)
 	case "overlap":
-		// References are snapshotted from LEG-913; until a run has one, an
-		// overlap is unknown.
-		if _, _, err := r.value("reference." + c.Overlap.Reference); err != nil {
-			return false, 0, "", err
-		}
-		return false, 0, "", &unknownError{path: "reference." + c.Overlap.Reference, reason: "no_reference_snapshot"}
+		return r.overlap(*c.Overlap)
 	}
 	held, err := c.Condition.evaluate(func(field string) (any, bool, error) { return r.value(field) })
 	if err != nil {

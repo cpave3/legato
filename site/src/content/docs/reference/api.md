@@ -547,6 +547,8 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `DELETE` | `/api/work-items/{task_id}/conditions/{id}` | change | Clear a declared condition of a work item by its number; the Reeve makes it itself |  |
 | `GET` | `/api/evals` | read | List the evals, valid or not, each with its kind, subject, variants, tags, errors and warnings |  |
 | `GET` | `/api/evals/{name}` | read | Read an eval: its definition, errors, warnings and digests |  |
+| `POST` | `/api/evals/{name}/rescore/preview` | read | Count what a re-score of a live eval's runs over a window would write: runs, scores, judgements and the rows it keeps |  |
+| `POST` | `/api/evals/{name}/rescore` | change | Re-score a live eval's runs over a window of local time with its current scorers, never replacing a scored row |  |
 | `GET` | `/api/eval-judges` | read | List the agent tools that can judge a model scorer, each with how blind its judge is |  |
 | `GET` | `/ws` | never | Open the live connection that can type into agents |  |
 | `GET` | `/` | read | Load the web UI |  |

@@ -1,6 +1,6 @@
 # Evals
 
-Evals measure workflows by scoring their runs (spec LEG-905). This doc is the reference for agents working on them; the user's page is [`site/src/content/docs/using/evals.md`](../../site/src/content/docs/using/evals.md). Each ticket of the spec adds its section here. Built so far: the definition (LEG-911), the eval mark (LEG-916), the trace (LEG-909) and live scoring with check, trace and threshold scorers (LEG-912).
+Evals measure workflows by scoring their runs (spec LEG-905). This doc is the reference for agents working on them; the user's page is [`site/src/content/docs/using/evals.md`](../../site/src/content/docs/using/evals.md). Each ticket of the spec adds its section here. Built so far: the definition (LEG-911), the eval mark (LEG-916), the trace (LEG-909), live scoring with check, trace and threshold scorers (LEG-912), and references, `overlap` and re-scoring (LEG-913).
 
 Rule for the whole eval engine: it never names an agent tool. What an agent tool can do (trace a stream, judge, run blind) is read from adapter capabilities. Unknown is never scored as zero or a pass.
 
@@ -149,7 +149,7 @@ Spec LEG-905 § Scorers (LEG-912). The model and its load checks are in `interna
 | `trace.tool_calls.by_name.<tool>` (a normalized name: `legato/report_stage`) | count | no |
 | `trace.agent_tool`, `trace.tool_version`, `trace.tier`, `trace.models` | — | no (step only: `not_applicable (run_level)` at run, except `models`) |
 
-A field whose signal is not known (not captured, pruned, not applicable) is given to the scorer as unknown with its coverage (`ScoreInput.Unknown`), so any check that reads it scores `unknown` with that reason. A partial signal is read with its known value, and its coverage is kept on the score. `reference.*` is unknown (`no_reference_snapshot`) until references are snapshotted (LEG-913).
+A field whose signal is not known (not captured, pruned, not applicable) is given to the scorer as unknown with its coverage (`ScoreInput.Unknown`), so any check that reads it scores `unknown` with that reason. A partial signal is read with its known value, and its coverage is kept on the score. `reference.<name>` is the run's snapshot of that reference (§ References); a run with none, or whose take failed, reads it unknown (`no_reference_snapshot`), and a snapshot whose copy is gone or does not match its digest is an error (`reference_unreadable`, `ScoreInput.Unreadable`).
 
 **The catalog.** One check per scorer, by its key:
 
@@ -160,7 +160,7 @@ A field whose signal is not known (not captured, pruned, not applicable) is give
 | count of calls | `{count: {tool: <name>, at_least, at_most, equals}}` | pass, or amount (unit count) | trace only: `trace.tool_calls.by_name.<name>` (0 when the calls are known and it made none) |
 | order of a list | `{order: {of: <path>, by: <path in each item>, descending: true}}` | pass | each item's `by` (or the item) in ascending, or descending, order; numbers by value, text as text |
 | order of calls | `{order: {tools: [a, b, ...]}}` (two or more) | pass | trace only: the first call of each in the order listed; one never called fails |
-| overlap | `{overlap: {reference, reference_key, of, key, where}}` | ratio | LEG-913: until then `unknown (no_reference_snapshot)` |
+| overlap | `{overlap: {reference, reference_key, of, key, where}}` | ratio | the share of the reference's keys found among the keys at `of` (`eval_overlap.go`): the reference snapshot must be a list; `where` is a `Condition` over each reference item (its fields are paths in the item), keeping the items that count; `reference_key` and `key` are paths in each item (the item itself when it is text or a number). A reference item with no key is `bad_path`; an output item with none matches nothing. No keys left to find is `unknown`. A ratio's pass comes only from a `threshold`; without one it has none. Its reason says how many of how many were found, never recall |
 | condition | the workflow `Condition`: `{field, equals | not_equals | in | gt | lt | exists | empty}`, `all`, `any`, `not` | pass | whether it holds (a missing field as a condition treats it) |
 
 A threshold scorer is `{metric: <cost metric>, threshold: {gt, gte, lt, lte}}`: type pass (the threshold holds) or amount (the metric's value, its unit the metric's; the threshold gives the pass).
@@ -202,7 +202,7 @@ scorers:
 - **Kinds.** A dispatch by kind (`EvalScorerKind`, `SetKind`): `check` and `trace` score at once; `threshold` is `pending (awaiting_token_capture)` until a token-usage pass began after the run ended (`token_usage_passes`, which `TokenUsageCapture.Read` marks; `Store.TokenUsagePassBegan`), then scored by the next sweep. Any kind without a scorer here (`human`, LEG-915; `model`, LEG-932; `skill_check`, LEG-929) is written `pending (awaiting_<kind>)` and left alone: those tickets plug in with `SetKind`. A pending row is never written again with the same pending.
 - **Unknown, error, skipped.** A failed run whose failed step carries an infra code (`EvalInfraCodes`: `clone_failed`, `spawn_refused`, `no_broker`, `interrupted`, `sandbox_off`) scores `unknown (infra: <code>)`. A score is bounded by `EvalScoreTimeout` (30 s); a `timeout` is retried once by the sweep (`tries` below 2), and no other error is.
 - **Idempotent.** A live row is never written again unless pending or a timeout to retry; a second sweep changes nothing.
-- **Not yet.** A failed run that is retried after it was scored keeps the scores it had when it failed; a re-score (LEG-913) scores it again.
+- **Not yet.** A failed run that is retried after it was scored keeps the run-level scores it had when it failed, even through a re-score (a scored row is never replaced); its step scores follow the new final attempt, which is a new key. Scores reach other processes through LEG-934 (the event, IPC, WebSocket and the run's scores route); `EvalScoring.ScoresOf` reads a run's live scores in the meantime.
 
 ### Scores reach every process
 
@@ -254,3 +254,32 @@ A shadow run's agent may only read, and is refused everything else without askin
 - **On the run.** `WorkflowService.Show` of a trial run fills each step's `trial_refusals` (one line each, `<credential> <operation> on <resource> was refused without asking: <why>`, from the audit rows of its attempts' executions, oldest first) and the run's `trial_refusals` count (`addTrialRefusals`), so a refused read shows on the run, never as a silent gap.
 
 **Jira from a shadow.** A shadow reads Jira through the proxy only when the rule that matches the read (`read` or `search` on the issue or the site) is `approve: auto`, as the shipped `jira` profile's policy is. Under a rule that asks, the read is refused at once and the step says so; whether to change that rule is the operator's call, and Legato never changes or proposes it.
+
+## References
+
+Spec LEG-905 § Scorers, References (LEG-913). `service.EvalReferences` (`internal/service/eval_references.go`) takes and reads them; the table is `eval_reference_snapshots` ([Database](database.md)).
+
+- **When.** `WorkflowService.OnRunStarted` (`workflow_run_started.go`) tells a `WorkflowRunStartedListener` of each run its `createRun` writes, child runs included, after the run is written and before its first step: `EvalReferences.RunStarted` snapshots the references of every valid live eval whose subject is the run's workflow. It runs in the process that starts the run (`buildWorkflowService` wires `evalReferencesFor` in every runtime) and holds the start up, so each take is bounded. A shadow or pure trial calls `EvalReferences.Snapshot(ctx, loaded, run)` when it is made (LEG-919, LEG-927). Each reference is taken once per eval and run (`PutEvalReferenceSnapshot` keeps the first); a re-score reuses it. Runs from before LEG-913 have none, so their `reference.*` is unknown.
+- **What.** A `file` beside the eval, read through `os.Root` (never outside the folder), at most `EvalReferenceMaxBytes` (4 MiB): YAML for `.yaml`/`.yml`, JSON when it parses, else its text. An `engram` identity's memories (`EvalMemories`, engram's `memories --as <name> --all-scopes`, through `EngramService.In`; the newest 200), those carrying every listed tag, each `{id, kind, scope, source, created, tags, body, data}`, `data` being the body when it is a JSON object or list (so `where: {field: data.status, not_equals: resolved}`). A `command`, only from an eval in the XDG folder (refused at load, and again at the take): `sh -c` in the eval's folder (`RunEvalCommand`), the host's environment plus `LEGATO_EVAL`, `LEGATO_EVAL_REFERENCE`, `LEGATO_RUN_ID`, `LEGATO_WORKFLOW` and `LEGATO_RUN_STARTED_AT` (RFC 3339, UTC), within `EvalCommandTimeout` (30 s; a child left holding the pipes is cut off a second later) and 4 MiB of output (more is an error, never a cut copy); its stdout is JSON when it parses, else text. A failed command's error keeps 1 KiB of its stderr.
+- **The copy.** What was read, as JSON, written to `<data_dir>/eval-references/<sha256>.json` (one file per content; `copy_path` relative to the data folder) and recorded with its digest (`sha256:<hex>`). A take that fails is recorded with its `error`, so its scores say why they are unknown. Reading checks the copy against its digest. Copies are not pruned yet.
+- **In a score.** `EvalScoringOptions.References`: `reference.<name>` reads the snapshot; the evidence names the digest of each reference a score read (`evidence.references`).
+
+"Consistency with baseline" for the health check is an `overlap` over the ledger snapshot: the share of its open issues (`where`) the run reported. It is a ratio per run with a snapshot and is never called recall: the reference is what the ledger knew before the run.
+
+```yaml
+references:
+  ledger: { engram: autopilot-health, tags: [issue] }
+scorers:
+  - { name: consistency, kind: check, at: { step: check-errors }, type: ratio, threshold: { gte: 0.8 },
+      check: { overlap: { reference: ledger, reference_key: data.key, of: outputs.issues, key: key,
+                          where: { field: data.status, not_equals: resolved } } } }
+```
+
+## Re-scoring
+
+`legato eval score <eval> [--since] [--until] [--scorer] [--retry-errors] [--over-budget] [--json]` (`runEvalScoreContract`, text in `internal/cli/eval_rescore.go`; host only) and `POST /api/evals/{name}/rescore/preview` and `POST /api/evals/{name}/rescore` (`internal/server/evals.go`, body `{since, until, scorer, retry_errors, over_budget}`; `404` for an unknown eval, `400` for `ErrEvalRescoreRequest`) are `EvalScoring.PreviewRescore` and `Rescore` (`internal/service/eval_rescore.go`), built by `evalRescorerFor` (`cmd/legato/eval_scoring_runtime.go`), which scores in the calling process.
+
+- **The window.** `since` and `until` are the operator's local times (`EvalScoringOptions.Location`, `time.Local` by default; `ParseEvalTime`): a date (`2026-11-01`; as `until`, the whole day is in), a local date and time (`2026-11-01 09:00`), or RFC 3339 with its own zone. The runs are the subject workflow's that ended in `[since, until)` (`Store.RunsEndedBetween`, by `completed_at` or a failed run's last step), whether or not the eval was loaded then: old runs are scored only this way.
+- **The plan.** `EvalRescorePlan`: the runs, the scores it will write, the judgements among them (model scorers' targets), and the live rows it keeps. The CLI prints it before it scores; the preview route returns it, the same counts.
+- **What it writes.** Each scorer at its current digest (or the one `--scorer` names), `by: rescore`. A `scored` row of the same digest is never replaced; `unknown` and `error` rows, and `skipped` ones whose reason starts `sandbox_off`, only with `--retry-errors`; a `pending` row is the sweep's and is kept; other `skipped` rows stay. A second call writes nothing. Data past retention scores `unknown (pruned)`, a run with no reference snapshot `unknown (no_reference_snapshot)`, never a fail. A model judgement it makes is written `pending (awaiting_model)` here; the broker's sweep, where LEG-932 plugs the judge in, takes it from there.
+- **Budgets.** `EvalScoringOptions.Budget(ctx, req, overBudget)` is asked before each score, by the sweep (`overBudget` false) and a re-score (`--over-budget`); a refusal writes the score `pending` with its reason, and the sweep asks again. It is nil (no limit) until LEG-920 sets it; `--over-budget` may lift only the eval's own token and trial caps, never `meter_ceiling` or a latched usage rule.

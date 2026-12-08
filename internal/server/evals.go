@@ -96,3 +96,65 @@ func (s *Server) evalJudgesHandler() http.HandlerFunc {
 		s.writeJSON(w, http.StatusOK, map[string]any{"judges": judges})
 	}
 }
+
+// EvalRescorer re-scores a live eval's runs over history
+// (service.EvalScoring): what it will do, then doing it.
+type EvalRescorer interface {
+	PreviewRescore(ctx context.Context, req service.EvalRescoreRequest) (service.EvalRescorePlan, error)
+	Rescore(ctx context.Context, req service.EvalRescoreRequest) (service.EvalRescoreResult, error)
+}
+
+// SetEvalRescorer enables POST /api/evals/{name}/rescore and its preview.
+func (s *Server) SetEvalRescorer(rescorer EvalRescorer) { s.evalRescorer = rescorer }
+
+// evalRescoreBody is a re-score's request as the routes take it; the eval
+// is the path's.
+type evalRescoreBody struct {
+	Since       string `json:"since"`
+	Until       string `json:"until"`
+	Scorer      string `json:"scorer"`
+	RetryErrors bool   `json:"retry_errors"`
+	OverBudget  bool   `json:"over_budget"`
+}
+
+// evalRescoreHandler serves POST /api/evals/{name}/rescore/preview (the
+// counts a re-score will make, as legato eval score prints them first) and
+// POST /api/evals/{name}/rescore (the re-score, with what it wrote).
+func (s *Server) evalRescoreHandler(preview bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			s.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		if s.evalRescorer == nil {
+			s.writeError(w, http.StatusServiceUnavailable, "re-scoring is unavailable")
+			return
+		}
+		var body evalRescoreBody
+		if r.ContentLength != 0 {
+			if err := decodeJSON(r, &body); err != nil {
+				s.writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+		}
+		req := service.EvalRescoreRequest{Eval: r.PathValue("name"), Since: body.Since, Until: body.Until, Scorer: body.Scorer,
+			RetryErrors: body.RetryErrors, OverBudget: body.OverBudget}
+		var answer any
+		var err error
+		if preview {
+			answer, err = s.evalRescorer.PreviewRescore(r.Context(), req)
+		} else {
+			answer, err = s.evalRescorer.Rescore(r.Context(), req)
+		}
+		switch {
+		case errors.Is(err, service.ErrEvalNotFound):
+			s.writeError(w, http.StatusNotFound, err.Error())
+		case errors.Is(err, service.ErrEvalRescoreRequest):
+			s.writeError(w, http.StatusBadRequest, err.Error())
+		case err != nil:
+			s.writeError(w, http.StatusInternalServerError, err.Error())
+		default:
+			s.writeJSON(w, http.StatusOK, answer)
+		}
+	}
+}

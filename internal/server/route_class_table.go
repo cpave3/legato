@@ -301,6 +301,8 @@ var routeClassTable = []routeClassEntry{
 	{"GET", "/api/workflows/graph", ClassRead, "Map every workflow and which workflows each one calls"},
 	{"GET", "/api/evals", ClassRead, "List the evals, valid or not, each with its kind, subject, variants, tags, errors and warnings"},
 	{"GET", "/api/evals/{name}", ClassRead, "Read an eval: its definition, errors, warnings and digests"},
+	{"POST", "/api/evals/{name}/rescore/preview", ClassRead, "Count what a re-score of a live eval's runs over a window would write: runs, scores, judgements and the rows it keeps"},
+	{"POST", "/api/evals/{name}/rescore", ClassChange, "Re-score a live eval's runs over a window of local time with its current scorers, never replacing a scored row"},
 	{"GET", "/api/eval-judges", ClassRead, "List the agent tools that can judge a model scorer, each with how blind its judge is"},
 	{"GET", "/api/workflow-schema", ClassRead, "Read the JSON Schema of a workflow file: version 2, or 1 with ?version=1"},
 	{"GET", "/api/workflow-templates", ClassRead, "List the bundled workflow templates and where they can go"},

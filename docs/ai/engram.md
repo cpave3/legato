@@ -26,7 +26,7 @@ A client of the CLI that knows nothing of Legato and imports no other engine pac
 - `Boot(env, dir)`: the packet from stdout, stderr apart (`BootResult`), 5 s. Exit 3 is `ErrUnknownIdentity`, exit 4 `ErrMissingStore`, any other failure an `*Error{Code, Message}`, the deadline `ErrTimeout`.
 - `EndSession(env, dir)`: `engram session end`.
 - `NewIdentity(name, seed)`: `identity new <name> --file - --json`, the seed on standard input; returns the engram's folder. Exit 5 is `ErrIdentityExists` (its seed is left as it was).
-- `Memories(name)` (`memories --as <name> --all-scopes --limit 200 --json`), `Threads(name)` (`thread list --as <name> --json`), `RemoveMemory(name, id)` (`remove <id> --as <name> --yes`) and `CloseThread(name, id, resolution)` (`thread close <id> --as <name> --file -`): for the Reeve's engram in Settings.
+- `Memories(name)` (`memories --as <name> --all-scopes --limit 200 --json`), `Threads(name)` (`thread list --as <name> --json`), `RemoveMemory(name, id)` (`remove <id> --as <name> --yes`) and `CloseThread(name, id, resolution)` (`thread close <id> --as <name> --file -`): for the Reeve's engram in Settings, and `Memories` for an eval's `engram` reference too, whose memories with its tags are snapshotted when a covered run starts ([Evals](evals.md) § References; read only).
 - A missing binary is `ErrNotInstalled`.
 - `ENGRAM_HOME` in `Env` picks the store; the Reeve's engram is run that way, in a store of its own.
 
