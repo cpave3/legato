@@ -146,6 +146,12 @@ func (a *ClaudeCodeAdapter) ToolCallStream() bool {
 // calls can be imported (LEG-907), with the mod or without it.
 func (a *ClaudeCodeAdapter) TranscriptToolCalls() bool { return true }
 
+// Judge implements service.JudgeAdapter: a Claude Code session can be made
+// fully blind for a model scorer's judge (a scratch folder, no plugins,
+// skills, memory or project context, only the scoring tool), with the mods
+// or without them (LEG-931).
+func (a *ClaudeCodeAdapter) Judge() (blind, reason string) { return "full", "" }
+
 // BindsNativeEndpoint implements service.NativeBindingAdapter: with the mod
 // loaded, a session's bridge binds itself moments after Claude Code starts,
 // so messages sent at launch wait for it rather than being typed.

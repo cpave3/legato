@@ -201,3 +201,38 @@ func TestEvalTraceGivesARunsTraceAndFailsForAnUnknownRun(t *testing.T) {
 		t.Fatalf("trace nothing = %d", code)
 	}
 }
+
+// AC 48 and 49 through the real adapters: a judge on a tool that does not
+// report the Judge capability, and a fully blind judge required of a tool
+// that is only partly blind, each fail validate with the reason, while a
+// fully blind tool's judge loads.
+func TestEvalValidateChecksAJudgesToolByItsCapability(t *testing.T) {
+	dir := evalInstance(t)
+	judged := func(judge string) string {
+		return "name: judged\nkind: live\nsubject: { workflow: health, step: check }\nscorers:\n  - { name: judged, kind: model, at: run, type: ratio, rubric: rubric.md, sees: [outputs], judge: " + judge + " }\n"
+	}
+	for name, data := range map[string]string{
+		"rubric.md":         "Judge it.\n",
+		"codex.eval.yaml":   strings.Replace(judged("{ agent: codex, tier: deep }"), "name: judged", "name: on-codex", 1),
+		"partial.eval.yaml": strings.Replace(judged("{ agent: chimera, tier: deep, blind: full }"), "name: judged", "name: needs-full", 1),
+		"full.eval.yaml":    strings.Replace(judged("{ agent: claude-code, tier: deep, blind: full }"), "name: judged", "name: fully-blind", 1),
+	} {
+		if err := os.WriteFile(filepath.Join(dir, "evals", name), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var code int
+	stderr := captureStderr(t, func() { code = runCLI([]string{"eval", "validate"}) })
+	for _, want := range []string{
+		"codex cannot judge: its adapter does not report the Judge capability",
+		"requires a fully blind judge, but chimera is only partly blind (state_folders_visible)",
+		"fully-blind: valid",
+	} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr lacks %q:\n%s", want, stderr)
+		}
+	}
+	if code != exitUsage {
+		t.Errorf("code %d", code)
+	}
+}

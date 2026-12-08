@@ -93,6 +93,10 @@ With `agents.mcp.enabled`, the mod manifest bundles `legato mcp serve` using the
 
 `ChimeraAdapter` reports the `ToolCallStream` capability (`ToolCallStream()` is always true: Chimera's server streams `tool_call_start`, `tool_call_result` and `tool_call_error` with or without the mod), so every Chimera execution's tool calls are recorded in `agent_tool_calls` from its snapshot's `toolCalls` and its stream (LEG-906; see [Agent states](agent-states.md) § Tool calls). Chimera's event IDs are ULIDs and its snapshot names no last event, so a watch subscribes with no cursor after reading the snapshot and no gap can be seen; its ring keeps 1000 events and an unknown cursor replays nothing. A Chimera agent in a named slot is not captured until LEG-878 binds its stream: its capture record stays `not_captured (not_attached)`.
 
+## Judging
+
+`ChimeraAdapter` reports the `Judge` capability at `partial` with the reason `state_folders_visible` (`Judge()`, with the mod or without it): a Chimera judge gets no skills, commands or agents, but Legato cannot yet hide Chimera's own state folders, so it could read its other conversations. A model scorer may judge on Chimera, and its scores are marked `not_fully_blind` when the subject also ran on Chimera; a scorer requiring `judge: {blind: full}` refuses it at validation with the reason (LEG-931; see [Evals](evals.md) § The judge's tool). Hiding the folders, so Chimera reports `full`, is a sandbox follow-up (LEG-872).
+
 ## Testing and evidence
 
 The public seam is `RunChimeraLink` consuming NDJSON against a real temporary SQLite database, both directly and through the real broker. Installer, adapter and sandbox-plan tests cover their existing public seams. Native harness tests in the mod's `tests` folder export `async test(h)` and use the host's fake `$`, `emit` and recorded calls; run them with `chimera mod test internal/engine/hooks/chimeramod/legato` on a mod-capable Chimera. Separate queue/failure mock tests run with `node --test internal/engine/hooks/chimeramod/mock.test.mjs`. Neither test suite is installed.

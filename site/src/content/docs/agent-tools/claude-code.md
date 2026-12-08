@@ -174,6 +174,10 @@ With a `manticore:` block in the configuration, Legato loads a second mod, `lega
 
 With the native panel on, Legato records each tool call an agent makes: its name, when it started and ended, and whether it failed. It never keeps what the call was given, only a hash and size of it, and for a file tool the file's path. These records follow `usage.retention.event_days`. Without the native panel, tool calls are not recorded as they happen; `legato eval import-tool-calls` reads them back from the transcripts of agents that have ended (see [CLI](/legato/reference/cli/#evals)).
 
+## Judging evals
+
+Claude Code can be the judge of an eval's model scorer, and judges fully blind: it sees only what the scorer shows it. A scorer that requires `judge: { blind: full }` accepts it. See [Evals](/legato/using/evals/).
+
 ## Limits
 
 - The mod uses an early-access interface of Claude Code, which changes between releases. Legato was checked against Claude Code 2.1.296. If a hook of the mod fails, Claude Code skips it, and the session works through its terminal.

@@ -24,9 +24,17 @@ func evalServiceFor(cfg *config.Config, db *store.Store) *service.EvalService {
 		Workflows: func(context.Context) []*workflowengine.Definition {
 			return workflowengine.WithBuiltIns(workflowengine.DiscoverFolders(workflowFolders(repositories())), service.BuiltInWorkflows()...).Definitions
 		},
-		Checks: []workflowengine.EvalCheck{service.VariantCheck(service.VariantCheckOptions{Config: evalVariantConfig(cfg, db)})},
+		Checks: []workflowengine.EvalCheck{
+			service.VariantCheck(service.VariantCheckOptions{Config: evalVariantConfig(cfg, db)}),
+			service.JudgeCheck(service.JudgeCheckOptions{Adapters: bareAdapters}),
+		},
 	})
 }
+
+// evalJudges are the agent tools that can judge a model scorer, with their
+// blindness, for the web UI's judge picker: read from bare adapters, as the
+// judge check reads them.
+func evalJudges() []service.JudgeTool { return service.JudgeTools(bareAdapters()) }
 
 // evalVariantConfig is the configuration variants are checked against:
 // the effective one (settings kept in the database over config.yaml) when
@@ -187,7 +195,7 @@ func runEvalImportToolCallsContract(args []string) int {
 	defer db.Close()
 	home, _ := os.UserHomeDir()
 	report, err := service.ImportTranscriptToolCalls(context.Background(), service.ToolCallImportOptions{
-		Store: db, Adapters: transcriptAdapters(), Roots: transcriptRoots(cfg, home),
+		Store: db, Adapters: bareAdapters(), Roots: transcriptRoots(cfg, home),
 	})
 	if err != nil {
 		return renderCommandError(command, &commandError{Code: "import_failed", Message: err.Error(), Exit: exitEnvironment}, jsonMode)

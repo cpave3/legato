@@ -72,3 +72,27 @@ func (s *Server) evalHandler() http.HandlerFunc {
 		s.writeJSON(w, http.StatusOK, evalDetail{EvalSummary: service.SummarizeEval(loaded), Definition: loaded.Eval, Diagnostics: loaded.Diagnostics, ScorerDigests: loaded.ScorerDigests})
 	}
 }
+
+// SetEvalJudges enables GET /api/eval-judges: the agent tools whose
+// adapters report the Judge capability, each with its blindness, which the
+// web UI's judge picker lists (LEG-931).
+func (s *Server) SetEvalJudges(judges func() []service.JudgeTool) { s.evalJudges = judges }
+
+// evalJudgesHandler serves GET /api/eval-judges.
+func (s *Server) evalJudgesHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			s.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		if s.evalJudges == nil {
+			s.writeError(w, http.StatusServiceUnavailable, "eval judges are unavailable")
+			return
+		}
+		judges := s.evalJudges()
+		if judges == nil {
+			judges = []service.JudgeTool{}
+		}
+		s.writeJSON(w, http.StatusOK, map[string]any{"judges": judges})
+	}
+}
