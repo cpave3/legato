@@ -131,8 +131,8 @@ func (c *EvalSkillCheck) Score(ctx context.Context, req EvalScoreRequest) workfl
 		}
 	}
 	if len(checked) == 0 {
-		pass, value := true, 1.0
-		return workflowengine.ScoreOutcome{Status: workflowengine.ScoreScored, Pass: &pass, Value: &value, Reason: "the trial changed no file to check"}
+		// A check that checked nothing is no pass (spec LEG-905 story 28).
+		return unknownScore(EvalSkillCheckNothingChecked + ": the trial changed no file to check")
 	}
 	run, err := c.run(ctx, skill, req.Scorer.Script, checked)
 	if err != nil {
@@ -297,7 +297,10 @@ func SkillCheckOutcome(run *PluginRun) workflowengine.ScoreOutcome {
 		return workflowengine.ScoreOutcome{Status: workflowengine.ScoreScored, Pass: &pass, Value: &value, Reason: reason}
 	case notRun:
 		return unknownScore(EvalSkillCheckNothingChecked + ": some checks could not run and none found a candidate: " + lastLines(out))
-	case strings.Contains(out, "no candidates"), strings.Contains(out, "no UI files to scan"):
+	case strings.Contains(out, "no UI files to scan"):
+		// None of the files was one the script checks: it checked nothing.
+		return unknownScore(EvalSkillCheckNothingChecked + ": " + lastLines(out))
+	case strings.Contains(out, "no candidates"):
 		pass, value = true, 1
 		return workflowengine.ScoreOutcome{Status: workflowengine.ScoreScored, Pass: &pass, Value: &value, Reason: "no candidates"}
 	}

@@ -349,19 +349,27 @@ func (s *WorkflowService) createRun(ctx context.Context, definition *workfloweng
 	runID := workflowID("wr-")
 	taskID := store.GenerateTaskID()
 	now := time.Now().UTC().Format(time.RFC3339)
-	if err := s.store.CreateTask(ctx, store.Task{ID: taskID, Title: runTitle, Description: "Workflow run " + runID, DescriptionMD: "Workflow run " + runID, Status: "Backlog", WorkspaceID: workspaceID, CreatedAt: now, UpdatedAt: now}); err != nil {
+	// An eval's run, and each run it calls, is an eval run from its first
+	// step (IsEval): its task is made with the mark.
+	marks, err := s.runTaskMarks(ctx, link.ParentRunID)
+	if err != nil {
 		return createdRun{}, err
 	}
 	// A Learn run's own task never starts another: the learn template's
 	// trigger skips tasks with this mark.
 	if definition.UsesLearning() {
-		if err := s.store.SetTaskMetadata(ctx, taskID, []string{"legato", "learning_workflow"}, true); err != nil {
-			return createdRun{}, fmt.Errorf("mark learning workflow task: %w", err)
-		}
+		marks["learning_workflow"] = true
 	}
-	// An eval's run, and each run it calls, is an eval run from its first
-	// step (IsEval).
-	if err := s.markRunTask(ctx, taskID, link.ParentRunID); err != nil {
+	task := store.Task{ID: taskID, Title: runTitle, Description: "Workflow run " + runID, DescriptionMD: "Workflow run " + runID, Status: "Backlog", WorkspaceID: workspaceID, CreatedAt: now, UpdatedAt: now}
+	if len(marks) > 0 {
+		metadata, err := json.Marshal(map[string]any{"legato": marks})
+		if err != nil {
+			return createdRun{}, fmt.Errorf("mark the run's task: %w", err)
+		}
+		text := string(metadata)
+		task.Metadata = &text
+	}
+	if err := s.store.CreateTask(ctx, task); err != nil {
 		return createdRun{}, err
 	}
 	definitionJSON, _ := json.Marshal(definition)

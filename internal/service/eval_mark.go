@@ -38,20 +38,29 @@ func MarkEvalShadow(ctx context.Context, db *store.Store, taskID string, mark Ev
 }
 
 func markEvalTask(ctx context.Context, db *store.Store, taskID, key string, mark EvalMark) error {
-	if key != EvalMarkKey && key != EvalShadowMarkKey {
-		return fmt.Errorf("no eval mark %q", key)
-	}
-	if mark.Eval == "" {
-		return fmt.Errorf("an eval mark names its eval")
-	}
-	value := map[string]any{"eval": mark.Eval}
-	if mark.Trial != "" {
-		value["trial"] = mark.Trial
+	value, err := evalMarkValue(key, mark)
+	if err != nil {
+		return err
 	}
 	if err := db.SetTaskMetadata(ctx, taskID, []string{"legato", key}, value); err != nil {
 		return fmt.Errorf("mark task %s %s: %w", taskID, key, err)
 	}
 	return nil
+}
+
+// evalMarkValue is the value kept under legato.<key> for a mark.
+func evalMarkValue(key string, mark EvalMark) (map[string]any, error) {
+	if key != EvalMarkKey && key != EvalShadowMarkKey {
+		return nil, fmt.Errorf("no eval mark %q", key)
+	}
+	if mark.Eval == "" {
+		return nil, fmt.Errorf("an eval mark names its eval")
+	}
+	value := map[string]any{"eval": mark.Eval}
+	if mark.Trial != "" {
+		value["trial"] = mark.Trial
+	}
+	return value, nil
 }
 
 // EvalMarkOf is the eval mark in a task's metadata, legato.eval before
@@ -177,34 +186,39 @@ func WithEvalRun(ctx context.Context, key string, mark EvalMark) context.Context
 	return context.WithValue(ctx, evalRunKey{}, evalRunMark{key: key, mark: mark})
 }
 
-// markRunTask marks a new run's own task: with the mark ctx carries, else
-// with its parent run's, when it has one.
-func (s *WorkflowService) markRunTask(ctx context.Context, taskID, parentRunID string) error {
+// runTaskMarks are the eval marks a new run's own task is made with, as
+// keys under its metadata's "legato": the mark ctx carries, else its parent
+// run's, when it has one. The task is made with them, so it is never
+// committed unmarked (LEG-916).
+func (s *WorkflowService) runTaskMarks(ctx context.Context, parentRunID string) (map[string]any, error) {
 	if carried, ok := ctx.Value(evalRunKey{}).(evalRunMark); ok {
-		return markEvalTask(ctx, s.store, taskID, carried.key, carried.mark)
+		value, err := evalMarkValue(carried.key, carried.mark)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{carried.key: value}, nil
 	}
+	marks := map[string]any{}
 	if parentRunID == "" {
-		return nil
+		return marks, nil
 	}
 	parent, err := s.store.GetWorkflowRun(ctx, parentRunID)
 	if err != nil {
-		return fmt.Errorf("read the parent run %s: %w", parentRunID, err)
+		return nil, fmt.Errorf("read the parent run %s: %w", parentRunID, err)
 	}
 	task, err := s.store.GetTask(ctx, parent.Run.TaskID)
 	if err != nil {
-		return fmt.Errorf("read the parent run's task: %w", err)
+		return nil, fmt.Errorf("read the parent run's task: %w", err)
 	}
 	metadata, err := store.ParseTaskMetadata(task.Metadata)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	legato, _ := metadata["legato"].(map[string]any)
 	for _, key := range []string{EvalMarkKey, EvalShadowMarkKey} {
 		if value, ok := legato[key]; ok && value != nil && value != false {
-			if err := s.store.SetTaskMetadata(ctx, taskID, []string{"legato", key}, value); err != nil {
-				return fmt.Errorf("mark child run task %s: %w", taskID, err)
-			}
+			marks[key] = value
 		}
 	}
-	return nil
+	return marks, nil
 }

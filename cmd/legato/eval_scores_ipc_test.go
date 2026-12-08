@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -89,5 +90,33 @@ func TestScoresToldWhileOneIsSentGoAsOne(t *testing.T) {
 	first, second := <-sent, <-sent
 	if !slices.Equal(first.RunIDs, []string{"a"}) || !slices.Equal(second.RunIDs, []string{"b", "c"}) || !slices.Equal(second.Evals, []string{"e1", "e2"}) || second.Instance == "" {
 		t.Fatalf("sent %+v then %+v", first, second)
+	}
+}
+
+// A teller holds no goroutine while it has nothing to send: one is made
+// for every EvalScoring a process builds (the after-trial hooks, the
+// rescorer, each web server's human scorer), each for the process's life
+// (review of LEG-934). Not parallel: it counts the goroutines.
+func TestAnIdleScoresTellerHoldsNoGoroutine(t *testing.T) {
+	db := storetest.New(t)
+	sent := make(chan ipc.Message, 1)
+	before := runtime.NumGoroutine()
+	for range 50 {
+		if evalScoresTeller(context.Background(), db, func(context.Context, ipc.Message) {}) == nil {
+			t.Fatal("no teller")
+		}
+	}
+	if after := runtime.NumGoroutine(); after-before >= 25 {
+		t.Fatalf("%d goroutines before 50 idle tellers, %d after", before, after)
+	}
+
+	// It still sends what it is told, and again after it went idle.
+	tell := evalScoresTeller(context.Background(), db, func(_ context.Context, m ipc.Message) { sent <- m })
+	for _, run := range []string{"run-1", "run-2"} {
+		tell(events.EvalScoresChangedPayload{RunIDs: []string{run}})
+		var told evalScoresTold
+		if err := json.Unmarshal([]byte((<-sent).Content), &told); err != nil || !slices.Equal(told.RunIDs, []string{run}) {
+			t.Fatalf("sent %+v (%v), want %s", told, err, run)
+		}
 	}
 }

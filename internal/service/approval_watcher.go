@@ -265,6 +265,9 @@ func (w *ApprovalWatcher) follow(ctx context.Context, watch *approvalWatch) {
 	if watch.ExecutionID == "" {
 		capture = nil
 	}
+	if capture != nil {
+		defer w.detach(capture, watch)
+	}
 	for ctx.Err() == nil {
 		snapshot := w.readSnapshot(ctx, watch)
 		if since == "" && snapshot != nil && snapshot.LastEventID != "" {
@@ -321,6 +324,20 @@ func (w *ApprovalWatcher) follow(ctx context.Context, watch *approvalWatch) {
 		case <-time.After(w.opts.RetryDelay):
 		}
 	}
+}
+
+// detach tells the capture an ended watch's execution is no longer
+// followed, unless another watch follows it now. Under w.mu, so no new
+// watch of it starts (and attaches) between the check and the detach.
+func (w *ApprovalWatcher) detach(capture ToolCallObserver, watch *approvalWatch) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, held := range w.watches {
+		if held != watch && held.ExecutionID == watch.ExecutionID {
+			return
+		}
+	}
+	capture.Detach(watch.ExecutionID)
 }
 
 func (w *ApprovalWatcher) forget(watch *approvalWatch) {

@@ -56,7 +56,12 @@ func (s *EvalService) load(ctx context.Context) workflowengine.EvalLoad {
 }
 
 // List loads every eval, valid or not, by name.
+// With no eval file in any folder it reads no workflow: the run hooks and
+// the sweep list the evals often, and most Legatos have none.
 func (s *EvalService) List(ctx context.Context) []workflowengine.LoadedEval {
+	if !workflowengine.HasEvalFiles(s.Folders(ctx)) {
+		return []workflowengine.LoadedEval{}
+	}
 	return workflowengine.LoadEvals(s.load(ctx))
 }
 

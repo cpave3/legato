@@ -237,9 +237,9 @@ func (c *EvalScorecards) Scorecard(ctx context.Context, name string, filter Eval
 			card.Workflow = loaded.Eval.Subject.Workflow
 		}
 	}
-	current := map[string]string{}
+	current := map[string]ScorecardScorer{}
 	for _, scorer := range card.Scorers {
-		current[scorer.Name] = scorer.Digest
+		current[scorer.Name] = scorer
 	}
 	runs, err := c.runs(ctx, name, filter.Since, scores, current)
 	if err != nil {
@@ -323,6 +323,47 @@ func scorecardScorers(loaded workflowengine.LoadedEval, found bool, scores []sto
 	return out
 }
 
+// currentScorecardScores are the scores a scorecard counts: each scorer's
+// at its current digest, except a human scorer's, which is matched by name
+// across digests (the operator scored what the run did, whatever the
+// scorer's wording since): the operator's live score where there is one
+// (currentHumanScores), else the row waiting at the current digest, else
+// one waiting at an older digest.
+func currentScorecardScores(scores []store.EvalScore, current map[string]ScorecardScorer) []store.EvalScore {
+	var out, human []store.EvalScore
+	for _, score := range scores {
+		scorer, ok := current[score.ScorerName]
+		switch {
+		case !ok:
+		case scorer.Kind == workflowengine.ScorerKindHuman && score.ScorerKind == workflowengine.ScorerKindHuman:
+			human = append(human, score)
+		case scorer.Digest == score.ScorerDigest:
+			out = append(out, score)
+		}
+	}
+	type runKey struct {
+		run string
+		key humanKey
+	}
+	picked := map[runKey]store.EvalScore{}
+	var keys []runKey
+	for _, score := range currentHumanScores(human) {
+		k := runKey{score.RunID, humanKeyOf(score)}
+		held, ok := picked[k]
+		if !ok {
+			keys = append(keys, k)
+		}
+		if !ok || score.By == store.ScoredByHuman ||
+			held.By != store.ScoredByHuman && score.ScorerDigest == current[score.ScorerName].Digest {
+			picked[k] = score
+		}
+	}
+	for _, k := range keys {
+		out = append(out, picked[k])
+	}
+	return out
+}
+
 type scorecardRuns struct {
 	list      []*scorecardRun
 	truncated bool
@@ -330,16 +371,14 @@ type scorecardRuns struct {
 
 // runs are the eval's scored runs since a time, each with its scores at
 // the current digests, its observed variant, mode and trace.
-func (c *EvalScorecards) runs(ctx context.Context, name string, since *time.Time, scores []store.EvalScore, current map[string]string) (scorecardRuns, error) {
+func (c *EvalScorecards) runs(ctx context.Context, name string, since *time.Time, scores []store.EvalScore, current map[string]ScorecardScorer) (scorecardRuns, error) {
 	stored, truncated, err := c.db.EvalScoredRuns(ctx, name, since, EvalScorecardMaxRuns)
 	if err != nil {
 		return scorecardRuns{}, err
 	}
 	byRun := map[string][]store.EvalScore{}
-	for _, score := range scores {
-		if digest, ok := current[score.ScorerName]; ok && digest == score.ScorerDigest {
-			byRun[score.RunID] = append(byRun[score.RunID], score)
-		}
+	for _, score := range currentScorecardScores(scores, current) {
+		byRun[score.RunID] = append(byRun[score.RunID], score)
 	}
 	out := scorecardRuns{truncated: truncated}
 	for _, s := range stored {

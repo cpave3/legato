@@ -35,7 +35,7 @@ func (s *Store) InsertPureEvalTrials(ctx context.Context, trials []EvalTrial) ([
 		result, err := tx.NamedExecContext(ctx, `INSERT INTO eval_trials (`+evalTrialColumns+`)
 			VALUES (:id, :eval_name, :eval_json, :eval_digest, :mode, :variant_name, :variant_json, :primary_run_id,
 				:inputs_json, :due_at, :run_id, :status, :reason, :created_ms, :updated_ms,
-				:case_name, :repeat_n, :definition_json, :world_dir, :world_task_id)
+				:case_name, :repeat_n, :definition_json, :world_dir, :world_task_id, :waiting_since_ms)
 			ON CONFLICT DO NOTHING`, trial)
 		if err != nil {
 			return nil, err
@@ -74,9 +74,29 @@ func (s *Store) PureTrialRunsToScore(ctx context.Context, evalName, scorerName, 
 	var out []string
 	err := s.db.SelectContext(ctx, &out, `SELECT r.id FROM eval_trials t JOIN workflow_runs r ON r.id = t.run_id
 		WHERE t.eval_name = ? AND t.mode = 'pure' AND r.status IN `+runEnded+`
-		AND NOT EXISTS (SELECT 1 FROM eval_scores e WHERE e.run_id = r.id AND e.scorer_name = ? AND e.scorer_digest = ?
+		AND NOT EXISTS (SELECT 1 FROM eval_scores e WHERE e.run_id = r.id AND e.scorer_name = ? AND (e.scorer_digest = ? OR e.scored_by = 'human')
 			AND e.eval_name = ? AND e.superseded_at_ms IS NULL)
 		ORDER BY t.created_ms, t.id LIMIT ?`, evalName, scorerName, scorerDigest, evalName, limit)
+	return out, err
+}
+
+// PureTrialRunsEndedBetween are the runs of an eval's pure trials that
+// ended at or after since and before until, each optional: the oldest
+// first. A re-score of a pure eval reads them.
+func (s *Store) PureTrialRunsEndedBetween(ctx context.Context, evalName string, since, until *time.Time) ([]string, error) {
+	query := `SELECT r.id FROM eval_trials t JOIN workflow_runs r ON r.id = t.run_id
+		WHERE t.eval_name = ? AND t.mode = 'pure' AND r.status IN ` + runEnded + ` AND datetime(` + runEndedAt + `) IS NOT NULL`
+	args := []any{evalName}
+	if since != nil {
+		query += ` AND datetime(` + runEndedAt + `) >= datetime(?)`
+		args = append(args, since.UTC().Format("2006-01-02 15:04:05"))
+	}
+	if until != nil {
+		query += ` AND datetime(` + runEndedAt + `) < datetime(?)`
+		args = append(args, until.UTC().Format("2006-01-02 15:04:05"))
+	}
+	var out []string
+	err := s.db.SelectContext(ctx, &out, query+` ORDER BY datetime(`+runEndedAt+`), r.id`, args...)
 	return out, err
 }
 

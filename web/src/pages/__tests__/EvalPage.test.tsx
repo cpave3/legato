@@ -166,7 +166,8 @@ describe("the eval page", () => {
     state.detail = { ...detail, kind: "pure", mode: undefined, cases: 2, variants: ["baseline", "thrifty"], definition: { repeats: 3 } }
     api.run.mockResolvedValue({ eval: "prod-errors", due_at: "2026-12-07T20:00:00Z", cells: Array.from({ length: 12 }, (_, i) => ({ ...trials[0], id: `c${i}` })) })
     open()
-    expect(screen.queryByRole("button", { name: "Re-score" })).toBeNull()
+    // A pure eval re-scores its own trials, on their kept files.
+    expect(screen.getByRole("button", { name: "Re-score" })).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Run eval" }))
     const dialog = await screen.findByRole("dialog")
     expect(dialog.textContent).toContain("12 trials")

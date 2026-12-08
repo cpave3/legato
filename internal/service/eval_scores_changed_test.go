@@ -131,3 +131,28 @@ func TestARunsScoresAreReadWithTheirCoverageEvidenceAndObservedVariant(t *testin
 		t.Fatalf("a run with no scores = %+v, %v; want an empty list", none, err)
 	}
 }
+
+func TestAScoreKeptOverAScoredRowIsNeitherWrittenNorTold(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newScoringFixture(t)
+	var told []events.EvalScoresChangedPayload
+	f.scoring.opts.Tell = func(p events.EvalScoresChangedPayload) { told = append(told, p) }
+	view := f.run(t, "")
+	pass, fail, one, zero := true, false, 1.0, 0.0
+	score := store.EvalScore{RunID: view.Run.ID, ScorerName: "noted", ScorerDigest: "d", ScorerKind: "check", EvalName: "health",
+		Status: workflowengine.ScoreScored, Type: "pass", Value: &one, Pass: &pass}
+	if err := f.scoring.Write(ctx, score); err != nil {
+		t.Fatal(err)
+	}
+	// Another scorer of the same digest raced it: its score is kept out.
+	score.Value, score.Pass = &zero, &fail
+	if err := f.scoring.Write(ctx, score); err != nil {
+		t.Fatal(err)
+	}
+	if len(told) != 1 {
+		t.Fatalf("told %d times, want once: %+v", len(told), told)
+	}
+	got := onlyScore(t, f.scores(t, view.Run.ID), "noted")
+	wantScored(t, got, true, 1)
+}

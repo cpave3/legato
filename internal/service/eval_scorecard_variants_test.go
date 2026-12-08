@@ -114,7 +114,7 @@ func (f *scorecardFixture) scoreEvery(t *testing.T, runID, variant string, pass 
 		t.Fatal(err)
 	}
 	for _, name := range []string{"issues", "noted", "posted", "staged", "quick", "operator"} {
-		if err := f.db.PutEvalScore(context.Background(), store.EvalScore{RunID: runID, ScorerName: name, ScorerDigest: f.digest(t, name), ScorerKind: "check",
+		if _, err := f.db.PutEvalScore(context.Background(), store.EvalScore{RunID: runID, ScorerName: name, ScorerDigest: f.digest(t, name), ScorerKind: "check",
 			EvalName: "health", SubjectDigest: view.Run.DefinitionDigest, Status: "scored", Type: "pass", Pass: ptr(pass), ObservedVariantJSON: variant}); err != nil {
 			t.Fatal(err)
 		}

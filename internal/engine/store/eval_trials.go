@@ -64,11 +64,14 @@ type EvalTrial struct {
 	DefinitionJSON string `db:"definition_json" json:"-"`
 	WorldDir       string `db:"world_dir" json:"world_dir,omitempty"`
 	WorldTaskID    string `db:"world_task_id" json:"world_task_id,omitempty"`
+	// WaitingSinceMs is when a budget first held the pending trial
+	// (HoldEvalTrial); nil when none has.
+	WaitingSinceMs *int64 `db:"waiting_since_ms" json:"waiting_since_ms,omitempty"`
 }
 
 const evalTrialColumns = `id, eval_name, eval_json, eval_digest, mode, variant_name, variant_json, primary_run_id,
 	inputs_json, due_at, run_id, status, reason, created_ms, updated_ms,
-	case_name, repeat_n, definition_json, world_dir, world_task_id`
+	case_name, repeat_n, definition_json, world_dir, world_task_id, waiting_since_ms`
 
 // InsertEvalTrial records a trial; ErrEvalTrialExists when its eval already
 // has a shadow trial of the same primary run.
@@ -84,7 +87,7 @@ func (s *Store) InsertEvalTrial(ctx context.Context, trial EvalTrial) error {
 	result, err := s.db.NamedExecContext(ctx, `INSERT INTO eval_trials (`+evalTrialColumns+`)
 		VALUES (:id, :eval_name, :eval_json, :eval_digest, :mode, :variant_name, :variant_json, :primary_run_id,
 			:inputs_json, :due_at, :run_id, :status, :reason, :created_ms, :updated_ms,
-			:case_name, :repeat_n, :definition_json, :world_dir, :world_task_id)
+			:case_name, :repeat_n, :definition_json, :world_dir, :world_task_id, :waiting_since_ms)
 		ON CONFLICT DO NOTHING`, trial)
 	if err != nil {
 		return err
@@ -150,6 +153,15 @@ func (s *Store) SetEvalTrialRun(ctx context.Context, id, runID string) (bool, er
 	}
 	n, err := result.RowsAffected()
 	return n == 1, err
+}
+
+// HoldEvalTrial keeps a trial pending on a budget, with its reason, from
+// at: the first hold's time is kept (WaitingSinceMs), so the expiry counts
+// from when the budget first held it.
+func (s *Store) HoldEvalTrial(ctx context.Context, id, reason string, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE eval_trials SET status = 'pending', reason = ?, waiting_since_ms = COALESCE(waiting_since_ms, ?), updated_ms = ?
+		WHERE id = ?`, reason, at.UnixMilli(), time.Now().UnixMilli(), id)
+	return err
 }
 
 // SetEvalTrialStatus sets a trial's state and its reason.
@@ -294,7 +306,7 @@ func (s *Store) PickRotateEvalTrial(ctx context.Context, evalName, runID string,
 		if _, err := tx.NamedExecContext(ctx, `INSERT INTO eval_trials (`+evalTrialColumns+`)
 			VALUES (:id, :eval_name, :eval_json, :eval_digest, :mode, :variant_name, :variant_json, :primary_run_id,
 				:inputs_json, :due_at, :run_id, :status, :reason, :created_ms, :updated_ms,
-			:case_name, :repeat_n, :definition_json, :world_dir, :world_task_id)`, trial); err != nil {
+			:case_name, :repeat_n, :definition_json, :world_dir, :world_task_id, :waiting_since_ms)`, trial); err != nil {
 			return RotateEvalChoice{}, err
 		}
 	}

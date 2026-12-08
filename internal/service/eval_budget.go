@@ -47,6 +47,9 @@ const (
 	EvalSkipRuleLatched = "usage_rule_latched"
 	// EvalBudgetExpired: work waited on its budget for EvalBudgetExpiry.
 	EvalBudgetExpired = "budget_expired"
+	// EvalTokenCaptureExpired: a threshold waited EvalBudgetExpiry for a
+	// token usage capture pass that never came: unknown, never a fail.
+	EvalTokenCaptureExpired = "token_capture_expired"
 )
 
 // EvalBudgetExpiry is how long work waits pending on its budget before it
@@ -332,22 +335,42 @@ func EvalTrialWaits(db *store.Store) EvalBudgetWork { return evalTrialWaits{db: 
 func (w evalTrialWaits) ExpireBudgetWaits(ctx context.Context, before time.Time) error {
 	expired, err := w.db.ExpirePendingEvalTrials(ctx, before, evalBudgetWaits, EvalBudgetExpired)
 	for _, trial := range expired {
+		since := trial.CreatedMs
+		if trial.WaitingSinceMs != nil {
+			since = *trial.WaitingSinceMs
+		}
 		log.Printf("evals: trial %s of %s waited on its budget since %s: skipped (%s)", trial.ID, trial.EvalName,
-			time.UnixMilli(trial.CreatedMs).Format(time.RFC3339), EvalBudgetExpired)
+			time.UnixMilli(since).UTC().Format(time.RFC3339), EvalBudgetExpired)
 	}
 	return err
 }
 
 // ExpireBudgetWaits skips the scores that have waited on a budget since
-// before a time (EvalBudgetWork), and tells of them.
+// before a time (EvalBudgetWork), ends as unknown the thresholds that have
+// waited as long for a token usage capture that never came
+// (EvalTokenCaptureExpired: a re-score with retry errors may score them
+// later), and tells of them.
 func (s *EvalScoring) ExpireBudgetWaits(ctx context.Context, before time.Time) error {
-	expired, err := s.db.ExpirePendingEvalScores(ctx, before, evalBudgetWaits, EvalBudgetExpired)
 	written := &scoresWritten{}
-	for _, score := range expired {
-		written.add(score.RunID, score.EvalName)
+	defer func() { s.Changed(written.payload()) }()
+	var errs []error
+	for _, expiry := range []struct {
+		codes          []string
+		status, reason string
+	}{
+		{evalBudgetWaits, workflowengine.ScoreSkipped, EvalBudgetExpired},
+		{[]string{EvalAwaitingTokenCapture}, workflowengine.ScoreUnknown,
+			fmt.Sprintf("%s: no token usage capture ran within %d days of the run's end", EvalTokenCaptureExpired, int(EvalBudgetExpiry.Hours()/24))},
+	} {
+		expired, err := s.db.ExpirePendingEvalScores(ctx, before, expiry.codes, expiry.status, expiry.reason)
+		if err != nil {
+			errs = append(errs, err)
+		}
+		for _, score := range expired {
+			written.add(score.RunID, score.EvalName)
+		}
 	}
-	s.Changed(written.payload())
-	return err
+	return errors.Join(errs...)
 }
 
 // MeterCeilingCheck is the eval check that warns when an eval's

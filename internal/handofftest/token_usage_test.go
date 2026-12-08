@@ -115,7 +115,9 @@ func TestADeliveryRunsUsageIsAttributedToItsSteps(t *testing.T) {
 	s.tick()
 	check("steward", s.usageNow(t, "LEG-7", "main"), want{"review-loop", "steward/*/watch", "ticket-to-merged-pr", "review", "steward"})
 
-	// Once the loop closed, what its author does is its own step's again.
+	// Once the loop closed, its author's step had long ended: a kept agent's
+	// later requests are not that step's (LEG-908), so they go to a span of
+	// the task and role with no run.
 	rec, err := s.worker.Store.CurrentReviewLoop(ctx, host)
 	if err != nil || rec == nil {
 		t.Fatal(err)
@@ -123,5 +125,8 @@ func TestADeliveryRunsUsageIsAttributedToItsSteps(t *testing.T) {
 	if _, err := s.worker.Reviews.Close(ctx, rec.ID, service.ReviewOutcomeEnded); err != nil {
 		t.Fatal(err)
 	}
-	check("after the review", s.usageNow(t, "LEG-7", "main"), want{"ticket-to-merged-pr", "implement", "ticket-to-merged-pr", "implement", "author"})
+	after := s.usageNow(t, "LEG-7", "main")
+	if after.RunID != "" || after.Workflow != "" || after.StepPath != "" || after.RootRunID != "" || after.Role != "author" || after.TaskID != "LEG-7" {
+		t.Fatalf("after the review: %+v, want the task's author with no run or step", after)
+	}
 }
