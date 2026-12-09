@@ -53,6 +53,30 @@ describe("background shell tiles", () => {
     expect(within(opened).getByText("sleep 2; echo hi; sleep 30", { selector: "pre" })).not.toBeNull()
   })
 
+  // A resumed agent's earlier run left these: nothing tells whether they
+  // still run, so they are never counted or shown as running, nor timed
+  // from the resume (LEG-1036).
+  it("puts a previous run's shells on the shelf, never among the running", () => {
+    const earlier: NativeBackgroundShell = {
+      shellId: "b4", command: "./dev up", description: "Start the local stack instance", status: "previous_run",
+      startedAt: Date.now() - 31 * 60_000, output: { available: true, text: "" },
+    }
+    render(<TileDeck title="Sub-agents and shells" tiles={shellTiles([earlier, running])} layout="grid" focused={null} onFocus={() => {}} />)
+
+    expect(within(screen.getByRole("list", { name: "By state" })).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["■ 1 previous run", "● 1 running"])
+    expect(within(screen.getByRole("list", { name: "Running" })).queryByRole("article", { name: /Start the local stack/ })).toBeNull()
+    const shelved = within(screen.getByRole("list", { name: "Finished" })).getByRole("button", { name: /Start the local stack/ })
+    expect(shelved.textContent).toContain("previous run")
+    expect(shelved.textContent).not.toMatch(/\d+m \d+s/)
+    expect(shelved.textContent).not.toContain("No output yet")
+  })
+
+  it("says none of a previous run's shell's output was read, not that it printed nothing", () => {
+    const earlier: NativeBackgroundShell = { shellId: "b4", command: "./dev up", status: "previous_run", output: { available: true, text: "" } }
+    render(<TileDeck title="Shells" tiles={shellTiles([earlier])} layout="grid" focused={shellTileId("b4")} onFocus={() => {}} />)
+    expect(screen.getByText("None of its output was read: it is from the previous run.")).not.toBeNull()
+  })
+
   it("says a Chimera shell's output is not available yet", () => {
     render(<TileDeck title="Shells" tiles={shellTiles([chimera])} layout="grid" focused={shellTileId("c1")} onFocus={() => {}} />)
     expect(screen.getByText(/Output isn’t available for this agent yet/)).not.toBeNull()

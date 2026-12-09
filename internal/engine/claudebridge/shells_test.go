@@ -351,3 +351,51 @@ func TestAShellsOutputNeverEndsIt(t *testing.T) {
 		t.Fatalf("after its notification = %+v", shell)
 	}
 }
+
+// A shell an earlier run of Claude Code started is not this run's: a
+// resumed, reloaded or restored session gets no notice of its end, so it
+// is shown as the previous run's, never as running (LEG-1036). How those
+// that ended ended still comes from the transcript.
+func TestAnEarlierRunsShellIsThePreviousRunsNotRunning(t *testing.T) {
+	h := shellHarness(t, "")
+	h.mod(hello(map[string]any{"messages": []map[string]any{
+		{"role": "assistant", "text": "", "toolUses": []map[string]any{
+			{"tool_use_id": "toolu_1", "tool": "Bash", "input": map[string]any{"command": "make", "run_in_background": true},
+				"text": backgroundResult("b1", "/gone/tasks/b1.output"), "earlierRun": true},
+			{"tool_use_id": "toolu_2", "tool": "Bash", "input": map[string]any{"command": "./dev up", "run_in_background": true},
+				"text": backgroundResult("b2", "/gone/tasks/b2.output"), "earlierRun": true},
+			{"tool_use_id": "toolu_3", "tool": "Bash", "input": map[string]any{"command": "npm run dev", "run_in_background": true},
+				"text": backgroundResult("b3", "/gone/tasks/b3.output")},
+		}},
+		{"role": "user", "text": taskNotification("b1", "/gone/tasks/b1.output", "completed", "completed (exit code 0)")},
+	}}))
+	shells := h.shells().BackgroundShells
+	if len(shells) != 3 {
+		t.Fatalf("shells = %+v", shells)
+	}
+	if shells[0].Status != "exited" || shells[0].ExitCode == nil || *shells[0].ExitCode != 0 {
+		t.Fatalf("ended shell = %+v", shells[0])
+	}
+	if shells[1].Status != "previous_run" || shells[1].EndedAt != 0 {
+		t.Fatalf("earlier run's shell = %+v", shells[1])
+	}
+	// A call this process made is its own: its shell may well still run.
+	if shells[2].Status != "running" {
+		t.Fatalf("this run's shell = %+v", shells[2])
+	}
+}
+
+// Should the process yet tell of a previous run's shell's end, it ends.
+func TestAPreviousRunsShellEndsWhenTold(t *testing.T) {
+	h := shellHarness(t, "")
+	h.mod(hello(map[string]any{"messages": []map[string]any{
+		{"role": "assistant", "text": "", "toolUses": []map[string]any{
+			{"tool_use_id": "toolu_1", "tool": "Bash", "input": map[string]any{"command": "make", "run_in_background": true},
+				"text": backgroundResult("b1", "/gone/tasks/b1.output"), "earlierRun": true},
+		}},
+	}}))
+	h.mod(promptRow("note-1", "task-notification", taskNotification("b1", "/gone/tasks/b1.output", "killed", "killed"), nil))
+	if shell := h.shells().BackgroundShells[0]; shell.Status != "killed" {
+		t.Fatalf("shell = %+v", shell)
+	}
+}

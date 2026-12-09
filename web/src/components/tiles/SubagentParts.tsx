@@ -55,6 +55,7 @@ const linkTones: Record<TileState, string> = {
   error: "bg-lw-error",
   killed: "bg-lw-text-2",
   interrupted: "bg-lw-text-2",
+  previous: "bg-lw-text-2",
   spawning: "bg-lw-needs",
   waiting: "bg-lw-needs",
 }

@@ -10,7 +10,9 @@
 //   until Chimera lets a mod read a shell's output (CHIM-95); its endpoint
 //   can then serve them as the bridge does, and those win.
 
-export type ShellStatus = "running" | "exited" | "killed"
+// previous_run is a shell an earlier run of a resumed agent started and did
+// not see end: nothing tells whether it still runs, or when it ends.
+export type ShellStatus = "running" | "exited" | "killed" | "previous_run"
 
 export interface NativeShellOutput {
   // False when nothing can read this shell's output.

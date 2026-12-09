@@ -1261,6 +1261,29 @@ func TestABackgroundSubagentFromAResumedSessionReadsAsFinished(t *testing.T) {
 	}
 }
 
+// A subagent call an earlier run left unanswered ended with that run: the
+// resumed session shows it interrupted, never running (LEG-1036). One this
+// process made, unanswered, is still in flight.
+func TestAnEarlierRunsUnansweredSubagentReadsAsInterrupted(t *testing.T) {
+	h := newHarness(t)
+	h.mod(hello(map[string]any{
+		"messages": []map[string]any{
+			{"role": "assistant", "text": "", "toolUses": []map[string]any{
+				{"tool_use_id": "toolu_old", "tool": "Agent", "input": map[string]any{"description": "Audit the tests"}, "earlierRun": true},
+				{"tool_use_id": "toolu_new", "tool": "Agent", "input": map[string]any{"description": "Fix the tests"}},
+			}},
+		},
+	}))
+
+	calls := h.snapshot().ToolCalls
+	if calls[0].Result["reason"] != "interrupted" {
+		t.Fatalf("earlier run's call = %+v, want interrupted", calls[0])
+	}
+	if calls[1].Result != nil {
+		t.Fatalf("this run's call = %+v, want no result yet", calls[1])
+	}
+}
+
 // The live events say when a subagent started and ended, so a tile can show
 // how long it ran.
 func TestSubagentEventsSayWhenItStartedAndEnded(t *testing.T) {
