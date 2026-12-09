@@ -93,11 +93,14 @@ func TestInsideSeatbeltOnlyTheMountsSocketsConnect(t *testing.T) {
 	}
 	plan := f.plan()
 	plan.Mounts = append(plan.Mounts, Mount{Kind: ReadOnly, Path: filepath.Join(dir, "mounted")})
-	connect := `echo | /usr/bin/nc -U `
-	if out, err := runSeatbelt(t, plan, connect+filepath.Join(dir, "mounted", "s")); err != nil {
+	// nc only connects and writes nothing: the server closes each connection
+	// at once, so a write could land after the close and end nc with SIGPIPE
+	// (exit 141) although the connection was allowed.
+	connect := `/usr/bin/nc -U `
+	if out, err := runSeatbelt(t, plan, connect+filepath.Join(dir, "mounted", "s")+" </dev/null"); err != nil {
 		t.Fatalf("the mounted socket: %v %s", err, out)
 	}
-	if out, err := runSeatbelt(t, plan, connect+filepath.Join(dir, "other", "s")); err == nil {
+	if out, err := runSeatbelt(t, plan, connect+filepath.Join(dir, "other", "s")+" </dev/null"); err == nil {
 		t.Fatalf("a socket outside the mounts connected: %s", out)
 	}
 }
@@ -160,4 +163,3 @@ func TestWritesIntoASeatbeltThrowawayCheckoutNeverReachTheHost(t *testing.T) {
 		t.Fatalf("the host's checkout is writable by its own path: %s", out)
 	}
 }
-
