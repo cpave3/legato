@@ -188,6 +188,15 @@ func endConversationRuns(ctx context.Context, tx *sqlx.Tx, executionID, reason, 
 	return err
 }
 
+// InterruptStoppedConversationRuns marks interrupted the runs of an
+// execution that a reload stopped and could not start again (LEG-1035):
+// its agent is kept to resume, as one a crash took.
+func (s *Store) InterruptStoppedConversationRuns(ctx context.Context, executionID string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE agent_conversation_runs SET end_reason = ?
+		WHERE execution_id = ? AND end_reason = ?`, RunInterrupted, executionID, RunStopped)
+	return err
+}
+
 // DismissConversationRuns marks dismissed the interrupted runs of an
 // execution whose interrupted agent the operator dismissed.
 func (s *Store) DismissConversationRuns(ctx context.Context, executionID string) error {

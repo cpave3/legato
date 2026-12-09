@@ -17,6 +17,15 @@ type FakeTmux struct {
 	sessions map[string]bool
 	spawned  []Spawn
 	typed    map[string][]string
+	spawnErr error
+}
+
+// FailSpawns makes every later start of an agent fail with err (nil to
+// start them again).
+func (f *FakeTmux) FailSpawns(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.spawnErr = err
 }
 
 // Spawn is one session an agent was started in.
@@ -48,6 +57,9 @@ func (f *FakeTmux) Typed(name string) []string {
 func (f *FakeTmux) Spawn(name, workDir string, _, _ int, env ...string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.spawnErr != nil {
+		return f.spawnErr
+	}
 	f.sessions[name] = true
 	f.spawned = append(f.spawned, Spawn{Name: name, WorkDir: workDir, Env: append([]string(nil), env...)})
 	return nil

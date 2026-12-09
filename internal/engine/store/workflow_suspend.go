@@ -18,11 +18,18 @@ const WorkflowSuspended = "suspended"
 // end time, since it goes on when its agent is resumed.
 // ErrWorkflowStateConflict when the step no longer waits on its agent.
 func (s *Store) SuspendWorkflowStep(ctx context.Context, runID, path, attemptID, reason string) error {
+	return s.suspendAgentStep(ctx, runID, path, attemptID, reason, "waiting_agent", "running")
+}
+
+// suspendAgentStep suspends an agent step's attempt, the step and its run
+// with reason, in one transaction, from the step's status stepFrom and the
+// run's runFrom. ErrWorkflowStateConflict when any is in another.
+func (s *Store) suspendAgentStep(ctx context.Context, runID, path, attemptID, reason, stepFrom, runFrom string) error {
 	return withTx(ctx, s.db, func(tx *sqlx.Tx) error {
 		return execOneRowEach(ctx, tx,
-			oneRowStmt{`UPDATE workflow_step_attempts SET status = 'suspended', error = ? WHERE id = ? AND run_id = ? AND path = ? AND status = 'waiting_agent'`, []any{reason, attemptID, runID, path}},
-			oneRowStmt{`UPDATE workflow_steps SET status = 'suspended', error = ? WHERE run_id = ? AND path = ? AND status = 'waiting_agent'`, []any{reason, runID, path}},
-			oneRowStmt{`UPDATE workflow_runs SET status = 'suspended', error = ? WHERE id = ? AND current_step_id = ? AND status = 'running'`, []any{reason, runID, path}},
+			oneRowStmt{`UPDATE workflow_step_attempts SET status = 'suspended', error = ? WHERE id = ? AND run_id = ? AND path = ? AND status = ?`, []any{reason, attemptID, runID, path, stepFrom}},
+			oneRowStmt{`UPDATE workflow_steps SET status = 'suspended', error = ? WHERE run_id = ? AND path = ? AND status = ?`, []any{reason, runID, path, stepFrom}},
+			oneRowStmt{`UPDATE workflow_runs SET status = 'suspended', error = ? WHERE id = ? AND current_step_id = ? AND status = ?`, []any{reason, runID, path, runFrom}},
 		)
 	})
 }
@@ -90,4 +97,12 @@ func oneRowChanged(result sql.Result) error {
 		return ErrWorkflowStateConflict
 	}
 	return nil
+}
+
+// SetSuspendedWorkflowStepReason rewrites why a suspended agent step, and
+// its run, are suspended: a reload whose new agent could not start says so
+// in place of "reloading" (LEG-1035). ErrWorkflowStateConflict when the step
+// is no longer suspended.
+func (s *Store) SetSuspendedWorkflowStepReason(ctx context.Context, runID, path, attemptID, reason string) error {
+	return s.suspendAgentStep(ctx, runID, path, attemptID, reason, WorkflowSuspended, WorkflowSuspended)
 }

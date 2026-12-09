@@ -100,11 +100,13 @@ func (s *Server) agentRestartHandler() http.HandlerFunc {
 		default:
 			err = agents.RestartAgent(r.Context(), taskID, resources)
 		}
+		// Told even when the restart failed: one that stopped the agent and
+		// could not start it again keeps it as interrupted (LEG-1035).
+		s.hub.Broadcast(WSMessage{Type: MsgAgentsChanged})
 		if err != nil {
 			s.writeRestartError(w, taskID, err)
 			return
 		}
-		s.hub.Broadcast(WSMessage{Type: MsgAgentsChanged})
 		s.writeJSON(w, http.StatusOK, answer)
 	}
 }

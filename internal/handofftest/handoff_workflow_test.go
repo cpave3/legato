@@ -319,6 +319,31 @@ func TestReloadingAHandoffWorkflowsAgentKeepsItsStep(t *testing.T) {
 	})
 }
 
+// LEG-1035: a reload that stops the agent and cannot start it again keeps
+// it interrupted on its step, which Resume goes on with.
+func TestAFailedReloadOfAHandoffWorkflowsAgentKeepsItInterruptedOnItsStep(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	worker, _, away, h := templateHandoff(t)
+	worker.Tmux.FailSpawns(errors.New("tmux: lost server"))
+	if err := worker.Agents.(service.AgentRestarter).RestartAgent(ctx, away.WorkerTaskID, nil); err == nil || !strings.Contains(err.Error(), "lost server") {
+		t.Fatalf("err = %v; want why", err)
+	}
+	if _, attempt := handoffRun(t, worker, h); attempt.Status != store.WorkflowSuspended || !strings.Contains(attempt.Error, "reload") {
+		t.Fatalf("attempt %+v; want it suspended, saying the reload failed", attempt)
+	}
+	interrupted := worker.Agents.(service.InterruptedAgents)
+	list, err := interrupted.ListInterruptedAgents(ctx)
+	if err != nil || len(list) != 1 || list[0].TaskID != away.WorkerTaskID {
+		t.Fatalf("interrupted = %+v, %v; want the card's agent", list, err)
+	}
+	worker.Tmux.FailSpawns(nil)
+	if err := interrupted.ResumeInterruptedAgent(ctx, away.WorkerTaskID, false); err != nil {
+		t.Fatal(err)
+	}
+	stillOnItsStep(t, worker, away, h)
+}
+
 func TestAnInterruptedHandoffWorkflowAgentResumesOnItsStep(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
