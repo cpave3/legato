@@ -455,6 +455,7 @@ func (a *agentService) runSpawnOptions(ctx context.Context, kind string, sandbox
 	if sandboxed != nil {
 		opt.Unsandboxed = !*sandboxed
 		opt.DockerHostNetwork = a.keptDockerHostNetwork(dockerHostNetwork, *sandboxed)
+		opt.hostNetworkKept = opt.DockerHostNetwork
 	}
 	var resources []string
 	if executionID != "" {

@@ -279,6 +279,11 @@ type AgentSpawnOptions struct {
 	// hostNetworkOff is set when the operator restarts the agent without
 	// the host network: its repository's grant does not give it back.
 	hostNetworkOff bool
+	// hostNetworkKept is set when DockerHostNetwork is carried from the
+	// agent's last run (a reload or a resume), not asked for: where a
+	// request would be refused it is dropped instead, and the repository's
+	// grant gives it back while the repository is listed.
+	hostNetworkKept bool
 	// Holder is the name the agent claims and closes its ticket under
 	// (LEGATO_HOLDER): a handed-off agent's is the main's task ID, which a
 	// tracker's holder rule prefers over LEGATO_TASK_ID.

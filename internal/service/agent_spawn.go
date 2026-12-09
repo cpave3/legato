@@ -260,12 +260,16 @@ func (s *agentSpawn) checkTool(ctx context.Context) error {
 // checkAllowed refuses what this Legato, or the kind of agent, does not
 // allow.
 func (s *agentSpawn) checkAllowed() error {
-	a, opt := s.a, s.opt
-	if opt.DockerHostNetwork {
-		if err := a.checkDockerHostNetwork(s.reeve, s.named, opt); err != nil {
-			return err
+	a := s.a
+	if s.opt.DockerHostNetwork {
+		if err := a.checkDockerHostNetwork(s.reeve, s.named, s.opt); err != nil {
+			if !s.opt.hostNetworkKept {
+				return err
+			}
+			s.opt.DockerHostNetwork = false
 		}
 	}
+	opt := s.opt
 	if opt.Unattended {
 		if a.sandbox == nil {
 			return errors.New("Legato's sandbox is off here, and an unattended agent runs only in it")
@@ -708,7 +712,8 @@ func (s *agentSpawn) recordSession(ctx context.Context) error {
 		Role:        opt.Role,
 		Sandboxed:   s.sandboxed,
 		Slot:        s.slot,
-		// Checked by checkAllowed: only a sandboxed agent of the operator's has it.
+		// Checked by checkAllowed when asked for (or kept), granted by
+		// the repository's default in buildSandbox otherwise.
 		DockerHostNetwork: opt.DockerHostNetwork,
 	}
 	if opt.ParentTaskID != "" {

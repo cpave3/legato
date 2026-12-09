@@ -251,3 +251,49 @@ func TestReloadingWithoutTheHostNetworkOverridesTheRepository(t *testing.T) {
 		t.Fatal("turning it off left it on")
 	}
 }
+
+// A workflow agent has the host network only from its repository, which a
+// request may not give it: a reload or a resume must not replay it as one.
+func TestAWorkflowAgentKeepsItsRepositorysHostNetworkThroughAReloadAndAResume(t *testing.T) {
+	f, docker, autopilot, _ := repoHostNetworkFixture(t)
+	ctx := context.Background()
+	opt := AgentSpawnOptions{AgentKind: "claude-code", WorkingDir: autopilot, WorkflowRunID: "run-1"}
+	createTask(t, f.store, "task-w")
+	if err := f.svc.SpawnAgent(ctx, "task-w", 0, 0, opt); err != nil {
+		t.Fatal(err)
+	}
+	f.reportConversation(t, "task-w", autopilot)
+	if err := f.svc.(AgentRestarter).RestartAgent(ctx, "task-w", nil); err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if s := f.execution(t, "task-w"); !s.DockerHostNetwork || !docker.HostNetwork(s.ExecutionID) {
+		t.Fatal("the reloaded workflow agent lost the host network")
+	}
+
+	f.interruptedAgent(t, "task-i", autopilot, true, AgentSpawnOptions{AgentKind: "claude-code", WorkingDir: autopilot, WorkflowRunID: "run-2"})
+	if err := f.interrupted().ResumeInterruptedAgent(ctx, "task-i", false); err != nil {
+		t.Fatalf("resume: %v", err)
+	}
+	if s := f.execution(t, "task-i"); !s.DockerHostNetwork {
+		t.Fatal("the resumed workflow agent lost the host network")
+	}
+}
+
+// Kept from before, the host network is dropped where a request would be
+// refused and the repository no longer grants it.
+func TestAKeptHostNetworkIsDroppedOnceTheRepositoryNoLongerGrantsIt(t *testing.T) {
+	f, docker, autopilot, _ := repoHostNetworkFixture(t)
+	ctx := context.Background()
+	createTask(t, f.store, "task-w")
+	if err := f.svc.SpawnAgent(ctx, "task-w", 0, 0, AgentSpawnOptions{AgentKind: "claude-code", WorkingDir: autopilot, WorkflowRunID: "run-1"}); err != nil {
+		t.Fatal(err)
+	}
+	f.reportConversation(t, "task-w", autopilot)
+	docker.HostNetworkRepos = nil
+	if err := f.svc.(AgentRestarter).RestartAgent(ctx, "task-w", nil); err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if s := f.execution(t, "task-w"); s.DockerHostNetwork || docker.HostNetwork(s.ExecutionID) {
+		t.Fatal("the workflow agent kept the host network its repository no longer grants")
+	}
+}
