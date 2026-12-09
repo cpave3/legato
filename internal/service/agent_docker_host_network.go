@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // ErrDockerHostNetwork means an agent was asked to have the host network
@@ -67,4 +68,29 @@ func (a *agentService) CheckDockerHostNetwork(ctx context.Context, taskID string
 	}
 	reeve := taskID != "" && IsReeveTask(ctx, a.store, taskID)
 	return a.checkDockerHostNetwork(reeve, IsNamedSlot(opt.Slot), opt)
+}
+
+// repoGrantsHostNetwork says whether the repository the agent works in
+// gives its containers the host network (agents.sandbox.docker.
+// host_network_repos). It is a default, not a request: where it cannot
+// apply the agent starts without it. Unlike a request it reaches a
+// workflow's agents, unattended ones and named slots too, since the
+// operator named the repository; never the Reeve, a swarm's agents, a
+// blind or read-only agent, or a trial's.
+func (s *agentSpawn) repoGrantsHostNetwork() bool {
+	a, opt := s.a, s.opt
+	if !s.sandboxed || a.sandbox == nil || a.sandbox.Docker == nil || opt.hostNetworkOff {
+		return false
+	}
+	repo, ok := strings.CutPrefix(s.repositoryKey, "repo:")
+	if !ok || !a.sandbox.Docker.GrantsHostNetwork(repo) {
+		return false
+	}
+	return !s.reeve && !s.isSwarm() && opt.SubtaskID == "" && !opt.Blind && !opt.ReadOnlyCheckout && opt.EvalMark == ""
+}
+
+// wantsRepositoryHostNetwork says whether some repository grants the host
+// network, so a spawn must work out which repository it is in.
+func (a *agentService) wantsRepositoryHostNetwork() bool {
+	return a.sandbox != nil && a.sandbox.Docker != nil && len(a.sandbox.Docker.HostNetworkRepos) > 0
 }

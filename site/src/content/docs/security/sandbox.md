@@ -188,6 +188,23 @@ The choice stays with the agent when you reload it or resume it after Legato res
 
 It is refused, not silently ignored, for an agent outside the sandbox, when Docker in the sandbox is off, and for [the Reeve](/legato/using/reeve/), swarm agents and workflow agents. For the Reeve, starting an agent with it, or changing it for a running agent, is a risky change.
 
+### The host network for a repository's agents
+
+When every agent in one repository needs it, name the repository instead of ticking it each time:
+
+```yaml
+agents:
+  sandbox:
+    docker:
+      enabled: true
+      host_network_repos:
+        - autopilot-dev/autopilot
+```
+
+Each agent that works in that repository then starts with the host network for its containers: an agent in a fresh clone of it, in any checkout or worktree whose `origin` is that repository, or on a card whose code context names it. Workflow agents get it too, which they cannot ask for one by one, and so do unattended agents and agents Legato starts in a named slot. Agents in any other repository do not. The repository is found as for [repository resources](/legato/agent-tools/resources/), and written as `owner/name` or as a Git remote address. Restart Legato after changing the list. For the Reeve, changing it is a risky change, as changing a clone hook is.
+
+It is a default, not a request: where it cannot apply, the agent starts without it instead of being refused. The Reeve, swarm agents, blind and read-only agents, eval trials, agents outside the sandbox, and every agent while Docker in the sandbox is off never get it from the list. The agent is marked **host network** as above, and **Reload without host network** takes it away from that run; the next reload or restart of the agent gives it back while the repository is listed.
+
 **What it weakens.** The sandbox already shares your network, so the agent's own processes reach your loopback services: Legato's web API, its credential proxy, other agents' published ports, and anything else listening on `127.0.0.1`. A container on the host network reaches the same services, because it is no longer on a network of its own. With `publish: loopback`, ports a host-network container listens on are not published. They are open on every address the container binds, as they would be for a program the agent runs itself.
 
 What it adds is the container's own root user, inside your network. With a rootful daemon (Docker as root), that root user could read the traffic on your machine, including Legato's token on loopback. It could also take ports below 1024, or change your interfaces, routes and firewall. Legato blocks these:
@@ -195,6 +212,8 @@ What it adds is the container's own root user, inside your network. With a rootf
 - It drops `NET_RAW` and `NET_BIND_SERVICE` from every host-network container.
 - It refuses `--cap-add NET_ADMIN`, `NET_RAW` or `NET_BIND_SERVICE` on one, even when `cap_add` lists it.
 - It refuses `net.*` sysctls on one, because they would change your machine's network settings, not the container's.
+
+A repository in `host_network_repos` weakens this for every agent that works in it, workflow agents included, and so for anything those agents are asked to do: a ticket, a pull request or a page they read could lead one to start such a container. Name only repositories whose stack needs it, and prefer a rootless daemon for them.
 
 With a rootless daemon (rootless Docker, or Podman as your user), the container's root user is only your user, and its capabilities do not apply to your network. Dropping them changes nothing there. On either kind of daemon, everything else stays refused, and so do the host's PID, IPC, UTS, user and cgroup namespaces.
 

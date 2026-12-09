@@ -107,6 +107,7 @@ var registry = []Setting{
 	{Key: "agents.sandbox.docker.host", Title: "Docker daemon", Help: "The daemon the socket passes requests to: unix:///path or tcp://host:port without TLS.", DefaultLabel: "DOCKER_HOST, else the Docker context", Kind: KindString, Class: ClassRisky, Mode: ModeRestart},
 	{Key: "agents.sandbox.docker.cap_add", Title: "Capabilities containers may add", Help: "Capabilities a container may add, such as SYS_PTRACE. Ones that reach the host, such as SYS_ADMIN, are refused. Empty, none.", Kind: KindStrings, Class: ClassRisky, Mode: ModeRestart},
 	{Key: "agents.sandbox.docker.publish", Title: "Published ports bind to", Help: "loopback puts every published port on 127.0.0.1, which agents still reach; any binds what the agent asks for.", Kind: KindEnum, Enum: []string{"loopback", "any"}, Class: ClassRisky, Mode: ModeRestart},
+	{Key: "agents.sandbox.docker.host_network_repos", Title: "Repositories whose agents get the host network", Help: "Repositories (owner/name) whose agents' containers may use the host's network, a workflow's agents included, as if each were started with the host network. Never the Reeve, a swarm's, a blind or read-only agent. Empty, none.", Kind: KindStrings, Class: ClassRisky, Mode: ModeRestart},
 
 	// Subscription usage.
 	{Key: "usage.fallback_profile", Title: "Fallback profile", Help: "The usage profile for new work when no usage rule matches. Empty keeps the usual defaults.", Kind: KindString, Class: ClassChange, Mode: ModeLive},

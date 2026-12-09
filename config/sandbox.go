@@ -50,6 +50,10 @@ type SandboxDockerConfig struct {
 	// Publish is where published ports bind: loopback (127.0.0.1, the
 	// default) or any.
 	Publish string `yaml:"publish"`
+	// HostNetworkRepos are repositories whose agents' containers may use
+	// the host's network by default, a workflow's agents included. Load
+	// keeps each normalised as host/owner/name, once.
+	HostNetworkRepos []string `yaml:"host_network_repos"`
 }
 
 // hostCapabilities reach past a container's namespaces to the host kernel,
@@ -80,6 +84,17 @@ func normalizeSandboxDocker(d *SandboxDockerConfig) error {
 		}
 	}
 	d.CapAdd = caps
+	var repos []string
+	for i, raw := range d.HostNetworkRepos {
+		repo, ok := NormalizeRepository(raw)
+		if !ok {
+			return fmt.Errorf("agents.sandbox.docker.host_network_repos[%d] %q: want owner/name, host/owner/name or a Git remote address", i, raw)
+		}
+		if !slices.Contains(repos, repo) {
+			repos = append(repos, repo)
+		}
+	}
+	d.HostNetworkRepos = repos
 	return nil
 }
 

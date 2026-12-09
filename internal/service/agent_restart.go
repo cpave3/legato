@@ -155,8 +155,11 @@ func (a *agentService) restartAgentWith(ctx context.Context, taskID string, reso
 	}
 	opt := AgentSpawnOptions{Start: change.startKind(), AgentKind: session.AgentKind, Resources: resources, Ephemeral: task.Ephemeral, Unsandboxed: !sandboxed,
 		DockerHostNetwork: a.keptDockerHostNetwork(session.DockerHostNetwork, sandboxed)}
+	opt.hostNetworkKept = opt.DockerHostNetwork
 	if change.hostNetwork != nil {
 		opt.DockerHostNetwork = *change.hostNetwork
+		opt.hostNetworkKept = false
+		opt.hostNetworkOff = !*change.hostNetwork
 		if opt.DockerHostNetwork {
 			// Checked before the agent is stopped, as SpawnAgent checks it.
 			if err := a.checkDockerHostNetwork(IsReeveTask(ctx, a.store, taskID), false, opt); err != nil {

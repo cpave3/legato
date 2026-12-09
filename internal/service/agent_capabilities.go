@@ -219,9 +219,10 @@ func (c CapabilityFolders) Sweep(ctx context.Context, statusOf ExecutionStatus) 
 
 // needsRepositoryKey says whether a spawn works out the repository it
 // works in for something other than its project's learnings and guidance:
-// the repository's own resources, or the capability request.
+// the repository's own resources, the capability request, or the host
+// network a repository grants.
 func (a *agentService) needsRepositoryKey() bool {
-	return a.repoResources != nil || a.capabilities != nil || a.managedHooks != nil
+	return a.repoResources != nil || a.capabilities != nil || a.managedHooks != nil || a.wantsRepositoryHostNetwork()
 }
 
 // handoffPurpose is the purpose of the handoff a spawn is for: the

@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -36,9 +37,19 @@ type SandboxDocker struct {
 	// Cleaner removes an execution's containers, networks and volumes when
 	// it ends.
 	Cleaner DockerCleaner
+	// HostNetworkRepos are the repositories (host/owner/name, as
+	// config.NormalizeRepository spells them) whose agents' containers get
+	// the host network by default (agents.sandbox.docker.host_network_repos).
+	HostNetworkRepos []string
 
 	mu        sync.Mutex
 	lastSweep string // the sweep's last failure, logged once
+}
+
+// GrantsHostNetwork says whether agents working in repo (host/owner/name)
+// get the host network for their containers by default.
+func (d *SandboxDocker) GrantsHostNetwork(repo string) bool {
+	return d != nil && repo != "" && slices.Contains(d.HostNetworkRepos, repo)
 }
 
 func (d *SandboxDocker) executionDir(executionID string) string {

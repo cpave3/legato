@@ -347,6 +347,17 @@
       "mode": "restart"
     },
     {
+      "key": "agents.sandbox.docker.host_network_repos",
+      "title": "Repositories whose agents get the host network",
+      "section": "sandbox",
+      "group": "Docker",
+      "help": "Repositories (owner/name) whose agents' containers may use the host's network, a workflow's agents included, as if each were started with the host network. Never the Reeve, a swarm's, a blind or read-only agent. Empty, none.",
+      "description": "Repositories (owner/name) whose agents' containers may use the host's network, a workflow's agents included, as if each were started with the host network. Never the Reeve, a swarm's, a blind or read-only agent. Empty, none.",
+      "kind": "strings",
+      "class": "risky",
+      "mode": "restart"
+    },
+    {
       "key": "usage.fallback_profile",
       "title": "Fallback profile",
       "section": "usage",

@@ -217,6 +217,7 @@ How Legato runs the agents it starts. See [Agents](/legato/using/agents/).
 | `agents.sandbox.docker.host` | string | your `DOCKER_HOST`, else your Docker context, else `unix:///var/run/docker.sock` | The daemon the socket passes requests to: `unix:///path` or `tcp://host:port` without TLS. A rootless Docker's or Podman's socket works too. |
 | `agents.sandbox.docker.cap_add` | list of strings | none | Capabilities a container may add with `--cap-add`, such as `SYS_PTRACE`. Capabilities that reach the host, such as `SYS_ADMIN` and `ALL`, stop Legato loading the file. |
 | `agents.sandbox.docker.publish` | string | `loopback` | Where published ports bind: `loopback` puts every published port on `127.0.0.1`, which agents reach since they share your network; `any` binds what the agent asks for. |
+| `agents.sandbox.docker.host_network_repos` | list of strings | none | Repositories (`owner/name`, `host/owner/name` or a Git remote address) whose agents' containers may use the host's network, workflow agents included, as if each were started with the host network. Never the Reeve, swarm agents, blind or read-only agents. See [The host network for a repository's agents](/legato/security/sandbox/#the-host-network-for-a-repositorys-agents). |
 
 ```yaml
 agents:
