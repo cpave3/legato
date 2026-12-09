@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,40 +73,23 @@ var ErrCommandSandbox = errors.New("commands run only in Legato's sandbox, which
 // RunCommand runs a command in a sandbox of its own and waits for it; it
 // stops when ctx ends or the command's time is up.
 func (s PluginSandbox) RunCommand(ctx context.Context, command SandboxedCommand) (*CommandRunResult, error) {
-	if s.Backend == nil {
-		return nil, ErrCommandSandbox
-	}
-	if err := s.Backend.Available(); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrCommandSandbox, err)
+	if err := s.commandSandboxAvailable(); err != nil {
+		return nil, err
 	}
 	in, err := s.commandInput(command)
 	if err != nil {
 		return nil, err
 	}
-	scratch, err := makePluginScratch(in)
+	scratch, out, err := makeCommandScratch(in)
 	if err != nil {
 		return nil, err
 	}
-	sweepCommandScratch(scratch)
 	defer func() {
 		if err := scratch.Remove(in.ExecutionID); err != nil {
 			log.Printf("workflows: removing a command's scratch folder: %v", err)
 		}
 	}()
-	out := filepath.Join(scratch.Tmp(in.ExecutionID), filepath.Base(CommandStepOut))
-	if err := os.MkdirAll(out, 0o700); err != nil {
-		return nil, err
-	}
-	plan, err := BuildSandboxPlan(in)
-	if err != nil {
-		return nil, err
-	}
-	plan.Setenv["HOME"], plan.Setenv["GIT_OPTIONAL_LOCKS"], plan.Setenv["PATH"] = in.Home, "0", commandPath(in.Home)
-	for name, value := range command.Env {
-		plan.Setenv[name] = value
-	}
-	plan.Setenv["LEGATO_STEP_OUT"] = CommandStepOut
-	argv, err := s.Backend.Wrap(plan, []string{"/bin/sh", "-c", command.Script})
+	argv, err := s.commandArgv(in, command)
 	if err != nil {
 		return nil, err
 	}
@@ -113,16 +97,60 @@ func (s PluginSandbox) RunCommand(ctx context.Context, command SandboxedCommand)
 	if err != nil {
 		return nil, err
 	}
-	// The out folder outlives the scratch: the caller reads it, then
-	// removes it.
-	kept, err := os.MkdirTemp(filepath.Dir(scratch.Dir(in.ExecutionID)), commandScratchPrefix+"out-")
+	kept, err := keepCommandOut(scratch, in.ExecutionID, out)
+	if err != nil {
+		return nil, err
+	}
+	return &CommandRunResult{ExitCode: run.ExitCode, Stdout: run.Stdout, Stderr: run.Stderr, Truncated: run.Truncated, TimedOut: run.TimedOut, OutDir: kept}, nil
+}
+
+// commandSandboxAvailable is ErrCommandSandbox when there is no sandbox
+// to run a command in.
+func (s PluginSandbox) commandSandboxAvailable() error {
+	if s.Backend == nil {
+		return ErrCommandSandbox
+	}
+	if err := s.Backend.Available(); err != nil {
+		return fmt.Errorf("%w: %w", ErrCommandSandbox, err)
+	}
+	return nil
+}
+
+// makeCommandScratch makes a command's empty home and /tmp, with the out
+// folder in its /tmp, and removes what crashed commands left.
+func makeCommandScratch(in SandboxPlanInput) (SandboxScratch, string, error) {
+	scratch, err := makePluginScratch(in)
+	if err != nil {
+		return scratch, "", err
+	}
+	sweepCommandScratch(scratch)
+	out := filepath.Join(scratch.Tmp(in.ExecutionID), filepath.Base(CommandStepOut))
+	return scratch, out, os.MkdirAll(out, 0o700)
+}
+
+// commandArgv is the command wrapped in its sandbox, with its environment.
+func (s PluginSandbox) commandArgv(in SandboxPlanInput, command SandboxedCommand) ([]string, error) {
+	plan, err := BuildSandboxPlan(in)
+	if err != nil {
+		return nil, err
+	}
+	plan.Setenv["HOME"], plan.Setenv["GIT_OPTIONAL_LOCKS"], plan.Setenv["PATH"] = in.Home, "0", commandPath(in.Home)
+	maps.Copy(plan.Setenv, command.Env)
+	plan.Setenv["LEGATO_STEP_OUT"] = CommandStepOut
+	return s.Backend.Wrap(plan, []string{"/bin/sh", "-c", command.Script})
+}
+
+// keepCommandOut moves the out folder out of the scratch, which goes when
+// the command ends: the caller reads it, then removes its parent.
+func keepCommandOut(scratch SandboxScratch, executionID, out string) (string, error) {
+	kept, err := os.MkdirTemp(filepath.Dir(scratch.Dir(executionID)), commandScratchPrefix+"out-")
 	if err == nil {
 		err = os.Rename(out, filepath.Join(kept, "out"))
 	}
 	if err != nil {
-		return nil, fmt.Errorf("keeping the command's out folder: %w", err)
+		return "", fmt.Errorf("keeping the command's out folder: %w", err)
 	}
-	return &CommandRunResult{ExitCode: run.ExitCode, Stdout: run.Stdout, Stderr: run.Stderr, Truncated: run.Truncated, TimedOut: run.TimedOut, OutDir: filepath.Join(kept, "out")}, nil
+	return filepath.Join(kept, "out"), nil
 }
 
 // commandPath is a command's PATH: the toolchains it is shown, then the

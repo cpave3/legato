@@ -78,26 +78,32 @@ func (l *lazyGitHub) get() (*gh.Client, error) {
 	return l.client, l.err
 }
 
+// withGitHub calls read with the client, once it is made.
+func withGitHub[T any](l *lazyGitHub, read func(*gh.Client) (T, error)) (T, error) {
+	client, err := l.get()
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return read(client)
+}
+
 // lazyPRStates reads pull requests' states for github.pr.wait.
 type lazyPRStates struct{ github *lazyGitHub }
 
 func (l lazyPRStates) PullRequestState(ctx context.Context, repo string, number int) (service.PRState, error) {
-	client, err := l.github.get()
-	if err != nil {
-		return service.PRState{}, err
-	}
-	return service.GitHubPRStates{Client: client}.PullRequestState(ctx, repo, number)
+	return withGitHub(l.github, func(client *gh.Client) (service.PRState, error) {
+		return service.GitHubPRStates{Client: client}.PullRequestState(ctx, repo, number)
+	})
 }
 
 // lazyCommandPRs reads pull requests for command.run steps (LEG-1033).
 type lazyCommandPRs struct{ github *lazyGitHub }
 
 func (l lazyCommandPRs) CommandPR(ctx context.Context, repo string, number int) (service.CommandPR, error) {
-	client, err := l.github.get()
-	if err != nil {
-		return service.CommandPR{}, err
-	}
-	return service.GitHubCommandPRs{Client: client}.CommandPR(ctx, repo, number)
+	return withGitHub(l.github, func(client *gh.Client) (service.CommandPR, error) {
+		return service.GitHubCommandPRs{Client: client}.CommandPR(ctx, repo, number)
+	})
 }
 
 // commandRunExecutor is command.run (LEG-1033): commands in a plugin

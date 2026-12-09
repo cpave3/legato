@@ -162,10 +162,8 @@ func NewWorkflowServiceWithOutputs(s *store.Store, executors []WorkflowExecutor,
 	}
 	service := &WorkflowService{store: s, executors: registry, collector: NewWorkflowOutputCollector(s, dataDir)}
 	// A command settles its own step when it ends (LEG-1033).
-	for _, executor := range executors {
-		if command, ok := executor.(*CommandRunExecutor); ok {
-			command.workflows = service
-		}
+	if command, ok := registry[CommandRunStepType].(*CommandRunExecutor); ok {
+		command.workflows = service
 	}
 	// An executor that makes files of its own keeps them as the run's
 	// (plan.read).
