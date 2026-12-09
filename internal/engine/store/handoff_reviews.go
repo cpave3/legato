@@ -725,6 +725,9 @@ func insertReviewLoopPass(ctx context.Context, tx *sqlx.Tx, l *ReviewLoop, p Han
 	case !errors.Is(err, sql.ErrNoRows):
 		return err
 	}
+	if err := refuseInFlight(ctx, tx, l.ID); err != nil {
+		return err
+	}
 	record := ReviewLoopPass{LoopID: l.ID, Pass: p.Pass, StepPath: l.StepPath, State: p.State, Verdict: p.Verdict, Summary: p.Summary,
 		Reason: p.Reason, ExecutionID: p.ExecutionID, ReviewerSettings: p.ReviewerSettings, Checkout: p.Checkout, HeadSHA: p.HeadSHA, Pins: pinsOf(prs),
 		PostingStartedAt: p.PostingStartedAt, Attempts: p.PostAttempts, Attempt: p.Attempt, StartedAt: p.StartedAt, EndedAt: p.EndedAt}
@@ -890,6 +893,26 @@ func updateReviewLoopPass(ctx context.Context, tx *sqlx.Tx, loopID string, p Han
 		execution_id = ?, reviewer_settings = ?, ended_at = ? WHERE loop_id = ? AND pass = ?`,
 		p.State, p.Verdict, p.Summary, p.Reason, p.ExecutionID, p.ReviewerSettings, p.EndedAt, loopID, p.Pass)
 	return err
+}
+
+// EndStrayHandoffReviewPass ends a pass left in flight that nothing moves
+// on (its reviewer gone while its loop was elsewhere) as unable, with
+// reason and its end, in one write that holds only while the pass is still
+// in flight under executionID: a pass that moved on meanwhile, or that a new
+// reviewer took, is left as it is. It says whether it ended the pass.
+func (s *Store) EndStrayHandoffReviewPass(ctx context.Context, taskID string, pass int, executionID, reason, at string) (bool, error) {
+	ended := false
+	err := s.reviewWrite(ctx, taskID, false, func(tx *sqlx.Tx, l *ReviewLoop) error {
+		result, err := tx.ExecContext(ctx, `UPDATE review_loop_passes SET state = 'unable', reason = ?, ended_at = ?
+			WHERE loop_id = ? AND pass = ? AND execution_id = ? AND state IN `+reviewLoopInFlight, reason, at, l.ID, pass, executionID)
+		if err != nil {
+			return err
+		}
+		n, _ := result.RowsAffected()
+		ended = n > 0
+		return nil
+	})
+	return ended, err
 }
 
 // SetHandoffReviewPassPosting writes how a pass's post stands: when it was

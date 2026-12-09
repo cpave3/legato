@@ -698,6 +698,10 @@ func (loop *WorkLoopFact) slowPass(l WorkLimits, now time.Time) *workStalling {
 func (loop *WorkLoopFact) unstartedPass(l WorkLimits) *workStalling {
 	s := &workStalling{rule: WorkRulePassUnstarted, mark: fmt.Sprint(loop.passAt()), after: l.scaled(workStallFreeSlot),
 		why: fmt.Sprintf("Review pass %d hasn't started, though nothing holds it back", loop.passAt()), nudge: WorkActStartPass, label: "Start the pass"}
+	if loop.Phase == ReviewPhaseReady && loop.Reason != "" {
+		// What refused its start (LEG-1040).
+		s.why = fmt.Sprintf("Review pass %d hasn't started: %s", loop.passAt(), loop.Reason)
+	}
 	switch {
 	case loop.Phase == ReviewPhaseWaitingForReviewer:
 		s.since = loop.SlotFreeSince
