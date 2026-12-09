@@ -78,6 +78,8 @@ type Server struct {
 	sparklineBuckets      int
 	ntfyConfigured        bool
 	voiceSvc              VoiceService
+	localVoice            LocalVoiceService
+	localVoiceActive      bool
 	voiceAutoSend         bool
 	reviews               ReviewService
 	briefPoster           ReviewBriefPoster
@@ -327,6 +329,8 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/macros/{name}/reset", s.macroActionHandler("reset"))
 	mux.HandleFunc("/api/macros/{name}/rename", s.macroActionHandler("rename"))
 	mux.HandleFunc("/api/voice/transcribe", s.voiceTranscribeHandler())
+	mux.HandleFunc("/api/voice/local", s.localVoiceHandler())
+	mux.HandleFunc("POST /api/voice/local/setup", s.localVoiceSetupHandler())
 	mux.HandleFunc("/api/remote/search", s.remoteSearchHandler())
 	mux.HandleFunc("/api/remote/import", s.remoteImportHandler())
 	mux.HandleFunc("/api/repo/detect", s.detectRepoHandler())

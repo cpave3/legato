@@ -337,8 +337,13 @@ Dictate to an agent: press `v` in the TUI's agents view to start recording and a
 
 | Setting | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `voice.enabled` | bool | `false` | Turns dictation on. Without `voice.whisper_url` it stays off. |
+| `voice.enabled` | bool | `false` | Turns dictation on. It stays off without `voice.whisper_url`, unless `voice.backend` is `local`. |
+| `voice.backend` | `wyoming`, `local` | `wyoming` | What turns speech into text. `wyoming` sends it to the server at `voice.whisper_url`. `local` runs Cohere Transcribe 2 on this machine, after you set it up. See [Local transcription](/legato/using/reeve/#local-transcription). |
 | `voice.whisper_url` | string | none | The Wyoming address of the whisper server, such as `tcp://192.168.1.220:10300`. A bare `host:port` works too. It can be the Whisper that Home Assistant Assist already uses; Legato's requests and Assist's then wait for each other. |
+| `voice.language` | string | `en` | The language you speak, as a code such as `en` or `de`, or `auto` to detect it. Cohere Transcribe 2 knows 14 languages. |
+| `voice.local.model` | `transcribe-2`, `transcribe-2-nano` | by accelerator | The local model. `transcribe-2` (2B) needs a GPU for dictation; `transcribe-2-nano` (450M) runs about 5 times faster than real time on a CPU. Unset, the 2B model on a GPU and Nano on a CPU. |
+| `voice.local.quant` | `q4_k`, `q5_k`, `q6_k`, `q8_0`, `f16` | `q8_0` | The local model's quantisation. Smaller files are faster and a little less accurate. |
+| `voice.local.accelerator` | `auto`, `cpu`, `vulkan`, `cuda`, `hip`, `metal` | `auto` | What the local model runs on. `auto` takes CUDA with an NVIDIA driver, Vulkan with another GPU, Metal on Apple silicon, else the CPU. |
 | `voice.autosend` | bool | `false` | Sends the text as a message. When `false`, Legato types the text into the agent's terminal without pressing Enter, so you can finish it there. |
 | `voice.mic_device` | string | `default` | The ALSA device to record from, such as `hw:1,0`. |
 

@@ -65,6 +65,7 @@ export const settingsCards: (Place & { id: string; title: string; terms: string;
   { id: "needs-you-rail", title: "Attention rail", section: "attention", group: "Attention rail", terms: "rail attention needs you" },
   { id: "browser-notifications", title: "In this browser", section: "attention", group: "Notify me", terms: "push approvals alert browser notifications", scope: "This browser" },
   { id: "ntfy", title: "On your phone, by ntfy", section: "attention", group: "Notify me", terms: "ntfy push phone topic server token", after: true },
+  { id: "local-voice", title: "Local transcription", section: "input", group: "Dictation", terms: "voice dictation transcription local cohere transcribe model gpu vulkan cuda download whisper", after: true },
   { id: "keyboard", title: "Keyboard and prompt detection", section: "input", group: "This browser", terms: "switch modifier shortcuts approval terminal", scope: "This browser" },
   { id: "knowledge-health", title: "Knowledge base health", section: "knowledge", group: leadGroup, terms: "knowledge health vault scan pages conflicted sync" },
   { id: "repositories", title: "Repositories", section: "repositories", group: "Repositories and folders", terms: "repositories workflows.repositories clone folder" },

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/events"
@@ -75,7 +76,9 @@ func TestServeTranscribesAndReportsVoiceWhenVoiceIsOn(t *testing.T) {
 
 	srv := server.New(nil, nil, nil, ":0")
 	srv.SetAuthToken("secret")
-	wireReeveVoice(srv, cfg, db, nil, nil, newVoiceService(cfg, nil, nil))
+	voice, stop := newVoiceService(cfg, db, nil, nil)
+	t.Cleanup(stop)
+	wireReeveVoice(srv, cfg, db, nil, nil, voice)
 
 	call := func(method, path, body string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
@@ -93,8 +96,41 @@ func TestServeTranscribesAndReportsVoiceWhenVoiceIsOn(t *testing.T) {
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &status) != nil {
 		t.Fatalf("status: %d %s", rec.Code, rec.Body)
 	}
-	if !status.Transcription.Enabled {
+	if !status.Transcription.Enabled || status.Transcription.Backend != "wyoming" {
 		t.Fatalf("status: %+v", status)
+	}
+	if rec := call(http.MethodGet, "/api/voice/local", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"active":false`) {
+		t.Fatalf("local transcription is offered for setup even under Wyoming: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestTranscriptionBackendFollowsVoiceBackend(t *testing.T) {
+	t.Parallel()
+	cfg := &config.Config{}
+	cfg.Voice.Enabled = true
+	cfg.Voice.WhisperURL = "tcp://127.0.0.1:1"
+	backend, stop := transcriptionBackend(cfg, nil)
+	stop()
+	if _, ok := backend.(*service.WyomingBackend); !ok {
+		t.Fatalf("with a Whisper address and no backend named: %T", backend)
+	}
+	cfg.Voice.Backend = "local"
+	backend, stop = transcriptionBackend(cfg, nil)
+	if _, ok := backend.(*service.LocalVoice); !ok {
+		t.Fatalf("voice.backend local: %T", backend)
+	}
+	done := make(chan struct{})
+	go func() { stop(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the local runtime's stop must return")
+	}
+	cfg.Voice.WhisperURL = ""
+	if voice, stop := newVoiceService(cfg, nil, nil, nil); voice == nil {
+		t.Fatal("the local backend needs no Whisper address")
+	} else {
+		stop()
 	}
 }
 
@@ -102,7 +138,7 @@ func TestServeHasNoTranscriptionWhenVoiceIsOff(t *testing.T) {
 	t.Parallel()
 	cfg := &config.Config{}
 	cfg.Voice.WhisperURL = "tcp://127.0.0.1:1"
-	if newVoiceService(cfg, nil, nil) != nil {
+	if voice, _ := newVoiceService(cfg, nil, nil, nil); voice != nil {
 		t.Fatal("a voice service with voice.enabled off")
 	}
 }

@@ -184,6 +184,10 @@ var routeClassTable = []routeClassEntry{
 	{"POST", "/api/macros/{name}/reset", ClassChange, "Put a built-in macro back as shipped"},
 	{"POST", "/api/macros/{name}/rename", ClassChange, "Rename a macro added in Legato"},
 	{"POST", "/api/voice/transcribe", ClassRead, "Transcribe a voice recording"},
+	{"GET", "/api/voice/local", ClassRead, "Read local transcription: what is set up and how its runtime stands"},
+	// Setting it up downloads a program and runs it: never the Reeve's.
+	{"POST", "/api/voice/local/setup", ClassNever, "Set up local transcription: download its runtime and model"},
+	{"DELETE", "/api/voice/local", ClassRisky, "Remove local transcription's runtime and models"},
 	{"GET", "/api/remote/search", ClassRead, "Search remote tickets"},
 	{"POST", "/api/remote/import", ClassChange, "Import a remote ticket"},
 	{"GET", "/api/repo/detect", ClassRead, "Detect the current repository"},

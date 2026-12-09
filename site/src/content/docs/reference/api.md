@@ -466,6 +466,9 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `POST` | `/api/macros/{name}/reset` | change | Put a built-in macro back as shipped |  |
 | `POST` | `/api/macros/{name}/rename` | change | Rename a macro added in Legato |  |
 | `POST` | `/api/voice/transcribe` | read | Transcribe a voice recording |  |
+| `GET` | `/api/voice/local` | read | Read local transcription: what is set up and how its runtime stands |  |
+| `POST` | `/api/voice/local/setup` | never | Set up local transcription: download its runtime and model |  |
+| `DELETE` | `/api/voice/local` | risky | Remove local transcription's runtime and models |  |
 | `GET` | `/api/settings/integrations` | read | Read the integrations |  |
 | `GET` | `/api/settings/mains` | read | List the main instances |  |
 | `DELETE` | `/api/settings/mains/{instance_id}` | risky | Unpair a main instance |  |

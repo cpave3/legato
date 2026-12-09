@@ -608,6 +608,58 @@ type VoiceConfig struct {
 	// MicDevice is the ALSA device name for audio capture (e.g. "hw:1,0"
 	// or "default"). Empty falls back to "default" at runtime.
 	MicDevice string `yaml:"mic_device"`
+	// Backend is what transcribes: wyoming (the server at WhisperURL) or
+	// local (a runtime and model Legato downloads and runs itself). Empty
+	// is wyoming, so a configuration from before local stays as it was.
+	Backend string `yaml:"backend"`
+	// Language is what is spoken, as an ISO 639-1 code; auto lets the
+	// model tell. Empty is en.
+	Language string `yaml:"language"`
+	// Local is the local backend's runtime and model.
+	Local VoiceLocalConfig `yaml:"local"`
+}
+
+// The transcription backends.
+const (
+	VoiceBackendWyoming = "wyoming"
+	VoiceBackendLocal   = "local"
+)
+
+// VoiceLocalConfig is the runtime and model the local backend runs.
+type VoiceLocalConfig struct {
+	// Model is transcribe-2 or transcribe-2-nano; empty chooses by the
+	// accelerator: the 2B model on a GPU, Nano on a CPU.
+	Model string `yaml:"model"`
+	// Quant is the model's quantisation; empty is q8_0.
+	Quant string `yaml:"quant"`
+	// Accelerator is auto, cpu, vulkan, cuda, hip or metal; empty is auto,
+	// which takes a GPU when one is usable.
+	Accelerator string `yaml:"accelerator"`
+}
+
+// BackendName is the backend in use: local when asked for, else wyoming.
+func (v VoiceConfig) BackendName() string {
+	if strings.TrimSpace(v.Backend) == VoiceBackendLocal {
+		return VoiceBackendLocal
+	}
+	return VoiceBackendWyoming
+}
+
+// LanguageCode is the language spoken: en when unset.
+func (v VoiceConfig) LanguageCode() string {
+	if l := strings.TrimSpace(v.Language); l != "" {
+		return l
+	}
+	return "en"
+}
+
+// Transcribes reports whether this configuration gives Legato
+// transcription: voice on, and a Wyoming address or the local backend.
+func (v VoiceConfig) Transcribes() bool {
+	if !v.Enabled {
+		return false
+	}
+	return v.BackendName() == VoiceBackendLocal || strings.TrimSpace(v.WhisperURL) != ""
 }
 
 type KeybindingsConfig struct {
@@ -704,6 +756,9 @@ func LoadBytes(data []byte) (*Config, error) {
 // validate checks a configuration and normalizes it, with the rules Load
 // uses for a file: Overlay runs it again on the effective configuration.
 func validate(cfg *Config) error {
+	if err := validateVoice(cfg.Voice); err != nil {
+		return err
+	}
 	if cfg.GitHub.Auth != "auto" && cfg.GitHub.Auth != "gh" && cfg.GitHub.Auth != "token" {
 		return fmt.Errorf("github.auth must be auto, gh, or token")
 	}

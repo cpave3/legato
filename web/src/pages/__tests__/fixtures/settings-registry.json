@@ -1223,8 +1223,8 @@
       "title": "Dictation",
       "section": "input",
       "group": "Dictation",
-      "help": "Lets you dictate messages to agents. Stays off without a Whisper server.",
-      "description": "Lets you dictate messages to agents. Stays off without a Whisper server.",
+      "help": "Lets you dictate messages to agents. Stays off without a Whisper server or local transcription.",
+      "description": "Lets you dictate messages to agents. Stays off without a Whisper server or local transcription.",
       "kind": "bool",
       "class": "change",
       "mode": "restart"
@@ -1248,6 +1248,93 @@
       "help": "Sends what you said as a message. Off, it is typed into the agent's terminal for you to finish.",
       "description": "Sends what you said as a message. Off, it is typed into the agent's terminal for you to finish.",
       "kind": "bool",
+      "class": "change",
+      "mode": "restart"
+    },
+    {
+      "key": "voice.backend",
+      "title": "Transcription",
+      "section": "input",
+      "group": "Dictation",
+      "help": "wyoming sends speech to the Whisper server above; local downloads Cohere Transcribe 2 and runs it on this machine (set it up below).",
+      "description": "wyoming sends speech to the Whisper server above; local downloads Cohere Transcribe 2 and runs it on this machine (set it up below).",
+      "default_label": "wyoming",
+      "kind": "enum",
+      "enum": [
+        "",
+        "wyoming",
+        "local"
+      ],
+      "class": "change",
+      "mode": "restart"
+    },
+    {
+      "key": "voice.language",
+      "title": "Language spoken",
+      "section": "input",
+      "group": "Dictation",
+      "help": "A language code such as en or de, or auto to detect it.",
+      "description": "A language code such as en or de, or auto to detect it.",
+      "default_label": "en",
+      "kind": "string",
+      "class": "change",
+      "mode": "restart"
+    },
+    {
+      "key": "voice.local.model",
+      "title": "Local model",
+      "section": "input",
+      "group": "Dictation",
+      "help": "transcribe-2 (2B, for a GPU) or transcribe-2-nano (450M, about 5x real time on a CPU). Unset, the 2B model on a GPU and Nano on a CPU.",
+      "description": "transcribe-2 (2B, for a GPU) or transcribe-2-nano (450M, about 5x real time on a CPU). Unset, the 2B model on a GPU and Nano on a CPU.",
+      "default_label": "by accelerator",
+      "kind": "enum",
+      "enum": [
+        "",
+        "transcribe-2",
+        "transcribe-2-nano"
+      ],
+      "class": "change",
+      "mode": "restart"
+    },
+    {
+      "key": "voice.local.quant",
+      "title": "Local model quantisation",
+      "section": "input",
+      "group": "Dictation",
+      "help": "Smaller is faster and less accurate: q4_k, q5_k, q6_k, q8_0 or f16.",
+      "description": "Smaller is faster and less accurate: q4_k, q5_k, q6_k, q8_0 or f16.",
+      "default_label": "q8_0",
+      "kind": "enum",
+      "enum": [
+        "",
+        "q4_k",
+        "q5_k",
+        "q6_k",
+        "q8_0",
+        "f16"
+      ],
+      "class": "change",
+      "mode": "restart"
+    },
+    {
+      "key": "voice.local.accelerator",
+      "title": "Local accelerator",
+      "section": "input",
+      "group": "Dictation",
+      "help": "What the local model runs on. auto takes a GPU when one is usable (CUDA for NVIDIA, Vulkan for AMD and Intel, Metal on a Mac), else the CPU.",
+      "description": "What the local model runs on. auto takes a GPU when one is usable (CUDA for NVIDIA, Vulkan for AMD and Intel, Metal on a Mac), else the CPU.",
+      "default_label": "auto",
+      "kind": "enum",
+      "enum": [
+        "",
+        "auto",
+        "cpu",
+        "vulkan",
+        "cuda",
+        "hip",
+        "metal"
+      ],
       "class": "change",
       "mode": "restart"
     },

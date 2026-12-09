@@ -234,6 +234,9 @@ var legatoCommandClasses = map[string]legatoCommandClass{
 	"tools list":     {"read", "List the tools Legato keeps current"},
 	"tools update":   {"risky", "Update a tool Legato keeps current"},
 	"tools rollback": {"risky", "Roll Legato's Claude Code back to its last known good version"},
+	"voice setup":    {"never", "Download and run local transcription's runtime and model"},
+	"voice status":   {"read", "Read what local transcription has set up and how its runtime stands"},
+	"voice remove":   {"risky", "Remove local transcription's runtime and models"},
 	"setup":          {"never", "Set Legato up in a terminal"},
 	"pair":           {"never", "Pair a device or a main instance"},
 }
