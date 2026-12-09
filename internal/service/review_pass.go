@@ -752,18 +752,7 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 	loop.UpdatedAt = s.now()
 	if err := s.db.StartHandoffReviewPass(ctx, record, pinned, *loop, cfg.MaxConcurrent); err != nil {
 		*loop = before
-		if errors.Is(err, store.ErrReviewSlotsFull) {
-			// Another loop took the last slot since the check above.
-			return s.waitForReviewer(ctx, loop)
-		}
-		// A pull request another loop claimed since the check above: the
-		// loop is stuck, naming it (a layer added later is claimed when
-		// it is added).
-		var active *ReviewLoopActiveError
-		if errors.As(s.refusal(ctx, err), &active) {
-			return s.stuck(ctx, l, loop, fmt.Sprintf("another review loop reviews #%d: %s (%s)%s", active.PR, active.Name, active.Link, loopNamed(active.LoopID)))
-		}
-		return s.startRefused(ctx, loop, pass, err)
+		return s.passRefused(ctx, l, loop, pass, err)
 	}
 	s.setWaiting(l.TaskID, "")
 	// A new pass: its reviewer has not died yet.
@@ -803,6 +792,21 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 		_ = s.db.UpdateHandoffReviewPass(ctx, record)
 	}
 	return nil
+}
+
+// passRefused is a pass start the store refused: every reviewer slot
+// taken since the check (the loop waits), a pull request another loop
+// claimed since (stuck, naming it; a layer added later is claimed when it
+// is added), or a pass in flight.
+func (s *ReviewPassService) passRefused(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, pass int, err error) error {
+	if errors.Is(err, store.ErrReviewSlotsFull) {
+		return s.waitForReviewer(ctx, loop)
+	}
+	var active *ReviewLoopActiveError
+	if errors.As(s.refusal(ctx, err), &active) {
+		return s.stuck(ctx, l, loop, fmt.Sprintf("another review loop reviews #%d: %s (%s)%s", active.PR, active.Name, active.Link, loopNamed(active.LoopID)))
+	}
+	return s.startRefused(ctx, loop, pass, err)
 }
 
 // resumeReviewer starts a later pass's reviewer on card, in the

@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -32,58 +31,110 @@ func carriedPass(pass *store.HandoffReviewPass) bool {
 // made leaves the pass to start as before. GitHub not answering waits for
 // the next tick (done, the loop saved).
 func (s *ReviewPassService) carryRebase(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, dir string, prs []ReviewGitHubPR) (done bool, compared map[int]RebaseComparison, err error) {
-	if loop.Pass == 0 {
-		return false, nil, nil
-	}
-	rec, err := s.db.CurrentReviewLoop(ctx, l.TaskID)
-	if err != nil || rec == nil || rec.ID != loop.LoopID || rec.ConfirmedAt == "" || rec.CleanPass != loop.Pass {
-		return false, nil, nil // not approved at its last pass: a pass reviews
-	}
-	layers, err := s.db.ListReviewLoopPRs(ctx, rec.ID)
-	if err != nil {
-		return false, nil, err
-	}
-	byNumber, byBranch := map[int]store.ReviewLoopPR{}, map[string]store.ReviewLoopPR{}
-	for _, layer := range layers {
-		byNumber[layer.Number], byBranch[layer.Branch] = layer, layer
+	approved, ok, err := s.approvedLayers(ctx, l, loop)
+	if !ok || err != nil {
+		return false, nil, err // not approved at its last pass: a pass reviews
 	}
 	compared = map[int]RebaseComparison{}
-	all := true
 	for _, pr := range prs {
-		layer, ok := byNumber[pr.Number]
-		if !ok || layer.CleanHead == "" {
-			return false, nil, nil // never approved: reviewed in full
-		}
-		if pr.HeadSHA == layer.CleanHead {
-			continue
-		}
-		// The head is read from GitHub again, as before a pass's post, with
-		// the base's tip now.
-		fresh, state, err := s.opts.GitHub.PullRequest(ctx, l.Repo, pr.Number)
-		if err != nil {
+		c, verdict, err := s.compareLayer(ctx, l, dir, pr, approved)
+		switch verdict {
+		case layerUnread:
 			s.setWaiting(l.TaskID, ReviewWaitingOnGitHub)
 			s.logGitHubError(l.TaskID, err)
 			return true, nil, s.save(ctx, loop)
-		}
-		if state != "open" || fresh.HeadSHA != pr.HeadSHA {
-			return false, nil, nil // moved on again: the pass's checks take it
-		}
-		q := RebaseQuery{OldHead: layer.CleanHead, NewHead: pr.HeadSHA, Base: fresh.BaseSHA}
-		if lower, ok := byBranch[pr.Base]; ok && lower.Number != pr.Number {
-			q.OldBase = lower.CleanHead
-		}
-		c, err := s.opts.Checkout.Rebased(ctx, dir, q)
-		if err != nil {
-			log.Printf("review passes: %s: whether #%d only rebased could not be told, so a pass reviews it: %v", l.TaskID, pr.Number, err)
+		case layerUnjudged:
 			return false, nil, nil
+		case layerCompared:
+			compared[pr.Number] = c
 		}
-		compared[pr.Number] = c
-		all = all && c.Same
 	}
-	if len(compared) == 0 || !all {
+	if !allRebaseOnly(compared) {
 		return false, compared, nil
 	}
-	return true, nil, s.carry(ctx, l, loop, rec, dir, prs, byNumber, compared)
+	return true, nil, s.carry(ctx, l, loop, approved.rec, dir, prs, approved.byNumber, compared)
+}
+
+// approvedLoop is a loop approved at its last pass, with its layers by
+// number and by branch.
+type approvedLoop struct {
+	rec      *store.ReviewLoop
+	byNumber map[int]store.ReviewLoopPR
+	byBranch map[string]store.ReviewLoopPR
+}
+
+// approvedLayers is the loop and its layers when the loop is approved at
+// its last pass (confirmed, CleanPass == Pass); false otherwise.
+func (s *ReviewPassService) approvedLayers(ctx context.Context, l ReviewLoop, loop *store.HandoffReview) (approvedLoop, bool, error) {
+	rec, err := s.db.CurrentReviewLoop(ctx, l.TaskID)
+	if err != nil || rec == nil || loop.Pass == 0 || rec.ID != loop.LoopID || rec.ConfirmedAt == "" || rec.CleanPass != loop.Pass {
+		return approvedLoop{}, false, nil
+	}
+	layers, err := s.db.ListReviewLoopPRs(ctx, rec.ID)
+	if err != nil {
+		return approvedLoop{}, false, err
+	}
+	a := approvedLoop{rec: rec, byNumber: map[int]store.ReviewLoopPR{}, byBranch: map[string]store.ReviewLoopPR{}}
+	for _, layer := range layers {
+		a.byNumber[layer.Number], a.byBranch[layer.Branch] = layer, layer
+	}
+	return a, true, nil
+}
+
+// What compareLayer found of one layer.
+type layerVerdict int
+
+const (
+	// layerUnmoved: at the head the approval was confirmed at.
+	layerUnmoved layerVerdict = iota
+	// layerCompared: moved, and its commits compared.
+	layerCompared
+	// layerUnjudged: never approved, moved on again, or not comparable:
+	// a pass reviews it.
+	layerUnjudged
+	// layerUnread: GitHub did not answer.
+	layerUnread
+)
+
+// compareLayer compares a layer that moved since its approval with what was
+// approved: its head read from GitHub again, as before a pass's post, with
+// its base's tip now; a stacked layer's old base is the lower layer's
+// approved head.
+func (s *ReviewPassService) compareLayer(ctx context.Context, l ReviewLoop, dir string, pr ReviewGitHubPR, a approvedLoop) (RebaseComparison, layerVerdict, error) {
+	layer, ok := a.byNumber[pr.Number]
+	if !ok || layer.CleanHead == "" {
+		return RebaseComparison{}, layerUnjudged, nil
+	}
+	if pr.HeadSHA == layer.CleanHead {
+		return RebaseComparison{}, layerUnmoved, nil
+	}
+	fresh, state, err := s.opts.GitHub.PullRequest(ctx, l.Repo, pr.Number)
+	if err != nil {
+		return RebaseComparison{}, layerUnread, err
+	}
+	if state != "open" || fresh.HeadSHA != pr.HeadSHA {
+		return RebaseComparison{}, layerUnjudged, nil // the pass's own checks take it
+	}
+	q := RebaseQuery{OldHead: layer.CleanHead, NewHead: pr.HeadSHA, Base: fresh.BaseSHA}
+	if lower, ok := a.byBranch[pr.Base]; ok && lower.Number != pr.Number {
+		q.OldBase = lower.CleanHead
+	}
+	c, err := s.opts.Checkout.Rebased(ctx, dir, q)
+	if err != nil {
+		log.Printf("review passes: %s: whether #%d only rebased could not be told, so a pass reviews it: %v", l.TaskID, pr.Number, err)
+		return RebaseComparison{}, layerUnjudged, nil
+	}
+	return c, layerCompared, nil
+}
+
+// allRebaseOnly says some layer moved and every one that did only rebased.
+func allRebaseOnly(compared map[int]RebaseComparison) bool {
+	for _, c := range compared {
+		if !c.Same {
+			return false
+		}
+	}
+	return len(compared) > 0
 }
 
 // carry records the next pass with no reviewer: pinned at the new heads,
@@ -105,22 +156,9 @@ func (s *ReviewPassService) carry(ctx context.Context, l ReviewLoop, loop *store
 		return s.stuck(ctx, l, loop, "Legato could not read the author's checkout: "+err.Error())
 	}
 	pass := loop.Pass + 1
-	stale := s.staleApprovals(rec, prs, layers, compared)
-	var moves []string
-	var pinned []store.HandoffReviewPR
-	for _, pr := range prs {
-		if err := s.opts.Checkout.Pin(ctx, dir, pinRef(l.TaskID, pass, pr.Number), pr.HeadSHA); err != nil {
-			return s.stuck(ctx, l, loop, "Legato could not pin the head of #"+fmt.Sprint(pr.Number)+": "+err.Error())
-		}
-		row := store.HandoffReviewPR{TaskID: l.TaskID, Pass: pass, Repo: l.Repo, Number: pr.Number, Branch: pr.Branch,
-			Base: pr.Base, Title: pr.Title, Body: pr.Body, URL: pr.URL, HeadSHA: pr.HeadSHA, Author: pr.Author, LocalBranch: pr.LocalBranch, HeadRepo: pr.HeadRepo}
-		if _, moved := compared[pr.Number]; moved {
-			moves = append(moves, fmt.Sprintf("#%d from %s to %s", pr.Number, layers[pr.Number].CleanHead, pr.HeadSHA))
-		}
-		if !stale[pr.Number] {
-			row.Event = ReviewKept // its approval stands on GitHub: nothing is posted
-		}
-		pinned = append(pinned, row)
+	pinned, moves, err := s.carriedPins(ctx, l, dir, pass, prs, layers, s.staleApprovals(rec, prs, layers, compared))
+	if err != nil {
+		return s.stuck(ctx, l, loop, err.Error())
 	}
 	summary := fmt.Sprintf("%s: %s. Every commit has the patch pass %d approved, on a newer base, so its approval is carried to the new heads without a new review: %s.",
 		rebaseOnlyPrefix, rebaseOnlyWhy, loop.Pass, strings.Join(moves, "; "))
@@ -135,27 +173,51 @@ func (s *ReviewPassService) carry(ctx context.Context, l ReviewLoop, loop *store
 	// No reviewer runs: the pass takes no reviewer slot.
 	if err := s.db.StartHandoffReviewPass(ctx, record, pinned, *loop, math.MaxInt32); err != nil {
 		*loop = before
-		var active *ReviewLoopActiveError
-		if errors.As(s.refusal(ctx, err), &active) {
-			return s.stuck(ctx, l, loop, fmt.Sprintf("another review loop reviews #%d: %s (%s)%s", active.PR, active.Name, active.Link, loopNamed(active.LoopID)))
-		}
-		return s.startRefused(ctx, loop, pass, err)
+		return s.passRefused(ctx, l, loop, pass, err)
 	}
 	s.setWaiting(l.TaskID, "")
-	if stewarding(rec) && rec.Reentries > 0 {
-		// codeeval-ignore lost-errors/log-and-continue: the pass is recorded; a re-entry not given back only brings max_reentries nearer
-		if _, err := s.db.UpdateHostedReviewLoop(ctx, l.TaskID, func(t *store.ReviewLoopTx) error {
-			if t.Loop.Reentries > 0 {
-				t.Loop.Reentries--
-			}
-			return nil
-		}); err != nil {
-			log.Printf("review passes: %s: %v", l.TaskID, err)
-		}
-	}
+	s.giveBackReentry(ctx, l, rec)
 	log.Printf("review passes: %s: pass %d carries pass %d's approval over a rebase only: %s", l.TaskID, pass, approved.Pass, strings.Join(moves, "; "))
 	s.changed(l.TaskID)
 	return s.post(ctx, l.TaskID)
+}
+
+// carriedPins pins a carried pass's heads, each layer kept unless its
+// approval is stale, and says how each layer that moved did.
+func (s *ReviewPassService) carriedPins(ctx context.Context, l ReviewLoop, dir string, pass int, prs []ReviewGitHubPR,
+	layers map[int]store.ReviewLoopPR, stale map[int]bool) ([]store.HandoffReviewPR, []string, error) {
+	var moves []string
+	var pinned []store.HandoffReviewPR
+	for _, pr := range prs {
+		if err := s.opts.Checkout.Pin(ctx, dir, pinRef(l.TaskID, pass, pr.Number), pr.HeadSHA); err != nil {
+			return nil, nil, fmt.Errorf("Legato could not pin the head of #%d: %w", pr.Number, err)
+		}
+		row := store.HandoffReviewPR{TaskID: l.TaskID, Pass: pass, Repo: l.Repo, Number: pr.Number, Branch: pr.Branch,
+			Base: pr.Base, Title: pr.Title, Body: pr.Body, URL: pr.URL, HeadSHA: pr.HeadSHA, Author: pr.Author, LocalBranch: pr.LocalBranch, HeadRepo: pr.HeadRepo}
+		if old := layers[pr.Number].CleanHead; old != pr.HeadSHA {
+			moves = append(moves, fmt.Sprintf("#%d from %s to %s", pr.Number, old, pr.HeadSHA))
+		}
+		if !stale[pr.Number] {
+			row.Event = ReviewKept // its approval stands on GitHub: nothing is posted
+		}
+		pinned = append(pinned, row)
+	}
+	return pinned, moves, nil
+}
+
+// giveBackReentry takes back the re-entry that brought a stewarding loop
+// to a carried pass: it started no pass.
+func (s *ReviewPassService) giveBackReentry(ctx context.Context, l ReviewLoop, rec *store.ReviewLoop) {
+	if !stewarding(rec) || rec.Reentries == 0 {
+		return
+	}
+	// codeeval-ignore lost-errors/log-and-continue: the pass is recorded; a re-entry not given back only brings max_reentries nearer
+	if _, err := s.db.UpdateHostedReviewLoop(ctx, l.TaskID, func(t *store.ReviewLoopTx) error {
+		t.Loop.Reentries = max(t.Loop.Reentries-1, 0)
+		return nil
+	}); err != nil {
+		log.Printf("review passes: %s: %v", l.TaskID, err)
+	}
 }
 
 // staleApprovals are the layers that moved whose approval GitHub no longer

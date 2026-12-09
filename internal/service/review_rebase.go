@@ -48,67 +48,94 @@ const maxRangeDiffBytes = 48 << 10
 // onto a newer base, the old base is an ancestor of the new one). A commit
 // not in the checkout is an error: nothing is judged.
 func (c GitReviewCheckout) Rebased(ctx context.Context, dir string, q RebaseQuery) (RebaseComparison, error) {
+	before, after, err := c.rebaseRanges(ctx, dir, q)
+	if err != nil {
+		return RebaseComparison{}, err
+	}
+	oldPatches, oldMerges, err := c.patches(ctx, dir, before)
+	if err != nil {
+		return RebaseComparison{}, err
+	}
+	newPatches, newMerges, err := c.patches(ctx, dir, after)
+	if err != nil {
+		return RebaseComparison{}, err
+	}
+	out := comparePatches(oldPatches, newPatches, oldMerges+newMerges)
+	if out.Same {
+		return out, nil
+	}
+	if out.RangeDiff, err = c.rangeDiff(ctx, dir, before, after); err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+// rebaseRanges are the layer's ranges before and after the push:
+// oldBase..OldHead and newBase..NewHead (Rebased).
+func (c GitReviewCheckout) rebaseRanges(ctx context.Context, dir string, q RebaseQuery) (before, after string, err error) {
 	for _, sha := range []string{q.OldHead, q.NewHead, q.Base} {
 		if sha == "" {
-			return RebaseComparison{}, fmt.Errorf("comparing a rebase needs both heads and the base")
+			return "", "", fmt.Errorf("comparing a rebase needs both heads and the base")
 		}
 		if _, err := c.git(ctx, dir, "cat-file", "-e", sha+"^{commit}"); err != nil {
-			return RebaseComparison{}, fmt.Errorf("%s is not in the checkout: %w", short(sha), err)
+			return "", "", fmt.Errorf("%s is not in the checkout: %w", short(sha), err)
 		}
 	}
 	newBase, err := c.mergeBase(ctx, dir, q.NewHead, q.Base)
 	if err != nil {
-		return RebaseComparison{}, err
+		return "", "", err
 	}
-	oldBase := ""
+	oldBase, err := c.oldBase(ctx, dir, q)
+	if err != nil {
+		return "", "", err
+	}
+	return oldBase + ".." + q.OldHead, newBase + ".." + q.NewHead, nil
+}
+
+// oldBase is OldBase when it is an ancestor of OldHead, else where OldHead
+// leaves Base.
+func (c GitReviewCheckout) oldBase(ctx context.Context, dir string, q RebaseQuery) (string, error) {
 	if q.OldBase != "" {
-		// codeeval-ignore lost-errors/error-to-success: --is-ancestor exits 1 for "no" and the old base is then where the old head leaves the base, as for a bottom layer
+		// codeeval-ignore lost-errors/error-to-success: --is-ancestor exits 1 for "no", and the old base is then where the old head leaves the base, as for a bottom layer
 		if _, err := c.git(ctx, dir, "merge-base", "--is-ancestor", q.OldBase, q.OldHead); err == nil {
-			oldBase = q.OldBase
+			return q.OldBase, nil
 		}
 	}
-	if oldBase == "" {
-		if oldBase, err = c.mergeBase(ctx, dir, q.OldHead, q.Base); err != nil {
-			return RebaseComparison{}, err
-		}
-	}
-	before, after := oldBase+".."+q.OldHead, newBase+".."+q.NewHead
-	out := RebaseComparison{}
-	oldPatches, oldMerges, err := c.patches(ctx, dir, before)
-	if err != nil {
-		return out, err
-	}
-	newPatches, newMerges, err := c.patches(ctx, dir, after)
-	if err != nil {
-		return out, err
-	}
+	return c.mergeBase(ctx, dir, q.OldHead, q.Base)
+}
+
+// comparePatches judges two ranges' patch IDs, in order: the same when
+// neither has a merge and every patch is the one in its place.
+func comparePatches(before, after []string, merges int) RebaseComparison {
 	switch {
-	case oldMerges+newMerges > 0:
-		out.Why = "a merge commit is among them"
-	case len(oldPatches) != len(newPatches):
-		out.Why = fmt.Sprintf("%s before and %d after", commitCount(len(oldPatches)), len(newPatches))
-	default:
-		changed := 0
-		for i := range oldPatches {
-			if oldPatches[i] != newPatches[i] {
-				changed++
-			}
-		}
-		if changed == 0 {
-			out.Same, out.Why = true, rebaseOnlyWhy
-			return out, nil
-		}
-		out.Why = fmt.Sprintf("the patch of %d of %d commits changed", changed, len(oldPatches))
+	case merges > 0:
+		return RebaseComparison{Why: "a merge commit is among them"}
+	case len(before) != len(after):
+		return RebaseComparison{Why: fmt.Sprintf("%s before and %d after", commitCount(len(before)), len(after))}
 	}
+	changed := 0
+	for i := range before {
+		if before[i] != after[i] {
+			changed++
+		}
+	}
+	if changed > 0 {
+		return RebaseComparison{Why: fmt.Sprintf("the patch of %d of %d commits changed", changed, len(before))}
+	}
+	return RebaseComparison{Same: true, Why: rebaseOnlyWhy}
+}
+
+// rangeDiff is git range-diff of the two ranges, its commits paired however
+// different, at most maxRangeDiffBytes.
+func (c GitReviewCheckout) rangeDiff(ctx context.Context, dir, before, after string) (string, error) {
 	diff, err := c.git(ctx, dir, "range-diff", "--no-color", "--creation-factor=100", before, after)
 	if err != nil {
-		return out, err
+		return "", err
 	}
 	if len(diff) > maxRangeDiffBytes {
 		diff = diff[:maxRangeDiffBytes] + "\n[range-diff cut at 48 KiB]\n"
 	}
-	out.RangeDiff = diff
-	return out, nil
+	return diff, nil
 }
 
 func commitCount(n int) string {
