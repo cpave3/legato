@@ -332,9 +332,12 @@ func hostBrokerDeps(cfg *config.Config, db *store.Store, agents service.AgentSer
 	// The knowledge base is read from the live settings on every listing
 	// and call, not from cfg, so one saved while Legato runs is offered.
 	knowledge := knowledgeFor(cfg, db)
+	// The plugins' tools, read from the plugins folder on every listing
+	// and call.
+	plugins := pluginServiceFor(cfg, db)
 	deps.Ops = cli.MCPBrokerOps(func(cli.BrokerCaller) cli.MCPOptions {
 		opts := cli.MCPOptions{Store: db, Version: version.String(), ResourceDomains: cfg.Agents.MCP.ResourceDomains,
-			ImageDir: agentUIImageRoot(cfg), VideoDir: agentUIVideoRoot(cfg), Stacks: hostStackSupport(), Knowledge: knowledge}
+			ImageDir: agentUIImageRoot(cfg), VideoDir: agentUIVideoRoot(cfg), Stacks: hostStackSupport(), Knowledge: knowledge, Plugins: plugins}
 		if peers, ok := agents.(cli.MCPPeers); ok && agents != nil {
 			opts.Agents = peers
 		}

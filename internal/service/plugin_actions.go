@@ -68,10 +68,13 @@ type PluginRun struct {
 
 // pluginInput is what an action reads on stdin.
 type pluginInput struct {
-	Version int            `json:"version"`
-	Plugin  string         `json:"plugin"`
-	Action  string         `json:"action"`
-	Args    map[string]any `json:"args"`
+	Version int    `json:"version"`
+	Plugin  string `json:"plugin"`
+	Action  string `json:"action"`
+	// Tool is the tool an agent called, when one did: Args is then the
+	// call's input.
+	Tool    string         `json:"tool,omitempty"`
+	Args    any            `json:"args"`
 	Context *PluginContext `json:"context"`
 }
 

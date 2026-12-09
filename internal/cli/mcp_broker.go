@@ -45,7 +45,7 @@ func MCPBrokerOps(build func(BrokerCaller) MCPOptions) map[string]BrokerOp {
 			}
 			// An upstream tool is authorized by the host on every call,
 			// whatever list the session holds.
-			if isUpstreamName(args.Name) {
+			if isUpstreamName(args.Name) && !isPluginToolName(args.Name) {
 				built := build(caller)
 				if up := built.Upstream; up != nil && caller.TaskID != "" && !MCPSessionBlind(ctx, built.Store, caller.ExecutionID) && mcpTrialMark(ctx, built.Store, caller.ExecutionID) == "" {
 					return callUpstream(ctx, up, caller, args.Name, args.Arguments), nil

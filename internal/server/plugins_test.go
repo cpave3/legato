@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -20,6 +21,7 @@ type stubPlugins struct {
 	args  map[string]json.RawMessage
 	value string
 	err   error
+	dir   string
 }
 
 func (s *stubPlugins) Dir() string { return "/plugins" }
@@ -32,7 +34,27 @@ func (s *stubPlugins) SetEnabled(_ context.Context, name string, _ bool) error {
 	}
 	return s.err
 }
-func (s *stubPlugins) Page(context.Context, string) (string, error) { return "<h1>Report</h1>", s.err }
+func (s *stubPlugins) Page(_ context.Context, _, page string) (string, error) {
+	if page == "gone.html" {
+		return "", service.ErrPluginPage
+	}
+	return "<h1>Report</h1>", s.err
+}
+func (s *stubPlugins) Records(_ context.Context, _, _, since string, _ int) ([]service.PluginRecordView, error) {
+	return []service.PluginRecordView{{ID: "rec_1", Tool: "note", Input: json.RawMessage(`{"since":"` + since + `"}`)}}, s.err
+}
+func (s *stubPlugins) File(_ context.Context, _, _, id string) (*service.PluginFileOpen, error) {
+	if id != "file_1" {
+		return nil, store.ErrNotFound
+	}
+	f, err := os.CreateTemp(s.dir, "file")
+	if err != nil {
+		return nil, err
+	}
+	_, _ = f.WriteString("PNG")
+	_, _ = f.Seek(0, 0)
+	return &service.PluginFileOpen{PluginFileView: service.PluginFileView{ID: id, Size: 3, MediaType: "image/png"}, File: f}, nil
+}
 func (s *stubPlugins) Run(_ context.Context, _, _, action string, args map[string]json.RawMessage) (*service.PluginRun, error) {
 	s.args = args
 	return &service.PluginRun{Action: action, Stdout: "{}"}, s.err
@@ -54,7 +76,7 @@ func TestPluginAPI(t *testing.T) {
 	if got := pluginRequest(srv, http.MethodGet, "/api/settings/plugins", ""); got.Code != http.StatusServiceUnavailable {
 		t.Errorf("without the service: %d", got.Code)
 	}
-	plugins := &stubPlugins{}
+	plugins := &stubPlugins{dir: t.TempDir()}
 	srv.SetPluginService(plugins)
 	for _, tc := range []struct {
 		method, path, body string
@@ -69,6 +91,10 @@ func TestPluginAPI(t *testing.T) {
 		{"POST", "/api/agents/t1/plugins/report/actions/run", `{"args":{"from":"abc"}}`, 200, `"action":"run"`},
 		{"POST", "/api/agents/t1/plugins/report/actions/run", `nonsense`, 400, ""},
 		{"PUT", "/api/agents/t1/plugins/report/values/last", `{"a":1}`, 200, `"value":{"a":1}`},
+		{"GET", "/api/agents/t1/plugins/report/page?page=gone.html", "", 404, ""},
+		{"GET", "/api/agents/t1/plugins/report/records?since=rec_0", "", 200, `"input":{"since":"rec_0"}`},
+		{"GET", "/api/agents/t1/plugins/report/files/file_1", "", 200, "PNG"},
+		{"GET", "/api/agents/t1/plugins/report/files/file_2", "", 404, ""},
 	} {
 		got := pluginRequest(srv, tc.method, tc.path, tc.body)
 		if got.Code != tc.status || !strings.Contains(got.Body.String(), tc.want) {

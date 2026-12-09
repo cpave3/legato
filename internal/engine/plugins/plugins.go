@@ -54,8 +54,11 @@ type Plugin struct {
 	Description string
 	// Path is the folder as listed: a link to a plugin stays a link.
 	Path string
-	// Button is the button the plugin adds to an agent's view.
-	Button Button
+	// Menu are the entries the plugin adds to the Plugins menu of an
+	// agent's view; adds.agent_button is the first, when there is one.
+	Menu []MenuEntry
+	// Tools are the tools the plugin adds to the agents' Legato MCP server.
+	Tools []Tool
 	// Actions are what the plugin's page may ask Legato to run, by name.
 	Actions map[string]Action
 	// Requires is what the actions need from the host.
@@ -64,16 +67,74 @@ type Plugin struct {
 	// with an error has only its Name and Path, and its Description when
 	// read.
 	Err string
+
+	// hasButton says the first menu entry is adds.agent_button.
+	hasButton bool
 }
 
 // ActionNames are the plugin's actions, sorted.
 func (p Plugin) ActionNames() []string { return slices.Sorted(maps.Keys(p.Actions)) }
 
-// Button opens a plugin's page in a modal.
-type Button struct {
+// MenuEntry opens a plugin's page in a modal.
+type MenuEntry struct {
 	Label string
 	// Page is the HTML file the modal shows, a slash path in the folder.
 	Page string
+	// View is what the page is told to show, as legato.view; "" for none.
+	View string
+	// Badge is what the entry counts: "records" (the plugin's records for
+	// the task), "records.<tool>" (one store tool's), "value.<key>" (a
+	// value the page keeps); "" for none.
+	Badge string
+}
+
+// Tool is a tool a plugin adds for agents. Exactly one of Store and Action
+// says what a call does.
+type Tool struct {
+	// Name is the tool's own name; agents see ToolName(plugin, Name).
+	Name        string
+	Description string
+	Input       *Schema
+	// Store keeps the call's input as a record for the task.
+	Store bool
+	// Action runs the named action with the call's input.
+	Action string
+}
+
+// Tool is the plugin's tool of that name.
+func (p Plugin) Tool(name string) (Tool, bool) {
+	i := slices.IndexFunc(p.Tools, func(t Tool) bool { return t.Name == name })
+	if i < 0 {
+		return Tool{}, false
+	}
+	return p.Tools[i], true
+}
+
+// HasPage says whether a menu entry opens page.
+func (p Plugin) HasPage(page string) bool {
+	return slices.ContainsFunc(p.Menu, func(e MenuEntry) bool { return e.Page == page })
+}
+
+// toolPrefix starts the name agents see for a plugin's tool. An MCP
+// connection's name has no underscore, so <prefix><plugin>__<tool> never
+// shadows a connection's <connection>__<tool>, and Legato's own tools have
+// no double underscore.
+const toolPrefix = "plugin_"
+
+// ToolName is the name agents see for a plugin's tool.
+func ToolName(plugin, tool string) string { return toolPrefix + plugin + "__" + tool }
+
+// SplitToolName reads a name ToolName made.
+func SplitToolName(name string) (plugin, tool string, ok bool) {
+	rest, ok := strings.CutPrefix(name, toolPrefix)
+	if !ok {
+		return "", "", false
+	}
+	plugin, tool, ok = strings.Cut(rest, "__")
+	if !ok || !namePattern.MatchString(plugin) || !toolNamePattern.MatchString(tool) {
+		return "", "", false
+	}
+	return plugin, tool, true
 }
 
 // Action is a command a plugin's page may ask for.
@@ -91,6 +152,20 @@ type Action struct {
 var namePattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 var commandName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.+-]*$`)
+
+var (
+	toolNamePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+	viewPattern     = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+	valueKey        = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+)
+
+// What a plugin may add.
+const (
+	maxMenu            = 8
+	maxTools           = 16
+	maxToolName        = 64
+	maxToolDescription = 2048
+)
 
 // Scan lists the plugins in dir, sorted by name. A folder that is not a
 // usable plugin is listed with its Err; files, and folders whose names start
@@ -120,10 +195,12 @@ func read(dir, name string) Plugin {
 		return plugin
 	}
 	parsed.Name, parsed.Path = name, folder
-	if _, err := readIn(folder, parsed.Button.Page); err != nil {
-		plugin.Err = fmt.Sprintf("%s: adds.agent_button.page: %v", FileName, err)
-		plugin.Description = parsed.Description
-		return plugin
+	for i, entry := range parsed.Menu {
+		if _, err := readIn(folder, entry.Page); err != nil {
+			plugin.Err = fmt.Sprintf("%s: %s.page: %v", FileName, entryField(parsed, i), err)
+			plugin.Description = parsed.Description
+			return plugin
+		}
 	}
 	return parsed
 }
@@ -141,6 +218,23 @@ type rawAdds struct {
 		Label string `yaml:"label"`
 		Page  string `yaml:"page"`
 	} `yaml:"agent_button"`
+	Menu  []rawEntry `yaml:"menu"`
+	Tools []rawTool  `yaml:"tools"`
+}
+
+type rawEntry struct {
+	Label string `yaml:"label"`
+	Page  string `yaml:"page"`
+	View  string `yaml:"view"`
+	Badge string `yaml:"badge"`
+}
+
+type rawTool struct {
+	Name        string  `yaml:"name"`
+	Description string  `yaml:"description"`
+	InputSchema *Schema `yaml:"input_schema"`
+	Store       bool    `yaml:"store"`
+	Action      string  `yaml:"action"`
 }
 
 type rawAction struct {
@@ -174,7 +268,8 @@ func parse(dir, folder string, content []byte) (Plugin, error) {
 		return plugin, errors.New("no description")
 	}
 	var err error
-	if plugin.Button, err = button(m.Adds); err != nil {
+	plugin.hasButton = m.Adds.AgentButton != nil
+	if plugin.Menu, err = menu(m.Adds); err != nil {
 		return plugin, err
 	}
 	plugin.Requires, err = hostrequires.Parse(m.Requires, PathVariable, func(p hostrequires.RequiredPath) error {
@@ -186,23 +281,127 @@ func parse(dir, folder string, content []byte) (Plugin, error) {
 	if err != nil {
 		return plugin, err
 	}
-	plugin.Actions, err = actions(m.Actions)
-	return plugin, err
+	if plugin.Actions, err = actions(m.Actions); err != nil {
+		return plugin, err
+	}
+	if plugin.Tools, err = tools(folder, m.Adds.Tools, plugin.Actions); err != nil {
+		return plugin, err
+	}
+	if len(plugin.Menu) == 0 && len(plugin.Tools) == 0 {
+		return plugin, errors.New("adds nothing: give agent_button, menu or tools")
+	}
+	return plugin, checkBadges(plugin)
 }
 
-func button(adds rawAdds) (Button, error) {
-	raw := adds.AgentButton
-	if raw == nil {
-		return Button{}, errors.New("adds: no agent_button, the one thing a plugin can add")
+// entryField names a menu entry as the manifest writes it.
+func entryField(p Plugin, i int) string {
+	if i == 0 && p.hasButton {
+		return "adds.agent_button"
 	}
-	b := Button{Label: strings.TrimSpace(raw.Label), Page: path.Clean(strings.TrimSpace(raw.Page))}
+	if p.hasButton {
+		i--
+	}
+	return fmt.Sprintf("adds.menu[%d]", i)
+}
+
+// menu is the plugin's menu: agent_button, then menu.
+func menu(adds rawAdds) ([]MenuEntry, error) {
+	var raw []rawEntry
+	var fields []string
+	if b := adds.AgentButton; b != nil {
+		raw, fields = append(raw, rawEntry{Label: b.Label, Page: b.Page}), append(fields, "adds.agent_button")
+	}
+	for i, e := range adds.Menu {
+		raw, fields = append(raw, e), append(fields, fmt.Sprintf("adds.menu[%d]", i))
+	}
+	if len(raw) > maxMenu {
+		return nil, fmt.Errorf("adds.menu: at most %d entries", maxMenu)
+	}
+	out := make([]MenuEntry, 0, len(raw))
+	for i, r := range raw {
+		e := MenuEntry{Label: strings.TrimSpace(r.Label), Page: path.Clean(strings.TrimSpace(r.Page)), View: r.View, Badge: strings.TrimSpace(r.Badge)}
+		switch {
+		case e.Label == "" || len([]rune(e.Label)) > maxLabelLength:
+			return nil, fmt.Errorf("%s.label: give one of at most %d characters", fields[i], maxLabelLength)
+		case !inlinehtml.IsPage(e.Page) || !filepath.IsLocal(e.Page):
+			return nil, fmt.Errorf("%s.page: %q must be an .html file in the plugin's folder", fields[i], r.Page)
+		case e.View != "" && !viewPattern.MatchString(e.View):
+			return nil, fmt.Errorf("%s.view: letters, digits, dots, dashes and underscores, at most 64", fields[i])
+		}
+		out = append(out, e)
+	}
+	return out, nil
+}
+
+// checkBadges checks what each entry counts, once the tools are known.
+func checkBadges(p Plugin) error {
+	for i, e := range p.Menu {
+		badge := e.Badge
+		if badge == "" || badge == "records" {
+			continue
+		}
+		if tool, ok := strings.CutPrefix(badge, "records."); ok {
+			if t, found := p.Tool(tool); !found || !t.Store {
+				return fmt.Errorf("%s.badge: %s is not a store tool of this plugin", entryField(p, i), tool)
+			}
+			continue
+		}
+		if key, ok := strings.CutPrefix(badge, "value."); ok && valueKey.MatchString(key) {
+			continue
+		}
+		return fmt.Errorf("%s.badge: %q must be records, records.<tool> or value.<key>", entryField(p, i), badge)
+	}
+	return nil
+}
+
+func tools(plugin string, raw []rawTool, actions map[string]Action) ([]Tool, error) {
+	if len(raw) > maxTools {
+		return nil, fmt.Errorf("adds.tools: at most %d tools", maxTools)
+	}
+	out := make([]Tool, 0, len(raw))
+	for i, r := range raw {
+		field := fmt.Sprintf("adds.tools[%d]", i)
+		t := Tool{Name: r.Name, Description: strings.TrimSpace(r.Description), Input: r.InputSchema, Store: r.Store, Action: r.Action}
+		if err := checkTool(plugin, field, t, out, actions); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, nil
+}
+
+// checkTool checks one tool, given those before it.
+func checkTool(plugin, field string, t Tool, before []Tool, actions map[string]Action) error {
+	if err := checkToolName(plugin, field, t, before); err != nil {
+		return err
+	}
 	switch {
-	case b.Label == "" || len([]rune(b.Label)) > maxLabelLength:
-		return b, fmt.Errorf("adds.agent_button.label: give one of at most %d characters", maxLabelLength)
-	case !inlinehtml.IsPage(b.Page) || !filepath.IsLocal(b.Page):
-		return b, fmt.Errorf("adds.agent_button.page: %q must be an .html file in the plugin's folder", raw.Page)
+	case t.Description == "" || len(t.Description) > maxToolDescription:
+		return fmt.Errorf("%s.description: give one of at most %d bytes", field, maxToolDescription)
+	case t.Store == (t.Action != ""):
+		return fmt.Errorf("%s: give store: true or action: <name>, one of them", field)
+	case t.Action != "" && actions[t.Action].Command == nil:
+		return fmt.Errorf("%s.action: the plugin has no action %s", field, t.Action)
+	case t.Input == nil:
+		return fmt.Errorf("%s.input_schema: give one, type: object", field)
 	}
-	return b, nil
+	if err := t.Input.check(t.Store); err != nil {
+		return fmt.Errorf("%s.input_schema: %w", field, err)
+	}
+	return nil
+}
+
+// checkToolName checks a tool's name, and the name agents see.
+func checkToolName(plugin, field string, t Tool, before []Tool) error {
+	switch {
+	case !toolNamePattern.MatchString(t.Name):
+		return fmt.Errorf("%s.name: %q must be lowercase letters, digits and underscores, starting with a letter, at most 32", field, t.Name)
+	case len(ToolName(plugin, t.Name)) > maxToolName:
+		return fmt.Errorf("%s.name: agents would see %s, longer than %d characters", field, ToolName(plugin, t.Name), maxToolName)
+	case slices.ContainsFunc(before, func(o Tool) bool { return o.Name == t.Name }):
+		return fmt.Errorf("%s.name: %s is named twice", field, t.Name)
+	}
+	return nil
 }
 
 func actions(raw map[string]rawAction) (map[string]Action, error) {
@@ -247,15 +446,21 @@ func action(raw rawAction) (Action, error) {
 	return a, err
 }
 
-// Page reads a plugin's page, with each file of the folder it names by a
-// relative src or href put in as a data: URL: the page is drawn in a frame
-// that can read nothing else.
-func Page(ctx context.Context, p Plugin) (string, error) {
-	content, err := readIn(p.Path, p.Button.Page)
+// ErrNoPage is a page no menu entry of the plugin opens.
+var ErrNoPage = errors.New("no menu entry of the plugin opens this page")
+
+// Page reads one of a plugin's pages, with each file of the folder it names
+// by a relative src or href put in as a data: URL: the page is drawn in a
+// frame that can read nothing else.
+func Page(ctx context.Context, p Plugin, page string) (string, error) {
+	if !p.HasPage(page) {
+		return "", ErrNoPage
+	}
+	content, err := readIn(p.Path, page)
 	if err != nil {
 		return "", err
 	}
-	return inlinehtml.Inline(ctx, string(content), p.Button.Page, maxPage-len(content), func(name string) ([]byte, bool) {
+	return inlinehtml.Inline(ctx, string(content), page, maxPage-len(content), func(name string) ([]byte, bool) {
 		file, err := readIn(p.Path, name)
 		return file, err == nil
 	})

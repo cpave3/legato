@@ -64,7 +64,7 @@ func handleServeIPCMessage(msg ipc.Message, bus *events.Bus, srv serveNotifier) 
 		// connections send a main each change (docs/ai/integrations.md
 		// § Live away state).
 		publishForServe(msg, bus)
-	case "review_changed", "plan_changed", "design_changed", cli.IPCKnowledgeChanged, "swarm_changed", "plan_proposed", "plan_extension_proposed", "agent_ui_changed", "approval_changed", "mqtt_changed", ipcToolsChanged, "server_theme_changed", "scope_changed", "operator_items_changed", cli.IPCManagedHookRuns, ipcUsageChanged, ipcUsageRefresh, ipcUsagePin:
+	case "review_changed", "plan_changed", "design_changed", cli.IPCKnowledgeChanged, "swarm_changed", "plan_proposed", "plan_extension_proposed", "agent_ui_changed", ipcPluginRecordsChanged, "approval_changed", "mqtt_changed", ipcToolsChanged, "server_theme_changed", "scope_changed", "operator_items_changed", cli.IPCManagedHookRuns, ipcUsageChanged, ipcUsageRefresh, ipcUsagePin:
 		handleIPCMessage(msg, bus, nil)
 	case "agent_stage_changed":
 		handleIPCMessage(msg, bus, nil)
@@ -216,6 +216,10 @@ func handleIPCMessage(msg ipc.Message, bus *events.Bus, wn webNotifier) {
 		// An agent posted or cleared an item for the operator through its
 		// `legato mcp serve`, or through the broker.
 		bus.Publish(events.Event{Type: events.EventOperatorItemsChanged, At: time.Now(), Payload: events.OperatorItemsChangedPayload{TaskID: msg.TaskID, ItemID: msg.ItemID}})
+	case ipcPluginRecordsChanged:
+		// A plugin's store tool kept a record, in the host broker or an
+		// agent's own `legato mcp serve`.
+		bus.Publish(events.Event{Type: events.EventPluginRecordsChanged, At: time.Now(), Payload: events.PluginRecordsChangedPayload{AgentID: msg.TaskID, Plugin: msg.Content}})
 	case "agent_ui_changed":
 		// An agent showed something through its own `legato mcp serve`.
 		bus.Publish(events.Event{

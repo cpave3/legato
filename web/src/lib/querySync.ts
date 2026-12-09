@@ -102,6 +102,10 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
         exact(queryKeys.designs(baseUrl))
       }
       break
+    case "plugin_records_changed":
+      // A plugin kept a record: the Plugins menu's badges count them.
+      prefix([baseUrl, "agent-plugins"])
+      break
     case "agent_ui_changed":
       // An agent showed, replaced or lost an artifact or a card.
       if (message.task_id) exact(queryKeys.agentUIItems(baseUrl, message.task_id))

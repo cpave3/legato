@@ -58,13 +58,21 @@ var pluginKey = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
 // PluginListing is a plugin as Settings shows it.
 type PluginListing struct {
-	Name        string          `json:"name"`
-	Description string          `json:"description"`
-	Label       string          `json:"label"`
-	Actions     []PluginActions `json:"actions"`
-	Path        string          `json:"path"`
-	Err         string          `json:"error,omitempty"`
-	Enabled     bool            `json:"enabled"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	// Label is the first menu entry's, "" for a plugin that adds only tools.
+	Label   string              `json:"label"`
+	Entries []PluginEntry       `json:"entries"`
+	Tools   []PluginToolSummary `json:"tools"`
+	Actions []PluginActions     `json:"actions"`
+	Path    string              `json:"path"`
+	Err     string              `json:"error,omitempty"`
+	Enabled bool                `json:"enabled"`
+	// Builtin is a plugin Legato ships, which starts off.
+	Builtin bool `json:"builtin"`
+	// OverridesBuiltin is a plugin of the plugins folder that hides a
+	// built-in of the same name.
+	OverridesBuiltin bool `json:"overrides_builtin"`
 	// Requirements are what its actions need from the host, and whether
 	// each is there now.
 	Requirements []ManagedHookRequirement `json:"requirements"`
@@ -86,6 +94,26 @@ type AgentPlugin struct {
 	// Missing is what its actions need and the host lacks: its page opens,
 	// and its actions say so.
 	Missing []string `json:"missing"`
+	// Entries are what it adds to the Plugins menu.
+	Entries []PluginEntry `json:"entries"`
+}
+
+// PluginEntry is an entry of the Plugins menu.
+type PluginEntry struct {
+	Label string `json:"label"`
+	Page  string `json:"page"`
+	View  string `json:"view,omitempty"`
+	// Badge is what the entry shows beside its label for the agent's task:
+	// a count, or a value the page keeps (a number, or a short string);
+	// nil for none.
+	Badge any `json:"badge,omitempty"`
+}
+
+// PluginToolSummary is a tool as Settings lists it.
+type PluginToolSummary struct {
+	// Name is what agents see.
+	Name    string `json:"name"`
+	Handler string `json:"handler"`
 }
 
 // PluginContext is what a plugin's page is told of the agent, and what an
@@ -118,8 +146,9 @@ type PluginAgent struct {
 	Role        string `json:"role,omitempty"`
 }
 
-// PluginContextVersion is the version of PluginContext and of the page API.
-const PluginContextVersion = 1
+// PluginContextVersion is the version of PluginContext and of the page API:
+// 2 added views, records and files (LEG-1042).
+const PluginContextVersion = 2
 
 // PluginService is Legato's plugins: the folders of the plugins folder
 // (plugins.dir, ~/.legato/plugins by default), found again at every ask, and
@@ -132,7 +161,24 @@ type PluginService struct {
 	changes *AgentChangesService
 	sandbox PluginSandbox
 	running pluginRuns
+	// builtin is the folder of the plugins Legato ships, "" for none.
+	builtin string
+	// files is where records' files are kept, "" when they cannot be.
+	files string
+	// onRecords is told of each record kept: the calling agent and plugin.
+	onRecords func(agentID, plugin string)
 }
+
+// SetBuiltin reads the plugins Legato ships from dir (InstallBuiltinPlugins).
+// They start off, and one of the plugins folder of the same name hides one.
+func (s *PluginService) SetBuiltin(dir string) { s.builtin = dir }
+
+// SetFilesDir keeps the files store tools copy in dir. Without it a tool
+// that names a file is refused.
+func (s *PluginService) SetFilesDir(dir string) { s.files = dir }
+
+// OnRecords is told of each record a store tool keeps.
+func (s *PluginService) OnRecords(fn func(agentID, plugin string)) { s.onRecords = fn }
 
 // NewPluginService reads plugins from dir and runs their actions in sandbox.
 func NewPluginService(dir string, db *store.Store, sandbox PluginSandbox) *PluginService {
@@ -149,21 +195,58 @@ func (s *PluginService) List(ctx context.Context) ([]PluginListing, error) {
 	if err != nil {
 		return nil, err
 	}
+	var shipped []plugins.Plugin
+	if s.builtin != "" {
+		if shipped, err = plugins.Scan(s.builtin); err != nil {
+			return nil, err
+		}
+	}
 	states, err := s.store.PluginStates(ctx)
 	if err != nil {
 		return nil, err
 	}
-	list := make([]PluginListing, 0, len(found))
+	own := map[string]bool{}
+	for _, p := range found {
+		own[p.Name] = true
+	}
+	list := make([]PluginListing, 0, len(found)+len(shipped))
 	for _, plugin := range found {
-		enabled, set := states[plugin.Name]
-		listing := PluginListing{Name: plugin.Name, Description: plugin.Description, Label: plugin.Button.Label, Actions: []PluginActions{},
-			Path: plugin.Path, Err: plugin.Err, Enabled: enabled || !set, Requirements: pluginRequirements(plugin), plugin: plugin}
-		for _, name := range plugin.ActionNames() {
-			listing.Actions = append(listing.Actions, PluginActions{Name: name, Timeout: plugin.Actions[name].Timeout})
-		}
+		listing := pluginListing(plugin, states, false)
+		listing.OverridesBuiltin = slices.ContainsFunc(shipped, func(b plugins.Plugin) bool { return b.Name == plugin.Name })
 		list = append(list, listing)
 	}
+	for _, plugin := range shipped {
+		if !own[plugin.Name] {
+			list = append(list, pluginListing(plugin, states, true))
+		}
+	}
+	slices.SortFunc(list, func(a, b PluginListing) int { return strings.Compare(a.Name, b.Name) })
 	return list, nil
+}
+
+// pluginListing is a plugin with its state. One the operator never turned
+// on or off is on when it is theirs and off when Legato ships it.
+func pluginListing(plugin plugins.Plugin, states map[string]bool, builtin bool) PluginListing {
+	enabled, set := states[plugin.Name]
+	listing := PluginListing{Name: plugin.Name, Description: plugin.Description, Entries: []PluginEntry{}, Tools: []PluginToolSummary{}, Actions: []PluginActions{},
+		Path: plugin.Path, Err: plugin.Err, Enabled: enabled || !set && !builtin, Builtin: builtin, Requirements: pluginRequirements(plugin), plugin: plugin}
+	for _, e := range plugin.Menu {
+		listing.Entries = append(listing.Entries, PluginEntry{Label: e.Label, Page: e.Page, View: e.View})
+	}
+	if len(plugin.Menu) > 0 {
+		listing.Label = plugin.Menu[0].Label
+	}
+	for _, t := range plugin.Tools {
+		handler := "store"
+		if t.Action != "" {
+			handler = "action " + t.Action
+		}
+		listing.Tools = append(listing.Tools, PluginToolSummary{Name: plugins.ToolName(plugin.Name, t.Name), Handler: handler})
+	}
+	for _, name := range plugin.ActionNames() {
+		listing.Actions = append(listing.Actions, PluginActions{Name: name, Timeout: plugin.Actions[name].Timeout})
+	}
+	return listing
 }
 
 // SetEnabled turns a plugin on or off. One listed with an error can be
@@ -179,19 +262,88 @@ func (s *PluginService) SetEnabled(ctx context.Context, name string, enabled boo
 	return s.store.SetPluginEnabled(ctx, name, enabled)
 }
 
-// ForAgents is every plugin an agent's view offers: those on and usable.
-func (s *PluginService) ForAgents(ctx context.Context) ([]AgentPlugin, error) {
+// ForAgents is every plugin an agent's view offers: those on and usable
+// that add to the Plugins menu, with each entry's badge for the agent's
+// task.
+func (s *PluginService) ForAgents(ctx context.Context, agentID string) ([]AgentPlugin, error) {
 	list, err := s.List(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := []AgentPlugin{}
 	for _, p := range list {
-		if p.Err == "" && p.Enabled {
-			out = append(out, AgentPlugin{Name: p.Name, Label: p.Label, Description: p.Description, Missing: p.missing()})
+		if p.Err != "" || !p.Enabled || len(p.plugin.Menu) == 0 {
+			continue
 		}
+		entries, err := s.entries(ctx, p.plugin, agentID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, AgentPlugin{Name: p.Name, Label: p.Label, Description: p.Description, Missing: p.missing(), Entries: entries})
 	}
 	return out, nil
+}
+
+// maxBadgeText is the longest string a value badge shows.
+const maxBadgeText = 12
+
+// entries are a plugin's menu entries with their badges for the agent's
+// task. A badge that cannot be read is left off.
+func (s *PluginService) entries(ctx context.Context, p plugins.Plugin, agentID string) ([]PluginEntry, error) {
+	task := ""
+	if agentID != "" {
+		if place, err := agentPlaceOf(ctx, s.store, agentID); err == nil {
+			task = place.TaskID
+		}
+	}
+	var counts map[string]int
+	out := make([]PluginEntry, 0, len(p.Menu))
+	for _, e := range p.Menu {
+		entry := PluginEntry{Label: e.Label, Page: e.Page, View: e.View}
+		switch tool, isRecords := strings.CutPrefix(e.Badge, "records"); {
+		case task == "" || e.Badge == "":
+		case isRecords:
+			if counts == nil {
+				var err error
+				if counts, err = s.store.PluginRecordCounts(ctx, p.Name, task); err != nil {
+					return nil, err
+				}
+			}
+			n := 0
+			for name, c := range counts {
+				if tool == "" || "."+name == tool {
+					n += c
+				}
+			}
+			entry.Badge = n
+		default:
+			entry.Badge = s.valueBadge(ctx, p.Name, task, strings.TrimPrefix(e.Badge, "value."))
+		}
+		out = append(out, entry)
+	}
+	return out, nil
+}
+
+// valueBadge is a value the page keeps, when it is a number or a short
+// string; nil for anything else.
+func (s *PluginService) valueBadge(ctx context.Context, plugin, task, key string) any {
+	v, err := s.store.PluginValue(ctx, plugin, task, key)
+	if err != nil {
+		return nil
+	}
+	var value any
+	if json.Unmarshal([]byte(v.Value), &value) != nil {
+		return nil
+	}
+	switch x := value.(type) {
+	case float64:
+		return x
+	case string:
+		if x != "" && len([]rune(x)) <= maxBadgeText {
+			return x
+		}
+	}
+	return nil
 }
 
 func (l PluginListing) missing() []string {
@@ -218,13 +370,20 @@ func (s *PluginService) usable(ctx context.Context, name string) (PluginListing,
 	return PluginListing{}, ErrPluginNotFound
 }
 
-// Page is a plugin's page, its own files put in.
-func (s *PluginService) Page(ctx context.Context, name string) (string, error) {
+// ErrPluginPage is a page no menu entry of the plugin opens.
+var ErrPluginPage = plugins.ErrNoPage
+
+// Page is one of a plugin's pages, its own files put in; "" is its first
+// menu entry's.
+func (s *PluginService) Page(ctx context.Context, name, page string) (string, error) {
 	p, err := s.usable(ctx, name)
 	if err != nil {
 		return "", err
 	}
-	return plugins.Page(ctx, p.plugin)
+	if page == "" && len(p.plugin.Menu) > 0 {
+		page = p.plugin.Menu[0].Page
+	}
+	return plugins.Page(ctx, p.plugin, page)
 }
 
 // Context is what a plugin's page is told of an agent.
