@@ -93,6 +93,16 @@ describe("Settings pickers", () => {
     expect(options("Conductor model or tier")).toEqual(["The tool's default", "Tier: fast"])
   })
 
+  it("leads an agent menu with the chosen tool's mark, and none while it follows a default", () => {
+    show([
+      setting({ key: "swarm.worker.agent", title: "Workers", value: "codex", source: "database" }),
+      setting({ key: "swarm.conductor.agent", title: "Conductor", default_label: "Workers' agent" }),
+    ])
+    const markOf = (name: string) => screen.getByRole("combobox", { name }).parentElement?.querySelector("[data-agent-mark]")?.getAttribute("data-agent-mark")
+    expect(markOf("Workers")).toBe("codex")
+    expect(markOf("Conductor")).toBeUndefined()
+  })
+
   it("clears a tier of the old agent when the agent changes", async () => {
     show([
       setting({ key: "learning.curator_adapter", title: "Curator", value: "claude-code", source: "database" }),

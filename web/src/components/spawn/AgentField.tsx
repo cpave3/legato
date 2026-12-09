@@ -60,7 +60,8 @@ export function AgentField({ agent }: { agent: AgentChoice }) {
   // Default first and Shell last, with four quiet cells between them.
   const cells = loading
     ? [radios[0], ...[0, 1, 2, 3].map((n) => (
-      <span key={`placeholder-${n}`} data-placeholder aria-hidden="true" className={cn(cell, "pointer-events-none")}>
+      // lw-loading waits a moment before it shows, so a quick read never flashes them.
+      <span key={`placeholder-${n}`} data-placeholder aria-hidden="true" className={cn(cell, "lw-loading pointer-events-none")}>
         <span className="size-5 shrink-0 rounded-sm bg-lw-idle-soft sm:size-4" />
         <span className="h-2.5 w-14 rounded-sm bg-lw-idle-soft sm:w-16" />
       </span>
