@@ -7,6 +7,7 @@ import type { ReviewOverride, ReviewPassesAdvert } from "../../lib/away"
 import { repositoryOptionLabel, reviewFieldValues, type HandoffProcess } from "../../lib/handoffForm"
 import { advertCanClone, handoffBlock, type Worker, type WorkerAdvert } from "../../lib/workers"
 import type { RepositoryPreset } from "../RepositoryPresetSelect"
+import { AgentSelectFrame } from "../agent-tool-mark/AgentToolMark"
 
 // The Hand off form's fields and notices, one section each. See
 // HandOffModal.tsx.
@@ -114,10 +115,12 @@ export function ToolField({ tool, tools, onChoose }: { tool: string; tools: stri
   return (
     <label className="flex flex-col gap-1.5">
       <span className={fieldLabel}>Agent tool</span>
-      <select aria-label="Agent tool" value={tool} onChange={(event) => onChoose(event.target.value)} className={control}>
-        {tools.length === 0 && <option value="">The worker's default</option>}
-        {tools.map((kind) => <option key={kind} value={kind}>{agentKindLabel(kind)}</option>)}
-      </select>
+      <AgentSelectFrame kind={tool}>
+        <select aria-label="Agent tool" value={tool} onChange={(event) => onChoose(event.target.value)} className={control}>
+          {tools.length === 0 && <option value="">The worker's default</option>}
+          {tools.map((kind) => <option key={kind} value={kind}>{agentKindLabel(kind)}</option>)}
+        </select>
+      </AgentSelectFrame>
     </label>
   )
 }
@@ -203,9 +206,11 @@ function ReviewerFields({ advert, values, set }: { advert: ReviewPassesAdvert; v
     <div className="grid grid-cols-2 gap-2">
       <label className="flex flex-col gap-1">
         <span className="text-xs text-lw-text-2">Reviewer</span>
-        <select aria-label="Reviewer" value={values.agent} onChange={(e) => set({ agent: e.target.value, tier: undefined, model: undefined })} className={control}>
-          {advert.adapters.map((a) => <option key={a.name} value={a.name}>{agentKindLabel(a.name)}</option>)}
-        </select>
+        <AgentSelectFrame kind={values.agent}>
+          <select aria-label="Reviewer" value={values.agent} onChange={(e) => set({ agent: e.target.value, tier: undefined, model: undefined })} className={control}>
+            {advert.adapters.map((a) => <option key={a.name} value={a.name}>{agentKindLabel(a.name)}</option>)}
+          </select>
+        </AgentSelectFrame>
       </label>
       {values.tiers.length > 0 ? (
         <label className="flex flex-col gap-1">

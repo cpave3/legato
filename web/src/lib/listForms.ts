@@ -1,4 +1,5 @@
 import { dump, load } from "js-yaml"
+import { agentKindLabel, knownAgentTools } from "./agentKind"
 
 // The forms that edit the entries of Settings' lists, in place of JSON.
 // Each field writes one key of the entry; keys a form does not know are
@@ -24,6 +25,8 @@ export interface FormField {
   when?: { key: string; is: string }
   // pairs: what the key and the value of a pair are called.
   pairLabels?: [string, string]
+  // choice: the choices are agent tools, so the chosen one's mark leads it.
+  agentMark?: boolean
 }
 
 export interface ListForm {
@@ -43,8 +46,10 @@ export interface ListForm {
   summary?: (name: string, value: Record<string, unknown>) => string
 }
 
-const agentLabels: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", chimera: "Chimera", antigravity: "Antigravity" }
-export const agentLabel = (name: string) => agentLabels[name] ?? name
+// The agent tools a usage profile can name, by their labels from the one
+// registry (lib/agentKind.ts).
+const agentChoices = (): [string, string][] => knownAgentTools().map((kind) => [kind, agentKindLabel(kind)])
+export const agentLabel = agentKindLabel
 
 function adapterSummary(name: string, value: Record<string, unknown>): string {
   const parts: string[] = []
@@ -76,10 +81,10 @@ export const listForms: Record<string, ListForm> = {
   "usage.profiles": {
     name: { label: "Name" },
     fields: [
-      { key: "agent", label: "Agent", kind: "choice", choices: Object.entries(agentLabels) },
+      { key: "agent", label: "Agent", kind: "choice", choices: agentChoices(), agentMark: true },
       { key: "account", label: "Account", kind: "choice", optional: true, unsetLabel: "Default account", optionsFrom: "claude_accounts", when: { key: "agent", is: "claude-code" } },
       { key: "tier", label: "Tier", kind: "choice", optional: true, unsetLabel: "Agent default", optionsFrom: "tiers", agentKey: "agent" },
-      { key: "reviewer.agent", label: "Reviewer agent", kind: "choice", optional: true, unsetLabel: "Usual reviewer", choices: Object.entries(agentLabels) },
+      { key: "reviewer.agent", label: "Reviewer agent", kind: "choice", optional: true, unsetLabel: "Usual reviewer", choices: agentChoices(), agentMark: true },
       { key: "reviewer.account", label: "Reviewer account", kind: "choice", optional: true, unsetLabel: "Default account", optionsFrom: "claude_accounts", when: { key: "reviewer.agent", is: "claude-code" } },
       { key: "reviewer.tier", label: "Reviewer tier", kind: "choice", optional: true, unsetLabel: "Reviewer default", optionsFrom: "tiers", agentKey: "reviewer.agent" },
     ],

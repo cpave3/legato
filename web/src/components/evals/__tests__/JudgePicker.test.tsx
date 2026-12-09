@@ -20,6 +20,14 @@ describe("JudgePicker", () => {
     expect(options().map(option => option.textContent)).toEqual(["sees-nothing · fully blind", "sees-some · partly blind (state folders visible)"])
   })
 
+  it("names a known tool by its label, and leads the field with the chosen judge's mark", () => {
+    const { container, rerender } = render(<JudgePicker judges={[{ agent: "claude-code", blind: "full" }, ...judges]} value="" onChange={vi.fn()} />)
+    expect(options()[0].textContent).toBe("Claude Code · fully blind")
+    expect(container.querySelector("[data-agent-mark]")).toBeNull()
+    rerender(<JudgePicker judges={[{ agent: "claude-code", blind: "full" }, ...judges]} value="claude-code" onChange={vi.fn()} />)
+    expect(container.querySelector("[data-agent-mark]")?.getAttribute("data-agent-mark")).toBe("claude")
+  })
+
   it("says why a partly blind judge may be marked not fully blind, and picks a tool", () => {
     const onChange = vi.fn()
     render(<JudgePicker judges={judges} value="sees-some" onChange={onChange} />)

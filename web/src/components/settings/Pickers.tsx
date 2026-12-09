@@ -5,6 +5,7 @@ import { cn } from "../../lib/utils"
 import { usePickerData, type AgentPicker, type Picker } from "../../lib/settingPickers"
 import { agentName, agentPartners, agentUnsetLabel, fallbackAgent, planAgent, planSecond, runPlan, secondChoice, secondOptions, type AgentPartners } from "../../lib/agentPicker"
 import { Button } from "../ui/Button"
+import { AgentSelectFrame } from "../agent-tool-mark/AgentToolMark"
 import { fieldFocus } from "../ui/fieldFocus"
 
 // Save or reset one key: true once it is saved, false when refused.
@@ -15,18 +16,20 @@ const menu = "min-h-9 max-w-full rounded-md border border-lw-line-strong bg-lw-g
 
 // A menu over known values. A saved value the list lacks stays chosen and
 // is shown as an error, never as a blank.
-function Menu({ label, value, options, empty, disabled, missing, onChange, greyed }: {
+// agentMark: its values are agent tools, so the chosen one's mark leads it.
+function Menu({ label, value, options, empty, disabled, missing, onChange, greyed, agentMark }: {
   label: string; value: string; options: { value: string; label: string }[]; empty?: string
   disabled: boolean; missing: (value: string) => string; onChange: (value: string) => void; greyed?: boolean
+  agentMark?: boolean
 }) {
   const known = value === "" ? empty !== undefined : options.some((o) => o.value === value)
   return <span className="flex flex-col items-end gap-1">
-    <select aria-label={label} value={value} disabled={disabled} aria-invalid={!known || undefined} onChange={(e) => onChange(e.target.value)}
+    <AgentSelectFrame kind={agentMark ? value : ""} className="max-w-full"><select aria-label={label} value={value} disabled={disabled} aria-invalid={!known || undefined} onChange={(e) => onChange(e.target.value)}
       className={cn(menu, !known ? "border-lw-error text-lw-error" : greyed ? "text-lw-text-2" : "text-lw-text")}>
       {empty !== undefined && <option value="">{empty}</option>}
       {!known && value !== "" && <option value={value}>{value}</option>}
       {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-    </select>
+    </select></AgentSelectFrame>
     {!known && <span role="alert" className="text-xs text-lw-error">{missing(value)}</span>}
   </span>
 }
@@ -51,7 +54,7 @@ function AgentPickerControl({ setting, picker, disabled, setKey, resetKey }: {
     <Menu label={second ? `${setting.title} agent` : setting.title} value={agent} disabled={disabled} greyed={setting.source === "default"}
       empty={agentUnsetLabel(picker, setting.default_label, fallback, data.defaultAgent)}
       options={data.agents.map((a) => ({ value: a, label: agentName(a) }))}
-      missing={(v) => `${v} isn't an agent here`} onChange={(v) => void chooseAgent(v)} />
+      missing={(v) => `${v} isn't an agent here`} onChange={(v) => void chooseAgent(v)} agentMark />
     {second && <SecondMenu setting={setting} partners={partners} second={second} agent={effective} disabled={disabled}
       onChoose={(choice) => void runPlan(planSecond(partners, choice), setKey, resetKey)} />}
     <OtherPartner partners={partners} />

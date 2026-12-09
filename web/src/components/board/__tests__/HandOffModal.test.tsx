@@ -118,6 +118,8 @@ describe("HandOffModal", () => {
     const tool = screen.getByRole("combobox", { name: "Agent tool" }) as HTMLSelectElement
     await waitFor(() => expect(tool.options.length).toBe(3))
     fireEvent.change(tool, { target: { value: "claude-code" } })
+    // The chosen tool's mark leads the field.
+    expect(tool.parentElement?.querySelector("[data-agent-mark]")?.getAttribute("data-agent-mark")).toBe("claude")
     fireEvent.click(screen.getByRole("button", { name: "Hand off" }))
 
     await waitFor(() => expect(onHandedOff).toHaveBeenCalledTimes(1))

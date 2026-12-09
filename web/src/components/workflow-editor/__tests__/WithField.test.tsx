@@ -162,8 +162,17 @@ describe("in the inspector", () => {
     expect(onChange).toHaveBeenLastCalledWith(true)
     cleanup()
     const agent = draw({ kind: "agent" }, "", { rich: true })
-    fireEvent.click(screen.getByRole("radio", { name: "codex" }))
+    fireEvent.click(screen.getByRole("radio", { name: "Codex" }))
     expect(agent.onChange).toHaveBeenLastCalledWith("codex")
+  })
+
+  it("names each agent by its tool's label beside its mark", () => {
+    draw({ kind: "agent" }, "claude-code", { rich: true })
+    const mark = (name: string) => screen.getByRole("radio", { name }).querySelector("[data-agent-mark]")?.getAttribute("data-agent-mark")
+    expect(mark("Default")).toBe("default")
+    expect(mark("Claude Code")).toBe("claude")
+    expect(mark("Codex")).toBe("codex")
+    expect(screen.getByRole("radio", { name: "Claude Code" }).getAttribute("aria-checked")).toBe("true")
   })
 
   it("takes a value from elsewhere into a text field that takes expressions", () => {

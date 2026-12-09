@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from "react"
 import { agentKindLabel } from "../lib/agentKind"
+import { AgentToolMark, DefaultAgentMark } from "./agent-tool-mark/AgentToolMark"
 import { macroAccountsShown, macroAgentChoices, unlistedAccount } from "../lib/macroForm"
 import type { AgentTier, Macro } from "../lib/macros"
 import { Dialog, DialogBody, DialogClose, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "./ui/Dialog"
@@ -17,14 +18,16 @@ function Marker({ required }: { required?: boolean }) {
     : <span className="text-[11px] text-lw-text-2">optional</span>
 }
 
-function Choices({ label, name, value, options, onChange }: { label: ReactNode; name: string; value: string; options: [string, string][]; onChange: (value: string) => void }) {
+// Choices picks one of its options as pills; mark, when given, leads each.
+function Choices({ label, name, value, options, onChange, mark }: { label: ReactNode; name: string; value: string; options: [string, string][]; onChange: (value: string) => void; mark?: (id: string) => ReactNode }) {
   return (
     <fieldset className="flex flex-col gap-1.5">
       <legend className="mb-1.5 flex items-baseline gap-1.5 text-[13px] font-medium">{label}</legend>
       <div className="flex flex-wrap gap-1.5">
         {options.map(([id, text]) => (
-          <label key={id} className={`${pill} ${value === id ? "border-lw-accent bg-lw-accent-soft text-lw-text" : "border-lw-line bg-lw-ground text-lw-text-2"}`}>
+          <label key={id} className={`${pill} ${mark ? "gap-2" : ""} ${value === id ? "border-lw-accent bg-lw-accent-soft text-lw-text" : "border-lw-line bg-lw-ground text-lw-text-2"}`}>
             <input type="radio" name={name} value={id} checked={value === id} onChange={() => onChange(id)} className="sr-only" />
+            {mark?.(id)}
             {text}
           </label>
         ))}
@@ -124,7 +127,8 @@ export function MacroForm({ baseUrl, macro, macros, adapters, tiers, onClose, on
             <span className={help}>Tasks: card menus and the spawn dialog. Pull requests: a card’s pull request lines.</span>
           </div>
           <div className="flex flex-col gap-1.5">
-            <Choices label={<>Agent to start <Marker /></>} name="agent" value={form.agent} onChange={form.chooseAgent} options={macroAgentChoices(adapters, form.agent)} />
+            <Choices label={<>Agent to start <Marker /></>} name="agent" value={form.agent} onChange={form.chooseAgent} options={macroAgentChoices(adapters, form.agent)}
+              mark={(agent) => agent || adapters.default ? <AgentToolMark kind={agent || adapters.default} /> : <DefaultAgentMark />} />
             <span className={help}>Used when the task has no agent running.</span>
           </div>
           {macroAccountsShown(form.effectiveAgent, adapters, form.account) && <AccountField form={form} adapters={adapters} id={id} />}

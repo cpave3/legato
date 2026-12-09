@@ -11,6 +11,7 @@ import {
 } from "../../lib/listEntry"
 import { couldNot } from "../../lib/couldNot"
 import { reasonText } from "../../lib/nativeAgentView"
+import { AgentSelectFrame } from "../agent-tool-mark/AgentToolMark"
 import { Button } from "../ui/Button"
 import { Chip } from "../ui/Chip"
 import { fieldFocus } from "../ui/fieldFocus"
@@ -97,11 +98,12 @@ function SwatchesField({ field, value, onChange }: FieldProps) {
 // offer stays chosen, as an option of its own.
 function ChoiceField({ field, value, onChange }: FieldProps) {
   const unknown = typeof value === "string" && value && !field.choices?.some(([v]) => v === value)
-  return <select aria-label={field.label} className={fieldClass} value={text(value)} onChange={(e) => onChange(orUnset(e.target.value))}>
+  const select = <select aria-label={field.label} className={fieldClass} value={text(value)} onChange={(e) => onChange(orUnset(e.target.value))}>
     {field.optional ? <option value="">{field.unsetLabel ?? "Default"}</option> : value === undefined && <option value="" disabled>Choose…</option>}
     {unknown && <option value={value}>{value}</option>}
     {(field.choices ?? []).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
   </select>
+  return field.agentMark ? <AgentSelectFrame kind={text(value)}>{select}</AgentSelectFrame> : select
 }
 
 function BoolField({ field, value, onChange }: FieldProps) {

@@ -94,8 +94,8 @@ it("chooses Prompt or Macro as one segmented choice", async () => {
 it("chooses the agent tool from this Legato's", async () => {
   await renderAt("#steps/run")
   const tools = await within(inspector()).findByRole("radiogroup", { name: "agent of step run" })
-  expect(within(tools).getAllByRole("radio").map(r => r.textContent)).toEqual(["Default", "claude-code", "codex"])
-  fireEvent.click(within(tools).getByRole("radio", { name: "codex" }))
+  expect(within(tools).getAllByRole("radio").map(r => r.textContent)).toEqual(["Default", "Claude Code", "Codex"])
+  fireEvent.click(within(tools).getByRole("radio", { name: "Codex" }))
   expect((await stepWith("run")).with.agent).toBe("codex")
 })
 

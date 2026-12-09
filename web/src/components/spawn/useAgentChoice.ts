@@ -47,6 +47,11 @@ export function useAgentChoice({ open, openKey, baseUrl, resumableAgentKinds }: 
     // whether there is a session to resume.
     ready: adapterQuery.isFetched,
     options: agentOptionsFor(adapters, agentKind),
+    // Reading the tools, a first time or again after a failure.
+    loading: !adapters && adapterQuery.isFetching,
+    // Why the tools could not be read, while they are not being read again.
+    loadError: !adapters && !adapterQuery.isFetching && adapterQuery.error ? adapterQuery.error.message : "",
+    retry: () => { void adapterQuery.refetch() },
     effectiveAdapter,
     toolLabel: agentKindLabel(effectiveAdapter),
     accountsShown: accountsOffered(effectiveAdapter, adapters),

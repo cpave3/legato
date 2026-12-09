@@ -38,6 +38,19 @@ describe("List forms", () => {
   })
   afterEach(() => cleanup())
 
+  it("leads a usage profile's agents with the chosen tool's mark", async () => {
+    show([list({ key: "usage.profiles", title: "Usage profiles", mode: "live" })], ["usage.profiles"])
+    fireEvent.click(await screen.findByRole("button", { name: "New profile" }))
+    const markOf = (name: string) => screen.getByRole("combobox", { name }).parentElement?.querySelector("[data-agent-mark]")?.getAttribute("data-agent-mark")
+    const agent = screen.getByRole("combobox", { name: "Agent" }) as HTMLSelectElement
+    expect(Array.from(agent.options).filter((option) => option.value).map((option) => option.textContent)).toEqual(["Claude Code", "Codex", "Antigravity", "Chimera"])
+    expect(markOf("Agent")).toBeUndefined()
+    fireEvent.change(agent, { target: { value: "antigravity" } })
+    expect(markOf("Agent")).toBe("antigravity")
+    fireEvent.change(screen.getByRole("combobox", { name: "Reviewer agent" }), { target: { value: "chimera" } })
+    expect(markOf("Reviewer agent")).toBe("chimera")
+  })
+
   it("saves a usage profile with adapter tiers and nested reviewer intent", async () => {
     show([list({ key: "usage.profiles", title: "Usage profiles", mode: "live" }), list({ key: "adapters", title: "Adapters", entries: [
       { name: "codex", value: { tiers: { fast: {} } }, source: "database", pinned: false },
