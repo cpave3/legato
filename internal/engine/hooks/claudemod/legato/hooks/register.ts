@@ -308,12 +308,22 @@ const contextOf = async ($: EngineInterface): Promise<{ tokens?: number; window:
   }
 }
 
+// The calls of the session's transcript that an earlier run made, as it
+// stood when this process took the session up.
+let earlierRunCalls = new Set<string>()
+
 // What the session is, and its transcript so far: the first event a bridge
 // receives, and what it is sent again when the process goes on under another
 // session. At launch it is read inside `session.start`, which the engine
 // awaits before the first prompt, so every row that follows is one the
 // `session.append` hook sees and the two never overlap.
-const describe = async ($: EngineInterface): Promise<BridgeEvent> => {
+//
+// A session this process takes up (a launch, a resume) brings calls an
+// earlier run made: what they left running is not this run's, and their
+// ends will never be reported, so each is marked `earlierRun` for the
+// bridge (LEG-1036). A replacement bridge is sent the session again with
+// only those marked, as the calls since are this process's own.
+const describe = async ($: EngineInterface, takesUp: boolean): Promise<BridgeEvent> => {
   const [sessionId, cwd, model, messages, context, commands] = await Promise.all([
     $.session.id(),
     $.session.cwd(),
@@ -322,6 +332,10 @@ const describe = async ($: EngineInterface): Promise<BridgeEvent> => {
     contextOf($),
     $.command.list(),
   ])
+
+  if (takesUp) {
+    earlierRunCalls = new Set(messages.flatMap(message => message.toolUses.map(use => use.tool_use_id)))
+  }
 
   // Newest first, until the budget is spent; then back in reading order.
   const seed: unknown[] = []
@@ -343,6 +357,7 @@ const describe = async ($: EngineInterface): Promise<BridgeEvent> => {
         input: capArguments(use.input, SEED_DETAIL_LIMIT),
         text: use.text === undefined ? undefined : cap(use.text, SEED_DETAIL_LIMIT),
         isError: use.isError === true,
+        earlierRun: earlierRunCalls.has(use.tool_use_id),
       })),
     }
     const size = JSON.stringify(slim).length
@@ -391,7 +406,7 @@ const reportTransition = async (
     if (sessionId !== endedSessionId) {
       const event = reason === 'clear'
         ? { type: 'identity', sessionId, cwd: await $.session.cwd() }
-        : await describe($)
+        : await describe($, true)
 
       if (transition === transitionRun) {
         post(event)
@@ -893,7 +908,7 @@ const startBridgePump = async ($: EngineInterface, url: string): Promise<void> =
     queue = []
     eventSeq += 1
     const seq = eventSeq
-    const seed = await describe($)
+    const seed = await describe($, false)
 
     if (endpoint !== url) {
       return
@@ -1061,7 +1076,7 @@ export const register: Register = on => {
       return started
     }
 
-    const described = await describe($)
+    const described = await describe($, true)
     transitionRun += 1
 
     if (isBridgeRunning) {

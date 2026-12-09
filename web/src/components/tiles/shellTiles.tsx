@@ -21,12 +21,14 @@ export function shellTileForCall(tiles: DeckTile[], shells: NativeBackgroundShel
 function tileState(shell: NativeBackgroundShell): TileState {
   if (shell.status === "running") return "running"
   if (shell.status === "killed") return "killed"
+  if (shell.status === "previous_run") return "previous"
   return shell.exitCode !== undefined && shell.exitCode !== 0 ? "error" : "done"
 }
 
 // shellEnding is how a shell ended, or nothing while it runs.
 function shellEnding(shell: NativeBackgroundShell): string | undefined {
   if (shell.status === "killed") return "killed"
+  if (shell.status === "previous_run") return "previous run"
   if (shell.status !== "exited") return undefined
   return shell.exitCode !== undefined ? `exit ${shell.exitCode}` : "ended"
 }
@@ -50,7 +52,8 @@ function shellTile(shell: NativeBackgroundShell): DeckTile {
     title: shell.description || firstLine,
     meta: shell.description ? `$ ${firstLine}` : "background shell",
     state,
-    startedAt: shell.startedAt,
+    // A previous run's shell was seen at the resume, not started then.
+    startedAt: shell.status === "previous_run" ? undefined : shell.startedAt,
     endedAt: shell.endedAt,
     count: ending,
     summary: shellSummary(shell, state, ending),

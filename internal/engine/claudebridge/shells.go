@@ -51,6 +51,10 @@ const (
 	shellRunning = "running"
 	shellExited  = "exited"
 	shellKilled  = "killed"
+	// shellPreviousRun is a shell an earlier run of Claude Code started and
+	// did not see end: this run cannot tell whether it still runs, and is
+	// never told when it ends, so it is never shown as running (LEG-1036).
+	shellPreviousRun = "previous_run"
 )
 
 // shellRecord is one background shell.
@@ -154,9 +158,10 @@ func (s *session) pruneShells() {
 }
 
 // endShell marks a shell ended; a shell already ended keeps how it ended.
+// A previous run's shell ends too, should this run be told of it.
 func (s *session) endShell(id, status string, exitCode *int, now time.Time) []nativeEvent {
 	shell := s.shells[id]
-	if shell == nil || shell.status != shellRunning {
+	if shell == nil || (shell.status != shellRunning && shell.status != shellPreviousRun) {
 		return nil
 	}
 	shell.status, shell.exitCode, shell.endedAt = status, exitCode, now.UnixMilli()
@@ -328,9 +333,19 @@ func (s *session) snapshotShells() []snapshotShell {
 }
 
 // hydrateShells records the background shells of a resumed transcript, and
-// how those that ended ended.
+// how those that ended ended. One an earlier run started that did not end
+// in the transcript is the previous run's: only this process's own calls
+// leave shells running.
 func (s *session) hydrateShells(messages []seedMessage, now time.Time) []nativeEvent {
 	var out []nativeEvent
+	earlier := map[string]bool{}
+	for _, message := range messages {
+		for _, use := range message.ToolUses {
+			if use.EarlierRun {
+				earlier[use.ToolUseID] = true
+			}
+		}
+	}
 	for _, message := range messages {
 		switch message.Role {
 		case "assistant":
@@ -341,6 +356,12 @@ func (s *session) hydrateShells(messages []seedMessage, now time.Time) []nativeE
 			}
 		case "user":
 			out = append(out, s.applyTaskNotifications(message.Text, now)...)
+		}
+	}
+	for _, id := range s.shellOrder {
+		if shell := s.shells[id]; shell.status == shellRunning && earlier[shell.callID] {
+			shell.status = shellPreviousRun
+			out = append(out, shell.event())
 		}
 	}
 	return out

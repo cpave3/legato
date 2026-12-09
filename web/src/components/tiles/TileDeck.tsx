@@ -8,7 +8,7 @@ import { cn } from "../../lib/utils"
 
 // background is live but not working: its turn ended and work it started,
 // such as a shell, still runs.
-export type TileState = "spawning" | "running" | "waiting" | "background" | "done" | "error" | "interrupted" | "killed"
+export type TileState = "spawning" | "running" | "waiting" | "background" | "done" | "error" | "interrupted" | "killed" | "previous"
 
 export interface DeckTile {
   id: string
@@ -51,6 +51,8 @@ const looks: Record<TileState, { label: string; glyph: string; chip: string; fra
   spawning: { label: "spawning", glyph: "○", chip: "bg-lw-live-soft text-lw-live", frame: "border-[var(--theme-border,#2d3a33)]" },
   interrupted: { label: "interrupted", glyph: "■", chip: "bg-lw-idle-soft text-lw-text-2", frame: "border-lw-line" },
   killed: { label: "killed", glyph: "■", chip: "bg-lw-idle-soft text-lw-text-2", frame: "border-lw-line" },
+  // Left by an earlier run of a resumed agent: not followed since, so never live.
+  previous: { label: "previous run", glyph: "■", chip: "bg-lw-idle-soft text-lw-text-2", frame: "border-lw-line" },
   running: { label: "running", glyph: "●", chip: "bg-lw-live-soft text-lw-live", frame: "border-[var(--theme-border,#2d3a33)]" },
   waiting: { label: "needs you", glyph: "◆", chip: "bg-lw-needs-soft text-lw-needs", frame: "border-[var(--theme-border,#4a3a1a)]" },
   background: { label: "waiting on work", glyph: "◌", chip: "bg-lw-live-soft text-lw-text-2", frame: "border-dashed border-[var(--theme-border,#2d3a33)]" },
@@ -338,7 +340,7 @@ function Sheet({ tile, now, onClose, onStep, position }: {
 
 function Counts({ tiles }: { tiles: DeckTile[] }) {
   const count = (state: TileState) => tiles.filter((tile) => tile.state === state).length
-  const parts: Array<[TileState, string]> = [["spawning", "text-lw-live"], ["interrupted", "text-lw-text-2"], ["killed", "text-lw-text-2"], ["waiting", "text-lw-needs"], ["running", "text-lw-live"], ["background", "text-lw-text-2"], ["done", "text-lw-done"], ["error", "text-lw-error"]]
+  const parts: Array<[TileState, string]> = [["spawning", "text-lw-live"], ["interrupted", "text-lw-text-2"], ["killed", "text-lw-text-2"], ["previous", "text-lw-text-2"], ["waiting", "text-lw-needs"], ["running", "text-lw-live"], ["background", "text-lw-text-2"], ["done", "text-lw-done"], ["error", "text-lw-error"]]
   return (
     <ul aria-label="By state" className="m-0 flex list-none flex-wrap gap-x-3 p-0 text-xs">
       {parts.map(([state, tone]) => count(state) > 0 && (

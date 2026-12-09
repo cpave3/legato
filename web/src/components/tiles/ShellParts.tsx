@@ -10,7 +10,7 @@ export function ShellOutput({ shell }: { shell: NativeBackgroundShell }) {
   }
   const text = plainOutput(output.text)
   if (!text.trim()) {
-    return <p className="m-0 text-xs text-lw-faint">{shell.status === "running" ? "No output yet." : "It printed nothing."}</p>
+    return <p className="m-0 text-xs text-lw-faint">{shell.status === "running" ? "No output yet." : shell.status === "previous_run" ? "None of its output was read: it is from the previous run." : "It printed nothing."}</p>
   }
   return (
     <>

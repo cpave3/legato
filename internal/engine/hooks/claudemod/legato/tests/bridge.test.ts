@@ -13,7 +13,8 @@ const INTERACTIVE = { cwd: '/work/repo', surface: 'terminal', isInteractive: tru
 
 // Everything beneath the mod: the bridge child it spawns (scripted by the
 // lines it prints), the bridge's HTTP endpoint, and the session it reads.
-type Transcript = { role: 'user' | 'assistant'; text: string; toolUses: [] }[]
+type ToolUse = { tool_use_id: string; tool: string; input: Record<string, unknown>; text?: string }
+type Transcript = { role: 'user' | 'assistant'; text: string; toolUses: ToolUse[] }[]
 
 // A piece of a model's response as it streams.
 type Piece = { kind: 'text' | 'thinking'; index: number; text: string }
@@ -1613,6 +1614,61 @@ test('a replacement host bridge receives current history before new events', asy
   await clock.settle()
   expect(envSet.LEGATO_CLAUDE_BRIDGE_URL).toBe('http://bridge.test/replacement')
   expect(events().filter(event => event.type === 'hello')).toHaveLength(2)
+  exit()
+  await clock.settle()
+})
+
+// A background shell or subagent a call of an earlier run started is not
+// this run's: the bridge must not show it running (LEG-1036). The mod says
+// which calls those are: every call in the transcript a session starts or
+// resumes with, and none this process makes afterwards.
+const bash = (id: string, command: string): ToolUse => ({
+  tool_use_id: id,
+  tool: 'Bash',
+  input: { command, run_in_background: true },
+  text: `Command running in background with ID: ${id}.`,
+})
+
+const earlierRunOf = (event: { messages?: unknown } | undefined): Record<string, boolean> => Object.fromEntries(
+  ((event?.messages ?? []) as { toolUses: { tool_use_id: string; earlierRun?: boolean }[] }[])
+    .flatMap(message => message.toolUses)
+    .map(use => [use.tool_use_id, use.earlierRun === true]),
+)
+
+test('a resumed session marks every call of its transcript as an earlier run\'s', async ($, on) => {
+  const clock = mock.clock(on)
+  mock.env(on, LEGATO_SESSION)
+  const { session, events, exit } = world(on, { lines: [READY] })
+  session.messages = [{ role: 'assistant', text: '', toolUses: [bash('toolu_old', './dev up')] }]
+
+  await $.session.start(INTERACTIVE)
+  await clock.settle()
+
+  expect(earlierRunOf(events().find(event => event.type === 'hello'))).toEqual({ toolu_old: true })
+
+  exit()
+  await clock.settle()
+})
+
+test('a replacement bridge is told which calls this process made itself', async ($, on) => {
+  const clock = mock.clock(on)
+  mock.env(on, LEGATO_SESSION)
+  const { session, events, say, exit } = world(on, { lines: [READY] })
+  session.messages = [{ role: 'assistant', text: '', toolUses: [bash('toolu_old', './dev up')] }]
+  await $.session.start(INTERACTIVE)
+  await clock.settle()
+
+  session.messages = [
+    ...session.messages,
+    { role: 'assistant', text: '', toolUses: [bash('toolu_new', 'npm run dev')] },
+  ]
+  say({ type: 'ready', url: 'http://bridge.test/replacement' })
+  await clock.settle()
+
+  const hellos = events().filter(event => event.type === 'hello')
+  expect(hellos).toHaveLength(2)
+  expect(earlierRunOf(hellos[1])).toEqual({ toolu_old: true, toolu_new: false })
+
   exit()
   await clock.settle()
 })

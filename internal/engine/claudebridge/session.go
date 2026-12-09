@@ -72,6 +72,10 @@ type seedToolUse struct {
 	// Text is absent while the call is still in flight.
 	Text    *string `json:"text"`
 	IsError bool    `json:"isError"`
+	// EarlierRun marks a call an earlier run of Claude Code made, before
+	// this process took the session up (a resume, reload or restore). What
+	// it left running is not this run's, and its end never reaches it.
+	EarlierRun bool `json:"earlierRun"`
 }
 
 // slashCommand is a command the person can run in the session.
@@ -462,8 +466,14 @@ func (s *session) applyHello(event modEvent, now time.Time) {
 					continue
 				}
 				call := s.addToolCall(use.ToolUseID, use.Tool, use.Input, now)
-				if use.Text != nil {
+				switch {
+				case use.Text != nil:
 					call.result = nativeToolResult(call.name, *use.Text, use.IsError)
+					call.endedAt = now.UnixMilli()
+				case use.EarlierRun && call.name == nativeSpawnAgent:
+					// The run that made it ended without its answer, and
+					// took the subagent with it (LEG-1036).
+					call.result = map[string]any{"reason": "interrupted"}
 					call.endedAt = now.UnixMilli()
 				}
 			}
