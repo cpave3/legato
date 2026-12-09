@@ -46,20 +46,22 @@ func spokePayload(e service.SpokeEvent) events.ReeveSpokePayload {
 }
 
 // newVoiceService is transcription, and dictation's delivery to agents,
-// when voice.enabled and voice.whisper_url are set at start; nil
-// otherwise. Both settings take a restart.
-func newVoiceService(cfg *config.Config, tmux service.TmuxManager, agents service.AgentService) *service.VoiceService {
-	if !cfg.Voice.Enabled || cfg.Voice.WhisperURL == "" {
-		return nil
+// when voice.enabled is on at start with voice.whisper_url or the local
+// backend; nil otherwise. All three take a restart. The stop it returns
+// ends the local runtime when this process runs it.
+func newVoiceService(cfg *config.Config, db *store.Store, tmux service.TmuxManager, agents service.AgentService) (*service.VoiceService, func()) {
+	if !cfg.Voice.Transcribes() {
+		return nil, func() {}
 	}
 	var deliver service.VoiceAgents
 	if agents != nil {
 		deliver = agents
 	}
-	return service.NewVoiceService(cfg.Voice.WhisperURL, tmux, deliver, service.VoiceServiceOptions{
+	backend, stop := transcriptionBackend(cfg, db)
+	return service.NewVoiceService(backend, tmux, deliver, service.VoiceServiceOptions{
 		AutoSend:  cfg.Voice.AutoSend,
 		MicDevice: cfg.Voice.MicDevice,
-	})
+	}), stop
 }
 
 // wireReeveVoice serves dictation and hands-free voice with the Reeve on
@@ -80,6 +82,8 @@ func wireReeveVoice(srv *server.Server, cfg *config.Config, db *store.Store, ree
 		srv.SetVoiceService(voice, cfg.Voice.AutoSend)
 		opts.Transcription = voice
 	}
+	// Set up local transcription, from Settings, whatever the backend.
+	srv.SetLocalVoice(localVoiceFor(cfg, db), voice != nil && cfg.Voice.BackendName() == config.VoiceBackendLocal)
 	if reeve != nil {
 		opts.Reeve = reeve
 	}

@@ -141,11 +141,13 @@ type VoiceSpeechState struct {
 	LastError string `json:"last_error"`
 }
 
-// VoiceTranscriptionState is this process's transcription, and whether
-// Whisper answered.
+// VoiceTranscriptionState is this process's transcription, whether it
+// answered, and what it is (Backend, and the local backend's model,
+// accelerator and state).
 type VoiceTranscriptionState struct {
 	Enabled   bool `json:"enabled"`
 	Reachable bool `json:"reachable"`
+	TranscriptionInfo
 }
 
 // VoiceSessionState is the open voice session, if any.
@@ -195,20 +197,10 @@ func (v *ReeveVoice) Status(ctx context.Context) (VoiceReadiness, error) {
 		}
 	}
 
-	out.Transcription.Enabled = v.opts.Transcription != nil
-	// Whether Whisper answered, when it was asked.
-	answered := false
-	asked := func() bool {
-		answered = v.reachable(ctx)
-		return answered
-	}
+	answered, why, setting := v.transcriptionReady(ctx, cfg, name, &out.Transcription)
 	switch {
-	case !cfg.Voice.Enabled || v.opts.Transcription == nil && strings.TrimSpace(cfg.Voice.WhisperURL) != "":
-		out.notReady("Transcription is off on "+name, "voice.enabled")
-	case strings.TrimSpace(cfg.Voice.WhisperURL) == "":
-		out.notReady("Transcription is off on "+name, "voice.whisper_url")
-	case !asked():
-		out.notReady("Whisper isn't answering on "+name, "voice.whisper_url")
+	case why != "":
+		out.notReady(why, setting)
 	case !cfg.Reeve.Voice.Enabled:
 		out.notReady(reeve.Start()+"'s voice is off on "+name, "reeve.voice.enabled")
 	case !out.Speech.Command:
@@ -240,18 +232,49 @@ func (v *ReeveVoice) Status(ctx context.Context) (VoiceReadiness, error) {
 	return out, nil
 }
 
+// transcriptionReady fills this process's transcription into t and says
+// why it is not ready ("" when it is), with the setting to change, and
+// whether the backend answered when it was asked.
+func (v *ReeveVoice) transcriptionReady(ctx context.Context, cfg *config.Config, name string, t *VoiceTranscriptionState) (answered bool, why, setting string) {
+	t.Enabled = v.opts.Transcription != nil
+	// The backend this process transcribes with: the configuration's
+	// until it has one.
+	backend := cfg.Voice.BackendName()
+	if info, ok := v.opts.Transcription.(interface {
+		Info(context.Context) TranscriptionInfo
+	}); ok {
+		t.TranscriptionInfo = info.Info(ctx)
+		backend = t.Backend
+	}
+	switch {
+	case !cfg.Voice.Enabled || v.opts.Transcription == nil && cfg.Voice.Transcribes():
+		return false, "Transcription is off on " + name, "voice.enabled"
+	case v.opts.Transcription == nil || backend == config.VoiceBackendWyoming && strings.TrimSpace(cfg.Voice.WhisperURL) == "":
+		return false, "Transcription is off on " + name, "voice.whisper_url"
+	}
+	err := v.reachable(ctx)
+	switch {
+	case err == nil:
+		return true, "", ""
+	case backend == config.VoiceBackendLocal:
+		return false, "Local transcription isn't ready on " + name + ": " + err.Error(), "voice.backend"
+	}
+	return false, "Whisper isn't answering on " + name, "voice.whisper_url"
+}
+
 func (r *VoiceReadiness) notReady(reason, setting string) {
 	r.Ready, r.Reason, r.Setting = false, reason, setting
 }
 
-// reachable asks Whisper to describe itself within voiceProbeTimeout.
-func (v *ReeveVoice) reachable(ctx context.Context) bool {
+// reachable asks the backend whether it would transcribe, within
+// voiceProbeTimeout; nil when it would.
+func (v *ReeveVoice) reachable(ctx context.Context) error {
 	if v.opts.Transcription == nil {
-		return false
+		return errNoTranscription
 	}
 	ctx, cancel := context.WithTimeout(ctx, voiceProbeTimeout)
 	defer cancel()
-	return v.opts.Transcription.Probe(ctx) == nil
+	return v.opts.Transcription.Probe(ctx)
 }
 
 // giveVoice restarts the Reeve with its voice in the background, one

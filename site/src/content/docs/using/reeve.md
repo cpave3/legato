@@ -201,7 +201,7 @@ To switch to a local voice such as Piper, set the voice command to a Piper scrip
 
 You can also talk to the Reeve and hear its answers, from the desktop and Android apps. This needs, on the main instance:
 
-- [Voice dictation](/legato/reference/configuration/) on (`voice.enabled`) with a Whisper server (`voice.whisper_url`). It can be the Whisper that Home Assistant Assist already uses. Both settings take a restart.
+- [Voice dictation](/legato/reference/configuration/) on (`voice.enabled`) with a Whisper server (`voice.whisper_url`), or with [local transcription](#local-transcription). The Whisper server can be the one that Home Assistant Assist already uses. These settings take a restart.
 - The Reeve's voice, set up as above.
 
 What you say reaches the Reeve marked as spoken, and it answers out loud, in a few short sentences, and writes only what cannot be said, such as a path or a link. A message you type gets a written answer, as before: voice lasts for one message. If the Reeve answers a spoken message only in writing, the app says so.
@@ -216,9 +216,32 @@ In the web UI, the ring beside the Reeve in the Agents list opens a voice sheet.
 
 Before it listens, an app asks the main whether a conversation will work. If not, it shows one line saying why, such as "Whisper isn't answering on tessitura", and which setting to change. When the Reeve is suspended, that question also starts resuming it, so it is ready by the time you finish speaking.
 
+### Local transcription
+
+Legato can also turn speech into text itself, with no Whisper server. It downloads and runs [Cohere Transcribe 2](https://huggingface.co/CohereLabs/cohere-transcribe-2.0), an open model under Apache-2.0, in [CrispASR](https://github.com/CrispStrobe/CrispASR), a small runtime that needs no Python. Dictation in the TUI, the web UI, the desktop widget and talking to the Reeve all use it, just as they use Whisper.
+
+To set it up:
+
+1. In **Settings › Input and terminal › Dictation**, select **Set up local transcription**, or run `legato voice setup` on the machine Legato runs on. Legato downloads the runtime and the model and shows the progress. A download that drops resumes.
+2. Set **Transcription** (`voice.backend`) to `local` and turn on **Dictation** (`voice.enabled`).
+3. Restart Legato. The model loads when Legato starts, so the first dictation does not wait for it.
+
+The setup chooses by your settings: **Local model** (`voice.local.model`), **Local model quantisation** (`voice.local.quant`) and **Local accelerator** (`voice.local.accelerator`). You can also give them to the command, as in `legato voice setup --model transcribe-2-nano --accelerator cpu`. Settings you leave empty use what was set up last. **Language spoken** (`voice.language`) is `en` by default. Set it to another code, such as `de`, or to `auto`. It applies to a Whisper server too.
+
+| Model | File (q8_0) | Memory | Where it fits |
+| --- | --- | --- | --- |
+| `transcribe-2-nano` (450M) | 504 MB | about 0.6 GB | A CPU: about 5 times faster than real time on 4 threads, enough for dictation. |
+| `transcribe-2` (2B) | 2.3 GB | about 3 GB of video or system memory | A GPU. On a CPU it runs at about real time, so you wait as long as you spoke. |
+
+With `auto` (the default), Legato takes a GPU when it finds one: CUDA with an NVIDIA driver, Vulkan with another GPU (AMD or Intel), Metal on Apple silicon. On a GPU the default model is `transcribe-2`; on a CPU, `transcribe-2-nano`. For an AMD GPU, `vulkan` is the simplest choice; `hip` needs ROCm. The runtime adds 45 MB on a CPU and about 75 MB (Vulkan) to 280 MB (CUDA) on a GPU. A GPU setup also downloads the CPU runtime: if the GPU runtime fails to start, for example because a driver is missing, Legato runs the CPU runtime with a warning in its log and in Settings. It then uses Nano if Nano is set up, else the model you set up.
+
+Legato downloads only the runtime release and model files named in its own source, each with its SHA-256. It checks each file before it keeps it, and again before it runs it. A file that does not match is deleted, never run. No setting can name another address. `legato voice status` says what is set up and how the runtime stands. **Remove** in Settings, or `legato voice remove`, deletes the runtime and the models.
+
+One Legato process runs the runtime, on `127.0.0.1` at a free port, and the others on the same data folder use it. If the runtime stops, Legato starts it again. Its output goes to Legato's log, marked `[voice local]`. A worker uses its own `voice` settings: set it up there to dictate on a worker.
+
 ## On your glasses
 
-The [Even Realities G2 glasses app](/legato/integrations/even-g2/#talk-to-the-reeve) has a chat with the Reeve: hold the touchpad, say what you want, check the transcript and tap to send. The message reaches the Reeve marked as from the glasses, and it answers in a sentence or two of plain text, the outcome first, since the glasses show only a few short lines. That lasts for one message, as voice does: a message you type gets its usual answer. A message from the glasses wakes a suspended Reeve, or starts one. It needs transcription (`voice.enabled` and `voice.whisper_url`), as dictating to an agent does.
+The [Even Realities G2 glasses app](/legato/integrations/even-g2/#talk-to-the-reeve) has a chat with the Reeve: hold the touchpad, say what you want, check the transcript and tap to send. The message reaches the Reeve marked as from the glasses, and it answers in a sentence or two of plain text, the outcome first, since the glasses show only a few short lines. That lasts for one message, as voice does: a message you type gets its usual answer. A message from the glasses wakes a suspended Reeve, or starts one. It needs transcription (`voice.enabled` with `voice.whisper_url` or local transcription), as dictating to an agent does.
 
 ## Where it runs
 

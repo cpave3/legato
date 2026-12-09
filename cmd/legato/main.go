@@ -791,7 +791,9 @@ func runServeCmd(args []string) int {
 	srv.SetSettingsService(wireSettings(db, bus, serveAttention))
 	srv.SetSettingsMover(settingsMover(db), restartAll)
 	serveReeve := wireReeve(srv, db, agentSvc, bus, approvalsRT.approvals)
-	wireReeveVoice(srv, cfg, db, serveReeve, agentSvc, newVoiceService(cfg, tmuxMgr, agentSvc))
+	serveVoice, stopVoice := newVoiceService(cfg, db, tmuxMgr, agentSvc)
+	defer stopVoice()
+	wireReeveVoice(srv, cfg, db, serveReeve, agentSvc, serveVoice)
 	wireReevePeers(srv, cfg, db, serveReeve, serveAttention)
 	srv.SetReeveRules(reeveRules(db, approvalsRT.approvals))
 	wireReeveEngram(srv, db, approvalsRT.approvals)
@@ -1121,7 +1123,8 @@ func runTUI() int {
 	}
 
 	// Transcription, shared by the TUI and its web server.
-	voiceSvc := newVoiceService(cfg, tmuxMgr, agentSvc)
+	voiceSvc, stopVoice := newVoiceService(cfg, db, tmuxMgr, agentSvc)
+	defer stopVoice()
 
 	icons := theme.NewIcons(cfg.Icons)
 	editor := config.ResolveEditor(cfg)

@@ -19,6 +19,7 @@ import { MainInstancesSettings, WorkersSettings } from "../components/InstancePa
 import { ApprovalNotificationSettings } from "../components/ApprovalNotificationSettings"
 import { UpdatesSettings } from "../components/UpdatesSettings"
 import { KnowledgeHealth } from "../components/settings/KnowledgeHealth"
+import { LocalVoiceSettings } from "../components/settings/LocalVoiceSettings"
 import { DirectorySettings } from "../components/settings/DirectorySettings"
 import { useSettingsCatalog, useSettingsLists } from "../components/settings/useSettingsCatalog"
 import { RailSettings } from "../components/settings/RailSettings"
@@ -88,6 +89,7 @@ function pageCards({ baseUrl, registry, lists, settings, refetchSettings, refetc
       <RegistrySettings settings={registry} baseUrl={baseUrl} prefixes={["notifications.ntfy"]} />
     </SettingsCard>,
     "knowledge-health": <KnowledgeHealth baseUrl={baseUrl} />,
+    "local-voice": <LocalVoiceSettings baseUrl={baseUrl} />,
     "repositories": <div id="list-repositories"><div id="list-workflows.repositories"><RepositoriesSettings baseUrl={baseUrl} onChanged={refetchSettings} /></div></div>,
     "directory-presets": <DirectorySettings baseUrl={baseUrl} />,
     "repository-guidance": <div id="list-agents.guidance"><RepositoryGuidanceSettings baseUrl={baseUrl} /></div>,

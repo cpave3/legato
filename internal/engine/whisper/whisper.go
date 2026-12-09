@@ -29,6 +29,9 @@ import (
 type Client struct {
 	host string
 	port string
+	// Language is the language asked for: en when empty; auto asks for
+	// none, so the server detects it.
+	Language string
 }
 
 // NewClient creates a whisper transcription client targeting the given
@@ -81,9 +84,17 @@ func (c *Client) Transcribe(ctx context.Context, pcmData []byte, sampleRate int)
 	reader := bufio.NewReader(conn)
 
 	// 1. Send transcribe event
+	transcribe := map[string]interface{}{}
+	switch c.Language {
+	case "":
+		transcribe["language"] = "en"
+	case "auto":
+	default:
+		transcribe["language"] = c.Language
+	}
 	if err := writeEvent(writer, wyomingEvent{
 		Type: "transcribe",
-		Data: map[string]interface{}{"language": "en"},
+		Data: transcribe,
 	}); err != nil {
 		return "", fmt.Errorf("whisper: sending transcribe event: %w", err)
 	}

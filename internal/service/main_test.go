@@ -4,6 +4,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/cpave3/legato/internal/engine/crispasr/crispasrtest"
 	"github.com/cpave3/legato/internal/engine/gitrepo"
 	"github.com/cpave3/legato/internal/engine/mcpstdio/mcpstdiotest"
 	"github.com/cpave3/legato/internal/engine/obsidiansync/obsidiansynctest"
@@ -18,6 +19,8 @@ func TestMain(m *testing.M) {
 	mcpstdiotest.Serve()
 	// So is the fake ob, Obsidian Sync's (LEG-848).
 	obsidiansynctest.Serve()
+	// And the fake CrispASR server, local transcription's (LEG-1044).
+	crispasrtest.Serve()
 	if gitrepo.IsAskPass(os.Getenv) {
 		os.Exit(gitrepo.AskPass(os.Args[1:], os.Stdout, os.Stderr))
 	}

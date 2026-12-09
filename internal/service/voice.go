@@ -8,15 +8,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/audio"
-	"github.com/cpave3/legato/internal/engine/whisper"
 )
-
-// WhisperClient is the interface for transcribing audio to text. The concrete
-// implementation is the engine/whisper package's Client, which speaks the
-// Wyoming protocol to wyoming-faster-whisper.
-type WhisperClient interface {
-	Transcribe(ctx context.Context, pcmData []byte, sampleRate int) (string, error)
-}
 
 // Recorder is the interface for audio capture. The concrete implementation is
 // the engine/audio package's Recorder.
@@ -36,11 +28,11 @@ type VoiceAgents interface {
 	SendMessage(ctx context.Context, taskID, message string) error
 }
 
-// VoiceService orchestrates dictation: record audio, transcribe via a
-// whisper-compatible endpoint, and deliver the text to an agent, over its
-// native endpoint when it has one and through its tmux pane otherwise.
+// VoiceService orchestrates dictation: record audio, transcribe with its
+// backend (TranscriptionBackend), and deliver the text to an agent, over
+// its native endpoint when it has one and through its tmux pane otherwise.
 type VoiceService struct {
-	whisper   WhisperClient
+	backend   TranscriptionBackend
 	recorder  Recorder
 	tmux      TmuxManager
 	agents    VoiceAgents
@@ -54,11 +46,11 @@ type VoiceServiceOptions struct {
 	MicDevice string
 }
 
-// NewVoiceService creates a voice service with a real whisper client and audio
-// recorder. The whisperURL should be the full transcription endpoint.
-func NewVoiceService(whisperURL string, tmux TmuxManager, agents VoiceAgents, opts VoiceServiceOptions) *VoiceService {
+// NewVoiceService creates a voice service that transcribes with backend
+// and records with the audio recorder.
+func NewVoiceService(backend TranscriptionBackend, tmux TmuxManager, agents VoiceAgents, opts VoiceServiceOptions) *VoiceService {
 	return &VoiceService{
-		whisper:   whisper.NewClient(whisperURL),
+		backend:   backend,
 		recorder:  audio.New(),
 		tmux:      tmux,
 		agents:    agents,
@@ -93,7 +85,7 @@ func (v *VoiceService) Levels() []float64 {
 }
 
 // Transcribe stops recording (if active), reads the captured raw PCM audio,
-// and sends it to the whisper server for transcription.
+// and sends it to the backend for transcription.
 func (v *VoiceService) Transcribe(ctx context.Context) (string, error) {
 	audioPath, err := v.recorder.Stop()
 	if err != nil {
@@ -113,7 +105,7 @@ func (v *VoiceService) Transcribe(ctx context.Context) (string, error) {
 // recorder). Used by the web UI path where the browser captures audio and
 // sends it as raw PCM bytes.
 func (v *VoiceService) TranscribePCM(ctx context.Context, pcmData []byte, sampleRate int) (string, error) {
-	text, err := v.whisper.Transcribe(ctx, pcmData, sampleRate)
+	text, err := v.backend.Transcribe(ctx, pcmData, sampleRate)
 	if err != nil {
 		return "", fmt.Errorf("transcribing: %w", err)
 	}
@@ -191,14 +183,14 @@ func (v *VoiceService) sendNative(ctx context.Context, taskID, text string) erro
 	return err
 }
 
-// Probe checks that Whisper answers, with Wyoming's describe, before ctx
-// ends.
+// Probe checks that the backend would transcribe now, before ctx ends.
 func (v *VoiceService) Probe(ctx context.Context) error {
-	prober, ok := v.whisper.(interface{ Describe(context.Context) error })
-	if !ok {
-		return errors.New("this transcription cannot be checked")
-	}
-	return prober.Describe(ctx)
+	return v.backend.Probe(ctx)
+}
+
+// Info is what transcribes and how it stands.
+func (v *VoiceService) Info(ctx context.Context) TranscriptionInfo {
+	return v.backend.Info(ctx)
 }
 
 // AutoSend returns the configured autoSend setting.

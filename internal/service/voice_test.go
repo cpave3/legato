@@ -38,10 +38,16 @@ func (s *stubRecorder) Stop() (string, error) {
 func (s *stubRecorder) Levels() []float64 { return s.levels }
 func (s *stubRecorder) Cleanup()          {}
 
-// stubWhisperClient is a test double for the whisper transcription client.
+// stubWhisperClient is a test double for a transcription backend.
 type stubWhisperClient struct {
-	text string
-	err  error
+	text     string
+	err      error
+	probeErr error
+}
+
+func (s *stubWhisperClient) Probe(context.Context) error { return s.probeErr }
+func (s *stubWhisperClient) Info(context.Context) TranscriptionInfo {
+	return TranscriptionInfo{Backend: "stub"}
 }
 
 func (s *stubWhisperClient) Transcribe(ctx context.Context, pcmData []byte, sampleRate int) (string, error) {
@@ -152,7 +158,7 @@ func TestVoiceService_TranscribeFlow(t *testing.T) {
 	wc := &stubWhisperClient{text: "hello from voice"}
 
 	vs := &VoiceService{
-		whisper:  wc,
+		backend:  wc,
 		recorder: rec,
 		tmux:     mt,
 		autoSend: false,
@@ -207,7 +213,7 @@ func TestVoiceService_TranscribePCM(t *testing.T) {
 	wc := &stubWhisperClient{text: "hello from web"}
 
 	vs := &VoiceService{
-		whisper:  wc,
+		backend:  wc,
 		autoSend: false,
 	}
 
@@ -225,7 +231,7 @@ func TestVoiceService_TranscribePCMError(t *testing.T) {
 	wc := &stubWhisperClient{err: fmt.Errorf("connection refused")}
 
 	vs := &VoiceService{
-		whisper:  wc,
+		backend:  wc,
 		autoSend: false,
 	}
 
@@ -343,20 +349,16 @@ func fakeWAVData() []byte {
 // silence unused import warning
 var _ = time.Second
 
-type probedWhisper struct {
-	stubWhisperClient
-	err error
-}
-
-func (p *probedWhisper) Describe(context.Context) error { return p.err }
-
-func TestVoiceServiceProbesWhisper(t *testing.T) {
+func TestVoiceServiceProbesItsBackend(t *testing.T) {
 	t.Parallel()
-	ok := &VoiceService{whisper: &probedWhisper{}}
+	ok := &VoiceService{backend: &stubWhisperClient{}}
 	if err := ok.Probe(context.Background()); err != nil {
 		t.Fatalf("probe: %v", err)
 	}
-	down := &VoiceService{whisper: &probedWhisper{err: fmt.Errorf("refused")}}
+	if ok.Info(context.Background()).Backend != "stub" {
+		t.Fatal("Info is the backend's")
+	}
+	down := &VoiceService{backend: &stubWhisperClient{probeErr: fmt.Errorf("refused")}}
 	if err := down.Probe(context.Background()); err == nil {
 		t.Fatal("probe of a Whisper that is down succeeded")
 	}

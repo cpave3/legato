@@ -201,9 +201,14 @@ var registry = []Setting{
 	{Key: "swarm.brief_kickoff_delay_ms", Title: "Kickoff delay", Help: "How long Legato waits after starting a tool before it types \"read your brief\". Raise it for a slow tool.", DefaultLabel: "250", Kind: KindInt, Class: ClassChange, Mode: ModeRestart, Check: nonNegative},
 
 	// Voice.
-	{Key: "voice.enabled", Title: "Dictation", Help: "Lets you dictate messages to agents. Stays off without a Whisper server.", Kind: KindBool, Class: ClassChange, Mode: ModeRestart},
+	{Key: "voice.enabled", Title: "Dictation", Help: "Lets you dictate messages to agents. Stays off without a Whisper server or local transcription.", Kind: KindBool, Class: ClassChange, Mode: ModeRestart},
 	{Key: "voice.whisper_url", Title: "Whisper server", Help: "The Wyoming address of a Whisper server, such as tcp://192.168.1.220:10300; it can be Home Assistant's.", Kind: KindString, Class: ClassChange, Mode: ModeRestart},
 	{Key: "voice.autosend", Title: "Send dictation at once", Help: "Sends what you said as a message. Off, it is typed into the agent's terminal for you to finish.", Kind: KindBool, Class: ClassChange, Mode: ModeRestart},
+	{Key: "voice.backend", Title: "Transcription", Help: "wyoming sends speech to the Whisper server above; local downloads Cohere Transcribe 2 and runs it on this machine (set it up below).", DefaultLabel: "wyoming", Kind: KindEnum, Enum: []string{"", "wyoming", "local"}, Class: ClassChange, Mode: ModeRestart},
+	{Key: "voice.language", Title: "Language spoken", Help: "A language code such as en or de, or auto to detect it.", DefaultLabel: "en", Kind: KindString, Class: ClassChange, Mode: ModeRestart, Check: voiceLanguage},
+	{Key: "voice.local.model", Title: "Local model", Help: "transcribe-2 (2B, for a GPU) or transcribe-2-nano (450M, about 5x real time on a CPU). Unset, the 2B model on a GPU and Nano on a CPU.", DefaultLabel: "by accelerator", Kind: KindEnum, Enum: VoiceLocalModels, Class: ClassChange, Mode: ModeRestart},
+	{Key: "voice.local.quant", Title: "Local model quantisation", Help: "Smaller is faster and less accurate: q4_k, q5_k, q6_k, q8_0 or f16.", DefaultLabel: "q8_0", Kind: KindEnum, Enum: VoiceLocalQuants, Class: ClassChange, Mode: ModeRestart},
+	{Key: "voice.local.accelerator", Title: "Local accelerator", Help: "What the local model runs on. auto takes a GPU when one is usable (CUDA for NVIDIA, Vulkan for AMD and Intel, Metal on a Mac), else the CPU.", DefaultLabel: "auto", Kind: KindEnum, Enum: VoiceLocalAccelerators, Class: ClassChange, Mode: ModeRestart},
 	{Key: "voice.mic_device", Title: "Microphone", Help: "The ALSA device to record from, such as hw:1,0.", DefaultLabel: "default", Kind: KindString, Class: ClassChange, Mode: ModeRestart},
 
 	// Worktrees and the repository cache.
@@ -343,6 +348,18 @@ var registry = []Setting{
 		return nil
 	}},
 }
+
+// voiceLanguage keeps voice.language to auto or a two- or three-letter
+// language code.
+func voiceLanguage(v any) error {
+	s, _ := v.(string)
+	if s == "" || s == "auto" || voiceLanguagePattern.MatchString(s) {
+		return nil
+	}
+	return fmt.Errorf("use a language code such as en, or auto")
+}
+
+var voiceLanguagePattern = regexp.MustCompile(`^[a-z]{2,3}$`)
 
 // voicePause keeps reeve.voice.pause to 0.3–2s.
 func voicePause(v any) error {
