@@ -1,4 +1,4 @@
-// The mark drawn beside an agent tool's name (components/AgentToolMark.tsx):
+// The mark drawn beside an agent tool's name (components/agent-tool-mark/AgentToolMark.tsx):
 // a vendor's own mark, Chimera's placeholder, or a neutral icon for a shell
 // and for an adapter this build does not know.
 export type AgentMark = "claude" | "codex" | "antigravity" | "chimera" | "terminal" | "bot"
