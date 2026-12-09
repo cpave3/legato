@@ -27,7 +27,7 @@ func TestTheReviewerBriefNamesAManagedDefaultSkillAsItsToolKnowsIt(t *testing.T)
 	svc := NewReviewPassService(db, ReviewPassOptions{Advert: func() *ReviewPassesAdvert { return advert }})
 	caller := NewHandoffReviewCaller(svc, HandoffReviewCallerOptions{})
 	brief, err := svc.brief(ctx, ReviewLoop{TaskID: "card-1", Repo: "acme/widget", AuthorTaskID: "card-1", caller: caller}, 1, nil,
-		ReviewPassSettings{Enabled: true, Agent: "claude-code", Skill: "my-review", MaxPasses: 3})
+		ReviewPassSettings{Enabled: true, Agent: "claude-code", Skill: "my-review", MaxPasses: 3}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -52,6 +52,7 @@ func (p *ReviewPublisher) PullRequest(ctx context.Context, repo string, number i
 		} `json:"head"`
 		Base struct {
 			Ref string `json:"ref"`
+			SHA string `json:"sha"`
 		} `json:"base"`
 	}
 	if err := call.do(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/pulls/%d", repo, number), nil, &pr); err != nil {
@@ -65,7 +66,7 @@ func (p *ReviewPublisher) PullRequest(ctx context.Context, repo string, number i
 	if pr.Head.Repo != nil {
 		headRepo = pr.Head.Repo.FullName
 	}
-	return ReviewGitHubPR{Number: pr.Number, Branch: pr.Head.Ref, Base: pr.Base.Ref, Title: pr.Title, Body: pr.Body, URL: pr.HTMLURL,
+	return ReviewGitHubPR{Number: pr.Number, Branch: pr.Head.Ref, Base: pr.Base.Ref, BaseSHA: pr.Base.SHA, Title: pr.Title, Body: pr.Body, URL: pr.HTMLURL,
 		HeadSHA: pr.Head.SHA, Author: pr.User.Login, AuthorAssociation: pr.Association, HeadRepo: headRepo, Draft: pr.Draft}, state, nil
 }
 

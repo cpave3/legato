@@ -835,6 +835,47 @@ type FakeCheckout struct {
 	since map[string]map[string][][2]int
 	// stats are what Numstat says of a commit, by file.
 	stats map[string][]service.FileStat
+	// rebases are what Rebased says of a push, "old..new" -> the
+	// comparison; a push not recorded is not a rebase only.
+	rebases map[string]service.RebaseComparison
+	// rebaseQueries are the comparisons asked for, in order.
+	rebaseQueries []service.RebaseQuery
+}
+
+// RebaseOnly records that the push from old to now only rebased: every
+// patch the same.
+func (f *FakeCheckout) RebaseOnly(old, now string) {
+	f.Rebase(old, now, service.RebaseComparison{Same: true, Why: "range-diff empty"})
+}
+
+// Rebase records what Rebased says of the push from old to now.
+func (f *FakeCheckout) Rebase(old, now string, c service.RebaseComparison) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.rebases == nil {
+		f.rebases = map[string]service.RebaseComparison{}
+	}
+	f.rebases[old+".."+now] = c
+}
+
+// RebaseQueries are the comparisons Rebased was asked for.
+func (f *FakeCheckout) RebaseQueries() []service.RebaseQuery {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]service.RebaseQuery(nil), f.rebaseQueries...)
+}
+
+func (f *FakeCheckout) Rebased(_ context.Context, _ string, q service.RebaseQuery) (service.RebaseComparison, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.rebaseQueries = append(f.rebaseQueries, q)
+	if q.Base == "" {
+		return service.RebaseComparison{}, fmt.Errorf("no base to compare %s with", q.NewHead)
+	}
+	if c, ok := f.rebases[q.OldHead+".."+q.NewHead]; ok {
+		return c, nil
+	}
+	return service.RebaseComparison{Why: "new commits"}, nil
 }
 
 // NewFakeCheckout is a clean checkout with no branches.
@@ -1093,6 +1134,12 @@ func (f *FakeReviewGitHub) NotInstalled(repo string) {
 // Push moves a pull request's head, as its owner pushing.
 func (f *FakeReviewGitHub) Push(number int, head string) {
 	f.editPR(number, func(pr *service.ReviewGitHubPR) { pr.HeadSHA = head })
+}
+
+// Rebase moves a pull request's head after its base branch moved to base,
+// as its owner rebasing onto it and pushing.
+func (f *FakeReviewGitHub) Rebase(number int, head, base string) {
+	f.editPR(number, func(pr *service.ReviewGitHubPR) { pr.HeadSHA, pr.BaseSHA = head, base })
 }
 
 func (f *FakeReviewGitHub) Installed(_ context.Context, repo string) error {

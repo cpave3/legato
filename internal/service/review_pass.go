@@ -78,9 +78,12 @@ type ReviewPassConfig struct {
 
 // ReviewGitHubPR is an open pull request of a loop's branch.
 type ReviewGitHubPR struct {
-	Number  int
-	Branch  string
-	Base    string
+	Number int
+	Branch string
+	Base   string
+	// BaseSHA is GitHub's tip of the base branch, as PullRequest reads it
+	// (base.sha); "" where it was not read.
+	BaseSHA string
 	Title   string
 	Body    string
 	URL     string
@@ -175,6 +178,9 @@ type ReviewCheckout interface {
 	Numstat(ctx context.Context, dir, from, to string) ([]FileStat, error)
 	// Excerpt is lines start to end of a file at a commit, at most 40.
 	Excerpt(ctx context.Context, dir, sha, path string, start, end int) (string, error)
+	// Rebased compares a layer's commits before and after a push: whether
+	// it only rebased them (review_rebase.go).
+	Rebased(ctx context.Context, dir string, q RebaseQuery) (RebaseComparison, error)
 }
 
 // ReviewAgents is what a review pass asks of the agent service.
@@ -639,10 +645,16 @@ func (s *ReviewPassService) ready(ctx context.Context, l ReviewLoop, loop *store
 	if err := s.clearForPass(ctx, l, loop); err != nil {
 		return err
 	}
+	// A push to an approved loop that only rebased it needs no reviewer
+	// (LEG-1039); what it did to each layer otherwise goes to the brief.
+	done, rebases, err := s.carryRebase(ctx, l, loop, dir, prs)
+	if done || err != nil {
+		return err
+	}
 	if s.slotsFull(ctx) {
 		return s.waitForReviewer(ctx, loop)
 	}
-	return s.startPass(ctx, l, loop, dir, prs)
+	return s.startPass(ctx, l, loop, dir, prs, rebases)
 }
 
 // waitForReviewer queues a loop whose pass found every reviewer slot taken.
@@ -703,8 +715,9 @@ func (s *ReviewPassService) startQueued(ctx context.Context) {
 }
 
 // startPass pins the heads, tells the caller a pass started, and starts a
-// fresh reviewer in the loop task's reviewer slot.
-func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, dir string, prs []ReviewGitHubPR) error {
+// fresh reviewer in the loop task's reviewer slot. rebases are what the
+// push since the approval did to each layer that moved, for the brief.
+func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, dir string, prs []ReviewGitHubPR, rebases map[int]RebaseComparison) error {
 	cfg := s.config()
 	pass := loop.Pass + 1
 	settings, err := s.newPassSettings(ctx, loop, pass, l.Repo)
@@ -770,7 +783,7 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 		Stage: store.WorkStageReviewing, Reason: fmt.Sprintf("review pass %d", pass)})
 	publishMilestone(s.opts.Bus, events.WorkMilestonePayload{TaskID: s.reviewerTask(ctx, l.TaskID), Slot: SlotReviewer,
 		Stage: store.WorkStageReviewing, Reason: fmt.Sprintf("pass %d", pass), Back: true})
-	brief, err := s.brief(ctx, l, pass, pinned, settings)
+	brief, err := s.brief(ctx, l, pass, pinned, settings, rebases)
 	if err != nil {
 		return s.unable(ctx, l, loop, record, "Legato could not write the reviewer's brief: "+err.Error())
 	}
@@ -866,7 +879,7 @@ func (s *ReviewPassService) reviewerDied(ctx context.Context, l ReviewLoop, loop
 	if err != nil {
 		return err
 	}
-	brief, err := s.brief(ctx, l, pass.Pass, pinned, settings)
+	brief, err := s.brief(ctx, l, pass.Pass, pinned, settings, nil)
 	if err != nil {
 		return s.unable(ctx, l, loop, pass, "Legato could not write the reviewer's brief: "+err.Error())
 	}

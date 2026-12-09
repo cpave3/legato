@@ -24,7 +24,9 @@ import (
 //   - re-enters review on any push to a watched head: one re-entry, however
 //     many layers moved, counted on the record against max_reentries; the
 //     pass that follows is incremental, and a clean one is approved again
-//     only once Confirm finds GitHub's heads at its pins;
+//     only once Confirm finds GitHub's heads at its pins. A push that only
+//     rebased the approved commits starts no reviewer: the approval is
+//     carried to the new heads (carryRebase, LEG-1039);
 //   - ends the loop as closed when a pull request closes unmerged.
 //
 // The operator holds it (Stop watching), lets it watch again (Watch again)
@@ -124,7 +126,7 @@ func stewardOperation(kind string) string {
 // stewardHow is the feedback view's guidance while the steward watches.
 const stewardHow = " The review approved these pull requests, and Legato's steward looks after them until they merge: " +
 	"it sends you failing checks and new comments and reviews, each item naming the operation a fix may need. " +
-	"Any push goes back to review (one more pass, and a fresh approval once it is clean at the new heads); " +
+	"Any push goes back to review (one more pass, and a fresh approval once it is clean at the new heads), except one that only rebases your commits onto a newer base, unchanged, which keeps the approval; " +
 	"a reply alone starts no pass, unless it disputes a blocking finding. Never merge."
 
 // stewarding says a loop's steward watches: a steward loop the review
