@@ -25,6 +25,11 @@ func (s *agentSpawn) buildSandbox(ctx context.Context) error {
 	if !s.sandboxed {
 		return nil
 	}
+	if !opt.DockerHostNetwork && s.repoGrantsHostNetwork() {
+		// Recorded on the session too, so the agent is shown with it.
+		s.opt.DockerHostNetwork = true
+		opt = s.opt
+	}
 	if s.brokerMissing != nil {
 		// Every legato command in the sandbox goes through the broker: an
 		// agent without it could not even end its workflow step (LEG-668).

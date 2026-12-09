@@ -134,6 +134,7 @@ func TestTheSandboxsDockerProxySettings(t *testing.T) {
       host: unix:///run/user/1000/docker.sock
       cap_add: [sys_ptrace, CAP_NET_ADMIN, SYS_PTRACE]
       publish: any
+      host_network_repos: [autopilot-dev/autopilot, "git@github.com:Autopilot-Dev/autopilot.git", acme/web]
 `)
 	if err != nil {
 		t.Fatal(err)
@@ -142,11 +143,15 @@ func TestTheSandboxsDockerProxySettings(t *testing.T) {
 	if !d.Enabled || d.Host != "unix:///run/user/1000/docker.sock" || d.Publish != "any" || strings.Join(d.CapAdd, ",") != "SYS_PTRACE,NET_ADMIN" {
 		t.Fatalf("docker = %+v", d)
 	}
+	if got := strings.Join(d.HostNetworkRepos, ","); got != "github.com/autopilot-dev/autopilot,github.com/acme/web" {
+		t.Fatalf("host_network_repos = %q, want each normalised once", got)
+	}
 	for _, tc := range []struct{ yaml, want string }{
 		{"agents:\n  sandbox:\n    docker:\n      publish: everywhere\n", "publish"},
 		{"agents:\n  sandbox:\n    docker:\n      cap_add: [ALL]\n", "ALL"},
 		{"agents:\n  sandbox:\n    docker:\n      cap_add: [SYS_ADMIN]\n", "SYS_ADMIN"},
 		{"agents:\n  sandbox:\n    docker:\n      host: ssh://box\n", "unix://"},
+		{"agents:\n  sandbox:\n    docker:\n      host_network_repos: [autopilot]\n", "host_network_repos"},
 	} {
 		if _, err := loadAgentsConfig(t, tc.yaml); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%q: error = %v, want one naming %q", tc.yaml, err, tc.want)

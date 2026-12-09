@@ -276,6 +276,9 @@ type AgentSpawnOptions struct {
 	// accountMove is the move ResumeAccount asks for, as the resume
 	// worked it out; the spawn copies the conversation once it starts.
 	accountMove *accountMove
+	// hostNetworkOff is set when the operator restarts the agent without
+	// the host network: its repository's grant does not give it back.
+	hostNetworkOff bool
 	// Holder is the name the agent claims and closes its ticket under
 	// (LEGATO_HOLDER): a handed-off agent's is the main's task ID, which a
 	// tracker's holder rule prefers over LEGATO_TASK_ID.

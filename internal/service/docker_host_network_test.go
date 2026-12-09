@@ -166,3 +166,88 @@ func TestResumingAnInterruptedAgentKeepsTheHostNetwork(t *testing.T) {
 		t.Fatal("the resumed agent lost the host network")
 	}
 }
+
+// repoHostNetworkFixture is hostNetworkFixture with
+// agents.sandbox.docker.host_network_repos naming autopilot, and two
+// checkouts: one of autopilot, one of another repository.
+func repoHostNetworkFixture(t *testing.T) (f restartFixture, docker *SandboxDocker, autopilot, other string) {
+	t.Helper()
+	f, docker = hostNetworkFixture(t)
+	docker.HostNetworkRepos = []string{"github.com/autopilot-dev/autopilot"}
+	autopilot, other = t.TempDir(), t.TempDir()
+	f.svc.(*agentService).checkoutInspector = CheckoutInspectFunc(func(dir string) (*store.CodeContext, error) {
+		switch dir {
+		case autopilot:
+			return &store.CodeContext{Repo: "git@github.com:autopilot-dev/autopilot.git"}, nil
+		case other:
+			return &store.CodeContext{Repo: "git@github.com:acme/web.git"}, nil
+		}
+		return nil, nil
+	})
+	return f, docker, autopilot, other
+}
+
+func TestARepositorysAgentsGetTheHostNetworkByDefault(t *testing.T) {
+	f, docker, autopilot, other := repoHostNetworkFixture(t)
+	ctx := context.Background()
+	for name, tc := range map[string]struct {
+		dir  string
+		opt  AgentSpawnOptions
+		want bool
+	}{
+		"t-plain":     {autopilot, AgentSpawnOptions{}, true},
+		"t-workflow":  {autopilot, AgentSpawnOptions{WorkflowRunID: "run-1"}, true},
+		"t-other":     {other, AgentSpawnOptions{}, false},
+		"t-other-wf":  {other, AgentSpawnOptions{WorkflowRunID: "run-3"}, false},
+		"t-read-only": {autopilot, AgentSpawnOptions{ReadOnlyCheckout: true}, false},
+		"t-swarm":     {autopilot, AgentSpawnOptions{ParentTaskID: "t-parent", SubtaskID: "st-1", Role: "worker"}, false},
+	} {
+		createTask(t, f.store, name)
+		tc.opt.WorkingDir = tc.dir
+		if err := f.svc.SpawnAgent(ctx, name, 0, 0, tc.opt); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		session := f.execution(t, name)
+		if session.DockerHostNetwork != tc.want || docker.HostNetwork(session.ExecutionID) != tc.want {
+			t.Errorf("%s: saved %v, proxy told %v; want %v", name, session.DockerHostNetwork, docker.HostNetwork(session.ExecutionID), tc.want)
+		}
+	}
+}
+
+// The setting is a default, never a request: where it cannot apply the
+// agent starts without it, rather than being refused.
+func TestTheReeveNeverGetsARepositorysHostNetwork(t *testing.T) {
+	f, docker, autopilot, _ := repoHostNetworkFixture(t)
+	ctx := context.Background()
+	reeve, err := f.store.CreateReeveTask(ctx, "The Reeve")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.SpawnAgent(ctx, reeve, 0, 0, AgentSpawnOptions{WorkingDir: autopilot}); err != nil {
+		t.Fatal(err)
+	}
+	if s := f.execution(t, reeve); s.DockerHostNetwork || docker.HostNetwork(s.ExecutionID) {
+		t.Fatal("the Reeve got the host network")
+	}
+}
+
+// Reload without host network takes it away for that execution, though the
+// repository grants it.
+func TestReloadingWithoutTheHostNetworkOverridesTheRepository(t *testing.T) {
+	f, docker, autopilot, _ := repoHostNetworkFixture(t)
+	ctx := context.Background()
+	createTask(t, f.store, "task-r")
+	if err := f.svc.SpawnAgent(ctx, "task-r", 0, 0, AgentSpawnOptions{AgentKind: "claude-code", WorkingDir: autopilot}); err != nil {
+		t.Fatal(err)
+	}
+	if !f.execution(t, "task-r").DockerHostNetwork {
+		t.Fatal("the repository's agent did not get the host network")
+	}
+	f.reportConversation(t, "task-r", autopilot)
+	if err := f.svc.(DockerHostNetworkSwitcher).RestartAgentSettingDockerHostNetwork(ctx, "task-r", nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if s := f.execution(t, "task-r"); s.DockerHostNetwork || docker.HostNetwork(s.ExecutionID) {
+		t.Fatal("turning it off left it on")
+	}
+}

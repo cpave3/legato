@@ -42,7 +42,8 @@ func sandboxDocker(cfg *config.Config) *service.SandboxDocker {
 		log.Printf("docker: sandboxed agents get no Docker socket: %v", err)
 		return nil
 	}
-	return &service.SandboxDocker{RuntimeDir: ipc.SocketDir(), Cleaner: dockerproxy.Cleaner{Upstream: upstream}}
+	return &service.SandboxDocker{RuntimeDir: ipc.SocketDir(), Cleaner: dockerproxy.Cleaner{Upstream: upstream},
+		HostNetworkRepos: cfg.Agents.Sandbox.Docker.HostNetworkRepos}
 }
 
 // dockerHost serves a Docker socket for each running sandboxed execution of
