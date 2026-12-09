@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -27,20 +28,13 @@ func (e *errPassInFlight) Error() string {
 	return fmt.Sprintf("pass %d is still in flight: %s; the next pass starts after it", e.pass, e.why)
 }
 
-// endStrayPasses ends a loop's in-flight passes whose reviewer is gone and
-// that the engine does not watch, as unable with why (on every tick, and
-// so on the first after a restart for reviewers that ended while Legato
-// was down). A reviewing loop's current pass is left to watchReviewer,
-// which runs it once more if its reviewer died. A pass whose reviewer still
-// runs is never ended, and a submitted pass is left for its post.
-func (s *ReviewPassService) endStrayPasses(ctx context.Context, l ReviewLoop, loop *store.HandoffReview) error {
-	_, err := s.settleStrayPasses(ctx, l, loop)
-	return err
-}
-
-// settleStrayPasses ends the stray passes endStrayPasses does, and returns
-// the earliest pass still in flight that the engine does not watch: one
-// whose reviewer runs, or a submitted one.
+// settleStrayPasses ends a loop's in-flight passes whose reviewer is gone
+// and that the engine does not watch, as unable with why (on every tick,
+// and so on the first after a restart for reviewers that ended while
+// Legato was down). A reviewing loop's current pass is left to
+// watchReviewer, which runs it once more if its reviewer died. A pass whose
+// reviewer still runs is never ended, and a submitted pass is left for its
+// post: it returns the earliest such pass.
 func (s *ReviewPassService) settleStrayPasses(ctx context.Context, l ReviewLoop, loop *store.HandoffReview) (*store.HandoffReviewPass, error) {
 	passes, err := s.db.ListHandoffReviewPasses(ctx, l.TaskID)
 	if err != nil {
@@ -49,26 +43,40 @@ func (s *ReviewPassService) settleStrayPasses(ctx context.Context, l ReviewLoop,
 	var held *store.HandoffReviewPass
 	for i := range passes {
 		pass := passes[i]
-		if !passInFlight(pass.State) || (loop.Phase == ReviewPhaseReviewing && pass.Pass == loop.Pass) {
+		if !strayCandidate(loop, pass) {
 			continue
 		}
 		if pass.State != ReviewPassReviewing || s.reviewerRuns(ctx, l, pass) {
-			if held == nil {
-				held = &pass
-			}
+			held = cmp.Or(held, &pass)
 			continue
 		}
-		reason := fmt.Sprintf("the reviewer of pass %d ended without submitting while the loop was %s", pass.Pass, words(loop.Phase))
-		ended, err := s.db.EndStrayHandoffReviewPass(ctx, l.TaskID, pass.Pass, pass.ExecutionID, reason, s.now())
-		if err != nil {
+		if err := s.endStray(ctx, l, loop, pass); err != nil {
 			return nil, err
-		}
-		if ended {
-			log.Printf("review passes: %s: pass %d was in flight with no reviewer (execution %q); ended it unable", l.TaskID, pass.Pass, pass.ExecutionID)
-			s.changed(l.TaskID)
 		}
 	}
 	return held, nil
+}
+
+// strayCandidate says whether pass is in flight (reviewing, submitted,
+// posting) and not the current pass of a reviewing loop, which the engine
+// watches.
+func strayCandidate(loop *store.HandoffReview, pass store.HandoffReviewPass) bool {
+	switch pass.State {
+	case ReviewPassReviewing, ReviewPassSubmitted, store.ReviewLoopPassPosting:
+		return loop.Phase != ReviewPhaseReviewing || pass.Pass != loop.Pass
+	}
+	return false
+}
+
+// endStray ends a stray pass whose reviewer is gone, unable.
+func (s *ReviewPassService) endStray(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, pass store.HandoffReviewPass) error {
+	reason := fmt.Sprintf("the reviewer of pass %d ended without submitting while the loop was %s", pass.Pass, words(loop.Phase))
+	ended, err := s.db.EndStrayHandoffReviewPass(ctx, l.TaskID, pass.Pass, pass.ExecutionID, reason, s.now())
+	if ended {
+		log.Printf("review passes: %s: pass %d was in flight with no reviewer (execution %q); ended it unable", l.TaskID, pass.Pass, pass.ExecutionID)
+		s.changed(l.TaskID)
+	}
+	return err
 }
 
 // clearForPass makes room for a loop's next pass (ready calls it before
@@ -106,17 +114,18 @@ func (s *ReviewPassService) reviewerRuns(ctx context.Context, l ReviewLoop, pass
 	return pass.ExecutionID == "" || session.ExecutionID == pass.ExecutionID
 }
 
-func passInFlight(state string) bool {
-	return state == ReviewPassReviewing || state == ReviewPassSubmitted || state == store.ReviewLoopPassPosting
-}
-
 // startRefused is why a pass that ready meant to start did not, kept as the
 // loop's reason so its pass_unstarted stall (and so Attention) names it.
 // A slot taken meanwhile or a pass in flight is not a refusal: the loop
 // waits for those.
 func (s *ReviewPassService) startRefused(ctx context.Context, loop *store.HandoffReview, pass int, err error) error {
-	var inFlight *errPassInFlight
-	if err == nil || errors.As(err, &inFlight) || loop.Phase != ReviewPhaseReady {
+	// A pass another process put in flight since clearForPass: the next
+	// pass waits for it.
+	var held *store.ReviewPassInFlightError
+	if errors.As(err, &held) {
+		return &errPassInFlight{pass: held.Pass, why: "it is " + held.State}
+	}
+	if err == nil || loop.Phase != ReviewPhaseReady {
 		return err
 	}
 	reason := fmt.Sprintf("Legato could not start pass %d: %v", pass, err)
