@@ -94,23 +94,8 @@ func CommandOKExitCodes(value any) ([]int, error) {
 	}
 	codes := make([]int, 0, len(list))
 	for _, item := range list {
-		var code int
-		switch n := item.(type) {
-		case int:
-			code = n
-		case int64:
-			code = int(n)
-		case uint64:
-			code = int(min(n, math.MaxInt32))
-		case float64:
-			if n != math.Trunc(n) {
-				return nil, invalid
-			}
-			code = int(n)
-		default:
-			return nil, invalid
-		}
-		if code < 0 || code > 255 {
+		code, ok := exitCode(item)
+		if !ok {
 			return nil, invalid
 		}
 		if !slices.Contains(codes, code) {
@@ -120,6 +105,28 @@ func CommandOKExitCodes(value any) ([]int, error) {
 	return codes, nil
 }
 
+// exitCode is a list item as an exit code: a whole number from 0 to 255,
+// as YAML (int) or JSON (float64) gives it.
+func exitCode(item any) (int, bool) {
+	var number float64
+	switch n := item.(type) {
+	case int:
+		number = float64(n)
+	case int64:
+		number = float64(n)
+	case uint64:
+		number = float64(n)
+	case float64:
+		number = n
+	default:
+		return 0, false
+	}
+	if number != math.Trunc(number) || number < 0 || number > 255 {
+		return 0, false
+	}
+	return int(number), true
+}
+
 // checkCommandStep is what the file alone can tell of a command.run step:
 // its command is written out, its limits are good, and it declares only
 // files, none named as Legato's own outputs.
@@ -127,10 +134,8 @@ func checkCommandStep(step Step) error {
 	if step.Type != CommandRunStepType {
 		return nil
 	}
-	if run, ok := step.With["run"].(string); ok && HasExpression(run) {
-		return within("with.run", fmt.Errorf("with run is the command as written: an expression may not give it, so a workflow that calls this one cannot choose what runs; pass values in the environment instead"))
-	} else if !ok && step.With["run"] != nil {
-		return within("with.run", fmt.Errorf("with run must be the command, as text"))
+	if err := checkCommandRun(step.With["run"]); err != nil {
+		return within("with.run", err)
 	}
 	if _, err := CommandTimeout(step.With["timeout"]); err != nil {
 		return within("with.timeout", err)
@@ -139,14 +144,36 @@ func checkCommandStep(step Step) error {
 		return within("with.ok_exit_codes", err)
 	}
 	for _, key := range sortedKeys(step.Outputs) {
-		switch {
-		case key == CommandOutputExitCode || key == CommandOutputStdout || key == CommandOutputStderr:
-			return within("outputs."+key, fmt.Errorf("output %q is Legato's own: name the file something else", key))
-		case step.Outputs[key].Type != "file":
-			return within("outputs."+key+".type", fmt.Errorf("output %q: a command.run step declares only file outputs, which the command writes in LEGATO_STEP_OUT", key))
-		case HasExpression(step.Outputs[key].Path):
-			return within("outputs."+key+".path", fmt.Errorf("output %q: the path in LEGATO_STEP_OUT is written out, not an expression", key))
+		if err := checkCommandOutput(key, step.Outputs[key]); err != nil {
+			return err
 		}
+	}
+	return nil
+}
+
+// checkCommandRun refuses a run that is not text, or that an expression
+// gives.
+func checkCommandRun(value any) error {
+	run, ok := value.(string)
+	switch {
+	case !ok && value != nil:
+		return fmt.Errorf("with run must be the command, as text")
+	case HasExpression(run):
+		return fmt.Errorf("with run is the command as written: an expression may not give it, so a workflow that calls this one cannot choose what runs; pass values in the environment instead")
+	}
+	return nil
+}
+
+// checkCommandOutput refuses an output that is not a file with its path
+// written out, or that takes the name of one of Legato's.
+func checkCommandOutput(key string, output Output) *PathError {
+	switch {
+	case key == CommandOutputExitCode || key == CommandOutputStdout || key == CommandOutputStderr:
+		return within("outputs."+key, fmt.Errorf("output %q is Legato's own: name the file something else", key))
+	case output.Type != "file":
+		return within("outputs."+key+".type", fmt.Errorf("output %q: a command.run step declares only file outputs, which the command writes in LEGATO_STEP_OUT", key))
+	case HasExpression(output.Path):
+		return within("outputs."+key+".path", fmt.Errorf("output %q: the path in LEGATO_STEP_OUT is written out, not an expression", key))
 	}
 	return nil
 }

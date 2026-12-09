@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -132,39 +133,12 @@ func commandInvalid(format string, args ...any) error {
 
 // parseCommandStep reads a resolved with.
 func parseCommandStep(with map[string]any) (commandStep, error) {
-	var c commandStep
-	var err error
+	c, err := commandPlace(with)
+	if err != nil {
+		return c, err
+	}
 	if c.run, err = workflowString(with, "run", true); err != nil {
 		return c, commandInvalid("with %v", err)
-	}
-	for key, into := range map[string]*string{"repo": &c.repo, "ref": &c.ref, "branch": &c.branch, "working_dir": &c.workingDir} {
-		value, err := workflowString(with, key, false)
-		if err != nil {
-			return c, commandInvalid("with %v", err)
-		}
-		*into = strings.TrimSpace(value)
-	}
-	if raw, given := with["pr_number"]; given && raw != nil && raw != "" {
-		if c.prNumber, err = workflowInt(raw); err != nil || c.prNumber <= 0 {
-			return c, commandInvalid("with pr_number must be a pull request's number, not %v", raw)
-		}
-	}
-	switch {
-	case (c.repo == "") == (c.workingDir == ""):
-		return c, commandInvalid("with takes repo or working_dir: exactly one")
-	case c.repo != "" && validRepo(c.repo) != nil:
-		return c, commandInvalid("with repo must be owner/name, not %q", c.repo)
-	case c.workingDir != "" && !filepath.IsAbs(c.workingDir):
-		return c, commandInvalid("with working_dir must be an absolute path, not %q", c.workingDir)
-	}
-	given := 0
-	for _, set := range []bool{c.prNumber > 0, c.ref != "", c.branch != ""} {
-		if set {
-			given++
-		}
-	}
-	if given > 1 {
-		return c, commandInvalid("with takes one of pr_number, ref and branch")
 	}
 	if c.timeout, err = workflowengine.CommandTimeout(with["timeout"]); err != nil {
 		return c, commandInvalid("%v", err)
@@ -173,6 +147,54 @@ func parseCommandStep(with map[string]any) (commandStep, error) {
 		return c, commandInvalid("%v", err)
 	}
 	return c, nil
+}
+
+// commandPlace reads where a command runs: repo and what of it, or
+// working_dir.
+func commandPlace(with map[string]any) (commandStep, error) {
+	var c commandStep
+	for key, into := range map[string]*string{"repo": &c.repo, "ref": &c.ref, "branch": &c.branch, "working_dir": &c.workingDir} {
+		value, err := workflowString(with, key, false)
+		if err != nil {
+			return c, commandInvalid("with %v", err)
+		}
+		*into = strings.TrimSpace(value)
+	}
+	number, err := commandPRNumber(with["pr_number"])
+	if err != nil {
+		return c, err
+	}
+	c.prNumber = number
+	return c, c.checkPlace()
+}
+
+// commandPRNumber is with.pr_number, 0 when not given.
+func commandPRNumber(raw any) (int, error) {
+	if raw == nil || raw == "" {
+		return 0, nil
+	}
+	number, err := workflowInt(raw)
+	if err != nil || number <= 0 {
+		return 0, commandInvalid("with pr_number must be a pull request's number, not %v", raw)
+	}
+	return number, nil
+}
+
+// checkPlace refuses a place that is not one: both or neither of repo and
+// working_dir, a repository that is not owner/name, a relative folder, or
+// more than one of pr_number, ref and branch.
+func (c commandStep) checkPlace() error {
+	switch {
+	case (c.repo == "") == (c.workingDir == ""):
+		return commandInvalid("with takes repo or working_dir: exactly one")
+	case c.repo != "" && validRepo(c.repo) != nil:
+		return commandInvalid("with repo must be owner/name, not %q", c.repo)
+	case c.workingDir != "" && !filepath.IsAbs(c.workingDir):
+		return commandInvalid("with working_dir must be an absolute path, not %q", c.workingDir)
+	case len(slices.DeleteFunc([]bool{c.prNumber > 0, c.ref != "", c.branch != ""}, func(set bool) bool { return !set })) > 1:
+		return commandInvalid("with takes one of pr_number, ref and branch")
+	}
+	return nil
 }
 
 // Start checks the step and where its workflow came from, and makes it
@@ -324,29 +346,12 @@ func (e *CommandRunExecutor) run(ctx context.Context, attempt store.WorkflowStep
 	if err != nil {
 		return nil, err
 	}
-	env := map[string]string{"LEGATO_RUN_ID": attempt.RunID, "LEGATO_STEP": attempt.Path}
-	command := SandboxedCommand{Script: step.run, Env: env, Timeout: step.timeout}
-	if step.repo != "" {
-		env["LEGATO_REPO"] = step.repo
-		clone, pr, err := e.makeClone(ctx, attempt, step)
-		if err != nil {
-			return nil, err
-		}
-		defer e.removeClone(clone)
-		command.Dir, command.JobDir, command.RepoCache = clone.Path, clone.Path, e.clones.CachePath(step.repo)
-		if step.prNumber > 0 {
-			env["LEGATO_PR_NUMBER"], env["LEGATO_PR_BASE"], env["LEGATO_PR_HEAD_SHA"] = strconv.Itoa(step.prNumber), pr.Base, pr.HeadSHA
-		}
-	} else {
-		if info, err := os.Stat(step.workingDir); err != nil || !info.IsDir() {
-			return nil, commandInvalid("with working_dir %s is not a directory", step.workingDir)
-		}
-		command.Dir, command.ReadOnly = step.workingDir, true
-		if clone, err := e.workflows.store.JobCloneByPath(ctx, step.workingDir); err == nil && e.clones != nil {
-			command.JobDir, command.RepoCache = clone.Path, e.clones.CachePath(clone.Repo)
-			env["LEGATO_REPO"] = clone.Repo
-		}
+	command := SandboxedCommand{Script: step.run, Env: map[string]string{"LEGATO_RUN_ID": attempt.RunID, "LEGATO_STEP": attempt.Path}, Timeout: step.timeout}
+	cleanup, err := e.place(ctx, attempt, step, &command)
+	if err != nil {
+		return nil, err
 	}
+	defer cleanup()
 	result, err := e.sandbox.RunCommand(ctx, command)
 	if errors.Is(err, ErrCommandSandbox) {
 		return nil, &WorkflowStepError{Code: CommandErrorSandbox, Err: err}
@@ -360,32 +365,79 @@ func (e *CommandRunExecutor) run(ctx context.Context, attempt store.WorkflowStep
 		workflowengine.CommandOutputStdout:   capText(result.Stdout),
 		workflowengine.CommandOutputStderr:   capText(result.Stderr),
 	}
-	switch {
-	case result.TimedOut:
-		return nil, &WorkflowStepError{Code: WorkflowErrorTimeout, Outputs: outputs,
+	if err := commandOutcome(step, result, outputs); err != nil {
+		return nil, err
+	}
+	return outputs, e.keepFiles(ctx, attempt, result.OutDir, declared, outputs)
+}
+
+// place puts the command in its clone, or its folder, and says what to do
+// when it ends.
+func (e *CommandRunExecutor) place(ctx context.Context, attempt store.WorkflowStepAttempt, step commandStep, command *SandboxedCommand) (func(), error) {
+	env := command.Env
+	if step.repo == "" {
+		return func() {}, e.placeInFolder(ctx, step, command)
+	}
+	env["LEGATO_REPO"] = step.repo
+	clone, pr, err := e.makeClone(ctx, attempt, step)
+	if err != nil {
+		return nil, err
+	}
+	command.Dir, command.JobDir, command.RepoCache = clone.Path, clone.Path, e.clones.CachePath(step.repo)
+	if step.prNumber > 0 {
+		env["LEGATO_PR_NUMBER"], env["LEGATO_PR_BASE"], env["LEGATO_PR_HEAD_SHA"] = strconv.Itoa(step.prNumber), pr.Base, pr.HeadSHA
+	}
+	return func() { e.removeClone(clone) }, nil
+}
+
+// placeInFolder runs the command read-only in working_dir, shown its
+// clone's cache when it is a job clone.
+func (e *CommandRunExecutor) placeInFolder(ctx context.Context, step commandStep, command *SandboxedCommand) error {
+	if info, err := os.Stat(step.workingDir); err != nil || !info.IsDir() {
+		return commandInvalid("with working_dir %s is not a directory", step.workingDir)
+	}
+	command.Dir, command.ReadOnly = step.workingDir, true
+	if clone, err := e.workflows.store.JobCloneByPath(ctx, step.workingDir); err == nil && e.clones != nil {
+		command.JobDir, command.RepoCache = clone.Path, e.clones.CachePath(clone.Repo)
+		command.Env["LEGATO_REPO"] = clone.Repo
+	}
+	return nil
+}
+
+// commandOutcome fails a command that ran past its time or exited with a
+// code that does not pass, with its outputs.
+func commandOutcome(step commandStep, result *CommandRunResult, outputs map[string]any) error {
+	if result.TimedOut {
+		return &WorkflowStepError{Code: WorkflowErrorTimeout, Outputs: outputs,
 			Message: fmt.Sprintf("the command ran past its time limit of %s and was stopped", step.timeout)}
-	case !slices.Contains(step.okCodes, result.ExitCode):
-		message := fmt.Sprintf("the command exited with %d", result.ExitCode)
-		if last := lastLine(result.Stderr); last != "" {
-			message += ": " + last
-		}
-		return nil, &WorkflowStepError{Code: CommandErrorFailed, Outputs: outputs, Message: message}
 	}
-	if len(declared) > 0 {
-		artifacts := make(map[string]string, len(declared))
-		for key, spec := range declared {
-			artifacts[key] = spec.Path
-		}
-		files, err := e.workflows.collector.Collect(ctx, WorkflowOutputRequest{RunID: attempt.RunID, StepID: attempt.Path, AttemptID: attempt.ID, TaskID: attempt.TaskID,
-			WorkingDir: result.OutDir, Declared: declared, Artifacts: artifacts})
-		if err != nil {
-			return nil, &WorkflowStepError{Code: CommandErrorOutput, Outputs: outputs, Message: fmt.Sprintf("the command did not leave its declared files in LEGATO_STEP_OUT: %v", err)}
-		}
-		for key, value := range files {
-			outputs[key] = value
-		}
+	if slices.Contains(step.okCodes, result.ExitCode) {
+		return nil
 	}
-	return outputs, nil
+	message := fmt.Sprintf("the command exited with %d", result.ExitCode)
+	if last := lastLine(result.Stderr); last != "" {
+		message += ": " + last
+	}
+	return &WorkflowStepError{Code: CommandErrorFailed, Outputs: outputs, Message: message}
+}
+
+// keepFiles keeps the declared files the command left in its out folder
+// as the run's, adding them to outputs.
+func (e *CommandRunExecutor) keepFiles(ctx context.Context, attempt store.WorkflowStepAttempt, outDir string, declared map[string]workflowengine.Output, outputs map[string]any) error {
+	if len(declared) == 0 {
+		return nil
+	}
+	artifacts := make(map[string]string, len(declared))
+	for key, spec := range declared {
+		artifacts[key] = spec.Path
+	}
+	files, err := e.workflows.collector.Collect(ctx, WorkflowOutputRequest{RunID: attempt.RunID, StepID: attempt.Path, AttemptID: attempt.ID, TaskID: attempt.TaskID,
+		WorkingDir: outDir, Declared: declared, Artifacts: artifacts})
+	if err != nil {
+		return &WorkflowStepError{Code: CommandErrorOutput, Outputs: outputs, Message: fmt.Sprintf("the command did not leave its declared files in LEGATO_STEP_OUT: %v", err)}
+	}
+	maps.Copy(outputs, files)
+	return nil
 }
 
 // makeClone makes the command's clone: at a pull request's head (fetched
