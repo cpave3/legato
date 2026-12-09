@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { accountLabel, agentKindTone, canBeNative, nativeToolName } from "../agentKind"
+import { accountLabel, agentKindMark, agentKindTone, canBeNative, knownAgentTools, nativeToolName } from "../agentKind"
 
 describe("agent kinds and the native panel", () => {
   it("knows which agent tools Legato can drive through a native endpoint", () => {
@@ -40,5 +40,22 @@ describe("accountLabel", () => {
     expect(accountLabel("work", "Work subscription")).toBe("Work subscription")
     expect(accountLabel("work")).toBe("work")
     expect(accountLabel(undefined)).toBe("")
+  })
+})
+
+describe("agent tool marks", () => {
+  it("names each agent tool's mark, the terminal for a shell and the robot for a tool it does not know", () => {
+    expect(agentKindMark("claude-code")).toBe("claude")
+    expect(agentKindMark("codex")).toBe("codex")
+    expect(agentKindMark("antigravity")).toBe("antigravity")
+    expect(agentKindMark("chimera")).toBe("chimera")
+    expect(agentKindMark("shell")).toBe("terminal")
+    // A session with no adapter is a plain shell.
+    expect(agentKindMark(undefined)).toBe("terminal")
+    expect(agentKindMark("aider")).toBe("bot")
+  })
+
+  it("lists the agent tools it knows, without the shell", () => {
+    expect(knownAgentTools()).toEqual(["claude-code", "codex", "antigravity", "chimera"])
   })
 })

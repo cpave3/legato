@@ -9,6 +9,8 @@ import { executors, pathText } from "../../lib/workflowSchema"
 import { brokenReferences, newStep, stepForm, stepReferences, STEP_KEYS, type BuilderOptions, type FieldSpec, type StepValue } from "./stepForms"
 import type { WorkflowDiagnostic } from "../../lib/workflowFiles"
 import { Button } from "../ui/Button"
+import { AgentToolMark, DefaultAgentMark } from "../AgentToolMark"
+import { agentKindLabel } from "../../lib/agentKind"
 import { CommitField, Problems, ReferencePicker } from "./builderFields"
 import { fieldClass, labelClass, problemsAt, valueText } from "./builderStyles"
 import { startOf } from "./stepRows"
@@ -365,7 +367,7 @@ function richControlOf({ spec, name, value, text, onChange, set, options, groups
   }
   if (spec.kind === "agent" && options.agents.length > 0 && (text === "" || options.agents.includes(text))) {
     return withValue(<div role="radiogroup" aria-label={name} className="inline-flex flex-wrap self-start rounded-md border border-lw-line p-0.5">
-      {["", ...options.agents].map(agent => <button key={agent || "default"} type="button" role="radio" aria-checked={text === agent} className={`min-h-8 rounded px-2.5 text-xs ${text === agent ? "bg-lw-raised text-lw-text" : "text-lw-text-2"}`} onClick={() => set(agent)}>{agent || "Default"}</button>)}
+      {["", ...options.agents].map(agent => <button key={agent || "default"} type="button" role="radio" aria-checked={text === agent} className={`inline-flex min-h-8 items-center gap-1.5 rounded px-2.5 text-xs ${text === agent ? "bg-lw-raised text-lw-text" : "text-lw-text-2"}`} onClick={() => set(agent)}>{agent ? <AgentToolMark kind={agent} /> : <DefaultAgentMark />}{agent ? agentKindLabel(agent) : "Default"}</button>)}
     </div>)
   }
   if (spec.kind === "text") return <LongText name={name} label={spec.label} value={text} onCommit={set} groups={groups} check={check} />

@@ -54,6 +54,14 @@ describe("MacroForm", () => {
     expect((screen.getByRole("radio", { name: "Tasks and pull requests" }) as HTMLInputElement).checked).toBe(true)
   })
 
+  it("leads each agent to start with its tool's mark, the default with the default tool's", () => {
+    open()
+    const marks = screen.getAllByRole("radio").slice(3).map((radio) => radio.parentElement?.querySelector("[data-agent-mark]")?.getAttribute("data-agent-mark"))
+    expect(marks).toEqual(["codex", "claude", "codex"])
+    // Offer it on is not about a tool: no marks there.
+    expect(screen.getByRole("radio", { name: "Tasks" }).parentElement?.querySelector("[data-agent-mark]")).toBeNull()
+  })
+
   it("offers the default tool's tiers, and says whose they are", () => {
     open()
     const tier = screen.getByRole("combobox", { name: /Model tier/ }) as HTMLSelectElement

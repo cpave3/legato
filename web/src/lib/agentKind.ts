@@ -1,27 +1,44 @@
+// The mark drawn beside an agent tool's name (components/AgentToolMark.tsx):
+// a vendor's own mark, Chimera's placeholder, or a neutral icon for a shell
+// and for an adapter this build does not know.
+export type AgentMark = "claude" | "codex" | "antigravity" | "chimera" | "terminal" | "bot"
+
 // The agent tools Legato launches, by adapter name: the name each is shown
-// under, the binary it runs as, and the color that sets it apart in a list.
+// under, the binary it runs as, the color that sets it apart in a list, and
+// its mark. Every picker asks here, so none names a tool itself.
 interface AgentKind {
   label: string
   binary?: string
   tone: string
+  mark: AgentMark
 }
 
 const neutralTone = "border-lw-line bg-lw-raised text-lw-text-2"
 
 const agentKinds: Record<string, AgentKind> = {
-  "claude-code": { label: "Claude Code", binary: "claude", tone: "border-lw-needs/40 bg-lw-needs-soft text-lw-needs" },
-  chimera: { label: "Chimera", binary: "chimera", tone: "border-lw-accent/40 bg-lw-accent-soft text-lw-accent-text" },
-  codex: { label: "Codex", binary: "codex", tone: "border-lw-done/40 bg-lw-done-soft text-lw-done" },
+  "claude-code": { label: "Claude Code", binary: "claude", tone: "border-lw-needs/40 bg-lw-needs-soft text-lw-needs", mark: "claude" },
+  codex: { label: "Codex", binary: "codex", tone: "border-lw-done/40 bg-lw-done-soft text-lw-done", mark: "codex" },
   // The pane runs Legato's ACP bridge, not agy: the binary is legato.
-  antigravity: { label: "Antigravity", binary: "legato", tone: "lw-badge-antigravity text-lw-text" },
-  shell: { label: "Shell", tone: neutralTone },
+  antigravity: { label: "Antigravity", binary: "legato", tone: "lw-badge-antigravity text-lw-text", mark: "antigravity" },
+  chimera: { label: "Chimera", binary: "chimera", tone: "border-lw-accent/40 bg-lw-accent-soft text-lw-accent-text", mark: "chimera" },
+  shell: { label: "Shell", tone: neutralTone, mark: "terminal" },
 }
 
 // A session with no adapter is a plain shell; an adapter this build does not
 // know keeps its own name so it is never shown as something it is not.
 function resolve(kind: string | undefined): AgentKind {
   if (!kind) return agentKinds.shell
-  return agentKinds[kind] ?? { label: kind, tone: neutralTone }
+  return agentKinds[kind] ?? { label: kind, tone: neutralTone, mark: "bot" }
+}
+
+// The agent tools this build knows, the shell aside: what a setting that
+// names a tool offers before the server says which are installed.
+export function knownAgentTools(): string[] {
+  return Object.keys(agentKinds).filter((kind) => kind !== "shell")
+}
+
+export function agentKindMark(kind: string | undefined): AgentMark {
+  return resolve(kind).mark
 }
 
 export function agentKindLabel(kind: string | undefined): string {

@@ -105,6 +105,64 @@ describe("SpawnAgentDialog", () => {
     expect(await submit("Start in legato")).toEqual({ title: "", agentKind: "", workingDir: "~/Projects/legato" })
   })
 
+  describe("the agent picker", () => {
+    const markIn = (name: string | RegExp) => screen.getByRole("radio", { name }).querySelector("[data-agent-mark]")?.getAttribute("data-agent-mark")
+
+    it("shows each agent tool's mark beside its name, the usage profile's icon for Default and the terminal for Shell", async () => {
+      serve({ "GET /api/adapters": () => json({ adapters: ["claude-code", "codex", "antigravity", "chimera", "aider"], default: "codex" }) })
+      await openDialog()
+      expect(markIn(/^Default/)).toBe("default")
+      expect(markIn("Claude Code")).toBe("claude")
+      expect(markIn("Codex")).toBe("codex")
+      expect(markIn("Antigravity")).toBe("antigravity")
+      expect(markIn("Chimera")).toBe("chimera")
+      expect(markIn("aider")).toBe("bot")
+      expect(markIn("Shell")).toBe("terminal")
+    })
+
+    it("is one tab stop, and the arrow keys move the choice along and down the grid", async () => {
+      await openDialog()
+      const radios = screen.getAllByRole("radio").filter((radio) => radio.closest('[aria-label="Agent"]'))
+      expect(radios.map((radio) => radio.getAttribute("tabindex"))).toEqual(["0", "-1", "-1", "-1", "-1"])
+      radios[0].focus()
+      fireEvent.keyDown(radios[0], { key: "ArrowRight" })
+      expect(screen.getByRole("radio", { name: "Chimera" }).getAttribute("aria-checked")).toBe("true")
+      expect(document.activeElement).toBe(screen.getByRole("radio", { name: "Chimera" }))
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })
+      expect(screen.getByRole("radio", { name: "Shell" }).getAttribute("aria-checked")).toBe("true")
+      expect(await submit("Start in legato")).toMatchObject({ agentKind: "shell" })
+    })
+
+    it("keeps its shape while the tools load", async () => {
+      let answer: (response: Response) => void = () => {}
+      serve({ "GET /api/adapters": () => new Promise<Response>((resolve) => { answer = resolve }) })
+      render(
+        <QueryClientProvider client={createQueryClient()}>
+          <SpawnAgentDialog open onClose={() => {}} name="Start agent" description="" action="Start" acting="Starting…" onSubmit={onSubmit} />
+        </QueryClientProvider>,
+      )
+      const group = await screen.findByRole("radiogroup", { name: "Agent" })
+      expect(group.getAttribute("aria-busy")).toBe("true")
+      // Default and Shell, and four quiet cells no reader announces.
+      expect(within(group).getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["Default usage profile", "Shell"])
+      expect(group.querySelectorAll('[data-placeholder][aria-hidden="true"]')).toHaveLength(4)
+      answer(new Response(JSON.stringify({ adapters: ["claude-code", "codex"], default: "codex" })))
+      await screen.findByRole("radio", { name: "Codex" })
+      expect(group.getAttribute("aria-busy")).toBe("false")
+    })
+
+    it("says when the tools could not be read, and reads them again on Retry", async () => {
+      let fail = true
+      serve({ "GET /api/adapters": () => fail ? json({ error: "adapters unavailable" }, 502) : json({ adapters: ["codex"], default: "codex" }) })
+      await openDialog()
+      expect((await screen.findByRole("alert")).textContent).toBe("Could not load the agent tools: adapters unavailable. Default and Shell still start.")
+      fail = false
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }))
+      await screen.findByRole("radio", { name: "Codex" })
+      expect(screen.queryByRole("alert")).toBeNull()
+    })
+  })
+
   it("trims the title it asks for, and starts in the folder it was given", async () => {
     await openDialog({ titled: true, initialWorkingDir: "~/Development/autopilot" })
     expect(pathField().value).toBe("~/Development/autopilot")
