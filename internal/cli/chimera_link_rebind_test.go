@@ -261,10 +261,15 @@ func TestChimeraLinkNeverBindsANewerAgentOfItsTask(t *testing.T) {
 	link.write(t, f.start(1))
 	waitFor(t, "first binding", func() bool { id, _, _ := linkBinding(t, s); return id == f.sessionID })
 	old, _ := s.GetAgentSessionByTaskID(ctx, "link-task")
-	loseBinding(t, s, f)
+	// The newer agent comes first: while the old row is still its task's
+	// newest, a tick may rightly restore its binding, so clearing it before
+	// the newer row exists left a window the link could rebind it in.
 	newer, err := s.InsertAgentSessionReturningID(ctx, store.AgentSession{TaskID: "link-task", TmuxSession: "legato-link-task-2", AgentKind: "chimera", Command: "shell", Status: "running", StartedAt: "2999-01-01 00:00:00"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if cleared, err := s.ClearChimeraDiscoveryForSession(ctx, old.ID, f.sessionID, f.url); err != nil || !cleared {
+		t.Fatalf("clear = %v, %v", cleared, err)
 	}
 	stays(t, "both rows unbound", func() bool {
 		for _, id := range []int{old.ID, newer} {
