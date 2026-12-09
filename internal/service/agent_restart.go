@@ -295,6 +295,7 @@ func (a *agentService) keepReloadStep(ctx context.Context, session *store.AgentS
 			return a.store.SetSuspendedWorkflowStepReason(ctx, attempt.RunID, attempt.Path, attempt.ID, reloadFailedReason(cause))
 		}
 	}
+	// codeeval-ignore lost-errors/log-and-continue: the agent is kept to resume either way; a step left as it was is settled when it is resumed or dismissed
 	if err := keep(); err != nil && !errors.Is(err, store.ErrWorkflowStateConflict) {
 		log.Printf("workflow: step %s of %s after a failed reload: %v", attempt.Path, attempt.RunID, err)
 	}
@@ -322,6 +323,7 @@ func (a *agentService) keepFailedReload(ctx context.Context, held store.HeldAgen
 		return cause
 	}
 	// The new spawn may have left its own ended session in the slot.
+	// codeeval-ignore lost-errors/log-and-continue: a session left there makes the restore below fail, which is reported
 	if err := a.store.DeleteDeadAgentSessionsInSlot(ctx, session.TaskID, session.Slot); err != nil {
 		log.Printf("agent %s: clearing the slot after a failed reload: %v", session.TaskID, err)
 	}
