@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react"
 import { agentKindLabel } from "../lib/agentKind"
-import { AgentToolMark, DefaultAgentMark } from "./AgentToolMark"
+import { AgentToolMark, DefaultAgentMark } from "./agent-tool-mark/AgentToolMark"
 import { macroAccountsShown, macroAgentChoices, unlistedAccount } from "../lib/macroForm"
 import type { AgentTier, Macro } from "../lib/macros"
 import { Dialog, DialogBody, DialogClose, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "./ui/Dialog"

@@ -7,7 +7,7 @@ import type { ReviewOverride, ReviewPassesAdvert } from "../../lib/away"
 import { repositoryOptionLabel, reviewFieldValues, type HandoffProcess } from "../../lib/handoffForm"
 import { advertCanClone, handoffBlock, type Worker, type WorkerAdvert } from "../../lib/workers"
 import type { RepositoryPreset } from "../RepositoryPresetSelect"
-import { AgentSelectFrame } from "../AgentToolMark"
+import { AgentSelectFrame } from "../agent-tool-mark/AgentToolMark"
 
 // The Hand off form's fields and notices, one section each. See
 // HandOffModal.tsx.

@@ -2,7 +2,7 @@ import type { EvalJudge } from "../../lib/evals"
 import { cn } from "../../lib/utils"
 import { fieldFocus } from "../ui/fieldFocus"
 import { agentKindLabel } from "../../lib/agentKind"
-import { AgentSelectFrame } from "../AgentToolMark"
+import { AgentSelectFrame } from "../agent-tool-mark/AgentToolMark"
 
 const field = cn("min-h-11 w-full rounded-md border border-lw-line-strong bg-lw-ground px-3 text-sm text-lw-text", fieldFocus)
 

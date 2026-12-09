@@ -1,8 +1,8 @@
 import { Bot, Gauge, SquareTerminal } from "lucide-react"
 import type { ComponentType, ReactNode, SVGProps } from "react"
-import { agentKindMark, type AgentMark } from "../lib/agentKind"
-import { cn } from "../lib/utils"
-import { AntigravityMark, ChimeraMark, ClaudeMark, CodexMark } from "./agentToolMarks"
+import { agentKindMark, type AgentMark } from "../../lib/agentKind"
+import { cn } from "../../lib/utils"
+import { AntigravityMark, ChimeraMark, ClaudeMark, CodexMark } from "./marks"
 
 type Draw = ComponentType<SVGProps<SVGSVGElement>>
 

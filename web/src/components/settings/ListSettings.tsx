@@ -11,7 +11,7 @@ import {
 } from "../../lib/listEntry"
 import { couldNot } from "../../lib/couldNot"
 import { reasonText } from "../../lib/nativeAgentView"
-import { AgentSelectFrame } from "../AgentToolMark"
+import { AgentSelectFrame } from "../agent-tool-mark/AgentToolMark"
 import { Button } from "../ui/Button"
 import { Chip } from "../ui/Chip"
 import { fieldFocus } from "../ui/fieldFocus"
