@@ -122,6 +122,10 @@ const (
 	// (LEG-934), published by the process that wrote them and passed to the
 	// others by IPC eval_scores_changed. Payload: EvalScoresChangedPayload.
 	EventEvalScoresChanged
+	// EventPluginRecordsChanged: a plugin's store tool kept a record for an
+	// agent's task (LEG-1042), passed on by IPC plugin_records_changed from
+	// the process that kept it. Payload: PluginRecordsChangedPayload.
+	EventPluginRecordsChanged
 )
 
 // CardsPayload names the cards an event is about (EventCardsRefreshed, and
@@ -331,6 +335,13 @@ type AgentUIChangedPayload struct {
 	Placement string
 	Revision  int
 	Kind      string // "shown", "deleted"
+}
+
+// PluginRecordsChangedPayload names the agent whose call kept a record, and
+// the plugin.
+type PluginRecordsChangedPayload struct {
+	AgentID string
+	Plugin  string
 }
 
 // ApprovalChangedPayload is published when an approval request is created or

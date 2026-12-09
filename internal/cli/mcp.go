@@ -77,6 +77,10 @@ type MCPOptions struct {
 	// reaches (LEG-928). Without it such an agent is not offered
 	// message_reeve: it never reaches the real Reeve.
 	EvalReeve MCPEvalReeve
+	// Plugins offers the tools of the plugins that are on (LEG-1042), to
+	// every session but the Reeve's, a blind one's and a trial's. Without
+	// it, none.
+	Plugins MCPPlugins
 }
 
 // LibrettoProbe asks the installed libretto what it can do.
@@ -163,6 +167,11 @@ func MCPServerOptions(opts MCPOptions) mcpserver.Options {
 		server.Instructions += "\n\n" + KnowledgeGuidance
 	}
 	server.Tools = tools.all()
+	if tools.pluginsOffered() {
+		pluginTools, guidance := tools.pluginTools()
+		server.Tools = append(server.Tools, pluginTools...)
+		server.Instructions += guidance
+	}
 	return server
 }
 
@@ -277,6 +286,13 @@ func (m *mcpTools) all() []mcpserver.Tool {
 		tools = append(append(tools, m.messageOwnReeve()), m.blockTools()...)
 	}
 	return tools
+}
+
+// pluginsOffered says whether the session is offered plugins' tools: not
+// the Reeve, which has no plugins in its view, and not a blind session or a
+// trial's agent, which are offered nothing that writes or runs.
+func (m *mcpTools) pluginsOffered() bool {
+	return m.opts.Plugins != nil && !m.blindSession() && !m.shadowSession() && !m.evalSession() && !m.isReeve()
 }
 
 // blindSession says whether the caller's execution is blind (LEG-762).

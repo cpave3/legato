@@ -5,7 +5,7 @@ import { ArrowLeft, Crown, FileDiff, LayoutGrid, List, Mic, MoreHorizontal, Pane
 import { Link, useInRouterContext } from "react-router-dom"
 import { cn } from "../lib/utils"
 import { PluginsButton } from "./PluginsButton"
-import type { AgentPlugin } from "../lib/plugins"
+import { entriesOf, shownBadge, type AgentPlugin } from "../lib/plugins"
 import { AgentKindBadge } from "./AgentKindBadge"
 import { AgentStageChip, type AgentStageInfo } from "./AgentStageChip"
 import { SubagentsLine } from "./SubagentTree"
@@ -85,8 +85,8 @@ export interface SidePanelsProps {
   onSelect: (panel: SidePanel) => void
   // A studio the agent opened for the person to record in.
   studio?: { onOpen: () => void }
-  // The plugins that add a button to the agent's view.
-  plugins?: { items: AgentPlugin[]; onOpen: (name: string) => void }
+  // The plugins that add entries to the agent's Plugins menu.
+  plugins?: { items: AgentPlugin[]; onOpen: (name: string, entry: number) => void }
 }
 
 // The way into the studio, where the person records. A studio is a tool, not
@@ -298,7 +298,12 @@ function phoneEntries({ asking, reeve, ask, panels, subagents }: {
     entries.push({ label: relatedLabel(panels.related), icon: <PanelRight size={12} aria-hidden="true" />, onSelect: () => panels.onSelect("related") })
     entries.push({ label: artifactsLabel(panels.artifacts), icon: <Sparkles size={12} aria-hidden="true" />, disabled: panels.artifacts.count === 0, onSelect: () => panels.onSelect("artifacts") })
     entries.push({ label: changesLabel(panels.changes), icon: <FileDiff size={12} aria-hidden="true" />, onSelect: () => panels.onSelect("changes") })
-    for (const plugin of panels.plugins?.items ?? []) entries.push({ label: plugin.label, icon: <Puzzle size={12} aria-hidden="true" />, onSelect: () => panels.plugins?.onOpen(plugin.name) })
+    for (const plugin of panels.plugins?.items ?? []) {
+      entriesOf(plugin).forEach((entry, index) => {
+        const badge = shownBadge(entry.badge)
+        entries.push({ label: badge ? `${entry.label} (${badge})` : entry.label, icon: <Puzzle size={12} aria-hidden="true" />, onSelect: () => panels.plugins?.onOpen(plugin.name, index) })
+      })
+    }
     if (panels.studio) entries.push({ label: "Studio", icon: <Mic size={12} aria-hidden="true" />, onSelect: panels.studio.onOpen })
   }
   if (subagents && subagents.total > 0) entries.push(subagentViewEntry(subagents))

@@ -1,0 +1,93 @@
+# Proof (LEG-1043): agents submit proof that their work does what it claims,
+# and the operator reads it from the Plugins menu. Built only from this
+# manifest and its page, on the plugin surface (docs/ai/plugins.md).
+name: proof
+description: Agents submit proof that their work does what it claims, with evidence you can check, and you read it here.
+adds:
+  menu:
+    # The badge counts every submission for the task: the page marks those
+    # made before the branch's head moved as stale.
+    - {label: Show proof, page: index.html, badge: records.submit_proof}
+  tools:
+    - name: submit_proof
+      description: >-
+        Show the operator that your work does what it claims. Use it after you
+        finish or change behaviour: for each claim, the evidence they can check
+        (a command with its output, a screenshot, a link, a note) and your
+        verdict. Never a claim without evidence. Each call adds a submission;
+        earlier ones stay.
+      store: true
+      input_schema:
+        type: object
+        properties:
+          title:
+            type: string
+            minLength: 1
+            maxLength: 200
+            description: What is being proven, such as "Hide the package total on the summary page".
+          summary:
+            type: string
+            minLength: 1
+            maxLength: 1000
+            description: The overall verdict in one or two sentences.
+          commit:
+            type: string
+            maxLength: 64
+            description: The commit the proof is for. Legato records your branch's head anyway.
+          cases:
+            type: array
+            minItems: 1
+            maxItems: 30
+            description: One case for each behaviour you claim.
+            items:
+              type: object
+              properties:
+                claim:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                  description: The behaviour being proven.
+                verdict:
+                  type: string
+                  enum: [shown, not_shown, partial]
+                  description: Whether the evidence shows the claim.
+                evidence:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  description: What the operator can check. Every case needs at least one.
+                  items:
+                    oneOf:
+                      - type: object
+                        properties:
+                          kind: {const: note}
+                          text: {type: string, minLength: 1, maxLength: 4000}
+                        required: [kind, text]
+                      - type: object
+                        properties:
+                          kind: {const: command}
+                          command: {type: string, minLength: 1, maxLength: 2000}
+                          output:
+                            type: string
+                            maxLength: 20000
+                            x-legato-truncate: true
+                            description: What it printed; past 20000 characters it is cut, and the page says so.
+                          exit_code: {type: integer}
+                        required: [kind, command, output, exit_code]
+                      - type: object
+                        properties:
+                          kind: {const: image}
+                          file: {type: string, x-legato-file: true}
+                          caption: {type: string, maxLength: 500}
+                        required: [kind, file]
+                      - type: object
+                        properties:
+                          kind: {const: link}
+                          url: {type: string, minLength: 1, maxLength: 2000}
+                          label: {type: string, maxLength: 200}
+                        required: [kind, url]
+                notes:
+                  type: string
+                  maxLength: 2000
+              required: [claim, verdict, evidence]
+        required: [title, summary, cases]

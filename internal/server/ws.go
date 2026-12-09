@@ -64,6 +64,9 @@ const (
 	MsgAttentionChanged = "attention_changed"
 	MsgLearningChanged  = "learning_changed"
 	MsgAgentUIChanged   = "agent_ui_changed"
+	// MsgPluginRecordsChanged: a plugin kept a record for an agent's task
+	// (task_id is the agent, plugin the plugin).
+	MsgPluginRecordsChanged = "plugin_records_changed"
 	// MsgManagedHookRuns: an agent's managed hook runs were recorded
 	// (task_id), for its Hooks section and chat rows.
 	MsgManagedHookRuns = "managed_hook_runs"
@@ -128,6 +131,7 @@ type WSMessage struct {
 	Producer       string              `json:"producer,omitempty"`
 	SourceKey      string              `json:"source_key,omitempty"`
 	RequestID      string              `json:"request_id,omitempty"`
+	Plugin         string              `json:"plugin,omitempty"`
 	// Code names why an error happened, for errors a client acts on, such
 	// as prompt_changed from answer_terminal_prompt.
 	Code     string  `json:"code,omitempty"`

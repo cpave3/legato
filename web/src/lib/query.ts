@@ -98,7 +98,7 @@ export const queryKeys = {
   agentChanges: (baseUrl: string, taskId: string, from: string) => [baseUrl, "agent-changes", taskId, from] as const,
   // The plugins an agent's view offers, and one's page.
   agentPlugins: (baseUrl: string, taskId: string) => [baseUrl, "agent-plugins", taskId] as const,
-  pluginPage: (baseUrl: string, taskId: string, name: string) => [baseUrl, "plugin-page", taskId, name] as const,
+  pluginPage: (baseUrl: string, taskId: string, name: string, page = "") => [baseUrl, "plugin-page", taskId, name, page] as const,
   reviewBriefing: (baseUrl: string, taskId: string) => [baseUrl, "review-briefing", taskId] as const,
   reviewBriefingPage: (baseUrl: string, taskId: string, path: string, version: string) => [baseUrl, "review-briefing-page", taskId, path, version] as const,
 }

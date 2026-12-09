@@ -11,7 +11,7 @@ export interface WSMessage {
     | "agent_message" | "agent_message_sent" | "agent_interrupt" | "agent_permission" | "agent_question"
     | "plan_proposed" | "plan_verdict" | "plan_changed" | "swarm_changed" | "cards_changed" | "pr_status_changed" | "review_changed" | "workflow_changed" | "attention_changed" | "work_items_changed" | "eval_scores_changed" | "approvals_changed" | "design_changed" | "knowledge_changed"
     | "answer_terminal_prompt" | "terminal_prompt_answered"
-    | "agent_ui_changed" | "managed_hook_runs" | "agent_context" | "agent_stage_changed" | "pairing_changed" | "repository_cache" | "settings_changed" | "server_theme_changed" | "usage_changed" | "update_changed"
+    | "agent_ui_changed" | "managed_hook_runs" | "agent_context" | "agent_stage_changed" | "pairing_changed" | "repository_cache" | "settings_changed" | "server_theme_changed" | "usage_changed" | "update_changed" | "plugin_records_changed"
   agent_id?: string
   // How full a native agent's context window is (agent_context).
   context_used?: number
@@ -46,6 +46,8 @@ export interface WSMessage {
   revision_id?: string
   workflow_run_id?: string
   workflow_step_id?: string
+  // plugin_records_changed: the plugin that kept a record.
+  plugin?: string
   item_id?: string
   // agent_ui_changed: where the item is drawn and which revision it is at.
   placement?: "panel" | "inline"

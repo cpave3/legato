@@ -1,0 +1,30 @@
+# A plugin for Legato's own tests (LEG-1042), never shipped: it adds a
+# button, a menu entry with a badge, a store tool that takes a file and an
+# action tool.
+name: fixture
+description: Legato's test plugin
+adds:
+  agent_button: {label: Fixture, page: index.html}
+  menu:
+    - {label: Notes, page: index.html, view: notes, badge: records.note}
+  tools:
+    - name: note
+      description: Keep a note for the operator, with a screenshot if there is one.
+      store: true
+      input_schema:
+        type: object
+        properties:
+          text: {type: string, minLength: 1, maxLength: 200, x-legato-truncate: true}
+          shot: {type: string, x-legato-file: true}
+        required: [text]
+    - name: count
+      description: Count the files at the top of the work tree.
+      action: count
+      input_schema:
+        type: object
+        properties:
+          label: {type: string, maxLength: 64}
+actions:
+  count:
+    command: [./count.sh]
+    timeout: 30

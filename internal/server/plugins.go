@@ -6,7 +6,9 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 
+	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
 )
@@ -17,14 +19,33 @@ type PluginService interface {
 	Dir() string
 	List(ctx context.Context) ([]service.PluginListing, error)
 	SetEnabled(ctx context.Context, name string, enabled bool) error
-	ForAgents(ctx context.Context) ([]service.AgentPlugin, error)
-	Page(ctx context.Context, name string) (string, error)
+	ForAgents(ctx context.Context, agentID string) ([]service.AgentPlugin, error)
+	Page(ctx context.Context, name, page string) (string, error)
 	Context(ctx context.Context, name, taskID string, from service.ChangesFrom) (*service.PluginContext, error)
 	Run(ctx context.Context, name, taskID, action string, args map[string]json.RawMessage) (*service.PluginRun, error)
 	Values(ctx context.Context, name, taskID string) ([]store.PluginValue, error)
 	Value(ctx context.Context, name, taskID, key string) (*store.PluginValue, error)
 	PutValue(ctx context.Context, name, taskID, key string, value json.RawMessage) (*store.PluginValue, error)
 	DeleteValue(ctx context.Context, name, taskID, key string) error
+	Records(ctx context.Context, name, agentID, since string, limit int) ([]service.PluginRecordView, error)
+	Record(ctx context.Context, name, agentID, id string) (*service.PluginRecordView, error)
+	File(ctx context.Context, name, agentID, id string) (*service.PluginFileOpen, error)
+}
+
+// StartPluginEvents tells web clients when a plugin keeps a record, so an
+// open page and the Plugins menu's badges catch up.
+func (s *Server) StartPluginEvents() {
+	if s.bus == nil {
+		return
+	}
+	ch := s.bus.Subscribe(events.EventPluginRecordsChanged)
+	go func() {
+		for ev := range ch {
+			if p, ok := ev.Payload.(events.PluginRecordsChangedPayload); ok {
+				s.hub.Broadcast(WSMessage{Type: MsgPluginRecordsChanged, TaskID: p.AgentID, Plugin: p.Plugin})
+			}
+		}
+	}()
 }
 
 // SetPluginService serves /api/settings/plugins and
@@ -48,6 +69,9 @@ func (s *Server) routePlugins(mux *routeMux) {
 	mux.HandleFunc("GET /api/agents/{task_id}/plugins/{name}/values/{key}", s.plugin(s.pluginValue))
 	mux.HandleFunc("PUT /api/agents/{task_id}/plugins/{name}/values/{key}", s.plugin(s.putPluginValue))
 	mux.HandleFunc("DELETE /api/agents/{task_id}/plugins/{name}/values/{key}", s.plugin(s.deletePluginValue))
+	mux.HandleFunc("GET /api/agents/{task_id}/plugins/{name}/records", s.plugin(s.pluginRecords))
+	mux.HandleFunc("GET /api/agents/{task_id}/plugins/{name}/records/{id}", s.plugin(s.pluginRecord))
+	mux.HandleFunc("GET /api/agents/{task_id}/plugins/{name}/files/{id}", s.pluginFile)
 }
 
 // plugin answers a plugin route with what answer returns, or its error.
@@ -77,6 +101,7 @@ func pluginStatus(err error) int {
 		status int
 	}{
 		{service.ErrPluginNotFound, http.StatusNotFound}, {service.ErrPluginAction, http.StatusNotFound}, {store.ErrNotFound, http.StatusNotFound},
+		{service.ErrPluginPage, http.StatusNotFound},
 		{service.ErrPluginArgs, http.StatusBadRequest}, {service.ErrPluginValue, http.StatusBadRequest}, {service.ErrBadChangesFrom, http.StatusBadRequest},
 		{errPluginBody, http.StatusBadRequest},
 		{service.ErrPluginBusy, http.StatusConflict}, {service.ErrPluginNoWorkTree, http.StatusConflict}, {service.ErrPluginRequires, http.StatusConflict},
@@ -119,15 +144,49 @@ func (s *Server) setPlugin(r *http.Request) (any, error) {
 }
 
 func (s *Server) agentPlugins(r *http.Request) (any, error) {
-	list, err := s.plugins.ForAgents(r.Context())
+	list, err := s.plugins.ForAgents(r.Context(), r.PathValue("task_id"))
 	return map[string]any{"plugins": list}, err
 }
 
 // pluginPage gives a page inside JSON, so it is never served from Legato's
-// own address: the web UI draws it in a sandboxed frame.
+// own address: the web UI draws it in a sandboxed frame. ?page= names one
+// of its menu entries' pages; without it, the first entry's.
 func (s *Server) pluginPage(r *http.Request) (any, error) {
-	html, err := s.plugins.Page(r.Context(), r.PathValue("name"))
+	html, err := s.plugins.Page(r.Context(), r.PathValue("name"), r.URL.Query().Get("page"))
 	return map[string]any{"html": html}, err
+}
+
+func (s *Server) pluginRecords(r *http.Request) (any, error) {
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	list, err := s.plugins.Records(r.Context(), r.PathValue("name"), r.PathValue("task_id"), r.URL.Query().Get("since"), limit)
+	return map[string]any{"records": list}, err
+}
+
+func (s *Server) pluginRecord(r *http.Request) (any, error) {
+	return s.plugins.Record(r.Context(), r.PathValue("name"), r.PathValue("task_id"), r.PathValue("id"))
+}
+
+// pluginFile gives a kept file's bytes, as a download that is never drawn
+// as a page of Legato's own address: the web UI hands them to the plugin's
+// frame.
+func (s *Server) pluginFile(w http.ResponseWriter, r *http.Request) {
+	if s.plugins == nil {
+		s.writeError(w, http.StatusServiceUnavailable, "plugins are not available here")
+		return
+	}
+	file, err := s.plugins.File(r.Context(), r.PathValue("name"), r.PathValue("task_id"), r.PathValue("id"))
+	if err != nil {
+		s.writeError(w, pluginStatus(err), err.Error())
+		return
+	}
+	defer file.File.Close()
+	w.Header().Set("Content-Type", file.MediaType)
+	w.Header().Set("Content-Length", strconv.FormatInt(file.Size, 10))
+	w.Header().Set("Content-Disposition", "attachment")
+	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, no-store")
+	_, _ = io.Copy(w, io.LimitReader(file.File, file.Size))
 }
 
 func (s *Server) pluginContext(r *http.Request) (any, error) {

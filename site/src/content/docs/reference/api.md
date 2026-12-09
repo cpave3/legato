@@ -126,6 +126,9 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/agents/{task_id}/plugins/{name}/values/{key}` | read | Read what a plugin keeps for a task |  |
 | `PUT` | `/api/agents/{task_id}/plugins/{name}/values/{key}` | change | Keep a value for a plugin and a task |  |
 | `DELETE` | `/api/agents/{task_id}/plugins/{name}/values/{key}` | change | Drop a value a plugin keeps for a task |  |
+| `GET` | `/api/agents/{task_id}/plugins/{name}/records` | read | List the records a plugin's tools kept for a task |  |
+| `GET` | `/api/agents/{task_id}/plugins/{name}/records/{id}` | read | Read a record a plugin's tool kept |  |
+| `GET` | `/api/agents/{task_id}/plugins/{name}/files/{id}` | read | Read a file a plugin's tool kept |  |
 | `GET` | `/api/agents/{task_id}/managed-hooks` | read | Read an agent's managed hooks: those it has, and why each other is off |  |
 | `POST` | `/api/agents/{task_id}/compact` | change | Compact an agent's context with its tool's own compaction, between turns; Claude Code also takes focus instructions | `{"instructions": "…"}` |
 | `GET` | `/api/agents/interrupted` | read | List the agents a crash interrupted |  |

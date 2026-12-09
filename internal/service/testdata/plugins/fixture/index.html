@@ -1,0 +1,11 @@
+<!doctype html>
+<title>Fixture</title>
+<ul id="notes"></ul>
+<script>
+async function draw() {
+  const records = await legato.records.list()
+  document.getElementById("notes").replaceChildren(...records.map((r) => Object.assign(document.createElement("li"), { textContent: r.input.text })))
+}
+legato.on("records", draw)
+draw()
+</script>

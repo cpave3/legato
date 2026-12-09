@@ -111,7 +111,7 @@ func TestPluginsAreListedWithTheirStateAndOfferedWhenOn(t *testing.T) {
 	if err != nil || len(list) != 2 || list[0].Err == "" || !list[1].Enabled || list[1].Label != "Report" || len(list[1].Actions) != 3 {
 		t.Fatalf("%+v, %v", list, err)
 	}
-	offered, err := f.svc.ForAgents(ctx)
+	offered, err := f.svc.ForAgents(ctx, "task1")
 	if err != nil || len(offered) != 1 || offered[0].Name != "report" || len(offered[0].Missing) != 0 {
 		t.Errorf("%+v, %v", offered, err)
 	}
@@ -121,11 +121,11 @@ func TestPluginsAreListedWithTheirStateAndOfferedWhenOn(t *testing.T) {
 	if err := f.svc.SetEnabled(ctx, "report", false); err != nil {
 		t.Fatal(err)
 	}
-	if offered, _ := f.svc.ForAgents(ctx); len(offered) != 0 {
+	if offered, _ := f.svc.ForAgents(ctx, "task1"); len(offered) != 0 {
 		t.Errorf("offered while off: %+v", offered)
 	}
 	for what, err := range map[string]error{
-		"page": second(f.svc.Page(ctx, "report")), "context": second(f.svc.Context(ctx, "report", "task1", "")),
+		"page": second(f.svc.Page(ctx, "report", "")), "context": second(f.svc.Context(ctx, "report", "task1", "")),
 		"run":   second(f.svc.Run(ctx, "report", "task1", "run", nil)),
 		"value": second(f.svc.PutValue(ctx, "report", "task1", "k", json.RawMessage("1"))),
 	} {

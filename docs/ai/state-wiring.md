@@ -68,6 +68,7 @@ Which part of Legato owns each fact, what else holds a copy or a view of it, and
 | `EventAttentionChanged` | Attention service | Teller, CLI, MQTT, web, TUI | Teller interval | wired (each process reconciles its own) |
 | `EventLearningChanged` | Learning service | Web | View; not sent over IPC | wired |
 | `EventAgentUIChanged` | Agent UI service, IPC | Web, TUI | View | wired |
+| `EventPluginRecordsChanged` | Plugin service (a store tool's record), IPC `plugin_records_changed` | Web (`plugin_records_changed`: the Plugins menu's badges, an open plugin page's `legato.on("records")`) | View | wired |
 | `EventApprovalChanged` | Approval service (with IPC), IPC | Approval, device and native-security Attention, links, MQTT, web, TUI | Sweeps | wired |
 | `EventDelegationChanged` | Delegations, case replies | Integration Attention, links | Sweeps | wired |
 | `EventUpdateChanged` | Update service | Update Attention, web | Sweep | wired |

@@ -11,11 +11,27 @@ function actionsInWords({ actions }: Plugin): string {
   return `actions: ${actions.map((action) => `${action.name} (${action.timeout} s)`).join(", ")}`
 }
 
+// What a plugin adds: its menu entries and its tools for agents.
+function addsInWords(plugin: Plugin): string {
+  const entries = plugin.entries ?? (plugin.label ? [{ label: plugin.label }] : [])
+  const parts: string[] = []
+  if (entries.length > 0) parts.push(`Adds ${entries.length === 1 ? "the menu entry" : "the menu entries"} ${entries.map((entry) => entry.label).join(", ")}`)
+  const tools = plugin.tools ?? []
+  if (tools.length > 0) parts.push(`${parts.length > 0 ? "the" : "Adds the"} ${tools.length === 1 ? "tool" : "tools"} ${tools.map((tool) => `${tool.name} (${tool.handler})`).join(", ")}`)
+  return parts.join(" and ")
+}
+
 function PluginRow({ plugin, busy, onToggle }: { plugin: Plugin; busy: boolean; onToggle: () => void }) {
   return (
     <FolderItemRow name={plugin.name} error={plugin.error} path={plugin.path} enabled={plugin.enabled} busy={busy} onToggle={onToggle} toggleLabel={`Use ${plugin.name}`}>
+      {(plugin.builtin || plugin.overrides_builtin) && (
+        <p className="mt-0.5 text-xs text-lw-text-2">
+          {plugin.builtin ? <span className="rounded-sm bg-lw-raised px-1.5 text-lw-text">Built in</span> : null}
+          {plugin.builtin ? " Ships with Legato and starts off." : "Hides the built-in plugin of the same name."}
+        </p>
+      )}
       <p className="mt-0.5 text-xs text-lw-text-2">{plugin.description}</p>
-      <p className="mt-0.5 text-xs text-lw-faint">Adds the button {plugin.label} · {actionsInWords(plugin)}</p>
+      <p className="mt-0.5 text-xs text-lw-faint">{addsInWords(plugin)} · {actionsInWords(plugin)}</p>
       <HostRequirements of={plugin.name} requirements={plugin.requirements} missing="Its actions do not run until what is missing is there." />
     </FolderItemRow>
   )
@@ -35,7 +51,7 @@ export function PluginsSettings({ baseUrl }: { baseUrl: string }) {
 
   return (
     <SettingsCard id="plugins" icon={Puzzle} title="Plugins"
-      description={<>Plugins from {folder}, one folder each with a PLUGIN.yaml. Each adds a button to an agent's view. A plugin runs an action only when you press something in its page.</>}>
+      description={<>Plugins from {folder}, one folder each with a PLUGIN.yaml, and those built into Legato, which start off. A plugin adds entries to the Plugins menu of an agent's view, and tools that agents can call. Its page runs an action only when you press something in it. Only turn on plugins you trust: a tool's description is shown to every agent, so a plugin can steer what agents do.</>}>
       <div className="flex flex-col gap-3">
         {error && <p role="alert" className="text-sm text-lw-error">{error}</p>}
         {list && list.items.length === 0 && (

@@ -128,7 +128,10 @@ An Attention item of no work item that the operator must know of at once: a secu
 _Avoid_: warning, decision
 
 **Plugin**:
-A folder in Legato's plugins folder, with a `PLUGIN.yaml`, that adds a button to an agent's view. The button opens the plugin's own page, which can run the plugin's actions on demand. Not a Claude Code plugin.
+A folder in Legato's plugins folder, or one Legato ships (a built-in plugin, which starts off), with a `PLUGIN.yaml`. It adds entries to the Plugins menu of an agent's view, each opening one of the plugin's own pages, and tools agents can call. A page can run the plugin's actions on demand and read the records its tools kept. Not a Claude Code plugin.
+
+**Plugin record**:
+What one call of a plugin's store tool kept for a task: the agent's input, with copies of the files it named, the time, the session and the head commit.
 
 **Managed hook**:
 A hook the operator keeps in Legato's managed-hooks folder, which Legato gives to the agents it starts, translated for each agent tool, on unless something turns it off (a setting, a spawn, a workflow or its step, a handoff). It is never a repository's own hook, nor one in the operator's agent-tool settings.
