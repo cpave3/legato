@@ -97,7 +97,7 @@ func TestASchemaRefusesInputThatDoesNotFit(t *testing.T) {
 	keep := func(_, value string) (any, error) { return value, nil }
 	for _, tc := range []struct{ input, want string }{
 		{`{"items":[{"kind":"note","text":"x"}]}`, "title is required"},
-		{`{"title":"t","items":[]}`, "/items: at least 1"},
+		{`{"title":"t","items":[]}`, "/items: needs at least 1 item"},
 		{`{"title":"t","items":[{"kind":"note","text":"x"}],"extra":1}`, "no property extra"},
 		{`{"title":"t","items":[{"kind":"note","text":"x"}],"count":2.5}`, "/count: must be an integer"},
 		{`{"title":"t","items":[{"kind":"note","text":"x"}],"count":9}`, "/count: at most 5"},

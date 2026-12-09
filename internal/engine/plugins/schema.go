@@ -380,9 +380,9 @@ func (c *checker) array(s *Schema, path string, value any) (any, error) {
 	case !ok:
 		return nil, fail(path, "must be an array")
 	case s.MinItems != nil && len(items) < *s.MinItems:
-		return nil, fail(path, "at least %d items", *s.MinItems)
+		return nil, fail(path, "needs at least %s", itemCount(*s.MinItems))
 	case s.MaxItems != nil && len(items) > *s.MaxItems:
-		return nil, fail(path, "at most %d items", *s.MaxItems)
+		return nil, fail(path, "takes at most %s", itemCount(*s.MaxItems))
 	}
 	out := make([]any, 0, len(items))
 	for i, item := range items {
@@ -459,6 +459,13 @@ func (c *checker) oneOf(s *Schema, path string, value any) (any, error) {
 		return nil, fail(path, "fits none of its %d forms", len(s.OneOf))
 	}
 	return nil, fail(path, "fits more than one of its forms")
+}
+
+func itemCount(n int) string {
+	if n == 1 {
+		return "1 item"
+	}
+	return fmt.Sprintf("%d items", n)
 }
 
 func cmpPath(path string) string {
