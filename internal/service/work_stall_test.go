@@ -565,3 +565,17 @@ func TestASlowPassNudgesTheReviewerOnTheCardItRunsOn(t *testing.T) {
 		t.Errorf("a loop whose reviewer runs on its host: nudges %+v", on)
 	}
 }
+
+// A pass whose start Legato refused says why, not that nothing holds it
+// back (LEG-1040).
+func TestAnUnstartedPassNamesWhatRefusedItsStart(t *testing.T) {
+	t.Parallel()
+	facts := dueStart(workNow.Add(-time.Hour))
+	if got := Derive(facts, workNow); !strings.Contains(got.Reason, "nothing holds it back") {
+		t.Fatalf("no refusal: %q", got.Reason)
+	}
+	facts.Loops[0].Reason = "Legato could not start pass 3: disk I/O error"
+	if got := Derive(facts, workNow); got.Rule != WorkRulePassUnstarted || got.Reason != "Review pass 3 hasn't started: Legato could not start pass 3: disk I/O error" {
+		t.Fatalf("%s: %q", got.Rule, got.Reason)
+	}
+}

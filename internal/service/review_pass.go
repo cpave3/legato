@@ -239,6 +239,9 @@ type ReviewPassService struct {
 	// memory: a restart learns it again on the next tick.
 	waitMu  sync.Mutex
 	lastErr map[string]string
+	// lastStepErr is the last error each loop's step logged, under
+	// waitMu: one line per loop until it changes or clears (LEG-1040).
+	lastStepErr map[string]string
 
 	// schemaOnce logs, once, that the tick stopped on a schema newer than
 	// this binary knows.
@@ -301,20 +304,33 @@ func (s *ReviewPassService) waitingOn(taskID string) string {
 // logGitHubError logs a loop's GitHub error once, until it changes or
 // clears (err nil).
 func (s *ReviewPassService) logGitHubError(taskID string, err error) {
+	s.logOnce(&s.lastErr, taskID, err, "reading its pull requests from GitHub, trying again: ")
+}
+
+// logStep logs the error a loop's step ended with once, until it changes
+// or the loop moves on without one (err nil): a loop stuck on the same
+// error is one line, not one every tick (LEG-1040).
+func (s *ReviewPassService) logStep(taskID string, err error) {
+	s.logOnce(&s.lastStepErr, taskID, err, "")
+}
+
+// logOnce logs err for a loop once in seen, until it changes; nil forgets
+// it.
+func (s *ReviewPassService) logOnce(seen *map[string]string, taskID string, err error, prefix string) {
 	s.waitMu.Lock()
 	defer s.waitMu.Unlock()
-	if s.lastErr == nil {
-		s.lastErr = map[string]string{}
+	if *seen == nil {
+		*seen = map[string]string{}
 	}
 	if err == nil {
-		delete(s.lastErr, taskID)
+		delete(*seen, taskID)
 		return
 	}
-	if s.lastErr[taskID] == err.Error() {
+	if (*seen)[taskID] == err.Error() {
 		return
 	}
-	s.lastErr[taskID] = err.Error()
-	log.Printf("review passes: %s: reading its pull requests from GitHub, trying again: %v", taskID, err)
+	(*seen)[taskID] = err.Error()
+	log.Printf("review passes: %s: %s%v", taskID, prefix, err)
 }
 
 // NewReviewPassService makes the review-pass engine. It does nothing until a
@@ -439,9 +455,7 @@ func (s *ReviewPassService) moveLoops(ctx context.Context, reconcile bool) {
 				s.pollChecks(ctx, l)
 			}
 		}
-		if err := s.step(ctx, l); err != nil {
-			log.Printf("review passes: %s: %v", l.TaskID, err)
-		}
+		s.logStep(l.TaskID, s.step(ctx, l))
 	}
 	s.startQueued(ctx)
 }
@@ -456,6 +470,11 @@ func (s *ReviewPassService) step(ctx context.Context, l ReviewLoop) error {
 		loop = &store.HandoffReview{TaskID: l.TaskID, Settings: "{}"}
 	}
 	if err := s.settledAway(ctx, loop); err != nil {
+		return err
+	}
+	// A pass left in flight whose reviewer ended while the loop was
+	// elsewhere holds the loop's one in-flight row: it ends here (LEG-1040).
+	if _, err := s.settleStrayPasses(ctx, l, loop); err != nil {
 		return err
 	}
 	if loop.Phase == ReviewPhaseClean && !confirmed(loop) {
@@ -615,6 +634,11 @@ func (s *ReviewPassService) ready(ctx context.Context, l ReviewLoop, loop *store
 			return s.stuck(ctx, l, loop, fmt.Sprintf("another review loop reviews #%d: %s (%s)%s", pr.Number, active.Name, active.Link, loopNamed(active.LoopID)))
 		}
 	}
+	// An earlier pass still in flight ends, or the next waits for it: it
+	// holds a slot and the loop's one in-flight row (LEG-1040).
+	if err := s.clearForPass(ctx, l, loop); err != nil {
+		return err
+	}
 	if s.slotsFull(ctx) {
 		return s.waitForReviewer(ctx, loop)
 	}
@@ -674,9 +698,7 @@ func (s *ReviewPassService) startQueued(ctx context.Context) {
 			continue
 		}
 		loop.Phase = ReviewPhaseReady
-		if err := s.ready(ctx, l, loop); err != nil {
-			log.Printf("review passes: %s: %v", loop.TaskID, err)
-		}
+		s.logStep(loop.TaskID, s.ready(ctx, l, loop))
 	}
 }
 
@@ -728,7 +750,7 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 		if errors.As(s.refusal(ctx, err), &active) {
 			return s.stuck(ctx, l, loop, fmt.Sprintf("another review loop reviews #%d: %s (%s)%s", active.PR, active.Name, active.Link, loopNamed(active.LoopID)))
 		}
-		return err
+		return s.startRefused(ctx, loop, pass, err)
 	}
 	s.setWaiting(l.TaskID, "")
 	// A new pass: its reviewer has not died yet.

@@ -173,7 +173,7 @@ A thread that makes no progress past its threshold is a **stall** (LEG-741, `wor
 | `author_away` | a loop whose author cannot be told | `away_since` | at once | tell it, or resume it |
 | `author_quiet` | a loop's author told of the pass, with answers open, not at work | when it stopped, or the pass ended | 10 min | tell it, or resume it |
 | `pass_slow` | a review pass | its start | `review_passes.pass_timeout` | tell the reviewer |
-| `pass_unstarted` | a pass that nothing holds back: waits for a reviewer while a slot is free, or on `start` | the slot free (the last pass that ended), or `waiting_since` | 5 min | start the pass |
+| `pass_unstarted` | a pass that nothing holds back: waits for a reviewer while a slot is free, or on `start` (its why names a refused start, the ready loop's `reason`, LEG-1040) | the slot free (the last pass that ended), or `waiting_since` | 5 min | start the pass |
 | `checks_slow` | a check run, while no agent of the item is at work | its start | twice the median of its last 20 runs, at least 20 min | tell the agent |
 | `checks_failing` | an approved layer a steward watches whose checks fail, told of at this head, its author not at work | when it was told (`review_loop_items.told_at`), or the loop confirmed this head when that is later | 30 min | tell the author |
 | `step_paused` | a paused step | when it paused | at once | run it again |

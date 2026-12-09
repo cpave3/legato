@@ -59,7 +59,25 @@ var (
 	// ErrReviewSlotsFull is a pass refused because max_concurrent passes
 	// are in flight.
 	ErrReviewSlotsFull = errors.New("every review slot is taken")
+	// ErrReviewPassInFlight is a pass refused because another pass of the
+	// loop is still in flight (idx_review_loop_passes_in_flight).
+	ErrReviewPassInFlight = errors.New("another pass of the review loop is in flight")
 )
+
+// ReviewPassInFlightError names the pass in flight that refused a new one:
+// Err is ErrReviewPassInFlight.
+type ReviewPassInFlightError struct {
+	LoopID      string
+	Pass        int
+	State       string
+	ExecutionID string
+}
+
+func (e *ReviewPassInFlightError) Error() string {
+	return fmt.Sprintf("%v: pass %d of %s is %s", ErrReviewPassInFlight, e.Pass, e.LoopID, e.State)
+}
+
+func (e *ReviewPassInFlightError) Unwrap() error { return ErrReviewPassInFlight }
 
 // ReviewLoopConflictError is a refusal that names the loop in the way: Err
 // is ErrReviewLoopActive (with Repo and PR), ErrAuthorLoopActive (with
@@ -908,6 +926,9 @@ func (t *ReviewLoopTx) StartPass(p ReviewLoopPass, maxConcurrent int) error {
 		return err
 	}
 	p.LoopID = t.Loop.ID
+	if err := refuseInFlight(t.ctx, t.tx, t.Loop.ID); err != nil {
+		return err
+	}
 	if p.State == "" {
 		p.State = ReviewLoopPassReviewing
 	}
@@ -916,6 +937,22 @@ func (t *ReviewLoopTx) StartPass(p ReviewLoopPass, maxConcurrent int) error {
 	}
 	_, err := t.tx.NamedExecContext(t.ctx, `INSERT INTO review_loop_passes (`+reviewLoopPassColumns+`) VALUES (`+reviewLoopPassValues+`)`, p)
 	return err
+}
+
+// refuseInFlight is a *ReviewPassInFlightError naming the loop's pass in
+// flight, if it has one: a new pass would break the loop's one in-flight
+// row (idx_review_loop_passes_in_flight), which the caller is told of by
+// name, not as a constraint.
+func refuseInFlight(ctx context.Context, q sqlx.QueryerContext, loopID string) error {
+	var held ReviewLoopPass
+	err := sqlx.GetContext(ctx, q, &held, `SELECT * FROM review_loop_passes WHERE loop_id = ? AND state IN `+reviewLoopInFlight+` LIMIT 1`, loopID)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil
+	case err != nil:
+		return err
+	}
+	return &ReviewPassInFlightError{LoopID: loopID, Pass: held.Pass, State: held.State, ExecutionID: held.ExecutionID}
 }
 
 // takeReviewSlot is the slot check of a pass start, run in the
