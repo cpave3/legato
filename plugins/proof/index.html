@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Proof</title>
+<style>
+  * { box-sizing: border-box; }
+  body { padding: 0; height: 100vh; overflow: hidden; }
+  button { font: inherit; color: inherit; }
+  .layout { display: grid; grid-template-columns: minmax(240px, 340px) 1fr; height: 100vh; }
+  .list { border-right: 1px solid var(--color-border-secondary); overflow-y: auto; margin: 0; padding: 8px; list-style: none; background: var(--color-background-secondary); }
+  .detail { overflow-y: auto; padding: 20px 24px 40px; min-width: 0; }
+  .row { display: block; width: 100%; text-align: left; border: 1px solid transparent; border-radius: var(--border-radius-md, 8px); background: none; padding: 10px 12px; cursor: pointer; }
+  .row:hover { background: var(--color-background-tertiary); }
+  .row[aria-current="true"] { background: var(--color-background-primary); border-color: var(--color-border-primary); }
+  .row:focus-visible, .linkbutton:focus-visible, .shot:focus-visible, .back:focus-visible { outline: 2px solid var(--color-ring-primary); outline-offset: 2px; }
+  .row-title { font-weight: 500; display: block; }
+  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 4px; font-size: 12px; color: var(--color-text-secondary); }
+  .mono { font-family: var(--font-mono); }
+  .chip { display: inline-flex; align-items: center; border-radius: 4px; padding: 0 6px; font-size: 12px; font-weight: 500; line-height: 20px; white-space: nowrap; }
+  .chip.neutral { background: var(--color-background-tertiary); color: var(--color-text-secondary); }
+  .chip.shown { background: var(--color-background-success); color: var(--color-text-success); }
+  .chip.partial, .chip.stale { background: var(--color-background-warning); color: var(--color-text-warning); }
+  .chip.not_shown, .chip.failed { background: var(--color-background-danger); color: var(--color-text-danger); }
+  h1 { font-size: 18px; line-height: 1.3; margin: 0; }
+  .summary { margin: 12px 0 0; max-width: 72ch; }
+  .case { margin-top: 20px; padding: 14px 16px; border: 1px solid var(--color-border-primary); border-radius: var(--border-radius-md, 8px); background: var(--color-background-primary); }
+  .case-head { display: flex; align-items: baseline; gap: 10px; }
+  .claim { font-size: 14px; font-weight: 500; margin: 0; }
+  .notes { margin: 8px 0 0; color: var(--color-text-secondary); white-space: pre-wrap; }
+  .evidence { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+  .label { font-size: 12px; color: var(--color-text-secondary); margin-bottom: 4px; }
+  .note { margin: 0; white-space: pre-wrap; }
+  .command { border: 1px solid var(--color-border-secondary); border-radius: var(--border-radius-md, 8px); overflow: hidden; }
+  .command-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; background: var(--color-background-tertiary); font-family: var(--font-mono); font-size: 12px; }
+  .command-head code { white-space: pre-wrap; word-break: break-all; }
+  .command pre { margin: 0; padding: 10px; max-height: 360px; overflow: auto; font-size: 12px; background: var(--color-background-secondary); white-space: pre-wrap; word-break: break-all; }
+  .cut { margin: 0; padding: 6px 10px; font-size: 12px; color: var(--color-text-warning); border-top: 1px solid var(--color-border-secondary); }
+  .shot { display: block; padding: 0; border: 1px solid var(--color-border-secondary); border-radius: var(--border-radius-md, 8px); background: var(--color-background-secondary); cursor: zoom-in; max-width: 100%; }
+  .shot img { display: block; max-width: 100%; max-height: 420px; border-radius: inherit; }
+  .caption { margin-top: 4px; font-size: 12px; color: var(--color-text-secondary); }
+  .linkbutton { background: none; border: none; padding: 0; color: var(--color-ring-primary); text-decoration: underline; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
+  .empty, .status { padding: 32px 24px; color: var(--color-text-secondary); max-width: 60ch; }
+  .error { color: var(--color-text-danger); }
+  .back { display: none; margin-bottom: 12px; background: none; border: 1px solid var(--color-border-primary); border-radius: var(--border-radius-md, 8px); padding: 4px 10px; cursor: pointer; }
+  .zoom { position: fixed; inset: 0; background: color-mix(in srgb, var(--color-background-secondary) 94%, transparent); display: flex; align-items: center; justify-content: center; padding: 24px; cursor: zoom-out; border: none; width: 100%; }
+  .zoom img { max-width: 100%; max-height: 100%; }
+  @media (max-width: 720px) {
+    .layout { grid-template-columns: 1fr; }
+    .layout.reading .list { display: none; }
+    .layout:not(.reading) .detail { display: none; }
+    .list { border-right: none; }
+    .back { display: inline-block; }
+  }
+</style>
+</head>
+<body>
+<div id="app"><p class="status">Reading the proof…</p></div>
+<script>
+(function () {
+  var app = document.getElementById("app")
+  var state = { records: [], head: "", selected: null, reading: false, fresh: {} }
+  var images = {}
+  var VERDICTS = { shown: "Shown", partial: "Partial", not_shown: "Not shown" }
+
+  function el(tag, attrs, children) {
+    var node = document.createElement(tag)
+    Object.keys(attrs || {}).forEach(function (key) {
+      if (key === "text") node.textContent = attrs[key]
+      else if (key === "class") node.className = attrs[key]
+      else if (key.slice(0, 2) === "on") node.addEventListener(key.slice(2), attrs[key])
+      else node.setAttribute(key, attrs[key])
+    })
+    ;(children || []).forEach(function (child) { if (child) node.appendChild(child) })
+    return node
+  }
+
+  function when(iso) {
+    var date = new Date(iso)
+    if (isNaN(date)) return iso || ""
+    return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+  }
+
+  function commitOf(record) { return record.head || (record.input && record.input.commit) || "" }
+  function isStale(record) { var commit = commitOf(record); return Boolean(state.head && commit && commit !== state.head) }
+
+  function counts(record) {
+    var tally = { shown: 0, partial: 0, not_shown: 0 }
+    ;((record.input && record.input.cases) || []).forEach(function (c) { if (tally[c.verdict] !== undefined) tally[c.verdict]++ })
+    return ["shown", "partial", "not_shown"].filter(function (k) { return tally[k] > 0 }).map(function (k) { return tally[k] + " " + VERDICTS[k].toLowerCase() }).join(", ")
+  }
+
+  function chip(kind, text) { return el("span", { class: "chip " + kind, text: text }) }
+
+  function meta(record) {
+    var commit = commitOf(record)
+    return el("div", { class: "meta" }, [
+      el("time", { datetime: record.created_at, text: when(record.created_at) }),
+      commit ? el("span", { class: "mono", title: commit, text: commit.slice(0, 7) }) : null,
+      isStale(record) ? el("span", { class: "chip stale", title: "The branch has moved past this commit", text: "Stale" }) : null,
+      state.fresh[record.id] ? chip("neutral", "New") : null,
+    ])
+  }
+
+  function list() {
+    return el("ul", { class: "list", "aria-label": "Submissions" }, state.records.map(function (record) {
+      var chosen = state.selected === record.id
+      var row = el("button", { type: "button", class: "row", "aria-current": String(chosen), onclick: function () { select(record.id) } }, [
+        el("span", { class: "row-title", text: (record.input && record.input.title) || "Untitled" }),
+        meta(record),
+        el("div", { class: "meta", text: counts(record) }),
+      ])
+      return el("li", {}, [row])
+    }))
+  }
+
+  function image(item) {
+    var img = el("img", { alt: item.caption || "Screenshot" })
+    var id = item.file
+    if (!images[id]) images[id] = legato.files.url(id)
+    images[id].then(function (url) { img.src = url }, function (error) { img.replaceWith(el("p", { class: "error", text: "Could not read the image: " + error.message })) })
+    var button = el("button", { type: "button", class: "shot", "aria-label": "Enlarge " + (item.caption || "the screenshot"), onclick: function () { zoom(img) } }, [img])
+    return el("figure", { style: "margin: 0" }, [button, item.caption ? el("figcaption", { class: "caption", text: item.caption }) : null])
+  }
+
+  function command(item, cut) {
+    var failed = item.exit_code !== 0
+    return el("div", { class: "command" }, [
+      el("div", { class: "command-head" }, [el("code", { text: "$ " + item.command }), chip(failed ? "failed" : "shown", "exit " + item.exit_code)]),
+      el("pre", { text: item.output || "(no output)" }),
+      cut ? el("p", { class: "cut", text: "The output was longer than 20,000 characters: this is the first 20,000." }) : null,
+    ])
+  }
+
+  function link(item) {
+    var url = String(item.url || "")
+    var text = item.label ? item.label + " (" + url + ")" : url
+    if (!/^https?:/i.test(url)) return el("p", { class: "note", text: text })
+    return el("button", { type: "button", class: "linkbutton", text: text, onclick: function () { legato.openLink(url) } })
+  }
+
+  function evidence(record, ci, item, ei) {
+    var label = { note: "Note", command: "Command", image: "Screenshot", link: "Link" }[item.kind] || item.kind
+    var body
+    if (item.kind === "note") body = el("p", { class: "note", text: item.text })
+    else if (item.kind === "command") body = command(item, (record.truncated || []).indexOf("/cases/" + ci + "/evidence/" + ei + "/output") >= 0)
+    else if (item.kind === "image") body = image(item)
+    else if (item.kind === "link") body = link(item)
+    return el("li", {}, [el("div", { class: "label", text: label }), body])
+  }
+
+  function detail(record) {
+    var cases = (record.input && record.input.cases) || []
+    return el("section", { class: "detail", "aria-label": "Submission" }, [
+      el("button", { type: "button", class: "back", text: "All submissions", onclick: function () { state.reading = false; render() } }),
+      el("h1", { text: (record.input && record.input.title) || "Untitled" }),
+      meta(record),
+      el("p", { class: "summary", text: (record.input && record.input.summary) || "" }),
+      el("div", {}, cases.map(function (c, ci) {
+        return el("article", { class: "case", "aria-label": c.claim }, [
+          el("div", { class: "case-head" }, [chip(c.verdict, VERDICTS[c.verdict] || c.verdict), el("h2", { class: "claim", text: c.claim })]),
+          c.notes ? el("p", { class: "notes", text: c.notes }) : null,
+          el("ul", { class: "evidence" }, (c.evidence || []).map(function (item, ei) { return evidence(record, ci, item, ei) })),
+        ])
+      })),
+    ])
+  }
+
+  function render() {
+    if (state.records.length === 0) {
+      app.replaceChildren(el("p", { class: "empty", text: "No proof has been submitted for this task. An agent submits it with the submit_proof tool (plugin_proof__submit_proof) after it finishes or changes behaviour." }))
+      return
+    }
+    var record = state.records.filter(function (r) { return r.id === state.selected })[0] || state.records[0]
+    state.selected = record.id
+    app.replaceChildren(el("div", { class: "layout" + (state.reading ? " reading" : "") }, [list(), detail(record)]))
+  }
+
+  function select(id) {
+    state.selected = id
+    state.reading = true
+    delete state.fresh[id]
+    render()
+  }
+
+  var zoomed = null
+  function zoom(img) {
+    zoomed = el("button", { type: "button", class: "zoom", "aria-label": "Close the enlarged image", onclick: closeZoom }, [el("img", { src: img.src, alt: img.alt })])
+    document.body.appendChild(zoomed)
+    zoomed.focus()
+  }
+  function closeZoom() { if (zoomed) { zoomed.remove(); zoomed = null } }
+  // Escape closes the enlarged image, not the whole window.
+  window.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && zoomed) { event.preventDefault(); closeZoom() }
+  }, true)
+
+  function fail(error) {
+    app.replaceChildren(el("p", { class: "status error", role: "alert", text: "Could not read the proof: " + (error && error.message ? error.message : error) }))
+  }
+
+  function load() {
+    var before = state.records.map(function (r) { return r.id })
+    // The context gives the branch's head now; without a work tree it has
+    // none, and nothing is marked stale.
+    var context = legato.context().then(function (c) { return c && c.head ? c.head : "" }, function () { return "" })
+    return Promise.all([context, legato.records.list()]).then(function (got) {
+      state.head = got[0]
+      state.records = (got[1] || []).filter(function (r) { return r.tool === "submit_proof" })
+      if (before.length > 0) state.records.forEach(function (r) { if (before.indexOf(r.id) < 0) state.fresh[r.id] = true })
+      render()
+    }, fail)
+  }
+
+  legato.on("records", load)
+  load()
+})()
+</script>
+</body>
+</html>
