@@ -75,8 +75,11 @@ const (
 	WorkRuleHeadMoved      = "head_moved"
 	WorkRuleLoopOpen       = "loop_open"
 	WorkRuleApproved       = "approved"
-	WorkRuleAgentRunning   = "agent_running"
-	WorkRuleStepRunning    = "step_running"
+	// WorkRuleApprovedFailing is an approved item a check of whose open
+	// pull request fails, and holds its merge: no landing (LEG-1038).
+	WorkRuleApprovedFailing = "approved_failing"
+	WorkRuleAgentRunning    = "agent_running"
+	WorkRuleStepRunning     = "step_running"
 	// WorkRuleOpenThread is an item in flight that no other row matches: an
 	// open pull request nothing works on, a handoff not started.
 	WorkRuleOpenThread = "open_thread"
@@ -451,6 +454,11 @@ func workLanding(f *WorkFacts, now time.Time) *WorkState {
 	if f.allHeld() || !f.approved() || !f.landing() {
 		return nil
 	}
+	if failing := f.failingApproved(); len(failing) > 0 {
+		// Nothing lands while a check fails that holds the merge: its
+		// author fixes it (or the steward's stall says it does not).
+		return inWorkState(WorkBuilding, WorkRuleApprovedFailing, "Approved, but %s", strings.Join(failing, " · "))
+	}
 	reason := []string{"Approved"}
 	if step := f.stepIn("paused"); step != nil {
 		reason = append(reason, step.name()+" is paused")
@@ -462,6 +470,19 @@ func workLanding(f *WorkFacts, now time.Time) *WorkState {
 	}
 	reason = append(reason, f.mergeableBut()...)
 	return inWorkState(WorkLanding, WorkRuleApproved, "%s", strings.Join(reason, " · "))
+}
+
+// failingApproved says of each open pull request whose checks fail and hold
+// its merge (GitHub would not merge it all the same) what fails.
+func (f *WorkFacts) failingApproved() []string {
+	var out []string
+	for _, pr := range f.openPRs() {
+		if pr.Verdict.State != PRFailing || pr.failingMergeable() != "" {
+			continue
+		}
+		out = append(out, pr.name()+": "+nameOr(pr.failing(), nameOr(pr.Verdict.Label, "checks failing")))
+	}
+	return out
 }
 
 // mergedByGitHub is an item that is ready and that GitHub merges by itself.

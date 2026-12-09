@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -167,8 +168,10 @@ func TestDeriveTable(t *testing.T) {
 
 		{"approved with checks running", WorkFacts{PRs: []WorkPRFact{workPR(PRRunning)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead))}}, WorkLanding, WorkRuleApproved},
 		{"closed approved with checks running", WorkFacts{PRs: []WorkPRFact{workPR(PRRunning)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), closedAs(ReviewOutcomeApproved))}}, WorkLanding, WorkRuleApproved},
-		{"approved, the steward watching", WorkFacts{PRs: []WorkPRFact{workPR(PRFailing)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded)}}, WorkLanding, WorkRuleApproved},
-		{"approved, another card's steward watching", WorkFacts{PRs: []WorkPRFact{workPR(PRFailing)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded, func(l *WorkLoopFact) { l.Owner = "other" })}}, WorkLanding, WorkRuleApproved},
+		{"approved, the steward watching", WorkFacts{PRs: []WorkPRFact{workPR(PRDraft)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded)}}, WorkLanding, WorkRuleApproved},
+		{"approved, another card's steward watching", WorkFacts{PRs: []WorkPRFact{workPR(PRDraft)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded, func(l *WorkLoopFact) { l.Owner = "other" })}}, WorkLanding, WorkRuleApproved},
+		{"approved, the steward watching a check that fails", WorkFacts{PRs: []WorkPRFact{workPR(PRFailing)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded)}}, WorkBuilding, WorkRuleApprovedFailing},
+		{"approved, another card's steward watching a check that fails", WorkFacts{PRs: []WorkPRFact{workPR(PRFailing)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded, func(l *WorkLoopFact) { l.Owner = "other" })}}, WorkBuilding, WorkRuleApprovedFailing},
 		{"approved, the steward held", WorkFacts{PRs: []WorkPRFact{workPR(PRFailing)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded, held)}}, WorkBuilding, WorkRuleOpenThread},
 		{"approved, held, with checks running", WorkFacts{PRs: []WorkPRFact{workPR(PRRunning)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded, held)}}, WorkBuilding, WorkRuleOpenThread},
 		{"approved, being marked ready", WorkFacts{PRs: []WorkPRFact{workPR(PRDraft)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead))}, Runs: []WorkRunFact{workRun(workStep("github.pr.ready", "running"))}}, WorkLanding, WorkRuleApproved},
@@ -593,5 +596,28 @@ func TestAnAskOfWhatIsAtRest(t *testing.T) {
 		if got := Derive(facts, workNow); got.State != want.rest || got.Decision != nil {
 			t.Errorf("%s, answered, is %s", key, got.State)
 		}
+	}
+}
+
+// An approved pull request a counted check of which fails at the head the
+// review approved is never landing, nor "checks running" (LEG-1038): its
+// author fixes it, and once told and idle past the threshold it is stalled,
+// the check named either way.
+func TestAnApprovedPullRequestWithAFailingCheckIsNotLanding(t *testing.T) {
+	t.Parallel()
+	told := workNow.Add(-5 * time.Minute)
+	at := func(f WorkFacts, now time.Time) WorkState { return Derive(f, now) }
+	if got := at(failingChecks(told), workNow); got.State != WorkBuilding || got.Rule != WorkRuleApprovedFailing || got.Reason != "Approved, but #7: test failing" {
+		t.Errorf("told 5 minutes ago: %s by %s (%q)", got.State, got.Rule, got.Reason)
+	}
+	working := failingChecks(workNow.Add(-time.Hour))
+	working.Loops[0].Author.Activity, working.Loops[0].Author.ActivityAt = "working", workNow.Add(-2*time.Minute)
+	working.Loops[0].Author.LastToolAt = workNow.Add(-time.Minute)
+	if got := at(working, workNow); got.State != WorkBuilding || got.Rule != WorkRuleApprovedFailing {
+		t.Errorf("its author at work on it: %s by %s (%q)", got.State, got.Rule, got.Reason)
+	}
+	got := at(failingChecks(told), told.Add(31*time.Minute))
+	if got.Lane != WorkLaneStalled || got.Rule != WorkRuleChecksFailing || !strings.Contains(got.Reason, "test failing") {
+		t.Errorf("told 31 minutes ago, its author idle: %s by %s (%q)", got.State, got.Rule, got.Reason)
 	}
 }

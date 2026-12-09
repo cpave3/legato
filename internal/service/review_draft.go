@@ -119,6 +119,13 @@ func (s *ReviewPassService) draftLayer(ctx context.Context, rec *store.ReviewLoo
 // approval still stands at GitHub's heads. Only those drafted after the
 // approval: they were ready then, so no gate of the ready step (a brief to
 // work) is skipped.
+//
+// A check fails again at a head the steward marked ready again at (a flaky
+// check, or one that only fails on a ready pull request): past
+// stewardReadyAgainBudget times at one head the steward stops and the loop
+// is stuck, for the operator to decide, rather than flip the pull request
+// for ever (LEG-1038). A push starts the count again; Watch again forgets
+// it.
 func (s *ReviewPassService) restoreReady(ctx context.Context, l ReviewLoop, loop *store.HandoffReview) {
 	rec, drafted, ready := s.readyAgain(ctx, l, loop)
 	if ready == nil {
@@ -129,17 +136,35 @@ func (s *ReviewPassService) restoreReady(ctx context.Context, l ReviewLoop, loop
 		return // not approved at the heads now, or no longer the owner's
 	}
 	for _, layer := range open {
-		if layer.draft && drafted[layer.number] {
-			s.markReadyAgain(ctx, rec, ready, layer.number)
+		was, ok := drafted[layer.number]
+		if !layer.draft || !ok {
+			continue
 		}
+		if was.ReadyAgainHead == was.CleanHead && was.ReadyAgainCount >= stewardReadyAgainBudget {
+			// codeeval-ignore lost-errors/log-and-continue: the loop is read again on the next tick, which finds the same count and tries again
+			if err := s.stuck(ctx, l, loop, fmt.Sprintf(readyAgainBudgetReason, layer.number, was.ReadyAgainCount, short(was.CleanHead))); err != nil {
+				log.Printf("review passes: %s: %v", rec.ID, err)
+			}
+			return
+		}
+		s.markReadyAgain(ctx, rec, ready, layer.number, was.CleanHead)
 	}
 }
+
+// stewardReadyAgainBudget is how many times the steward marks a layer
+// ready again at one head after a counted check failed there.
+const stewardReadyAgainBudget = 2
+
+// readyAgainBudgetReason is a steward stuck at its ready-again budget: the
+// layer, the times it was marked ready again and the head.
+const readyAgainBudgetReason = "a counted check of #%d failed again after the steward marked it ready again %d times at %s, so it stays a draft: " +
+	"re-run the failing check, or have the author push a fix; Watch again lets the steward mark it ready again, End ends the steward"
 
 // readyAgain gives the loop's record, the layers drafted since its
 // approval and the App that marks them ready, when restoreReady may act:
 // an approved, stewarding loop that keeps drafts, with some layer drafted
 // since the approval and no counted check failing. ready is nil otherwise.
-func (s *ReviewPassService) readyAgain(ctx context.Context, l ReviewLoop, loop *store.HandoffReview) (*store.ReviewLoop, map[int]bool, ReviewReadyGitHub) {
+func (s *ReviewPassService) readyAgain(ctx context.Context, l ReviewLoop, loop *store.HandoffReview) (*store.ReviewLoop, map[int]store.ReviewLoopPR, ReviewReadyGitHub) {
 	rec, err := s.db.CurrentReviewLoop(ctx, l.TaskID)
 	if err != nil || !keepsDraft(rec) || !rec.Steward || loop.Phase != ReviewPhaseClean || !approvedAtConfirm(rec) {
 		return nil, nil, nil
@@ -155,13 +180,18 @@ func (s *ReviewPassService) readyAgain(ctx context.Context, l ReviewLoop, loop *
 	return rec, drafted, ready
 }
 
-// markReadyAgain marks one layer ready as the author App and records it.
-func (s *ReviewPassService) markReadyAgain(ctx context.Context, rec *store.ReviewLoop, ready ReviewReadyGitHub, number int) {
+// markReadyAgain marks one layer ready as the author App at head and
+// records it, counting it against the ready-again budget.
+func (s *ReviewPassService) markReadyAgain(ctx context.Context, rec *store.ReviewLoop, ready ReviewReadyGitHub, number int, head string) {
 	if _, err := ready.MarkReady(ctx, rec.Repo, number); err != nil {
 		log.Printf("review passes: %s: marking #%d ready again: %v", rec.ID, number, err)
 		return
 	}
-	log.Printf("review passes: %s: marked %s#%d ready again: its checks settled", rec.ID, rec.Repo, number)
+	log.Printf("review passes: %s: marked %s#%d ready again at %s: its checks settled", rec.ID, rec.Repo, number, short(head))
+	// codeeval-ignore lost-errors/log-and-continue: a count not written lets one more ready-again through before the budget stops it
+	if err := s.db.CountReviewLoopPRReadyAgain(ctx, rec.ID, number, head); err != nil {
+		log.Printf("review passes: %s: counting #%d marked ready again: %v", rec.ID, number, err)
+	}
 	// codeeval-ignore lost-errors/log-and-continue: GitHub has the layer ready, which observePRState below reports; a stale draft mark makes restoreReady find it ready and do nothing
 	if err := s.db.SetReviewLoopPRDraft(ctx, rec.ID, number, false, "", ""); err != nil {
 		log.Printf("review passes: %s: recording #%d as ready: %v", rec.ID, number, err)
@@ -174,15 +204,15 @@ func (s *ReviewPassService) markReadyAgain(ctx context.Context, rec *store.Revie
 // Legato turned into drafts after the loop's approval was confirmed, and
 // whose approval no one has dismissed since (the watch's
 // approval_dismissed): a dismissed approval does not stand.
-func (s *ReviewPassService) draftedSinceApproval(ctx context.Context, rec *store.ReviewLoop) map[int]bool {
+func (s *ReviewPassService) draftedSinceApproval(ctx context.Context, rec *store.ReviewLoop) map[int]store.ReviewLoopPR {
 	layers, err := s.db.ListReviewLoopPRs(ctx, rec.ID)
 	if err != nil {
 		return nil
 	}
-	out := map[int]bool{}
+	out := map[int]store.ReviewLoopPR{}
 	for _, layer := range layers {
 		if layer.State == "open" && layer.Draft && layer.LegatoDraftedAt > rec.ConfirmedAt && !layer.ApprovalDismissed {
-			out[layer.Number] = true
+			out[layer.Number] = layer
 		}
 	}
 	return out

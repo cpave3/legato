@@ -142,8 +142,9 @@ func (s *ReviewPassService) stopWatching(ctx context.Context, loopID string) err
 
 // watchAgain resumes a held steward, or gives a steward stuck at its watch
 // one more re-entry: its allowed re-entries become one past those used
-// (never fewer than before), and it watches again, so the push that went
-// past the budget re-enters on the tick.
+// (never fewer than before), its count of layers marked ready again is
+// forgotten, and it watches again, so the push that went past the budget
+// re-enters on the tick.
 func (s *ReviewPassService) watchAgain(ctx context.Context, loopID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -164,6 +165,11 @@ func (s *ReviewPassService) watchAgain(ctx context.Context, loopID string) error
 			t.Loop.MaxReentries = max(t.Loop.MaxReentries, t.Loop.Reentries+1)
 			return nil
 		}); err != nil {
+			return err
+		}
+		// A steward stuck at its ready-again budget may mark its layers
+		// ready again (LEG-1038).
+		if err := s.db.ResetReviewLoopReadyAgain(ctx, rec.ID); err != nil {
 			return err
 		}
 		loop.Phase, loop.Reason = ReviewPhaseClean, ""

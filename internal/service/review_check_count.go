@@ -131,7 +131,15 @@ func checkWeight(c WatchCheck) int {
 
 // latestOfGroup is the run of a check in one group that stands: one not
 // cancelled over a cancelled one (a newer push or a re-run superseded it),
-// then the newest (newerCheck).
+// then one not skipped over a skipped one, then the newest (newerCheck).
+//
+// A skipped run is no result for the head when the head has a real one
+// (LEG-1038): a workflow that skips its jobs on a draft skips them when
+// the steward turns the pull request into a draft after a check failed,
+// and that skipped run must not read as the failure passing, or the
+// steward marks it ready again, CI fails again at the same head, and the
+// two flip it for ever. A real re-run (an explicit retry) is newer and not
+// skipped, so it stands.
 func latestOfGroup(checks []WatchCheck, name, group string) WatchCheck {
 	var best WatchCheck
 	found := false
@@ -143,6 +151,10 @@ func latestOfGroup(checks []WatchCheck, name, group string) WatchCheck {
 		case !found:
 		case cancelled(best) != cancelled(c):
 			if cancelled(c) {
+				continue
+			}
+		case skipped(best) != skipped(c):
+			if skipped(c) {
 				continue
 			}
 		case !newerCheck(c, best):
@@ -168,6 +180,12 @@ func newerCheck(c, than WatchCheck) bool {
 // spell it in different cases.
 func cancelled(c WatchCheck) bool {
 	return strings.EqualFold(c.Conclusion, "cancelled")
+}
+
+// skipped says a check run completed as skipped: GitHub's REST and
+// GraphQL spell it in different cases.
+func skipped(c WatchCheck) bool {
+	return strings.EqualFold(c.Conclusion, "skipped")
 }
 
 // failingOnBase says whether the base fails a check: the newest completed,

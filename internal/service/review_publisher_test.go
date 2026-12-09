@@ -278,6 +278,8 @@ func newReviewGitHub(t *testing.T) *reviewGitHub {
 			_, _ = io.WriteString(w, g.checkRuns[head])
 		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/repos/cpave3/legato/commits/") && strings.HasSuffix(r.URL.Path, "/status"):
 			_, _ = io.WriteString(w, `{"statuses":[{"context":"ci/legacy","state":"success","description":"ok","target_url":"s"}]}`)
+		case r.Method == "GET" && r.URL.Path == "/repos/cpave3/legato/check-runs/77":
+			_, _ = io.WriteString(w, `{"id":77,"name":"go","status":"completed","conclusion":"failure","output":{"title":"1 test failed","summary":"TestLogin"}}`)
 		case r.Method == "GET" && r.URL.Path == "/repos/cpave3/legato/check-runs/77/annotations":
 			_, _ = io.WriteString(w, `[{"path":"login_test.go","start_line":40,"message":"expected 3, got 4"}]`)
 		case r.Method == "GET" && r.URL.Path == "/repos/cpave3/legato/pulls/12/reviews":
@@ -1295,5 +1297,19 @@ func TestTheAuthorAppTurnsAReadyPullRequestIntoADraftAndLeavesADraftAlone(t *tes
 	f.github.readyError = "Resource not accessible by integration"
 	if _, err := f.publisher.MarkDraft(ctx, "cpave3/legato", 12); err == nil || !strings.Contains(err.Error(), "not accessible") {
 		t.Fatalf("a refusal = %v", err)
+	}
+}
+
+// The steward reads what a failing check run reported, as the reviewer
+// App: its output's title and summary, and the lines its annotations name
+// (LEG-1038).
+func TestTheStewardReadsWhatAFailingCheckRunReported(t *testing.T) {
+	f := newPublisherFixture(t)
+	summary, excerpt, err := f.publisher.CheckRunDetails(context.Background(), "cpave3/legato", 77)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary != "1 test failed\n\nTestLogin" || !strings.Contains(excerpt, "login_test.go:40") || !strings.Contains(excerpt, "expected 3, got 4") {
+		t.Fatalf("summary %q, excerpt %q", summary, excerpt)
 	}
 }

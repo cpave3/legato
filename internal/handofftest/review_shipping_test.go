@@ -161,7 +161,8 @@ func TestShippingFollowsALoopFromReviewingToChangesRequestedToStuck(t *testing.T
 }
 
 // A check that fails while a steward watches is the steward's to route: said,
-// and no merge, but nothing of the operator's.
+// and no merge, but nothing of the operator's. The work is not landing while
+// it fails (LEG-1038).
 func TestShippingSaysAFailingCheckAfterApprovalAndNeedsNoOne(t *testing.T) {
 	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
@@ -176,7 +177,7 @@ func TestShippingSaysAFailingCheckAfterApprovalAndNeedsNoOne(t *testing.T) {
 	r.worker.ReviewGitHub.SetMergeable(12, "MERGEABLE", "BEHIND")
 	r.watchTick()
 	got := oneShippingLoop(t, r.shipping(t))
-	if got.Phase != service.ShippingWatching || got.Checks != service.ShippingChecksFailing || got.NeedsYou || got.Ready || got.Work.State != service.WorkLanding || got.Work.Reason != "Approved · #12: CI failing: go" {
+	if got.Phase != service.ShippingWatching || got.Checks != service.ShippingChecksFailing || got.NeedsYou || got.Ready || got.Work.State != service.WorkBuilding || got.Work.Reason != "Approved, but #12: go failing" {
 		t.Fatalf("phase %q, checks %q, needs you %v, work %+v", got.Phase, got.Checks, got.NeedsYou, got.Work)
 	}
 	if layer := got.Layers[0]; !slices.Equal(layer.FailingChecks, []string{"go"}) || !layer.Status.Has(service.PRBehind) {

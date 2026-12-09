@@ -235,3 +235,42 @@ func TestTheNewestWorkflowRunOfACheckStands(t *testing.T) {
 		t.Fatalf("counted %v", got)
 	}
 }
+
+// A run skipped (as a workflow skips its jobs on a draft) or cancelled
+// after a real result at the same head is no result: the failure stands,
+// whether the check counts as required or not, and the pull request's
+// verdict says so too (LEG-1038). A real re-run after it stands.
+func TestASkippedOrCancelledRunIsNoResultOverARealOne(t *testing.T) {
+	t.Parallel()
+	failed := WatchCheck{Name: "go", State: CheckFailing, Conclusion: "FAILURE", SuiteID: 8, RunID: 60, Group: "ci/pull_request"}
+	for name, tc := range map[string]struct {
+		later []WatchCheck
+		want  string
+	}{
+		"skipped on the draft":                {[]WatchCheck{{Name: "go", State: CheckPassing, Conclusion: "SKIPPED", SuiteID: 9, RunID: 70, Group: "ci/pull_request"}}, CheckFailing},
+		"skipped, in REST's spelling":         {[]WatchCheck{{Name: "go", State: CheckPassing, Conclusion: "skipped", SuiteID: 9, RunID: 70, Group: "ci/pull_request"}}, CheckFailing},
+		"cancelled":                           {[]WatchCheck{{Name: "go", State: CheckFailing, Conclusion: "CANCELLED", SuiteID: 9, RunID: 70, Group: "ci/pull_request"}}, CheckFailing},
+		"skipped, then cancelled":             {[]WatchCheck{{Name: "go", State: CheckPassing, Conclusion: "SKIPPED", SuiteID: 9, RunID: 70, Group: "ci/pull_request"}, {Name: "go", State: CheckFailing, Conclusion: "CANCELLED", SuiteID: 10, RunID: 80, Group: "ci/pull_request"}}, CheckFailing},
+		"a real re-run that passes":           {[]WatchCheck{{Name: "go", State: CheckPassing, Conclusion: "SUCCESS", SuiteID: 8, RunID: 90, Group: "ci/pull_request"}}, CheckPassing},
+		"a re-run after the skip that passes": {[]WatchCheck{{Name: "go", State: CheckPassing, Conclusion: "SKIPPED", SuiteID: 9, RunID: 70, Group: "ci/pull_request"}, {Name: "go", State: CheckPassing, Conclusion: "SUCCESS", SuiteID: 8, RunID: 90, Group: "ci/pull_request"}}, CheckPassing},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			head := append([]WatchCheck{failed}, tc.later...)
+			for _, explicit := range [][]string{nil, {"go"}} {
+				if got := checkStates(countChecks(head, explicit, false, neverOnBase)); got["go"] != tc.want {
+					t.Errorf("explicit %v: counted %v, want go %s", explicit, got, tc.want)
+				}
+			}
+			status := newPRStatus("acme/widget", PRWatch{Number: 7, State: "open", HeadSHA: "h", Checks: head}, time.Time{})
+			if got := status.Checks[0].State; got != tc.want {
+				t.Errorf("the verdict's check is %s, want %s", got, tc.want)
+			}
+		})
+	}
+	// Skipped alone is a check that does not run: it passes, as before.
+	only := []WatchCheck{{Name: "go", State: CheckPassing, Conclusion: "SKIPPED", SuiteID: 9, RunID: 70}}
+	if got := checkStates(countChecks(only, nil, false, neverOnBase)); got["go"] != CheckPassing {
+		t.Fatalf("a check only ever skipped counted %v", got)
+	}
+}

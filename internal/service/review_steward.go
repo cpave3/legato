@@ -284,6 +284,7 @@ func (s *ReviewPassService) routeItems(ctx context.Context, l ReviewLoop, rec *s
 			}
 			id := fmt.Sprintf("k-%d-%s", layer.Number, c.Name)
 			before, known := byID[id]
+			c = s.checkDetails(ctx, rec.Repo, layer.HeadSHA, c, before, known)
 			item, write, isNew := s.applyCheck(l, loop, layer.Number, layer.HeadSHA, c, before, known)
 			if !write || (known && item == before) {
 				continue
@@ -344,6 +345,31 @@ func (s *ReviewPassService) routeItems(ctx context.Context, l ReviewLoop, rec *s
 		_ = s.tellAuthor(ctx, l, fmt.Sprintf("%s %s was deleted on GitHub; you need not answer it.", StewardTag, strings.Join(gone, ", ")))
 	}
 	return nil
+}
+
+// checkDetails gives a counted check that fails what its run reported (the
+// summary, and the failing test or step its annotations name), read once
+// for the head it fails at; an item that has it already keeps it. A check
+// that is not failing, or whose details cannot be read, is as it was.
+func (s *ReviewPassService) checkDetails(ctx context.Context, repo, head string, c CheckResult, before store.HandoffReviewItem, known bool) CheckResult {
+	if c.State != CheckFailing || c.Summary != "" || c.Excerpt != "" {
+		return c
+	}
+	if known && !before.Closed && before.SourceID == head {
+		c.Summary = before.Body // read when it first failed here
+		return c
+	}
+	details, ok := s.opts.GitHub.(ReviewCheckDetailsGitHub)
+	if !ok || c.RunID == 0 {
+		return c
+	}
+	summary, excerpt, err := details.CheckRunDetails(ctx, repo, c.RunID)
+	if err != nil {
+		log.Printf("review passes: reading what %s's check %s reported: %v", repo, c.Name, err)
+		return c
+	}
+	c.Summary, c.Excerpt = summary, excerpt
+	return c
 }
 
 // newlyFailing adds a layer whose counted check newly fails to failed,
@@ -569,7 +595,7 @@ func countedWatchChecks(w PRWatch, configured []string) []CheckResult {
 	onBase := func(name string) bool { return failingOnBase(w.BaseHistory, name) }
 	var out []CheckResult
 	for _, c := range countChecks(w.Checks, explicitChecks(w.Checks, configured), false, onBase) {
-		out = append(out, CheckResult{Name: c.Name, State: c.State, Conclusion: c.Conclusion, URL: c.URL})
+		out = append(out, CheckResult{Name: c.Name, State: c.State, Conclusion: c.Conclusion, URL: c.URL, RunID: c.RunID})
 	}
 	return out
 }
