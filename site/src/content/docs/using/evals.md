@@ -1,6 +1,6 @@
 ---
 title: Evals
-description: Measure how well a workflow works by scoring its runs, and compare agent tools, tiers and profiles on the same work.
+description: Measure how well a workflow works by scoring its runs, and compare agent tools, models, tiers and profiles on the same work.
 sidebar:
   order: 72
 ---
@@ -13,7 +13,7 @@ An eval measures a [workflow](/legato/using/workflows/) by scoring its runs. Run
 
 There are two kinds:
 
-- A **live eval** scores the real runs of a workflow. It can also try other agent tools, tiers or profiles on real work: by **rotate**, where each real run takes one variant, or by **shadow**, where an extra run of a variant does the same work and its side effects are captured and shown instead of sent.
+- A **live eval** scores the real runs of a workflow. It can also try other agent tools, models, tiers or profiles on real work: by **rotate**, where each real run takes one variant, or by **shadow**, where an extra run of a variant does the same work and its side effects are captured and shown instead of sent.
 - A **pure eval** runs its subject on its own **cases**, each starting from a fixture (a repository at a commit, or a folder of files, plus seeded state), with no effects outside it.
 
 ## Where eval files go
@@ -59,10 +59,21 @@ budget: { trials_per_day: 2, tokens_per_day: 3000000, meter_ceiling: 70 }
 - `kind`: `live` or `pure`.
 - `subject`: the `workflow` it measures and the `step` in it that variants change. A pure eval may give its own `steps` (with `inputs` and `outputs`) instead of a workflow.
 - `tags`: words to group evals by, as a workflow's tags.
-- `variants`: what the subject may run under. Each has a `name` and either an `agent` and its `tier` (and optionally an `account`), or a usage `profile`. A variant that names nothing is the baseline. A tier on its own, or a model, is refused: a model is chosen through a tier or a profile.
+- `variants`: what the subject may run under. Each has a `name` and an `agent` tool: on its own, the tool runs on its default model, as a workflow step that names only `agent` does. Add a `model` (such as `manticore/sol` for Chimera) or one of the tool's `tier`s to choose its model, not both, and optionally an `account`. A variant may instead name a usage `profile`, which gives the tool, tier and account. A variant that names nothing is the baseline. A tier or a model without its agent is refused.
 - `steps`: the steps a variant applies to, besides `subject.step`.
 
-A variant's tier must be one of `adapters.<agent>.tiers`, its profile one of your usage profiles and its account one that tool can use: `legato eval validate` says which is not. When an eval runs its subject under a variant, the steps the variant applies to start their agents with it, ahead of what the step, its macro and the active usage profile would choose. A step that reuses a card's agent (`on:` with `reuse: true`) keeps the variant: if the agent it reuses was started under the variant and has since ended, the step starts it again with the variant. A run in which a step the variant does not cover started an agent of its own is **mixed**: its scores are shown but not counted, since another choice did part of the work. The baseline is never mixed. A profile variant uses that profile even when another is active. The workflow itself is not changed, so its version stays the same.
+To compare agent tools, each on its default model:
+
+```yaml
+variants:
+  - { name: claude-code, agent: claude-code }
+  - { name: chimera, agent: chimera }
+  - { name: antigravity, agent: antigravity }
+```
+
+The scorecard groups runs by the tool, tier and model they were seen to run, so the model a tool chose is recorded and shown without naming it.
+
+A variant's agent must be a tool Legato can start, its tier (when it names one) one of `adapters.<agent>.tiers`, its profile one of your usage profiles and its account one that tool can use: `legato eval validate` says which is not. When an eval runs its subject under a variant, the steps the variant applies to start their agents with it, ahead of what the step, its macro and the active usage profile would choose. A step that reuses a card's agent (`on:` with `reuse: true`) keeps the variant: if the agent it reuses was started under the variant and has since ended, the step starts it again with the variant. A run in which a step the variant does not cover started an agent of its own is **mixed**: its scores are shown but not counted, since another choice did part of the work. The baseline is never mixed. A profile variant uses that profile even when another is active. The workflow itself is not changed, so its version stays the same.
 - `mode`: a live eval's `rotate` or `shadow`. Rotate needs a baseline among the variants, and a workflow can have only one rotate eval.
 - `cases`, `repeats` and `schedule`: a pure eval's. Each case has a `name`, `inputs` and a `fixture`. The schedule uses the [workflow schedule](/legato/using/workflows/) grammar and skips missed times unless it says `catch_up: once`.
 - `scorers`: the rules that score a run. Each has a `name`, a `kind`, `at: run` or `at: { step: <id> }`, and a `type`: `pass`, `ratio` (0 to 1), `label` (one of its `labels`; `pass_labels` are the ones that pass) or `amount` (with a `unit`: `s`, `tokens`, `count` or `usd`). The kinds are `check` (over the outputs and inputs), `trace` (over what the agent did), `threshold` (over a cost), `skill_check` (a managed skill's check script), `model` (a judge agent with your rubric) and `human` (your own score).
@@ -235,7 +246,7 @@ Before a shadow or rotate trial, Legato checks each variant's agent tool as `leg
 - `not_installed`: the tool is missing or does not run.
 - `not_signed_in`: the tool has no credentials.
 
-So a variant with no trials shows why on the eval's trials. An agent that fails to start after the check passed is `unscored`: `infra`.
+So a variant with no trials shows why on the eval's trials. An agent that fails to start after the check passed is `unscored`: `infra`. So is a trial whose agent's tool reports an error before its step completes, or exits on its own (`agent_error`): a model the tool does not take ends the trial this way, never as a fail. Legato does not check a variant's `model` before the trial; the tool takes or refuses it when the agent starts.
 
 ## Budgets
 
@@ -431,4 +442,4 @@ The other three follow the same pattern; open their files for the whole of each:
 - **`uses-knowledge`** seeds two pages into the trial's own knowledge base, says that staging's database has moved, and scores whether the agent searched (`legato/knowledge_search`), searched before it edited (an `order` check), and changed the existing page rather than creating another (no `legato/knowledge_create`).
 - **`clean-ui-gate`** asks for a Save button on a small page and scores the change with the clean-ui skill's slop scan (`skill_check`). It needs the clean-ui skill in your skills folder, switched on; without it the score is unknown. The scan reads each changed file whole, so a fixture's own slop counts against the agent: keep fixtures clean.
 
-Add a variant to any of them (`{ name: <name>, agent: <tool>, tier: <tier> }` or `{ name: <name>, profile: <profile> }`) to compare it with the baseline, and run them all with `legato eval run --tag agents`.
+Add a variant to any of them (`{ name: <name>, agent: <tool> }`, with a `model` or `tier` if you want one, or `{ name: <name>, profile: <profile> }`) to compare it with the baseline, and run them all with `legato eval run --tag agents`.

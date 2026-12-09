@@ -300,8 +300,8 @@ func (e *AgentRunExecutor) Start(ctx context.Context, step ResolvedWorkflowStep)
 		return WorkflowExecutionResult{}, err
 	}
 	// The run's variant comes first: variant > step > macro > profile.
-	var profile string
-	step.Variant.apply(&kind, &tier, &account, &profile)
+	var model, profile string
+	step.Variant.apply(&kind, &tier, &model, &account, &profile)
 	workingDir, _ := workflowString(step.With, "working_dir", false)
 	repo, _ := workflowString(step.With, "repo", false)
 	ref, _ := workflowString(step.With, "ref", false)
@@ -345,7 +345,7 @@ func (e *AgentRunExecutor) Start(ctx context.Context, step ResolvedWorkflowStep)
 	assignment := buildWorkflowAssignment(prompt, step, e.binaryPath)
 	opts := AgentSpawnOptions{
 		Start:     StartWorkflow,
-		AgentKind: kind, Tier: tier, Account: strings.TrimSpace(account), UsageProfile: profile, WorkingDir: workingDir, Repo: strings.TrimSpace(repo), Ref: strings.TrimSpace(ref), Branch: strings.TrimSpace(branch), Assignment: assignment,
+		AgentKind: kind, Tier: tier, Model: model, Account: strings.TrimSpace(account), UsageProfile: profile, WorkingDir: workingDir, Repo: strings.TrimSpace(repo), Ref: strings.TrimSpace(ref), Branch: strings.TrimSpace(branch), Assignment: assignment,
 		ExecutionKind: store.ExecutionWorkflowAgent, AttributionTaskID: attribution, Slot: slot,
 		WorkflowRunID: step.RunID, WorkflowAttemptID: step.AttemptID,
 		Engram: strings.TrimSpace(engram), EngramRequired: strings.TrimSpace(engram) != "",

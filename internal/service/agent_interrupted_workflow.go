@@ -132,7 +132,7 @@ func (a *agentService) failInterruptedStep(ctx context.Context, open *interrupte
 	attempt := open.attempt
 	if !open.reopen {
 		// A held step's signal is in (LEG-727): the workflow host records it.
-		if err := a.failUnlessHeld(ctx, attempt, reason); err != nil && !errors.Is(err, store.ErrWorkflowStateConflict) {
+		if err := a.failUnlessHeld(ctx, attempt, store.StepFailure{Message: reason}); err != nil && !errors.Is(err, store.ErrWorkflowStateConflict) {
 			log.Printf("workflow: failing step %s of %s: %v", attempt.Path, attempt.RunID, err)
 		}
 	}

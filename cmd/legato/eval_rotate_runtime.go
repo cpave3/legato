@@ -1,9 +1,6 @@
 package main
 
 import (
-	"maps"
-	"slices"
-
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
@@ -15,7 +12,7 @@ import (
 func evalAvailabilityFor(cfg *config.Config, db *store.Store) *service.EvalAvailability {
 	return service.NewEvalAvailability(service.EvalAvailabilityOptions{
 		Config: evalVariantConfig(cfg, db),
-		Tools:  func() []string { return slices.Sorted(maps.Keys(bareAdapters())) },
+		Tools:  evalAgentTools,
 		Doctor: processDoctor(cfg),
 	})
 }

@@ -224,11 +224,13 @@ func installAgentMods(cfg *config.Config, legatoBin string) agentMods {
 
 // bareAdapters are the agent adapters by name, as bare as they come, for
 // callers that read only what each declares (TranscriptToolCalls for the
-// transcript import, Judge for the eval judge check and picker), so none of
-// their mods is installed for them: configuredAdapters installs mods.
+// transcript import, Judge for the eval judge check and picker) or only
+// their names (the agent tools an eval variant may name), so none of their
+// mods is installed for them: configuredAdapters installs mods. It holds
+// every adapter configuredAdapters registers.
 func bareAdapters() map[string]service.AIToolAdapter {
 	adapters := map[string]service.AIToolAdapter{}
-	for _, adapter := range []service.AIToolAdapter{hooks.NewClaudeCodeAdapter("legato"), hooks.NewChimeraAdapter("legato"), hooks.NewCodexAdapter("legato")} {
+	for _, adapter := range []service.AIToolAdapter{hooks.NewClaudeCodeAdapter("legato"), hooks.NewChimeraAdapter("legato"), hooks.NewCodexAdapter("legato"), hooks.NewAntigravityAdapter("legato", "")} {
 		adapters[adapter.Name()] = adapter
 	}
 	return adapters

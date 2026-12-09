@@ -51,7 +51,7 @@ func checkVariant(t *testing.T, variant string, check workflowengine.EvalCheck) 
 	return loaded
 }
 
-func TestAVariantWithAnUnknownTierProfileOrToolOrABareTierOrAModelFailsValidation(t *testing.T) {
+func TestAVariantWithAnUnknownTierProfileOrToolOrABareTierOrModelFailsValidation(t *testing.T) {
 	t.Parallel()
 	check := service.VariantCheck(service.VariantCheckOptions{
 		Config: func() (*config.Config, error) { return variantConfig(), nil },
@@ -63,7 +63,9 @@ func TestAVariantWithAnUnknownTierProfileOrToolOrABareTierOrAModelFailsValidatio
 		"{ name: v, agent: no-tool, tier: deep }":                  {"variants[1].agent", `"no-tool" is not an agent tool`},
 		"{ name: v, profile: Gone }":                               {"variants[1].profile", `"Gone" is not a usage profile`},
 		"{ name: v, tier: deep }":                                  {"variants[1].tier", "without its agent"},
-		"{ name: v, agent: some-tool, model: opus }":               {"variants[1]", "model"},
+		"{ name: v, model: opus }":                                 {"variants[1].model", "without its agent"},
+		"{ name: v, agent: some-tool, tier: deep, model: opus }":   {"variants[1].model", "a model and a tier"},
+		"{ name: v, agent: no-tool }":                              {"variants[1].agent", `"no-tool" is not an agent tool`},
 		"{ name: v, agent: some-tool, tier: deep, account: home }": {"variants[1].account", "account"},
 	} {
 		loaded := checkVariant(t, variant, check)
@@ -82,13 +84,19 @@ func TestAVariantWithAnUnknownTierProfileOrToolOrABareTierOrAModelFailsValidatio
 	}
 }
 
-func TestAVariantWithAConfiguredTierOrProfileIsValid(t *testing.T) {
+func TestAVariantWithAToolAloneAModelAConfiguredTierOrProfileIsValid(t *testing.T) {
 	t.Parallel()
 	check := service.VariantCheck(service.VariantCheckOptions{
 		Config: func() (*config.Config, error) { return variantConfig(), nil },
-		Tools:  func() []string { return []string{"some-tool"} },
+		Tools:  func() []string { return []string{"some-tool", "other-tool"} },
 	})
-	for _, variant := range []string{"{ name: v, agent: some-tool, tier: deep }", "{ name: v, profile: fallback }"} {
+	for _, variant := range []string{
+		"{ name: v, agent: some-tool, tier: deep }",
+		"{ name: v, profile: fallback }",
+		// A tool with no tiers, on its default model or a model (LEG-1031).
+		"{ name: v, agent: other-tool }",
+		"{ name: v, agent: other-tool, model: manticore/sol }",
+	} {
 		if loaded := checkVariant(t, variant, check); !loaded.Valid {
 			t.Fatalf("%s: %+v", variant, loaded.Errors())
 		}

@@ -237,6 +237,33 @@ func TestEvalValidateChecksAJudgesToolByItsCapability(t *testing.T) {
 	}
 }
 
+// LEG-1031: a variant may name its agent tool alone (its default model),
+// or with a model; a tool Legato cannot start is refused by name.
+func TestEvalValidateTakesAVariantsToolAloneOrWithAModel(t *testing.T) {
+	dir := evalInstance(t)
+	variants := func(name, list string) string {
+		return "name: " + name + "\nkind: live\nmode: shadow\nsubject: { workflow: health, step: check }\nvariants:\n" + list + "scorers:\n  - { name: operator, kind: human, at: run, type: pass }\n"
+	}
+	for name, data := range map[string]string{
+		"tools.eval.yaml": variants("compare-tools", "  - { name: baseline }\n  - { name: claude-code, agent: claude-code }\n  - { name: chimera, agent: chimera, model: manticore/sol }\n  - { name: antigravity, agent: antigravity }\n"),
+		"gone.eval.yaml":  variants("unknown-tool", "  - { name: baseline }\n  - { name: other, agent: no-such-tool }\n"),
+	} {
+		if err := os.WriteFile(filepath.Join(dir, "evals", name), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var code int
+	stderr := captureStderr(t, func() { code = runCLI([]string{"eval", "validate"}) })
+	for _, want := range []string{"compare-tools: valid", `"no-such-tool" is not an agent tool Legato can start`} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr lacks %q:\n%s", want, stderr)
+		}
+	}
+	if code != exitUsage {
+		t.Errorf("code %d", code)
+	}
+}
+
 // AC 12: legato eval score prints the count first, scores each run of the
 // window, and a second call changes nothing.
 func TestEvalScoreRescoresTheRunsOfAWindowOnce(t *testing.T) {

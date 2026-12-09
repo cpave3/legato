@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/cpave3/legato/internal/engine/store"
@@ -34,7 +35,32 @@ const (
 	// Legato stopped (LEG-930). A trial's step is never suspended to be
 	// resumed: it fails with this code.
 	WorkflowStepInterrupted = "interrupted"
+	// WorkflowStepAgentError: a trial's agent whose tool reported an error
+	// (activity error, such as Claude Code's StopFailure model_not_found
+	// for a model it does not take), or exited, before its step completed
+	// (LEG-1031). A trial's agent is unattended: no one answers
+	// it, so the trial ends unscored: infra instead of waiting for ever or
+	// counting as the subject's fail.
+	WorkflowStepAgentError = "agent_error"
 )
+
+// trialAgentFailure is the failure of a trial's step whose agent its tool
+// left in error before the step completed; nil for a run that is no
+// trial's, or an agent that is not in error.
+func (s *WorkflowService) trialAgentFailure(ctx context.Context, step store.WorkflowStep, live *store.AgentSession) (*WorkflowStepError, error) {
+	if live == nil || live.Activity != store.ActivityError {
+		return nil, nil
+	}
+	run, err := s.store.GetWorkflowRun(ctx, step.RunID)
+	if err != nil || run.Run.TrialMode == "" {
+		return nil, err
+	}
+	message := live.AgentKind + ": the agent's tool reported an error before the step completed"
+	if variant, err := parseRunVariant(run.Run.VariantJSON); err == nil && variant != nil && variant.Variant.Model != "" {
+		message += fmt.Sprintf(" (variant %s asks for model %q, which the tool may not take)", variant.Variant.Name, variant.Variant.Model)
+	}
+	return &WorkflowStepError{Code: WorkflowStepAgentError, Message: WorkflowStepAgentError + ": " + message, Final: true}, nil
+}
 
 // trialSpawnError is a trial's refused spawn as its step's failure, coded
 // for its cause and final, so the step's on_failure never keeps the trial's

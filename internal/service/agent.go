@@ -1824,7 +1824,13 @@ func (a *agentService) settleWaitingAttempts(ctx context.Context, s store.AgentS
 		}
 		// A held step's signal is in (LEG-727): its agent's end releases it,
 		// which the workflow host does.
-		if err := a.failUnlessHeld(ctx, attempt, stepReason); err != nil {
+		failure := store.StepFailure{Message: stepReason}
+		if stepReason != WorkflowAgentStoppedReason && a.trialAgent(ctx, s) {
+			// A trial's agent its tool ended, not the operator: the trial
+			// ends unscored: infra (LEG-1031).
+			failure = store.StepFailure{Message: WorkflowStepAgentError + ": " + s.AgentKind + ": the agent ended before the step completed (" + stepReason + ")", Code: WorkflowStepAgentError, Final: true}
+		}
+		if err := a.failUnlessHeld(ctx, attempt, failure); err != nil {
 			return err
 		}
 		if a.bus != nil {
@@ -1836,11 +1842,11 @@ func (a *agentService) settleWaitingAttempts(ctx context.Context, s store.AgentS
 
 // failUnlessHeld fails a step whose agent ended before completing it,
 // unless it is held.
-func (a *agentService) failUnlessHeld(ctx context.Context, attempt store.WorkflowStepAttempt, reason string) error {
+func (a *agentService) failUnlessHeld(ctx context.Context, attempt store.WorkflowStepAttempt, failure store.StepFailure) error {
 	if held, err := a.settleHeld(ctx, attempt); err != nil || held {
 		return err
 	}
-	if err := a.store.FailWorkflowStep(ctx, attempt.RunID, attempt.Path, attempt.ID, reason); err != nil && !errors.Is(err, store.ErrWorkflowStateConflict) {
+	if _, err := a.store.FailWorkflowStepWith(ctx, attempt.RunID, attempt.Path, attempt.ID, failure); err != nil && !errors.Is(err, store.ErrWorkflowStateConflict) {
 		return err
 	}
 	log.Printf("workflow agent exited run=%s step=%s attempt=%s", attempt.RunID, attempt.Path, attempt.ID)
