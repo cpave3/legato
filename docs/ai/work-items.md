@@ -56,7 +56,7 @@ A **work item** is a card (`tasks.id`) and every thread tied to it ([Database](d
 | `stalled_healing` | Stalled | the same, while Legato has a try left |
 | `in_review` | Moving | `loop_open` an open loop that has not approved it; `head_moved` one that approved another head |
 | `landing` | Moving | `merges_itself` it is ready and auto-merge is on, or it is in the merge queue; `approved` its loop, and something takes it on: the steward watches, checks of an open pull request run, or a step marks it ready (running or paused). Not while its steward is held, nor while it waits with nothing to land: that, and one that closed with checks failing and nobody on it, is `building` |
-| `building` | Moving | `agent_running`, `step_running`, `open_thread` |
+| `building` | Moving | `approved_failing` approved, and something takes it on as for `landing`, but a check of an open pull request fails and holds its merge (GitHub would not merge it all the same): never `landing` (LEG-1038), its reason naming the checks, and `checks_failing` stalls it once its author was told and is not at work on them; `agent_running`, `step_running`, `open_thread` |
 
 Live: an open run, a loop of its own, a handoff, a running agent; an open pull request keeps an item from done and parked. So does what is **asked** of the operator (`WorkFacts.asked`), though nothing of it runs any more: a pending approval or question, an open operator question or action, a plan's or swarm's verdict, a brief whose gate waits. An agent that proposes a plan and ends leaves its card in Needs you until the verdict. A brief that holds no gate, a merge, a review and a stall keep nothing from rest. What the operator parked stays parked until something is asked since.
 

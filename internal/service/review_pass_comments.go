@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
@@ -333,10 +334,50 @@ func (s *ReviewPassService) deliverComments(ctx context.Context, l ReviewLoop, l
 		// After approval: the steward's, each item naming what a fix may
 		// need.
 		message = fmt.Sprintf("%s %s on your pull requests. Run legato review-pass feedback --json to read them: each item names the operation a fix may need, and nothing is granted ahead.", StewardTag, joinAnd(parts))
+		if checks := stewardChecksSaid(items, ids); checks != "" {
+			message += " " + checks
+		}
 	}
 	if err := s.tellAuthor(ctx, l, message); err != nil {
 		return s.notTold(ctx, l, loop, ofFeedback, authorAway("%w", err))
 	}
 	s.told(ctx, l, loop, ofFeedback)
 	return s.db.MarkHandoffReviewItemsDelivered(ctx, l.TaskID, ids)
+}
+
+// stewardChecksSaid names, for the steward's message, each failing check
+// among the items told (LEG-1038): the check and head, its run's address,
+// and the first lines of what it reported (its summary, then the failing
+// test or step its annotations name). "" when none is a check.
+func stewardChecksSaid(items []store.HandoffReviewItem, ids []string) string {
+	var said []string
+	for _, item := range items {
+		if item.Kind != ItemCheck || !slices.Contains(ids, item.ID) {
+			continue
+		}
+		one := strings.TrimPrefix(item.Title, "Check ")
+		if item.URL != "" {
+			one += " (" + item.URL + ")"
+		}
+		if reported := reportedLines(item.Body, 2); reported != "" {
+			one += ": " + cutRunes(reported, 300)
+		}
+		said = append(said, one)
+	}
+	if len(said) == 0 {
+		return ""
+	}
+	return "Failing: " + strings.Join(said, "; ") + "."
+}
+
+// reportedLines are the first n lines of a check's report that are not
+// blank, joined.
+func reportedLines(body string, n int) string {
+	var lines []string
+	for _, line := range strings.Split(body, "\n") {
+		if line = strings.TrimSpace(line); line != "" && len(lines) < n {
+			lines = append(lines, line)
+		}
+	}
+	return strings.Join(lines, "; ")
 }

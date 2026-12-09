@@ -26,6 +26,31 @@ type CheckResult struct {
 	// Excerpt is a few lines of what the check reported (its annotations),
 	// untrusted like all of GitHub's text.
 	Excerpt string
+	// RunID is the check run's database ID, 0 for a commit status or when
+	// not known.
+	RunID int64
+}
+
+// ReviewCheckDetailsGitHub reads what a failing check run reported, for
+// the steward's item (LEG-1038): its output's title and summary, and an
+// excerpt of its annotations (the failing test or step, when the check
+// names one).
+type ReviewCheckDetailsGitHub interface {
+	CheckRunDetails(ctx context.Context, repo string, runID int64) (summary, excerpt string, err error)
+}
+
+// CheckRunDetails reads what a check run reported, as the reviewer App.
+func (p *ReviewPublisher) CheckRunDetails(ctx context.Context, repo string, runID int64) (string, string, error) {
+	call, release, err := p.open(ctx, AsReviewer, repo, false)
+	if err != nil {
+		return "", "", err
+	}
+	defer release()
+	var run checkRun
+	if err := call.do(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/check-runs/%d", repo, runID), nil, &run); err != nil {
+		return "", "", err
+	}
+	return strings.TrimSpace(run.Output.Title + "\n\n" + run.Output.Summary), p.annotations(ctx, call, repo, runID), nil
 }
 
 // Checks are the counted checks of a pull request's head (countChecks,
@@ -67,7 +92,7 @@ func (p *ReviewPublisher) Checks(ctx context.Context, repo, base, head string, c
 	}
 	out := make([]CheckResult, 0, len(counted))
 	for _, c := range counted {
-		result := CheckResult{Name: c.Name, State: c.State, Conclusion: c.Conclusion, URL: c.URL}
+		result := CheckResult{Name: c.Name, State: c.State, Conclusion: c.Conclusion, URL: c.URL, RunID: c.RunID}
 		if run, ok := runs[c.RunID]; ok && c.RunID != 0 && c.State == CheckFailing {
 			result.Summary = strings.TrimSpace(run.Output.Title + "\n\n" + run.Output.Summary)
 			result.Excerpt = p.annotations(ctx, call, repo, c.RunID)

@@ -63,6 +63,12 @@ type FakeReviewGitHub struct {
 	// each base branch's head.
 	checks     map[string][]service.CheckResult
 	baseChecks map[string][]service.CheckResult
+	// watchRuns are runs of a head's checks the steward's watch reads
+	// after those SetChecks set: a run skipped on a draft, a cancelled
+	// one, a re-run.
+	watchRuns map[string][]service.WatchCheck
+	// details are what a check run reported, by run ID.
+	details map[int64][2]string
 	// closed are the pull requests closed, by number; notInstalled the
 	// repositories the reviewer App cannot read.
 	closed       map[int]string
@@ -604,6 +610,41 @@ func (f *FakeReviewGitHub) SetChecks(head string, checks ...service.CheckResult)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.checks = withChecks(f.checks, head, checks)
+}
+
+// AddWatchRuns adds runs of a head's checks that the steward's watch reads
+// after those SetChecks set, as newer suites run them: a run skipped on a
+// draft, a cancelled one, a re-run (LEG-1038).
+func (f *FakeReviewGitHub) AddWatchRuns(head string, runs ...service.WatchCheck) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.watchRuns == nil {
+		f.watchRuns = map[string][]service.WatchCheck{}
+	}
+	f.watchRuns[head] = append(f.watchRuns[head], runs...)
+}
+
+// SetCheckRunDetails sets what a check run reported: its summary and the
+// excerpt of its annotations.
+func (f *FakeReviewGitHub) SetCheckRunDetails(runID int64, summary, excerpt string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.details == nil {
+		f.details = map[int64][2]string{}
+	}
+	f.details[runID] = [2]string{summary, excerpt}
+}
+
+// CheckRunDetails is what a check run reported, as SetCheckRunDetails set
+// it.
+func (f *FakeReviewGitHub) CheckRunDetails(_ context.Context, _ string, runID int64) (string, string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	d, ok := f.details[runID]
+	if !ok {
+		return "", "", fmt.Errorf("GitHub has no check run %d", runID)
+	}
+	return d[0], d[1], nil
 }
 
 // SetBaseChecks sets the checks of a base branch's head: a check failing
@@ -1202,8 +1243,12 @@ func (s *fakeWatchSession) Watch(_ context.Context, numbers []int) ([]service.PR
 			}
 			w.BaseHistory = [][]service.WatchCheck{history}
 		}
+		runs := []service.WatchCheck{}
 		for _, c := range f.checks[pr.HeadSHA] {
-			w.Checks = append(w.Checks, service.WatchCheck{Name: c.Name, State: c.State, Conclusion: c.Conclusion, URL: c.URL})
+			runs = append(runs, service.WatchCheck{Name: c.Name, State: c.State, Conclusion: c.Conclusion, URL: c.URL, RunID: c.RunID})
+		}
+		for _, c := range append(runs, f.watchRuns[pr.HeadSHA]...) {
+			w.Checks = append(w.Checks, c)
 			switch {
 			case c.State == service.CheckFailing:
 				w.Rollup = service.CheckFailing

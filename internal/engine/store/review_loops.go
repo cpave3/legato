@@ -267,6 +267,11 @@ type ReviewLoopPR struct {
 	// it could or the layer was marked ready (migration 171).
 	LegatoDraftedAt string `db:"legato_drafted_at"`
 	DraftProblem    string `db:"draft_problem"`
+	// ReadyAgainHead is the head the steward last marked the layer ready
+	// again at, after a counted check failed there, and ReadyAgainCount
+	// how many times it did at that head (LEG-1038).
+	ReadyAgainHead  string `db:"ready_again_head"`
+	ReadyAgainCount int    `db:"ready_again_count"`
 }
 
 // ReviewLoopPin is one pull request of a pass, pinned at its head, and the
@@ -1216,6 +1221,25 @@ func (s *Store) SetReviewLoopPRDraft(ctx context.Context, loopID string, number 
 	default:
 		_, err = s.db.ExecContext(ctx, `UPDATE review_loop_prs SET draft = 0, draft_problem = '' WHERE loop_id = ? AND number = ?`, loopID, number)
 	}
+	return err
+}
+
+// CountReviewLoopPRReadyAgain records that the steward marked a layer
+// ready again at head (LEG-1038): one more at the head it last did, else
+// the first at a new one. Like SetReviewLoopPRDraft it does not move the
+// loop's rev.
+func (s *Store) CountReviewLoopPRReadyAgain(ctx context.Context, loopID string, number int, head string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE review_loop_prs SET
+		ready_again_count = CASE WHEN ready_again_head = ? THEN ready_again_count + 1 ELSE 1 END,
+		ready_again_head = ? WHERE loop_id = ? AND number = ?`, head, head, loopID, number)
+	return err
+}
+
+// ResetReviewLoopReadyAgain forgets how many times the steward marked a
+// loop's layers ready again: the operator's Watch again on a steward
+// stuck at that budget.
+func (s *Store) ResetReviewLoopReadyAgain(ctx context.Context, loopID string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE review_loop_prs SET ready_again_head = '', ready_again_count = 0 WHERE loop_id = ?`, loopID)
 	return err
 }
 
