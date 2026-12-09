@@ -352,6 +352,28 @@
           "if": {
             "properties": {
               "type": {
+                "const": "command.run"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/with.command.run"
+              }
+            },
+            "required": [
+              "with"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "task.context"
               }
             },
@@ -1298,6 +1320,7 @@
             "agent.stop",
             "agent.compact",
             "repo.ensure",
+            "command.run",
             "task.context",
             "task.working_dir.resolve",
             "task.note",
@@ -1586,6 +1609,28 @@
                 "$ref": "#/definitions/with.repo.ensure"
               }
             }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "command.run"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/with.command.run"
+              }
+            },
+            "required": [
+              "with"
+            ]
           }
         },
         {
@@ -2641,6 +2686,7 @@
             "agent.stop",
             "agent.compact",
             "repo.ensure",
+            "command.run",
             "task.context",
             "task.working_dir.resolve",
             "task.note",
@@ -4699,6 +4745,184 @@
           "task"
         ],
         "type": "chimera.session.remove"
+      }
+    },
+    "with.command.run": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "repo"
+              ]
+            },
+            {
+              "required": [
+                "working_dir"
+              ]
+            }
+          ]
+        },
+        {
+          "not": {
+            "required": [
+              "pr_number",
+              "ref",
+              "branch"
+            ]
+          }
+        },
+        {
+          "dependencies": {
+            "pr_number": [
+              "repo"
+            ]
+          }
+        },
+        {
+          "dependencies": {
+            "ref": [
+              "repo"
+            ]
+          }
+        },
+        {
+          "dependencies": {
+            "branch": [
+              "repo"
+            ]
+          }
+        }
+      ],
+      "description": "Run a command with sh and no agent, in a fresh clone of a repository (at a pull request's head, a ref or a branch) or in a directory, inside Legato's sandbox: no network, no credentials, the checkout's changes thrown away with the clone when the step ends. LEGATO_STEP_OUT is a folder for the files the step declares as outputs. Only a workflow in your own workflows folder may run a command. An exit code outside ok_exit_codes fails the step with command_failed.",
+      "properties": {
+        "branch": {
+          "description": "With repo: the branch the clone is on",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "string",
+            "label": "Or on the branch",
+            "order": 5
+          }
+        },
+        "ok_exit_codes": {
+          "description": "The exit codes that count as success, a list of numbers from 0 to 255; [0] when empty",
+          "x-legato": {
+            "expressions": false,
+            "kind": "json",
+            "label": "Exit codes that pass",
+            "order": 8
+          }
+        },
+        "pr_number": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "\\$\\{\\{[^}]*\\}\\}",
+              "type": "string"
+            }
+          ],
+          "description": "With repo: the clone is at this pull request's head, and its base branch is origin/\u003cLEGATO_PR_BASE\u003e",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "integer",
+            "label": "At the pull request",
+            "order": 3
+          }
+        },
+        "ref": {
+          "description": "With repo: the branch, tag or commit the clone is at; the default branch when none is given",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "string",
+            "label": "Or at the ref",
+            "order": 4
+          }
+        },
+        "repo": {
+          "description": "GitHub repository (owner/name) the command runs in a fresh clone of, removed when the step ends",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "repository",
+            "label": "In a clone of",
+            "order": 2
+          }
+        },
+        "run": {
+          "description": "The command, run with sh -c in the checkout; as written, never an expression: what it needs comes in its environment (LEGATO_REPO, LEGATO_PR_NUMBER, LEGATO_PR_BASE, LEGATO_PR_HEAD_SHA, LEGATO_STEP_OUT)",
+          "type": "string",
+          "x-legato": {
+            "essential": true,
+            "expressions": false,
+            "kind": "text",
+            "label": "Command",
+            "order": 1
+          }
+        },
+        "timeout": {
+          "description": "How long the command may run, such as 90s or 30m; 10m when empty, at most 2h. Past it the command is killed and the step fails with timeout",
+          "type": "string",
+          "x-legato": {
+            "expressions": false,
+            "kind": "string",
+            "label": "Time limit",
+            "order": 7
+          }
+        },
+        "working_dir": {
+          "description": "A directory to run in instead of a clone, such as an earlier step's working_dir; read-only to the command",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "path",
+            "label": "Or in the directory",
+            "order": 6
+          }
+        }
+      },
+      "required": [
+        "run"
+      ],
+      "title": "Run a command",
+      "type": "object",
+      "x-legato": {
+        "declared_outputs": false,
+        "group": "Code",
+        "outputs": [
+          {
+            "description": "The command's exit code",
+            "name": "exit_code",
+            "type": "integer"
+          },
+          {
+            "description": "What the command wrote to stdout, cut at 64 KiB",
+            "name": "stdout",
+            "type": "string"
+          },
+          {
+            "description": "What the command wrote to stderr, cut at 64 KiB",
+            "name": "stderr",
+            "type": "string"
+          }
+        ],
+        "summary": [
+          "run"
+        ],
+        "type": "command.run"
       }
     },
     "with.file.remove": {
@@ -9134,6 +9358,29 @@
         ],
         "title": "Prepare a checkout",
         "type": "repo.ensure"
+      },
+      {
+        "description": "Run a command with sh and no agent, in a fresh clone of a repository (at a pull request's head, a ref or a branch) or in a directory, inside Legato's sandbox: no network, no credentials, the checkout's changes thrown away with the clone when the step ends. LEGATO_STEP_OUT is a folder for the files the step declares as outputs. Only a workflow in your own workflows folder may run a command. An exit code outside ok_exit_codes fails the step with command_failed.",
+        "group": "Code",
+        "outputs": [
+          {
+            "name": "exit_code",
+            "type": "integer"
+          },
+          {
+            "name": "stdout",
+            "type": "string"
+          },
+          {
+            "name": "stderr",
+            "type": "string"
+          }
+        ],
+        "summary": [
+          "run"
+        ],
+        "title": "Run a command",
+        "type": "command.run"
       },
       {
         "description": "Export a task's full context (title, description, notes, pull requests) as text.",

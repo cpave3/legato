@@ -79,6 +79,37 @@ func (l *lazyPRStates) PullRequestState(ctx context.Context, repo string, number
 	return l.states.PullRequestState(ctx, repo, number)
 }
 
+// lazyCommandPRs reads pull requests for command.run steps (LEG-1033),
+// making the GitHub client when a step first needs one.
+type lazyCommandPRs struct {
+	cfg  *config.Config
+	once sync.Once
+	prs  service.GitHubCommandPRs
+	err  error
+}
+
+func (l *lazyCommandPRs) CommandPR(ctx context.Context, repo string, number int) (service.CommandPR, error) {
+	l.once.Do(func() {
+		l.prs.Client, _, l.err = buildGitHubClient(l.cfg, nil)
+	})
+	if l.err != nil {
+		return service.CommandPR{}, l.err
+	}
+	return l.prs.CommandPR(ctx, repo, number)
+}
+
+// commandRunExecutor is command.run (LEG-1033): commands in a plugin
+// action's sandbox, in clones of the repository cache, for workflows in
+// the operator's own workflows folder only.
+func commandRunExecutor(cfg *config.Config, repos *service.RepositoryService) *service.CommandRunExecutor {
+	var clones service.CommandClones
+	if repos != nil {
+		clones = repos
+	}
+	global, _ := workflowDirs()
+	return service.NewCommandRunExecutor(pluginSandbox(cfg), clones, &lazyCommandPRs{cfg: cfg}, global)
+}
+
 func buildWorkflowService(db *store.Store, cfg *config.Config, opts workflowRuntimeOptions) (*service.WorkflowService, error) {
 	bus := opts.Bus
 	if bus == nil {
@@ -142,7 +173,7 @@ func buildWorkflowService(db *store.Store, cfg *config.Config, opts workflowRunt
 	if opts.Repos != nil {
 		repoCache = opts.Repos
 	}
-	executors = append(executors, service.NewRepoEnsureExecutor(repoCache))
+	executors = append(executors, service.NewRepoEnsureExecutor(repoCache), commandRunExecutor(cfg, opts.Repos))
 	// The refine steps (LEG-762): critics in the card's slots, their state in
 	// the data folder.
 	// Each round's text is a revision of a plan on the card.

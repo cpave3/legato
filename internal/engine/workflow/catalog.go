@@ -225,6 +225,9 @@ func validateStepContract(step Step, inputs map[string]Input) error {
 	if err := checkGateStep(step); err != nil {
 		return err
 	}
+	if err := checkCommandStep(step); err != nil {
+		return err
+	}
 	return checkAgentStep(step)
 }
 
@@ -531,6 +534,7 @@ var catalog = []ExecutorSpec{
 			{Name: "repo", Type: "string"}, {Name: "ref", Type: "string"}, {Name: "branch", Type: "string"},
 		},
 	},
+	commandRunSpec,
 	{
 		Type: "task.context", Group: "Board", Title: "Read a task's context",
 		Description: "Export a task's full context (title, description, notes, pull requests) as text.",

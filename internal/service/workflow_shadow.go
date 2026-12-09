@@ -60,6 +60,9 @@ var shadowDeclarations = map[string]ShadowDeclaration{
 	PRWaitStepType:                     {Mode: ShadowReal},
 	ReviewConfirmStepType:              {Mode: ShadowReal},
 	"repo.ensure":                      {Mode: ShadowReal},
+	// A command runs sandboxed, with no network or credential, on a clone
+	// it throws away: its only effects are its outputs (LEG-1033).
+	workflowengine.CommandRunStepType:  {Mode: ShadowReal},
 	workflowengine.WorkflowRunStepType: {Mode: ShadowReal}, // the child inherits the trial
 	// Agents run contained, on what the trial owns only.
 	"agent.run":          {Mode: ShadowReal, CardFields: []string{"task", "on"}, Foreign: ShadowRefuse, Reason: "its agent would work on a card the trial does not own"},

@@ -197,6 +197,7 @@ func (s *WorkflowService) StartAdvanceLoop(ctx context.Context, bus *events.Bus)
 	s.SweepEndedRuns(ctx)
 	s.ReconcileChildRuns(ctx, advanceClaimStale)
 	s.ReconcileLoops(ctx)
+	s.ReconcileCommands(ctx)
 	go func() {
 		ticker := time.NewTicker(advanceReconcileInterval)
 		defer ticker.Stop()
@@ -222,6 +223,7 @@ func (s *WorkflowService) StartAdvanceLoop(ctx context.Context, bus *events.Bus)
 				s.SweepEndedRuns(ctx)
 				s.ReconcileChildRuns(ctx, advanceClaimStale)
 				s.ReconcileLoops(ctx)
+				s.ReconcileCommands(ctx)
 			}
 		}
 	}()

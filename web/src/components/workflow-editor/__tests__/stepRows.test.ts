@@ -21,6 +21,10 @@ describe("a step row's summary", () => {
     expect(stepSummary({ type: "knowledge.write", with: { mode: "replace" } })).toBe("replace")
   })
 
+  it("says the first line of a command step's command", () => {
+    expect(stepSummary({ type: "command.run", with: { repo: "acme/app", run: "codeeval analyze --repo .\\\n  --format none" } })).toBe("codeeval analyze --repo .\\")
+  })
+
   it("says what a wait waits for", () => {
     expect(stepSummary({ type: "wait", with: { for: "1h" } })).toBe("1h")
   })

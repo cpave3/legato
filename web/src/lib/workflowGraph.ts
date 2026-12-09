@@ -50,6 +50,7 @@ const stepTypeLabels: Record<string, string> = {
   "github.pr.prepare": "Check out PR",
   "github.pr.review_passes": "Review in passes",
   "repo.ensure": "Clone repository",
+  "command.run": "Run command",
   "worktree.remove": "Remove worktree",
   "file.remove": "Remove file",
   "chimera.session.remove": "End Chimera session",
