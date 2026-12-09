@@ -25,10 +25,13 @@ export function sandboxSwitchLabel(agent: AgentInfo | undefined): string | undef
 // The menu entry that reloads a sandboxed agent with or without the host
 // network for its containers, or undefined when it is not offered: the
 // agent cannot be reloaded, runs outside the sandbox, is the Reeve, or there
-// is no Docker in the sandbox.
+// is no Docker in the sandbox. A workflow's agent is never given it (the
+// server refuses), so only taking it away is offered there.
 export function hostNetworkSwitchLabel(agent: AgentInfo | undefined, dockerInSandbox: boolean): string | undefined {
   if (!dockerInSandbox || !canReloadAgent(agent) || !agent?.sandboxed || agent.reeve) return undefined
-  return agent.docker_host_network ? "Reload without host network" : "Reload with host network"
+  if (agent.docker_host_network) return "Reload without host network"
+  if (agent.workflow_run_id || agent.execution_kind === "workflow_agent") return undefined
+  return "Reload with host network"
 }
 
 // A menu entry that reloads an agent on the other side of the sandbox.

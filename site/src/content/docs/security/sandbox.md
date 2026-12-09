@@ -186,7 +186,7 @@ Some stacks need a container on the host's network, such as a headless browser t
 
 The choice stays with the agent when you reload it or resume it after Legato restarts. Such an agent is marked **host network** in the web UI, and with `⇄` beside its ID and **host network** over its terminal in the TUI. Legato's log has a line for each container or build the agent starts on the host network.
 
-It is refused, not silently ignored, for an agent outside the sandbox, when Docker in the sandbox is off, and for [the Reeve](/legato/using/reeve/), swarm agents and workflow agents. For the Reeve, starting an agent with it, or changing it for a running agent, is a risky change.
+It is refused, not silently ignored, for an agent outside the sandbox, when Docker in the sandbox is off, and for [the Reeve](/legato/using/reeve/), swarm agents and workflow agents. The web UI does not offer **Reload with host network** for a workflow's agent, and a reload that asks for it is refused before the agent stops. For the Reeve, starting an agent with it, or changing it for a running agent, is a risky change.
 
 **What it weakens.** The sandbox already shares your network, so the agent's own processes reach your loopback services: Legato's web API, its credential proxy, other agents' published ports, and anything else listening on `127.0.0.1`. A container on the host network reaches the same services, because it is no longer on a network of its own. With `publish: loopback`, ports a host-network container listens on are not published. They are open on every address the container binds, as they would be for a program the agent runs itself.
 

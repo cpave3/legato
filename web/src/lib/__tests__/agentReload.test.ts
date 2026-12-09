@@ -62,6 +62,11 @@ describe("reloading an agent", () => {
     expect(hostNetworkSwitchLabel(agent({ unsandboxed: true }), true)).toBeUndefined()
     expect(hostNetworkSwitchLabel(agent({ sandboxed: true, reeve: true }), true)).toBeUndefined()
     expect(hostNetworkSwitchLabel(agent({ sandboxed: true, role: "backend", parent_task_id: "P-1" }), true)).toBeUndefined()
+    // Legato never gives it to a workflow's agent (LEG-1035), so it is not
+    // offered; one that somehow has it may still give it up.
+    expect(hostNetworkSwitchLabel(agent({ sandboxed: true, workflow_run_id: "run-1" }), true)).toBeUndefined()
+    expect(hostNetworkSwitchLabel(agent({ sandboxed: true, execution_kind: "workflow_agent" }), true)).toBeUndefined()
+    expect(hostNetworkSwitchLabel(agent({ sandboxed: true, execution_kind: "workflow_agent", docker_host_network: true }), true)).toBe("Reload without host network")
   })
 
   it("restarts it with the host network set as asked", async () => {

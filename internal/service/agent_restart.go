@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 
 	"github.com/cpave3/legato/internal/engine/store"
 )
@@ -208,6 +209,19 @@ func (a *agentService) restartAgentWith(ctx context.Context, taskID string, reso
 	if workflowAgent {
 		a.workflowResumeOptions(*session, &opt, open)
 	}
+	// Everything the new agent's spawn would refuse is refused now, while
+	// the agent still runs: the options are final but for the first
+	// message (a workflow's agent is refused the host network, LEG-1035).
+	if _, err := a.planSpawn(ctx, taskID, opt); err != nil {
+		return false, err
+	}
+	held, err := a.store.HoldAgentSession(ctx, session.ID)
+	if err != nil {
+		return false, err
+	}
+	// From the stop on, the reload goes on to its end whether or not its
+	// caller waits for it: stopped halfway, it would leave the agent gone.
+	ctx = context.WithoutCancel(ctx)
 	stopCtx := ctx
 	if opt.SessionPolicy == "resume" {
 		// The engram session goes on in the agent that resumes it.
@@ -238,12 +252,69 @@ func (a *agentService) restartAgentWith(ctx context.Context, taskID string, reso
 	if open != nil {
 		opt.Prompt += " " + workflowStepOpenNote(open.attempt.Path, open.attempt.RunID)
 		if err := a.continueWorkflowStep(ctx, taskID, opt, open); err != nil {
-			a.failInterruptedStep(ctx, open, "its agent could not be started again after a reload: "+reasonOf(err))
-			return sandboxed, err
+			return sandboxed, a.keepFailedReload(ctx, held, session, open, workflowAgent, err)
 		}
 		return sandboxed, nil
 	}
-	return sandboxed, a.SpawnAgent(ctx, taskID, 0, 0, opt)
+	if err := a.SpawnAgent(ctx, taskID, 0, 0, opt); err != nil {
+		return sandboxed, a.keepFailedReload(ctx, held, session, nil, false, err)
+	}
+	return sandboxed, nil
+}
+
+// reloadFailedReason is what a step carries when its agent's reload stopped
+// it and could not start it again.
+func reloadFailedReason(err error) string {
+	return "its agent could not be started again after a reload: " + reasonOf(err)
+}
+
+// keepFailedReload handles a reload that stopped the agent and could not
+// start it again (LEG-1035). The stopped session comes back as interrupted,
+// so Resume starts it again as it was, and its open step stays with it: a
+// workflow's suspended, saying why; a task agent's waiting on it, as
+// through a crash. A new agent that started but whose step could not be
+// pointed at it runs on, and the step fails. It returns the error to
+// report.
+func (a *agentService) keepFailedReload(ctx context.Context, held store.HeldAgentSession, session *store.AgentSession, open *interruptedAttempt, workflowAgent bool, cause error) error {
+	if _, err := a.store.GetAgentSessionInSlot(ctx, session.TaskID, session.Slot); err == nil {
+		a.failInterruptedStep(ctx, open, reloadFailedReason(cause))
+		return cause
+	}
+	// The new spawn may have left its own ended session in the slot.
+	if err := a.store.DeleteDeadAgentSessionsInSlot(ctx, session.TaskID, session.Slot); err != nil {
+		log.Printf("agent %s: clearing the slot after a failed reload: %v", session.TaskID, err)
+	}
+	if err := a.store.RestoreAgentSessionInterrupted(ctx, held); err != nil {
+		log.Printf("agent %s: keeping it interrupted after a failed reload: %v", session.TaskID, err)
+		a.failInterruptedStep(ctx, open, reloadFailedReason(cause))
+		return fmt.Errorf("%w; it was stopped and could not be kept to resume: %v", cause, err)
+	}
+	if session.ExecutionID != "" {
+		// codeeval-ignore lost-errors/log-and-continue: the agent is kept to resume; its run only reads as stopped in session history
+		if err := a.store.InterruptStoppedConversationRuns(ctx, session.ExecutionID); err != nil {
+			log.Printf("session history: marking the runs of %s interrupted: %v", session.ExecutionID, err)
+		}
+	}
+	if open != nil {
+		attempt := open.attempt
+		var err error
+		if workflowAgent {
+			err = a.store.SetSuspendedWorkflowStepReason(ctx, attempt.RunID, attempt.Path, attempt.ID, reloadFailedReason(cause))
+		} else {
+			// A task agent's step waits through its interruption, and
+			// binds again when it is resumed (LEG-485).
+			err = a.store.ResumeWorkflowStep(ctx, attempt.RunID, attempt.Path, attempt.ID, *session)
+		}
+		if err != nil && !errors.Is(err, store.ErrWorkflowStateConflict) {
+			log.Printf("workflow: step %s of %s after a failed reload: %v", attempt.Path, attempt.RunID, err)
+		}
+		if a.bus != nil {
+			a.bus.PublishWorkflowChanged(attempt.RunID)
+		}
+	}
+	log.Printf("agent %s: reload could not start it again (%v); kept interrupted", session.TaskID, cause)
+	a.interruptedChanged()
+	return fmt.Errorf("%w; it was stopped, and is kept as interrupted: resume it to start it again", cause)
 }
 
 // workflowReloadingReason is what a step carries for the moment its agent
@@ -281,6 +352,13 @@ func (a *agentService) restartHandedOff(ctx context.Context, handedOff HandedOff
 		return fmt.Errorf("%w: this agent was handed off from %s; it keeps the account its handoff gave it", ErrAgentNotRestartable, main)
 	}
 	taskID := session.TaskID
+	held, err := a.store.HoldAgentSession(ctx, session.ID)
+	if err != nil {
+		return err
+	}
+	// Once the handoff stops the agent, the restart goes on to its end
+	// whether or not its caller waits for it.
+	ctx = context.WithoutCancel(ctx)
 	stopped := false
 	// A handoff workflow's agent comes back on its open step (LEG-722),
 	// held through the stop as a workflow agent's reload holds it.
@@ -300,13 +378,14 @@ func (a *agentService) restartHandedOff(ctx context.Context, handedOff HandedOff
 	if open != nil {
 		r.step = a.stepResume(*session, open, workflowStepOpenNote(open.attempt.Path, open.attempt.RunID))
 	}
-	err := handedOff.RestartHandedOff(ctx, taskID, r)
+	err = handedOff.RestartHandedOff(ctx, taskID, r)
 	if err != nil && !stopped && errors.Is(err, ErrAuthorNotResumable) {
 		// Refused before anything stopped: the agent runs on.
 		return fmt.Errorf("%w: %w", ErrAgentNotRestartable, err)
 	}
-	if err != nil && stopped && open != nil {
-		a.failInterruptedStep(ctx, open, "its agent could not be started again after a reload: "+reasonOf(err))
+	if err != nil && stopped {
+		workflowAgent := session.WorkflowRunID != "" || session.ExecutionKind == store.ExecutionWorkflowAgent
+		return a.keepFailedReload(ctx, held, session, open, workflowAgent, err)
 	}
 	return err
 }

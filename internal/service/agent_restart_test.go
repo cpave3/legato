@@ -274,3 +274,30 @@ func TestRestartAgentTellsTheAgentItWasReloaded(t *testing.T) {
 	// The tag is what makes the conversation draw it as Legato's message.
 	sentLineEventually(t, f.tmux, "task-r", "[legato reloaded] ")
 }
+
+// LEG-1035: a reload of an agent of its own whose new agent cannot start
+// keeps it interrupted, to resume, rather than gone.
+func TestAReloadThatCannotStartKeepsTheAgentInterrupted(t *testing.T) {
+	f := newRestartFixture(t)
+	ctx := context.Background()
+	f.reportedAgent(t, "task-r")
+	f.tmux.mu.Lock()
+	f.tmux.runInPaneErr = errors.New("tmux respawn-pane: lost server")
+	f.tmux.mu.Unlock()
+
+	if err := f.svc.(AgentRestarter).RestartAgent(ctx, "task-r", nil); err == nil || !strings.Contains(err.Error(), "lost server") {
+		t.Fatalf("err = %v; want why", err)
+	}
+	if interrupted := f.onlyInterrupted(t, "task-r"); !interrupted.Resumable {
+		t.Fatalf("interrupted = %+v; want it resumable", interrupted)
+	}
+	f.tmux.mu.Lock()
+	f.tmux.runInPaneErr = nil
+	f.tmux.mu.Unlock()
+	if err := f.svc.(InterruptedAgents).ResumeInterruptedAgent(ctx, "task-r", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.GetAgentSessionByTaskID(ctx, "task-r"); err != nil {
+		t.Fatalf("after resume: %v", err)
+	}
+}

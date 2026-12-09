@@ -68,9 +68,10 @@ func TestReloadingAWorkflowAgentKeepsItsStepAttempt(t *testing.T) {
 	}
 }
 
-// A reload whose new agent cannot start fails the step, which Retry starts
-// again, rather than leaving it suspended on nothing.
-func TestAReloadThatCannotStartFailsTheWorkflowStep(t *testing.T) {
+// A reload whose new agent cannot start keeps the agent interrupted, its
+// step suspended saying why, so Resume starts it on the same step
+// (LEG-1035), rather than leaving the step on an agent that is gone.
+func TestAReloadThatCannotStartKeepsTheWorkflowAgentInterrupted(t *testing.T) {
 	f := newRestartFixture(t)
 	ctx := context.Background()
 	workflows, attempt := f.startWorkflowAgent(t)
@@ -82,16 +83,103 @@ func TestAReloadThatCannotStartFailsTheWorkflowStep(t *testing.T) {
 	f.tmux.runInPaneErr = errors.New("tmux respawn-pane: lost server")
 	f.tmux.mu.Unlock()
 
-	if err := f.svc.(AgentRestarter).RestartAgent(ctx, before.TaskID, nil); err == nil {
-		t.Fatal("a reload that could not start reported success")
+	err = f.svc.(AgentRestarter).RestartAgent(ctx, before.TaskID, nil)
+	if err == nil || !strings.Contains(err.Error(), "lost server") || !strings.Contains(err.Error(), "interrupted") {
+		t.Fatalf("err = %v; want why, and that the agent is kept interrupted", err)
 	}
 
 	view, err := workflows.Show(ctx, attempt.RunID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := view.Attempts[0]; got.Status != "failed" || !strings.Contains(got.Error, "lost server") {
-		t.Fatalf("attempt = %+v; want it failed with why", got)
+	if got := view.Attempts[0]; got.Status != store.WorkflowSuspended || !strings.Contains(got.Error, "reload") || !strings.Contains(got.Error, "lost server") {
+		t.Fatalf("attempt = %+v; want it suspended, saying the reload could not start its agent", got)
+	}
+	interrupted := f.onlyInterrupted(t, before.TaskID)
+	if !interrupted.Resumable || interrupted.Workflow == nil || interrupted.Workflow.RunID != attempt.RunID {
+		t.Fatalf("interrupted = %+v; want it resumable on its step", interrupted)
+	}
+	if end := f.conversationRunEnd(t, before.TaskID); end != store.RunInterrupted {
+		t.Fatalf("run ended %q; want interrupted", end)
+	}
+
+	// Resume is one click: the same attempt waits on the new agent.
+	f.tmux.mu.Lock()
+	f.tmux.runInPaneErr = nil
+	f.tmux.mu.Unlock()
+	if err := f.svc.(InterruptedAgents).ResumeInterruptedAgent(ctx, before.TaskID, false); err != nil {
+		t.Fatal(err)
+	}
+	view, err = workflows.Show(ctx, attempt.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := f.store.GetAgentSessionByTaskID(ctx, before.TaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := view.Attempts[0]; len(view.Attempts) != 1 || got.Status != "waiting_agent" || *got.AgentSessionID != after.ID {
+		t.Fatalf("after resume: attempts %+v; want the one attempt waiting on session %d", view.Attempts, after.ID)
+	}
+}
+
+// LEG-1035: host network is refused for a workflow's agents, so a reload
+// that asks for it is refused before anything stops, and the agent and
+// its step go on as they were.
+func TestReloadWithHostNetworkIsRefusedForAWorkflowAgentBeforeItStops(t *testing.T) {
+	f, _ := hostNetworkFixture(t)
+	ctx := context.Background()
+	workflows, attempt := f.startWorkflowAgent(t)
+	before, err := f.store.GetAgentSessionByID(ctx, *attempt.AgentSessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = f.svc.(DockerHostNetworkSwitcher).RestartAgentSettingDockerHostNetwork(ctx, before.TaskID, nil, true)
+	if !errors.Is(err, ErrDockerHostNetwork) || !strings.Contains(err.Error(), "workflow") {
+		t.Fatalf("err = %v; want the host network refused for a workflow's agent", err)
+	}
+	now, err := f.store.GetAgentSessionByTaskID(ctx, before.TaskID)
+	if err != nil || now.ID != before.ID || !f.tmux.sessionAlive(before.TmuxSession) {
+		t.Fatalf("running session = %+v, %v; want %d still running", now, err, before.ID)
+	}
+	view, err := workflows.Show(ctx, attempt.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := view.Attempts[0]; got.Status != "waiting_agent" || view.Run.Status != "running" {
+		t.Fatalf("attempt %+v, run %s; want both going on", got, view.Run.Status)
+	}
+}
+
+// A reload goes on to the end once it has started to stop the agent, even
+// when whoever asked goes away (LEG-1035: a cancelled request left a step
+// suspended on an agent that was gone).
+func TestAReloadFinishesWhenItsCallerGoesAway(t *testing.T) {
+	f := newRestartFixture(t)
+	workflows, attempt := f.startWorkflowAgent(t)
+	before, err := f.store.GetAgentSessionByID(context.Background(), *attempt.AgentSessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	f.tmux.mu.Lock()
+	f.tmux.onKill = func(string) { cancel() }
+	f.tmux.mu.Unlock()
+
+	if err := f.svc.(AgentRestarter).RestartAgent(ctx, before.TaskID, nil); err != nil {
+		t.Fatalf("RestartAgent: %v", err)
+	}
+	view, err := workflows.Show(context.Background(), attempt.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := f.store.GetAgentSessionByTaskID(context.Background(), before.TaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := view.Attempts[0]; got.Status != "waiting_agent" || *got.AgentSessionID != after.ID || after.ID == before.ID {
+		t.Fatalf("attempt %+v; want it waiting on the new agent %d", got, after.ID)
 	}
 }
 
@@ -151,4 +239,14 @@ func TestReloadingAnOnTaskStepsAgentKeepsItsStep(t *testing.T) {
 	if len(view.Attempts) != 1 || got.Status != "waiting_agent" || got.AgentSessionID == nil || *got.AgentSessionID != after.ID {
 		t.Fatalf("attempt after reload = %+v; want it waiting on the new agent %d", got, after.ID)
 	}
+}
+
+// onlyInterrupted is the one interrupted agent listed, which is taskID's.
+func (f restartFixture) onlyInterrupted(t *testing.T, taskID string) InterruptedAgent {
+	t.Helper()
+	list, err := f.interrupted().ListInterruptedAgents(context.Background())
+	if err != nil || len(list) != 1 || list[0].TaskID != taskID {
+		t.Fatalf("interrupted agents = %+v, %v; want %s's alone", list, err, taskID)
+	}
+	return list[0]
 }
