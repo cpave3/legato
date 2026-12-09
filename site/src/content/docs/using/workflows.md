@@ -236,6 +236,7 @@ Version 1 executes steps in declaration order and supports these executors. Lega
   - With `optional: true`, the step carries on past a missing ticket, a status it cannot reach, an assignee no one matches, or a change Jira or Burnlite refuses. It succeeds and puts each problem in `warnings`. An outage, a timeout or a refused token still fails the step.
   - Outputs: `key`, `url`, `status` (after the step), `assignee` (the display name after the step; empty when unassigned), `changed` and `warnings`.
   - See [Jira](/legato/integrations/jira/#assign-a-ticket-and-move-it) and [Burnlite](/legato/integrations/burnlite/#claim-a-task-or-change-its-stage-from-a-workflow).
+- `command.run`: run a command with no agent, in a fresh clone or a folder, inside Legato's sandbox; only in a workflow in your own workflows folder. See [Running a command: command.run](#running-a-command-commandrun).
 - `repo.ensure`: prepare what a job works in. With an empty `with.repo` it does nothing and outputs `working_dir` as given in `with.working_dir`. With a repository (`owner/name`) it makes Legato's cache of it ready (cloning or fetching with the `github` credential, so a repository Legato cannot read fails here) and outputs `repo`, `ref` and `branch` for the agent step; giving both `repo` and `working_dir` is refused. `agent.run` with `with.repo` (and `with.ref`, `with.branch`) starts its agent in a fresh clone made for the agent's execution, on its own branch.
 - `agent.interview`, `learning.packet.prepare` and `learning.proposals.submit`: the steps of [Legato Learn](/legato/using/learn/), for your own workflows too. See [Learn steps](#learn-steps) below.
 
@@ -1801,6 +1802,56 @@ When the step is retried after its write landed, it does not write again or fail
 
 Inputs that do not fit the mode, such as `version` with `create`, `tags` with `append`, or both `body` and `body_path`, fail the step with `invalid_input`. A page that is missing fails it with `page_not_found`, and with no knowledge base set it fails with `knowledge_off`. Each failure's code is the step's `error_code`, for `on_failure` and a later step's `if:`.
 
+### Running a command: command.run
+
+`command.run` runs a command with no agent: a tool whose output is the answer, such as an analyser over a pull request, without the time, tokens and retelling an agent's run would cost. It is in the step picker's **Code** group.
+
+```yaml
+schema_version: 2
+name: codeeval-pr
+title: CodeEval a pull request
+inputs:
+  repo: {type: string, required: true}
+  pr_number: {type: integer, required: true}
+steps:
+  - id: analyse
+    title: Run CodeEval on the pull request
+    type: command.run
+    with:
+      repo: ${{ workflow.inputs.repo }}
+      pr_number: ${{ workflow.inputs.pr_number }}
+      ok_exit_codes: [0, 3]
+      run: |
+        "$HOME/.local/share/codeeval/current/codeeval" analyze --repo . \
+          --base "$(git merge-base HEAD "origin/$LEGATO_PR_BASE")" --target HEAD \
+          --summary "$LEGATO_STEP_OUT/report.md" --output "$LEGATO_STEP_OUT/report.json" \
+          --format none --cache-dir "$LEGATO_STEP_OUT/.cache"
+    outputs:
+      report: {type: file, path: report.md}
+      data: {type: file, path: report.json}
+```
+
+- **Only your own workflows run commands.** The workflow's file must be in your workflows folder (`~/.config/legato/workflows`). A workflow from a repository's `.legato/workflows`, a built-in, or a file linked into your folder from elsewhere fails the step with `command_not_allowed`. Otherwise a repository you clone could run commands on this machine.
+- **`run` is the command as written**, run with `sh -c`. It cannot be an expression, so a workflow that calls yours with `workflow.run` cannot choose what runs. What the command needs comes in its environment instead:
+  - `LEGATO_RUN_ID` and `LEGATO_STEP`;
+  - `LEGATO_REPO`;
+  - with `pr_number`, also `LEGATO_PR_NUMBER`, `LEGATO_PR_BASE` (the pull request's base branch, which the clone has as `origin/<base>`) and `LEGATO_PR_HEAD_SHA`;
+  - `LEGATO_STEP_OUT`, a folder for the files the step keeps.
+- **Where it runs.** With `repo`, the command runs in a fresh clone of the repository. Add `pr_number` for the pull request's head (a fork's included), `ref` for a branch, tag or commit, or `branch` for a branch on GitHub. With none of them, the clone is of the default branch. Legato removes the clone when the command ends, however it ends. With `working_dir` (for example, an earlier agent step's `working_dir` output), the command runs in that folder, which it can read but not change.
+- **In the sandbox, with nobody watching.** The command runs in Legato's sandbox, whether or not your agents do:
+  - It has no network and no credentials: it cannot push, post or fetch, so Legato fetches the pull request and its base before the command starts.
+  - It sees its checkout, a `/tmp` and home of its own, and your toolchains read-only (`~/.local/bin`, `~/go/bin`, `~/.cargo/bin`, mise's and rustup's folders, CodeEval's in `~/.local/share/codeeval`, and the rest an agent's sandbox shows). Its `PATH` is `~/.local/bin`, `~/go/bin` and `~/.cargo/bin`, then the system's folders.
+  - It does not see the rest of your home folder, your environment, or your build caches.
+  - With no sandbox on this machine, the step fails with `sandbox_unavailable`.
+- **`timeout`** is how long it may run: `10m` when empty, at most `2h`. Past it the command is stopped and the step fails with `timeout`.
+- **`ok_exit_codes`** are the exit codes that count as success: `[0]` when empty. A tool that exits non-zero to say it found something, as CodeEval exits 3 when its check fails, lists that code too. Any other exit code fails the step with `command_failed`, naming the last line it wrote to stderr.
+- **Outputs.** The step's outputs are:
+  - `exit_code`, `stdout` and `stderr`, each cut at 64 KiB;
+  - the files it declares, each a `file` output whose `path` is under `LEGATO_STEP_OUT`. They are kept as the run's files, which the run's page shows (Markdown is shown as a page), and a later step can read them, as `knowledge.write`'s `body_path` does.
+
+  A command that does not leave a declared file fails the step with `output_missing`. On a failure, `exit_code`, `stdout` and `stderr` are still outputs, so a step after one with `on_failure: continue` can read them.
+- If Legato stops while a command runs, the step fails with `command_interrupted` once the command's time is up, and its clone is removed. **Retry** runs it again.
+
 ## Managed hooks in workflows
 
 A workflow's agents get the [managed hooks](/legato/agent-tools/managed-hooks/) they would get if you started them by hand. A workflow file can leave some out, in either schema version:
@@ -1869,13 +1920,13 @@ File outputs must match the definition's resolved declared path and resolve bene
 
 Workflow JSON outputs have a 10 MiB size limit and maximum depth of 32; input JSON is type-checked but does not yet apply those limits. Definition templates are intentionally not a general expression or shell language. The deterministic PR executor uses an exact head SHA and head repository identity, including fork PRs, rather than trusting a branch name.
 
-Workflow prompts may ask agents to invoke local skills and tools. Some steps change things outside Legato themselves: `chat.message.send` and the chat reactions post to Slack or Discord, `ticket.create`, `ticket.comment`, `ticket.update` and `burnlite.task.close` write to Jira or Burnlite, and the review loop posts to GitHub as its Apps. Anything else an agent does outside Legato is what its prompt asks of it, within its sandbox and the credential rules.
+Workflow prompts may ask agents to invoke local skills and tools. Some steps change things outside Legato themselves: `chat.message.send` and the chat reactions post to Slack or Discord, `ticket.create`, `ticket.comment`, `ticket.update` and `burnlite.task.close` write to Jira or Burnlite, and the review loop posts to GitHub as its Apps. Anything else an agent does outside Legato is what its prompt asks of it, within its sandbox and the credential rules. A `command.run` step runs a command on this machine, so only a workflow in your own workflows folder may have one, and the command runs in the sandbox with no network or credential.
 
 ### Runs an eval starts
 
 An eval can start a run of a workflow to measure it: a shadow run beside a real one, or a pure trial on a case. In such a run every step type behaves as declared for it, and nothing reaches people or other systems:
 
-- Steps that only read (`task.context`, `tickets.list`, `tasks.list`, the knowledge reads, `plan.read`, `chat.thread.read`, `github.pr.wait`, `repo.ensure`) run as usual. So does `workflow.run`, whose child runs the same way.
+- Steps that only read (`task.context`, `tickets.list`, `tasks.list`, the knowledge reads, `plan.read`, `chat.thread.read`, `github.pr.wait`, `repo.ensure`) run as usual. So does `command.run`, which has no network or credential and throws its clone away. So does `workflow.run`, whose child runs the same way.
 - Steps that would send something are **captured**: `chat.message.send` (with no buttons posted), the chat reactions, `ticket.create`, `ticket.comment`, `ticket.update` (which still reads the ticket), `burnlite.task.close`, `ticket.import`, and the board steps on any card but the run's own. Each records what it would have sent, and its outputs are **stand-ins** such as `captured:wr-…/post`, so later steps go on as the real run would: a `chat.thread.read` of a captured message reads it back.
 - Agent steps run on the run's own task only; one that names another card is refused.
 - Everything else is refused, and the step fails naming its type: `knowledge.write`, `plan.publish`, Learn, GitHub pull-request writes and the review loop, refine, `gate`, `handoff.agent`, `agent.interview` and the cleanup steps. A step type Legato adds later is refused until it declares what it does in such a run.
@@ -1911,6 +1962,6 @@ The **Runs** list, a run's page and graph, and the **Workflows** tab update by t
 
 ## Limits
 
-Schema version 1 runs steps one after another. It has no branching graphs of steps, no parallel steps, no schedules, no shell plugins, no approval gates beyond manual steps, and no steps that publish to outside services except `github.pr.review_passes`, which posts its review passes to GitHub as the reviewer App.
+Schema version 1 runs steps one after another. It has no branching graphs of steps, no parallel steps, no schedules, no shell commands but `command.run`'s, no approval gates beyond manual steps, and no steps that publish to outside services except `github.pr.review_passes`, which posts its review passes to GitHub as the reviewer App.
 
 Internals (the HTTP API, how runs and artifacts are stored, how the web UI is kept up to date) are in [docs/ai/workflows.md](https://github.com/cpave3/legato/blob/main/docs/ai/workflows.md) on GitHub.

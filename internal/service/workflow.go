@@ -55,6 +55,10 @@ type ResolvedWorkflowStep struct {
 	// "" for a run that is no trial: an agent step starts a trial's agent
 	// (trialSpawnOptions).
 	TrialMode string
+	// DefinitionSource is the file the run's workflow was read from, ""
+	// for one that has none (a built-in); command.run runs only for a file
+	// in the operator's own workflows folder (LEG-1033).
+	DefinitionSource string
 	// TrialDir is a pure trial's world, the folder an agent step that names
 	// none starts its agent in (LEG-927, placeInTrialWorld); "" otherwise.
 	TrialDir string
@@ -157,6 +161,10 @@ func NewWorkflowServiceWithOutputs(s *store.Store, executors []WorkflowExecutor,
 		}
 	}
 	service := &WorkflowService{store: s, executors: registry, collector: NewWorkflowOutputCollector(s, dataDir)}
+	// A command settles its own step when it ends (LEG-1033).
+	if command, ok := registry[CommandRunStepType].(*CommandRunExecutor); ok {
+		command.workflows = service
+	}
 	// An executor that makes files of its own keeps them as the run's
 	// (plan.read).
 	for _, executor := range executors {

@@ -12,7 +12,7 @@ import (
 // and here.
 var acceptedStepTypes = []string{
 	"agent.compact", "agent.dispatch", "agent.interview", "agent.message", "agent.run", "agent.stop",
-	"burnlite.task.close", "chat.message.send", "chat.reaction.add", "chat.reaction.remove", "chat.thread.read", "chimera.session.remove", "file.remove",
+	"burnlite.task.close", "chat.message.send", "chat.reaction.add", "chat.reaction.remove", "chat.thread.read", "chimera.session.remove", "command.run", "file.remove",
 	"gate",
 	"github.pr.prepare", "github.pr.ready", "github.pr.review.brief", "github.pr.review.close", "github.pr.review.confirm", "github.pr.review.open", "github.pr.review.pass", "github.pr.review.wait", "github.pr.review_passes", "github.pr.wait", "handoff.agent",
 	"knowledge.read", "knowledge.search", "knowledge.write",

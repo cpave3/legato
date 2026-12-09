@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	gh "github.com/cpave3/legato/internal/engine/github"
 	"os"
 	"path/filepath"
 	"strings"
@@ -61,22 +62,60 @@ const prWaitInterval = 2 * time.Minute
 // plan change on its own bus is read at once.
 const planPublishInterval = 30 * time.Second
 
-// lazyPRStates reads pull requests with a GitHub client made on first use.
-type lazyPRStates struct {
+// lazyGitHub is a GitHub client made on first use, so a command that
+// reads no pull request never asks gh for a token.
+type lazyGitHub struct {
 	cfg    *config.Config
 	once   sync.Once
-	states service.GitHubPRStates
+	client *gh.Client
 	err    error
 }
 
-func (l *lazyPRStates) PullRequestState(ctx context.Context, repo string, number int) (service.PRState, error) {
+func (l *lazyGitHub) get() (*gh.Client, error) {
 	l.once.Do(func() {
-		l.states.Client, _, l.err = buildGitHubClient(l.cfg, nil)
+		l.client, _, l.err = buildGitHubClient(l.cfg, nil)
 	})
-	if l.err != nil {
-		return service.PRState{}, l.err
+	return l.client, l.err
+}
+
+// withGitHub calls read with the client, once it is made.
+func withGitHub[T any](l *lazyGitHub, read func(*gh.Client) (T, error)) (T, error) {
+	client, err := l.get()
+	if err != nil {
+		var zero T
+		return zero, err
 	}
-	return l.states.PullRequestState(ctx, repo, number)
+	return read(client)
+}
+
+// lazyPRStates reads pull requests' states for github.pr.wait.
+type lazyPRStates struct{ github *lazyGitHub }
+
+func (l lazyPRStates) PullRequestState(ctx context.Context, repo string, number int) (service.PRState, error) {
+	return withGitHub(l.github, func(client *gh.Client) (service.PRState, error) {
+		return service.GitHubPRStates{Client: client}.PullRequestState(ctx, repo, number)
+	})
+}
+
+// lazyCommandPRs reads pull requests for command.run steps (LEG-1033).
+type lazyCommandPRs struct{ github *lazyGitHub }
+
+func (l lazyCommandPRs) CommandPR(ctx context.Context, repo string, number int) (service.CommandPR, error) {
+	return withGitHub(l.github, func(client *gh.Client) (service.CommandPR, error) {
+		return service.GitHubCommandPRs{Client: client}.CommandPR(ctx, repo, number)
+	})
+}
+
+// commandRunExecutor is command.run (LEG-1033): commands in a plugin
+// action's sandbox, in clones of the repository cache, for workflows in
+// the operator's own workflows folder only.
+func commandRunExecutor(cfg *config.Config, repos *service.RepositoryService, github *lazyGitHub) *service.CommandRunExecutor {
+	var clones service.CommandClones
+	if repos != nil {
+		clones = repos
+	}
+	global, _ := workflowDirs()
+	return service.NewCommandRunExecutor(pluginSandbox(cfg), clones, lazyCommandPRs{github: github}, global)
 }
 
 func buildWorkflowService(db *store.Store, cfg *config.Config, opts workflowRuntimeOptions) (*service.WorkflowService, error) {
@@ -98,9 +137,11 @@ func buildWorkflowService(db *store.Store, cfg *config.Config, opts workflowRunt
 			prSvc = service.NewPRTrackingServiceWithInspector(db, bus, client, 10*time.Minute, 10*time.Minute, checkoutInspector(), githubRepositoryMappings(cfg)...)
 		}
 	}
-	// The GitHub client is made when a github.pr.wait step first reads a
-	// pull request, so a command that runs none never asks gh for a token.
-	prWait := service.NewPRWaitExecutor(&lazyPRStates{cfg: cfg})
+	// The GitHub client is made when a github.pr.wait or command.run step
+	// first reads a pull request, so a command that runs none never asks gh
+	// for a token.
+	github := &lazyGitHub{cfg: cfg}
+	prWait := service.NewPRWaitExecutor(lazyPRStates{github: github})
 	learningSvc := configuredLearningService(cfg, db, bus, service.NewProjectIdentityResolver(checkoutInspector()))
 	agentSvc := opts.Agents
 	if agentSvc == nil {
@@ -142,7 +183,7 @@ func buildWorkflowService(db *store.Store, cfg *config.Config, opts workflowRunt
 	if opts.Repos != nil {
 		repoCache = opts.Repos
 	}
-	executors = append(executors, service.NewRepoEnsureExecutor(repoCache))
+	executors = append(executors, service.NewRepoEnsureExecutor(repoCache), commandRunExecutor(cfg, opts.Repos, github))
 	// The refine steps (LEG-762): critics in the card's slots, their state in
 	// the data folder.
 	// Each round's text is a revision of a plan on the card.

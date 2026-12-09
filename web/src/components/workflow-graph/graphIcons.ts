@@ -1,4 +1,4 @@
-import { ArrowRightLeft, AtSign, Handshake, BookOpen, Bot, CircleStop, Clock, Columns3, FileText, FileX, FolderSearch, FolderX, GitBranch, GitPullRequest, Hand, ListFilter, MessageCircle, MessageSquarePlus, MessageSquareQuote, MessageSquareShare, MessageSquareText, MessageSquareWarning, MessagesSquare, MousePointerClick, Repeat, Send, Shrink, Smile, SmilePlus, StickyNote, Tag, TicketCheck, TicketPlus, Tickets, Trash2, UserCheck, Workflow, type LucideIcon } from "lucide-react"
+import { ArrowRightLeft, AtSign, Handshake, BookOpen, Bot, CircleStop, Clock, Columns3, FileText, FileX, FolderSearch, FolderX, GitBranch, GitPullRequest, Hand, ListFilter, MessageCircle, MessageSquarePlus, MessageSquareQuote, MessageSquareShare, MessageSquareText, MessageSquareWarning, MessagesSquare, MousePointerClick, Repeat, Send, Shrink, Smile, SmilePlus, SquareTerminal, StickyNote, Tag, TicketCheck, TicketPlus, Tickets, Trash2, UserCheck, Workflow, type LucideIcon } from "lucide-react"
 
 // The icon of each step type and trigger kind, as the graph's nodes draw
 // them; one it does not know gets Workflow's.
@@ -22,6 +22,7 @@ export const stepIcons: Record<string, LucideIcon> = {
   "github.pr.prepare": GitPullRequest,
   "github.pr.review_passes": Repeat,
   "repo.ensure": GitBranch,
+  "command.run": SquareTerminal,
   "worktree.remove": FolderX,
   "file.remove": FileX,
   "chimera.session.remove": Trash2,
