@@ -60,8 +60,8 @@ func (s *Store) InsertPlanRevisionWithOrigins(ctx context.Context, plan Plan, re
 		return err
 	}
 	if _, err := tx.NamedExecContext(ctx, `
-		INSERT INTO plan_revisions (id, plan_id, revision, markdown, manifest_json, images, execution_id)
-		VALUES (:id, :plan_id, :revision, :markdown, :manifest_json, :images, :execution_id)`, revision); err != nil {
+		INSERT INTO plan_revisions (id, plan_id, revision, markdown, manifest_json, images, designs, execution_id)
+		VALUES (:id, :plan_id, :revision, :markdown, :manifest_json, :images, :designs, :execution_id)`, revision); err != nil {
 		return err
 	}
 	for _, question := range questions {

@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { PlanPage } from "../PlanPage"
-import type { PlanComment, PlanQuestion, PlanRevision } from "../../lib/plan"
+import type { PlanComment, PlanDesign, PlanQuestion, PlanRevision } from "../../lib/plan"
 
 const { refresh, addPlanComment, updatePlanComment, askPlanQuestion, respondToPlanQuestion, planAction, initializeMermaid, renderMermaid, renderWiremark } = vi.hoisted(() => ({
   refresh: vi.fn(async () => undefined),
@@ -25,6 +25,7 @@ const planData = {
   plan: { id:"pl-1", task_id:"T-1", name:"", title:"Block comments", summary:"", status:"proposed", latest_revision:1, created_at:"", updated_at:"", kind:"plan" as string },
   revision: { id:"rev-1", plan_id:"pl-1", revision:1, markdown, manifest_json:"{}", created_at:"" },
   questions: [] as PlanQuestion[], responses: [], comments: [] as PlanComment[], messages: [],
+  designs: undefined as PlanDesign[] | undefined, content_origin: undefined as string | undefined,
 }
 
 vi.mock("mermaid",()=>({default:{initialize:initializeMermaid,render:renderMermaid}}))
@@ -49,6 +50,8 @@ beforeEach(()=>{
   planRevisions=[]
   planData.comments=[]
   planData.questions=[]
+  planData.designs=undefined
+  planData.content_origin=undefined
   refresh.mockClear(); addPlanComment.mockReset(); updatePlanComment.mockReset(); askPlanQuestion.mockReset(); respondToPlanQuestion.mockReset(); planAction.mockReset(); renderMermaid.mockReset(); renderWiremark.mockReset()
   renderMermaid.mockResolvedValue({svg:"<svg><text>Rendered diagram</text></svg>"})
   renderWiremark.mockReturnValue({svg:"<svg><text>Rendered mockup</text></svg>",diagnostics:[]})
@@ -510,5 +513,87 @@ describe("PlanPage on the shared system (LEG-857)", () => {
     expect(screen.getByLabelText("General comment").tagName).toBe("TEXTAREA")
     expect(screen.getByText("Ask the agent", {selector: "label"})).toBeTruthy()
     expect(screen.getByLabelText("Ask the agent").tagName).toBe("TEXTAREA")
+  })
+})
+
+describe("PlanPage design embeds",()=>{
+  const fence="```design\nname: sidebar\nframes: [phone]\n```"
+  const sidebar=(over:Partial<PlanDesign>={}):PlanDesign=>({
+    name:"sidebar",design_id:"dz-1",title:"Sidebar",status:"proposed",revision:1,latest_revision:1,
+    frames:[
+      {id:"desktop",name:"Desktop",entry:"d.html",width:1280,height:800,url:"/r/dr-abc/d.html"},
+      {id:"phone",name:"Phone",entry:"p.html",width:390,height:844,url:"/r/dr-abc/p.html"},
+    ],...over,
+  })
+  beforeEach(()=>{
+    planData.revision.markdown=`# Sidebar\n\n${fence}\n`
+    planData.designs=[sidebar()]
+    planData.content_origin="https://legato.local:3081"
+  })
+
+  it("draws the named frames in a sandboxed frame from the content origin",()=>{
+    renderPage()
+    const embed=screen.getByRole("region",{name:"Design Sidebar"})
+    const frames=within(embed).getAllByTitle(/^Design frame:/)
+    expect(frames).toHaveLength(1)
+    const frame=frames[0]
+    expect(frame.getAttribute("title")).toBe("Design frame: Phone")
+    expect(frame.getAttribute("src")).toBe("https://legato.local:3081/r/dr-abc/p.html")
+    expect(frame.getAttribute("sandbox")).toBe("allow-scripts")
+    expect(frame.hasAttribute("srcdoc")).toBe(false)
+    expect(within(embed).getByText("Phone")).toBeTruthy()
+    expect(within(embed).queryByText("Desktop")).toBeNull()
+  })
+
+  it("links to the design's canvas at the pinned revision",()=>{
+    renderPage()
+    const link=within(screen.getByRole("region",{name:"Design Sidebar"})).getByRole("link",{name:"Open in Designs"})
+    expect(link.getAttribute("href")).toBe("/designs/dz-1?revision=1")
+    expect(screen.queryByText(/newer revision/)).toBeNull()
+  })
+
+  it("says when the design has a newer revision, with a link to it",()=>{
+    planData.designs=[sidebar({latest_revision:3})]
+    renderPage()
+    expect(screen.getByText(/This design has a newer revision, 3/)).toBeTruthy()
+    expect(screen.getByRole("link",{name:"See revision 3"}).getAttribute("href")).toBe("/designs/dz-1")
+    expect(screen.getByRole("link",{name:"Open in Designs"}).getAttribute("href")).toBe("/designs/dz-1?revision=1")
+  })
+
+  it("shows every frame when the block names none, and opens one large",()=>{
+    planData.revision.markdown="# Sidebar\n\n```design\nname: sidebar\n```\n"
+    renderPage()
+    expect(screen.getAllByTitle(/^Design frame:/)).toHaveLength(2)
+    fireEvent.click(screen.getByRole("button",{name:"Open frame Desktop large"}))
+    const dialog=screen.getByRole("dialog",{name:"Desktop, large"})
+    const large=within(dialog).getByTitle("Design frame: Desktop")
+    expect(large.getAttribute("sandbox")).toBe("allow-scripts")
+    expect(large.getAttribute("src")).toBe("https://legato.local:3081/r/dr-abc/d.html")
+    fireEvent.click(within(dialog).getByRole("button",{name:"Close frame"}))
+    expect(screen.queryByRole("dialog",{name:"Desktop, large"})).toBeNull()
+  })
+
+  it("takes a comment on the block, as an image does",async()=>{
+    const characterStart=planData.revision.markdown.indexOf(fence)
+    const byteStart=new TextEncoder().encode(planData.revision.markdown.slice(0,characterStart)).length
+    const byteEnd=byteStart+new TextEncoder().encode(fence).length
+    renderPage()
+    fireEvent.click(screen.getByRole("button",{name:"Comment on design sidebar"}))
+    fireEvent.change(screen.getByLabelText("Comment on selected block"),{target:{value:"Make the phone sidebar wider"}})
+    fireEvent.keyDown(screen.getByLabelText("Comment on selected block"),{key:"Enter",metaKey:true})
+    await waitFor(()=>expect(addPlanComment).toHaveBeenCalledWith("","pl-1",{
+      body:"Make the phone sidebar wider",selection_start:byteStart,selection_end:byteEnd,selected_text:fence,
+    }))
+  })
+
+  it("says why no frame shows without a content origin, or after the design is withdrawn",()=>{
+    planData.content_origin=""
+    const view=renderPage()
+    expect(screen.getByText(/content origin is not listening/)).toBeTruthy()
+    expect(screen.queryAllByTitle(/^Design frame:/)).toHaveLength(0)
+    view.unmount()
+    planData.designs=[{name:"sidebar",design_id:"dz-1",revision:2,missing:true}]
+    renderPage()
+    expect(screen.getByText(/has been withdrawn/)).toBeTruthy()
   })
 })

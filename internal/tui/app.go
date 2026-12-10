@@ -309,6 +309,7 @@ func (a *App) SetDesignService(svc DesignLister) { a.designSvc = svc }
 func (a *App) SetPlanService(svc plan.Service) {
 	a.planSvc = svc
 	a.planView = plan.New(svc)
+	a.planView.SetWebURL(a.webURL)
 }
 
 func (a *App) SetWorkflowTriggerCoordinator(coordinator *service.WorkflowTriggerCoordinator, repositories []workflowengine.RepositoryPreset) {
@@ -321,6 +322,7 @@ func (a *App) SetWorkflowTriggerCoordinator(coordinator *service.WorkflowTrigger
 func (a *App) SetWebURL(url string) {
 	a.webURL = strings.TrimRight(url, "/")
 	a.attentionView.SetWebURL(a.webURL)
+	a.planView.SetWebURL(a.webURL)
 }
 
 func (a *App) SetTaskWorkflowLauncher(launcher TaskWorkflowLauncher) {

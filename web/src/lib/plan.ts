@@ -1,3 +1,4 @@
+import type { DesignFrame } from "./design"
 import type { DocumentImage } from "./documentImages"
 import { apiFetch } from "./api"
 
@@ -25,8 +26,15 @@ export interface PlanComment { id:string; revision_id:string; body:string; selec
   author_kind?:PlanCommentAuthor; severity?:string; title?:string; detail?:string; finding_id?:string; round?:number; resolution?:string; resolution_quote?:string }
 export const isCriticComment = (comment:PlanComment) => comment.author_kind === "critic"
 export interface PlanMessage { id:number; thread_id:string; kind:"question"|"answer"; author:"user"|"agent"; body:string; delivered_at?:string; created_at:string }
+// A design the revision's design blocks embed (LEG-1051), at the revision
+// pinned when the plan revision was submitted: every frame of it (a block
+// shows those it names) and the design's latest revision. missing is a
+// design withdrawn since.
+export interface PlanDesign { name:string; design_id?:string; title?:string; status?:string; revision?:number; latest_revision?:number; frames?:DesignFrame[]; missing?:boolean }
 // images are the image files the revision's Markdown shows; message_images those of each message, by message ID.
-export interface PlanView { plan:Plan; revision:PlanRevision; questions:PlanQuestion[]; responses:PlanResponse[]; comments:PlanComment[]; messages:PlanMessage[]; images?:DocumentImage[]; message_images?:Record<number, DocumentImage[]> }
+// designs are the designs it embeds, whose frames load from content_origin
+// (empty when the design content origin does not listen).
+export interface PlanView { plan:Plan; revision:PlanRevision; questions:PlanQuestion[]; responses:PlanResponse[]; comments:PlanComment[]; messages:PlanMessage[]; images?:DocumentImage[]; message_images?:Record<number, DocumentImage[]>; designs?:PlanDesign[]; content_origin?:string }
 export interface PlanOption { id:string; label:string; description?:string }
 
 async function json<T>(response:Response):Promise<T> { if (!response.ok) throw new Error(await response.text() || response.statusText); return response.json() as Promise<T> }

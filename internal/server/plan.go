@@ -102,8 +102,16 @@ func (s *Server) planHandler() http.HandlerFunc {
 			s.writePlanError(w, err)
 			return
 		}
-		s.writeJSON(w, http.StatusOK, view)
+		s.writeJSON(w, http.StatusOK, planResponse{PlanView: view, ContentOrigin: s.designContentOrigin(r)})
 	}
+}
+
+// planResponse is a plan as GET /api/plans/{id} reads it: with the design
+// content origin its embedded designs' frames load from (LEG-1051), empty
+// when the content origin does not listen.
+type planResponse struct {
+	*service.PlanView
+	ContentOrigin string `json:"content_origin"`
 }
 
 func (s *Server) planRevisionsHandler() http.HandlerFunc {

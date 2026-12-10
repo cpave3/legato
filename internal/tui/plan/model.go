@@ -73,9 +73,16 @@ type Model struct {
 	err            error
 	info           string
 	width, height  int
+	// webURL is where the web UI is served, for the link a design a plan
+	// embeds is opened at; empty when unknown.
+	webURL string
 }
 
 func New(svc Service) Model { return Model{svc: svc} }
+
+// SetWebURL is where the web UI is served, so a design the plan embeds
+// names the address of its canvas.
+func (m *Model) SetWebURL(url string) { m.webURL = url }
 func (m *Model) SetSize(w, h int) {
 	m.width = w
 	m.height = h
@@ -293,9 +300,12 @@ func (m *Model) refresh() {
 	if m.view == nil {
 		return
 	}
-	rendered, err := glamour.Render(m.view.Revision.Markdown, "dark")
+	// A design block is a line naming the design, its revision and frames,
+	// and where to open it: the terminal draws no frame.
+	markdown := service.PlanMarkdownForTerminal(m.view.Revision.Markdown, m.view.Designs, m.webURL)
+	rendered, err := renderMarkdown(markdown, m.viewport.Width)
 	if err != nil {
-		rendered = m.view.Revision.Markdown
+		rendered = markdown
 	}
 	var b strings.Builder
 	b.WriteString(rendered)
@@ -334,6 +344,19 @@ func (m *Model) refresh() {
 	}
 	m.viewport.SetContent(b.String())
 }
+// renderMarkdown wraps at the reader's width, so a design's address stays
+// on one line where it fits.
+func renderMarkdown(markdown string, width int) (string, error) {
+	if width <= 0 {
+		return glamour.Render(markdown, "dark")
+	}
+	renderer, err := glamour.NewTermRenderer(glamour.WithStandardStyle("dark"), glamour.WithWordWrap(width))
+	if err != nil {
+		return "", err
+	}
+	return renderer.Render(markdown)
+}
+
 func (m Model) hotkeyFooter(mode hotkey.Mode) string {
 	bindings := hotkey.DefaultRegistry().Bindings(hotkey.Context{Page: hotkey.PagePlans, Mode: mode}, hotkey.ShortcutBar)
 	parts := make([]string, 0, len(bindings))

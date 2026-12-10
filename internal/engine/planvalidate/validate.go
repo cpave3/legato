@@ -81,30 +81,36 @@ func lineAtOffset(source []byte, offset int) int {
 }
 
 func hasClosingFence(source []byte, openingLine int) bool {
+	return closingFenceLine(source, openingLine) > 0
+}
+
+// closingFenceLine is the one-based line of the fence that closes the one
+// opened at openingLine, 0 when none does.
+func closingFenceLine(source []byte, openingLine int) int {
 	lines := bytes.Split(source, []byte("\n"))
 	if openingLine < 1 || openingLine > len(lines) {
-		return false
+		return 0
 	}
 	opener := bytes.TrimLeft(lines[openingLine-1], " \t")
 	if len(opener) < 3 || (opener[0] != '`' && opener[0] != '~') {
-		return false
+		return 0
 	}
 	marker := opener[0]
 	length := 0
 	for length < len(opener) && opener[length] == marker {
 		length++
 	}
-	for _, line := range lines[openingLine:] {
+	for i, line := range lines[openingLine:] {
 		candidate := bytes.TrimSpace(line)
 		count := 0
 		for count < len(candidate) && candidate[count] == marker {
 			count++
 		}
 		if count >= length && len(bytes.TrimSpace(candidate[count:])) == 0 {
-			return true
+			return openingLine + i + 1
 		}
 	}
-	return false
+	return 0
 }
 
 func FormatDiagnostic(path string, diagnostic Diagnostic) string {

@@ -744,7 +744,11 @@ type ReviewPassPlan struct {
 	Markdown   string `db:"markdown" json:"markdown"`
 	// Images is the captured revision's image files, as the service encodes
 	// them.
-	Images    string `db:"images" json:"-"`
+	Images string `db:"images" json:"-"`
+	// Designs is the designs the Markdown's design blocks embed, pinned to
+	// the revision each had at submit, as the service encodes them
+	// (LEG-1051); empty when it embeds none.
+	Designs   string `db:"designs" json:"-"`
 	CreatedAt string `db:"created_at" json:"created_at"`
 }
 
@@ -895,7 +899,11 @@ type PlanRevision struct {
 	ManifestJSON string `db:"manifest_json" json:"manifest_json"`
 	// Images is the image files the Markdown shows, as the service encodes
 	// them: the path the Markdown names and the stored copy's file name.
-	Images    string `db:"images" json:"-"`
+	Images string `db:"images" json:"-"`
+	// Designs is the designs the Markdown's design blocks embed, pinned to
+	// the revision each had at submit, as the service encodes them
+	// (LEG-1051); empty when it embeds none.
+	Designs   string `db:"designs" json:"-"`
 	CreatedAt string `db:"created_at" json:"created_at"`
 	// ExecutionID is the execution whose agent submitted this revision,
 	// nil when none did.

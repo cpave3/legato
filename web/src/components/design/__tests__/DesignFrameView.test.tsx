@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { DesignFrameView, FRAME_LOAD_TIMEOUT_MS, type FrameControls } from "../DesignFrameView"
+import { DesignFrameView, type FrameControls } from "../DesignFrameView"
+import { FRAME_LOAD_TIMEOUT_MS } from "../useFrameLoad"
 import type { DesignFrame } from "../../../lib/design"
 
 const frame: DesignFrame = { id: "f1", name: "Phone", entry: "phone.html", width: 390, height: 844, url: "/r/dr-0123/phone.html" }
