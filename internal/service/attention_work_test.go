@@ -533,7 +533,9 @@ func TestUntiedThreadsThatWait(t *testing.T) {
 	f.stepStatus("wr-manual", "work", "worktree.remove", "waiting_manual", `{}`)
 	f.stepStatus("wr-paused", "work", "agent.run", "paused", `{}`)
 	f.exec(`UPDATE workflow_runs SET status = 'failed', error = 'exit 1', completed_at = datetime('now', '-1 day') WHERE id = 'wr-failed'`)
-	f.exec(`UPDATE workflow_runs SET status = 'failed', completed_at = datetime('now', '-17 days') WHERE id = 'wr-failed-old'`)
+	// From the fixture's clock, not the database's: a real now drifts into
+	// the 7 days the fixture's clock lists.
+	f.exec(`UPDATE workflow_runs SET status = 'failed', completed_at = ? WHERE id = 'wr-failed-old'`, f.now.Add(-17*24*time.Hour).UTC().Format("2006-01-02 15:04:05"))
 	stuck := f.loop(store.ReviewLoop{RunID: "wr-loop", HostTask: "own-wr-loop"}, store.ReviewLoopPR{Number: 7})
 	held := f.loop(store.ReviewLoop{RunID: "wr-held", HostTask: "own-wr-held"}, store.ReviewLoopPR{Number: 8})
 	f.exec(`UPDATE review_loops SET phase = 'stuck', reason = 'pass 3 did not converge' WHERE id = ?`, stuck)
