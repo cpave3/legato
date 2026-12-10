@@ -16,7 +16,7 @@ type listening struct {
 	events []VoiceListenerEvent
 }
 
-func listen(t *testing.T, whisper *fakeTranscriber, partials bool) *listening {
+func openMic(t *testing.T, whisper *fakeTranscriber, partials bool) *listening {
 	t.Helper()
 	got := &listening{}
 	got.l = NewVoiceListener(VoiceListenerOptions{Transcription: whisper, Pause: 600 * time.Millisecond, Partials: partials}, func(ev VoiceListenerEvent) {
@@ -75,7 +75,7 @@ func (g *listening) kinds() map[string]int {
 func TestAnOpenMicHearsATurnOnceThePauseEnds(t *testing.T) {
 	t.Parallel()
 	whisper := &fakeTranscriber{}
-	g := listen(t, whisper, false)
+	g := openMic(t, whisper, false)
 	g.speak(1000)
 	g.quiet(800)
 	if got := g.heard(t, 1); len(got) != 1 || got[0] != "turn the lights off" {
@@ -89,7 +89,7 @@ func TestAnOpenMicHearsATurnOnceThePauseEnds(t *testing.T) {
 func TestAnOpenMicKeepsListeningAfterATurn(t *testing.T) {
 	t.Parallel()
 	whisper := &fakeTranscriber{text: func(bytes int) string { return fmt.Sprintf("%d bytes", bytes) }}
-	g := listen(t, whisper, false)
+	g := openMic(t, whisper, false)
 	g.speak(1000)
 	g.quiet(800)
 	g.speak(1600) // a turn of another length, so its text differs
@@ -103,7 +103,7 @@ func TestAnOpenMicKeepsListeningAfterATurn(t *testing.T) {
 func TestSpeechThatResumesAfterTheBoundaryIsOneTurn(t *testing.T) {
 	t.Parallel()
 	whisper := &fakeTranscriber{text: func(bytes int) string { return fmt.Sprintf("%d bytes", bytes) }}
-	g := listen(t, whisper, false)
+	g := openMic(t, whisper, false)
 	g.speak(1000)
 	g.quiet(450) // past the 400 ms boundary, short of the pause
 	g.speak(1000)
@@ -123,7 +123,7 @@ func TestSpeechThatResumesAfterTheBoundaryIsOneTurn(t *testing.T) {
 func TestPartialWordsComeWhileSpeaking(t *testing.T) {
 	t.Parallel()
 	whisper := &fakeTranscriber{}
-	g := listen(t, whisper, true)
+	g := openMic(t, whisper, true)
 	// Speech arrives in real time; the test waits for the words while the
 	// turn goes on, as a device would still be sending.
 	g.speak(1500)
@@ -141,7 +141,7 @@ func TestPartialWordsComeWhileSpeaking(t *testing.T) {
 func TestAClosedListenerSaysNothingMore(t *testing.T) {
 	t.Parallel()
 	whisper := &fakeTranscriber{gate: make(chan struct{})}
-	g := listen(t, whisper, false)
+	g := openMic(t, whisper, false)
 	g.speak(1000)
 	g.quiet(800)
 	g.l.Close()
