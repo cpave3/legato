@@ -24,9 +24,11 @@ type capturedMessage struct {
 
 // replayCapture plays one captured turn of agy 1.5.27 (testdata/agy-*.ndjson,
 // recorded through `agy acp` by LEG-1053) through the bridge: agy's updates
-// and requests as the fake agent's, and each permission answered in Legato as
-// the capture answered it. beforeEnd runs before the turn's answer is given.
-func replayCapture(t *testing.T, h *harness, path string, beforeEnd func()) {
+// and requests as the fake agent's, each permission answered in Legato as the
+// capture answered it, a form declined, an interrupt sent where the capture
+// cancelled, and what agy sent after the turn. inspect, when given, is called
+// while a question waits (with its ID) and before the turn's answer ("end").
+func replayCapture(t *testing.T, h *harness, path string, inspect func(at string)) {
 	t.Helper()
 	file, err := os.Open(path)
 	if err != nil {
@@ -47,42 +49,74 @@ func replayCapture(t *testing.T, h *harness, path string, beforeEnd func()) {
 	h.start()
 	h.bridge.Send("go")
 	turn := h.agent.turn()
+	ended := false
 	for index := 1; index < len(lines); index++ {
 		var msg capturedMessage
 		if err := json.Unmarshal(lines[index].Msg, &msg); err != nil {
 			t.Fatal(err)
 		}
-		switch {
-		case lines[index].Dir != "out":
+		if lines[index].Dir == "in" {
+			if msg.Method == "session/cancel" {
+				h.post("/interrupt", map[string]any{})
+				h.agent.called("session/cancel")
+			}
 			continue
+		}
+		id := strings.Trim(string(msg.ID), `"`)
+		// How the capture answered a request: the client's next message with
+		// its ID.
+		answer := func() map[string]any {
+			for _, later := range lines[index+1:] {
+				var answered struct {
+					ID     json.RawMessage `json:"id"`
+					Method string          `json:"method"`
+					Result map[string]any  `json:"result"`
+				}
+				if err := json.Unmarshal(later.Msg, &answered); err != nil {
+					t.Fatal(err)
+				}
+				if later.Dir == "in" && answered.Method == "" && strings.Trim(string(answered.ID), `"`) == id {
+					return answered.Result
+				}
+			}
+			t.Fatalf("the capture never answered request %s", id)
+			return nil
+		}
+		switch {
 		case msg.Method == "session/update":
 			h.agent.update(msg.Params["update"].(map[string]any))
 		case msg.Method == "session/request_permission":
 			msg.Params["sessionId"] = "sess-1"
 			h.agent.write(map[string]any{"id": msg.ID, "method": msg.Method, "params": msg.Params})
-			var answered struct {
-				Result struct {
-					Outcome struct {
-						OptionID string `json:"optionId"`
-					} `json:"outcome"`
-				} `json:"result"`
-			}
-			if err := json.Unmarshal(lines[index+1].Msg, &answered); err != nil {
-				t.Fatal(err)
-			}
-			requestID := "request-" + strings.Trim(string(msg.ID), `"`)
-			h.event("permission_request", func(e map[string]any) bool { return e["requestId"] == requestID })
-			h.post("/permissions/"+requestID, map[string]any{"decision": answered.Result.Outcome.OptionID})
+			option := answer()["outcome"].(map[string]any)["optionId"]
+			h.event("permission_request", func(e map[string]any) bool { return e["requestId"] == "request-"+id })
+			h.post("/permissions/request-"+id, map[string]any{"decision": option})
 			h.agent.answer()
-		case msg.Result != nil:
-			if beforeEnd != nil {
-				beforeEnd()
+		case msg.Method == "elicitation/create":
+			msg.Params["sessionId"] = "sess-1"
+			h.agent.write(map[string]any{"id": msg.ID, "method": msg.Method, "params": msg.Params})
+			if answer()["action"] != "decline" {
+				t.Fatal("the replay answers a form only by declining it")
+			}
+			h.event("question_request", func(e map[string]any) bool { return e["requestId"] == "question-"+id })
+			if inspect != nil {
+				inspect("question-" + id)
+			}
+			h.post("/questions/question-"+id, map[string]any{"dismissed": true})
+			h.agent.answer()
+		case msg.Result != nil && !ended:
+			if inspect != nil {
+				inspect("end")
 			}
 			h.agent.endTurn(turn, msg.Result["stopReason"].(string))
-			return
+			ended = true
 		}
 	}
-	t.Fatal("the capture has no answer to its prompt")
+	if !ended {
+		t.Fatal("the capture has no answer to its prompt")
+	}
+	// What agy sent after the turn is in once the turn's end is.
+	h.event("run_finished", nil)
 }
 
 func subagentsHarness(t *testing.T) (*harness, *[][]Subagent) {
@@ -118,7 +152,7 @@ const (
 func TestAntigravitySubagentsAreShownAsSubagents(t *testing.T) {
 	t.Parallel()
 	h, lists := subagentsHarness(t)
-	replayCapture(t, h, "testdata/agy-subagents-allowed.ndjson", func() {
+	replayCapture(t, h, "testdata/agy-subagents-allowed.ndjson", func(string) {
 		h.waitFor("both subagents listed", func() bool {
 			return len(*lists) > 0 && len((*lists)[len(*lists)-1]) == 2
 		})
@@ -275,5 +309,93 @@ func TestAResumedSessionsSubagentsEndedWithTheirTurn(t *testing.T) {
 	calls := spawnCalls(h.snapshot())
 	if len(calls) != 1 || calls[0].Subagent == nil || calls[0].Subagent.Status != "finished" || len(calls[0].Subagent.Events) != 2 {
 		t.Fatalf("calls = %+v", calls)
+	}
+}
+
+// Two subagents whose first calls come in the same millisecond, the second's
+// first: each is the one whose prompt names the command.
+func TestParallelAntigravitySubagentsAreToldApartByWhatTheyWereAsked(t *testing.T) {
+	t.Parallel()
+	h, _ := subagentsHarness(t)
+	replayCapture(t, h, "testdata/agy-subagents-parallel.ndjson", nil)
+	owner := func(callID string) string {
+		event := h.event("subagent_event", func(e map[string]any) bool {
+			return e["event"].(map[string]any)["callId"] == callID
+		})
+		return event["subagentId"].(string)
+	}
+	if got := owner("dcf87fb3-587b-44e4-9018-cbd84f655a2b:toolu_vrtx_011bsQqJreuLH9WLSqTw8v2h"); got != "toolu_vrtx_0136mPriPFjBpk1Kt99KU5HK" {
+		t.Errorf("ls -la is %s's", got)
+	}
+	if got := owner("add064a9-9dee-4300-a12d-fd9fe6700a09:toolu_vrtx_0188y2o4kh4urpm4jSythurq"); got != "toolu_vrtx_01KEvQjCgLHshRXWSDHP6tFK" {
+		t.Errorf("wc -c is %s's", got)
+	}
+}
+
+func TestTheSameSubagentsWhenTheirFirstCallsComeTheOtherWay(t *testing.T) {
+	t.Parallel()
+	h, _ := subagentsHarness(t)
+	h.agent.holdPrompts()
+	h.start()
+	h.bridge.Send("go")
+	turn := h.agent.turn()
+	spawn := func(id, role, prompt string) {
+		h.agent.update(map[string]any{"sessionUpdate": "tool_call", "toolCallId": id, "name": "invoke_subagent", "kind": "other",
+			"status": "completed", "rawInput": map[string]any{"Role": role, "TypeName": "self", "Prompt": prompt}})
+	}
+	spawn("lister", "Directory Lister", "Run `ls -la` in the current working directory and report the file count.")
+	spawn("counter", "Byte Counter", "Run `wc -c a.txt b.txt` and report the byte counts.")
+	call := func(id, command string) {
+		h.agent.update(map[string]any{"sessionUpdate": "tool_call", "toolCallId": id, "name": "run_command", "kind": "execute",
+			"status": "pending", "rawInput": map[string]any{"CommandLine": command}})
+	}
+	call("conv-b:1", "wc -c a.txt b.txt")
+	call("conv-a:1", `ls -la; echo "count: $(ls -A | wc -l)"`)
+	for callID, want := range map[string]string{"conv-b:1": "counter", "conv-a:1": "lister"} {
+		event := h.event("subagent_event", func(e map[string]any) bool { return e["event"].(map[string]any)["callId"] == callID })
+		if event["subagentId"] != want {
+			t.Errorf("%s is %v's, want %s's", callID, event["subagentId"], want)
+		}
+	}
+	h.agent.endTurn(turn, "end_turn")
+}
+
+// A subagent's question is asked as the agent's are, and shows it waiting.
+func TestAnAntigravitySubagentsQuestionIsItsOwn(t *testing.T) {
+	t.Parallel()
+	h, lists := subagentsHarness(t)
+	asker := "toolu_vrtx_01SXgm7uX6fsiEijReyjtm95"
+	replayCapture(t, h, "testdata/agy-subagents-question.ndjson", func(at string) {
+		if at != "question-1" {
+			return
+		}
+		h.waitFor("the subagent waits on its question", func() bool {
+			last := (*lists)[len(*lists)-1]
+			return len(last) == 1 && last[0].ID == asker && last[0].State == ActivityWaiting
+		})
+	})
+	h.event("subagent_event", func(e map[string]any) bool {
+		inner := e["event"].(map[string]any)
+		return e["subagentId"] == asker && inner["type"] == "tool_call_start" && inner["name"] == "patch"
+	})
+	h.event("subagent_finished", func(e map[string]any) bool { return e["subagentId"] == asker && e["reason"] == "stop" })
+}
+
+// An interrupt ends the turn and the subagent with it; the failure of its
+// call that agy sends again afterwards changes nothing.
+func TestAnInterruptedAntigravitySubagent(t *testing.T) {
+	t.Parallel()
+	h, lists := subagentsHarness(t)
+	replayCapture(t, h, "testdata/agy-subagents-cancel.ndjson", nil)
+	sleeper := "toolu_vrtx_01YPPt7ey7CYMbgnRyx7Lwp6"
+	h.event("subagent_finished", func(e map[string]any) bool { return e["subagentId"] == sleeper && e["reason"] == "interrupted" })
+	got := spawnCalls(h.snapshot())[0].Subagent
+	if got.Status != "interrupted" || len(got.Events) != 2 || got.Events[1]["type"] != "tool_call_error" {
+		t.Errorf("subagent = %+v", got)
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if last := (*lists)[len(*lists)-1]; len(last) != 0 {
+		t.Errorf("still listed: %+v", last)
 	}
 }

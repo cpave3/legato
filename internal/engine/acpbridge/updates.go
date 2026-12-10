@@ -186,7 +186,7 @@ func blockText(raw json.RawMessage) string {
 func (s *session) applyTool(fields toolFields, now int64) []nativeEvent {
 	index, known := s.byID[fields.ToolCallID]
 	if !known {
-		if record := s.subagentOf(fields.ToolCallID); record != nil {
+		if record := s.subagentOf(fields); record != nil {
 			return s.applySubagentTool(record, fields, now)
 		}
 	}

@@ -1,6 +1,7 @@
 package acpbridge
 
 import (
+	"path/filepath"
 	"strings"
 
 	"github.com/cpave3/legato/internal/leaf/toolsummary"
@@ -24,8 +25,11 @@ import (
 //     the session stops it.
 //
 // So a subagent is known by the call that started it, which names it here. A
-// conversation ID first seen is the subagent's that was started longest ago
-// and has made no call yet; a subagent's end is its turn's end.
+// conversation ID first seen is a subagent's that has made no call yet: the
+// only one whose prompt names what the call runs or touches, else the one
+// started longest ago (agy starts them one by one, but their first calls can
+// come in the same millisecond, in either order). A subagent's end is its
+// turn's end.
 
 // subagentTool is Antigravity's tool that starts a subagent.
 const subagentTool = "invoke_subagent"
@@ -53,6 +57,8 @@ type Subagent struct {
 type subagentRecord struct {
 	id      string
 	purpose string
+	// prompt is what the agent asked of it.
+	prompt string
 	// conversation is the subagent's own conversation ID, once a call of its
 	// own has named it.
 	conversation string
@@ -83,7 +89,8 @@ func subagentArgs(input map[string]any) (map[string]any, string) {
 // spawnSubagent records the subagent a new invoke_subagent call starts.
 func (s *session) spawnSubagent(call *toolCall, now int64) []nativeEvent {
 	purpose, _ := call.args["purpose"].(string)
-	record := &subagentRecord{id: call.callID, purpose: purpose, status: "running", startedAt: now, calls: map[string]*toolCall{}}
+	prompt, _ := call.args["prompt"].(string)
+	record := &subagentRecord{id: call.callID, purpose: purpose, prompt: prompt, status: "running", startedAt: now, calls: map[string]*toolCall{}}
 	call.subagent = record
 	s.subagents = append(s.subagents, record)
 	return []nativeEvent{{
@@ -92,27 +99,64 @@ func (s *session) spawnSubagent(call *toolCall, now int64) []nativeEvent {
 	}}
 }
 
-// subagentOf is the subagent a tool call ID of the form
-// "<conversation>:<call>" belongs to, binding a conversation first seen to
-// the subagent started longest ago that has made no call. nil for a call of
-// no subagent Legato knows.
-func (s *session) subagentOf(toolCallID string) *subagentRecord {
-	conversation, _, found := strings.Cut(toolCallID, ":")
+// subagentOf is the subagent a tool call with an ID of the form
+// "<conversation>:<call>" belongs to, binding a conversation first seen to a
+// subagent that has made no call (see the top of this file). nil for a call
+// of no subagent Legato knows.
+func (s *session) subagentOf(fields toolFields) *subagentRecord {
+	conversation, _, found := strings.Cut(fields.ToolCallID, ":")
 	if !found || conversation == "" {
 		return nil
 	}
+	var waiting []*subagentRecord
 	for _, record := range s.subagents {
 		if record.conversation == conversation {
 			return record
 		}
-	}
-	for _, record := range s.subagents {
 		if record.conversation == "" && record.status == "running" {
-			record.conversation = conversation
-			return record
+			waiting = append(waiting, record)
 		}
 	}
-	return nil
+	if len(waiting) == 0 {
+		return nil
+	}
+	chosen := waiting[0]
+	if len(waiting) > 1 {
+		var call acpTool
+		call.merge(fields)
+		var named []*subagentRecord
+		for _, record := range waiting {
+			if record.asked(call) {
+				named = append(named, record)
+			}
+		}
+		if len(named) == 1 {
+			chosen = named[0]
+		}
+	}
+	chosen.conversation = conversation
+	return chosen
+}
+
+// asked says the subagent's prompt names what a call runs or touches: a
+// span of it in backticks that the call's command or path holds, or the
+// name of the call's file.
+func (r *subagentRecord) asked(call acpTool) bool {
+	command, path := "", call.path()
+	if call.Kind == "execute" {
+		command = call.command()
+	}
+	if name := filepath.Base(path); path != "" && len(name) > 2 && strings.Contains(r.prompt, name) {
+		return true
+	}
+	quoted := strings.Split(r.prompt, "`")
+	for index := 1; index < len(quoted); index += 2 {
+		span := strings.TrimSpace(quoted[index])
+		if span != "" && (strings.Contains(command, span) || strings.Contains(path, span)) {
+			return true
+		}
+	}
+	return false
 }
 
 // applySubagentTool shows a subagent's tool call as its activity, under the
