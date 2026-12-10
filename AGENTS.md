@@ -160,7 +160,7 @@ The documentation for people who use Legato is the Starlight site in `site/`, pu
 | `docs/ai/token-usage.md` | `using/token-usage`, `using/reports`, `reference/configuration`, `reference/cli` |
 | `docs/ai/usage.md` | `using/usage`, `reference/configuration`, `reference/cli` |
 | `docs/ai/integrations.md` | `integrations/argus` |
-| `docs/ai/updates.md` | `running/updates`, `start/install` |
+| `docs/ai/updates.md` | `running/updates`, `start/install`, `agent-tools/codeeval` |
 | `docs/ai/desktop.md` | `running/desktop-app` |
 | `docs/ai/even-hub.md` | `integrations/even-g2`, `contributing/build` |
 

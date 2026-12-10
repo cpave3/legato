@@ -29,7 +29,7 @@ Legato keeps the version in use and the one before it, and removes older ones it
 
 Set **Install CodeEval releases** in **Settings › Agents › CodeEval** (`codeeval.updates`):
 
-- **ask** (the default): Legato looks for a release at start and every hour, and Attention says "CodeEval 0.12.0 is available", with **Update CodeEval**.
+- **ask** (the default): Legato looks for a release at start and every hour, and once it manages CodeEval, Attention says "CodeEval 0.12.0 is available", with **Update CodeEval**. Where CodeEval is not installed, the card in Settings offers it.
 - **auto**: Legato installs a new release within the hour, and the first one where there is none.
 - **off**: Legato never looks.
 
@@ -49,7 +49,7 @@ legato codeeval rollback
 
 ## A CodeEval you installed by hand
 
-If `current`, the hook, the plugin or the skill is something Legato did not put there (a link into a checkout, say), Legato changes none of it. Settings says "CodeEval is installed by hand, so Legato leaves it alone" and where each part leads. Press **Let Legato manage it**, or run `legato codeeval manage`, to install the latest release in its place: links are replaced, and a folder in the way is moved aside beside itself (as `.codeeval.replaced-<time>`), never deleted.
+If `current`, the hook, the plugin or the skill is something Legato did not put there (a link into a checkout, say), Legato changes none of it. Settings says "CodeEval is installed by hand, so Legato leaves it alone" and where each part leads. Press **Let Legato manage it**, or run `legato codeeval manage`, to install the latest release in its place: links are replaced, and a folder in the way is moved aside beside itself (as `.<name>.replaced-<time>-<random>`, such as `.codeeval.replaced-20261211T004100Z-a1b2c3`), never deleted.
 
 ## Your own build
 
@@ -60,7 +60,7 @@ legato codeeval pin ~/Projects/code-evaluator/dist
 legato codeeval unpin
 ```
 
-The folder needs a `codeeval` binary, and `legato-hook/` and `legato-plugin/` for the hook and plugin to follow it. While pinned, updates leave CodeEval alone. `unpin` points `current` back where it led before.
+The folder needs a `codeeval` binary, and `legato-hook/` and `legato-plugin/` for the hook and plugin to follow it. While pinned, updates and **Let Legato manage it** leave CodeEval alone. `unpin` points `current` back where it led before (a folder the pin moved aside is put back). The Reeve never pins a build: it asks you to.
 
 ## Security
 
