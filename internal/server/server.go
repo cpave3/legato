@@ -274,6 +274,8 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("GET /api/knowledge/rooms/{id}", s.knowledgeRoomHandler())
 	mux.HandleFunc("DELETE /api/knowledge/rooms/{id}", s.knowledgeRoomHandler())
 	mux.HandleFunc("GET /api/knowledge/rooms/{id}/socket", s.knowledgeRoomSocketHandler())
+	mux.HandleFunc("PUT /api/knowledge/rooms/{id}/agent", s.knowledgeRoomAgentHandler())
+	mux.HandleFunc("DELETE /api/knowledge/rooms/{id}/agent", s.knowledgeRoomAgentHandler())
 	mux.HandleFunc("POST /api/knowledge/sync/retry", s.knowledgeSyncRetryHandler())
 	mux.HandleFunc("POST /api/knowledge/ob/install", s.knowledgeObInstallHandler())
 	mux.HandleFunc("/api/settings/theme", s.themePreferenceHandler())

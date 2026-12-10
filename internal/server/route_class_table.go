@@ -71,6 +71,8 @@ var routeClassTable = []routeClassEntry{
 	{"GET", "/api/knowledge/rooms/{id}", ClassRead, "Read a knowledge room: its text, version and how saving stands"},
 	{"DELETE", "/api/knowledge/rooms/{id}", ClassChange, "Save a knowledge room and close it"},
 	{"GET", "/api/knowledge/rooms/{id}/socket", ClassNever, "Edit a knowledge room live"},
+	{"PUT", "/api/knowledge/rooms/{id}/agent", ClassChange, "Pair a knowledge room with a task's running agent, which is told how to edit it"},
+	{"DELETE", "/api/knowledge/rooms/{id}/agent", ClassChange, "Leave a knowledge room with no agent"},
 	{"POST", "/api/knowledge/sync/retry", ClassChange, "Try Obsidian Sync again"},
 	{"POST", "/api/knowledge/ob/install", ClassNever, "Install ob for Obsidian Sync with npm"},
 	{"GET", "/api/settings/theme", ClassRead, "Read this server's preferred theme"},

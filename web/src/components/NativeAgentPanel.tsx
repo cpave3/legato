@@ -26,7 +26,8 @@ import type { QueuedEntry } from "./Composer"
 import { currentStep } from "../lib/composer"
 import { useTurnClock } from "../hooks/useTurnClock"
 import { usePageInView } from "../hooks/usePageInView"
-import { legatoUICall, forOperatorCall, speakFailed, speakText } from "../lib/agentUi"
+import { legatoUICall, forOperatorCall, knowledgePageCall, speakFailed, speakText } from "../lib/agentUi"
+import { KnowledgePageCard } from "./knowledge/KnowledgePageCard"
 import { SaidBubble } from "./SaidBubble"
 import { usePastedImages } from "../hooks/usePastedImages"
 import { nativeToolName } from "../lib/agentKind"
@@ -685,6 +686,8 @@ function ToolRow({ tool, agentId, tiles, onOpenUIItem }: Omit<FeedRowProps, "onP
   if (said !== null) return <SaidBubble text={said} status={speakFailed(tool) ? "not_spoken" : undefined} />
   const posted = forOperatorCall(tool)
   if (posted) return <ForOperatorLine kind={posted.kind} title={posted.title} />
+  const page = shownPageCall(tool)
+  if (page) return <KnowledgePageCard call={page} agentId={agentId} />
   const tile = tiles.show ? tiles.all.find((each) => each.id === tool.key) : undefined
   if (tile) {
     return <SubagentLink tile={tile} highlighted={tiles.highlighted === tile.id} onOpen={() => tiles.onFocus(tile.id)} onHighlight={tiles.onHighlight} />
@@ -756,6 +759,13 @@ function shownUICall(tool: ToolCallItem) {
   return call && call.state !== "failed" ? call : null
 }
 
+// shownPageCall is a show_knowledge_page call that has not failed, drawn as
+// its page's card; a failed one stays a tool row with its error.
+function shownPageCall(tool: ToolCallItem) {
+  const call = knowledgePageCall(tool)
+  return call && call.state !== "failed" ? call : null
+}
+
 // Tool calls made back to back are drawn as one block, with what the agent
 // thought between them. A subagent spawn keeps its own card, and so does a
 // call that showed a card or an artifact or said something out loud, so each
@@ -764,7 +774,7 @@ function conversationBlocks(items: NativeConversationItem[]): ConversationBlock[
   const blocks: ConversationBlock[] = []
   for (const item of items) {
     const step = item.role === "reasoning"
-      || (item.role === "tool" && item.tool && item.tool.toolName !== "spawn_agent" && !shownUICall(item.tool) && speakText(item.tool) === null && forOperatorCall(item.tool) === null)
+      || (item.role === "tool" && item.tool && item.tool.toolName !== "spawn_agent" && !shownUICall(item.tool) && speakText(item.tool) === null && forOperatorCall(item.tool) === null && shownPageCall(item.tool) === null)
     if (step) {
       const last = blocks[blocks.length - 1]
       if (last?.kind === "steps") last.rows.push(item)

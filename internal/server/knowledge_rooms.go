@@ -31,6 +31,8 @@ type KnowledgeRoomService interface {
 	Push(ctx context.Context, id string, from int64, pushes []service.RoomPush, author service.RoomAuthor) (bool, int64, error)
 	Seen(ctx context.Context, id string) error
 	Close(ctx context.Context, id string) error
+	Pair(ctx context.Context, id, taskID string) error
+	Unpair(ctx context.Context, id string) error
 }
 
 // KnowledgePageSearch finds pages to open (service.KnowledgeService).
@@ -124,6 +126,8 @@ func (s *Server) roomError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, service.ErrKnowledgeRoomNotFound):
 		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error(), "code": "room_not_found"})
+	case errors.Is(err, service.ErrKnowledgeRoomAgentNotRunning):
+		s.writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "agent_not_running"})
 	case errors.Is(err, service.ErrKnowledgeRoomClosing):
 		s.writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "room_closing"})
 	case errors.As(err, &kerr):
@@ -217,6 +221,41 @@ func (s *Server) knowledgeRoomHandler() http.HandlerFunc {
 				return
 			}
 			s.writeJSON(w, http.StatusAccepted, map[string]string{"status": "closing"})
+			return
+		}
+		room, err := s.rooms.Get(r.Context(), id)
+		if err != nil {
+			s.roomError(w, err)
+			return
+		}
+		s.writeJSON(w, http.StatusOK, room)
+	}
+}
+
+// knowledgeRoomAgentHandler serves PUT /api/knowledge/rooms/{id}/agent
+// {task_id}, which pairs the room with the task's running agent, and
+// DELETE, which leaves it with none.
+func (s *Server) knowledgeRoomAgentHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.roomsReady(w) {
+			return
+		}
+		id := r.PathValue("id")
+		var err error
+		if r.Method == http.MethodDelete {
+			err = s.rooms.Unpair(r.Context(), id)
+		} else {
+			var req struct {
+				TaskID string `json:"task_id"`
+			}
+			if derr := json.NewDecoder(r.Body).Decode(&req); derr != nil || strings.TrimSpace(req.TaskID) == "" {
+				s.writeError(w, http.StatusBadRequest, "task_id is required")
+				return
+			}
+			err = s.rooms.Pair(r.Context(), id, strings.TrimSpace(req.TaskID))
+		}
+		if err != nil {
+			s.roomError(w, err)
 			return
 		}
 		room, err := s.rooms.Get(r.Context(), id)

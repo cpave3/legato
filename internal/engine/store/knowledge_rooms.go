@@ -331,3 +331,32 @@ func (s *Store) CloseKnowledgeRoom(ctx context.Context, id string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM knowledge_rooms WHERE id = ?`, id)
 	return err
 }
+
+// SetKnowledgeRoomPair pairs a room with a task's agent at one of its
+// executions; empty strings unpair it.
+func (s *Store) SetKnowledgeRoomPair(ctx context.Context, id, task, execution string) error {
+	result, err := s.db.ExecContext(ctx, `UPDATE knowledge_rooms SET paired_task = ?, paired_execution = ? WHERE id = ?`, task, execution, id)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// KnowledgeRoomByPage gives the open room of a page (root and folded
+// path); ErrNotFound when there is none.
+func (s *Store) KnowledgeRoomByPage(ctx context.Context, root, pathKey string) (KnowledgeRoom, error) {
+	var row knowledgeRoomRow
+	err := s.db.GetContext(ctx, &row, `SELECT `+knowledgeRoomColumns+` FROM knowledge_rooms WHERE root = ? AND path_key = ?`, root, pathKey)
+	if errors.Is(err, sql.ErrNoRows) {
+		return KnowledgeRoom{}, ErrNotFound
+	}
+	if err != nil {
+		return KnowledgeRoom{}, err
+	}
+	return row.room(), nil
+}

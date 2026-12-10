@@ -112,6 +112,14 @@ The **Knowledge** page of the web UI lists the newest pages of the knowledge bas
 - **A change made outside the room is merged, not overwritten.** While a room is open, Legato looks at its file every second. When Obsidian, Obsidian Sync or an agent's `knowledge_edit` changes the page, the change is merged into the room beside any edits not saved yet, marked for a few seconds, and the header says "Obsidian changed this page · merged". When both sides changed the same words, both are kept next to each other, so nothing is lost; tidy the text up in the room.
 - **Close room** saves the page and closes the room. A room nobody has open, with nothing to save, closes by itself after a day.
 
+### Working on a page with an agent
+
+A room is paired with one of your running agents, which edits the page while you watch. The panel at the right of the room is that agent's own conversation, the same as on its page: type to it there. On a narrow screen, **Agent** in the header opens it.
+
+- **From an agent's card.** Ask an agent to write a page for the two of you to refine: it shows the page as a card in its conversation, and **Open in room** opens the room paired with that agent. If the room is already paired with another agent that still runs, the room asks before it moves to the new one; the agent it leaves is told it is no longer paired.
+- **From the room.** **Pair with…** lists your running agents. **Start an agent** starts a new one with your default agent tool and tier, named "Refine <page>", and pairs it. When the paired agent has ended, the room offers **Resume**.
+- **How the agent edits.** The paired agent changes the page one sentence, paragraph or section at a time (the `room_*` [tools](/legato/agent-tools/mcp-tools/)). Each change shows at once, marked in green for a few seconds, with the agent's cursor at its end. It finds the place by the text or heading, as the page is at that moment, so typing at the same time never moves its edit to the wrong place. Any other agent that writes the page with `knowledge_edit` is merged in like a change made in Obsidian.
+
 ## Links between pages
 
 When an agent reads a page, it also gets the page's links, each with the page it leads to, and the pages that link to it (at most 200), so it can follow related pages. Legato counts the links Obsidian draws: `[[Note]]`, `![[Note]]`, `[text](Note.md)` and `[[Note]]` in a property. A heading or block after `#` is kept apart; the link leads to the page.

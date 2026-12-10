@@ -189,3 +189,22 @@ func TestARoomsSocketNeedsTheWebToken(t *testing.T) {
 		t.Fatalf("a socket with the wrong token: %v %v", resp, err)
 	}
 }
+
+func TestARoomPairsOnlyWithARunningAgent(t *testing.T) {
+	t.Parallel()
+	srv, rooms, _ := roomServer(t)
+	room, err := rooms.Open(context.Background(), "Plan.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := callAs(srv, "secret", http.MethodPut, "/api/knowledge/rooms/"+room.ID+"/agent", `{"task_id":"T-none"}`)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "agent_not_running") {
+		t.Fatalf("pairing with no running agent: %d %s", rec.Code, rec.Body)
+	}
+	if rec := callAs(srv, "secret", http.MethodPut, "/api/knowledge/rooms/"+room.ID+"/agent", `{}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("pairing with no task: %d", rec.Code)
+	}
+	if rec := callAs(srv, "secret", http.MethodDelete, "/api/knowledge/rooms/"+room.ID+"/agent", ""); rec.Code != http.StatusOK {
+		t.Fatalf("unpairing: %d %s", rec.Code, rec.Body)
+	}
+}

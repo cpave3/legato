@@ -82,6 +82,7 @@ func runMCPServe(args []string, in io.ReadCloser, out io.WriteCloser) int {
 	// The knowledge base's tools, while one is configured when this server
 	// starts: an agent started before it was set needs a restart.
 	opts.Knowledge = knowledgeFor(cfg, db)
+	opts.Rooms = knowledgeRoomsFor(cfg, db, nil)
 	// The tools of the plugins that are on (LEG-1042).
 	opts.Plugins = pluginServiceFor(cfg, db)
 	// What the agent's card waits for; the process that computes is told.

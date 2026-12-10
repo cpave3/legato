@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { EditorState, StateEffect, StateField } from "@codemirror/state"
-import { Decoration, EditorView, drawSelection, keymap, type DecorationSet } from "@codemirror/view"
+import { Decoration, EditorView, WidgetType, drawSelection, keymap, type DecorationSet } from "@codemirror/view"
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands"
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language"
 import { markdown } from "@codemirror/lang-markdown"
@@ -20,6 +20,21 @@ const markLabels: Record<string, string> = {
 }
 
 type Mark = { from: number; to: number; kind: string; until: number }
+
+// AgentCaret is where the agent's last edit ended, named.
+class AgentCaret extends WidgetType {
+  eq() { return true }
+  toDOM() {
+    const caret = document.createElement("span")
+    caret.className = "cm-room-caret"
+    caret.setAttribute("aria-hidden", "true")
+    const name = document.createElement("span")
+    name.className = "cm-room-caret-name"
+    name.textContent = "Agent"
+    caret.appendChild(name)
+    return caret
+  }
+}
 const addMarks = StateEffect.define<Mark[]>()
 const dropMarks = StateEffect.define<number>()
 
@@ -35,8 +50,16 @@ const marks = StateField.define<{ list: Mark[]; deco: DecorationSet }>({
       if (effect.is(dropMarks)) list = list.filter(m => m.until > effect.value)
     }
     if (list === value.list) return value
-    const sorted = [...list].sort((a, b) => a.from - b.from || a.to - b.to)
-    const deco = Decoration.set(sorted.map(m => Decoration.mark({ class: `cm-room-mark cm-room-mark-${m.kind}`, attributes: { title: markLabels[m.kind] ?? "Changed" } }).range(m.from, m.to)))
+    const ranges = list.map(m => Decoration.mark({ class: `cm-room-mark cm-room-mark-${m.kind}`, attributes: { title: markLabels[m.kind] ?? "Changed" } }).range(m.from, m.to))
+    // The agent's caret sits at the end of its newest edit.
+    const newest = list.filter(m => m.kind === "agent").sort((a, b) => b.until - a.until)[0]
+    if (newest) {
+      // At the end of the text it wrote, not after the line breaks it left.
+      let at = newest.to
+      while (at > newest.from && tr.state.doc.sliceString(at - 1, at) === "\n") at--
+      ranges.push(Decoration.widget({ widget: new AgentCaret(), side: 1 }).range(at))
+    }
+    const deco = Decoration.set(ranges, true)
     return { list, deco }
   },
   provide: field => EditorView.decorations.from(field, value => value.deco),
@@ -66,7 +89,11 @@ const theme = EditorView.theme({
   ".cm-content": { maxWidth: "72ch", margin: "0 auto", padding: "24px 0 40vh", caretColor: "var(--color-lw-text)" },
   "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "var(--color-lw-accent-soft)" },
   ".cm-room-mark": { borderRadius: "2px", transition: "background-color 600ms" },
-  ".cm-room-mark-agent": { backgroundColor: "var(--color-lw-live-soft)" },
+  ".cm-room-mark-agent": { backgroundColor: "var(--color-lw-live-soft)", animation: "cm-room-reveal 250ms ease-out" },
+  "@keyframes cm-room-reveal": { from: { clipPath: "inset(0 100% 0 0)" }, to: { clipPath: "inset(0 0 0 0)" } },
+  "@media (prefers-reduced-motion: reduce)": { ".cm-room-mark-agent": { animation: "none" } },
+  ".cm-room-caret": { position: "relative", display: "inline-block", width: "0", height: "1.2em", verticalAlign: "text-bottom", borderLeft: "2px solid var(--color-lw-live)" },
+  ".cm-room-caret-name": { position: "absolute", bottom: "100%", left: "-2px", padding: "0 4px", borderRadius: "3px", fontSize: "11px", lineHeight: "16px", whiteSpace: "nowrap", backgroundColor: "var(--color-lw-live)", color: "var(--color-lw-ground)" },
   ".cm-room-mark-outside": { backgroundColor: "var(--color-lw-notice-soft)" },
   ".cm-room-mark-operator": { backgroundColor: "var(--color-lw-accent-soft)" },
 })

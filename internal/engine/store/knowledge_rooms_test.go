@@ -187,3 +187,23 @@ func TestSeeingARoomKeepsItsLastSeenTime(t *testing.T) {
 		t.Fatalf("last seen %v, err %v", room.LastSeenAt, err)
 	}
 }
+
+func TestARoomIsPairedWithAnAgentAndFoundByItsPage(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	openTestRoom(t, s, "kr-1", "a/plan.md")
+	if err := s.SetKnowledgeRoomPair(ctx, "kr-1", "T-1", "ex-1"); err != nil {
+		t.Fatal(err)
+	}
+	room, err := s.KnowledgeRoomByPage(ctx, "vault", "a/plan.md")
+	if err != nil || room.ID != "kr-1" || room.PairedTask != "T-1" || room.PairedExecution != "ex-1" {
+		t.Fatalf("room by page: %+v %v", room, err)
+	}
+	if _, err := s.KnowledgeRoomByPage(ctx, "vault", "other.md"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a page with no room: %v", err)
+	}
+	if err := s.SetKnowledgeRoomPair(ctx, "kr-none", "T-1", ""); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("pairing a room that is not open: %v", err)
+	}
+}

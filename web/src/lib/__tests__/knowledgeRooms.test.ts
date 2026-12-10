@@ -74,8 +74,8 @@ describe("RoomSync", () => {
 })
 
 describe("room addresses", () => {
-  it("keeps a page's folders as the route's path and escapes each name", () => {
-    expect(roomPagePath("projects/Legato/PRD: rooms.md")).toBe("/knowledge/room/projects/Legato/PRD%3A%20rooms.md")
+  it("keeps a page's folders as the route's path, escapes each name and drops .md", () => {
+    expect(roomPagePath("projects/Legato/PRD: rooms.md")).toBe("/knowledge/room/projects/Legato/PRD%3A%20rooms")
   })
 
   it("opens a room's socket on the server's host with the token and the version", () => {

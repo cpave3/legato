@@ -501,7 +501,7 @@ func TestMCPToolNamesListsEveryToolTheServerOffers(t *testing.T) {
 	// A reviewer is offered every tool, submit_review too.
 	executionID := seedReviewer(t, s, "task1")
 	scope, _ := newMCPScope(t, s)
-	session := connectMCP(t, cli.MCPOptions{Store: s, TaskID: "task1", ExecutionID: executionID, Agents: &fakePeers{}, Credentials: &fakeCredentials{}, CaseReplies: &fakeCaseReplies{}, Reviews: &recordingReviews{}, Scope: scope, Work: workOf(t, s), Knowledge: configuredKnowledge{}})
+	session := connectMCP(t, cli.MCPOptions{Store: s, TaskID: "task1", ExecutionID: executionID, Agents: &fakePeers{}, Credentials: &fakeCredentials{}, CaseReplies: &fakeCaseReplies{}, Reviews: &recordingReviews{}, Scope: scope, Work: workOf(t, s), Knowledge: configuredKnowledge{}, Rooms: idleRooms{}})
 	listed, err := session.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)

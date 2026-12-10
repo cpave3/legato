@@ -36,7 +36,12 @@ export interface KnowledgeRoomState {
   outside_at?: string
   save_error?: string
   closing?: boolean
+  // The task whose agent the room is paired with, whether that agent runs
+  // now, its tool and its title.
   paired_task?: string
+  paired_running?: boolean
+  paired_kind?: string
+  paired_title?: string
 }
 
 export interface KnowledgeRoom extends KnowledgeRoomState {
@@ -94,9 +99,11 @@ export type RoomIn =
   | { type: "pull"; version: number }
 
 // roomPagePath is the room page's address for a knowledge page: its folders
-// kept as the route's path, each name escaped.
+// kept as the route's path, each name escaped, without .md (the service
+// worker does not serve the app for an address that looks like a file;
+// the server finds a page with or without it).
 export function roomPagePath(pagePath: string): string {
-  return "/knowledge/room/" + pagePath.split("/").map(encodeURIComponent).join("/")
+  return "/knowledge/room/" + pagePath.replace(/\.md$/i, "").split("/").map(encodeURIComponent).join("/")
 }
 
 // roomSocketUrl is a room's WebSocket on the server at baseUrl ("" for
@@ -224,4 +231,47 @@ export class RoomSync {
       }
     }
   }
+}
+
+// pairKnowledgeRoom pairs a room with a task's running agent, which is told
+// how to edit it; it gives the room as it is then.
+export async function pairKnowledgeRoom(baseUrl: string, roomId: string, taskId: string): Promise<KnowledgeRoom> {
+  return okJSON<KnowledgeRoom>(await apiFetch(baseUrl, `/api/knowledge/rooms/${encodeURIComponent(roomId)}/agent`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ task_id: taskId }),
+  }))
+}
+
+export async function unpairKnowledgeRoom(baseUrl: string, roomId: string): Promise<void> {
+  await ok(await apiFetch(baseUrl, `/api/knowledge/rooms/${encodeURIComponent(roomId)}/agent`, { method: "DELETE" }))
+}
+
+// RoomAgentChoice is a running agent the operator can pair a room with.
+export interface RoomAgentChoice {
+  task_id: string
+  title: string
+  activity: string
+}
+
+// fetchPairableAgents lists the running agents a room can be paired with:
+// not the Reeve's, not an eval's.
+export async function fetchPairableAgents(baseUrl: string): Promise<RoomAgentChoice[]> {
+  const agents = await okJSON<(RoomAgentChoice & { status: string; reeve?: boolean; eval?: boolean; slot?: string })[]>(await apiFetch(baseUrl, "/api/agents?view=compact&status=running"))
+  return (agents ?? []).filter(a => a.status === "running" && !a.reeve && !a.eval && (!a.slot || a.slot === "main"))
+}
+
+// startRoomAgent starts a new agent with the spawn defaults, for a room,
+// and gives its task.
+export async function startRoomAgent(baseUrl: string, title: string): Promise<string> {
+  const body = await okJSON<{ task_id?: string }>(await apiFetch(baseUrl, "/api/agents/spawn", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title }),
+  }))
+  if (!body.task_id) throw new Error("the agent started without a task")
+  return body.task_id
+}
+
+// resumeRoomAgent starts a task's agent again, resuming its conversation.
+export async function resumeRoomAgent(baseUrl: string, taskId: string): Promise<void> {
+  await ok(await apiFetch(baseUrl, `/api/tasks/${encodeURIComponent(taskId)}/agent`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session_policy: "resume" }),
+  }))
 }

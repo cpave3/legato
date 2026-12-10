@@ -69,9 +69,10 @@ type KnowledgeRoomOptions struct {
 
 // KnowledgeRooms opens, changes, saves and closes knowledge rooms.
 type KnowledgeRooms struct {
-	db  *store.Store
-	kb  RoomKnowledge
-	opt KnowledgeRoomOptions
+	db        *store.Store
+	kb        RoomKnowledge
+	opt       KnowledgeRoomOptions
+	messenger RoomMessenger
 }
 
 // NewKnowledgeRooms makes the room service.
@@ -122,7 +123,12 @@ type KnowledgeRoomState struct {
 	OutsideAt    string `json:"outside_at,omitempty"`
 	SaveError    string `json:"save_error,omitempty"`
 	Closing      bool   `json:"closing,omitempty"`
-	PairedTask   string `json:"paired_task,omitempty"`
+	// PairedTask is the task whose agent the room is paired with; Running
+	// says whether that agent runs now, with its tool and title.
+	PairedTask    string `json:"paired_task,omitempty"`
+	PairedRunning bool   `json:"paired_running,omitempty"`
+	PairedKind    string `json:"paired_kind,omitempty"`
+	PairedTitle   string `json:"paired_title,omitempty"`
 }
 
 // KnowledgeRoomSummary is a room in the list of open rooms.
@@ -174,7 +180,7 @@ func (r *KnowledgeRooms) Open(ctx context.Context, pagePath string) (KnowledgeRo
 	if room.Closing {
 		return KnowledgeRoomView{}, ErrKnowledgeRoomClosing
 	}
-	return roomView(room, &page), nil
+	return r.roomView(ctx, room, &page), nil
 }
 
 // Get gives an open room, with the page's properties read now.
@@ -185,9 +191,9 @@ func (r *KnowledgeRooms) Get(ctx context.Context, id string) (KnowledgeRoomView,
 	}
 	page, err := r.kb.Read(ctx, room.Path)
 	if err != nil {
-		return roomView(room, nil), nil
+		return r.roomView(ctx, room, nil), nil
 	}
-	return roomView(room, &page), nil
+	return r.roomView(ctx, room, &page), nil
 }
 
 // State gives how a room's saving stands.
@@ -196,7 +202,7 @@ func (r *KnowledgeRooms) State(ctx context.Context, id string) (KnowledgeRoomSta
 	if err != nil {
 		return KnowledgeRoomState{}, 0, err
 	}
-	return roomState(room), room.Version, nil
+	return r.roomState(ctx, room), room.Version, nil
 }
 
 // List lists the open rooms of the knowledge base's root now.
@@ -213,7 +219,7 @@ func (r *KnowledgeRooms) List(ctx context.Context) ([]KnowledgeRoomSummary, erro
 		}
 		out = append(out, KnowledgeRoomSummary{
 			ID: room.ID, Path: room.Path, Title: pageTitle(room.Path), Version: room.Version,
-			UpdatedAt: roomStamp(room.UpdatedAt), SeenAt: roomStamp(room.LastSeenAt), KnowledgeRoomState: roomState(room),
+			UpdatedAt: roomStamp(room.UpdatedAt), SeenAt: roomStamp(room.LastSeenAt), KnowledgeRoomState: r.roomState(ctx, room),
 		})
 	}
 	return out, nil
@@ -589,15 +595,28 @@ func roomStamp(t time.Time) string {
 	return t.UTC().Format(time.RFC3339)
 }
 
-func roomState(room store.KnowledgeRoom) KnowledgeRoomState {
-	return KnowledgeRoomState{
+// roomState is how a room's saving stands, and its paired agent.
+func (r *KnowledgeRooms) roomState(ctx context.Context, room store.KnowledgeRoom) KnowledgeRoomState {
+	state := KnowledgeRoomState{
 		Saved: room.Pending == "", SavedVersion: room.SavedVersion, SavedAt: roomStamp(room.SavedAt), OutsideAt: roomStamp(room.OutsideAt),
 		SaveError: room.SaveError, Closing: room.Closing, PairedTask: room.PairedTask,
 	}
+	if room.PairedTask == "" {
+		return state
+	}
+	// codeeval-ignore lost-errors/error-to-success: a pairing whose task cannot be read shows its ID alone.
+	if task, err := r.db.GetTask(ctx, room.PairedTask); err == nil && task != nil {
+		state.PairedTitle = task.Title
+	}
+	// codeeval-ignore lost-errors/error-to-success: a session that cannot be read is shown as not running, which offers Resume and Pair with….
+	if session, err := r.db.GetAgentSessionByTaskID(ctx, room.PairedTask); err == nil {
+		state.PairedRunning, state.PairedKind = true, session.AgentKind
+	}
+	return state
 }
 
-func roomView(room store.KnowledgeRoom, page *KnowledgePageView) KnowledgeRoomView {
-	view := KnowledgeRoomView{ID: room.ID, Path: room.Path, Title: pageTitle(room.Path), Version: room.Version, Text: room.Head, Tags: []string{}, KnowledgeRoomState: roomState(room)}
+func (r *KnowledgeRooms) roomView(ctx context.Context, room store.KnowledgeRoom, page *KnowledgePageView) KnowledgeRoomView {
+	view := KnowledgeRoomView{ID: room.ID, Path: room.Path, Title: pageTitle(room.Path), Version: room.Version, Text: room.Head, Tags: []string{}, KnowledgeRoomState: r.roomState(ctx, room)}
 	if page != nil {
 		view.Tags, view.Frontmatter, view.FrontmatterError = page.Tags, page.Frontmatter, page.FrontmatterError
 		if view.Tags == nil {

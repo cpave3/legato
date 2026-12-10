@@ -11,6 +11,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/ipc"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/server"
 	"github.com/cpave3/legato/internal/service"
 )
 
@@ -41,9 +42,13 @@ func knowledgeRoomsFor(cfg *config.Config, db *store.Store, bus *events.Bus) *se
 	pid := os.Getpid()
 	rooms := service.NewKnowledgeRooms(db, knowledgeFor(cfg, db), service.KnowledgeRoomOptions{
 		Changed: func(id string) {
-			if bus != nil {
-				bus.Publish(roomChanged(id))
+			if bus == nil {
+				// No bus here (the broker's host or legato mcp serve): this
+				// process's own web server, if any, hears it by IPC too.
+				go ipc.Broadcast(ipc.Message{Type: ipcKnowledgeRoomChanged, Content: id})
+				return
 			}
+			bus.Publish(roomChanged(id))
 			go ipc.Broadcast(ipc.Message{Type: ipcKnowledgeRoomChanged, Content: id, PID: pid})
 		},
 	})
@@ -53,6 +58,19 @@ func knowledgeRoomsFor(cfg *config.Config, db *store.Store, bus *events.Bus) *se
 
 func roomChanged(id string) events.Event {
 	return events.Event{Type: events.EventKnowledgeRoomChanged, At: time.Now(), Payload: events.KnowledgeRoomChangedPayload{RoomID: id}}
+}
+
+// wireKnowledgeRooms serves the rooms on a web server, lets them message
+// agents through agents, and starts the save loop. The returned function
+// stops it.
+func wireKnowledgeRooms(srv *server.Server, cfg *config.Config, db *store.Store, bus *events.Bus, agents service.AgentService) func() {
+	rooms := knowledgeRoomsFor(cfg, db, bus)
+	if queuer, ok := agents.(service.AgentMessageQueuer); ok && agents != nil {
+		rooms.SetMessenger(queuer)
+	}
+	srv.SetKnowledgeRooms(rooms, knowledgeFor(cfg, db))
+	srv.StartKnowledgeRoomEvents()
+	return startKnowledgeRooms(cfg, rooms)
 }
 
 // roomTicker is what the save loop asks: KnowledgeRooms is one.

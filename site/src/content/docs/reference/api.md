@@ -348,6 +348,8 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/knowledge/rooms/{id}` | read | Read a knowledge room: its text, version and how saving stands |  |
 | `DELETE` | `/api/knowledge/rooms/{id}` | change | Save a knowledge room and close it |  |
 | `GET` | `/api/knowledge/rooms/{id}/socket` | never | Edit a knowledge room live |  |
+| `PUT` | `/api/knowledge/rooms/{id}/agent` | change | Pair a knowledge room with a task's running agent, which is told how to edit it |  |
+| `DELETE` | `/api/knowledge/rooms/{id}/agent` | change | Leave a knowledge room with no agent |  |
 | `POST` | `/api/knowledge/sync/retry` | change | Try Obsidian Sync again |  |
 | `POST` | `/api/knowledge/ob/install` | never | Install ob for Obsidian Sync with npm |  |
 
