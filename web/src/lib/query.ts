@@ -15,6 +15,9 @@ export const queryKeys = {
   reeveEngram: (baseUrl: string) => [baseUrl, "reeve", "engram"] as const,
   reeveAuto: (baseUrl: string) => [baseUrl, "reeve", "auto"] as const,
   knowledgeHealth: (baseUrl: string) => [baseUrl, "knowledge", "health"] as const,
+  // The knowledge base's pages a search finds, and its open rooms (LEG-1048).
+  knowledgePages: (baseUrl: string, query: string) => [baseUrl, "knowledge", "pages", query] as const,
+  knowledgeRooms: (baseUrl: string) => [baseUrl, "knowledge", "rooms"] as const,
   localVoice: (baseUrl: string) => [baseUrl, "voice", "local"] as const,
   navigationSummary: (baseUrl: string) => [baseUrl, "navigation-summary"] as const,
   board: (baseUrl: string, workspace?: string) => [baseUrl, "board", workspace ?? ""] as const,

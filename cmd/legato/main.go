@@ -711,6 +711,9 @@ func runServeCmd(args []string) int {
 	srv.SetManagedHookService(managedHookService(cfg, db))
 	srv.SetTintService(service.NewTintService(service.StringSetting{Settings: settingsFor(db)}))
 	srv.SetKnowledge(knowledgeOnBus(cfg, db, bus))
+	srv.SetKnowledgeRooms(knowledgeRoomsFor(cfg, db, bus), knowledgeFor(cfg, db))
+	srv.StartKnowledgeRoomEvents()
+	defer startKnowledgeRooms(cfg, knowledgeRoomsFor(cfg, db, bus))()
 	defer wireServerTheme(srv, db, bus)()
 	usage := subscriptionUsageFor(cfg, db, bus)
 	if usage != nil {
@@ -1287,6 +1290,9 @@ func runTUI() int {
 			webSrv.SetManagedHookService(managedHookService(cfg, db))
 			webSrv.SetTintService(service.NewTintService(service.StringSetting{Settings: settingsFor(db)}))
 			webSrv.SetKnowledge(knowledgeOnBus(cfg, db, bus))
+			webSrv.SetKnowledgeRooms(knowledgeRoomsFor(cfg, db, bus), knowledgeFor(cfg, db))
+			webSrv.StartKnowledgeRoomEvents()
+			defer startKnowledgeRooms(cfg, knowledgeRoomsFor(cfg, db, bus))()
 			defer wireServerTheme(webSrv, db, bus)()
 			if subscriptionUsage != nil {
 				webSrv.SetSubscriptionUsage(subscriptionUsage)

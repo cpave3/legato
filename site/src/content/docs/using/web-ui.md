@@ -35,6 +35,7 @@ On a phone, a tab bar along the bottom holds **Mission**, **Board**, **Agents**,
 | **Designs** | Every design agents made, those waiting for your verdict first. See [Designs](/legato/using/designs/#the-designs-page). |
 | **Workflows** | Workflow runs and the workflows you can run. See [Workflows](/legato/using/workflows/#runs-and-workflows-in-the-web-ui). |
 | **Macros** | Saved messages for agents: the built-ins and your own. See [Macros](/legato/using/agents/#macros). |
+| **Knowledge** | The knowledge base's pages, each opened in a live room to edit. See [Knowledge base](/legato/using/knowledge/#editing-a-page-in-a-room). |
 | **Learning** | The Legato Learn ledger. See [Legato Learn](/legato/using/learn/). |
 | **Reports** | Where agent time and tokens went. See [Reports](/legato/using/reports/) and [Time and usage](/legato/using/token-usage/). |
 | **Remote** | Clones Legato made for agents. |

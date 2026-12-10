@@ -6,7 +6,7 @@ sidebar:
 ---
 
 :::caution
-Only part of the knowledge base is built. Agents can create, read, search, edit and append to pages, a task lists the pages it wrote, and workflows can read, search and write them.
+Only part of the knowledge base is built. Agents can create, read, search, edit and append to pages, a task lists the pages it wrote, workflows can read, search and write them, and you can edit a page live in a room in the web UI.
 :::
 
 The knowledge base is a set of Markdown pages that your agents and workflows write and read: how a system works, how you deploy, what a past investigation found. Legato keeps the pages in an Obsidian vault on your machine, or in a folder of one, so you can read, link and edit them in Obsidian like any other note.
@@ -101,6 +101,16 @@ When the Obsidian app on this machine merely knows the vault (it has opened it b
 ## Agents and the knowledge base
 
 While a knowledge base is set, every agent Legato starts has five [tools](/legato/agent-tools/mcp-tools/): `knowledge_create`, which creates a page, `knowledge_read`, which reads one, `knowledge_search`, which finds pages, `knowledge_edit`, which rewrites the text of a page it read, and `knowledge_append`, which adds a dated section to the end of one. Each agent is also told to search the knowledge base before it starts its work, and to write up what it works out that is worth keeping. Legato never puts a page into an agent's prompt: the agent reads what it needs. An agent gets its tools and this guidance when it starts, so an agent that was running when you set the knowledge base gets them when you restart it. When the vault cannot be reached, the tools are still offered and a call says why.
+
+## Editing a page in a room
+
+The **Knowledge** page of the web UI lists the newest pages of the knowledge base and finds pages by the words in them. Open a page to edit it in a **room**: a live editor for the page's Markdown, with headings and emphasis styled in place.
+
+- **Everyone sees every edit at once.** Open the same page in another tab or on another device and you join the same room: each edit shows in every editor as it is made. There is one room for each page.
+- **Legato saves for you.** The room saves the page to the vault 3 seconds after the edits stop, and at least every 30 seconds while they go on. The header says "Saving…", then when it was saved. A save that fails says why, and the room keeps your edits and tries again.
+- **Only the text is edited.** The page's properties show above the text, read only; edit them in Obsidian. A save keeps them, and sets `updated` as every write does.
+- **A change made outside the room is merged, not overwritten.** While a room is open, Legato looks at its file every second. When Obsidian, Obsidian Sync or an agent's `knowledge_edit` changes the page, the change is merged into the room beside any edits not saved yet, marked for a few seconds, and the header says "Obsidian changed this page · merged". When both sides changed the same words, both are kept next to each other, so nothing is lost; tidy the text up in the room.
+- **Close room** saves the page and closes the room. A room nobody has open, with nothing to save, closes by itself after a day.
 
 ## Links between pages
 

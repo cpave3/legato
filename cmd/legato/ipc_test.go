@@ -541,3 +541,25 @@ func TestIPCMessage_KnowledgeChangedNamesTheTask(t *testing.T) {
 		})
 	}
 }
+
+// A knowledge room another process changed wakes this process's room
+// sockets, in the TUI and in serve alike; this process's own change is on
+// its bus already.
+func TestIPCMessage_KnowledgeRoomChangedNamesTheRoom(t *testing.T) {
+	t.Parallel()
+	for name, handle := range map[string]func(ipc.Message, *events.Bus){
+		"tui":   func(msg ipc.Message, bus *events.Bus) { handleIPCMessage(msg, bus, nil) },
+		"serve": func(msg ipc.Message, bus *events.Bus) { handleServeIPCMessage(msg, bus, &recordingServeNotifier{}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			bus := events.New()
+			ch := bus.Subscribe(events.EventKnowledgeRoomChanged)
+			handle(ipc.Message{Type: ipcKnowledgeRoomChanged, Content: "kr-own", PID: os.Getpid()}, bus)
+			handle(ipc.Message{Type: ipcKnowledgeRoomChanged, Content: "kr-1", PID: os.Getpid() + 1}, bus)
+			event := drainEvent(t, ch)
+			if payload, ok := event.Payload.(events.KnowledgeRoomChangedPayload); !ok || payload.RoomID != "kr-1" {
+				t.Fatalf("payload = %#v", event.Payload)
+			}
+		})
+	}
+}

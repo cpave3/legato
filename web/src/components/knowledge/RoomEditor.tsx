@@ -1,0 +1,152 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { EditorState, StateEffect, StateField } from "@codemirror/state"
+import { Decoration, EditorView, drawSelection, keymap, type DecorationSet } from "@codemirror/view"
+import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands"
+import { HighlightStyle, syntaxHighlighting } from "@codemirror/language"
+import { markdown } from "@codemirror/lang-markdown"
+import { tags } from "@lezer/highlight"
+import { collab, getSyncedVersion } from "@codemirror/collab"
+import { RoomSync, roomSocketUrlFor, type KnowledgeRoom, type KnowledgeRoomState, type RoomConnection, type RoomOut } from "../../lib/knowledgeRooms"
+
+// How long another writer's change stays marked.
+const MARK_FOR = 4000
+// How long to wait before connecting again after the socket drops.
+const RECONNECT_AFTER = 1000
+
+const markLabels: Record<string, string> = {
+  agent: "Changed by the agent",
+  outside: "Changed outside Legato, in Obsidian",
+  operator: "Changed in another editor",
+}
+
+type Mark = { from: number; to: number; kind: string; until: number }
+const addMarks = StateEffect.define<Mark[]>()
+const dropMarks = StateEffect.define<number>()
+
+// marks are the ranges other writers changed lately, kept in place as the
+// text changes, and dropped when their time is up.
+const marks = StateField.define<{ list: Mark[]; deco: DecorationSet }>({
+  create: () => ({ list: [], deco: Decoration.none }),
+  update(value, tr) {
+    let list = value.list
+    if (tr.docChanged) list = list.map(m => ({ ...m, from: tr.changes.mapPos(m.from, 1), to: tr.changes.mapPos(m.to, -1) })).filter(m => m.to > m.from)
+    for (const effect of tr.effects) {
+      if (effect.is(addMarks)) list = [...list, ...effect.value.filter(m => m.to > m.from)]
+      if (effect.is(dropMarks)) list = list.filter(m => m.until > effect.value)
+    }
+    if (list === value.list) return value
+    const sorted = [...list].sort((a, b) => a.from - b.from || a.to - b.to)
+    const deco = Decoration.set(sorted.map(m => Decoration.mark({ class: `cm-room-mark cm-room-mark-${m.kind}`, attributes: { title: markLabels[m.kind] ?? "Changed" } }).range(m.from, m.to)))
+    return { list, deco }
+  },
+  provide: field => EditorView.decorations.from(field, value => value.deco),
+})
+
+// Markdown is styled in the source, as Obsidian's live preview styles it:
+// headings larger and bold, emphasis in place, code in the mono face.
+const markdownStyle = HighlightStyle.define([
+  { tag: tags.heading1, fontSize: "1.6em", fontWeight: "600" },
+  { tag: tags.heading2, fontSize: "1.35em", fontWeight: "600" },
+  { tag: tags.heading3, fontSize: "1.15em", fontWeight: "600" },
+  { tag: [tags.heading4, tags.heading5, tags.heading6], fontWeight: "600" },
+  { tag: tags.strong, fontWeight: "600" },
+  { tag: tags.emphasis, fontStyle: "italic" },
+  { tag: tags.strikethrough, textDecoration: "line-through" },
+  { tag: tags.link, color: "var(--color-lw-link)" },
+  { tag: tags.url, color: "var(--color-lw-text-2)" },
+  { tag: tags.monospace, fontFamily: "var(--font-lw-mono, ui-monospace, monospace)" },
+  { tag: [tags.processingInstruction, tags.meta, tags.contentSeparator], color: "var(--color-lw-text-2)" },
+  { tag: tags.quote, color: "var(--color-lw-text-2)" },
+])
+
+const theme = EditorView.theme({
+  "&": { height: "100%", fontSize: "16px", backgroundColor: "var(--color-lw-ground)", color: "var(--color-lw-text)" },
+  "&.cm-focused": { outline: "none" },
+  ".cm-scroller": { fontFamily: "var(--font-lw)", lineHeight: "1.6" },
+  ".cm-content": { maxWidth: "72ch", margin: "0 auto", padding: "24px 0 40vh", caretColor: "var(--color-lw-text)" },
+  "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "var(--color-lw-accent-soft)" },
+  ".cm-room-mark": { borderRadius: "2px", transition: "background-color 600ms" },
+  ".cm-room-mark-agent": { backgroundColor: "var(--color-lw-live-soft)" },
+  ".cm-room-mark-outside": { backgroundColor: "var(--color-lw-notice-soft)" },
+  ".cm-room-mark-operator": { backgroundColor: "var(--color-lw-accent-soft)" },
+})
+
+
+interface RoomEditorProps {
+  baseUrl: string
+  room: KnowledgeRoom
+  label: string
+  onState: (state: KnowledgeRoomState) => void
+  onConnection: (state: RoomConnection) => void
+  onRemote?: (kind: string) => void
+}
+
+// RoomEditor is a room's live Markdown editor: CodeMirror with the collab
+// extension, kept in step with the room over its socket, connecting again
+// from the version it has when the socket drops. Another writer's change
+// is marked for a few seconds.
+export default function RoomEditor({ baseUrl, room, label, onState, onConnection, onRemote }: RoomEditorProps) {
+  const host = useRef<HTMLDivElement>(null)
+  const callbacks = useRef({ onState, onConnection, onRemote })
+  useLayoutEffect(() => { callbacks.current = { onState, onConnection, onRemote } })
+  const [readOnly] = useState(Boolean(room.closing))
+
+  useEffect(() => {
+    let socket: WebSocket | null = null
+    let stopped = false
+    let retry: ReturnType<typeof setTimeout> | undefined
+    const view = new EditorView({
+      parent: host.current!,
+      state: EditorState.create({
+        doc: room.text,
+        extensions: [
+          collab({ startVersion: room.version }),
+          history(), drawSelection(), keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+          markdown(), syntaxHighlighting(markdownStyle), EditorView.lineWrapping, theme, marks,
+          EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly),
+          EditorView.contentAttributes.of({ "aria-label": label }),
+          EditorView.updateListener.of(update => { if (update.docChanged) sync.flush() }),
+        ],
+      }),
+    })
+    const sync = new RoomSync({
+      send: msg => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg)) },
+      getState: () => view.state,
+      dispatch: tr => view.dispatch(tr),
+      onRemote: (kind, ranges) => {
+        const until = Date.now() + MARK_FOR
+        view.dispatch({ effects: addMarks.of(ranges.map(r => ({ ...r, kind, until }))) })
+        callbacks.current.onRemote?.(kind)
+      },
+    })
+    const sweep = setInterval(() => view.dispatch({ effects: dropMarks.of(Date.now()) }), 1000)
+
+    const connect = (first: boolean) => {
+      callbacks.current.onConnection(first ? "connecting" : "reconnecting")
+      socket = new WebSocket(roomSocketUrlFor(baseUrl, room.id, getSyncedVersion(view.state)))
+      socket.onopen = () => { callbacks.current.onConnection("live"); sync.flush() }
+      socket.onmessage = event => {
+        let msg: RoomOut
+        try { msg = JSON.parse(String(event.data)) } catch { return }
+        if (msg.type === "state") callbacks.current.onState(msg.state)
+        else if (msg.type === "closed") { stopped = true; callbacks.current.onConnection("closed") }
+        else sync.handle(msg)
+      }
+      socket.onclose = () => {
+        if (stopped) return
+        callbacks.current.onConnection("reconnecting")
+        retry = setTimeout(() => connect(false), RECONNECT_AFTER)
+      }
+    }
+    connect(true)
+    return () => {
+      stopped = true
+      clearTimeout(retry)
+      clearInterval(sweep)
+      socket?.close()
+      view.destroy()
+    }
+  }, [baseUrl, room.id, room.text, room.version, label, readOnly])
+
+  return <div ref={host} className="h-full min-h-0 overflow-hidden" data-testid="room-editor" />
+}

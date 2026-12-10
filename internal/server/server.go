@@ -138,6 +138,9 @@ type Server struct {
 	preparing     preparingAgents
 	tints         TintService
 	knowledge     KnowledgeHealthSource
+	rooms         KnowledgeRoomService
+	roomPages     KnowledgePageSearch
+	roomHub       roomHub
 	themes        ThemePreferenceService
 	usage         SubscriptionUsageSource
 	// tokenUsage makes token usage reports; nil without one.
@@ -265,6 +268,12 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/settings", s.settingsHandler())
 	mux.HandleFunc("/api/settings/tint", s.tintHandler())
 	mux.HandleFunc("GET /api/knowledge/health", s.knowledgeHealthHandler())
+	mux.HandleFunc("GET /api/knowledge/pages", s.knowledgePagesHandler())
+	mux.HandleFunc("GET /api/knowledge/rooms", s.knowledgeRoomsListHandler())
+	mux.HandleFunc("POST /api/knowledge/rooms", s.knowledgeRoomOpenHandler())
+	mux.HandleFunc("GET /api/knowledge/rooms/{id}", s.knowledgeRoomHandler())
+	mux.HandleFunc("DELETE /api/knowledge/rooms/{id}", s.knowledgeRoomHandler())
+	mux.HandleFunc("GET /api/knowledge/rooms/{id}/socket", s.knowledgeRoomSocketHandler())
 	mux.HandleFunc("POST /api/knowledge/sync/retry", s.knowledgeSyncRetryHandler())
 	mux.HandleFunc("POST /api/knowledge/ob/install", s.knowledgeObInstallHandler())
 	mux.HandleFunc("/api/settings/theme", s.themePreferenceHandler())
@@ -715,7 +724,7 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 		}
 
 		// WebSocket: token in query param.
-		if r.URL.Path == "/ws" || isTerminalPath(r.URL.Path) || r.URL.Path == voiceSessionPath {
+		if r.URL.Path == "/ws" || isTerminalPath(r.URL.Path) || r.URL.Path == voiceSessionPath || isRoomSocketPath(r.URL.Path) {
 			token := r.URL.Query().Get("token")
 			if subtle.ConstantTimeCompare([]byte(token), []byte(s.authToken)) == 1 {
 				next.ServeHTTP(w, r)

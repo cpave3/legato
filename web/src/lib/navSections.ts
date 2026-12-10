@@ -33,6 +33,7 @@ export const navIcons = {
   macros: "M13 2 4 14h7l-1 8 9-12h-7z",
   shipping: "M22 2 11 13M22 2l-7 20-4-9-9-4z",
   workflows: "M6 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM6 9v3a3 3 0 0 0 3 3h6",
+  knowledge: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5M8 7h8M8 11h6",
   learning: "M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z",
   reports: "M3 3v18h18M7 15l4-4 4 3 5-6",
   remote: "M4 4h16v12H4zM8 20h8M12 16v4",
@@ -56,6 +57,7 @@ export function navSections(summary: Partial<NavigationSummary> = {}): Record<st
     designs: { key: "designs", label: "Designs", to: "/designs", icon: navIcons.designs, count: summary.designs, tone: "needs", noun: "to decide" },
     workflows: { key: "workflows", label: "Workflows", to: "/workflows", icon: navIcons.workflows, count: summary.workflow_attention, tone: "error", noun: "need attention", separated: true },
     macros: { key: "macros", label: "Macros", to: "/macros", icon: navIcons.macros },
+    knowledge: { key: "knowledge", label: "Knowledge", to: "/knowledge", icon: navIcons.knowledge },
     learning: { key: "learning", label: "Learning", to: "/learning", icon: navIcons.learning, count: summary.learning, tone: "neutral", noun: "to decide" },
     reports: { key: "reports", label: "Reports", to: "/reports", icon: navIcons.reports },
     remote: { key: "remote", label: "Remote", to: "/remote", icon: navIcons.remote },
@@ -65,7 +67,7 @@ export function navSections(summary: Partial<NavigationSummary> = {}): Record<st
 }
 
 // The rail's sections, top to bottom; Settings stands apart at the foot.
-export const railOrder = ["mission", "agents", "ensemble", "board", "review", "shipping", "plans", "designs", "workflows", "macros", "learning", "reports", "remote", "audit"]
+export const railOrder = ["mission", "agents", "ensemble", "board", "review", "shipping", "plans", "designs", "workflows", "macros", "knowledge", "learning", "reports", "remote", "audit"]
 
 // sectionName is a section's accessible name, with its count when it has one.
 export function sectionName(section: Pick<NavSection, "label" | "count" | "badge" | "noun">): string {
