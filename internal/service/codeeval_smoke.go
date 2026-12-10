@@ -53,45 +53,53 @@ func checkCodeEvalManifests(dir string) error {
 		return err
 	}
 	defer os.RemoveAll(scratch)
-	for _, part := range []struct {
-		folder string
-		scan   func(string) (string, error)
-	}{
-		{"legato-hook", func(d string) (string, error) {
-			hooks, err := managedhooks.Scan(d)
-			if err != nil || len(hooks) != 1 {
-				return "", errors.Join(err, errors.New("not listed"))
-			}
-			return hooks[0].Err, nil
-		}},
-		{"legato-plugin", func(d string) (string, error) {
-			list, err := plugins.Scan(d)
-			if err != nil || len(list) != 1 {
-				return "", errors.Join(err, errors.New("not listed"))
-			}
-			return list[0].Err, nil
-		}},
-	} {
-		src := filepath.Join(dir, part.folder)
-		if _, err := os.Stat(src); err != nil {
-			continue
-		}
-		d := filepath.Join(scratch, part.folder)
-		if err := os.Mkdir(d, 0o700); err != nil {
+	scans := map[string]func(string) (string, error){"legato-hook": scanHookProblem, "legato-plugin": scanPluginProblem}
+	for _, folder := range []string{"legato-hook", "legato-plugin"} {
+		if err := checkCodeEvalManifest(dir, scratch, folder, scans[folder]); err != nil {
 			return err
-		}
-		if err := os.Symlink(src, filepath.Join(d, "codeeval")); err != nil {
-			return err
-		}
-		problem, err := part.scan(d)
-		if err != nil {
-			return fmt.Errorf("%s: %w", part.folder, err)
-		}
-		if problem != "" {
-			return fmt.Errorf("%s: %s", part.folder, problem)
 		}
 	}
 	return nil
+}
+
+// checkCodeEvalManifest scans one of the release's folders, when it has
+// it, through a link named codeeval in a folder of its own under scratch.
+func checkCodeEvalManifest(dir, scratch, folder string, scan func(string) (string, error)) error {
+	src := filepath.Join(dir, folder)
+	if _, err := os.Stat(src); err != nil {
+		return nil
+	}
+	d := filepath.Join(scratch, folder)
+	if err := os.Mkdir(d, 0o700); err != nil {
+		return err
+	}
+	if err := os.Symlink(src, filepath.Join(d, "codeeval")); err != nil {
+		return err
+	}
+	problem, err := scan(d)
+	if err == nil && problem != "" {
+		err = errors.New(problem)
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %w", folder, err)
+	}
+	return nil
+}
+
+func scanHookProblem(d string) (string, error) {
+	hooks, err := managedhooks.Scan(d)
+	if err != nil || len(hooks) != 1 {
+		return "", errors.Join(err, errors.New("not listed"))
+	}
+	return hooks[0].Err, nil
+}
+
+func scanPluginProblem(d string) (string, error) {
+	list, err := plugins.Scan(d)
+	if err != nil || len(list) != 1 {
+		return "", errors.Join(err, errors.New("not listed"))
+	}
+	return list[0].Err, nil
 }
 
 // smokeFixture makes a git repository with one Go file and one commit,

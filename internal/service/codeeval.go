@@ -614,33 +614,36 @@ func (s *CodeEvalService) linkParts(dir string, takeOver bool) error {
 		if p.Path == "" || !codeEvalExists(filepath.Join(dir, filepath.Base(p.Target))) {
 			continue
 		}
-		info, err := os.Lstat(p.Path)
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
-		case err != nil:
-			errs = append(errs, err)
-			continue
-		case info.Mode()&fs.ModeSymlink != 0:
-			if target, _ := os.Readlink(p.Path); target == p.Target {
-				continue
-			} else if !takeOver {
-				continue
-			}
-		default:
-			if !takeOver {
-				continue
-			}
-			if _, err := codeevalrelease.MoveAside(p.Path); err != nil {
-				errs = append(errs, err)
-				continue
-			}
-		}
-		if err := codeevalrelease.ReplaceLink(p.Path, p.Target); err != nil {
+		if err := linkPart(p, takeOver); err != nil {
 			errs = append(errs, fmt.Errorf("linking the %s: %w", p.Name, err))
 		}
 	}
 	s.removeStaleSkillLinks(codeEvalSkillName(dir))
 	return errors.Join(errs...)
+}
+
+// linkPart points one part's link at its target: made where nothing is,
+// Legato's own left as it is, anything else left alone unless taking over,
+// when a link is replaced and a folder moved aside.
+func linkPart(p CodeEvalPart, takeOver bool) error {
+	info, err := os.Lstat(p.Path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return codeevalrelease.ReplaceLink(p.Path, p.Target)
+	case err != nil:
+		return err
+	case info.Mode()&fs.ModeSymlink != 0:
+		if target, _ := os.Readlink(p.Path); target == p.Target || !takeOver {
+			return nil
+		}
+	case !takeOver:
+		return nil
+	default:
+		if _, err := codeevalrelease.MoveAside(p.Path); err != nil {
+			return err
+		}
+	}
+	return codeevalrelease.ReplaceLink(p.Path, p.Target)
 }
 
 // removeStaleSkillLinks removes Legato's skill links other than keep's (an
