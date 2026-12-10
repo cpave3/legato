@@ -444,6 +444,12 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `DELETE` | `/api/config/lists/{list}/{name}` | change | Delete an entry of a settings list |  |
 | `POST` | `/api/updates/tools/{name}/apply` | risky | Update a tool Legato installs |  |
 | `POST` | `/api/updates/tools/{name}/rollback` | risky | Roll a tool back to its last known good version |  |
+| `GET` | `/api/codeeval` | read | Read where CodeEval, its managed hook, plugin and skill stand |  |
+| `POST` | `/api/codeeval/check` | read | Check for a new CodeEval release |  |
+| `POST` | `/api/codeeval/install` | risky | Install a CodeEval release, with its hook, plugin and skill |  |
+| `POST` | `/api/codeeval/manage` | risky | Let Legato manage a CodeEval installed by hand |  |
+| `POST` | `/api/codeeval/rollback` | risky | Switch CodeEval back to its previous version |  |
+| `POST` | `/api/codeeval/unpin` | risky | Unpin CodeEval from your own build |  |
 | `POST` | `/api/hot-reload/build` | risky | Rebuild and reload Legato |  |
 | `GET` | `/api/adapters` | read | List the agent tools |  |
 | `GET` | `/api/directories` | read | Suggest directories |  |

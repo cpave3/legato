@@ -792,6 +792,14 @@ Where Legato finds its plugins. See [Plugins](/legato/agent-tools/plugins/).
 | --- | --- | --- | --- |
 | `plugins.dir` | string | `~/.legato/plugins` | The plugins folder: one folder per plugin, each with a `PLUGIN.yaml`. An absolute path or one that starts with `~/`. Takes effect at the next restart. |
 
+## CodeEval
+
+How Legato keeps [CodeEval](https://github.com/cpave3/code-analyzer), its managed hook, its plugin and its skill. Usually set in Settings › Agents › CodeEval. See [CodeEval](/legato/agent-tools/codeeval/).
+
+| Setting | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `codeeval.updates` | string | `ask` | `auto` installs a new CodeEval release within the hour (and the first one, where there is none); `ask` offers it in Attention; `off` never looks. A CodeEval installed by hand, or pinned to your own build, is never changed. |
+
 ## Manticore
 
 Reports the tokens each Claude Code session uses to a Manticore instance, and shows today's total in the TUI. Set both settings or neither. See [Manticore](/legato/integrations/manticore/).

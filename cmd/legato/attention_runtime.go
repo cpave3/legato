@@ -14,7 +14,7 @@ import (
 
 // wireAttention builds an AttentionService with all runtime producers
 // registered and reconciled, then attaches it to the server.
-func wireAttention(ctx context.Context, db *store.Store, bus *events.Bus, srv *server.Server, reviewSvc *service.ReviewService, agentSvc service.AgentService, approvals *approvalRuntime, updates *service.UpdateService, handoffs *mainHandoffs, reviewPrompt *service.ReviewPromptAttentionAdapter, triggerCoordinator ...*service.WorkflowTriggerCoordinator) *service.AttentionService {
+func wireAttention(ctx context.Context, db *store.Store, bus *events.Bus, srv *server.Server, reviewSvc *service.ReviewService, agentSvc service.AgentService, approvals *approvalRuntime, updates *service.UpdateService, codeeval *service.CodeEvalService, handoffs *mainHandoffs, reviewPrompt *service.ReviewPromptAttentionAdapter, triggerCoordinator ...*service.WorkflowTriggerCoordinator) *service.AttentionService {
 	attention := service.NewAttentionService(db, bus)
 	registerNativeSecurityAttention(attention, db)
 	registerUsageAttention(attention, db)
@@ -30,6 +30,11 @@ func wireAttention(ctx context.Context, db *store.Store, bus *events.Bus, srv *s
 	if updates != nil {
 		adapter := service.NewUpdateAttentionAdapter(updates)
 		mustRegister(attention.RegisterProducerWithEvents(adapter, events.EventUpdateChanged))
+		mustRegister(attention.RegisterHandler(adapter.Producer(), adapter))
+	}
+	if codeeval != nil {
+		adapter := service.NewCodeEvalAttentionAdapter(codeeval)
+		mustRegister(attention.RegisterProducerWithEvents(adapter, events.EventUpdateChanged, events.EventToolsChanged))
 		mustRegister(attention.RegisterHandler(adapter.Producer(), adapter))
 	}
 
