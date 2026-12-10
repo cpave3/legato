@@ -482,13 +482,19 @@ The app records in its place (`ShellVoice.kt`, `AndroidMicrophone.kt`):
 Inside the app the app always records, over HTTPS too. Outside it, a browser
 with a microphone of its own (over HTTPS, or on the desktop) uses that.
 
+Since LEG-1054 the web UI dictates with the app's stream (below) whenever the
+app offers one, as it does for the Reeve and a knowledge room's open mic: one
+microphone module, `web/src/lib/microphone.ts`. The whole recording above
+serves only pages older than that.
+
 ## Talking with the Reeve
 
 The web UI's voice sheet holds a spoken conversation with the main's Reeve
 (see `docs/analysis/reeve-voice-conversation.md`). The page runs the session
 and plays the Reeve's lines with `<audio>`; the app only listens for it
 (`ShellVoiceStream.kt`, `AndroidAudioStream` and `AndroidAudioFocus` in
-`AndroidMicrophone.kt`). Dictation keeps its own `MediaRecorder`.
+`AndroidMicrophone.kt`). Pages from LEG-1054 on dictate with it too, and a
+knowledge room's open mic listens with it.
 
 - The app tells the page it can: `window.legatoShell.voiceStream === 1`.
 - `{legatoShell: "voice-stream", key, action: "start"}` asks for the

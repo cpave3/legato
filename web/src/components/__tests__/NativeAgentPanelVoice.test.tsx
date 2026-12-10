@@ -19,14 +19,23 @@ describe("NativeAgentPanel dictation", () => {
       return new Response("[]", { status: 200 })
     })
     vi.stubGlobal("AudioContext", class {
+      sampleRate = 16000
       destination = {}
       createMediaStreamSource() { return { connect: vi.fn(), disconnect: vi.fn() } }
-      createScriptProcessor() { return { connect: vi.fn(), disconnect: vi.fn(), onaudioprocess: null } }
+      // A tenth of a second of sound as soon as the microphone is wired.
+      createScriptProcessor() {
+        const processor = {
+          onaudioprocess: null as ((ev: unknown) => void) | null,
+          connect: vi.fn(() => processor.onaudioprocess?.({ inputBuffer: { getChannelData: () => new Float32Array(1600).fill(0.1) } })),
+          disconnect: vi.fn(),
+        }
+        return processor
+      }
       close() { return Promise.resolve() }
     })
     Object.defineProperty(navigator, "mediaDevices", {
       configurable: true,
-      value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] }) },
+      value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn(), addEventListener: vi.fn() }] }) },
     })
   })
 

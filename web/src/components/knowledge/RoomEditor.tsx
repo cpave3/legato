@@ -138,7 +138,7 @@ export default function RoomEditor({ baseUrl, room, label, readOnly, agentName, 
     voiceCallback.current = onVoice
   })
   const socketRef = useRef<RoomSocket | null>(null)
-  const micWanted = useRoomMic(baseUrl, micOn, socketRef, voiceCallback)
+  const micWanted = useRoomMic(micOn, socketRef, voiceCallback)
   // undo takes back the agent's newest edit: its inverse, kept mapped over
   // every change since, and sent as the operator's own edit.
   const lastEdit = useRef(new LastEdit())

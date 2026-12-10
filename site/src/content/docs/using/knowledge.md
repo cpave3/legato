@@ -130,6 +130,7 @@ A room is paired with one of your running agents, which edits the page while you
 - The line under the header shows the words as you speak them, then what was sent. After the agent's first edit it says how long that took from the moment you stopped speaking.
 - The agent answers by changing the page, with a short written reply in its conversation. It does not speak.
 - **Stop talking** closes the microphone. The desktop app's voice widget stays the Reeve's: it does not talk to the room.
+- The room takes the microphone the same way dictation does: in the desktop and Android apps the app records for the page; in a browser the page needs HTTPS. When the microphone cannot start, the line says where to allow it: the site's settings in a browser, the app's settings on Android, or, in the desktop app, which recorder to install.
 
 ## Links between pages
 
