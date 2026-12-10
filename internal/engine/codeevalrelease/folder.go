@@ -167,6 +167,7 @@ func (f Folder) Switch(target string) error {
 	if info, err := os.Lstat(f.Current()); err == nil && info.IsDir() {
 		return fmt.Errorf("%s: %w", f.Current(), ErrCurrentIsFolder)
 	}
+	target = filepath.Clean(target)
 	value := target
 	if filepath.Dir(target) == filepath.Clean(f.Root) {
 		value = filepath.Base(target)
@@ -196,8 +197,19 @@ func ReplaceLink(link, target string) error {
 // MoveAside renames a path that is in the way (a hand-made folder) to a
 // name beside it that no scan lists, and returns that name.
 func MoveAside(path string) (string, error) {
-	aside := filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".replaced-"+time.Now().UTC().Format("20060102T150405Z"))
+	path = filepath.Clean(path)
+	aside := filepath.Join(filepath.Dir(path), asidePrefix(path)+time.Now().UTC().Format("20060102T150405Z")+"-"+randomSuffix())
 	return aside, os.Rename(path, aside)
+}
+
+// IsAside reports whether aside is a name MoveAside gives path.
+func IsAside(aside, path string) bool {
+	path = filepath.Clean(path)
+	return filepath.Dir(filepath.Clean(aside)) == filepath.Dir(path) && strings.HasPrefix(filepath.Base(aside), asidePrefix(path))
+}
+
+func asidePrefix(path string) string {
+	return "." + filepath.Base(path) + ".replaced-"
 }
 
 // Prune removes the versions Legato placed that keep does not name, and

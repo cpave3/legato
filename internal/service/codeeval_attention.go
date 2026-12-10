@@ -44,13 +44,13 @@ func codeEvalItems(st CodeEvalStatus) []AttentionInput {
 		item.Reason = running + ", which agents' hooks keep using"
 		item.Detail = st.Error
 		item.Urgency = "high"
-		item.Actions = []AttentionAction{{ID: "update", Label: "Try again", Kind: "execute", Intent: "primary"}}
+		item.Actions = []AttentionAction{{ID: AttentionActionUpdate, Label: "Try again", Kind: "execute", Intent: "primary"}}
 	case st.Available && st.State == CodeEvalManaged && st.Mode == UpdateModeAsk:
 		item.SourceRevision = st.Latest
 		item.Title = fmt.Sprintf("CodeEval %s is available", st.Latest)
 		item.Reason = running
 		item.Detail = "Updating installs the release beside the one in use, checks it, then switches the binary, the managed hook, the plugin and the skill together. Agents already running keep the version they started with."
-		item.Actions = []AttentionAction{{ID: "update", Label: "Update CodeEval", Kind: "execute", Intent: "primary"}}
+		item.Actions = []AttentionAction{{ID: AttentionActionUpdate, Label: "Update CodeEval", Kind: "execute", Intent: "primary"}}
 	default:
 		return nil
 	}
@@ -58,10 +58,12 @@ func codeEvalItems(st CodeEvalStatus) []AttentionInput {
 	return []AttentionInput{item}
 }
 
-// Execute installs the latest release: the "update" action.
+// Execute starts an install of the latest release: the update action.
+// It runs on in the background, so leaving the page does not cancel it.
 func (a *CodeEvalAttentionAdapter) Execute(ctx context.Context, req AttentionActionRequest) error {
-	if req.ActionID != "update" {
+	if req.ActionID != AttentionActionUpdate {
 		return fmt.Errorf("unknown CodeEval action %q", req.ActionID)
 	}
-	return a.codeeval.Install(ctx, "")
+	_, err := a.codeeval.Start(ctx, "", false)
+	return err
 }

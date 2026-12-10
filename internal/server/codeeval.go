@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log"
 	"net/http"
 
 	"github.com/cpave3/legato/internal/engine/codeevalrelease"
@@ -17,8 +16,7 @@ import (
 type CodeEvalService interface {
 	Status(ctx context.Context) service.CodeEvalStatus
 	Check(ctx context.Context) (service.CodeEvalStatus, error)
-	Install(ctx context.Context, version string) error
-	Manage(ctx context.Context) error
+	Start(ctx context.Context, version string, takeOver bool) (service.CodeEvalStatus, error)
 	Rollback(ctx context.Context) error
 	Unpin(ctx context.Context) error
 }
@@ -60,10 +58,11 @@ func (s *Server) codeEvalCheckHandler() http.HandlerFunc {
 
 // codeEvalInstallHandler serves POST /api/codeeval/install {version?}:
 // installs a release (the latest without a version) and switches to it.
-// POST /api/codeeval/manage does the same over a CodeEval installed by hand.
-// Both answer 202 at once; update_changed tells how it goes, and a failure
-// is the status's error. 409 for a hand install (install only), a pin or a
-// platform with no build.
+// POST /api/codeeval/manage does the same over a CodeEval installed by hand,
+// with the latest release. Both answer 202 at once with the status, already
+// installing; update_changed tells how it goes, and a failure is the
+// status's error. 409 for another install under way, a hand install
+// (install only), a pin or a platform with no build.
 func (s *Server) codeEvalInstallHandler(takeOver bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -73,27 +72,19 @@ func (s *Server) codeEvalInstallHandler(takeOver bool) http.HandlerFunc {
 		if !s.haveCodeEval(w) {
 			return
 		}
-		version, err := installVersion(r)
-		if err != nil {
-			s.writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		status := s.codeeval.Status(r.Context())
-		if refusal := installRefusal(status.State, takeOver); refusal != nil {
-			s.writeError(w, http.StatusConflict, refusal.Error())
-			return
-		}
-		go func() {
+		version := ""
+		if !takeOver {
 			var err error
-			if takeOver {
-				err = s.codeeval.Manage(context.Background())
-			} else {
-				err = s.codeeval.Install(context.Background(), version)
+			if version, err = installVersion(r); err != nil {
+				s.writeError(w, http.StatusBadRequest, err.Error())
+				return
 			}
-			if err != nil {
-				log.Printf("codeeval: %v", err)
-			}
-		}()
+		}
+		status, err := s.codeeval.Start(r.Context(), version, takeOver)
+		if err != nil {
+			s.writeError(w, http.StatusConflict, err.Error())
+			return
+		}
 		s.writeJSON(w, http.StatusAccepted, status)
 	}
 }
@@ -112,20 +103,6 @@ func installVersion(r *http.Request) (string, error) {
 	}
 	_, err := codeevalrelease.VersionOf(req.Version)
 	return req.Version, err
-}
-
-// installRefusal is why an install cannot start in a state: no build, a
-// pin, or a hand install (unless taking it over).
-func installRefusal(state string, takeOver bool) error {
-	switch {
-	case state == service.CodeEvalUnsupported:
-		return codeevalrelease.ErrUnsupportedPlatform
-	case state == service.CodeEvalPinned:
-		return service.ErrCodeEvalPinned
-	case state == service.CodeEvalManual && !takeOver:
-		return service.ErrCodeEvalManual
-	}
-	return nil
 }
 
 // codeEvalAction serves POST /api/codeeval/rollback (back to the previous

@@ -117,9 +117,13 @@ func ClassifyRequest(r *http.Request) RouteInfo {
 				}
 			}
 		case "/api/attention/{id}/actions/{action_id}":
-			if action := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]; stopsAWorkflowRun(action) {
+			switch action := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]; {
+			case stopsAWorkflowRun(action):
 				info.Class = ClassRisky
 				info.Description = "Stop a workflow run from its attention item"
+			case action == service.AttentionActionUpdate:
+				info.Class = ClassRisky
+				info.Description = "Install an update from its attention item"
 			}
 		case "/api/config/lists/{list}/{name}":
 			parts := strings.SplitN(pathTail(r.URL.Path, "/api/config/lists/"), "/", 2)

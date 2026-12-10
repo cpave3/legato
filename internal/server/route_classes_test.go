@@ -228,3 +228,20 @@ func TestStoppingAWorkflowRunIsAsRiskyAsCancellingIt(t *testing.T) {
 		t.Fatalf("cancel = %s", cancel.Class)
 	}
 }
+
+// An Attention item's update action installs a release (Legato's, or
+// CodeEval's, which then runs in every agent's hooks), as the install
+// routes do: it is as risky as they are, never a change (LEG-1050 review).
+func TestAnAttentionUpdateIsAsRiskyAsTheInstallRoutes(t *testing.T) {
+	t.Parallel()
+	for _, route := range []string{"/api/updates/apply", "/api/codeeval/install"} {
+		install := ClassifyCall(httptest.NewRequest(http.MethodPost, route, nil), nil)
+		if install.Class != ClassRisky {
+			t.Fatalf("POST %s = %s", route, install.Class)
+		}
+	}
+	got := ClassifyCall(httptest.NewRequest(http.MethodPost, "/api/attention/att-1/actions/update", nil), nil)
+	if got.Class != ClassRisky {
+		t.Fatalf("POST /api/attention/att-1/actions/update = %s, want risky", got.Class)
+	}
+}

@@ -66,7 +66,7 @@ func toolUpdateItems(st UpdateStatus) []AttentionInput {
 			Reason:     fmt.Sprintf("This machine's %s is %s", tool.Name, tool.Version),
 			Detail:     detail,
 			Actions: []AttentionAction{
-				{ID: "update", Label: label, Kind: "execute", Intent: "primary"},
+				{ID: AttentionActionUpdate, Label: label, Kind: "execute", Intent: "primary"},
 				{ID: "open", Label: "Open updates", Kind: "navigate"},
 			},
 		})
@@ -91,13 +91,13 @@ func legatoUpdateItem(st UpdateStatus) (AttentionInput, bool) {
 		item.Reason = "This Legato still runs " + st.Version
 		item.Detail = st.Error
 		item.Urgency = "high"
-		item.Actions = []AttentionAction{{ID: "update", Label: "Try again", Kind: "execute", Intent: "primary"}}
+		item.Actions = []AttentionAction{{ID: AttentionActionUpdate, Label: "Try again", Kind: "execute", Intent: "primary"}}
 	case st.State == UpdateAvailable && st.Mode == UpdateModeAsk:
 		item.SourceRevision = st.Latest
 		item.Title = fmt.Sprintf("Legato %s is available", st.Latest)
 		item.Reason = "This Legato runs " + st.Version
 		item.Detail = "Updating installs it and restarts Legato. Agents keep running."
-		item.Actions = []AttentionAction{{ID: "update", Label: "Update and restart", Kind: "execute", Intent: "primary"}}
+		item.Actions = []AttentionAction{{ID: AttentionActionUpdate, Label: "Update and restart", Kind: "execute", Intent: "primary"}}
 	default:
 		return AttentionInput{}, false
 	}
@@ -107,7 +107,7 @@ func legatoUpdateItem(st UpdateStatus) (AttentionInput, bool) {
 
 // Execute installs the update: the "update" action.
 func (a *UpdateAttentionAdapter) Execute(ctx context.Context, req AttentionActionRequest) error {
-	if req.ActionID != "update" {
+	if req.ActionID != AttentionActionUpdate {
 		return fmt.Errorf("unknown update action %q", req.ActionID)
 	}
 	if tool, ok := strings.CutPrefix(req.SourceKey, toolUpdateSourcePrefix); ok {

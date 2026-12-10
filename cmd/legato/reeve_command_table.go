@@ -239,7 +239,7 @@ var legatoCommandClasses = map[string]legatoCommandClass{
 	"codeeval update":   {"risky", "Update CodeEval to its latest release"},
 	"codeeval manage":   {"risky", "Let Legato manage a CodeEval installed by hand"},
 	"codeeval rollback": {"risky", "Switch CodeEval back to its previous version"},
-	"codeeval pin":      {"risky", "Point CodeEval at the operator's own build"},
+	"codeeval pin":      {"never", "Point CodeEval at the operator's own build"},
 	"codeeval unpin":    {"risky", "Unpin CodeEval from the operator's own build"},
 	"voice setup":       {"never", "Download and run local transcription's runtime and model"},
 	"voice status":      {"read", "Read what local transcription has set up and how its runtime stands"},

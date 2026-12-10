@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cpave3/legato/internal/engine/codeevalrelease"
 	"github.com/cpave3/legato/internal/service"
 )
 
@@ -20,13 +21,18 @@ func (f *fakeCodeEval) Status(context.Context) service.CodeEvalStatus { return f
 func (f *fakeCodeEval) Check(context.Context) (service.CodeEvalStatus, error) {
 	return f.status, nil
 }
-func (f *fakeCodeEval) Install(_ context.Context, version string) error {
-	f.calls <- "install " + version
-	return nil
-}
-func (f *fakeCodeEval) Manage(context.Context) error {
-	f.calls <- "manage"
-	return nil
+func (f *fakeCodeEval) Start(_ context.Context, version string, takeOver bool) (service.CodeEvalStatus, error) {
+	if f.err != nil {
+		return f.status, f.err
+	}
+	if takeOver {
+		f.calls <- "manage"
+	} else {
+		f.calls <- "install " + version
+	}
+	st := f.status
+	st.Installing = true
+	return st, nil
 }
 func (f *fakeCodeEval) Rollback(context.Context) error { return f.err }
 func (f *fakeCodeEval) Unpin(context.Context) error    { return f.err }
@@ -86,16 +92,21 @@ func TestCodeEvalInstallStartsInTheBackground(t *testing.T) {
 	}
 }
 
-func TestCodeEvalInstallLeavesAHandInstallToManage(t *testing.T) {
+// What the service refuses at once is 409; a started install answers 202
+// with the status already installing.
+func TestCodeEvalInstallRefusalsAreConflicts(t *testing.T) {
 	t.Parallel()
-	for state, want := range map[string]int{service.CodeEvalManual: http.StatusConflict, service.CodeEvalPinned: http.StatusConflict, service.CodeEvalUnsupported: http.StatusConflict} {
-		srv, _ := codeEvalServer(t, service.CodeEvalStatus{State: state})
-		if rec := callUpdates(srv, http.MethodPost, "/api/codeeval/install", ""); rec.Code != want {
-			t.Errorf("install while %s: %d", state, rec.Code)
+	for _, refusal := range []error{service.ErrCodeEvalManual, service.ErrCodeEvalPinned, service.ErrCodeEvalInstalling, codeevalrelease.ErrUnsupportedPlatform} {
+		srv, fake := codeEvalServer(t, service.CodeEvalStatus{State: service.CodeEvalManaged})
+		fake.err = refusal
+		if rec := callUpdates(srv, http.MethodPost, "/api/codeeval/install", ""); rec.Code != http.StatusConflict {
+			t.Errorf("install refused with %v: %d", refusal, rec.Code)
 		}
 	}
 	srv, fake := codeEvalServer(t, service.CodeEvalStatus{State: service.CodeEvalManual})
-	if rec := callUpdates(srv, http.MethodPost, "/api/codeeval/manage", ""); rec.Code != http.StatusAccepted {
+	rec := callUpdates(srv, http.MethodPost, "/api/codeeval/manage", "")
+	var got service.CodeEvalStatus
+	if rec.Code != http.StatusAccepted || json.Unmarshal(rec.Body.Bytes(), &got) != nil || !got.Installing {
 		t.Fatalf("POST manage: %d %s", rec.Code, rec.Body)
 	}
 	if c := waitCall(t, fake.calls); c != "manage" {

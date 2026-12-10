@@ -53,6 +53,8 @@ var (
 	ErrCodeEvalPinned = errors.New("CodeEval is pinned to your own build; unpin it first")
 	// ErrCodeEvalNotPinned is unpin with nothing pinned.
 	ErrCodeEvalNotPinned = errors.New("CodeEval is not pinned")
+	// ErrCodeEvalInstalling: an install is already under way.
+	ErrCodeEvalInstalling = errors.New("CodeEval is being installed already")
 	// ErrCodeEvalNotManaged is a rollback of a CodeEval Legato does not
 	// manage.
 	ErrCodeEvalNotManaged = errors.New("Legato does not manage this CodeEval")
@@ -230,22 +232,35 @@ func (s *CodeEvalService) available(st CodeEvalStatus) bool {
 
 // classify says where CodeEval stands, and what was put there by hand.
 func (s *CodeEvalService) classify(cur codeevalrelease.CurrentState, st codeevalrelease.State, parts []CodeEvalPart) (string, []string) {
+	if s.pinned(cur, st) {
+		return CodeEvalPinned, nil
+	}
 	manual := manualParts(parts)
-	pinned := st.Pinned != "" && cur.Link && cur.Target == st.Pinned
-	if cur.Exists && !cur.Managed && !pinned {
+	if cur.Exists && !cur.Managed {
 		manual = append([]string{describeCurrent(cur, s.opts.Folder.Current())}, manual...)
 	}
 	switch {
 	case len(manual) > 0:
 		return CodeEvalManual, manual
-	case pinned:
-		return CodeEvalPinned, nil
 	case cur.Managed:
 		return CodeEvalManaged, nil
 	case !s.supported():
 		return CodeEvalUnsupported, nil
 	}
 	return CodeEvalMissing, nil
+}
+
+// pinned reports whether current is the pin the state records. Switch
+// writes a target inside the install folder relative to it.
+func (s *CodeEvalService) pinned(cur codeevalrelease.CurrentState, st codeevalrelease.State) bool {
+	if st.Pinned == "" || !cur.Link {
+		return false
+	}
+	target := cur.Target
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(s.opts.Folder.Root, target)
+	}
+	return filepath.Clean(target) == filepath.Clean(st.Pinned)
 }
 
 // manualParts describes the parts put there by hand.
@@ -359,7 +374,11 @@ func (s *CodeEvalService) Check(ctx context.Context) (CodeEvalStatus, error) {
 	if lockErr != nil {
 		return s.Status(ctx), lockErr
 	}
-	st, _ := s.opts.Folder.ReadState()
+	st, readErr := s.opts.Folder.ReadState()
+	if readErr != nil {
+		unlock()
+		return s.Status(ctx), readErr
+	}
 	st.LastCheck = time.Now().UTC()
 	if err != nil {
 		st.CheckError = err.Error()
@@ -406,59 +425,94 @@ func (s *CodeEvalService) Update(ctx context.Context) error {
 }
 
 func (s *CodeEvalService) install(ctx context.Context, version string, takeOver bool) error {
+	if err := s.claim(ctx, takeOver); err != nil {
+		return err
+	}
+	defer s.release()
+	return s.installClaimed(ctx, version, takeOver)
+}
+
+// Start begins an install ("" for the latest; over a hand install when
+// taking over) and returns at once, with the status saying it is
+// installing. What needs no download is refused here: another install
+// under way, no build for the platform, a pin, a hand install unless
+// taking over. A failure after that is the status's error.
+func (s *CodeEvalService) Start(ctx context.Context, version string, takeOver bool) (CodeEvalStatus, error) {
+	if err := s.claim(ctx, takeOver); err != nil {
+		return s.Status(ctx), err
+	}
+	go func() {
+		defer s.release()
+		if err := s.installClaimed(context.Background(), version, takeOver); err != nil {
+			log.Printf("codeeval: %v", err)
+		}
+	}()
+	return s.Status(ctx), nil
+}
+
+// claim marks an install under way, or says why one cannot start.
+func (s *CodeEvalService) claim(ctx context.Context, takeOver bool) error {
 	if !s.supported() {
 		return fmt.Errorf("%w (%s/%s): install CodeEval by hand", codeevalrelease.ErrUnsupportedPlatform, s.opts.GOOS, s.opts.GOARCH)
 	}
 	s.mu.Lock()
 	if s.installing {
 		s.mu.Unlock()
-		return errors.New("CodeEval is being installed already")
+		return ErrCodeEvalInstalling
 	}
 	s.installing = true
 	s.mu.Unlock()
-	s.changed()
-	defer func() {
-		s.mu.Lock()
-		s.installing = false
-		s.mu.Unlock()
-		s.changed()
-	}()
-
 	switch status := s.Status(ctx); {
 	case status.State == CodeEvalManual && !takeOver:
+		s.release()
 		return fmt.Errorf("%w: %s", ErrCodeEvalManual, strings.Join(status.Manual, "; "))
 	case status.State == CodeEvalPinned:
+		s.release()
 		return ErrCodeEvalPinned
 	}
+	s.changed()
+	return nil
+}
 
-	var rel codeevalrelease.Release
-	var err error
-	if version == "" {
-		rel, err = s.opts.Releases.Latest(ctx)
-	} else {
-		rel, err = s.opts.Releases.Release(ctx, version)
-	}
-	if err != nil {
-		return err
-	}
+func (s *CodeEvalService) release() {
+	s.mu.Lock()
+	s.installing = false
+	s.mu.Unlock()
+	s.changed()
+}
 
+// installClaimed looks the release up and installs it under the folder's
+// lock, and records how it went: an install its caller gave up on, or one
+// refused for a hand install or a pin, is no failure of the release.
+func (s *CodeEvalService) installClaimed(ctx context.Context, version string, takeOver bool) error {
 	unlock, err := s.opts.Folder.Lock()
 	if err != nil {
 		return err
 	}
 	defer unlock()
 	s.opts.Folder.Leftovers()
-	err = s.installLocked(ctx, rel, takeOver)
-	st, _ := s.opts.Folder.ReadState()
+	rel := codeevalrelease.Release{Version: version}
+	if version == "" {
+		rel, err = s.opts.Releases.Latest(ctx)
+	} else {
+		rel, err = s.opts.Releases.Release(ctx, version)
+	}
+	if err == nil {
+		err = s.installLocked(ctx, rel, takeOver)
+	}
+	if ctx.Err() != nil || errors.Is(err, ErrCodeEvalManual) || errors.Is(err, ErrCodeEvalPinned) {
+		return err
+	}
+	st, readErr := s.opts.Folder.ReadState()
+	if readErr != nil {
+		return errors.Join(err, readErr)
+	}
 	if err != nil {
 		st.Error, st.ErrorVersion, st.ErrorAt = err.Error(), rel.Version, time.Now().UTC()
 	} else {
 		st.Error, st.ErrorVersion, st.ErrorAt = "", "", time.Time{}
 	}
-	if writeErr := s.opts.Folder.WriteState(st); err == nil {
-		err = writeErr
-	}
-	return err
+	return errors.Join(err, s.opts.Folder.WriteState(st))
 }
 
 // installLocked does the install under the folder's lock.
@@ -467,6 +521,13 @@ func (s *CodeEvalService) installLocked(ctx context.Context, rel codeevalrelease
 	cur, err := f.Inspect()
 	if err != nil {
 		return err
+	}
+	st, err := f.ReadState()
+	if err != nil {
+		return err
+	}
+	if s.pinned(cur, st) {
+		return ErrCodeEvalPinned
 	}
 	if !takeOver && cur.Exists && !cur.Managed {
 		return fmt.Errorf("%w: %s", ErrCodeEvalManual, describeCurrent(cur, f.Current()))
@@ -699,6 +760,7 @@ func (s *CodeEvalService) Pin(ctx context.Context, path string) error {
 	if !filepath.IsAbs(path) {
 		return fmt.Errorf("%s is not an absolute path", path)
 	}
+	path = filepath.Clean(path)
 	info, err := os.Stat(filepath.Join(path, "codeeval"))
 	if err != nil || !info.Mode().IsRegular() || info.Mode()&0o111 == 0 {
 		return fmt.Errorf("%s has no codeeval binary", path)
@@ -721,11 +783,14 @@ func (s *CodeEvalService) Pin(ctx context.Context, path string) error {
 	if st.Pinned == "" {
 		st.PinnedFrom = cur.Target
 	}
-	// A hand-made folder is kept beside, as Manage keeps it.
+	// A hand-made folder is kept beside, as Manage keeps it, and Unpin
+	// brings it back.
 	if cur.Exists && !cur.Link {
-		if _, err := codeevalrelease.MoveAside(f.Current()); err != nil {
+		aside, err := codeevalrelease.MoveAside(f.Current())
+		if err != nil {
 			return err
 		}
+		st.PinnedFrom = aside
 	}
 	if err := f.Switch(path); err != nil {
 		return err
@@ -754,20 +819,44 @@ func (s *CodeEvalService) Unpin(ctx context.Context) error {
 	if st.Pinned == "" {
 		return ErrCodeEvalNotPinned
 	}
-	back := s.unpinTarget(st.PinnedFrom)
-	if back == "" {
-		err = os.Remove(f.Current())
-	} else {
-		err = f.Switch(back)
-	}
+	cur, err := f.Inspect()
 	if err != nil {
 		return err
+	}
+	// A current the operator has removed or pointed elsewhere since is
+	// theirs: the pin ends and current stays as they left it.
+	back := ""
+	if s.pinned(cur, st) {
+		if back, err = s.unpinCurrent(st.PinnedFrom); err != nil {
+			return err
+		}
 	}
 	st.Pinned, st.PinnedFrom, st.InstalledAt = "", "", time.Now().UTC()
 	if err := f.WriteState(st); err != nil || back == "" {
 		return err
 	}
 	return s.linkParts(back, false)
+}
+
+// unpinCurrent points current back where it led before the pin (a folder
+// the pin moved aside is renamed back), else at the newest version Legato
+// installed, else removes it. It returns where current now leads.
+func (s *CodeEvalService) unpinCurrent(pinnedFrom string) (string, error) {
+	f := s.opts.Folder
+	back := s.unpinTarget(pinnedFrom)
+	if back == "" {
+		if err := os.Remove(f.Current()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+		return "", nil
+	}
+	if info, err := os.Lstat(back); err == nil && info.IsDir() && codeevalrelease.IsAside(back, f.Current()) {
+		if err := os.Remove(f.Current()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+		return f.Current(), os.Rename(back, f.Current())
+	}
+	return back, f.Switch(back)
 }
 
 // unpinTarget is where current goes back to: where it led before the pin

@@ -33,6 +33,9 @@ var legatoCommandAlternatives = map[string]string{
 	"serve":                     "restart_legato restarts Legato; instance_status says how it runs",
 	"mcp serve":                 "your own tools are this server already",
 	"clone setup":               "a clone's setup runs when its agent starts; POST /api/tasks/<id>/agent starts one",
+	// A pin points every agent's managed hook, plugin and skill at a folder
+	// of the pinner's choosing, so only the operator chooses one.
+	"codeeval pin": "the operator runs legato codeeval pin <folder> on the host; legato codeeval status (read) says what is pinned, and legato codeeval unpin (risky) ends a pin",
 	"voice setup":               "the operator sets up local transcription in Settings › Input and terminal › Dictation, or runs legato voice setup; legato voice status (read) says what is set up",
 	"agent state":               "an agent tool's hooks report its state: read it with GET /api/agents?view=compact",
 	"agent stage":               "an agent reports its own stage: set one with PUT /api/agents/<id>/stage, read it with GET /api/agents?view=compact",

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/cpave3/legato/internal/engine/codeevalrelease"
 )
@@ -30,7 +31,10 @@ func (f *fakeCodeEvalReleases) publish(v string) {
 	f.versions = append(f.versions, v)
 }
 
-func (f *fakeCodeEvalReleases) Latest(context.Context) (codeevalrelease.Release, error) {
+func (f *fakeCodeEvalReleases) Latest(ctx context.Context) (codeevalrelease.Release, error) {
+	if err := ctx.Err(); err != nil {
+		return codeevalrelease.Release{}, err
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.latests++
@@ -245,7 +249,7 @@ func TestCodeEvalModesAgainstAFakeReleasesAPI(t *testing.T) {
 		if err := NewCodeEvalAttentionAdapter(fx.svc).Execute(ctx, AttentionActionRequest{ActionID: "update"}); err != nil {
 			t.Fatal(err)
 		}
-		if st := fx.svc.Status(ctx); st.Version != "0.11.0" || len(codeEvalItems(st)) != 0 {
+		if st := waitInstalled(t, fx.svc); st.Version != "0.11.0" || len(codeEvalItems(st)) != 0 {
 			t.Fatalf("after Update: %+v", st)
 		}
 	})
@@ -369,7 +373,7 @@ func TestCodeEvalFailedSmokeCheckStaysOnThePreviousVersion(t *testing.T) {
 	if err := NewCodeEvalAttentionAdapter(fx.svc).Execute(ctx, AttentionActionRequest{ActionID: "update"}); err != nil {
 		t.Fatal(err)
 	}
-	if st := fx.svc.Status(ctx); st.Version != "0.11.0" || st.Error != "" {
+	if st := waitInstalled(t, fx.svc); st.Version != "0.11.0" || st.Error != "" {
 		t.Fatalf("after Try again: %+v", st)
 	}
 }
@@ -645,5 +649,194 @@ func TestCodeEvalPinMovesAFolderShapedCurrentAside(t *testing.T) {
 	matches, _ := filepath.Glob(filepath.Join(filepath.Dir(current), ".current.replaced-*", "codeeval"))
 	if len(matches) != 1 || read(t, matches[0]) != "mine" {
 		t.Fatalf("the hand-made current was not moved aside: %v", matches)
+	}
+}
+
+// devBuild makes a folder with a codeeval binary, as a pin needs.
+func devBuild(t *testing.T, dir string) string {
+	t.Helper()
+	_ = os.MkdirAll(dir, 0o755)
+	if err := os.WriteFile(filepath.Join(dir, "codeeval"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// A pin of a folder inside the install folder (a hand build's hash-named
+// folder, or a version Legato placed) stays a pin: auto mode and Manage
+// leave it alone.
+func TestCodeEvalAPinInsideTheInstallFolderStaysAPin(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	fx := newCodeEvalFixture(t, "0.10.0")
+	if err := fx.svc.Install(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{devBuild(t, filepath.Join(fx.folder.Root, "06e7107")) + "/", fx.folder.VersionDir("0.10.0")} {
+		if err := fx.svc.Pin(ctx, dir); err != nil {
+			t.Fatal(err)
+		}
+		if st := fx.svc.Status(ctx); st.State != CodeEvalPinned {
+			t.Fatalf("pinned to %s: %s %v", dir, st.State, st.Manual)
+		}
+	}
+	fx.releases.publish("0.11.0")
+	fx.mode = UpdateModeAuto
+	fx.svc.tick(ctx)
+	if err := fx.svc.Manage(ctx); !errors.Is(err, ErrCodeEvalPinned) {
+		t.Fatalf("Manage over a pin: %v", err)
+	}
+	if st := fx.svc.Status(ctx); st.State != CodeEvalPinned || st.Path != fx.folder.VersionDir("0.10.0") {
+		t.Fatalf("the pin moved: %+v", st)
+	}
+}
+
+// A hook put there by hand does not hide a pin, and Manage still leaves the
+// pin alone.
+func TestCodeEvalAPinBesideAHandMadeHookIsStillAPin(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	fx := newCodeEvalFixture(t, "0.11.0")
+	_ = os.MkdirAll(fx.hooks, 0o755)
+	if err := os.Symlink(fx.home, filepath.Join(fx.hooks, "codeeval")); err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.svc.Pin(ctx, devBuild(t, filepath.Join(fx.home, "dev"))); err != nil {
+		t.Fatal(err)
+	}
+	if st := fx.svc.Status(ctx); st.State != CodeEvalPinned {
+		t.Fatalf("pinned beside a hand-made hook: %s", st.State)
+	}
+	if err := fx.svc.Manage(ctx); !errors.Is(err, ErrCodeEvalPinned) {
+		t.Fatalf("Manage over a pin: %v", err)
+	}
+}
+
+// Unpinning a pin made over a hand-made folder brings that folder back.
+func TestCodeEvalUnpinBringsBackAFolderThePinMovedAside(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	fx := newCodeEvalFixture(t, "0.11.0")
+	devBuild(t, fx.folder.Current())
+	_ = os.WriteFile(filepath.Join(fx.folder.Current(), "mine"), []byte("mine"), 0o644)
+	if err := fx.svc.Pin(ctx, devBuild(t, filepath.Join(fx.home, "dev"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.svc.Unpin(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if read(t, filepath.Join(fx.folder.Current(), "mine")) != "mine" {
+		t.Fatal("the hand-made folder is not back")
+	}
+}
+
+// Unpin ends a pin whose current is gone, or that the operator has pointed
+// elsewhere by hand; it leaves current as the operator left it.
+func TestCodeEvalUnpinLeavesACurrentTheOperatorChanged(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	fx := newCodeEvalFixture(t, "0.11.0")
+	dev := devBuild(t, filepath.Join(fx.home, "dev"))
+	if err := fx.svc.Pin(ctx, dev); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Remove(fx.folder.Current())
+	if err := fx.svc.Unpin(ctx); err != nil {
+		t.Fatalf("Unpin with current gone: %v", err)
+	}
+	if st := fx.svc.Status(ctx); st.State != CodeEvalMissing || st.Pinned != "" {
+		t.Fatalf("after Unpin: %+v", st)
+	}
+
+	if err := fx.svc.Pin(ctx, dev); err != nil {
+		t.Fatal(err)
+	}
+	other := devBuild(t, filepath.Join(fx.home, "other"))
+	if err := codeevalrelease.ReplaceLink(fx.folder.Current(), other); err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.svc.Unpin(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if target, _ := os.Readlink(fx.folder.Current()); target != other {
+		t.Fatalf("Unpin moved the operator's current to %q", target)
+	}
+}
+
+// waitInstalled waits for a started install to end.
+func waitInstalled(t *testing.T, svc *CodeEvalService) CodeEvalStatus {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if st := svc.Status(context.Background()); !st.Installing {
+			return st
+		}
+	}
+	t.Fatal("the install did not end")
+	return CodeEvalStatus{}
+}
+
+// Start answers at once, already installing, and an install that fails
+// before it has a release (GitHub refused the lookup) still says why.
+func TestCodeEvalStartAnswersAtOnceAndKeepsEveryFailure(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	fx := newCodeEvalFixture(t, "0.11.0")
+	fx.releases.latestErr = errors.New("403 rate limit exceeded")
+	st, err := fx.svc.Start(ctx, "", false)
+	if err != nil || !st.Installing {
+		t.Fatalf("Start: %v %+v", err, st)
+	}
+	if st := waitInstalled(t, fx.svc); !strings.Contains(st.Error, "rate limit") {
+		t.Fatalf("the failed lookup is not the status's error: %+v", st)
+	}
+	if st, err := fx.svc.Start(ctx, "9.9.9", false); err != nil || !st.Installing {
+		t.Fatalf("Start of a version there is none of: %v", err)
+	}
+	if st := waitInstalled(t, fx.svc); st.Error == "" {
+		t.Fatal("a version there is none of is not the status's error")
+	}
+}
+
+// Start refuses at once what an install would refuse without a download,
+// and a second install while one runs.
+func TestCodeEvalStartRefusesAtOnce(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	fx := newCodeEvalFixture(t, "0.11.0")
+	fx.svc.mu.Lock()
+	fx.svc.installing = true
+	fx.svc.mu.Unlock()
+	if _, err := fx.svc.Start(ctx, "", false); !errors.Is(err, ErrCodeEvalInstalling) {
+		t.Fatalf("Start while installing: %v", err)
+	}
+	fx.svc.mu.Lock()
+	fx.svc.installing = false
+	fx.svc.mu.Unlock()
+
+	devBuild(t, fx.folder.Current())
+	if _, err := fx.svc.Start(ctx, "", false); !errors.Is(err, ErrCodeEvalManual) {
+		t.Fatalf("Start over a hand install: %v", err)
+	}
+	fx.svc.opts.GOOS, fx.svc.opts.GOARCH = "darwin", "amd64"
+	if _, err := fx.svc.Start(ctx, "", true); !errors.Is(err, codeevalrelease.ErrUnsupportedPlatform) {
+		t.Fatalf("Manage on a platform with no build: %v", err)
+	}
+	if st := fx.svc.Status(ctx); st.Installing {
+		t.Fatal("a refused Start left the service installing")
+	}
+}
+
+// An install its caller gave up on is not a failed release: nothing is
+// recorded, so auto mode does not hold the release back for a day.
+func TestCodeEvalACancelledInstallIsNotAFailure(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	fx := newCodeEvalFixture(t, "0.11.0")
+	if err := fx.svc.Install(ctx, ""); err == nil {
+		t.Fatal("a cancelled install worked")
+	}
+	if st := fx.svc.Status(context.Background()); st.Error != "" {
+		t.Fatalf("a cancelled install was recorded: %q", st.Error)
 	}
 }
