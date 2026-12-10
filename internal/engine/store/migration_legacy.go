@@ -26,6 +26,8 @@ var legacyFixes = []legacyFix{
 	{named("131_agent_conversations.sql"), conversationsWithoutBackfillSources},
 	{suffixed("_antigravity_agent_kind.sql"), agentKindsWhereTablesAreShaped},
 	{suffixed("_plan_kinds_critic_comments.sql"), onlyWithTables("plans", "plan_comments")},
+	// Nor plan_revisions, whose designs a plan revision pins (LEG-1051).
+	{suffixed("_plan_revision_designs.sql"), onlyWithTables("plan_revisions")},
 	// A legacy database built in part may lack a table a trial's facts
 	// add a column to (LEG-908).
 	{suffixed("_trial_facts.sql"), withoutStatementUnlessTable("workflow_step_attempts", "ALTER TABLE workflow_step_attempts ADD COLUMN outputs_json TEXT;")},
