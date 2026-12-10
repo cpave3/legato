@@ -88,18 +88,22 @@ func checkCodeEvalManifest(dir, scratch, folder string, scan func(string) (strin
 
 func scanHookProblem(d string) (string, error) {
 	hooks, err := managedhooks.Scan(d)
-	if err != nil || len(hooks) != 1 {
-		return "", errors.Join(err, errors.New("not listed"))
-	}
-	return hooks[0].Err, nil
+	return onlyProblem(hooks, err, func(h managedhooks.Hook) string { return h.Err })
 }
 
 func scanPluginProblem(d string) (string, error) {
 	list, err := plugins.Scan(d)
+	return onlyProblem(list, err, func(p plugins.Plugin) string { return p.Err })
+}
+
+// onlyProblem is why the one entry a scan of a part's folder lists is not
+// usable: "" when it is, an error when the scan failed or listed other
+// than one.
+func onlyProblem[T any](list []T, err error, problem func(T) string) (string, error) {
 	if err != nil || len(list) != 1 {
 		return "", errors.Join(err, errors.New("not listed"))
 	}
-	return list[0].Err, nil
+	return problem(list[0]), nil
 }
 
 // smokeFixture makes a git repository with one Go file and one commit,

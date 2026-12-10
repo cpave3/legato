@@ -36,16 +36,7 @@ func (s *Server) haveCodeEval(w http.ResponseWriter) bool {
 
 // codeEvalHandler serves GET /api/codeeval: where CodeEval stands.
 func (s *Server) codeEvalHandler() http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			s.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-			return
-		}
-		if !s.haveCodeEval(w) {
-			return
-		}
-		s.writeJSON(w, http.StatusOK, s.codeeval.Status(r.Context()))
-	}
+	return statusHandler(s, s.haveCodeEval, func(ctx context.Context) any { return s.codeeval.Status(ctx) })
 }
 
 // codeEvalCheckHandler serves POST /api/codeeval/check: asks GitHub now.
