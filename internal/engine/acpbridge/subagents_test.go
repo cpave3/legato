@@ -132,6 +132,21 @@ func subagentsHarness(t *testing.T) (*harness, *[][]Subagent) {
 	return h, lists
 }
 
+// newest is the last list of running subagents the host was told, nil
+// before the first. The caller holds h.mu.
+func newest(lists *[][]Subagent) []Subagent {
+	if len(*lists) == 0 {
+		return nil
+	}
+	return (*lists)[len(*lists)-1]
+}
+
+// listedNone says the host was told of subagents, and then that none run.
+// The caller holds h.mu.
+func listedNone(lists *[][]Subagent) bool {
+	return len(*lists) > 0 && len(newest(lists)) == 0
+}
+
 func spawnCalls(snap sessionSnapshot) []snapshotToolCall {
 	var out []snapshotToolCall
 	for _, call := range snap.ToolCalls {
@@ -154,10 +169,10 @@ func TestAntigravitySubagentsAreShownAsSubagents(t *testing.T) {
 	h, lists := subagentsHarness(t)
 	replayCapture(t, h, "testdata/agy-subagents-allowed.ndjson", func(string) {
 		h.waitFor("both subagents listed", func() bool {
-			return len(*lists) > 0 && len((*lists)[len(*lists)-1]) == 2
+			return len(newest(lists)) == 2
 		})
 		h.mu.Lock()
-		running := (*lists)[len(*lists)-1]
+		running := newest(lists)
 		h.mu.Unlock()
 		if running[0] != (Subagent{ID: listerCall, Label: "Directory Lister", State: ActivityWorking}) ||
 			running[1] != (Subagent{ID: writerCall, Label: "File Writer", State: ActivityWorking}) {
@@ -213,7 +228,7 @@ func TestAntigravitySubagentsAreShownAsSubagents(t *testing.T) {
 	for _, id := range []string{listerCall, writerCall} {
 		h.event("subagent_finished", func(e map[string]any) bool { return e["subagentId"] == id && e["reason"] == "stop" })
 	}
-	h.waitFor("no subagent listed", func() bool { return len((*lists)[len(*lists)-1]) == 0 })
+	h.waitFor("no subagent listed", func() bool { return listedNone(lists) })
 
 	snap := h.snapshot()
 	calls := spawnCalls(snap)
@@ -268,7 +283,7 @@ func TestAnInterruptedTurnInterruptsItsSubagents(t *testing.T) {
 		"toolCall": map[string]any{"toolCallId": "conv-9:t1", "kind": "execute", "status": "pending", "rawInput": map[string]any{"CommandLine": "make"}}})
 	h.event("permission_request", nil)
 	h.waitFor("the subagent waits", func() bool {
-		last := (*lists)[len(*lists)-1]
+		last := newest(lists)
 		return len(last) == 1 && last[0].State == ActivityWaiting
 	})
 	h.post("/interrupt", map[string]any{})
@@ -370,7 +385,7 @@ func TestAnAntigravitySubagentsQuestionIsItsOwn(t *testing.T) {
 			return
 		}
 		h.waitFor("the subagent waits on its question", func() bool {
-			last := (*lists)[len(*lists)-1]
+			last := newest(lists)
 			return len(last) == 1 && last[0].ID == asker && last[0].State == ActivityWaiting
 		})
 	})
@@ -393,9 +408,6 @@ func TestAnInterruptedAntigravitySubagent(t *testing.T) {
 	if got.Status != "interrupted" || len(got.Events) != 2 || got.Events[1]["type"] != "tool_call_error" {
 		t.Errorf("subagent = %+v", got)
 	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if last := (*lists)[len(*lists)-1]; len(last) != 0 {
-		t.Errorf("still listed: %+v", last)
-	}
+	// The host is told after the panel: wait for it.
+	h.waitFor("no subagent listed", func() bool { return listedNone(lists) })
 }
