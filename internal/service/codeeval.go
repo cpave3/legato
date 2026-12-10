@@ -469,60 +469,86 @@ func (s *CodeEvalService) installLocked(ctx context.Context, rel codeevalrelease
 	if !takeOver && cur.Exists && !cur.Managed {
 		return fmt.Errorf("%w: %s", ErrCodeEvalManual, describeCurrent(cur, f.Current()))
 	}
+	dir, err := s.checkedVersion(ctx, rel)
+	if err != nil {
+		return err
+	}
+	previous, err := s.switchTo(cur, dir, rel.Version)
+	if err != nil {
+		return err
+	}
+	if err := s.linkParts(dir, takeOver); err != nil {
+		return err
+	}
+	s.prune(rel.Version, previous)
+	return nil
+}
+
+// checkedVersion is the release's folder, fetched and placed unless Legato
+// has it, and smoke-checked. One fetched now that fails is removed, so the
+// next try fetches it again.
+func (s *CodeEvalService) checkedVersion(ctx context.Context, rel codeevalrelease.Release) (string, error) {
+	f := s.opts.Folder
+	placed := !f.Owned(rel.Version)
 	dir := f.VersionDir(rel.Version)
-	placed := false
-	if !f.Owned(rel.Version) {
-		fetched, err := s.opts.Releases.Fetch(ctx, rel, s.opts.GOOS, s.opts.GOARCH, f.Root)
-		if err != nil {
-			return err
+	if placed {
+		var err error
+		if dir, err = s.fetchVersion(ctx, rel); err != nil {
+			return "", err
 		}
-		defer os.RemoveAll(filepath.Dir(fetched.Dir))
-		if err := addCodeEvalSkill(fetched.Dir); err != nil {
-			return err
-		}
-		if dir, err = f.Place(fetched, rel.Version); err != nil {
-			return err
-		}
-		placed = true
 	}
 	if err := s.opts.Smoke(ctx, dir, rel.Version); err != nil {
 		if placed {
-			// A version that failed is not kept: the next try fetches it again.
 			_, _ = f.Prune(keepAllBut(f, rel.Version))
 		}
-		return fmt.Errorf("CodeEval %s failed its check, so Legato stays on what it has: %w", rel.Version, err)
+		return "", fmt.Errorf("CodeEval %s failed its check, so Legato stays on what it has: %w", rel.Version, err)
 	}
+	return dir, nil
+}
 
+// fetchVersion downloads, checks and places a release, with its skill's
+// folder.
+func (s *CodeEvalService) fetchVersion(ctx context.Context, rel codeevalrelease.Release) (string, error) {
+	f := s.opts.Folder
+	fetched, err := s.opts.Releases.Fetch(ctx, rel, s.opts.GOOS, s.opts.GOARCH, f.Root)
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(filepath.Dir(fetched.Dir))
+	if err := addCodeEvalSkill(fetched.Dir); err != nil {
+		return "", err
+	}
+	return f.Place(fetched, rel.Version)
+}
+
+// switchTo points current at a checked version, a folder in the way moved
+// aside, and records it: the version left becomes previous, a held version
+// no newer is released, a pin ends. It returns previous.
+func (s *CodeEvalService) switchTo(cur codeevalrelease.CurrentState, dir, version string) (string, error) {
+	f := s.opts.Folder
 	if cur.Exists && !cur.Link {
 		if _, err := codeevalrelease.MoveAside(f.Current()); err != nil {
-			return err
+			return "", err
 		}
 	}
 	st, err := f.ReadState()
 	if err != nil {
-		return err
+		return "", err
 	}
-	if cur.Version != rel.Version {
+	if cur.Version != version {
 		if err := f.Switch(dir); err != nil {
-			return err
+			return "", err
 		}
 		if cur.Managed {
 			st.Previous = cur.Version
 		}
 		st.InstalledAt = time.Now().UTC()
 	}
-	if st.Held != "" && !codeevalrelease.Newer(st.Held, rel.Version) {
+	if st.Held != "" && !codeevalrelease.Newer(st.Held, version) {
 		st.Held = ""
 	}
 	st.Pinned, st.PinnedFrom = "", ""
-	if err := f.WriteState(st); err != nil {
-		return err
-	}
-	if err := s.linkParts(dir, takeOver); err != nil {
-		return err
-	}
-	s.prune(rel.Version, st.Previous)
-	return nil
+	return st.Previous, f.WriteState(st)
 }
 
 // keepAllBut names every version Legato placed but one.

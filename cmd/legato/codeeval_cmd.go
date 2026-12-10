@@ -60,109 +60,84 @@ func runCodeEvalCmd(action string, args []string) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
 
-	switch action {
-	case "status":
+	if action == "status" {
 		st, checkErr := codeeval.Check(ctx)
 		if checkErr != nil && st.CheckError == "" {
 			st.CheckError = checkErr.Error()
 		}
 		return writeCommandSuccess(command, st, formatCodeEval(st), jsonMode)
-	case "install":
-		err = codeeval.Install(ctx, parsed.Values["version"])
-	case "update":
-		err = codeeval.Update(ctx)
-	case "manage":
-		err = codeeval.Manage(ctx)
-	case "rollback":
-		err = codeeval.Rollback(ctx)
-	case "pin":
-		path, absErr := filepath.Abs(parsed.Positionals[0])
-		if absErr != nil {
-			err = absErr
-		} else {
-			err = codeeval.Pin(ctx, path)
-		}
-	case "unpin":
-		err = codeeval.Unpin(ctx)
 	}
+	err = runCodeEvalAction(ctx, codeeval, action, parsed)
 	ipc.Broadcast(ipc.Message{Type: ipcToolsChanged})
 	if err != nil {
-		code, exit := "failed", exitInternal
-		switch {
-		case errors.Is(err, service.ErrCodeEvalManual):
-			code, exit = "manual_install", exitForbidden
-		case errors.Is(err, service.ErrCodeEvalPinned):
-			code, exit = "pinned", exitForbidden
-		case errors.Is(err, service.ErrCodeEvalNotPinned):
-			code, exit = "not_pinned", exitForbidden
-		case errors.Is(err, service.ErrCodeEvalNotManaged):
-			code, exit = "not_managed", exitForbidden
-		case errors.Is(err, service.ErrNoUpdate):
-			code, exit = "no_update", exitForbidden
-		case errors.Is(err, service.ErrNoLastGood):
-			code, exit = "no_previous", exitForbidden
-		case errors.Is(err, codeevalrelease.ErrUnsupportedPlatform):
-			code, exit = "unsupported_platform", exitForbidden
-		case errors.Is(err, codeevalrelease.ErrChecksumMismatch):
-			code = "checksum_mismatch"
-		case errors.Is(err, codeevalrelease.ErrNoRelease):
-			code, exit = "not_found", exitNotFound
-		}
-		return renderCommandError(command, &commandError{Code: code, Message: err.Error(), Exit: exit}, jsonMode)
+		return renderCommandError(command, codeEvalCommandError(err), jsonMode)
 	}
 	st := codeeval.Status(ctx)
 	return writeCommandSuccess(command, st, formatCodeEval(st), jsonMode)
 }
 
+// runCodeEvalAction runs one of the commands that change CodeEval.
+func runCodeEvalAction(ctx context.Context, codeeval *service.CodeEvalService, action string, parsed parsedArgs) error {
+	switch action {
+	case "install":
+		return codeeval.Install(ctx, parsed.Values["version"])
+	case "update":
+		return codeeval.Update(ctx)
+	case "manage":
+		return codeeval.Manage(ctx)
+	case "rollback":
+		return codeeval.Rollback(ctx)
+	case "unpin":
+		return codeeval.Unpin(ctx)
+	}
+	path, err := filepath.Abs(parsed.Positionals[0])
+	if err != nil {
+		return err
+	}
+	return codeeval.Pin(ctx, path)
+}
+
+// codeEvalErrorCodes are the codes and exits of the refusals legato
+// codeeval names; anything else is failed, exit 1.
+var codeEvalErrorCodes = []struct {
+	err  error
+	code string
+	exit int
+}{
+	{service.ErrCodeEvalManual, "manual_install", exitForbidden},
+	{service.ErrCodeEvalPinned, "pinned", exitForbidden},
+	{service.ErrCodeEvalNotPinned, "not_pinned", exitForbidden},
+	{service.ErrCodeEvalNotManaged, "not_managed", exitForbidden},
+	{service.ErrNoUpdate, "no_update", exitForbidden},
+	{service.ErrNoLastGood, "no_previous", exitForbidden},
+	{codeevalrelease.ErrUnsupportedPlatform, "unsupported_platform", exitForbidden},
+	{codeevalrelease.ErrChecksumMismatch, "checksum_mismatch", exitInternal},
+	{codeevalrelease.ErrNoRelease, "not_found", exitNotFound},
+}
+
+func codeEvalCommandError(err error) *commandError {
+	for _, known := range codeEvalErrorCodes {
+		if errors.Is(err, known.err) {
+			return &commandError{Code: known.code, Message: err.Error(), Exit: known.exit}
+		}
+	}
+	return &commandError{Code: "failed", Message: err.Error(), Exit: exitInternal}
+}
+
 // formatCodeEval is where CodeEval stands, for a person.
 func formatCodeEval(st service.CodeEvalStatus) string {
 	var b strings.Builder
-	switch st.State {
-	case service.CodeEvalManaged:
-		fmt.Fprintf(&b, "CodeEval %s, kept by Legato (%s)\n", st.Version, st.Path)
-	case service.CodeEvalPinned:
-		fmt.Fprintf(&b, "CodeEval pinned to your own build at %s; updates leave it alone until legato codeeval unpin\n", st.Pinned)
-	case service.CodeEvalManual:
-		fmt.Fprintf(&b, "CodeEval is installed by hand, so Legato leaves it alone:\n")
-		for _, m := range st.Manual {
-			fmt.Fprintf(&b, "  %s\n", m)
-		}
-		b.WriteString("Run legato codeeval manage to let Legato manage it.\n")
-	case service.CodeEvalUnsupported:
-		fmt.Fprintf(&b, "CodeEval publishes no build for %s: install it by hand\n", st.Platform)
-	default:
-		b.WriteString("CodeEval is not installed; legato codeeval install installs the latest release\n")
-	}
-	fmt.Fprintf(&b, "updates: %s", st.Mode)
-	if st.Latest != "" {
-		fmt.Fprintf(&b, ", latest %s", st.Latest)
-		if st.Available {
-			b.WriteString(" (available)")
-		}
-	}
-	if !st.CheckedAt.IsZero() {
-		fmt.Fprintf(&b, ", checked %s", st.CheckedAt.Local().Format("2006-01-02 15:04"))
-	}
-	b.WriteString("\n")
+	b.WriteString(codeEvalHeadline(st))
+	b.WriteString(codeEvalUpdatesLine(st))
 	if st.Previous != "" {
-		fmt.Fprintf(&b, "previous: %s", st.Previous)
-		if !st.CanRollback {
-			b.WriteString(" (in use)")
-		}
-		b.WriteString("\n")
+		inUse := map[bool]string{true: "", false: " (in use)"}[st.CanRollback]
+		fmt.Fprintf(&b, "previous: %s%s\n", st.Previous, inUse)
 	}
 	if st.Held != "" {
 		fmt.Fprintf(&b, "held back: %s (rolled back from)\n", st.Held)
 	}
 	for _, p := range st.Parts {
-		line := fmt.Sprintf("%-6s %s", p.Name, p.State)
-		if p.Path != "" {
-			line += " " + p.Path
-		}
-		if p.Leads != "" {
-			line += " → " + p.Leads
-		}
-		fmt.Fprintf(&b, "%s\n", line)
+		b.WriteString(codeEvalPartLine(p))
 	}
 	if st.CheckError != "" {
 		fmt.Fprintf(&b, "last check failed: %s\n", st.CheckError)
@@ -171,4 +146,42 @@ func formatCodeEval(st service.CodeEvalStatus) string {
 		fmt.Fprintf(&b, "installing %s failed: %s\n", st.ErrorVersion, st.Error)
 	}
 	return b.String()
+}
+
+// codeEvalHeadline says whose CodeEval this is.
+func codeEvalHeadline(st service.CodeEvalStatus) string {
+	switch st.State {
+	case service.CodeEvalManaged:
+		return fmt.Sprintf("CodeEval %s, kept by Legato (%s)\n", st.Version, st.Path)
+	case service.CodeEvalPinned:
+		return fmt.Sprintf("CodeEval pinned to your own build at %s; updates leave it alone until legato codeeval unpin\n", st.Pinned)
+	case service.CodeEvalManual:
+		return "CodeEval is installed by hand, so Legato leaves it alone:\n  " + strings.Join(st.Manual, "\n  ") +
+			"\nRun legato codeeval manage to let Legato manage it.\n"
+	case service.CodeEvalUnsupported:
+		return fmt.Sprintf("CodeEval publishes no build for %s: install it by hand\n", st.Platform)
+	}
+	return "CodeEval is not installed; legato codeeval install installs the latest release\n"
+}
+
+func codeEvalUpdatesLine(st service.CodeEvalStatus) string {
+	line := "updates: " + st.Mode
+	if st.Latest != "" {
+		line += ", latest " + st.Latest
+	}
+	if st.Available {
+		line += " (available)"
+	}
+	if !st.CheckedAt.IsZero() {
+		line += ", checked " + st.CheckedAt.Local().Format("2006-01-02 15:04")
+	}
+	return line + "\n"
+}
+
+func codeEvalPartLine(p service.CodeEvalPart) string {
+	line := fmt.Sprintf("%-6s %s %s", p.Name, p.State, p.Path)
+	if p.Leads != "" {
+		line += " → " + p.Leads
+	}
+	return strings.TrimRight(line, " ") + "\n"
 }

@@ -26,10 +26,9 @@ const partWords: Record<CodeEvalPart["state"], string> = {
   absent: "not in this build",
 }
 
-// CodeEvalSettings is CodeEval as this server keeps it: the version in use,
-// the latest release, the last check and error, and what can be done. How
-// it takes new releases is the codeeval.updates row beside it.
-export function CodeEvalSettings({ baseUrl }: { baseUrl: string }) {
+// useCodeEval reads CodeEval's status, again every 30 s (2 s while it
+// installs), and runs an action, then reads it again.
+function useCodeEval(baseUrl: string) {
   const [status, setStatus] = useState<CodeEvalStatus | null>(null)
   const [loadError, setLoadError] = useState("")
   const [busy, setBusy] = useState("")
@@ -63,7 +62,14 @@ export function CodeEvalSettings({ baseUrl }: { baseUrl: string }) {
       await load()
     }
   }
+  return { status, busy, error: error || loadError, loadError, run }
+}
 
+// CodeEvalSettings is CodeEval as this server keeps it: the version in use,
+// the latest release, the last check and error, and what can be done. How
+// it takes new releases is the codeeval.updates row beside it.
+export function CodeEvalSettings({ baseUrl }: { baseUrl: string }) {
+  const { status, busy, error, loadError, run } = useCodeEval(baseUrl)
   if (!status) {
     if (!loadError) return null
     return (
@@ -72,74 +78,106 @@ export function CodeEvalSettings({ baseUrl }: { baseUrl: string }) {
       </SettingsCard>
     )
   }
-  const working = busy !== "" || status.installing
-
   return (
     <SettingsCard id="codeeval" icon={Gauge} title="CodeEval"
       description={<>CodeEval's releases from GitHub, with its managed hook, plugin and skill, kept in <code className="font-lw-mono text-lw-text">{status.root}</code>. An update switches all of them together; agents already running keep the version they started with.</>}>
       <div className="flex flex-col gap-3">
         <Summary status={status} />
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-          <dt className="text-lw-text-2">Installed</dt>
-          <dd data-testid="codeeval-version" className="font-lw-mono text-lw-text">{status.version ?? (status.pinned ? "your own build" : "—")}</dd>
-          <dt className="text-lw-text-2">Latest release</dt>
-          <dd className="font-lw-mono text-lw-text">
-            {status.latest_url ? <a href={status.latest_url} target="_blank" rel="noreferrer" className="text-lw-link underline">{status.latest}</a> : (status.latest ?? "—")}
-          </dd>
-          <dt className="text-lw-text-2">Updates</dt>
-          <dd className="text-lw-text">{modeWords[status.mode]}</dd>
-          <dt className="text-lw-text-2">Last check</dt>
-          <dd className="text-lw-text">{status.checked_at ? when(status.checked_at) : "not yet"}</dd>
-          {status.previous && <>
-            <dt className="text-lw-text-2">Previous</dt>
-            <dd className="font-lw-mono text-lw-text">{status.previous}{status.held && <span className="ml-2 font-sans text-xs text-lw-faint">{status.held} held back</span>}</dd>
-          </>}
-        </dl>
-        {status.parts.length > 0 && (
-          <ul className="flex flex-col gap-0.5 text-xs text-lw-text-2" aria-label="Hook, plugin and skill">
-            {status.parts.filter((p) => p.path).map((part) => (
-              <li key={part.name}>
-                <span className="text-lw-text">{part.name}</span> {partWords[part.state]} · <code className="font-lw-mono">{part.path}</code>
-                {part.leads && <> → <code className="font-lw-mono">{part.leads}</code></>}
-              </li>
-            ))}
-          </ul>
-        )}
-        {status.check_error && <p className="text-xs text-lw-error">The last check failed: {status.check_error}</p>}
-        {status.error && <p role="alert" className="text-xs text-lw-error">Installing CodeEval {status.error_version} failed{status.error_at && ` at ${when(status.error_at)}`}: {status.error}</p>}
-        {(error || loadError) && <p role="alert" className="text-xs text-lw-error">{error || loadError}</p>}
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" disabled={working} onClick={() => void run("check", () => checkCodeEval(baseUrl))}>
-            {busy === "check" ? "Checking…" : "Check now"}
-          </Button>
-          {status.state === "missing" && (
-            <Button size="sm" disabled={working} onClick={() => void run("install", () => installCodeEval(baseUrl))}>
-              {status.installing ? "Installing…" : `Install CodeEval${status.latest ? ` ${status.latest}` : ""}`}
-            </Button>
-          )}
-          {status.state === "managed" && (status.available || (status.error && status.error_version)) && (
-            <Button size="sm" disabled={working} onClick={() => void run("install", () => installCodeEval(baseUrl))}>
-              {status.installing ? "Installing…" : `Update to ${status.latest ?? status.error_version}`}
-            </Button>
-          )}
-          {status.state === "manual" && (
-            <Button size="sm" disabled={working} onClick={() => void run("manage", () => manageCodeEval(baseUrl))}>
-              {status.installing ? "Installing…" : "Let Legato manage it"}
-            </Button>
-          )}
-          {status.can_rollback && status.previous && (
-            <Button variant="outline" size="sm" disabled={working} onClick={() => void run("rollback", () => rollbackCodeEval(baseUrl))}>
-              Roll back to {status.previous}
-            </Button>
-          )}
-          {status.state === "pinned" && (
-            <Button variant="outline" size="sm" disabled={working} onClick={() => void run("unpin", () => unpinCodeEval(baseUrl))}>
-              Unpin
-            </Button>
-          )}
-        </div>
+        <Facts status={status} />
+        <Parts parts={status.parts} />
+        <Problems status={status} error={error} />
+        <Actions status={status} busy={busy} baseUrl={baseUrl} run={run} />
       </div>
     </SettingsCard>
+  )
+}
+
+// Facts are the versions, the update setting and the last check.
+function Facts({ status }: { status: CodeEvalStatus }) {
+  const installed = status.version ?? (status.pinned ? "your own build" : "—")
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+      <dt className="text-lw-text-2">Installed</dt>
+      <dd data-testid="codeeval-version" className="font-lw-mono text-lw-text">{installed}</dd>
+      <dt className="text-lw-text-2">Latest release</dt>
+      <dd className="font-lw-mono text-lw-text"><Latest status={status} /></dd>
+      <dt className="text-lw-text-2">Updates</dt>
+      <dd className="text-lw-text">{modeWords[status.mode]}</dd>
+      <dt className="text-lw-text-2">Last check</dt>
+      <dd className="text-lw-text">{when(status.checked_at) || "not yet"}</dd>
+      {status.previous && <>
+        <dt className="text-lw-text-2">Previous</dt>
+        <dd className="font-lw-mono text-lw-text">{status.previous}{status.held && <span className="ml-2 font-sans text-xs text-lw-faint">{status.held} held back</span>}</dd>
+      </>}
+    </dl>
+  )
+}
+
+function Latest({ status }: { status: CodeEvalStatus }) {
+  if (!status.latest_url) return <>{status.latest ?? "—"}</>
+  return <a href={status.latest_url} target="_blank" rel="noreferrer" className="text-lw-link underline">{status.latest}</a>
+}
+
+// Parts are the hook, plugin and skill links.
+function Parts({ parts }: { parts: CodeEvalPart[] }) {
+  const listed = parts.filter((p) => p.path)
+  if (listed.length === 0) return null
+  return (
+    <ul className="flex flex-col gap-0.5 text-xs text-lw-text-2" aria-label="Hook, plugin and skill">
+      {listed.map((part) => (
+        <li key={part.name}>
+          <span className="text-lw-text">{part.name}</span> {partWords[part.state]} · <code className="font-lw-mono">{part.path}</code>
+          {part.leads && <> → <code className="font-lw-mono">{part.leads}</code></>}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+// Problems are the last check's and the last install's errors, and an
+// action's.
+function Problems({ status, error }: { status: CodeEvalStatus; error: string }) {
+  const failedAt = status.error_at ? ` at ${when(status.error_at)}` : ""
+  return <>
+    {status.check_error && <p className="text-xs text-lw-error">The last check failed: {status.check_error}</p>}
+    {status.error && <p role="alert" className="text-xs text-lw-error">Installing CodeEval {status.error_version} failed{failedAt}: {status.error}</p>}
+    {error && <p role="alert" className="text-xs text-lw-error">{error}</p>}
+  </>
+}
+
+// installLabel is the install button's words for a state, "" for none.
+function installLabel(status: CodeEvalStatus): string {
+  if (status.installing) return "Installing…"
+  switch (status.state) {
+    case "missing":
+      return status.latest ? `Install CodeEval ${status.latest}` : "Install CodeEval"
+    case "manual":
+      return "Let Legato manage it"
+    case "managed":
+      return status.available || status.error_version ? `Update to ${status.available ? status.latest : status.error_version}` : ""
+  }
+  return ""
+}
+
+function Actions({ status, busy, baseUrl, run }: { status: CodeEvalStatus; busy: string; baseUrl: string; run: (what: string, action: () => Promise<unknown>) => Promise<void> }) {
+  const working = busy !== "" || status.installing
+  const install = installLabel(status)
+  const installAction = status.state === "manual" ? () => manageCodeEval(baseUrl) : () => installCodeEval(baseUrl)
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Button variant="outline" size="sm" disabled={working} onClick={() => void run("check", () => checkCodeEval(baseUrl))}>
+        {busy === "check" ? "Checking…" : "Check now"}
+      </Button>
+      {install && <Button size="sm" disabled={working} onClick={() => void run("install", installAction)}>{install}</Button>}
+      {status.can_rollback && status.previous && (
+        <Button variant="outline" size="sm" disabled={working} onClick={() => void run("rollback", () => rollbackCodeEval(baseUrl))}>
+          Roll back to {status.previous}
+        </Button>
+      )}
+      {status.state === "pinned" && (
+        <Button variant="outline" size="sm" disabled={working} onClick={() => void run("unpin", () => unpinCodeEval(baseUrl))}>Unpin</Button>
+      )}
+    </div>
   )
 }
 

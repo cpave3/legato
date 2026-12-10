@@ -122,19 +122,10 @@ func (s *Server) codeEvalInstallHandler(takeOver bool) http.HandlerFunc {
 	}
 }
 
-// codeEvalRollbackHandler serves POST /api/codeeval/rollback: back to the
-// previous version. 409 when there is none, or Legato does not manage
-// CodeEval.
-func (s *Server) codeEvalRollbackHandler() http.HandlerFunc {
-	return s.codeEvalAction(func(ctx context.Context) error { return s.codeeval.Rollback(ctx) })
-}
-
-// codeEvalUnpinHandler serves POST /api/codeeval/unpin: current back to
-// where it led before the pin. 409 when nothing is pinned.
-func (s *Server) codeEvalUnpinHandler() http.HandlerFunc {
-	return s.codeEvalAction(func(ctx context.Context) error { return s.codeeval.Unpin(ctx) })
-}
-
+// codeEvalAction serves POST /api/codeeval/rollback (back to the previous
+// version; 409 when there is none, or Legato does not manage CodeEval) and
+// /unpin (current back to where it led before the pin; 409 when nothing is
+// pinned): act, then the status.
 func (s *Server) codeEvalAction(act func(ctx context.Context) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {

@@ -332,41 +332,41 @@ func unpack(tarPath, top, out string) error {
 		if err != nil {
 			return err
 		}
-		rel, err := entryPath(h.Name, top)
-		if err != nil {
+		if err := unpackEntry(tr, h, top, out, &total); err != nil {
 			return err
 		}
-		if rel == "" {
-			if h.Typeflag != tar.TypeDir {
-				return fmt.Errorf("%q is not a folder", h.Name)
-			}
-			continue
-		}
-		dest := filepath.Join(out, filepath.FromSlash(rel))
-		switch h.Typeflag {
-		case tar.TypeDir:
-			if err := os.MkdirAll(dest, 0o755); err != nil {
-				return err
-			}
-		case tar.TypeReg:
-			total += h.Size
-			if h.Size < 0 || total > maxUnpacked {
-				return errors.New("the tarball unpacks to more than 1 GiB")
-			}
-			if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-				return err
-			}
-			mode := os.FileMode(0o644)
-			if h.Mode&0o111 != 0 {
-				mode = 0o755
-			}
-			if err := writeFile(dest, tr, h.Size, mode); err != nil {
-				return err
-			}
-		default:
-			return fmt.Errorf("%q is not a regular file or folder", h.Name)
-		}
 	}
+}
+
+// unpackEntry writes one entry under out: the top folder is skipped, a
+// folder made, a regular file written while the total stays under
+// maxUnpacked; anything else is refused.
+func unpackEntry(r io.Reader, h *tar.Header, top, out string, total *int64) error {
+	rel, err := entryPath(h.Name, top)
+	if err != nil {
+		return err
+	}
+	dest := filepath.Join(out, filepath.FromSlash(rel))
+	switch {
+	case h.Typeflag == tar.TypeDir:
+		return os.MkdirAll(dest, 0o755)
+	case rel == "":
+		return fmt.Errorf("%q is not a folder", h.Name)
+	case h.Typeflag != tar.TypeReg:
+		return fmt.Errorf("%q is not a regular file or folder", h.Name)
+	}
+	*total += h.Size
+	if h.Size < 0 || *total > maxUnpacked {
+		return errors.New("the tarball unpacks to more than 1 GiB")
+	}
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		return err
+	}
+	mode := os.FileMode(0o644)
+	if h.Mode&0o111 != 0 {
+		mode = 0o755
+	}
+	return writeFile(dest, r, h.Size, mode)
 }
 
 // entryPath is a tarball entry's path under top, "" for top itself, or an
