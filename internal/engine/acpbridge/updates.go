@@ -72,7 +72,7 @@ func (b *Bridge) toolUpdate(u sessionUpdate) []nativeEvent {
 	if json.Unmarshal(u.raw, &fields) != nil || fields.ToolCallID == "" {
 		return nil
 	}
-	return append(b.session.opening(), b.session.applyTool(fields, b.now().UnixMilli())...)
+	return append(b.session.opening(), b.session.applyToolUpdate(fields, b.now().UnixMilli())...)
 }
 
 func (b *Bridge) planUpdate(u sessionUpdate) []nativeEvent {
@@ -180,29 +180,42 @@ func blockText(raw json.RawMessage) string {
 	return block.Text
 }
 
+// applyToolUpdate folds a tool_call or tool_call_update in: a subagent's
+// call into its subagent, any other into the conversation.
+func (s *session) applyToolUpdate(fields toolFields, now int64) []nativeEvent {
+	if _, known := s.byID[fields.ToolCallID]; !known {
+		if record := s.subagentOf(fields); record != nil {
+			return s.applySubagentTool(record, fields, now)
+		}
+	}
+	return s.applyTool(fields, now)
+}
+
+// openTool adds a call the bridge has not seen, as it is described, and
+// the subagent it starts, if it starts one.
+func (s *session) openTool(fields toolFields, now int64) (int, []nativeEvent) {
+	call := &toolCall{callID: fields.ToolCallID, startedAt: now}
+	call.acp.merge(fields)
+	call.name, call.args, call.summary = call.acp.native(s.mcpServers...)
+	index := s.add(item{kind: itemTool, id: fields.ToolCallID, tool: call, settled: true})
+	out := []nativeEvent{{
+		"type": "tool_call_start", "callId": call.callID, "name": call.name, "args": call.args,
+		"display": map[string]any{"summary": call.summary},
+	}}
+	if call.name == nativeSpawnAgent {
+		out = append(out, s.spawnSubagent(call, now)...)
+	}
+	return index, out
+}
+
 // applyTool folds a tool_call or tool_call_update into the conversation.
 // A call the bridge has not seen opens as it is described; once it is over,
 // its result is reported, and any request still open on it was answered.
 func (s *session) applyTool(fields toolFields, now int64) []nativeEvent {
 	index, known := s.byID[fields.ToolCallID]
-	if !known {
-		if record := s.subagentOf(fields); record != nil {
-			return s.applySubagentTool(record, fields, now)
-		}
-	}
 	var out []nativeEvent
 	if !known || s.items[index].tool == nil {
-		call := &toolCall{callID: fields.ToolCallID, startedAt: now}
-		call.acp.merge(fields)
-		call.name, call.args, call.summary = call.acp.native(s.mcpServers...)
-		index = s.add(item{kind: itemTool, id: fields.ToolCallID, tool: call, settled: true})
-		out = append(out, nativeEvent{
-			"type": "tool_call_start", "callId": call.callID, "name": call.name, "args": call.args,
-			"display": map[string]any{"summary": call.summary},
-		})
-		if call.name == nativeSpawnAgent {
-			out = append(out, s.spawnSubagent(call, now)...)
-		}
+		index, out = s.openTool(fields, now)
 	} else {
 		call := s.items[index].tool
 		call.acp.merge(fields)

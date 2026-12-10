@@ -187,23 +187,33 @@ func parseMCPName(raw string, servers []string) (server, tool string, ok bool) {
 	return match[1], match[2], true
 }
 
+// named converts a call the agent's tool name decides: an MCP tool's, or
+// the one that starts a subagent.
+func (t acpTool) named(servers []string) (name string, args map[string]any, summary string, ok bool) {
+	if t.Name == subagentTool {
+		args, role := subagentArgs(t.input())
+		return nativeSpawnAgent, args, role, true
+	}
+	server, tool, ok := t.mcpName(servers)
+	if !ok {
+		return "", nil, "", false
+	}
+	args = t.input()
+	summary = toolsummary.FromArgs(args)
+	if summary == "" && t.Title != "" && t.Title != t.Name {
+		summary = toolsummary.Truncate(toolsummary.FirstLine(t.Title), 160)
+	}
+	if server == LegatoServer && tool == nativeSpeak {
+		return nativeSpeak, args, summary, true
+	}
+	return server + "." + tool, args, summary, true
+}
+
 // native converts the call into the name, arguments and summary the native
 // panel renders.
 func (t acpTool) native(servers ...string) (name string, args map[string]any, summary string) {
-	if server, tool, ok := t.mcpName(servers); ok {
-		args := t.input()
-		summary := toolsummary.FromArgs(args)
-		if summary == "" && t.Title != "" && t.Title != t.Name {
-			summary = toolsummary.Truncate(toolsummary.FirstLine(t.Title), 160)
-		}
-		if server == LegatoServer && tool == nativeSpeak {
-			return nativeSpeak, args, summary
-		}
-		return server + "." + tool, args, summary
-	}
-	if t.Name == subagentTool {
-		args, role := subagentArgs(t.input())
-		return nativeSpawnAgent, args, role
+	if name, args, summary, ok := t.named(servers); ok {
+		return name, args, summary
 	}
 	switch t.Kind {
 	case "execute":

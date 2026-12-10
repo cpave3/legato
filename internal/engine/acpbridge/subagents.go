@@ -2,6 +2,7 @@ package acpbridge
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/cpave3/legato/internal/leaf/toolsummary"
@@ -55,20 +56,14 @@ type Subagent struct {
 
 // subagentRecord is what a subagent did, kept on the call that started it.
 type subagentRecord struct {
-	id      string
-	purpose string
+	// shown is what the panel is shown of it; its events are its own native
+	// events, as sent wrapped in subagent_event, newest last.
+	shown snapshotSubagent
 	// prompt is what the agent asked of it.
 	prompt string
 	// conversation is the subagent's own conversation ID, once a call of its
 	// own has named it.
 	conversation string
-	status       string
-	reason       string
-	startedAt    int64
-	endedAt      int64
-	// events are its own native events, as sent wrapped in subagent_event,
-	// newest last.
-	events []nativeEvent
 	// calls are its tool calls, by the agent's ID for them.
 	calls map[string]*toolCall
 }
@@ -90,12 +85,15 @@ func subagentArgs(input map[string]any) (map[string]any, string) {
 func (s *session) spawnSubagent(call *toolCall, now int64) []nativeEvent {
 	purpose, _ := call.args["purpose"].(string)
 	prompt, _ := call.args["prompt"].(string)
-	record := &subagentRecord{id: call.callID, purpose: purpose, prompt: prompt, status: "running", startedAt: now, calls: map[string]*toolCall{}}
+	record := &subagentRecord{
+		shown:  snapshotSubagent{SubagentID: call.callID, Purpose: purpose, Status: "running", StartedAt: now, Events: []nativeEvent{}},
+		prompt: prompt, calls: map[string]*toolCall{},
+	}
 	call.subagent = record
 	s.subagents = append(s.subagents, record)
 	return []nativeEvent{{
 		"type": "subagent_spawned", "parentCallId": call.callID,
-		"subagentId": record.id, "purpose": purpose, "startedAt": now,
+		"subagentId": record.shown.SubagentID, "purpose": purpose, "startedAt": now,
 	}}
 }
 
@@ -113,29 +111,34 @@ func (s *session) subagentOf(fields toolFields) *subagentRecord {
 		if record.conversation == conversation {
 			return record
 		}
-		if record.conversation == "" && record.status == "running" {
+		if record.conversation == "" && record.shown.Status == "running" {
 			waiting = append(waiting, record)
 		}
 	}
 	if len(waiting) == 0 {
 		return nil
 	}
-	chosen := waiting[0]
-	if len(waiting) > 1 {
-		var call acpTool
-		call.merge(fields)
-		var named []*subagentRecord
-		for _, record := range waiting {
-			if record.asked(call) {
-				named = append(named, record)
-			}
-		}
-		if len(named) == 1 {
-			chosen = named[0]
-		}
-	}
+	chosen := choose(waiting, fields)
 	chosen.conversation = conversation
 	return chosen
+}
+
+// choose is the subagent a first call of a new conversation is from, among
+// those that have made none: the only one whose prompt names the call, else
+// the one started longest ago.
+func choose(waiting []*subagentRecord, fields toolFields) *subagentRecord {
+	var call acpTool
+	call.merge(fields)
+	var named []*subagentRecord
+	for _, record := range waiting {
+		if record.asked(call) {
+			named = append(named, record)
+		}
+	}
+	if len(named) == 1 {
+		return named[0]
+	}
+	return waiting[0]
 }
 
 // asked says the subagent's prompt names what a call runs or touches: a
@@ -163,11 +166,11 @@ func (r *subagentRecord) asked(call acpTool) bool {
 // call that started it: it never joins the agent's conversation.
 func (s *session) applySubagentTool(record *subagentRecord, fields toolFields, now int64) []nativeEvent {
 	wrap := func(inner nativeEvent) nativeEvent {
-		record.events = append(record.events, inner)
-		if over := len(record.events) - subagentEventLimit; over > 0 {
-			record.events = append([]nativeEvent(nil), record.events[over:]...)
+		record.shown.Events = append(record.shown.Events, inner)
+		if over := len(record.shown.Events) - subagentEventLimit; over > 0 {
+			record.shown.Events = append([]nativeEvent(nil), record.shown.Events[over:]...)
 		}
-		return nativeEvent{"type": "subagent_event", "subagentId": record.id, "event": inner}
+		return nativeEvent{"type": "subagent_event", "subagentId": record.shown.SubagentID, "event": inner}
 	}
 	var out []nativeEvent
 	call := record.calls[fields.ToolCallID]
@@ -216,20 +219,20 @@ func changedPaths(args map[string]any) []map[string]any {
 func (s *session) endSubagents(reason string, now int64) []nativeEvent {
 	var out []nativeEvent
 	for _, record := range s.subagents {
-		if record.status != "running" {
+		if record.shown.Status != "running" {
 			continue
 		}
-		record.reason = reason
+		record.shown.Reason = reason
 		switch reason {
 		case "stop":
-			record.status = "finished"
+			record.shown.Status = "finished"
 		case "interrupted":
-			record.status = "interrupted"
+			record.shown.Status = "interrupted"
 		default:
-			record.status = "error"
+			record.shown.Status = "error"
 		}
-		record.endedAt = now
-		out = append(out, nativeEvent{"type": "subagent_finished", "subagentId": record.id, "reason": reason, "endedAt": now})
+		record.shown.EndedAt = now
+		out = append(out, nativeEvent{"type": "subagent_finished", "subagentId": record.shown.SubagentID, "reason": reason, "endedAt": now})
 	}
 	return out
 }
@@ -238,7 +241,7 @@ func (s *session) endSubagents(reason string, now int64) []nativeEvent {
 func (s *session) runningSubagents() []Subagent {
 	var out []Subagent
 	for _, record := range s.subagents {
-		if record.status != "running" {
+		if record.shown.Status != "running" {
 			continue
 		}
 		state := ActivityWorking
@@ -247,7 +250,7 @@ func (s *session) runningSubagents() []Subagent {
 				state = ActivityWaiting
 			}
 		}
-		out = append(out, Subagent{ID: record.id, Label: record.purpose, State: state})
+		out = append(out, Subagent{ID: record.shown.SubagentID, Label: record.shown.Purpose, State: state})
 	}
 	return out
 }
@@ -268,8 +271,7 @@ func (r *subagentRecord) snapshot() *snapshotSubagent {
 	if r == nil {
 		return nil
 	}
-	return &snapshotSubagent{
-		SubagentID: r.id, Purpose: r.purpose, Status: r.status, Reason: r.reason,
-		StartedAt: r.startedAt, EndedAt: r.endedAt, Events: append([]nativeEvent{}, r.events...),
-	}
+	shown := r.shown
+	shown.Events = slices.Clone(r.shown.Events)
+	return &shown
 }

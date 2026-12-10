@@ -494,12 +494,7 @@ func applyClaudeHookAt(s *store.Store, report ClaudeHookReport, now time.Time, p
 		jobs = jobs[:maxJobs]
 	}
 	jobsChanged := !sameJobs(jobs, session.BackgroundJobs)
-	// A bridge's report is not the plugin's: a Codex session's own hooks
-	// must still count after it.
-	source := store.HookSourcePlugin
-	if hook.Event == HookTurnEnded || hook.Event == HookSubagents {
-		source = ""
-	}
+	source := hookSource(hook.Event)
 	firstReport := source != "" && session.HookSource != source
 	if decided && session.HookGate != "" {
 		// A settled or new turn waits on no gate.
@@ -750,6 +745,17 @@ func runningJobs(known store.BackgroundJobs, running []store.BackgroundJob, now 
 		out = append(out, job)
 	}
 	return out
+}
+
+// hookSource is who reports a hook's event: Claude Code's plugin, or "" for
+// a bridge's report, which is not the plugin's: a Codex session's own hooks
+// must still count after it.
+func hookSource(event string) string {
+	switch event {
+	case HookTurnEnded, HookSubagents:
+		return ""
+	}
+	return store.HookSourcePlugin
 }
 
 // bridgeSubagents are the jobs with their subagents replaced by those a
