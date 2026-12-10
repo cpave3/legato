@@ -6,11 +6,16 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/jmoiron/sqlx"
 )
 
 // ErrKnowledgeRoomMoved is an add to a room's log at a version that is no
 // longer its head: another writer added first.
 var ErrKnowledgeRoomMoved = errors.New("the room moved on")
+
+// ErrKnowledgeRoomClosing is an edit to a room marked closing.
+var ErrKnowledgeRoomClosing = errors.New("the room is closing")
 
 // KnowledgeRoom is a knowledge page open for live editing (LEG-1048). Head
 // is its text at Version. BaseText is the page's body as the file at
@@ -36,8 +41,9 @@ type KnowledgeRoom struct {
 	Closing         bool
 	PairedTask      string
 	PairedExecution string
-	OpenedFrom      string
-	CreatedAt       time.Time
+	// Selection is the operator's last selection (JSON, "" for none).
+	Selection  string
+	CreatedAt  time.Time
 	UpdatedAt       time.Time
 	LastSeenAt      time.Time
 }
@@ -104,7 +110,7 @@ type knowledgeRoomRow struct {
 	Closing         bool   `db:"closing"`
 	PairedTask      string `db:"paired_task"`
 	PairedExecution string `db:"paired_execution"`
-	OpenedFrom      string `db:"opened_from"`
+	Selection       string `db:"selection"`
 	CreatedAt       string `db:"created_at"`
 	UpdatedAt       string `db:"updated_at"`
 	LastSeenAt      string `db:"last_seen_at"`
@@ -116,16 +122,19 @@ func (r knowledgeRoomRow) room() KnowledgeRoom {
 		BaseText: r.BaseText, BaseFileVersion: r.BaseFileVersion, Pending: r.Pending, DirtySince: roomTime(r.DirtySince),
 		SavedVersion: r.SavedVersion, SavedAt: roomTime(r.SavedAt), SavingVersion: r.SavingVersion, SavingText: r.SavingText,
 		SaveError: r.SaveError, OutsideAt: roomTime(r.OutsideAt), Closing: r.Closing,
-		PairedTask: r.PairedTask, PairedExecution: r.PairedExecution, OpenedFrom: r.OpenedFrom,
+		PairedTask: r.PairedTask, PairedExecution: r.PairedExecution, Selection: r.Selection,
 		CreatedAt: roomTime(r.CreatedAt), UpdatedAt: roomTime(r.UpdatedAt), LastSeenAt: roomTime(r.LastSeenAt),
 	}
 }
+
+// roomStampLayout is fixed width, so stamps sort as text in time order.
+const roomStampLayout = "2006-01-02T15:04:05.000000000Z"
 
 func roomStamp(t time.Time) string {
 	if t.IsZero() {
 		return ""
 	}
-	return t.UTC().Format(time.RFC3339Nano)
+	return t.UTC().Format(roomStampLayout)
 }
 
 func roomTime(s string) time.Time {
@@ -141,19 +150,24 @@ func roomTime(s string) time.Time {
 
 const knowledgeRoomColumns = `id, root, path, path_key, version, head, base_text, base_file_version, pending, dirty_since,
 	saved_version, saved_at, saving_version, saving_text, save_error, outside_at, closing,
-	paired_task, paired_execution, opened_from, created_at, updated_at, last_seen_at`
+	paired_task, paired_execution, selection, created_at, updated_at, last_seen_at`
 
 // OpenKnowledgeRoom makes the room of a page (root and folded path), or
 // gives the one already open, unchanged; created says which.
-func (s *Store) OpenKnowledgeRoom(ctx context.Context, room KnowledgeRoom, now time.Time) (KnowledgeRoom, bool, error) {
+func (s *Store) OpenKnowledgeRoom(ctx context.Context, room KnowledgeRoom, now time.Time) (opened KnowledgeRoom, created bool, err error) {
 	stamp := roomStamp(now)
-	result, err := s.db.ExecContext(ctx, `
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return KnowledgeRoom{}, false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx, `
 		INSERT INTO knowledge_rooms (id, root, path, path_key, version, head, base_text, base_file_version,
-			paired_task, paired_execution, opened_from, created_at, updated_at, last_seen_at)
-		VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			paired_task, paired_execution, created_at, updated_at, last_seen_at)
+		VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (root, path_key) DO NOTHING`,
 		room.ID, room.Root, room.Path, room.PathKey, room.Head, room.BaseText, room.BaseFileVersion,
-		room.PairedTask, room.PairedExecution, room.OpenedFrom, stamp, stamp, stamp)
+		room.PairedTask, room.PairedExecution, stamp, stamp, stamp)
 	if err != nil {
 		return KnowledgeRoom{}, false, fmt.Errorf("opening the room: %w", err)
 	}
@@ -162,8 +176,11 @@ func (s *Store) OpenKnowledgeRoom(ctx context.Context, room KnowledgeRoom, now t
 		return KnowledgeRoom{}, false, err
 	}
 	var row knowledgeRoomRow
-	if err := s.db.GetContext(ctx, &row, `SELECT `+knowledgeRoomColumns+` FROM knowledge_rooms WHERE root = ? AND path_key = ?`, room.Root, room.PathKey); err != nil {
+	if err := tx.GetContext(ctx, &row, `SELECT `+knowledgeRoomColumns+` FROM knowledge_rooms WHERE root = ? AND path_key = ?`, room.Root, room.PathKey); err != nil {
 		return KnowledgeRoom{}, false, fmt.Errorf("reading the room: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return KnowledgeRoom{}, false, err
 	}
 	return row.room(), n == 1, nil
 }
@@ -212,17 +229,19 @@ func (s *Store) AppendKnowledgeRoomUpdates(ctx context.Context, id string, a Kno
 		query += `, base_text = ?, base_file_version = ?, outside_at = ?, saving_version = -1, saving_text = ''`
 		args = append(args, a.Base.Text, a.Base.FileVersion, stamp)
 	}
-	result, err := tx.ExecContext(ctx, query+` WHERE id = ? AND version = ?`, append(args, id, a.From)...)
+	where := ` WHERE id = ? AND version = ?`
+	if a.Base == nil {
+		// Only an outside change, taken in to be saved, joins a closing room.
+		where += ` AND closing = 0`
+	}
+	result, err := tx.ExecContext(ctx, query+where, append(args, id, a.From)...)
 	if err != nil {
 		return KnowledgeRoom{}, fmt.Errorf("moving the room on: %w", err)
 	}
 	if n, err := result.RowsAffected(); err != nil {
 		return KnowledgeRoom{}, err
 	} else if n == 0 {
-		if _, err := s.GetKnowledgeRoom(ctx, id); err != nil {
-			return KnowledgeRoom{}, err
-		}
-		return KnowledgeRoom{}, ErrKnowledgeRoomMoved
+		return KnowledgeRoom{}, whyNotAppended(ctx, tx, id)
 	}
 	for i, u := range updates {
 		if _, err := tx.ExecContext(ctx, `
@@ -241,8 +260,28 @@ func (s *Store) AppendKnowledgeRoomUpdates(ctx context.Context, id string, a Kno
 	return row.room(), nil
 }
 
+// whyNotAppended is why an add changed no room, read in the add's own
+// transaction: no room, a closing one, or one that moved on.
+func whyNotAppended(ctx context.Context, tx *sqlx.Tx, id string) error {
+	var closing bool
+	err := tx.GetContext(ctx, &closing, `SELECT closing FROM knowledge_rooms WHERE id = ?`, id)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return ErrNotFound
+	case err != nil:
+		return err
+	case closing:
+		return ErrKnowledgeRoomClosing
+	}
+	return ErrKnowledgeRoomMoved
+}
+
+// KnowledgeRoomUpdatesLimit is the most updates one read of a room's log
+// gives; a reader that gets that many reads again from the last.
+const KnowledgeRoomUpdatesLimit = 500
+
 // KnowledgeRoomUpdatesSince lists a room's updates after version, oldest
-// first.
+// first, at most KnowledgeRoomUpdatesLimit of them.
 func (s *Store) KnowledgeRoomUpdatesSince(ctx context.Context, id string, version int64) ([]KnowledgeRoomUpdate, error) {
 	var rows []struct {
 		RoomID     string `db:"room_id"`
@@ -255,7 +294,7 @@ func (s *Store) KnowledgeRoomUpdatesSince(ctx context.Context, id string, versio
 	}
 	if err := s.db.SelectContext(ctx, &rows, `
 		SELECT room_id, version, client_id, author_kind, author, changes, at FROM knowledge_room_updates
-		WHERE room_id = ? AND version > ? ORDER BY version`, id, version); err != nil {
+		WHERE room_id = ? AND version > ? ORDER BY version LIMIT ?`, id, version, KnowledgeRoomUpdatesLimit); err != nil {
 		return nil, err
 	}
 	updates := make([]KnowledgeRoomUpdate, len(rows))
@@ -308,10 +347,41 @@ func (s *Store) SeeKnowledgeRoom(ctx context.Context, id string, now time.Time) 
 	return err
 }
 
-// CloseKnowledgeRoom deletes a room and its log.
-func (s *Store) CloseKnowledgeRoom(ctx context.Context, id string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM knowledge_rooms WHERE id = ?`, id)
+// CloseKnowledgeRoom deletes a room and its log, while it is still at
+// version with nothing pending and, when seen is not zero, last seen then;
+// a room that changed meanwhile is kept (ErrKnowledgeRoomMoved).
+func (s *Store) CloseKnowledgeRoom(ctx context.Context, id string, version int64, seen time.Time) error {
+	query := `DELETE FROM knowledge_rooms WHERE id = ? AND version = ? AND pending = ''`
+	args := []any{id, version}
+	if !seen.IsZero() {
+		query += ` AND last_seen_at = ?`
+		args = append(args, roomStamp(seen))
+	}
+	return changedOr(ErrKnowledgeRoomMoved)(s.db.ExecContext(ctx, query, args...))
+}
+
+// ClearKnowledgeRoomClosing takes back a close whose save cannot succeed,
+// so the operator can mend the text.
+func (s *Store) ClearKnowledgeRoomClosing(ctx context.Context, id string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE knowledge_rooms SET closing = 0 WHERE id = ?`, id)
 	return err
+}
+
+// SetKnowledgeRoomSelection keeps the operator's selection in a room.
+func (s *Store) SetKnowledgeRoomSelection(ctx context.Context, id, selection string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE knowledge_rooms SET selection = ? WHERE id = ?`, selection, id)
+	return err
+}
+
+// KnowledgeWriteTask is the task of the Legato write that left a page of
+// a root at a version, "" when no Legato write did.
+func (s *Store) KnowledgeWriteTask(ctx context.Context, root, version string) (string, error) {
+	var task string
+	err := s.db.GetContext(ctx, &task, `SELECT task_id FROM knowledge_writes WHERE root = ? AND hash_after = ? ORDER BY id DESC LIMIT 1`, root, version)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return task, err
 }
 
 // SetKnowledgeRoomPair pairs a room with a task's agent at one of its

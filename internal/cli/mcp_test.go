@@ -501,7 +501,7 @@ func TestMCPToolNamesListsEveryToolTheServerOffers(t *testing.T) {
 	// A reviewer is offered every tool, submit_review too.
 	executionID := seedReviewer(t, s, "task1")
 	scope, _ := newMCPScope(t, s)
-	session := connectMCP(t, cli.MCPOptions{Store: s, TaskID: "task1", ExecutionID: executionID, Agents: &fakePeers{}, Credentials: &fakeCredentials{}, CaseReplies: &fakeCaseReplies{}, Reviews: &recordingReviews{}, Scope: scope, Work: workOf(t, s), Knowledge: configuredKnowledge{}, Rooms: idleRooms{}})
+	session := connectMCP(t, cli.MCPOptions{Store: s, TaskID: "task1", ExecutionID: executionID, Agents: &fakePeers{}, Credentials: &fakeCredentials{}, CaseReplies: &fakeCaseReplies{}, Reviews: &recordingReviews{}, Scope: scope, Work: workOf(t, s), Knowledge: configuredKnowledge{}})
 	listed, err := session.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -514,6 +514,14 @@ func TestMCPToolNamesListsEveryToolTheServerOffers(t *testing.T) {
 	reeveTask, reeveExecution := seedReeve(t, s)
 	reeve := connectMCP(t, cli.MCPOptions{Store: s, TaskID: reeveTask, ExecutionID: reeveExecution, Reeve: everyReeveTool(), Work: workOf(t, s)})
 	if listed, err = reeve.ListTools(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range listed.Tools {
+		offered[tool.Name] = true
+	}
+	// The room tools are offered to an ordinary agent, never a reviewer.
+	plain := connectMCP(t, cli.MCPOptions{Store: s, TaskID: "task1", Knowledge: configuredKnowledge{}, Rooms: idleRooms{}})
+	if listed, err = plain.ListTools(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, tool := range listed.Tools {

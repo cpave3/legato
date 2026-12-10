@@ -129,3 +129,15 @@ func TestIdentityChangesNothing(t *testing.T) {
 		}
 	}
 }
+
+func TestFromJSONRefusesAnythingAfterTheArray(t *testing.T) {
+	t.Parallel()
+	for _, input := range []string{`[1]]`, `[1]}`, `[1] [2]`, `[1] x`} {
+		if _, err := FromJSON([]byte(input)); err == nil {
+			t.Errorf("%s was read", input)
+		}
+	}
+	if _, err := FromJSON([]byte(" [1] \n")); err != nil {
+		t.Errorf("white space after the array: %v", err)
+	}
+}

@@ -22,6 +22,13 @@ type roomFixture struct {
 
 func newRoomFixture(t *testing.T) *roomFixture {
 	t.Helper()
+	return newRoomFixtureTelling(t, nil)
+}
+
+// newRoomFixtureTelling is a room fixture whose rooms tell agents through
+// messenger.
+func newRoomFixtureTelling(t *testing.T, messenger RoomMessenger) *roomFixture {
+	t.Helper()
 	f := &roomFixture{knowledgeFixture: newKnowledgeFixture(t), now: time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)}
 	f.rooms = NewKnowledgeRooms(f.db, f.svc, KnowledgeRoomOptions{
 		Now: f.clock,
@@ -30,6 +37,7 @@ func newRoomFixture(t *testing.T) *roomFixture {
 			defer f.mu.Unlock()
 			f.changed = append(f.changed, id)
 		},
+		Messenger: messenger,
 	})
 	return f
 }
@@ -344,5 +352,82 @@ func TestARoomLeftWithNothingToSaveClosesAfterADay(t *testing.T) {
 	f.tick(t)
 	if _, err := f.rooms.Get(context.Background(), room.ID); err != ErrKnowledgeRoomNotFound {
 		t.Fatalf("a room left a day: err %v", err)
+	}
+}
+
+func TestACloseWhoseSaveCannotSucceedIsTakenBack(t *testing.T) {
+	t.Parallel()
+	f := newRoomFixture(t)
+	f.page(t, "Plan.md", roomBody)
+	ctx := context.Background()
+	room, err := f.rooms.Open(ctx, "Plan.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A body that opens with a --- block can never be saved as it is.
+	f.push(t, room.ID, 0, roomBody, 0, 0, "---\nx: y\n---\n")
+	if err := f.rooms.Close(ctx, room.ID); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.rooms.Tick(ctx)
+	got := f.get(t, room.ID)
+	if got.Closing || !strings.HasPrefix(got.SaveError, "body_has_frontmatter") {
+		t.Fatalf("after the failed save: %+v", got.KnowledgeRoomState)
+	}
+	f.push(t, room.ID, 1, "---\nx: y\n---\n"+roomBody, 0, 14, "")
+	f.wait(3 * time.Second)
+	f.tick(t)
+	if got := f.get(t, room.ID); !got.Saved || got.SaveError != "" {
+		t.Fatalf("after mending the text: %+v", got.KnowledgeRoomState)
+	}
+}
+
+func TestASaveAfterAnUnrecordedOneTakesItInFirst(t *testing.T) {
+	t.Parallel()
+	f := newRoomFixture(t)
+	f.page(t, "Plan.md", roomBody)
+	ctx := context.Background()
+	room, err := f.rooms.Open(ctx, "Plan.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.push(t, room.ID, 0, roomBody, 0, 0, "A ")
+	first := "A " + roomBody
+	// The first save reached the file, and its record did not.
+	if err := f.db.BeginKnowledgeRoomSave(ctx, room.ID, 1, first); err != nil {
+		t.Fatal(err)
+	}
+	stored, _ := f.db.GetKnowledgeRoom(ctx, room.ID)
+	if _, err := f.svc.Edit(ctx, KnowledgeActor{}, EditPage{Path: "Plan.md", Version: stored.BaseFileVersion, Body: first}); err != nil {
+		t.Fatal(err)
+	}
+	f.push(t, room.ID, 1, first, 0, 0, "B ")
+	for range 3 {
+		f.wait(3 * time.Second)
+		f.tick(t)
+	}
+	if body := f.body(t, "Plan.md"); body != "B A "+roomBody {
+		t.Fatalf("the page after both saves: %q", body)
+	}
+}
+
+func TestAnAgentsKnowledgeEditIsTakenInAsThatAgents(t *testing.T) {
+	t.Parallel()
+	f := newRoomFixture(t)
+	f.page(t, "Plan.md", roomBody)
+	ctx := context.Background()
+	room, err := f.rooms.Open(ctx, "Plan.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = f.rooms.Seen(ctx, room.ID)
+	stored, _ := f.db.GetKnowledgeRoom(ctx, room.ID)
+	if _, err := f.svc.Edit(ctx, KnowledgeActor{Task: "T-other"}, EditPage{Path: "Plan.md", Version: stored.BaseFileVersion, Body: roomBody + "\nMore.\n"}); err != nil {
+		t.Fatal(err)
+	}
+	f.tick(t)
+	updates, _ := f.rooms.Updates(ctx, room.ID, 0)
+	if len(updates) != 1 || updates[0].AuthorKind != RoomAuthorOutside || updates[0].Author != "T-other" {
+		t.Fatalf("the outside change: %+v", updates)
 	}
 }

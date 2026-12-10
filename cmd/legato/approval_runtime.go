@@ -332,7 +332,7 @@ func hostBrokerDeps(cfg *config.Config, db *store.Store, agents service.AgentSer
 	// The knowledge base is read from the live settings on every listing
 	// and call, not from cfg, so one saved while Legato runs is offered.
 	knowledge := knowledgeFor(cfg, db)
-	rooms := knowledgeRoomsFor(cfg, db, nil)
+	rooms := knowledgeRoomsFor(cfg, db, nil, nil)
 	// The plugins' tools, read from the plugins folder on every listing
 	// and call.
 	plugins := pluginServiceFor(cfg, db)

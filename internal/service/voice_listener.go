@@ -75,9 +75,11 @@ type VoiceListener struct {
 	emit func(VoiceListenerEvent)
 	in   chan any
 	done chan struct{}
-	once sync.Once
-	ctx  context.Context
-	stop context.CancelFunc
+	// loopDone is closed when the loop has returned.
+	loopDone chan struct{}
+	once     sync.Once
+	ctx      context.Context
+	stop     context.CancelFunc
 
 	det      *endofturn.Detector
 	buf      []byte
@@ -101,7 +103,7 @@ func NewVoiceListener(opts VoiceListenerOptions, emit func(VoiceListenerEvent)) 
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	l := &VoiceListener{
-		opts: opts, emit: emit, in: make(chan any, 1024), done: make(chan struct{}), ctx: ctx, stop: stop,
+		opts: opts, emit: emit, in: make(chan any, 1024), done: make(chan struct{}), loopDone: make(chan struct{}), ctx: ctx, stop: stop,
 		det:     endofturn.New(endofturn.Config{SampleRate: voiceSampleRate, Pause: opts.Pause, NoSpeech: time.Hour}),
 		waiting: map[int]*listenerTurn{},
 	}
@@ -109,9 +111,17 @@ func NewVoiceListener(opts VoiceListenerOptions, emit func(VoiceListenerEvent)) 
 	return l
 }
 
-// Audio gives the listener a frame of 16 kHz mono s16le PCM. A frame that
-// does not fit its queue is dropped.
+// listenerMaxWaiting is how many ended turns may wait for their text;
+// past it the oldest is dropped. A frame is at most voiceMaxFrame, a
+// second, as a voice session's.
+const listenerMaxWaiting = 4
+
+// Audio gives the listener a frame of 16 kHz mono s16le PCM. A frame over
+// a second, or one that does not fit its queue, is dropped.
 func (l *VoiceListener) Audio(pcm []byte) {
+	if len(pcm) > voiceMaxFrame {
+		return
+	}
 	select {
 	case <-l.done:
 	case l.in <- append([]byte(nil), pcm...):
@@ -119,15 +129,18 @@ func (l *VoiceListener) Audio(pcm []byte) {
 	}
 }
 
-// Close stops listening; nothing is said after it returns.
+// Close stops listening and waits for the loop to stop, so nothing is
+// said after it returns. It must not be called from emit.
 func (l *VoiceListener) Close() {
 	l.once.Do(func() {
 		l.stop()
 		close(l.done)
 	})
+	<-l.loopDone
 }
 
 func (l *VoiceListener) loop() {
+	defer close(l.loopDone)
 	for {
 		select {
 		case <-l.done:
@@ -153,12 +166,19 @@ func (l *VoiceListener) say(ev VoiceListenerEvent) {
 
 func (l *VoiceListener) onAudio(pcm []byte) {
 	l.buf = append(l.buf, pcm...)
-	l.samples += int64(len(pcm) / 2)
+	if l.started {
+		// The turn's length, for its partial words, counts from speech.
+		l.samples += int64(len(pcm) / 2)
+	}
 	for _, ev := range l.det.Write(pcm) {
 		switch ev.Kind {
 		case endofturn.SpeechStarted:
 			l.started = true
+			l.samples, l.lastPart = 0, 0
 			l.say(VoiceListenerEvent{Kind: VoiceSpeech})
+		case endofturn.NoSpeech:
+			// An open microphone waits for speech as long as it is open.
+			l.det.Reset()
 		case endofturn.Boundary:
 			l.wantSpec = true
 		case endofturn.Resumed:
@@ -185,6 +205,10 @@ func (l *VoiceListener) endTurn(speechEnd time.Time) {
 		if l.spec != nil && l.spec.gen == l.gen && l.spec.err == nil {
 			l.heard(l.spec.text, speechEnd)
 		} else {
+			if len(l.order) >= listenerMaxWaiting {
+				l.say(VoiceListenerEvent{Kind: VoiceFailed, Text: "a turn was dropped: transcription is behind"})
+				l.forget(l.order[0])
+			}
 			l.waiting[l.turn] = &listenerTurn{gen: l.gen, pcm: l.buf, speechEnd: speechEnd}
 			l.order = append(l.order, l.turn)
 		}

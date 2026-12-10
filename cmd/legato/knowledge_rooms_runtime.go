@@ -4,7 +4,6 @@ import (
 	"context"
 	"log"
 	"os"
-	"sync"
 	"time"
 
 	"github.com/cpave3/legato/config"
@@ -30,17 +29,13 @@ var (
 	knowledgeRoomsTickEvery  = time.Second
 )
 
-// processRooms holds this process's room service for each store.
-var processRooms sync.Map
-
-// knowledgeRoomsFor is this process's room service over db. Its changes
-// go on bus (nil for none) and to every other Legato by IPC.
-func knowledgeRoomsFor(cfg *config.Config, db *store.Store, bus *events.Bus) *service.KnowledgeRooms {
-	if r, ok := processRooms.Load(db); ok {
-		return r.(*service.KnowledgeRooms)
-	}
+// knowledgeRoomsFor is a room service over db. A room's state is all in
+// the database, so each caller may build its own: its changes go on bus
+// (nil for none) and to every Legato by IPC, and messenger (nil for none)
+// tells agents they are paired.
+func knowledgeRoomsFor(cfg *config.Config, db *store.Store, bus *events.Bus, messenger service.RoomMessenger) *service.KnowledgeRooms {
 	pid := os.Getpid()
-	rooms := service.NewKnowledgeRooms(db, knowledgeFor(cfg, db), service.KnowledgeRoomOptions{
+	return service.NewKnowledgeRooms(db, knowledgeFor(cfg, db), service.KnowledgeRoomOptions{
 		Changed: func(id string) {
 			if bus == nil {
 				// No bus here (the broker's host or legato mcp serve): this
@@ -51,9 +46,8 @@ func knowledgeRoomsFor(cfg *config.Config, db *store.Store, bus *events.Bus) *se
 			bus.Publish(roomChanged(id))
 			go ipc.Broadcast(ipc.Message{Type: ipcKnowledgeRoomChanged, Content: id, PID: pid})
 		},
+		Messenger: messenger,
 	})
-	actual, _ := processRooms.LoadOrStore(db, rooms)
-	return actual.(*service.KnowledgeRooms)
 }
 
 func roomChanged(id string) events.Event {
@@ -64,10 +58,11 @@ func roomChanged(id string) events.Event {
 // agents through agents, and starts the save loop. The returned function
 // stops it.
 func wireKnowledgeRooms(srv *server.Server, cfg *config.Config, db *store.Store, bus *events.Bus, agents service.AgentService) func() {
-	rooms := knowledgeRoomsFor(cfg, db, bus)
+	var messenger service.RoomMessenger
 	if queuer, ok := agents.(service.AgentMessageQueuer); ok && agents != nil {
-		rooms.SetMessenger(queuer)
+		messenger = queuer
 	}
+	rooms := knowledgeRoomsFor(cfg, db, bus, messenger)
 	srv.SetKnowledgeRooms(rooms, knowledgeFor(cfg, db))
 	srv.StartKnowledgeRoomEvents()
 	return startKnowledgeRooms(cfg, rooms)

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/events"
+	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
 	"nhooyr.io/websocket"
 )
@@ -35,6 +36,7 @@ type KnowledgeRoomService interface {
 	Pair(ctx context.Context, id, taskID string) error
 	Unpair(ctx context.Context, id string) error
 	Say(ctx context.Context, id, text string) error
+	SetSelection(ctx context.Context, id string, from, to int, version int64) error
 }
 
 // KnowledgePageSearch finds pages to open (service.KnowledgeService).
@@ -48,6 +50,8 @@ func (s *Server) SetKnowledgeRooms(rooms KnowledgeRoomService, pages KnowledgePa
 }
 
 const (
+	// roomRequestLimit bounds the body of a room's REST request.
+	roomRequestLimit = 64 << 10
 	// roomSocketSuffix ends a room's WebSocket path.
 	roomSocketSuffix = "/socket"
 	// roomSocketPoll is how often a socket looks for updates it was not
@@ -130,6 +134,8 @@ func (s *Server) roomError(w http.ResponseWriter, err error) {
 		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error(), "code": "room_not_found"})
 	case errors.Is(err, service.ErrKnowledgeRoomAgentNotRunning):
 		s.writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "agent_not_running"})
+	case errors.Is(err, service.ErrKnowledgeRoomAgentRefused):
+		s.writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error(), "code": "agent_refused"})
 	case errors.Is(err, service.ErrKnowledgeRoomClosing):
 		s.writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "room_closing"})
 	case errors.As(err, &kerr):
@@ -197,6 +203,7 @@ func (s *Server) knowledgeRoomOpenHandler() http.HandlerFunc {
 		var req struct {
 			Path string `json:"path"`
 		}
+		r.Body = http.MaxBytesReader(w, r.Body, roomRequestLimit)
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Path) == "" {
 			s.writeError(w, http.StatusBadRequest, "path is required")
 			return
@@ -250,6 +257,7 @@ func (s *Server) knowledgeRoomAgentHandler() http.HandlerFunc {
 			var req struct {
 				TaskID string `json:"task_id"`
 			}
+			r.Body = http.MaxBytesReader(w, r.Body, roomRequestLimit)
 			if derr := json.NewDecoder(r.Body).Decode(&req); derr != nil || strings.TrimSpace(req.TaskID) == "" {
 				s.writeError(w, http.StatusBadRequest, "task_id is required")
 				return
@@ -278,11 +286,17 @@ type roomIn struct {
 	// On turns the editor's microphone on or off (type voice); its audio
 	// comes as binary frames, 16 kHz mono s16le PCM.
 	On bool `json:"on,omitempty"`
+	// From and To are the operator's selection at Version (type
+	// selection), in UTF-16 positions; an empty range clears it.
+	From int `json:"from,omitempty"`
+	To   int `json:"to,omitempty"`
 }
 
 // roomVoice is what the room's microphone heard: Kind listening, off,
 // speech, partial, heard (sent to the agent; ToTextMs from the end of
-// speech to its text) or failed (Text says why).
+// speech to its text), failed (a turn not sent; Text says why) or
+// unavailable (this Legato cannot listen; the editor turns its microphone
+// off).
 type roomVoice struct {
 	Kind     string `json:"kind"`
 	Text     string `json:"text,omitempty"`
@@ -423,6 +437,9 @@ func (r *roomSocket) handle(ctx context.Context, msg roomIn) {
 		} else {
 			r.mic.off()
 		}
+	case "selection":
+		// codeeval-ignore lost-errors/error-to-success: a selection only helps the agent read "this"; the next one replaces it.
+		_ = r.s.rooms.SetSelection(ctx, r.id, msg.From, msg.To, msg.Version)
 	}
 }
 
@@ -430,10 +447,9 @@ func (r *roomSocket) handle(ctx context.Context, msg roomIn) {
 func (r *roomSocket) push(ctx context.Context, msg roomIn) {
 	accepted, version, err := r.s.rooms.Push(ctx, r.id, msg.Version, msg.Updates, service.RoomAuthor{Kind: service.RoomAuthorOperator})
 	if err != nil {
+		// Every push is answered, so the editor never waits on one.
 		r.send(roomOut{Type: "error", Error: err.Error()})
-		if !errors.Is(err, service.ErrKnowledgeRoomBadUpdate) {
-			return
-		}
+		accepted = false
 	}
 	r.send(roomOut{Type: "pushed", Accepted: &accepted, Version: version})
 	r.s.roomHub.notify(r.id)
@@ -457,7 +473,7 @@ func (m *roomMic) on() {
 	}
 	transcriber, ok := m.s.voiceSvc.(service.PCMTranscriber)
 	if m.s.voiceSvc == nil || !ok {
-		m.send(roomOut{Type: "voice", Voice: &roomVoice{Kind: service.VoiceFailed, Text: "transcription is off on this Legato: turn on dictation in Settings › Input and terminal"}})
+		m.send(roomOut{Type: "voice", Voice: &roomVoice{Kind: "unavailable", Text: "transcription is off on this Legato: turn on dictation in Settings › Input and terminal"}})
 		return
 	}
 	m.listener = service.NewVoiceListener(service.VoiceListenerOptions{Transcription: transcriber, Partials: true}, m.heard)
@@ -520,10 +536,16 @@ func (s *Server) pumpRoom(ctx context.Context, id string, sent int64, wake <-cha
 		if err != nil {
 			return true
 		}
-		updates, err := s.rooms.Updates(ctx, id, sent)
-		if err == nil && len(updates) > 0 {
+		for {
+			updates, err := s.rooms.Updates(ctx, id, sent)
+			if err != nil || len(updates) == 0 {
+				break
+			}
 			sent = updates[len(updates)-1].Version
 			send(roomOut{Type: "updates", Updates: updates})
+			if len(updates) < store.KnowledgeRoomUpdatesLimit {
+				break
+			}
 		}
 		if lastState == nil || *lastState != state {
 			lastState = &state

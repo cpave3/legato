@@ -250,7 +250,7 @@ func TestARoomsMicrophoneSaysWhenItCannotListenOrNobodyHears(t *testing.T) {
 	if err := conn.Write(ctx, websocket.MessageText, []byte(`{"type":"voice","on":true}`)); err != nil {
 		t.Fatal(err)
 	}
-	if got := readRoomVoice(t, ctx, conn, "failed"); !strings.Contains(got.Text, "transcription is off") {
+	if got := readRoomVoice(t, ctx, conn, "unavailable"); !strings.Contains(got.Text, "transcription is off") {
 		t.Fatalf("a microphone with no transcription: %+v", got)
 	}
 
@@ -268,5 +268,32 @@ func TestARoomsMicrophoneSaysWhenItCannotListenOrNobodyHears(t *testing.T) {
 	}
 	if got := readRoomVoice(t, ctx, conn, "failed"); !strings.HasPrefix(got.Text, "no_agent") {
 		t.Fatalf("speech in a room with no agent: %+v", got)
+	}
+}
+
+func TestAPushTheRoomRefusesIsStillAnswered(t *testing.T) {
+	t.Parallel()
+	_, rooms, base := roomServer(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	room, err := rooms.Open(ctx, "Plan.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, _, err := websocket.Dial(ctx, base+"/api/knowledge/rooms/"+room.ID+"/socket?version=0&token=secret", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.CloseNow()
+	readRoomOut(t, ctx, conn, "state")
+	if err := rooms.Close(ctx, room.ID); err != nil {
+		t.Fatal(err)
+	}
+	push := `{"type":"push","version":0,"updates":[{"client_id":"tab-a","changes":[5,[0,"!"],1]}]}`
+	if err := conn.Write(ctx, websocket.MessageText, []byte(push)); err != nil {
+		t.Fatal(err)
+	}
+	if pushed := readRoomOut(t, ctx, conn, "pushed"); pushed.Accepted == nil || *pushed.Accepted {
+		t.Fatalf("a push to a closing room: %+v", pushed)
 	}
 }

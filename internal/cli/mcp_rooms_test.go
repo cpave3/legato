@@ -52,8 +52,8 @@ func TestShowingAKnowledgePageMarksItForTheConversationsCard(t *testing.T) {
 	k, _ := roomHost(t)
 	_, token := k.agent(t, "abc123", "claude-code", "claude-code", "", nil)
 	got := k.call(t, token, "show_knowledge_page", map[string]any{"path": "prd", "note": "Let's tighten the goals"})
-	if got.IsError || !strings.HasSuffix(got.Text, "[legato-page:PRD.md]") {
-		t.Fatalf("show_knowledge_page = %+v", got)
+	if got.IsError || !strings.HasSuffix(got.Text, "[legato-page:PRD.md]") || got.Data != nil {
+		t.Fatalf("show_knowledge_page = %+v (text only: Claude Code shows data in place of the text)", got)
 	}
 	if missing := k.call(t, token, "show_knowledge_page", map[string]any{"path": "Nothing"}); !missing.IsError || !strings.HasPrefix(missing.Text, "page_not_found") {
 		t.Fatalf("a missing page = %+v", missing)
@@ -94,10 +94,10 @@ func TestOnlyThePairedAgentEditsTheRoom(t *testing.T) {
 // idleRooms is a room service with no room open.
 type idleRooms struct{}
 
-func (idleRooms) AgentRead(context.Context, string, string) (service.RoomRead, error) {
+func (idleRooms) AgentRead(context.Context, service.RoomCaller, string) (service.RoomRead, error) {
 	return service.RoomRead{}, &service.RoomEditError{Code: "not_paired", Message: "no room"}
 }
 
-func (idleRooms) AgentEdit(context.Context, string, string, service.RoomEdit) (service.RoomEdited, error) {
+func (idleRooms) AgentEdit(context.Context, service.RoomCaller, string, service.RoomEdit) (service.RoomEdited, error) {
 	return service.RoomEdited{}, &service.RoomEditError{Code: "not_paired", Message: "no room"}
 }

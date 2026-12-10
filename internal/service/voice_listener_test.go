@@ -115,8 +115,35 @@ func TestSpeechThatResumesAfterTheBoundaryIsOneTurn(t *testing.T) {
 		t.Fatalf("heard %q", got)
 	}
 	time.Sleep(50 * time.Millisecond)
-	if n := len(g.heard(t, 2)); n != 1 {
+	if n := g.kinds()[VoiceHeard]; n != 1 {
 		t.Fatalf("one turn was heard %d times", n)
+	}
+}
+
+func TestPartialWordsComeAfterALongQuietToo(t *testing.T) {
+	t.Parallel()
+	whisper := &fakeTranscriber{}
+	g := openMic(t, whisper, true)
+	g.quiet(21000) // longer than partial words are given for, before speech
+	g.speak(1500)
+	deadline := time.Now().Add(5 * time.Second)
+	for g.kinds()[VoicePartial] == 0 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if g.kinds()[VoicePartial] == 0 {
+		t.Fatalf("no partial words after a long quiet: %v", g.kinds())
+	}
+}
+
+func TestAFrameOverASecondIsDropped(t *testing.T) {
+	t.Parallel()
+	whisper := &fakeTranscriber{}
+	g := openMic(t, whisper, false)
+	g.l.Audio(make([]byte, voiceMaxFrame+2))
+	g.speak(1000)
+	g.quiet(800)
+	if got := g.heard(t, 1); len(got) != 1 {
+		t.Fatalf("heard %q", got)
 	}
 }
 

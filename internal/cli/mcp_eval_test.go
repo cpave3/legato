@@ -64,7 +64,7 @@ func evalOptions(t *testing.T, s *store.Store, execution string, knowledge cli.M
 	t.Helper()
 	scope, _ := newMCPScope(t, s)
 	return cli.MCPOptions{Store: s, TaskID: "task1", ExecutionID: execution, Agents: &fakePeers{}, Credentials: &fakeCredentials{},
-		CaseReplies: &fakeCaseReplies{}, Reviews: &recordingReviews{}, Scope: scope, Work: workOf(t, s), Knowledge: knowledge,
+		CaseReplies: &fakeCaseReplies{}, Reviews: &recordingReviews{}, Scope: scope, Work: workOf(t, s), Knowledge: knowledge, Rooms: idleRooms{},
 		EvalReeve: service.NewEvalReeve(s, delivery)}
 }
 

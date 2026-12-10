@@ -59,6 +59,8 @@ type KnowledgeRoomOptions struct {
 	Now     func() time.Time
 	NewID   func() string
 	Changed func(roomID string)
+	// Messenger tells agents they are paired, or no longer; nil tells none.
+	Messenger RoomMessenger
 	// SaveAfter is the quiet after the last edit that saves (3 s);
 	// SaveAtMost how long edits may go on unsaved (30 s).
 	SaveAfter, SaveAtMost time.Duration
@@ -70,10 +72,9 @@ type KnowledgeRoomOptions struct {
 
 // KnowledgeRooms opens, changes, saves and closes knowledge rooms.
 type KnowledgeRooms struct {
-	db        *store.Store
-	kb        RoomKnowledge
-	opt       KnowledgeRoomOptions
-	messenger RoomMessenger
+	db  *store.Store
+	kb  RoomKnowledge
+	opt KnowledgeRoomOptions
 }
 
 // NewKnowledgeRooms makes the room service.
@@ -331,14 +332,21 @@ func (r *KnowledgeRooms) apply(ctx context.Context, room store.KnowledgeRoom, se
 		if pending, err = pending.Compose(cs); err != nil {
 			return store.KnowledgeRoom{}, fmt.Errorf("%w: %v", ErrKnowledgeRoomBadUpdate, err)
 		}
+		// Each step, so a batch cannot pass through a size it may not hold.
+		if len(next) > knowledgeMaxBytes {
+			return store.KnowledgeRoom{}, knowledgeErr(KnowledgePageTooLarge, fmt.Sprintf("the page would be over %d bytes", knowledgeMaxBytes))
+		}
 		head = next
-	}
-	if len(head) > knowledgeMaxBytes {
-		return store.KnowledgeRoom{}, knowledgeErr(KnowledgePageTooLarge, fmt.Sprintf("the page would be over %d bytes", knowledgeMaxBytes))
 	}
 	add := store.KnowledgeRoomAppend{From: room.Version, Head: head}
 	add.Pending, add.DirtySince = r.pendingState(pending, room.DirtySince)
 	saved, err := r.db.AppendKnowledgeRoomUpdates(ctx, room.ID, add, updates, r.opt.Now())
+	if errors.Is(err, store.ErrKnowledgeRoomClosing) {
+		return store.KnowledgeRoom{}, ErrKnowledgeRoomClosing
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		return store.KnowledgeRoom{}, ErrKnowledgeRoomNotFound
+	}
 	if err != nil {
 		return store.KnowledgeRoom{}, err
 	}
@@ -365,7 +373,11 @@ func (r *KnowledgeRooms) pendingState(pending changeset.ChangeSet, since time.Ti
 // Close marks a room to be closed: Tick saves what it has not saved, then
 // removes it.
 func (r *KnowledgeRooms) Close(ctx context.Context, id string) error {
-	err := r.db.SetKnowledgeRoomClosing(ctx, id)
+	room, err := r.room(ctx, id)
+	if err != nil {
+		return err
+	}
+	err = r.db.SetKnowledgeRoomClosing(ctx, id)
 	if errors.Is(err, store.ErrNotFound) {
 		return ErrKnowledgeRoomNotFound
 	}
@@ -373,6 +385,9 @@ func (r *KnowledgeRooms) Close(ctx context.Context, id string) error {
 		return err
 	}
 	r.opt.Changed(id)
+	if room.PairedTask != "" {
+		r.tell(ctx, room.PairedTask, fmt.Sprintf("[legato room] The operator closed the room of %q: it is saved, and you are no longer paired with it.", room.Path))
+	}
 	return nil
 }
 
@@ -404,7 +419,16 @@ func (r *KnowledgeRooms) tickRoom(ctx context.Context, room store.KnowledgeRoom)
 	case dirty && (room.Closing || now.Sub(room.UpdatedAt) >= r.opt.SaveAfter || now.Sub(room.DirtySince) >= r.opt.SaveAtMost):
 		return r.save(ctx, room)
 	case room.Closing, !dirty && now.Sub(room.LastSeenAt) >= r.opt.CloseAfter:
-		if err := r.db.CloseKnowledgeRoom(ctx, room.ID); err != nil {
+		// Only as the room was read: an edit, or a viewer, since keeps it.
+		seen := room.LastSeenAt
+		if room.Closing {
+			seen = time.Time{}
+		}
+		err := r.db.CloseKnowledgeRoom(ctx, room.ID, room.Version, seen)
+		if errors.Is(err, store.ErrKnowledgeRoomMoved) {
+			return nil
+		}
+		if err != nil {
 			return err
 		}
 		r.opt.Changed(room.ID)
@@ -419,6 +443,13 @@ func (r *KnowledgeRooms) tickRoom(ctx context.Context, room store.KnowledgeRoom)
 // read or wrote. A page changed outside the room is taken in first; the
 // next tick saves both.
 func (r *KnowledgeRooms) save(ctx context.Context, room store.KnowledgeRoom) error {
+	if room.SavingVersion >= 0 {
+		// An earlier save whose record is missing may have reached the
+		// file: take it in before this one replaces its record.
+		if changed, err := r.watchFile(ctx, room); err != nil || changed {
+			return err
+		}
+	}
 	if err := r.db.BeginKnowledgeRoomSave(ctx, room.ID, room.Version, room.Head); err != nil {
 		return err
 	}
@@ -428,9 +459,26 @@ func (r *KnowledgeRooms) save(ctx context.Context, room store.KnowledgeRoom) err
 		return r.takeIn(ctx, room, kerr.Version, kerr.Body)
 	}
 	if err != nil {
+		if room.Closing && errors.As(err, &kerr) && saveRefusedForGood(kerr.Code) {
+			// A close whose save cannot succeed is taken back, so the
+			// operator can mend the text rather than lose the room.
+			if cerr := r.db.ClearKnowledgeRoomClosing(ctx, room.ID); cerr != nil {
+				return cerr
+			}
+		}
 		return r.failed(ctx, room, err)
 	}
 	return r.saved(ctx, room.ID, room.Version, room.Head, written.Version)
+}
+
+// saveRefusedForGood is whether a save's refusal stands until the text or
+// the page changes: trying again every second will not mend it.
+func saveRefusedForGood(code string) bool {
+	switch code {
+	case KnowledgeBodyHasFrontmatter, KnowledgeFrontmatterInvalid, KnowledgePageTooLarge, KnowledgePageNotFound, KnowledgeInvalidInput:
+		return true
+	}
+	return false
 }
 
 // saved records that the page's file holds text, the room's text at
@@ -443,7 +491,7 @@ func (r *KnowledgeRooms) saved(ctx context.Context, id string, version int64, te
 			return err
 		}
 		pending := changeset.Identity(changeset.UTF16Len(text))
-		updates, err := r.db.KnowledgeRoomUpdatesSince(ctx, id, version)
+		updates, err := r.allUpdatesSince(ctx, id, version)
 		if err != nil {
 			return err
 		}
@@ -471,6 +519,23 @@ func (r *KnowledgeRooms) saved(ctx context.Context, id string, version int64, te
 	return store.ErrKnowledgeRoomMoved
 }
 
+// allUpdatesSince is every update of a room after version, read a page of
+// the log at a time.
+func (r *KnowledgeRooms) allUpdatesSince(ctx context.Context, id string, version int64) ([]store.KnowledgeRoomUpdate, error) {
+	var all []store.KnowledgeRoomUpdate
+	for {
+		page, err := r.db.KnowledgeRoomUpdatesSince(ctx, id, version)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, page...)
+		if len(page) < store.KnowledgeRoomUpdatesLimit {
+			return all, nil
+		}
+		version = page[len(page)-1].Version
+	}
+}
+
 // failed records why a save or a read of the page failed, once.
 func (r *KnowledgeRooms) failed(ctx context.Context, room store.KnowledgeRoom, err error) error {
 	if room.SaveError == err.Error() {
@@ -485,14 +550,21 @@ func (r *KnowledgeRooms) failed(ctx context.Context, room store.KnowledgeRoom, e
 
 // watch reads the page and takes in a change made outside the room.
 func (r *KnowledgeRooms) watch(ctx context.Context, room store.KnowledgeRoom) error {
+	_, err := r.watchFile(ctx, room)
+	return err
+}
+
+// watchFile reads the page and takes in a change made outside the room,
+// saying whether the file had changed.
+func (r *KnowledgeRooms) watchFile(ctx context.Context, room store.KnowledgeRoom) (bool, error) {
 	page, err := r.kb.Read(ctx, room.Path)
 	if err != nil {
-		return r.failed(ctx, room, err)
+		return false, r.failed(ctx, room, err)
 	}
 	if page.Version == room.BaseFileVersion {
-		return nil
+		return false, nil
 	}
-	return r.takeIn(ctx, room, page.Version, page.Body)
+	return true, r.takeIn(ctx, room, page.Version, page.Body)
 }
 
 // takeIn takes in the page's body as its file holds it at fileVersion. A
@@ -534,7 +606,10 @@ func (r *KnowledgeRooms) takeIn(ctx context.Context, room store.KnowledgeRoom, f
 		if err != nil {
 			return err
 		}
-		updates = []store.KnowledgeRoomUpdate{{ClientID: roomOutsideClient, AuthorKind: RoomAuthorOutside, Changes: string(data)}}
+		// A Legato agent's knowledge_edit names its task; Obsidian, none.
+		// codeeval-ignore lost-errors/error-to-success: who wrote it only labels the change; unknown is Obsidian's.
+		author, _ := r.db.KnowledgeWriteTask(ctx, room.Root, fileVersion)
+		updates = []store.KnowledgeRoomUpdate{{ClientID: roomOutsideClient, AuthorKind: RoomAuthorOutside, Author: author, Changes: string(data)}}
 	}
 	_, err = r.db.AppendKnowledgeRoomUpdates(ctx, room.ID, add, updates, r.opt.Now())
 	if errors.Is(err, store.ErrKnowledgeRoomMoved) {
@@ -572,9 +647,10 @@ func pendingOf(room store.KnowledgeRoom) changeset.ChangeSet {
 }
 
 // roomText is a page's body as an editor has it: CodeMirror keeps lines
-// apart with \n, and Edit writes them back in the file's own ending.
+// apart with \n (it reads a lone \r as a break too), and Edit writes them
+// back in the file's own ending.
 func roomText(body string) string {
-	return strings.ReplaceAll(body, "\r\n", "\n")
+	return strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\r", "\n")
 }
 
 // sameText is whether two texts differ at most by the final newline Edit

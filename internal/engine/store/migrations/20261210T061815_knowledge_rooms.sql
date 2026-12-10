@@ -6,7 +6,8 @@
 -- at base_file_version holds it, and pending the change set (JSON, '' for
 -- none) from base_text to head: what the room has not saved. saving_version
 -- and saving_text are a save under way, so a save whose record failed is
--- known again. At most one room per page: closing deletes it with its log.
+-- known again. selection is the operator's last selection (JSON, '' for
+-- none). At most one room per page: closing deletes it with its log.
 CREATE TABLE IF NOT EXISTS knowledge_rooms (
     id                TEXT PRIMARY KEY,
     root              TEXT NOT NULL,
@@ -27,7 +28,7 @@ CREATE TABLE IF NOT EXISTS knowledge_rooms (
     closing           INTEGER NOT NULL DEFAULT 0,
     paired_task       TEXT NOT NULL DEFAULT '',
     paired_execution  TEXT NOT NULL DEFAULT '',
-    opened_from       TEXT NOT NULL DEFAULT '',
+    selection         TEXT NOT NULL DEFAULT '',
     created_at        TEXT NOT NULL,
     updated_at        TEXT NOT NULL,
     last_seen_at      TEXT NOT NULL

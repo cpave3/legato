@@ -183,23 +183,32 @@ func (r *recordingMessages) to(taskID string, count int) []string {
 	return append([]string(nil), r.sent[taskID]...)
 }
 
-// pairableAgent puts a running main-slot agent on a task.
-func pairableAgent(t *testing.T, db *store.Store, taskID string) {
+// pairableAgent puts a running main-slot agent on a task, with its
+// execution, and gives it as a room's caller.
+func pairableAgent(t *testing.T, db *store.Store, taskID string) RoomCaller {
 	t.Helper()
 	ctx := context.Background()
 	if err := db.CreateTask(ctx, store.Task{ID: taskID, Title: "Refine " + taskID, Status: "Doing"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.InsertAgentSessionReturningID(ctx, store.AgentSession{TaskID: taskID, TmuxSession: "legato-" + taskID, Command: "claude", AgentKind: "claude-code", Status: "running"}); err != nil {
+	id, err := db.InsertAgentSessionReturningID(ctx, store.AgentSession{TaskID: taskID, TmuxSession: "legato-" + taskID, Command: "claude", AgentKind: "claude-code", Status: "running"})
+	if err != nil {
 		t.Fatal(err)
 	}
+	execID := "ex-" + taskID
+	if err := db.CreateExecution(ctx, store.Execution{ID: execID, Kind: store.ExecutionInteractive, Status: store.ExecutionRunning,
+		TaskID: taskID, ExecutionTaskID: taskID, TaskTitle: "Refine " + taskID, AgentSessionID: &id, AgentKind: "claude-code", StartedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	return RoomCaller{Task: taskID, Execution: execID}
 }
+
+var callerA = RoomCaller{Task: "T-A", Execution: "ex-T-A"}
 
 func pairedRoom(t *testing.T) (*roomFixture, *recordingMessages, KnowledgeRoomView) {
 	t.Helper()
-	f := newRoomFixture(t)
 	messages := &recordingMessages{}
-	f.rooms.SetMessenger(messages)
+	f := newRoomFixtureTelling(t, messages)
 	f.page(t, "PRD.md", prd)
 	pairableAgent(t, f.db, "T-A")
 	room, err := f.rooms.Open(context.Background(), "PRD.md")
@@ -241,7 +250,7 @@ func TestMovingARoomToAnotherAgentTellsTheFirstItIsNoLongerPaired(t *testing.T) 
 	if len(sent) != 2 || !told {
 		t.Fatalf("the first agent heard: %q", sent)
 	}
-	if _, err := f.rooms.AgentEdit(context.Background(), "T-A", "PRD.md", RoomEdit{Op: "replace", Find: "Ship rooms.", Replace: "x"}); err == nil {
+	if _, err := f.rooms.AgentEdit(context.Background(), callerA, "PRD.md", RoomEdit{Op: "replace", Find: "Ship rooms.", Replace: "x"}); err == nil {
 		t.Fatal("the agent that is no longer paired could still edit")
 	} else {
 		wantRoomError(t, err, "not_paired")
@@ -262,7 +271,7 @@ func TestThePairedAgentsEditAppliesAtTheHeadAndIsMarkedAsTheAgents(t *testing.T)
 	ctx := context.Background()
 	// The operator types first; the agent's anchor still finds its text.
 	f.push(t, room.ID, 0, prd, 0, 0, "Draft. ")
-	done, err := f.rooms.AgentEdit(ctx, "T-A", "prd", RoomEdit{Op: "replace", Find: "Ship rooms.", Replace: "Ship rooms by Friday."})
+	done, err := f.rooms.AgentEdit(ctx, callerA, "prd", RoomEdit{Op: "replace", Find: "Ship rooms.", Replace: "Ship rooms by Friday."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +285,7 @@ func TestThePairedAgentsEditAppliesAtTheHeadAndIsMarkedAsTheAgents(t *testing.T)
 	if len(updates) != 1 || updates[0].AuthorKind != RoomAuthorAgent || updates[0].Author != "T-A" {
 		t.Fatalf("the agent's update: %+v", updates)
 	}
-	read, err := f.rooms.AgentRead(ctx, "T-A", "PRD.md")
+	read, err := f.rooms.AgentRead(ctx, callerA, "PRD.md")
 	if err != nil || read.Version != 2 || !strings.Contains(read.Text, "by Friday") || len(read.Outline) != 4 { // "Draft. # PRD" is no heading
 		t.Fatalf("room_read: %+v %v", read, err)
 	}
@@ -286,7 +295,7 @@ func TestAnAgentWithNoRoomOpenOnThePageIsToldToUseKnowledgeEdit(t *testing.T) {
 	t.Parallel()
 	f := newRoomFixture(t)
 	f.page(t, "PRD.md", prd)
-	_, err := f.rooms.AgentRead(context.Background(), "T-A", "PRD.md")
+	_, err := f.rooms.AgentRead(context.Background(), callerA, "PRD.md")
 	rerr := wantRoomError(t, err, "not_paired")
 	if !strings.Contains(rerr.Message, "knowledge_edit") {
 		t.Fatalf("the refusal: %v", rerr)
@@ -309,4 +318,91 @@ func TestWhatTheOperatorSaysInARoomGoesToItsAgentMarkedAsSpoken(t *testing.T) {
 	if err := f.rooms.Say(context.Background(), room.ID, "anyone?"); !errors.Is(err, ErrKnowledgeRoomNoAgent) {
 		t.Fatalf("speaking in a room with no agent: %v", err)
 	}
+}
+
+func TestARoomPairsWithNoReeveBlindOrEvalSession(t *testing.T) {
+	t.Parallel()
+	f, _, room := pairedRoom(t)
+	ctx := context.Background()
+	blind := pairableAgent(t, f.db, "T-blind")
+	if err := f.db.SetExecutionBlind(ctx, blind.Execution); err != nil {
+		t.Fatal(err)
+	}
+	shadow := pairableAgent(t, f.db, "T-shadow")
+	if err := f.db.SetExecutionEvalMark(ctx, shadow.Execution, store.ExecutionEvalShadow); err != nil {
+		t.Fatal(err)
+	}
+	reeve, err := f.db.CreateReeveTask(ctx, "The Reeve")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.InsertAgentSessionReturningID(ctx, store.AgentSession{TaskID: reeve, TmuxSession: "legato-" + reeve, Command: "claude", AgentKind: "claude-code", Status: "running"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, task := range []string{blind.Task, shadow.Task, reeve} {
+		if err := f.rooms.Pair(ctx, room.ID, task); !errors.Is(err, ErrKnowledgeRoomAgentRefused) {
+			t.Fatalf("pairing with %s: %v", task, err)
+		}
+	}
+}
+
+func TestOnlyThePairedTasksRunningMainAgentEditsTheRoom(t *testing.T) {
+	t.Parallel()
+	f, _, _ := pairedRoom(t)
+	ended := RoomCaller{Task: "T-A", Execution: "ex-an-earlier-one"}
+	_, err := f.rooms.AgentEdit(context.Background(), ended, "PRD.md", RoomEdit{Op: "replace", Find: "Ship rooms.", Replace: "x"})
+	wantRoomError(t, err, "not_paired")
+	if _, err := f.rooms.AgentRead(context.Background(), RoomCaller{Task: "T-A"}, "PRD.md"); err == nil {
+		t.Fatal("a caller with no execution read the room")
+	}
+}
+
+func TestRoomReadGivesWhatTheOperatorSelectedWhereItIsNow(t *testing.T) {
+	t.Parallel()
+	f, _, room := pairedRoom(t)
+	ctx := context.Background()
+	at := strings.Index(prd, "Live edits.")
+	if err := f.rooms.SetSelection(ctx, room.ID, at, at+len("Live edits."), 0); err != nil {
+		t.Fatal(err)
+	}
+	f.push(t, room.ID, 0, prd, 0, 0, "Draft. ")
+	read, err := f.rooms.AgentRead(ctx, callerA, "PRD.md")
+	if err != nil || read.Selected != "Live edits." {
+		t.Fatalf("selected %q, %v", read.Selected, err)
+	}
+	if err := f.rooms.SetSelection(ctx, room.ID, 0, 0, 1); err != nil {
+		t.Fatal(err)
+	}
+	if read, _ := f.rooms.AgentRead(ctx, callerA, "PRD.md"); read.Selected != "" {
+		t.Fatalf("a cleared selection: %q", read.Selected)
+	}
+}
+
+func TestClosingARoomTellsItsAgent(t *testing.T) {
+	t.Parallel()
+	f, messages, room := pairedRoom(t)
+	if err := f.rooms.Close(context.Background(), room.ID); err != nil {
+		t.Fatal(err)
+	}
+	told := false
+	for _, message := range messages.to("T-A", 2) {
+		told = told || (strings.HasPrefix(message, "[legato room] ") && strings.Contains(message, "closed the room"))
+	}
+	if !told {
+		t.Fatalf("the agent heard %q", messages.to("T-A", 2))
+	}
+}
+
+func TestOutlineEdgeCases(t *testing.T) {
+	t.Parallel()
+	text := "# Lang\n\n## C#\n\n````\n```\n# inside\n```\n````\n\n## Go ##\n"
+	var paths []string
+	for _, h := range roomOutline(text) {
+		paths = append(paths, h.Path)
+	}
+	if strings.Join(paths, "|") != "Lang|Lang > C#|Lang > Go" {
+		t.Fatalf("outline %q", paths)
+	}
+	_, err := roomEditChange(prd, RoomEdit{Op: "insert", Text: "x", AfterText: "Ship", At: "end"})
+	wantRoomError(t, err, "invalid_input")
 }

@@ -160,7 +160,10 @@ func TestClosingARoomRemovesItAndItsLog(t *testing.T) {
 	if err != nil || len(rooms) != 2 {
 		t.Fatalf("rooms: %+v %v", rooms, err)
 	}
-	if err := s.CloseKnowledgeRoom(ctx, "kr-1"); err != nil {
+	if err := s.CloseKnowledgeRoom(ctx, "kr-1", 0, time.Time{}); !errors.Is(err, ErrKnowledgeRoomMoved) {
+		t.Fatalf("closing at a version the room left: %v", err)
+	}
+	if err := s.CloseKnowledgeRoom(ctx, "kr-1", 1, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.GetKnowledgeRoom(ctx, "kr-1"); !errors.Is(err, ErrNotFound) {
@@ -171,6 +174,49 @@ func TestClosingARoomRemovesItAndItsLog(t *testing.T) {
 	}
 	if rooms, _ := s.ListKnowledgeRooms(ctx); len(rooms) != 1 || rooms[0].ID != "kr-2" {
 		t.Fatalf("rooms after closing one: %+v", rooms)
+	}
+}
+
+func TestAClosingRoomTakesNoEditButAnOutsideChange(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	openTestRoom(t, s, "kr-1", "Plan.md")
+	if err := s.SetKnowledgeRoomClosing(ctx, "kr-1"); err != nil {
+		t.Fatal(err)
+	}
+	edit := []KnowledgeRoomUpdate{{ClientID: "c", AuthorKind: "operator", Changes: `[5,[0,"!"],1]`}}
+	if _, err := s.AppendKnowledgeRoomUpdates(ctx, "kr-1", KnowledgeRoomAppend{From: 0, Head: "Hello!\n"}, edit, time.Unix(300, 0)); !errors.Is(err, ErrKnowledgeRoomClosing) {
+		t.Fatalf("an edit to a closing room: %v", err)
+	}
+	outside := KnowledgeRoomAppend{From: 0, Head: "Hi\n", Base: &KnowledgeRoomBase{Text: "Hi\n", FileVersion: "sha256:o"}}
+	if _, err := s.AppendKnowledgeRoomUpdates(ctx, "kr-1", outside, []KnowledgeRoomUpdate{{ClientID: "o", AuthorKind: "outside", Changes: `[[5,"Hi"],1]`}}, time.Unix(301, 0)); err != nil {
+		t.Fatalf("an outside change taken into a closing room: %v", err)
+	}
+	if _, err := s.AppendKnowledgeRoomUpdates(ctx, "kr-none", KnowledgeRoomAppend{From: 0, Head: "x"}, edit, time.Unix(302, 0)); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("an edit to no room: %v", err)
+	}
+	if err := s.ClearKnowledgeRoomClosing(ctx, "kr-1"); err != nil {
+		t.Fatal(err)
+	}
+	if room, _ := s.GetKnowledgeRoom(ctx, "kr-1"); room.Closing {
+		t.Fatal("the close was not taken back")
+	}
+}
+
+func TestAnIdleRoomSeenSinceIsNotClosed(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	openTestRoom(t, s, "kr-1", "Plan.md")
+	if err := s.SeeKnowledgeRoom(ctx, "kr-1", time.Unix(500, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CloseKnowledgeRoom(ctx, "kr-1", 0, time.Unix(100, 0)); !errors.Is(err, ErrKnowledgeRoomMoved) {
+		t.Fatalf("closing a room seen since: %v", err)
+	}
+	if err := s.CloseKnowledgeRoom(ctx, "kr-1", 0, time.Unix(500, 0)); err != nil {
+		t.Fatal(err)
 	}
 }
 

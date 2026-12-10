@@ -14,8 +14,8 @@ import (
 // MCPRooms is what the room tools ask of the knowledge rooms
 // (service.KnowledgeRooms, LEG-1048).
 type MCPRooms interface {
-	AgentRead(ctx context.Context, taskID, path string) (service.RoomRead, error)
-	AgentEdit(ctx context.Context, taskID, path string, edit service.RoomEdit) (service.RoomEdited, error)
+	AgentRead(ctx context.Context, caller service.RoomCaller, path string) (service.RoomRead, error)
+	AgentEdit(ctx context.Context, caller service.RoomCaller, path string, edit service.RoomEdit) (service.RoomEdited, error)
 }
 
 // KnowledgePageMarker ends show_knowledge_page's text: the web UI finds the
@@ -23,9 +23,10 @@ type MCPRooms interface {
 const KnowledgePageMarker = "[legato-page:%s]"
 
 // roomTools are offered while the knowledge tools are and the rooms are
-// served.
+// served, to an agent a room can pair with: not a reviewer's or a
+// briefer's slot, which read untrusted changes, and not the Reeve.
 func (m *mcpTools) roomTools() []mcpserver.Tool {
-	if !m.knowledgeOffered() || m.opts.Rooms == nil {
+	if !m.knowledgeOffered() || m.opts.Rooms == nil || m.reviewerSession() || m.brieferSession() || m.isReeve() {
 		return nil
 	}
 	return []mcpserver.Tool{m.showKnowledgePage(), m.roomRead(), m.roomReplace(), m.roomReplaceSection(), m.roomInsert(), m.roomDelete()}
@@ -43,8 +44,12 @@ func (m *mcpTools) showKnowledgePage() mcpserver.Tool {
 		Description: "Puts a card for a page of the knowledge base in your conversation, which the operator opens to edit the page live with you in a room: they see the page and each of your edits as you make it, and can type or talk to you. " +
 			"Use it after knowledge_create when the page is to be refined with the operator, and whenever you want the operator to look at or work on a page with you. " +
 			"You are told with a [legato room] message when they open it, and how to edit it then.",
+		ReadOnly: true,
 	}, func(ctx context.Context, in showKnowledgePageInput) (mcpserver.Result, error) {
 		if err := requireKnowledgeInputs(knowledgeInput{"path", in.Path}); err != nil {
+			return mcpserver.Result{}, err
+		}
+		if _, err := m.session(ctx); err != nil {
 			return mcpserver.Result{}, err
 		}
 		page, err := m.opts.Knowledge.Read(ctx, in.Path)
@@ -53,7 +58,9 @@ func (m *mcpTools) showKnowledgePage() mcpserver.Tool {
 		}
 		text := fmt.Sprintf("Shown %s to the operator as a card in this conversation; it opens the page in a live room with you. ", page.Path) +
 			fmt.Sprintf(KnowledgePageMarker, url.QueryEscape(page.Path))
-		return mcpserver.Result{Text: text, Data: map[string]string{"path": page.Path, "title": page.Title}}, nil
+		// Text only: Claude Code shows structured content in place of the
+		// text, which would lose the marker the card is drawn from.
+		return mcpserver.Result{Text: text}, nil
 	})
 }
 
@@ -65,10 +72,14 @@ func (m *mcpTools) roomRead() mcpserver.Tool {
 	return mcpserver.NewTool(mcpserver.Definition{
 		Name:  "room_read",
 		Title: "Read the room's page",
-		Description: "Reads the page of the live room you are paired with, as it is now with every edit the operator made: its text, its headings with their line numbers, and its version. " +
+		Description: "Reads the page of the live room you are paired with, as it is now with every edit the operator made: its text, its headings with their line numbers, its version, and the text the operator has selected, which is often what they mean by \"this\". " +
 			"Only for a room you are paired with; other pages are read with knowledge_read.",
+		ReadOnly: true,
 	}, func(ctx context.Context, in roomReadInput) (mcpserver.Result, error) {
-		read, err := m.opts.Rooms.AgentRead(ctx, m.opts.TaskID, in.Path)
+		if err := requireKnowledgeInputs(knowledgeInput{"path", in.Path}); err != nil {
+			return mcpserver.Result{}, err
+		}
+		read, err := m.opts.Rooms.AgentRead(ctx, m.roomCaller(), in.Path)
 		if err != nil {
 			return mcpserver.Result{}, roomRefusal(err)
 		}
@@ -79,6 +90,9 @@ func (m *mcpTools) roomRead() mcpserver.Tool {
 		}
 		if len(read.Outline) == 0 {
 			text.WriteString("(none)\n")
+		}
+		if read.Selected != "" {
+			text.WriteString("\nThe operator has selected:\n" + read.Selected + "\n")
 		}
 		text.WriteString("\n" + read.Text)
 		return mcpserver.Result{Text: text.String(), Data: read}, nil
@@ -162,11 +176,18 @@ func (m *mcpTools) roomEdit(ctx context.Context, path string, edit service.RoomE
 	if err := requireKnowledgeInputs(knowledgeInput{"path", path}); err != nil {
 		return mcpserver.Result{}, err
 	}
-	done, err := m.opts.Rooms.AgentEdit(ctx, m.opts.TaskID, path, edit)
+	done, err := m.opts.Rooms.AgentEdit(ctx, m.roomCaller(), path, edit)
 	if err != nil {
 		return mcpserver.Result{}, roomRefusal(err)
 	}
 	return mcpserver.Result{Text: fmt.Sprintf("Done: %s is at version %d.\n\n%s", done.Path, done.Version, done.Excerpt), Data: done}, nil
+}
+
+// roomCaller is this session as a room knows it: the task and execution
+// its broker token names, which the room checks against the task's running
+// main-slot agent.
+func (m *mcpTools) roomCaller() service.RoomCaller {
+	return service.RoomCaller{Task: m.opts.TaskID, Execution: m.opts.ExecutionID}
 }
 
 // roomRefusal is a room tool's refusal: the code and message, then the

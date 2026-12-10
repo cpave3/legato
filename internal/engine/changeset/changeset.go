@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"strconv"
 	"strings"
@@ -364,7 +365,8 @@ func FromJSON(data []byte) (ChangeSet, error) {
 	if err := dec.Decode(&parts); err != nil || parts == nil {
 		return ChangeSet{}, ErrInvalid
 	}
-	if dec.More() {
+	// Nothing may follow the array, a stray ] or } included.
+	if _, err := dec.Token(); err != io.EOF {
 		return ChangeSet{}, ErrInvalid
 	}
 	var c ChangeSet
