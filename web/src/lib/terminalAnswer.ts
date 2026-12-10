@@ -29,8 +29,14 @@ export const initialTerminalAnswer: TerminalAnswerState = { prompt: null }
 export const TERMINAL_ANSWER_NOT_TAKEN = "The terminal didn't take that answer. Try again, or answer in the terminal."
 
 function samePrompt(a: PromptState | null, b: PromptState | null): boolean {
+  return sameQuestion(a, b) && (a?.context ?? "") === (b?.context ?? "")
+}
+
+// The same question, whatever else the screen around it shows: the same
+// kind of prompt with the same answers.
+function sameQuestion(a: PromptState | null, b: PromptState | null): boolean {
   if (a === null || b === null) return a === b
-  return a.type === b.type && (a.context ?? "") === (b.context ?? "") && JSON.stringify(a.actions ?? []) === JSON.stringify(b.actions ?? [])
+  return a.type === b.type && JSON.stringify(a.actions ?? []) === JSON.stringify(b.actions ?? [])
 }
 
 export function terminalAnswerReducer(state: TerminalAnswerState, event: TerminalAnswerEvent): TerminalAnswerState {
@@ -39,6 +45,11 @@ export function terminalAnswerReducer(state: TerminalAnswerState, event: Termina
     return initialTerminalAnswer
   case "read":
     if (samePrompt(state.prompt, event.prompt)) return state
+    // Why the last answer failed stays while the screen asks the same
+    // question: a redraw around it is not the answer landing.
+    if (state.notice !== undefined && !state.pending && sameQuestion(state.prompt, event.prompt)) {
+      return { prompt: event.prompt, notice: state.notice }
+    }
     // A changed screen is the answer landing, or a new prompt.
     return { prompt: event.prompt }
   case "sent":

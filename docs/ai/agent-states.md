@@ -263,6 +263,19 @@ a failed probe alone never proves exit. Known tools must match their executable 
 `codex`); an unrecognized wrapper/runtime is refused, not guessed to be an agent.
 The base64 swarm envelope does not grant permission to type into a shell.
 
+A sandboxed agent's pane shell starts `bwrap` with job control, so tmux reports
+`bwrap` as the foreground, never the tool (LEG-874). The agent service names it a
+wrapper (`SetForegroundWrappers`, from `sandbox.Bwrap{}.Name()`); when a wrapper
+is in front, the manager reads `#{pane_pid}` and the process table (`ps`) and
+follows the pane's process (or its shell's one child) down through wrappers that
+each have exactly one child (in a PID namespace there are two `bwrap`s) to the
+first program that is not one, and gives the guards that name. Two children, none,
+or a failed probe leave `bwrap`, which the guards refuse as before. So a native
+agent's terminal prompt is answered through the sandbox, plain keys to it stay
+refused, and plain delivery to a sandboxed agent without a native route reaches
+it. A guard's refusal is also `tmux.ErrRefused`. Not covered: an operator shell
+without job control (`sh -c`), where the shell stays in front.
+
 A shell name from `pane_current_command` alone does not confirm exit: sandbox
 launchers can leave `sh` in the foreground while `bwrap` and the agent run below
 it. `TmuxManager.ShellReturned` checks the pane's original process is a shell
