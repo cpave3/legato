@@ -2,9 +2,9 @@ package acpbridge
 
 import (
 	"path/filepath"
-	"slices"
 	"strings"
 
+	"github.com/cpave3/legato/internal/leaf/subagentview"
 	"github.com/cpave3/legato/internal/leaf/toolsummary"
 )
 
@@ -38,10 +38,6 @@ const subagentTool = "invoke_subagent"
 // nativeSpawnAgent is the panel's subagent card.
 const nativeSpawnAgent = "spawn_agent"
 
-// subagentEventLimit bounds the events kept for each subagent: enough for a
-// panel that loads later to show what it did lately.
-const subagentEventLimit = 200
-
 // Subagent is a subagent the agent started that still runs, for the host
 // to list beside the agent.
 type Subagent struct {
@@ -56,9 +52,8 @@ type Subagent struct {
 
 // subagentRecord is what a subagent did, kept on the call that started it.
 type subagentRecord struct {
-	// shown is what the panel is shown of it; its events are its own native
-	// events, as sent wrapped in subagent_event, newest last.
-	shown snapshotSubagent
+	// shown is what the panel is shown of it.
+	shown *subagentview.View
 	// prompt is what the agent asked of it.
 	prompt string
 	// conversation is the subagent's own conversation ID, once a call of its
@@ -85,16 +80,10 @@ func subagentArgs(input map[string]any) (map[string]any, string) {
 func (s *session) spawnSubagent(call *toolCall, now int64) []nativeEvent {
 	purpose, _ := call.args["purpose"].(string)
 	prompt, _ := call.args["prompt"].(string)
-	record := &subagentRecord{
-		shown:  snapshotSubagent{SubagentID: call.callID, Purpose: purpose, Status: "running", StartedAt: now, Events: []nativeEvent{}},
-		prompt: prompt, calls: map[string]*toolCall{},
-	}
+	record := &subagentRecord{shown: subagentview.New(call.callID, purpose, now), prompt: prompt, calls: map[string]*toolCall{}}
 	call.subagent = record
 	s.subagents = append(s.subagents, record)
-	return []nativeEvent{{
-		"type": "subagent_spawned", "parentCallId": call.callID,
-		"subagentId": record.shown.SubagentID, "purpose": purpose, "startedAt": now,
-	}}
+	return []nativeEvent{record.shown.Spawned(call.callID)}
 }
 
 // subagentOf is the subagent a tool call with an ID of the form
@@ -111,7 +100,7 @@ func (s *session) subagentOf(fields toolFields) *subagentRecord {
 		if record.conversation == conversation {
 			return record
 		}
-		if record.conversation == "" && record.shown.Status == "running" {
+		if record.conversation == "" && record.shown.Running() {
 			waiting = append(waiting, record)
 		}
 	}
@@ -165,13 +154,7 @@ func (r *subagentRecord) asked(call acpTool) bool {
 // applySubagentTool shows a subagent's tool call as its activity, under the
 // call that started it: it never joins the agent's conversation.
 func (s *session) applySubagentTool(record *subagentRecord, fields toolFields, now int64) []nativeEvent {
-	wrap := func(inner nativeEvent) nativeEvent {
-		record.shown.Events = append(record.shown.Events, inner)
-		if over := len(record.shown.Events) - subagentEventLimit; over > 0 {
-			record.shown.Events = append([]nativeEvent(nil), record.shown.Events[over:]...)
-		}
-		return nativeEvent{"type": "subagent_event", "subagentId": record.shown.SubagentID, "event": inner}
-	}
+	wrap := func(inner nativeEvent) nativeEvent { return record.shown.Add(inner) }
 	var out []nativeEvent
 	call := record.calls[fields.ToolCallID]
 	if call == nil {
@@ -219,20 +202,9 @@ func changedPaths(args map[string]any) []map[string]any {
 func (s *session) endSubagents(reason string, now int64) []nativeEvent {
 	var out []nativeEvent
 	for _, record := range s.subagents {
-		if record.shown.Status != "running" {
-			continue
+		if record.shown.Running() {
+			out = append(out, record.shown.Finish(reason, now))
 		}
-		record.shown.Reason = reason
-		switch reason {
-		case "stop":
-			record.shown.Status = "finished"
-		case "interrupted":
-			record.shown.Status = "interrupted"
-		default:
-			record.shown.Status = "error"
-		}
-		record.shown.EndedAt = now
-		out = append(out, nativeEvent{"type": "subagent_finished", "subagentId": record.shown.SubagentID, "reason": reason, "endedAt": now})
 	}
 	return out
 }
@@ -241,7 +213,7 @@ func (s *session) endSubagents(reason string, now int64) []nativeEvent {
 func (s *session) runningSubagents() []Subagent {
 	var out []Subagent
 	for _, record := range s.subagents {
-		if record.shown.Status != "running" {
+		if !record.shown.Running() {
 			continue
 		}
 		state := ActivityWorking
@@ -255,23 +227,9 @@ func (s *session) runningSubagents() []Subagent {
 	return out
 }
 
-// snapshotSubagent is a subagent as a snapshot carries it: its events are
-// the ones subagent_event carried, for the panel to replay.
-type snapshotSubagent struct {
-	SubagentID string        `json:"subagentId"`
-	Purpose    string        `json:"purpose"`
-	Status     string        `json:"status"`
-	Reason     string        `json:"reason,omitempty"`
-	StartedAt  int64         `json:"startedAt,omitempty"`
-	EndedAt    int64         `json:"endedAt,omitempty"`
-	Events     []nativeEvent `json:"events"`
-}
-
-func (r *subagentRecord) snapshot() *snapshotSubagent {
+func (r *subagentRecord) snapshot() *subagentview.View {
 	if r == nil {
 		return nil
 	}
-	shown := r.shown
-	shown.Events = slices.Clone(r.shown.Events)
-	return &shown
+	return r.shown.Snapshot()
 }

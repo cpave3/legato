@@ -3,6 +3,8 @@ package acpbridge
 import (
 	"strconv"
 	"strings"
+
+	"github.com/cpave3/legato/internal/leaf/subagentview"
 )
 
 type itemKind int
@@ -261,14 +263,14 @@ type snapshotMessage struct {
 }
 
 type snapshotToolCall struct {
-	CallID    string            `json:"callId"`
-	Name      string            `json:"name"`
-	Args      map[string]any    `json:"args"`
-	Result    map[string]any    `json:"result,omitempty"`
-	StartedAt int64             `json:"startedAt,omitempty"`
-	EndedAt   int64             `json:"endedAt,omitempty"`
-	Display   snapshotDisplay   `json:"display"`
-	Subagent  *snapshotSubagent `json:"subagent,omitempty"`
+	CallID    string             `json:"callId"`
+	Name      string             `json:"name"`
+	Args      map[string]any     `json:"args"`
+	Result    map[string]any     `json:"result,omitempty"`
+	StartedAt int64              `json:"startedAt,omitempty"`
+	EndedAt   int64              `json:"endedAt,omitempty"`
+	Display   snapshotDisplay    `json:"display"`
+	Subagent  *subagentview.View `json:"subagent,omitempty"`
 }
 
 type snapshotDisplay struct {
