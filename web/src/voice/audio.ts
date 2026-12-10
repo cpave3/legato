@@ -2,7 +2,7 @@ import { apiFetch } from "../lib/api"
 import { appShell, hasMicrophone, microphone, type Microphone } from "../lib/microphone"
 import type { AudioPort } from "./session"
 
-// The Reeve's conversation: the microphone from ./microphone (the app's
+// The Reeve's conversation: the microphone from ../lib/microphone (the app's
 // stream, else the browser's), and the Reeve's lines played by the page.
 
 // LinePlayer plays the Reeve's lines with an <audio> element, fetching
@@ -72,17 +72,19 @@ export function microphoneAudio(baseUrl: string, mic: Microphone): AudioPort {
   }
 }
 
-// shellStreams reports whether the app the page runs in streams its
-// microphone.
-export function shellStreams(): boolean {
-  return appShell()?.stream === true
+// canOpenMainVoice reports whether the app the page runs in can open the
+// main's page with the voice sheet: the Android app can; the desktop app,
+// which streams too, cannot.
+export function canOpenMainVoice(): boolean {
+  const app = appShell()
+  return app?.platform === "android" && app.stream
 }
 
 // openMainVoice asks the app to open the main's page with the voice sheet:
 // a worker's page cannot talk to the main's Reeve.
 export function openMainVoice(): boolean {
   const app = appShell()
-  if (!app?.stream) return false
+  if (!app || !canOpenMainVoice()) return false
   app.post({ legatoShell: "open-voice" })
   return true
 }

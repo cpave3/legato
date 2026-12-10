@@ -178,13 +178,16 @@ class Biquad {
 
 // What the app tells the page it is and offers. `app` names the desktop
 // app; one without it that has `mcp` is a desktop app older than `app`.
-interface ShellObject { voice?: number; voiceStream?: number; key?: string; app?: string; mcp?: number }
+interface ShellObject { voice?: number; voiceStream?: number; key?: string; app?: string; mcp?: number; os?: string }
 type ShellBridge = { postMessage?: (data: string) => void }
 
 export interface AppShell {
   platform: "android" | "desktop"
   stream: boolean
   recording: boolean
+  // os is the desktop app's system ("linux", "macos"); an older desktop
+  // app does not say, and only its Linux build records.
+  os?: string
   post: (msg: object) => void
 }
 
@@ -198,6 +201,7 @@ export function appShell(): AppShell | null {
     platform: object.app === "desktop" || object.mcp ? "desktop" : "android",
     stream: object.voiceStream === 1,
     recording: object.voice === 1,
+    os: typeof object.os === "string" ? object.os : undefined,
     post: (msg) => bridge.postMessage?.(JSON.stringify({ ...msg, key })),
   }
 }
@@ -428,6 +432,9 @@ function browserError(err: unknown, platform: MicrophonePlatform, app: AppShell 
 
 // deniedWords says where to allow the microphone on a platform.
 export function deniedWords(platform: MicrophonePlatform, app: AppShell | null): string {
+  if (platform === "desktop" && !recordsItself(app)) {
+    return "macOS keeps the microphone from the Legato app. Allow it in System Settings › Privacy & Security › Microphone, then try again."
+  }
   if (platform === "desktop") {
     return app?.recording
       ? "This version of the Legato desktop app cannot stream its microphone to the page. Update the app, then try again."
@@ -435,6 +442,12 @@ export function deniedWords(platform: MicrophonePlatform, app: AppShell | null):
   }
   if (platform === "android") return "This version of the Legato app cannot stream its microphone to the page. Update the app, then try again."
   return "The browser blocks the microphone for this page. Allow it in the site's settings (the icon at the left of the address bar), then try again."
+}
+
+// recordsItself says whether the desktop app records with a program of its
+// own (its Linux build) rather than lending the page its web view's.
+function recordsItself(app: AppShell | null): boolean {
+  return !app?.os || app.os === "linux"
 }
 
 // browserMicrophone is the page's own microphone (getUserMedia, which
@@ -498,11 +511,12 @@ function browserMicrophone(platform: MicrophonePlatform, app: AppShell | null): 
         processor.connect(ctx.destination)
         // A context made without a tap on the page starts suspended.
         if (ctx.state === "suspended") await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 1000))])
+        if (mine !== starting) throw new MicrophoneError("failed", platform, "stopped before the microphone was ready")
       } catch (err) {
         stream.getTracks().forEach((t) => t.stop())
         // codeeval-ignore lost-errors/empty-handler: the context is discarded for the error thrown below; a close that fails leaves nothing to release
         ctx?.close().catch(() => {})
-        throw browserError(err, platform, app)
+        throw err instanceof MicrophoneError ? err : browserError(err, platform, app)
       }
       const live = ctx
       const mineRelease = () => {
@@ -569,7 +583,8 @@ export function microphone({ live = false }: MicrophoneWanted = {}): Microphone 
   if (app?.stream) return appStream(app)
   if (app?.recording && !live) return appRecording(app)
   if (browserHasMicrophone()) return browserMicrophone(platform, app)
-  if (app) return none(platform, new MicrophoneError("unavailable", platform, deniedWords(platform, app)))
+  if (app && (platform === "android" || recordsItself(app))) return none(platform, new MicrophoneError("unavailable", platform, deniedWords(platform, app)))
+  if (app) return none(platform, new MicrophoneError("unavailable", platform, "This page has no microphone: the app's web view allows one only over HTTPS. Turn on web.tls."))
   return none(platform, new MicrophoneError("unavailable", platform, "This page has no microphone: browsers allow one only over HTTPS. Use the Legato app, or turn on web.tls."))
 }
 

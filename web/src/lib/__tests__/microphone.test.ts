@@ -12,7 +12,7 @@ class Track extends EventTarget {
   stop = vi.fn()
 }
 
-function stubBrowser({ state = "running", sourceFails = false }: { state?: string; sourceFails?: boolean } = {}) {
+function stubBrowser({ state = "running", sourceFails = false, waking }: { state?: string; sourceFails?: boolean; waking?: Promise<void> } = {}) {
   const track = new Track()
   const stream = { getTracks: () => [track], getAudioTracks: () => [track] } as unknown as MediaStream
   const pending = deferred<MediaStream>()
@@ -25,7 +25,7 @@ function stubBrowser({ state = "running", sourceFails = false }: { state?: strin
     destination = {}
     state = state
     closed = false
-    resume = vi.fn(async () => { this.state = "running" })
+    resume = vi.fn(async () => { await waking; this.state = "running" })
     constructor() { contexts.push(this) }
     createMediaStreamSource() {
       if (sourceFails) throw new Error("NotSupportedError")
@@ -213,6 +213,39 @@ describe("the browser's microphone", () => {
     const again = microphone({ live: true }).start(() => {})
     oldApp.refuse("NotAllowedError")
     await expect(again).rejects.toMatchObject({ platform: "desktop", message: expect.stringMatching(/Update the app/) })
+  })
+
+  // The desktop app records only on Linux: on a Mac its web view's own
+  // microphone is the one, and macOS is where it is allowed.
+  it("says where a Mac allows the desktop app the microphone", async () => {
+    const mac = stubBrowser()
+    inApp({ app: "desktop", os: "macos" })
+    const started = microphone({ live: true }).start(() => {})
+    mac.refuse("NotAllowedError")
+    await expect(started).rejects.toMatchObject({ code: "denied", platform: "desktop", message: expect.stringMatching(/System Settings/) })
+    await expect(started).rejects.not.toMatchObject({ message: expect.stringMatching(/parecord/) })
+  })
+
+  it("asks for HTTPS, not a recorder, when the Mac app's page has no microphone", async () => {
+    vi.stubGlobal("navigator", { ...navigator, mediaDevices: undefined })
+    inApp({ app: "desktop", os: "macos" })
+    const mic = microphone({ live: true })
+    expect(mic.source).toBe("none")
+    await expect(mic.start(() => {})).rejects.toMatchObject({ code: "unavailable", message: expect.stringMatching(/HTTPS/) })
+  })
+
+  it("leaves the microphone closed when stopped while the audio is waking", async () => {
+    const resumed = deferred<void>()
+    const browser = stubBrowser({ state: "suspended", waking: resumed.promise })
+    const mic = microphone({ live: true })
+    const started = mic.start(() => {})
+    browser.grant()
+    await vi.waitFor(() => expect(browser.contexts[0]?.resume).toHaveBeenCalled())
+    mic.cancel()
+    resumed.resolve()
+    await expect(started).rejects.toMatchObject({ code: "failed" })
+    expect(browser.track.stop).toHaveBeenCalled()
+    expect(browser.contexts[0].closed).toBe(true)
   })
 
   it("tells a microphone in use from one that is missing", async () => {

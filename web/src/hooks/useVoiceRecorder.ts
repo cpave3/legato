@@ -139,6 +139,10 @@ export function useVoiceRecorder({ agentId, agentKind, baseUrl, transcriptionOnl
     micRef.current = null
     const merged = merge(chunksRef.current)
     chunksRef.current = []
+    if (merged.length === 0) {
+      fail("Nothing was recorded.", 3000)
+      return
+    }
     await transcribe(merged)
   }, [fail, transcribe])
 

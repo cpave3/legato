@@ -77,6 +77,24 @@ describe("useVoiceRecorder", () => {
     expect(body.pcm).toEqual([0, 0, 0xff, 0x3f, 0x00, 0xc0, 0xff, 0x7f])
   })
 
+  it("sends nothing to the transcriber when stopped before a frame came", async () => {
+    Object.assign(window, {
+      legatoShell: { voiceStream: 1, key: "page-key" },
+      ReactNativeWebView: { postMessage: (data: string) => posted.push(JSON.parse(data)) },
+    })
+    const { result } = renderHook(() => useVoiceRecorder({ baseUrl: "" }))
+
+    await act(() => result.current.start())
+    appSays({ type: "stream-started" })
+    await waitFor(() => expect(result.current.state).toBe("recording"))
+    act(() => { void result.current.stop() })
+    appSays({ type: "stream-stopped" })
+
+    await waitFor(() => expect(result.current.state).toBe("error"))
+    expect(result.current.error).toBe("Nothing was recorded.")
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it("says what to do when the app's stream cannot start", async () => {
     Object.assign(window, {
       legatoShell: { voiceStream: 1, key: "page-key" },

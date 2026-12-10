@@ -184,7 +184,7 @@ There is a disk image for Apple Silicon Macs, `legato-desktop-macos-arm64.dmg`. 
 - It updates itself only from the Applications folder. Opened from the disk image or from Downloads, macOS runs it from a read-only copy, and the app says to move it.
 - The first update may be stopped by macOS: if it says Legato was prevented from modifying apps, allow Legato in System Settings › Privacy & Security › App Management, and update again.
 - Touch ID is new and has had little use on a Mac.
-- The app does not record for dictation; a server's page has a microphone only over HTTPS.
+- The app does not record for the page: dictation and **Talk** in a knowledge room have a microphone only over HTTPS. When macOS refuses it, allow Legato in System Settings › Privacy & Security › Microphone.
 
 ## Build it yourself
 

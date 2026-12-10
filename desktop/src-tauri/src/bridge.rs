@@ -70,16 +70,18 @@ pub enum StreamAction {
 
 /// The script, run first in the page's top frame, that tells the page it
 /// runs in the app and turns what it posts into a `legato-desktop:` address.
-/// voice says whether the app records for the page.
+/// voice says whether the app records for the page; os names the system,
+/// so the page says where its microphone is allowed there.
 pub fn script(key: &str, voice: bool, origin: &str) -> String {
     let key = serde_json::to_string(key).expect("a string encodes");
     let origin = serde_json::to_string(origin).expect("origin encodes");
     let voice = if voice { " voice: 1, voiceStream: 1," } else { "" };
+    let os = serde_json::to_string(std::env::consts::OS).expect("a string encodes");
     format!(
         r#"(() => {{
   if (window !== window.top || location.origin !== {origin}) return;
   const key = {key};
-  window.legatoShell = {{ approval: 1, enroll: 1, workers: 1, mcp: 1, theme: 2,{voice} app: "desktop", key }};
+  window.legatoShell = {{ approval: 1, enroll: 1, workers: 1, mcp: 1, theme: 2,{voice} app: "desktop", os: {os}, key }};
   window.ReactNativeWebView = {{
     postMessage(text) {{
       let m;
@@ -353,9 +355,9 @@ console.log(JSON.stringify({{ sent, shell: window.legatoShell || null }}));
         assert!(out.status.success(), "node: {}", String::from_utf8_lossy(&out.stderr));
         let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
         if top && voice {
-            assert_eq!(v["shell"], json!({ "approval": 1, "enroll": 1, "workers": 1, "mcp": 1, "theme": 2, "voice": 1, "voiceStream": 1, "app": "desktop", "key": key }));
+            assert_eq!(v["shell"], json!({ "approval": 1, "enroll": 1, "workers": 1, "mcp": 1, "theme": 2, "voice": 1, "voiceStream": 1, "app": "desktop", "os": std::env::consts::OS, "key": key }));
         } else if top {
-            assert_eq!(v["shell"], json!({ "approval": 1, "enroll": 1, "workers": 1, "mcp": 1, "theme": 2, "app": "desktop", "key": key }), "not told it can record");
+            assert_eq!(v["shell"], json!({ "approval": 1, "enroll": 1, "workers": 1, "mcp": 1, "theme": 2, "app": "desktop", "os": std::env::consts::OS, "key": key }), "not told it can record");
         } else {
             assert!(v["shell"].is_null(), "a frame is not told");
         }

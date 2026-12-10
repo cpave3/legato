@@ -61,6 +61,10 @@ pub struct Desktop {
     /// The microphone streamed to a page (a room's open mic, the Reeve), if
     /// it is.
     streaming: Mutex<Option<Streaming>>,
+    /// The number of the stream in streaming, plus one; 0 for none. The
+    /// recorder's reader reads it without the lock, which is held while a
+    /// recorder that has stopped is joined.
+    streaming_number: std::sync::atomic::AtomicU64,
     /// Tickets the browser extension handed the app, for the shell to take.
     imports: Mutex<Vec<ImportLink>>,
     /// The key that starts talking to the Reeve.
@@ -644,9 +648,21 @@ fn tell_stream(app: &AppHandle, server: &str, event: StreamEvent) {
     }
 }
 
-/// Whether stream number is the one streaming now.
+/// Whether stream number is the one streaming now. It takes no lock: the
+/// recorder's reader asks it, and the watcher joins that reader under the
+/// lock.
 fn streaming_now(app: &AppHandle, number: u64) -> bool {
-    app.state::<Desktop>().streaming.lock().unwrap().as_ref().is_some_and(|s| s.number == number)
+    app.state::<Desktop>().streaming_number.load(std::sync::atomic::Ordering::SeqCst) == number + 1
+}
+
+/// Takes the stream out of slot when it is server's, clearing its number
+/// before the lock is let go.
+fn take_stream(desktop: &Desktop, slot: &mut Option<Streaming>, keep: impl FnOnce(&Streaming) -> bool) -> Option<Streaming> {
+    let taken = slot.take_if(|s| keep(s));
+    if taken.is_some() {
+        desktop.streaming_number.store(0, std::sync::atomic::Ordering::SeqCst);
+    }
+    taken
 }
 
 /// Streams the microphone to a server's page in frames of 100 ms, as the
@@ -663,7 +679,7 @@ fn stream_for_page(app: &AppHandle, server: &str, action: StreamAction) {
                 drop(slot);
                 return tell_stream(app, server, StreamEvent::Started);
             }
-            if let Some(other) = slot.take() {
+            if let Some(other) = take_stream(&desktop, &mut slot, |_| true) {
                 drop(other.recorder);
                 tell_stream(app, &other.server, StreamEvent::Stopped);
             }
@@ -691,8 +707,10 @@ fn stream_for_page(app: &AppHandle, server: &str, action: StreamAction) {
             };
             println!("[voice] {server}: streaming with {program}");
             *slot = Some(Streaming { server: server.into(), number, recorder });
-            drop(slot);
+            // Started goes before any frame: frames flow once the number is set.
             tell_stream(app, server, StreamEvent::Started);
+            desktop.streaming_number.store(number + 1, std::sync::atomic::Ordering::SeqCst);
+            drop(slot);
             // The recorder may stop by itself (the device went away): the
             // page is told why, and that the stream stopped.
             let (app, server) = (app.clone(), server.to_string());
@@ -705,7 +723,7 @@ fn stream_for_page(app: &AppHandle, server: &str, action: StreamAction) {
                     match streaming.recorder.check() {
                         Ok(()) => None,
                         Err(e) => {
-                            slot.take();
+                            take_stream(&desktop, &mut slot, |_| true);
                             Some(e)
                         }
                     }
@@ -717,7 +735,7 @@ fn stream_for_page(app: &AppHandle, server: &str, action: StreamAction) {
             });
         }
         StreamAction::Stop => {
-            let stopped = slot.take_if(|s| s.server == server);
+            let stopped = take_stream(&desktop, &mut slot, |s| s.server == server);
             drop(slot);
             if stopped.is_some() {
                 tell_stream(app, server, StreamEvent::Stopped);
@@ -728,7 +746,8 @@ fn stream_for_page(app: &AppHandle, server: &str, action: StreamAction) {
 
 /// Stops a server's stream without telling its page, which has gone.
 fn stop_stream_for_page(app: &AppHandle, server: &str) {
-    let stopped = app.state::<Desktop>().streaming.lock().unwrap().take_if(|s| s.server == server);
+    let desktop = app.state::<Desktop>();
+    let stopped = take_stream(&desktop, &mut desktop.streaming.lock().unwrap(), |s| s.server == server);
     if stopped.is_some() {
         println!("[voice] {server}: the page left, so its stream stopped");
     }
@@ -2387,6 +2406,7 @@ fn reorder_servers(desktop: State<'_, Desktop>, ids: Vec<String>) -> Result<(), 
 #[tauri::command]
 fn remove_server(app: AppHandle, desktop: State<'_, Desktop>, id: String) -> Result<(), String> {
     desktop.recording.lock().unwrap().take_if(|r| r.server == id);
+    stop_stream_for_page(&app, &id);
     if let Some(view) = app.get_webview(&webview_label(&id)) {
         let _ = view.close();
     }
@@ -3167,6 +3187,7 @@ pub fn run() {
             recording: Mutex::default(),
             recordings: Default::default(),
             streaming: Default::default(),
+            streaming_number: Default::default(),
             imports: Mutex::default(),
             keys: Mutex::new(voicekey::Keys::new(hold_to_talk)),
             key: Mutex::new(KeyInfo { backend, choice, can_choose, key: None, talk: None, cancel: None, hold_to_talk, can_change: false, problem: None, link: VOICE_LINK }),
