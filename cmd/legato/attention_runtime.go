@@ -34,7 +34,7 @@ func wireAttention(ctx context.Context, db *store.Store, bus *events.Bus, srv *s
 	}
 	if codeeval != nil {
 		adapter := service.NewCodeEvalAttentionAdapter(codeeval)
-		mustRegister(attention.RegisterProducerWithEvents(adapter, events.EventUpdateChanged, events.EventToolsChanged))
+		mustRegister(attention.RegisterProducerWithEvents(adapter, events.EventUpdateChanged, events.EventSettingsChanged))
 		mustRegister(attention.RegisterHandler(adapter.Producer(), adapter))
 	}
 

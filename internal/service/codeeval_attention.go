@@ -41,7 +41,10 @@ func codeEvalItems(st CodeEvalStatus) []AttentionInput {
 	case st.Error != "" && st.ErrorVersion != "" && (st.State == CodeEvalManaged || st.State == CodeEvalMissing):
 		item.SourceRevision = st.ErrorVersion + ":failed:" + st.ErrorAt.UTC().Format("20060102T150405")
 		item.Title = fmt.Sprintf("Installing CodeEval %s failed", st.ErrorVersion)
-		item.Reason = running + ", which agents' hooks keep using"
+		item.Reason = running
+		if st.Version != "" {
+			item.Reason += ", which agents' hooks keep using"
+		}
 		item.Detail = st.Error
 		item.Urgency = "high"
 		item.Actions = []AttentionAction{{ID: AttentionActionUpdate, Label: "Try again", Kind: "execute", Intent: "primary"}}

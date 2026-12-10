@@ -52,6 +52,11 @@ func runCodeEvalCmd(action string, args []string) int {
 		}
 		return renderCommandError(command, usageError("usage", usage), jsonMode)
 	}
+	if v := parsed.Values["version"]; v != "" {
+		if _, err := codeevalrelease.VersionOf(v); err != nil {
+			return renderCommandError(command, usageError("usage", err.Error()), jsonMode)
+		}
+	}
 	codeeval, closeIt, err := cliCodeEval()
 	if err != nil {
 		return renderCommandError(command, &commandError{Code: "config_failed", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
@@ -68,7 +73,7 @@ func runCodeEvalCmd(action string, args []string) int {
 		return writeCommandSuccess(command, st, formatCodeEval(st), jsonMode)
 	}
 	err = runCodeEvalAction(ctx, codeeval, action, parsed)
-	ipc.Broadcast(ipc.Message{Type: ipcToolsChanged})
+	ipc.Broadcast(ipc.Message{Type: ipcCodeEvalChanged})
 	if err != nil {
 		return renderCommandError(command, codeEvalCommandError(err), jsonMode)
 	}
@@ -130,7 +135,7 @@ func formatCodeEval(st service.CodeEvalStatus) string {
 	b.WriteString(codeEvalHeadline(st))
 	b.WriteString(codeEvalUpdatesLine(st))
 	if st.Previous != "" {
-		inUse := map[bool]string{true: "", false: " (in use)"}[st.CanRollback]
+		inUse := map[bool]string{true: " (in use)", false: ""}[st.State == service.CodeEvalManaged && st.Version == st.Previous]
 		fmt.Fprintf(&b, "previous: %s%s\n", st.Previous, inUse)
 	}
 	if st.Held != "" {

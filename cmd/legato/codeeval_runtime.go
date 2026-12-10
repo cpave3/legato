@@ -54,6 +54,11 @@ func newCodeEvalService(cfg *config.Config, db *store.Store, bus *events.Bus) *s
 	return service.NewCodeEvalService(opts)
 }
 
+// ipcCodeEvalChanged tells running Legatos that legato codeeval changed the
+// install, so their Settings and Attention read it again. It is not
+// tools_changed, which has them check every other tool again.
+const ipcCodeEvalChanged = "codeeval_changed"
+
 // wireCodeEval serves CodeEval's install and updates and starts its checks.
 func wireCodeEval(srv *server.Server, codeeval *service.CodeEvalService) {
 	srv.SetCodeEvalService(codeeval)

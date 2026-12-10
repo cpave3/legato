@@ -90,3 +90,40 @@ func TestLegatoCodeEvalInstallsUpdatesAndRollsBack(t *testing.T) {
 		t.Fatal("pin without a path succeeded")
 	}
 }
+
+func TestLegatoCodeEvalRunsOnTheHostOnly(t *testing.T) {
+	withCLICodeEval(t)
+	t.Setenv("LEGATO_SANDBOXED", "1")
+	if code := runCodeEvalCmd("status", nil); code != exitForbidden {
+		t.Fatalf("exit %d in a sandbox", code)
+	}
+}
+
+// A version that is not one is a usage error, before anything is looked up.
+func TestLegatoCodeEvalInstallOfABadVersionIsAUsageError(t *testing.T) {
+	withCLICodeEval(t)
+	if _, code := runCapturingStdout(t, func() int { return runCodeEvalCmd("install", []string{"--version", "../x"}) }); code != exitUsage {
+		t.Fatalf("install --version ../x: exit %d", code)
+	}
+}
+
+func TestLegatoCodeEvalPinsAndUnpinsABuild(t *testing.T) {
+	folder, hooks := withCLICodeEval(t)
+	dev := filepath.Join(t.TempDir(), "dist")
+	_ = os.MkdirAll(filepath.Join(dev, "legato-hook"), 0o755)
+	_ = os.WriteFile(filepath.Join(dev, "legato-hook", "HOOK.yaml"), []byte("dev"), 0o644)
+	_ = os.WriteFile(filepath.Join(dev, "codeeval"), []byte("#!/bin/sh\n"), 0o755)
+	out, code := runCapturingStdout(t, func() int { return runCodeEvalCmd("pin", []string{dev}) })
+	if code != 0 {
+		t.Fatalf("pin: %d %s", code, out)
+	}
+	if hook, _ := os.ReadFile(filepath.Join(hooks, "codeeval", "HOOK.yaml")); string(hook) != "dev" {
+		t.Fatalf("the hook is %q after the pin", hook)
+	}
+	if _, code := runCapturingStdout(t, func() int { return runCodeEvalCmd("unpin", nil) }); code != 0 {
+		t.Fatalf("unpin: %d", code)
+	}
+	if c, _ := folder.Inspect(); c.Exists {
+		t.Fatalf("current after unpinning with nothing to go back to = %+v", c)
+	}
+}

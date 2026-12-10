@@ -1,7 +1,6 @@
 package service
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -28,7 +27,7 @@ func CodeEvalSmoke(ctx context.Context, dir, version string) error {
 	if err != nil {
 		return fmt.Errorf("codeeval version: %w", err)
 	}
-	if !strings.HasPrefix(strings.TrimSpace(out), "codeeval "+version) {
+	if !saysVersion(out, version) {
 		return fmt.Errorf("codeeval version said %q, not %s", firstLine(strings.TrimSpace(out)), version)
 	}
 	fixture, err := os.MkdirTemp("", "legato-codeeval-smoke-")
@@ -43,6 +42,13 @@ func CodeEvalSmoke(ctx context.Context, dir, version string) error {
 		return fmt.Errorf("codeeval analyze on a one-file repository: %w", err)
 	}
 	return checkCodeEvalManifests(dir)
+}
+
+// saysVersion reports whether codeeval version's first line names version
+// as a whole word: "codeeval 0.11.0", not "codeeval 0.11.01".
+func saysVersion(out, version string) bool {
+	fields := strings.Fields(firstLine(strings.TrimSpace(out)))
+	return len(fields) >= 2 && fields[0] == "codeeval" && strings.TrimPrefix(fields[1], "v") == version
 }
 
 // checkCodeEvalManifests scans the release's hook and plugin as Legato's
@@ -109,7 +115,7 @@ func smokeFixture(ctx context.Context, dir string) error {
 		return err
 	}
 	for _, args := range [][]string{
-		{"init", "-q"},
+		{"init", "-q", "--template="},
 		{"add", "main.go"},
 		{"-c", "user.name=Legato", "-c", "user.email=legato@localhost", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "smoke"},
 	} {
@@ -126,19 +132,38 @@ func runSmoke(ctx context.Context, limit time.Duration, dir, name string, args .
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
 	cmd.WaitDelay = time.Second
-	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0")
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	cmd.Env = smokeEnv(os.Environ())
+	stdout, stderr := &cappedBuffer{max: smokeOutputMax, quiet: true}, &cappedBuffer{max: smokeOutputMax, quiet: true}
+	cmd.Stdout, cmd.Stderr = stdout, stderr
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
 			return "", fmt.Errorf("did not finish in %s", limit)
 		}
-		if line := lastLine(stderr.String()); line != "" {
+		if line := lastLine(stderr.buf.String()); line != "" {
 			return "", fmt.Errorf("%w: %s", err, line)
 		}
 		return "", err
 	}
-	return stdout.String(), nil
+	return stdout.buf.String(), nil
+}
+
+// smokeOutputMax bounds what the smoke check keeps of each stream.
+const smokeOutputMax = 64 << 10
+
+// smokeEnv is the environment a smoke check runs in: what a program needs
+// to find its tools and a home, and none of Legato's secrets or the
+// caller's git variables; git reads no configuration and never prompts.
+func smokeEnv(environ []string) []string {
+	var env []string
+	for _, kv := range environ {
+		name, _, _ := strings.Cut(kv, "=")
+		switch {
+		case name == "PATH", name == "HOME", name == "USER", name == "TMPDIR", name == "LANG", name == "TZ",
+			strings.HasPrefix(name, "LC_"), strings.HasPrefix(name, "XDG_"):
+			env = append(env, kv)
+		}
+	}
+	return append(env, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0")
 }
 
 // CodeEvalVersionsInUse names the CodeEval versions running agents were

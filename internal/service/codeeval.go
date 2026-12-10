@@ -290,14 +290,23 @@ func describeCurrent(cur codeevalrelease.CurrentState, path string) string {
 func (s *CodeEvalService) partLinks(dir string) []CodeEvalPart {
 	current := s.opts.Folder.Current()
 	parts := []CodeEvalPart{
-		{Name: "hook", Path: filepath.Join(s.opts.HooksDir, "codeeval"), Target: filepath.Join(current, "legato-hook")},
-		{Name: "plugin", Path: filepath.Join(s.opts.PluginsDir, "codeeval"), Target: filepath.Join(current, "legato-plugin")},
+		{Name: "hook", Path: partPath(s.opts.HooksDir, "codeeval"), Target: filepath.Join(current, "legato-hook")},
+		{Name: "plugin", Path: partPath(s.opts.PluginsDir, "codeeval"), Target: filepath.Join(current, "legato-plugin")},
 	}
 	skill := CodeEvalPart{Name: "skill", Target: filepath.Join(current, codeEvalSkillDir)}
 	if name := codeEvalSkillName(dir); name != "" {
-		skill.Path = filepath.Join(s.opts.SkillsDir, name)
+		skill.Path = partPath(s.opts.SkillsDir, name)
 	}
 	return append(parts, skill)
+}
+
+// partPath is a part's link in its folder, "" (no link kept) when Legato
+// has no such folder: never a path relative to the working directory.
+func partPath(folder, name string) string {
+	if folder == "" {
+		return ""
+	}
+	return filepath.Join(folder, name)
 }
 
 // codeEvalSkillDir is the folder Legato makes in each version for its
@@ -655,7 +664,10 @@ func addCodeEvalSkill(dir string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.Mkdir(filepath.Join(dir, codeEvalSkillDir), 0o755); err != nil {
+	// A release that ships its own skill folder keeps it.
+	if err := os.Mkdir(filepath.Join(dir, codeEvalSkillDir), 0o755); errors.Is(err, fs.ErrExist) {
+		return nil
+	} else if err != nil {
 		return err
 	}
 	return os.WriteFile(filepath.Join(dir, codeEvalSkillDir, "SKILL.md"), data, 0o644)

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -269,4 +270,38 @@ func TestLockIsHeldByOneAtATime(t *testing.T) {
 	}
 	unlock()
 	<-got
+}
+
+// A link named as a version is not a version Legato placed, even when it
+// leads to one.
+func TestOwnedRefusesALinkNamedAsAVersion(t *testing.T) {
+	t.Parallel()
+	elsewhere := Folder{Root: t.TempDir()}
+	placeVersion(t, elsewhere, "0.11.0")
+	f := Folder{Root: t.TempDir()}
+	if err := os.Symlink(elsewhere.VersionDir("0.11.0"), f.VersionDir("0.11.0")); err != nil {
+		t.Fatal(err)
+	}
+	if f.Owned("0.11.0") {
+		t.Fatal("a link to another folder's version counted as Legato's own")
+	}
+}
+
+// Leftovers clears what an interrupted fetch or prune left, and nothing
+// else.
+func TestLeftoversClearsOnlyFetchesAndTrash(t *testing.T) {
+	t.Parallel()
+	f := Folder{Root: t.TempDir()}
+	for _, name := range []string{".fetch-1", ".trash-0.9.0-x", ".current.replaced-1", "06e7107"} {
+		_ = os.MkdirAll(filepath.Join(f.Root, name), 0o755)
+	}
+	f.Leftovers()
+	entries, _ := os.ReadDir(f.Root)
+	var left []string
+	for _, e := range entries {
+		left = append(left, e.Name())
+	}
+	if strings.Join(left, " ") != ".current.replaced-1 06e7107" {
+		t.Fatalf("left %v", left)
+	}
 }

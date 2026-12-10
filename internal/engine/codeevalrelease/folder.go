@@ -59,6 +59,10 @@ func (f Folder) Owned(version string) bool {
 	if !ValidVersion(version) {
 		return false
 	}
+	// A link named as a version is not one Legato placed, whatever it leads to.
+	if info, err := os.Lstat(f.VersionDir(version)); err != nil || !info.IsDir() {
+		return false
+	}
 	data, err := os.ReadFile(filepath.Join(f.VersionDir(version), markFile))
 	if err != nil {
 		return false
@@ -324,7 +328,11 @@ func (f Folder) Lock() (func(), error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
+	err = syscall.Flock(int(file.Fd()), syscall.LOCK_EX)
+	for errors.Is(err, syscall.EINTR) {
+		err = syscall.Flock(int(file.Fd()), syscall.LOCK_EX)
+	}
+	if err != nil {
 		file.Close()
 		return nil, err
 	}

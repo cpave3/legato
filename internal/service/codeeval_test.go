@@ -840,3 +840,37 @@ func TestCodeEvalACancelledInstallIsNotAFailure(t *testing.T) {
 		t.Fatalf("a cancelled install was recorded: %q", st.Error)
 	}
 }
+
+// The smoke check takes codeeval version's version as a whole word.
+func TestCodeEvalSmokeReadsTheVersionAsAWord(t *testing.T) {
+	t.Parallel()
+	for out, want := range map[string]bool{
+		"codeeval 0.11.0\n":                true,
+		"codeeval v0.11.0 (abc123)\n":      true,
+		"codeeval 0.11.01\n":               false,
+		"codeeval 0.11.0-dirty\n":          false,
+		"something else 0.11.0\ncodeeval ": false,
+	} {
+		if got := saysVersion(out, "0.11.0"); got != want {
+			t.Errorf("saysVersion(%q) = %v", out, got)
+		}
+	}
+}
+
+// The smoke check runs a binary just downloaded: it gets no secret of
+// Legato's and no git variable of the caller's.
+func TestCodeEvalSmokeRunsWithoutSecretsOrGitVariables(t *testing.T) {
+	t.Parallel()
+	env := smokeEnv([]string{"PATH=/bin", "HOME=/h", "LEGATO_SECRETS_PASSPHRASE=x", "OP_SERVICE_ACCOUNT_TOKEN=y", "GIT_DIR=/elsewhere", "XDG_CACHE_HOME=/c"})
+	got := strings.Join(env, " ")
+	for _, gone := range []string{"PASSPHRASE", "OP_SERVICE", "GIT_DIR"} {
+		if strings.Contains(got, gone) {
+			t.Errorf("the smoke check's environment has %s: %s", gone, got)
+		}
+	}
+	for _, kept := range []string{"PATH=/bin", "HOME=/h", "XDG_CACHE_HOME=/c", "GIT_CONFIG_NOSYSTEM=1"} {
+		if !strings.Contains(got, kept) {
+			t.Errorf("the smoke check's environment lacks %s: %s", kept, got)
+		}
+	}
+}

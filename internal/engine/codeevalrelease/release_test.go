@@ -70,6 +70,7 @@ type fakeRelease struct {
 	assets map[string][]byte
 	tamper string // an asset served with other bytes than its checksum
 	noSums bool
+	draft  bool
 	srv    *httptest.Server
 	latest string
 	gets   []string
@@ -138,10 +139,12 @@ func writeRelease(w http.ResponseWriter, base string, r *fakeRelease) {
 		URL  string `json:"browser_download_url"`
 	}
 	body := struct {
-		Tag    string  `json:"tag_name"`
-		URL    string  `json:"html_url"`
-		Assets []asset `json:"assets"`
-	}{Tag: r.tag, URL: "https://github.com/" + Repo + "/releases/tag/" + r.tag}
+		Tag        string  `json:"tag_name"`
+		URL        string  `json:"html_url"`
+		Draft      bool    `json:"draft"`
+		Prerelease bool    `json:"prerelease"`
+		Assets     []asset `json:"assets"`
+	}{Tag: r.tag, URL: "https://evil.example/releases/" + r.tag, Draft: r.draft, Prerelease: r.draft}
 	for name := range r.assets {
 		// The address GitHub gives is never used: Legato builds its own.
 		body.Assets = append(body.Assets, asset{Name: name, URL: "https://evil.example/" + name})
@@ -205,6 +208,11 @@ func TestLatestReadsTheReleaseAndItsVersion(t *testing.T) {
 	}
 	if rel.Version != "0.11.0" || rel.Tag != "v0.11.0" || !rel.Has("codeeval_0.11.0_linux_amd64.tar.gz") {
 		t.Fatalf("Latest = %+v", rel)
+	}
+	// The page Settings links to is built from the tag, never the address
+	// GitHub's answer gives.
+	if rel.URL != "https://github.com/"+Repo+"/releases/tag/v0.11.0" {
+		t.Fatalf("the release's page = %s", rel.URL)
 	}
 	old, err := client.Release(context.Background(), "0.10.0")
 	if err != nil || old.Version != "0.10.0" {
@@ -326,5 +334,29 @@ func TestUnpackRefusesASizeThatWouldOverflowTheTotal(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(out, "big")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the oversized entry was written: %v", err)
+	}
+}
+
+func TestADraftOrPrereleaseIsNoRelease(t *testing.T) {
+	t.Parallel()
+	draft := releaseOf(t, "0.12.0")
+	draft.draft = true
+	client, _ := newFakeGitHub(t, releaseOf(t, "0.11.0"), draft)
+	if _, err := client.Latest(context.Background()); !errors.Is(err, ErrNoRelease) {
+		t.Fatalf("Latest of a draft: %v", err)
+	}
+}
+
+func TestFetchRefusesATarballOfTooManyEntries(t *testing.T) {
+	t.Parallel()
+	top := "codeeval_0.11.0_linux_amd64/"
+	extra := make([]*tar.Header, maxEntries)
+	for i := range extra {
+		extra[i] = &tar.Header{Name: fmt.Sprintf("%sd%d/", top, i), Typeflag: tar.TypeDir, Mode: 0o755}
+	}
+	client, _ := newFakeGitHub(t, releaseOf(t, "0.11.0", extra...))
+	rel, _ := client.Latest(context.Background())
+	if _, err := client.Fetch(context.Background(), rel, "linux", "amd64", t.TempDir()); err == nil {
+		t.Fatal("Fetch unpacked a tarball of more entries than a release has")
 	}
 }

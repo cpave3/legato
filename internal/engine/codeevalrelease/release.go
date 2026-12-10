@@ -44,6 +44,7 @@ const (
 	maxSums     = 1 << 20   // checksums.txt
 	maxTarball  = 512 << 20 // a release tarball
 	maxUnpacked = 1 << 30   // the files in one, together
+	maxEntries  = 10_000    // the entries in one: a release has a few dozen
 	maxAPI      = 4 << 20   // a release's JSON
 )
 
@@ -198,7 +199,6 @@ func (c Client) release(ctx context.Context, apiPath string) (Release, error) {
 	}
 	var rel struct {
 		Tag        string `json:"tag_name"`
-		URL        string `json:"html_url"`
 		Draft      bool   `json:"draft"`
 		Prerelease bool   `json:"prerelease"`
 		Assets     []struct {
@@ -215,7 +215,7 @@ func (c Client) release(ctx context.Context, apiPath string) (Release, error) {
 	if err != nil {
 		return Release{}, err
 	}
-	out := Release{Tag: rel.Tag, Version: v, URL: rel.URL, assets: map[string]bool{}}
+	out := Release{Tag: rel.Tag, Version: v, URL: "https://github.com/" + Repo + "/releases/tag/" + rel.Tag, assets: map[string]bool{}}
 	for _, a := range rel.Assets {
 		out.assets[a.Name] = true
 	}
@@ -330,13 +330,16 @@ func unpack(tarPath, top, out string) error {
 	}
 	tr := tar.NewReader(gz)
 	var total int64
-	for {
+	for entries := 0; ; entries++ {
 		h, err := tr.Next()
 		if err == io.EOF {
 			return nil
 		}
 		if err != nil {
 			return err
+		}
+		if entries >= maxEntries {
+			return fmt.Errorf("the tarball has more than %d entries", maxEntries)
 		}
 		if err := unpackEntry(tr, h, top, out, &total); err != nil {
 			return err
