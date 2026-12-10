@@ -80,7 +80,10 @@ Each tool in `adds.tools` reaches every agent Legato starts, through Legato's ow
 
 `input_schema` says what a call takes, in JSON Schema. Legato checks every call against it itself and refuses one that does not fit, saying why, so it accepts only what it can check: `type` (`object`, `array`, `string`, `integer`, `number`, `boolean`), `title`, `description`, `properties`, `required`, `items`, `minItems`, `maxItems`, `minLength`, `maxLength`, `minimum`, `maximum`, `enum`, `const` and `oneOf`. The top is an object. An object takes only its own properties (`additionalProperties` can only be `false`). `oneOf` stands alone, with 2 to 16 forms; give each form a `const` property, such as `kind`, and a call that fits none is told what its form lacks. Two keywords are Legato's own:
 
-- `x-legato-file: true` on a string: a path to a file in the agent's work tree, absolute or relative to its top. Legato copies the file when the agent calls, so it outlasts the work tree, and the record holds the copy's ID, not the path. Only a `store` tool takes files. A path outside the work tree, a link that leads out of it, anything but a regular file, and a file over 10 MiB are refused. A plugin keeps at most 100 MiB of files for a task.
+- `x-legato-file` on a string: a path to a file in the agent's work tree, absolute or relative to its top. Legato copies the file when the agent calls, so it outlasts the work tree, and the record holds the copy's ID, not the path. Only a `store` tool takes files. A path outside the work tree, a link that leads out of it, and anything but a regular file are refused.
+  - `x-legato-file: true` takes a file of any type, up to 10 MiB.
+  - `x-legato-file: {accept: [video/mp4, video/webm], max_bytes: 536870912}` names what the property takes: `accept` lists media types (`image/*` takes any image), and `max_bytes` its size, up to 512 MiB. Either may be left out. Legato reads the type from the file's first bytes, not its name, and refuses a file of another type with the type it found, such as `it is image/png, and this takes video/mp4, video/webm`. A text file, JSON included, reads as `text/plain`.
+  - A plugin keeps at most 100 MiB of files for a task, or 2 GiB when one of its file properties takes more than 10 MiB.
 - `x-legato-truncate: true` on a string with `maxLength`: a longer string is cut to it rather than refused, and the record's `truncated` lists where.
 
 Records and their files go when the task is deleted. An agent learns a plugin's tools when its session starts, or when you reload it; turning a plugin off refuses its tools at once. A task handed to a worker keeps its records on the worker, where its agent runs: open the agent there to read them.
@@ -103,8 +106,9 @@ Legato's theme is there as CSS variables, such as `--color-background-primary` a
 | `legato.values.remove(key)` | Drops a value. |
 | `legato.records.list({ since, limit })` | The plugin's records for this task, newest first. `since` is a record's ID: only those kept after it. |
 | `legato.records.get(id)` | One record, or `null`: `{ id, tool, input, created_at, agent, branch, head, truncated, files }`. A file in `input` is its ID; `files` lists each with its `name`, `size` and `media_type`. |
-| `legato.files.url(id)` | An address for a record's file that the page can show, such as an image's `src`. |
+| `legato.files.url(id)` | An address for a record's file that the page can show, such as an image's `src`. Legato reads the whole file first. |
 | `legato.files.blob(id)` | The file itself, as a `Blob`. |
+| `legato.files.stream(id)` | `{ url, media_type, size, expires_at }`: an address a `<video>` or `<audio>` can play the file from as it arrives, and seek in. It works for one hour, for that one file. Use it for video, where `files.url` would read the whole file before it plays. |
 | `legato.on("records", callback)` | Calls back when an agent keeps a new record, so an open page can show it. Returns a function that stops it. |
 | `legato.openLink(url)` | Shows the plugin’s name and full address in Legato’s confirmation dialog; **Open link** opens it, and **Cancel** keeps the plugin open. |
 | `legato.close()` | Closes the window. |
@@ -119,6 +123,8 @@ button.onclick = async () => {
 ```
 
 The context holds `task` (`id`, `title`), `agent` (`id`, `execution_id`, `tool`, `role`), `repository`, `work_tree`, `branch`, `head`, `base`, `start`, `pull_request` (`repo`, `number`, `url`, `branch`) and `changes`: the files changed, committed and not, with their lines, the totals, and the commits since the base, newest first. Where the changes can't be read, such as for a task away on a worker, `changes.unavailable` says why.
+
+A page has no network, with one exception: media (`<video>`, `<audio>`, a `<track>`) may load from the addresses `files.stream` gives. Such an address reaches only the one file it was made for, of this plugin and this task, and stops working after an hour, when the plugin is turned off, or when the record is gone. For a task away on a worker, the records and files are on the worker: open the agent on that Legato.
 
 A run answers `exit_code`, `stdout`, `stderr`, `timed_out`, `truncated` and `duration_ms`. Legato keeps 4 MiB of what it writes out, and 64 KiB of its errors. A plugin may keep 20 values for a task, 2 MiB each and 8 MiB in all; they go when the task is deleted.
 

@@ -20,7 +20,8 @@ The tool's description tells agents to use it after they finish or change behavi
 
 - **A note**: text.
 - **A command**: the command, what it printed, and its exit code. Legato keeps the first 20,000 characters of the output, and the page says when it was cut.
-- **A screenshot**: a file in the agent's work tree. Legato keeps a copy, so it stays after the work tree is cleaned.
+- **A screenshot**: an image in the agent's work tree, up to 10 MiB. Legato keeps a copy, so it stays after the work tree is cleaned.
+- **A video**: an mp4 or webm in the work tree, up to 512 MiB, such as a screen recording or a narrated walk-through made with [libretto](https://github.com/cpave3/libretto). It may come with a poster (an image shown before it plays, such as libretto's `.contact.png`) and libretto's `.manifest.json`, which gives its chapters and captions. Legato keeps copies of all three.
 - **A link**: an address and a label.
 
 A case with no evidence is refused, and the agent is told why. Legato records the time, the agent's session, and the head commit of its branch.
@@ -29,6 +30,10 @@ Each call adds a new submission. Earlier ones stay.
 
 ## Read it
 
-**Show proof** lists the task's submissions, newest first, with when each was made, its commit, and how many cases were shown. A submission is marked **Stale** when the branch has moved past its commit. Choose one to read its summary and each case, with its evidence: commands with their output and exit code, screenshots (click one to enlarge it), and links, which ask before they open. A new submission appears while the page is open.
+**Show proof** lists the task's submissions, newest first, with when each was made, its commit, and how many cases were shown. A submission is marked **Stale** when the branch has moved past its commit. Choose one to read its summary and each case, with its evidence: commands with their output and exit code, screenshots (click one to enlarge it), videos, and links, which ask before they open. A new submission appears while the page is open.
+
+A video plays in the page with its own controls, its caption, its length and size. It never starts by itself. It streams, so it starts at once and you can seek anywhere without waiting for the whole file. With a manifest, its chapters are listed below it (click one to jump there) and its captions show in the player, which can turn them off. A video rendered with its captions in the picture gets none. **Full window** plays it over the whole window; **Escape** or **Close** brings it back. Where the browser has no player for the video's format, the page says so instead.
+
+For a task away on a worker, the proof is kept on the worker, and the page says so: open the agent on that Legato.
 
 The badge counts every submission for the task, stale ones too, since the menu can't tell which commit is the branch's head. The page marks those that are stale.
