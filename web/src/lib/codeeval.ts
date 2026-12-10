@@ -1,5 +1,5 @@
 import { apiFetch } from "./api"
-import { okJSON, serverError } from "./responseBody"
+import { okJSON } from "./responseBody"
 
 // The hook, plugin or skill of CodeEval as linked into Legato's folders
 // (service.CodeEvalPart).
@@ -45,12 +45,14 @@ export function getCodeEval(baseUrl: string): Promise<CodeEvalStatus> {
   return apiFetch(baseUrl, "/api/codeeval").then(okJSON<CodeEvalStatus>)
 }
 
-async function post(baseUrl: string, path: string, body?: unknown): Promise<void> {
+// post runs an action and returns the status it answers with: an install
+// answers at once, already installing.
+async function post(baseUrl: string, path: string, body?: unknown): Promise<CodeEvalStatus> {
   const response = await apiFetch(baseUrl, path, {
     method: "POST",
     ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   })
-  if (!response.ok) throw await serverError(response)
+  return okJSON<CodeEvalStatus>(response)
 }
 
 export const checkCodeEval = (baseUrl: string) => post(baseUrl, "/api/codeeval/check")

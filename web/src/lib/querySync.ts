@@ -204,11 +204,14 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
       // The rail's settings choose what it shows.
       exact(queryKeys.railAttention(baseUrl))
       exact(queryKeys.macros(baseUrl))
+      // codeeval.updates is the CodeEval card's mode.
+      exact(queryKeys.codeeval(baseUrl))
       break
     case "update_changed":
       // A check, a new mode, or an update installing: the settings
-      // carry where updates stand.
+      // carry where updates stand, and CodeEval's card where it stands.
       exact(queryKeys.settings(baseUrl))
+      exact(queryKeys.codeeval(baseUrl))
       break
   }
   return keys

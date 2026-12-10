@@ -148,8 +148,9 @@ describe("invalidationsFor", () => {
       { queryKey: [base, "config-lists"], exact: true },
       { queryKey: [base, "attention", "rail"], exact: true },
       { queryKey: [base, "macros"], exact: true },
+      { queryKey: [base, "codeeval"], exact: true },
     ])
-    expect(keysOf({ type: "update_changed" })).toEqual([{ queryKey: [base, "settings"], exact: true }])
+    expect(keysOf({ type: "update_changed" })).toEqual([{ queryKey: [base, "settings"], exact: true }, { queryKey: [base, "codeeval"], exact: true }])
     expect(keysOf({ type: "usage_changed" })).toEqual([{ queryKey: [base, "subscription-usage"], exact: true }, { queryKey: [base, "adapters"], exact: true }])
   })
 

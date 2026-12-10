@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useState } from "react"
+import { useState } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Gauge } from "lucide-react"
 import { SettingsCard } from "./SettingsUI"
 import { Button } from "../ui/Button"
 import {
   checkCodeEval, getCodeEval, installCodeEval, manageCodeEval, rollbackCodeEval, unpinCodeEval, type CodeEvalPart, type CodeEvalStatus,
 } from "../../lib/codeeval"
+import { couldNot } from "../../lib/couldNot"
+import { queryKeys } from "../../lib/query"
 
 // How often the status is read again, and more often while installing.
 const refreshEvery = 30_000
 const refreshInstalling = 2_000
 
-const message = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason))
 const when = (iso?: string) => (iso ? new Date(iso).toLocaleString() : "")
 
 const modeWords: Record<CodeEvalStatus["mode"], string> = {
@@ -26,43 +28,39 @@ const partWords: Record<CodeEvalPart["state"], string> = {
   absent: "not in this build",
 }
 
+type Run = (what: string, failed: string, action: () => Promise<CodeEvalStatus>) => Promise<void>
+
 // useCodeEval reads CodeEval's status, again every 30 s (2 s while it
-// installs), and runs an action, then reads it again.
+// installs) and whenever the server says it changed (update_changed,
+// settings_changed), and runs an action, whose answer is the status.
 function useCodeEval(baseUrl: string) {
-  const [status, setStatus] = useState<CodeEvalStatus | null>(null)
-  const [loadError, setLoadError] = useState("")
+  const queryClient = useQueryClient()
+  const key = queryKeys.codeeval(baseUrl)
+  const query = useQuery({
+    queryKey: key,
+    queryFn: () => getCodeEval(baseUrl),
+    refetchInterval: (q) => (q.state.data?.installing ? refreshInstalling : refreshEvery),
+  })
   const [busy, setBusy] = useState("")
   const [error, setError] = useState("")
 
-  const load = useCallback(async () => {
-    try {
-      setStatus(await getCodeEval(baseUrl))
-      setLoadError("")
-    } catch (reason) {
-      setLoadError(message(reason))
-    }
-  }, [baseUrl])
-
-  const installing = status?.installing ?? false
-  useEffect(() => {
-    void load()
-    const timer = setInterval(() => { void load() }, installing ? refreshInstalling : refreshEvery)
-    return () => clearInterval(timer)
-  }, [load, installing])
-
-  const run = async (what: string, action: () => Promise<unknown>) => {
+  const run: Run = async (what, failed, action) => {
     setBusy(what)
     setError("")
     try {
-      await action()
+      const next = await action()
+      // A read already under way would put back the status from before.
+      await queryClient.cancelQueries({ queryKey: key })
+      queryClient.setQueryData(key, next)
     } catch (reason) {
-      setError(message(reason))
+      setError(couldNot(failed, reason))
+      void queryClient.invalidateQueries({ queryKey: key })
     } finally {
       setBusy("")
-      await load()
     }
   }
-  return { status, busy, error: error || loadError, loadError, run }
+  const loadError = query.error ? couldNot("read CodeEval's state", query.error) : ""
+  return { status: query.data ?? null, busy, error: error || loadError, loadError, run }
 }
 
 // CodeEvalSettings is CodeEval as this server keeps it: the version in use,
@@ -74,7 +72,7 @@ export function CodeEvalSettings({ baseUrl }: { baseUrl: string }) {
     if (!loadError) return null
     return (
       <SettingsCard id="codeeval" icon={Gauge} title="CodeEval">
-        <p role="alert" className="text-sm text-lw-error">Could not read CodeEval's state: {loadError}</p>
+        <p role="alert" className="text-sm text-lw-error">{loadError}</p>
       </SettingsCard>
     )
   }
@@ -107,7 +105,7 @@ function Facts({ status }: { status: CodeEvalStatus }) {
       <dd className="text-lw-text">{when(status.checked_at) || "not yet"}</dd>
       {status.previous && <>
         <dt className="text-lw-text-2">Previous</dt>
-        <dd className="font-lw-mono text-lw-text">{status.previous}{status.held && <span className="ml-2 font-sans text-xs text-lw-faint">{status.held} held back</span>}</dd>
+        <dd className="font-lw-mono text-lw-text">{status.previous}{status.held && <span className="ml-2 font-lw text-xs text-lw-faint">{status.held} held back</span>}</dd>
       </>}
     </dl>
   )
@@ -139,7 +137,7 @@ function Parts({ parts }: { parts: CodeEvalPart[] }) {
 function Problems({ status, error }: { status: CodeEvalStatus; error: string }) {
   const failedAt = status.error_at ? ` at ${when(status.error_at)}` : ""
   return <>
-    {status.check_error && <p className="text-xs text-lw-error">The last check failed: {status.check_error}</p>}
+    {status.check_error && <p role="alert" className="text-xs text-lw-error">The last check failed: {status.check_error}</p>}
     {status.error && <p role="alert" className="text-xs text-lw-error">Installing CodeEval {status.error_version} failed{failedAt}: {status.error}</p>}
     {error && <p role="alert" className="text-xs text-lw-error">{error}</p>}
   </>
@@ -159,23 +157,31 @@ function installLabel(status: CodeEvalStatus): string {
   return ""
 }
 
-function Actions({ status, busy, baseUrl, run }: { status: CodeEvalStatus; busy: string; baseUrl: string; run: (what: string, action: () => Promise<unknown>) => Promise<void> }) {
+// installAction is what the install button does: manage a hand install,
+// try again the version that failed when no newer one is out, else install
+// the latest.
+function installAction(status: CodeEvalStatus, baseUrl: string): () => Promise<CodeEvalStatus> {
+  if (status.state === "manual") return () => manageCodeEval(baseUrl)
+  if (!status.available && status.error_version) return () => installCodeEval(baseUrl, status.error_version)
+  return () => installCodeEval(baseUrl)
+}
+
+function Actions({ status, busy, baseUrl, run }: { status: CodeEvalStatus; busy: string; baseUrl: string; run: Run }) {
   const working = busy !== "" || status.installing
   const install = installLabel(status)
-  const installAction = status.state === "manual" ? () => manageCodeEval(baseUrl) : () => installCodeEval(baseUrl)
   return (
     <div className="flex flex-wrap gap-2">
-      <Button variant="outline" size="sm" disabled={working} onClick={() => void run("check", () => checkCodeEval(baseUrl))}>
+      <Button variant="outline" size="sm" disabled={working} onClick={() => void run("check", "check for a CodeEval release", () => checkCodeEval(baseUrl))}>
         {busy === "check" ? "Checking…" : "Check now"}
       </Button>
-      {install && <Button size="sm" disabled={working} onClick={() => void run("install", installAction)}>{install}</Button>}
+      {install && <Button size="sm" disabled={working} onClick={() => void run("install", "install CodeEval", installAction(status, baseUrl))}>{install}</Button>}
       {status.can_rollback && status.previous && (
-        <Button variant="outline" size="sm" disabled={working} onClick={() => void run("rollback", () => rollbackCodeEval(baseUrl))}>
+        <Button variant="outline" size="sm" disabled={working} onClick={() => void run("rollback", "roll CodeEval back", () => rollbackCodeEval(baseUrl))}>
           Roll back to {status.previous}
         </Button>
       )}
       {status.state === "pinned" && (
-        <Button variant="outline" size="sm" disabled={working} onClick={() => void run("unpin", () => unpinCodeEval(baseUrl))}>Unpin</Button>
+        <Button variant="outline" size="sm" disabled={working} onClick={() => void run("unpin", "unpin CodeEval", () => unpinCodeEval(baseUrl))}>Unpin</Button>
       )}
     </div>
   )

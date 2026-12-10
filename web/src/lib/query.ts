@@ -16,6 +16,8 @@ export const queryKeys = {
   reeveAuto: (baseUrl: string) => [baseUrl, "reeve", "auto"] as const,
   knowledgeHealth: (baseUrl: string) => [baseUrl, "knowledge", "health"] as const,
   localVoice: (baseUrl: string) => [baseUrl, "voice", "local"] as const,
+  // Where CodeEval stands (Settings › Agents › CodeEval).
+  codeeval: (baseUrl: string) => [baseUrl, "codeeval"] as const,
   navigationSummary: (baseUrl: string) => [baseUrl, "navigation-summary"] as const,
   board: (baseUrl: string, workspace?: string) => [baseUrl, "board", workspace ?? ""] as const,
   task: (baseUrl: string, taskId: string) => [baseUrl, "task", taskId] as const,
