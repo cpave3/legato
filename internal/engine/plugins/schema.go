@@ -21,7 +21,8 @@ import (
 // Two keywords are Legato's own: x-legato-file marks a string that names a
 // file in the agent's work tree, which Legato copies (only a store tool takes
 // files), and x-legato-truncate cuts a string longer than its maxLength
-// instead of refusing it, and says so in the record.
+// instead of refusing it, and says so in the record. x-legato-file is true
+// (any type, DefaultFileBytes at most) or a FileRule.
 type Schema struct {
 	Type        string             `yaml:"type" json:"type,omitempty"`
 	Title       string             `yaml:"title" json:"title,omitempty"`
@@ -41,7 +42,7 @@ type Schema struct {
 	Maximum              *float64  `yaml:"maximum" json:"maximum,omitempty"`
 	MinItems             *int      `yaml:"minItems" json:"minItems,omitempty"`
 	MaxItems             *int      `yaml:"maxItems" json:"maxItems,omitempty"`
-	File                 bool      `yaml:"x-legato-file" json:"x-legato-file,omitempty"`
+	File                 *FileRule `yaml:"x-legato-file" json:"-"`
 	Truncate             bool      `yaml:"x-legato-truncate" json:"x-legato-truncate,omitempty"`
 }
 
@@ -68,13 +69,14 @@ func (s *Schema) MarshalJSON() ([]byte, error) {
 		*plain
 		Description          string `json:"description,omitempty"`
 		AdditionalProperties *bool  `json:"additionalProperties,omitempty"`
-	}{plain: (*plain)(s), Description: s.Description}
+		File                 bool   `json:"x-legato-file,omitempty"`
+	}{plain: (*plain)(s), Description: s.Description, File: s.File != nil}
 	if s.Type == "object" {
 		closed := false
 		out.AdditionalProperties = &closed
 	}
-	if s.File {
-		out.Description = strings.TrimSpace(s.Description + " " + fileNote)
+	if s.File != nil {
+		out.Description = strings.TrimSpace(s.Description + " " + fileNote + " " + s.File.note())
 	}
 	return json.Marshal(out)
 }
@@ -108,6 +110,11 @@ func (s *Schema) checkNode(path string, depth int, files bool, nodes *int) error
 	}
 	if err := s.checkKeywords(where, files); err != nil {
 		return err
+	}
+	if s.File != nil {
+		if err := s.File.check(); err != nil {
+			return where("x-legato-file: %v", err)
+		}
 	}
 	return s.checkChildren(where, path, depth, files, nodes)
 }
@@ -149,7 +156,7 @@ func (s *Schema) checkOneOf(where func(string, ...any) error, path string, depth
 // hasOwnKeywords says whether the schema says anything of its own, beside
 // a oneOf.
 func (s *Schema) hasOwnKeywords() bool {
-	return s.Type != "" || s.Properties != nil || s.Items != nil || s.Enum != nil || s.Const != nil || s.File || s.Truncate
+	return s.Type != "" || s.Properties != nil || s.Items != nil || s.Enum != nil || s.Const != nil || s.File != nil || s.Truncate
 }
 
 // checkChildren checks an object's properties and required, and an
@@ -199,9 +206,9 @@ var keywordRules = []keywordRule{
 	{func(s *Schema, _ bool) bool {
 		return (s.Minimum != nil || s.Maximum != nil) && !s.is("integer", "number")
 	}, "minimum and maximum are for a number"},
-	{func(s *Schema, _ bool) bool { return s.File && !s.is("string") }, "x-legato-file is for a string"},
-	{func(s *Schema, _ bool) bool { return s.File && (s.Enum != nil || s.Const != nil) }, "x-legato-file takes no enum or const"},
-	{func(s *Schema, files bool) bool { return s.File && !files }, "x-legato-file: only a store tool takes files"},
+	{func(s *Schema, _ bool) bool { return s.File != nil && !s.is("string") }, "x-legato-file is for a string"},
+	{func(s *Schema, _ bool) bool { return s.File != nil && (s.Enum != nil || s.Const != nil) }, "x-legato-file takes no enum or const"},
+	{func(s *Schema, files bool) bool { return s.File != nil && !files }, "x-legato-file: only a store tool takes files"},
 	{func(s *Schema, _ bool) bool { return s.Truncate && (!s.is("string") || s.MaxLength == nil) }, "x-legato-truncate needs maxLength on a string"},
 	{func(s *Schema, _ bool) bool {
 		return slices.ContainsFunc([]*int{s.MinLength, s.MaxLength, s.MinItems, s.MaxItems}, func(v *int) bool { return v != nil && *v < 0 })
@@ -277,9 +284,9 @@ type Checked struct {
 	Truncated []string
 }
 
-// FileFunc is given each file a call names, with its JSON pointer, and
-// returns what the input keeps in its place.
-type FileFunc func(path, value string) (any, error)
+// FileFunc is given each file a call names, with its JSON pointer and its
+// property's rule, and returns what the input keeps in its place.
+type FileFunc func(path, value string, rule FileRule) (any, error)
 
 // Check checks a call's input, from DecodeInput, against the schema. An
 // error from file is returned as it is.
@@ -411,11 +418,11 @@ func (c *checker) text(s *Schema, path string, value any) (any, error) {
 		text = string([]rune(text)[:*s.MaxLength])
 		c.truncated = append(c.truncated, path)
 	}
-	if s.File {
+	if s.File != nil {
 		if strings.TrimSpace(text) == "" {
 			return nil, fail(path, "names no file")
 		}
-		return c.file(path, text)
+		return c.file(path, text, *s.File)
 	}
 	return text, nil
 }
@@ -440,7 +447,7 @@ func (c *checker) number(s *Schema, path string, value any) (any, error) {
 func (c *checker) oneOf(s *Schema, path string, value any) (any, error) {
 	var fits []int
 	for i, form := range s.OneOf {
-		trial := checker{file: func(_, v string) (any, error) { return v, nil }}
+		trial := checker{file: KeepFileNames}
 		if _, err := trial.value(form, path, value); err == nil {
 			fits = append(fits, i)
 		}
@@ -451,7 +458,7 @@ func (c *checker) oneOf(s *Schema, path string, value any) (any, error) {
 	case 0:
 		for _, form := range s.OneOf {
 			if label, ok := matchesConsts(form, value); ok {
-				_, err := (&checker{file: func(_, v string) (any, error) { return v, nil }}).value(form, path, value)
+				_, err := (&checker{file: KeepFileNames}).value(form, path, value)
 				msg := strings.TrimPrefix(err.Error(), path+": ")
 				return nil, inputError{fmt.Sprintf("%s (%s): %s", cmpPath(path), label, msg)}
 			}

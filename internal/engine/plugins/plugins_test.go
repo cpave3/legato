@@ -192,7 +192,7 @@ func TestScanReadsMenuEntriesAndTools(t *testing.T) {
 		t.Errorf("menu %+v", p.Menu)
 	}
 	submit, ok := p.Tool("submit")
-	if !ok || !submit.Store || submit.Action != "" || submit.Input.Properties["shot"].File != true || submit.Description != "Submit a report." {
+	if !ok || !submit.Store || submit.Action != "" || submit.Input.Properties["shot"].File == nil || submit.Description != "Submit a report." {
 		t.Errorf("submit %+v", submit)
 	}
 	check, ok := p.Tool("check")

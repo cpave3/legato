@@ -129,6 +129,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/agents/{task_id}/plugins/{name}/records` | read | List the records a plugin's tools kept for a task |  |
 | `GET` | `/api/agents/{task_id}/plugins/{name}/records/{id}` | read | Read a record a plugin's tool kept |  |
 | `GET` | `/api/agents/{task_id}/plugins/{name}/files/{id}` | read | Read a file a plugin's tool kept |  |
+| `POST` | `/api/agents/{task_id}/plugins/{name}/files/{id}/stream` | read | Get a short-lived address to stream a file a plugin's tool kept |  |
 | `GET` | `/api/agents/{task_id}/managed-hooks` | read | Read an agent's managed hooks: those it has, and why each other is off |  |
 | `POST` | `/api/agents/{task_id}/compact` | change | Compact an agent's context with its tool's own compaction, between turns; Claude Code also takes focus instructions | `{"instructions": "…"}` |
 | `GET` | `/api/agents/interrupted` | read | List the agents a crash interrupted |  |
@@ -561,6 +562,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/evals/{name}/meets` | read | Read whether a variant meets a bar on an eval's scorecard: min_n judged scores and a min_pass rate on every scorer at the newest subject version, for tool_version when given; unknown never counts as a pass. Nothing acts on it |  |
 | `GET` | `/api/evals/{name}/trials` | read | List an eval's trials, the newest first, each with its mode, variant, status and the reason it was skipped or not scored |  |
 | `GET` | `/api/eval-judges` | read | List the agent tools that can judge a model scorer, each with how blind its judge is |  |
+| `GET` | `/plugin-media/` | read | Stream a file a plugin's tool kept, by a short-lived address |  |
 | `GET` | `/ws` | never | Open the live connection that can type into agents |  |
 | `GET` | `/` | read | Load the web UI |  |
 

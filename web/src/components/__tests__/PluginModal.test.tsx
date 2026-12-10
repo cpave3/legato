@@ -32,6 +32,8 @@ beforeEach(() => {
     if (String(url).includes("/records/gone")) return json({ error: "not found" }, 404)
     if (String(url).includes("/records/")) return json({ id: "rec_1", tool: "note", input: { text: "hi" } })
     if (String(url).includes("/records")) return json({ records: [{ id: "rec_2", tool: "note", input: { text: "new" } }] })
+    if (String(url).endsWith("/files/clip_1/stream")) return json({ url: "/plugin-media/abc", media_type: "video/mp4", size: 20, expires_at: "2026-12-10T10:00:00Z" })
+    if (String(url).endsWith("/files/elsewhere/stream")) return json({ url: "https://evil.example/plugin-media/abc" })
     if (String(url).includes("/files/")) return new Response("PNG", { headers: { "Content-Type": "image/png" } })
     if (String(url).includes("/context")) return json({ version: 1, branch: "work" })
     if (String(url).includes("/actions/held")) return new Promise<Response>((resolve) => { hold = () => resolve(json({})) })
@@ -155,6 +157,21 @@ describe("PluginModal", () => {
     expect(await blob.text()).toBe("PNG")
   })
 
+  it("gives the page an address to stream a file from, at Legato's stream route only", async () => {
+    const { ask, replies } = await open()
+    const stream = ask("files.stream", { id: "clip_1" })
+    await waitFor(() => expect(replies).toContainEqual({ jsonrpc: "2.0", id: stream,
+      result: { url: `${window.location.origin}/plugin-media/abc`, media_type: "video/mp4", size: 20, expires_at: "2026-12-10T10:00:00Z" } }))
+    expect(requests.find((request) => request.method === "POST")?.url).toBe("/api/agents/t%201/plugins/report/files/clip_1/stream")
+    const elsewhere = ask("files.stream", { id: "elsewhere" })
+    await waitFor(() => expect(replies).toContainEqual({ jsonrpc: "2.0", id: elsewhere, error: { message: "Legato gave no address to stream the file from" } }))
+  })
+
+  it("lets the page stream media from Legato's stream route, and nothing else", async () => {
+    const { frame } = await open()
+    expect(frame.srcdoc).toContain(`media-src data: blob: ${window.location.origin}/plugin-media/;`)
+  })
+
   it("tells the page when its plugin keeps a record for this agent", async () => {
     const { replies } = await open()
     const push = (message: WSMessage) => act(() => { for (const handler of sockets.handlers) handler(message) })
@@ -187,6 +204,22 @@ describe("buildPluginDocument", () => {
       expect(policy).not.toContain("https:")
     }
     expect(inner.title).toBe(`"T"`)
+  })
+
+  it("allows media from the stream route it is given, and from nowhere else", () => {
+    const policies = (media: string | null) => {
+      const outer = new DOMParser().parseFromString(buildPluginDocument("<p>x</p>", undefined, media), "text/html")
+      const inner = new DOMParser().parseFromString(outer.querySelector("iframe")!.getAttribute("srcdoc")!, "text/html")
+      return [outer, inner].map((doc) => doc.querySelector("meta[http-equiv]")!.getAttribute("content")!)
+    }
+    for (const policy of policies("https://legato.local:3000/plugin-media/")) {
+      expect(policy).toContain("media-src data: blob: https://legato.local:3000/plugin-media/;")
+      expect(policy).toContain("connect-src 'none'")
+      expect(policy).toContain("img-src data: blob:;")
+    }
+    for (const media of [null, "https://legato.local:3000/", "https://x/plugin-media/; script-src *"]) {
+      for (const policy of policies(media)) expect(policy).toContain("media-src data: blob:;")
+    }
   })
 })
 

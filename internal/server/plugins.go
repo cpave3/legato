@@ -72,6 +72,10 @@ func (s *Server) routePlugins(mux *routeMux) {
 	mux.HandleFunc("GET /api/agents/{task_id}/plugins/{name}/records", s.plugin(s.pluginRecords))
 	mux.HandleFunc("GET /api/agents/{task_id}/plugins/{name}/records/{id}", s.plugin(s.pluginRecord))
 	mux.HandleFunc("GET /api/agents/{task_id}/plugins/{name}/files/{id}", s.pluginFile)
+	mux.HandleFunc("POST /api/agents/{task_id}/plugins/{name}/files/{id}/stream", s.plugin(s.pluginFileStream))
+	// Outside /api/ on purpose: a video element sends no token, and the
+	// address's own token stands in (plugin_media.go).
+	mux.HandleFunc(PluginMediaRoute, s.pluginMediaHandler)
 }
 
 // plugin answers a plugin route with what answer returns, or its error.

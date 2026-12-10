@@ -67,7 +67,7 @@ func TestASchemaChecksInput(t *testing.T) {
 	}
 	var files []string
 	out, err := s.Check(decode(t, `{"title":"t","count":2,"ratio":0.5,"done":true,"level":"low","log":"0123456789","shot":"a.png",
-		"items":[{"kind":"note","text":"x"},{"kind":"image","file":"b.png"}]}`), func(path, value string) (any, error) {
+		"items":[{"kind":"note","text":"x"},{"kind":"image","file":"b.png"}]}`), func(path, value string, _ FileRule) (any, error) {
 		files = append(files, path+"="+value)
 		return "id-" + value, nil
 	})
@@ -94,7 +94,7 @@ func TestASchemaRefusesInputThatDoesNotFit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	keep := func(_, value string) (any, error) { return value, nil }
+	keep := KeepFileNames
 	for _, tc := range []struct{ input, want string }{
 		{`{"items":[{"kind":"note","text":"x"}]}`, "title is required"},
 		{`{"title":"t","items":[]}`, "/items: needs at least 1 item"},
@@ -169,5 +169,61 @@ func TestASchemaIsWrittenAsJSONSchema(t *testing.T) {
 	shot := back["properties"].(map[string]any)["shot"].(map[string]any)
 	if shot["x-legato-file"] != true || !strings.Contains(shot["description"].(string), "work tree") {
 		t.Errorf("a file property %v", shot)
+	}
+}
+
+func TestAFilePropertyNamesWhatItTakes(t *testing.T) {
+	t.Parallel()
+	s, err := schemaOf(t, `type: object
+properties:
+  any: {type: string, x-legato-file: true}
+  video: {type: string, x-legato-file: {accept: [video/mp4, video/webm], max_bytes: 536870912}}
+  still: {type: string, x-legato-file: {accept: ["image/*"]}}
+`, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := map[string]FileRule{}
+	if _, err := s.Check(decode(t, `{"any":"a.bin","video":"v.mp4","still":"s.png"}`), func(path, value string, rule FileRule) (any, error) {
+		rules[path] = rule
+		return value, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// x-legato-file: true is what it always was: any type, 10 MiB.
+	if r := rules["/any"]; len(r.Accept) != 0 || r.Limit() != 10<<20 || !r.Accepts("application/octet-stream") {
+		t.Errorf("true: %+v", r)
+	}
+	video := rules["/video"]
+	if video.Limit() != 512<<20 || !video.Accepts("video/mp4") || !video.Accepts("video/webm") || video.Accepts("image/png") || video.Accepts("text/plain; charset=utf-8") {
+		t.Errorf("video: %+v", video)
+	}
+	still := rules["/still"]
+	if still.Limit() != DefaultFileBytes || !still.Accepts("image/png") || !still.Accepts("image/jpeg") || still.Accepts("video/mp4") {
+		t.Errorf("image/*: %+v", still)
+	}
+	if got := s.LargestFile(); got != 512<<20 {
+		t.Errorf("largest file %d", got)
+	}
+	raw, _ := json.Marshal(s)
+	if !strings.Contains(string(raw), `"x-legato-file":true`) || !strings.Contains(string(raw), "Takes video/mp4, video/webm, at most 512 MiB.") {
+		t.Errorf("as JSON Schema: %s", raw)
+	}
+}
+
+func TestAFileRuleIsCheckedWhenItLoads(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, rule, want string }{
+		{"over the ceiling", "{max_bytes: 536870913}", "at most 536870912"},
+		{"negative", "{max_bytes: -1}", "never below 0"},
+		{"not a media type", "{accept: [mp4]}", `"mp4" is not a media type`},
+		{"any type at all", `{accept: ["*/*"]}`, "is not a media type"},
+		{"parameters", `{accept: ["text/plain; charset=utf-8"]}`, "is not a media type"},
+		{"unknown key", "{accept: [video/mp4], size: 3}", "field size not found"},
+		{"false", "false", "x-legato-file is true, or a mapping"},
+	} {
+		if _, err := schemaOf(t, "type: object\nproperties: {a: {type: string, x-legato-file: "+tc.rule+"}}", true); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want %q", tc.name, err, tc.want)
+		}
 	}
 }

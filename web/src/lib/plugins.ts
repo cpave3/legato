@@ -90,6 +90,33 @@ interface PageCall {
   params: Record<string, unknown>
   // Fetches a path below the plugin's own.
   fetch: (path: string, init?: RequestInit) => Promise<Response>
+  // The server the page talks to (the page's own when empty).
+  baseUrl: string
+}
+
+// Where the server streams a plugin's file from a short-lived address
+// (server.PluginMediaRoute). The page's policy allows media from here only.
+export const PLUGIN_MEDIA_ROUTE = "/plugin-media/"
+
+// mediaSource is the one place a plugin's page may load media from: the
+// stream route of the server it talks to. null for a server that is not a
+// web address.
+export function mediaSource(baseUrl: string): string | null {
+  try {
+    const url = new URL(baseUrl || window.location.origin)
+    return url.protocol === "https:" || url.protocol === "http:" ? url.origin + PLUGIN_MEDIA_ROUTE : null
+  } catch { // codeeval-ignore lost-errors/error-to-success: a server that is no address has no route to allow, which null says
+    return null
+  }
+}
+
+// streamAddress is a stream's address as the server gave it, made absolute
+// at that server; it must be on the stream route.
+function streamAddress(baseUrl: string, path: unknown): string {
+  const source = mediaSource(baseUrl)
+  const address = typeof path === "string" && source ? new URL(path, source).href : ""
+  if (!source || !address.startsWith(source)) throw new Error("Legato gave no address to stream the file from")
+  return address
 }
 
 const sent = (method: string, body: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
@@ -130,6 +157,13 @@ const answers: Record<string, (call: PageCall) => Promise<unknown>> = {
     const response = await ok(await fetch(`/files/${encodeURIComponent(asText(params.id))}`))
     return new Blob([await response.arrayBuffer()], { type: response.headers.get("Content-Type") ?? "" })
   },
+  // A short-lived address a video or audio element can stream the file
+  // from, with ranges, so it plays at once and seeks: the page's policy
+  // allows media from the stream route only (LEG-1045).
+  "files.stream": async ({ params, fetch, baseUrl }) => {
+    const body = await read(fetch(`/files/${encodeURIComponent(asText(params.id))}/stream`, { method: "POST" }))
+    return { url: streamAddress(baseUrl, body?.url), media_type: asText(body?.media_type), size: typeof body?.size === "number" ? body.size : 0, expires_at: asText(body?.expires_at) }
+  },
 }
 
 // answerPlugin answers one request of a plugin's page. signal ends when the
@@ -137,7 +171,7 @@ const answers: Record<string, (call: PageCall) => Promise<unknown>> = {
 export async function answerPlugin(baseUrl: string, taskId: string, name: string, method: string, params: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
   if (!Object.hasOwn(answers, method)) throw new Error(`legato has no ${method}`)
   const base = `${agentPath(taskId)}/${encodeURIComponent(name)}`
-  return answers[method]({ params, fetch: (path, init) => apiFetch(baseUrl, base + path, { ...init, signal }) })
+  return answers[method]({ params, baseUrl, fetch: (path, init) => apiFetch(baseUrl, base + path, { ...init, signal }) })
 }
 
 // The script a plugin's page starts with: window.legato, its API. run asks
@@ -191,7 +225,8 @@ const PAGE_BOOTSTRAP = `(function () {
     }),
     files: Object.freeze({
       blob: function (id) { return ask("files.get", { id: id }) },
-      url: function (id) { return ask("files.get", { id: id }).then(function (blob) { return URL.createObjectURL(blob) }) }
+      url: function (id) { return ask("files.get", { id: id }).then(function (blob) { return URL.createObjectURL(blob) }) },
+      stream: function (id) { return ask("files.stream", { id: id }) }
     }),
     on: function (name, callback) {
       ;(listeners[name] = listeners[name] || []).push(callback)
@@ -225,9 +260,12 @@ const RELAY = `addEventListener("message", function (event) {
 })`
 
 // The page's own files were put in as data: URLs, its scripts and styles too.
-// Nothing is loaded from the network.
-export function pluginPolicy(): string {
-  return contentPolicy([]).replace("script-src 'unsafe-inline'", "script-src 'unsafe-inline' data:").replace("style-src 'unsafe-inline'", "style-src 'unsafe-inline' data:")
+// Nothing else is loaded from the network but media from media, the stream
+// route of Legato's server (mediaSource): an address there works only with a
+// token Legato gave the page for one of its files.
+export function pluginPolicy(media: string | null = null): string {
+  const policy = contentPolicy([]).replace("script-src 'unsafe-inline'", "script-src 'unsafe-inline' data:").replace("style-src 'unsafe-inline'", "style-src 'unsafe-inline' data:")
+  return media && /^https?:\/\/[^\s;,'"]+\/plugin-media\/$/.test(media) ? policy.replace("media-src data: blob:", `media-src data: blob: ${media}`) : policy
 }
 
 const escapeAttribute = (text: string) => text.replaceAll("&", "&amp;").replaceAll('"', "&quot;")
@@ -238,9 +276,11 @@ const viewLiteral = (view: string | undefined) => JSON.stringify(view ?? null).r
 // buildPluginDocument is a plugin's page as the modal's frame draws it: the
 // page with its policy, Legato's theme variables and window.legato first in
 // its head, inside the outer frame. view is what the menu entry names, as
-// legato.view.
-export function buildPluginDocument(html: string, view?: string): string {
-  const policy = `<meta http-equiv="Content-Security-Policy" content="${pluginPolicy()}"><meta name="referrer" content="no-referrer">`
+// legato.view; media is where the page may stream its files from
+// (mediaSource). Both frames have the policy: a srcdoc frame keeps its
+// parent's as well as its own.
+export function buildPluginDocument(html: string, view?: string, media: string | null = null): string {
+  const policy = `<meta http-equiv="Content-Security-Policy" content="${pluginPolicy(media)}"><meta name="referrer" content="no-referrer">`
   const lead = `${policy}<style>${themeStyle(true)}</style><script>${PAGE_BOOTSTRAP.replace("VIEW", () => viewLiteral(view))}</script>`
   const page = withLead(html, lead)
   return `<!doctype html><html><head>${policy}<style>html,body{margin:0;height:100%;overflow:hidden}iframe{display:block;width:100%;height:100%;border:0}</style></head>`

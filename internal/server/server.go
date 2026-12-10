@@ -122,6 +122,7 @@ type Server struct {
 	skills                SkillService
 	managedHooks          ManagedHookService
 	plugins               PluginService
+	pluginMedia           *pluginMediaTokens
 	jobClones             JobCloneService
 	cloneHooks            CloneHookService
 	taskStacks            TaskStackService
@@ -196,6 +197,7 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 		hub:            newHub(),
 		streams:        sm,
 		chimeraStreams: newChimeraStreamManager(),
+		pluginMedia:    newPluginMediaTokens(),
 		notifyTaskChanged: func(taskID string) {
 			ipc.Broadcast(ipc.Message{Type: "task_update", TaskID: taskID})
 		},

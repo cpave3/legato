@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/rand"
@@ -34,9 +35,15 @@ import (
 const (
 	PluginMaxRecords     = 500
 	PluginMaxRecordBytes = 1 << 20
-	PluginMaxFileBytes   = 10 << 20
-	PluginMaxFilesBytes  = 100 << 20
-	PluginMaxFilesACall  = 50
+	// PluginMaxFileBytes is a file property's limit when it names none
+	// (x-legato-file: true); one may name up to plugins.MaxFileBytes.
+	PluginMaxFileBytes = plugins.DefaultFileBytes
+	// PluginMaxFilesBytes is what a plugin keeps in files for a task, and
+	// what one call copies; PluginMaxFilesBytesLarge for a plugin with a file
+	// property over PluginMaxFileBytes (LEG-1045).
+	PluginMaxFilesBytes      int64 = 100 << 20
+	PluginMaxFilesBytesLarge int64 = 2 << 30
+	PluginMaxFilesACall            = 50
 	// PluginMaxToolOutput is what an action tool's answer keeps of its
 	// stdout.
 	PluginMaxToolOutput = 256 << 10
@@ -146,7 +153,7 @@ func (s *PluginService) CallTool(ctx context.Context, caller PluginCaller, name 
 	}
 	// Checked first with nothing copied, so a call that does not fit
 	// copies nothing.
-	if _, err := tool.Input.Check(input, func(_, v string) (any, error) { return v, nil }); err != nil {
+	if _, err := tool.Input.Check(input, plugins.KeepFileNames); err != nil {
 		return "", err
 	}
 	execution, err := s.store.GetExecution(ctx, caller.ExecutionID)
@@ -167,7 +174,8 @@ func (s *PluginService) storeCall(ctx context.Context, p plugins.Plugin, tool pl
 	if err != nil {
 		return "", err
 	}
-	copier := &fileCopier{dir: s.files, workTree: workTree}
+	limit := pluginFilesLimit(p)
+	copier := &fileCopier{dir: s.files, workTree: workTree, limit: limit}
 	defer copier.discard()
 	checked, err := tool.Input.Check(input, copier.copy)
 	if err != nil {
@@ -190,9 +198,9 @@ func (s *PluginService) storeCall(ctx context.Context, p plugins.Plugin, tool pl
 	for i := range copier.files {
 		copier.files[i].Plugin, copier.files[i].TaskID = p.Name, task
 	}
-	err = s.store.AddPluginRecord(ctx, record, copier.files, store.PluginRecordLimits{Records: PluginMaxRecords, FileBytes: PluginMaxFilesBytes})
+	err = s.store.AddPluginRecord(ctx, record, copier.files, store.PluginRecordLimits{Records: PluginMaxRecords, FileBytes: limit})
 	if errors.Is(err, store.ErrPluginStoreFull) {
-		return "", fmt.Errorf("%w: at most %d records and %d MiB of files for a task", ErrPluginStoreFull, PluginMaxRecords, PluginMaxFilesBytes>>20)
+		return "", fmt.Errorf("%w: at most %d records and %s of files for a task", ErrPluginStoreFull, PluginMaxRecords, sizeText(limit))
 	}
 	if err != nil {
 		return "", err
@@ -282,16 +290,38 @@ func pluginID(prefix string) (string, error) {
 	return prefix + "_" + hex.EncodeToString(b), nil
 }
 
+// pluginFilesLimit is what a plugin keeps in files for a task: more for one
+// whose tools take files over the default limit, such as videos.
+func pluginFilesLimit(p plugins.Plugin) int64 {
+	if p.LargestFile() > PluginMaxFileBytes {
+		return PluginMaxFilesBytesLarge
+	}
+	return PluginMaxFilesBytes
+}
+
+// sizeText says a size in MiB, or in bytes when it is not a whole MiB.
+func sizeText(n int64) string {
+	switch {
+	case n >= 1<<30 && n%(1<<30) == 0:
+		return fmt.Sprintf("%d GiB", n>>30)
+	case n%(1<<20) == 0:
+		return fmt.Sprintf("%d MiB", n>>20)
+	}
+	return fmt.Sprintf("%d bytes", n)
+}
+
 // fileCopier copies the files a call names out of the agent's work tree.
 // A copy is discarded unless the record that holds it is kept.
 type fileCopier struct {
 	dir, workTree string
-	files         []store.PluginFile
-	kept          bool
-	bytes         int64
+	// limit is what the call's files may come to in all.
+	limit int64
+	files []store.PluginFile
+	kept  bool
+	bytes int64
 }
 
-func (c *fileCopier) copy(path, name string) (any, error) {
+func (c *fileCopier) copy(path, name string, rule plugins.FileRule) (any, error) {
 	switch {
 	case c.dir == "":
 		return nil, fmt.Errorf("%w: %s: Legato has nowhere to keep files here", ErrPluginFile, path)
@@ -304,14 +334,14 @@ func (c *fileCopier) copy(path, name string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	file, err := copyFromWorkTree(c.workTree, name, filepath.Join(c.dir, id))
+	file, err := copyFromWorkTree(c.workTree, name, filepath.Join(c.dir, id), rule)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s: %w", ErrPluginFile, path, err)
 	}
 	file.ID = id
 	c.files = append(c.files, file)
-	if c.bytes += file.Size; c.bytes > PluginMaxFilesBytes {
-		return nil, fmt.Errorf("%w: the files of a call are more than %d MiB", ErrPluginFile, PluginMaxFilesBytes>>20)
+	if c.bytes += file.Size; c.bytes > c.limit {
+		return nil, fmt.Errorf("%w: the files of a call are more than %s", ErrPluginFile, sizeText(c.limit))
 	}
 	return id, nil
 }
@@ -333,8 +363,8 @@ var errOutsideWorkTree = errors.New("it is not a file in your work tree")
 // copyFromWorkTree copies the regular file name, a path in workTree
 // (absolute, or relative to it), to dst. A path out of the work tree, a
 // link that leads out of it, and anything but a regular file are refused,
-// and so is a file over PluginMaxFileBytes.
-func copyFromWorkTree(workTree, name, dst string) (store.PluginFile, error) {
+// and so is a file over the rule's limit or of a type it does not take.
+func copyFromWorkTree(workTree, name, dst string, rule plugins.FileRule) (store.PluginFile, error) {
 	rel, err := workTreePath(workTree, name)
 	if err != nil {
 		return store.PluginFile{}, err
@@ -344,19 +374,19 @@ func copyFromWorkTree(workTree, name, dst string) (store.PluginFile, error) {
 		return store.PluginFile{}, err
 	}
 	defer root.Close()
-	src, err := openWorkTreeFile(root, rel)
+	src, err := openWorkTreeFile(root, rel, rule.Limit())
 	if err != nil {
 		return store.PluginFile{}, err
 	}
 	defer src.Close()
-	file, err := copyOut(src, dst)
+	file, err := copyOut(src, dst, rule)
 	file.Name = filepath.Base(rel)
 	return file, err
 }
 
-// openWorkTreeFile opens a regular file of at most PluginMaxFileBytes in
-// the work tree. os.Root follows a link only while it stays inside it.
-func openWorkTreeFile(root *os.Root, rel string) (*os.File, error) {
+// openWorkTreeFile opens a regular file of at most limit bytes in the work
+// tree. os.Root follows a link only while it stays inside it.
+func openWorkTreeFile(root *os.Root, rel string, limit int64) (*os.File, error) {
 	src, err := root.OpenFile(rel, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, errors.New("there is no such file in your work tree")
@@ -370,8 +400,8 @@ func openWorkTreeFile(root *os.Root, rel string) (*os.File, error) {
 	case err != nil:
 	case !info.Mode().IsRegular():
 		err = errors.New("it is not a regular file")
-	case info.Size() > PluginMaxFileBytes:
-		err = fmt.Errorf("it is larger than %d MiB", PluginMaxFileBytes>>20)
+	case info.Size() > limit:
+		err = fmt.Errorf("it is larger than %s", sizeText(limit))
 	}
 	if err != nil {
 		src.Close()
@@ -381,8 +411,22 @@ func openWorkTreeFile(root *os.Root, rel string) (*os.File, error) {
 }
 
 // copyOut copies src to dst, through dst.part, with its size, SHA-256 and
-// media type. A file that grew past the cap while read is refused.
-func copyOut(src io.Reader, dst string) (store.PluginFile, error) {
+// media type, sniffed from its first bytes. A type the rule does not take is
+// refused before the rest is copied; a file that grew past the rule's limit
+// while read is refused.
+func copyOut(src io.Reader, dst string, rule plugins.FileRule) (store.PluginFile, error) {
+	limit := rule.Limit()
+	src = io.LimitReader(src, limit+1)
+	head := make([]byte, 512)
+	n, err := io.ReadFull(src, head)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+		return store.PluginFile{}, err
+	}
+	head = head[:n]
+	mediaType := http.DetectContentType(head)
+	if !rule.Accepts(mediaType) {
+		return store.PluginFile{}, fmt.Errorf("it is %s, and this takes %s", mediaType, strings.Join(rule.Accept, ", "))
+	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return store.PluginFile{}, err
 	}
@@ -392,13 +436,12 @@ func copyOut(src io.Reader, dst string) (store.PluginFile, error) {
 	}
 	defer os.Remove(dst + ".part")
 	hash := sha256.New()
-	head := &headWriter{limit: 512}
-	n, err := io.Copy(io.MultiWriter(out, hash, head), io.LimitReader(src, PluginMaxFileBytes+1))
+	size, err := io.Copy(io.MultiWriter(out, hash), io.MultiReader(bytes.NewReader(head), src))
 	if closeErr := out.Close(); err == nil {
 		err = closeErr
 	}
-	if err == nil && n > PluginMaxFileBytes {
-		err = fmt.Errorf("it is larger than %d MiB", PluginMaxFileBytes>>20)
+	if err == nil && size > limit {
+		err = fmt.Errorf("it is larger than %s", sizeText(limit))
 	}
 	if err == nil {
 		err = os.Rename(dst+".part", dst)
@@ -406,7 +449,7 @@ func copyOut(src io.Reader, dst string) (store.PluginFile, error) {
 	if err != nil {
 		return store.PluginFile{}, err
 	}
-	return store.PluginFile{Size: n, MediaType: http.DetectContentType(head.buf), SHA256: hex.EncodeToString(hash.Sum(nil))}, nil
+	return store.PluginFile{Size: size, MediaType: mediaType, SHA256: hex.EncodeToString(hash.Sum(nil))}, nil
 }
 
 // workTreePath is name as a path inside workTree, refused when it leads out.
@@ -423,19 +466,6 @@ func workTreePath(workTree, name string) (string, error) {
 		}
 	}
 	return "", errOutsideWorkTree
-}
-
-// headWriter keeps the first bytes written to it.
-type headWriter struct {
-	buf   []byte
-	limit int
-}
-
-func (h *headWriter) Write(p []byte) (int, error) {
-	if room := h.limit - len(h.buf); room > 0 {
-		h.buf = append(h.buf, p[:min(room, len(p))]...)
-	}
-	return len(p), nil
 }
 
 // recordTask is the task a plugin keeps records for: the card the agent's
