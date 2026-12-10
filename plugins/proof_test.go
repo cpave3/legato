@@ -166,3 +166,61 @@ func TestACaseWithoutEvidenceIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// mp4 is enough of an MP4 for its media type to be read.
+var mp4 = []byte("\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isommp41")
+
+func write(t *testing.T, path string, head []byte, size int64) {
+	t.Helper()
+	if err := os.WriteFile(path, head, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, max(size, int64(len(head)))); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAVideoIsKeptWithItsPosterAndManifest(t *testing.T) {
+	t.Parallel()
+	f := newProof(t)
+	ctx := context.Background()
+	if err := f.svc.SetEnabled(ctx, "proof", true); err != nil {
+		t.Fatal(err)
+	}
+	// Past the 10 MiB a screenshot may have.
+	write(t, filepath.Join(f.checkout, "walk.mp4"), mp4, 12<<20)
+	write(t, filepath.Join(f.checkout, "walk.contact.png"), png, 0)
+	write(t, filepath.Join(f.checkout, "big.png"), png, 11<<20)
+	manifest := `{"version":1,"durationMs":4000,"chapters":[{"title":"Start","startMs":0,"endMs":4000}],"scenes":[{"id":"a","kind":"card","startMs":0,"durationMs":4000}]}`
+	if err := os.WriteFile(filepath.Join(f.checkout, "walk.manifest.json"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	video := func(evidence string) string {
+		return `{"title":"t","summary":"s","cases":[{"claim":"c","verdict":"shown","evidence":[` + evidence + `]}]}`
+	}
+	if _, err := f.submit(t, video(`{"kind":"video","file":"walk.mp4","caption":"The walk-through","poster":"walk.contact.png","manifest":"walk.manifest.json"}`)); err != nil {
+		t.Fatalf("a video: %v", err)
+	}
+	records, err := f.svc.Records(ctx, "proof", "task1", "", 0)
+	if err != nil || len(records) != 1 || len(records[0].Files) != 3 {
+		t.Fatalf("%+v, %v", records, err)
+	}
+	types := map[string]string{}
+	for _, file := range records[0].Files {
+		types[file.Name] = file.MediaType
+	}
+	if types["walk.mp4"] != "video/mp4" || types["walk.contact.png"] != "image/png" || !strings.HasPrefix(types["walk.manifest.json"], "text/plain") {
+		t.Errorf("types %v", types)
+	}
+	for evidence, want := range map[string]string{
+		`{"kind":"video","file":"walk.contact.png"}`:                       "/file: it is image/png, and this takes video/mp4, video/webm",
+		`{"kind":"video","file":"walk.mp4","poster":"walk.mp4"}`:           "/poster: it is larger than 10 MiB",
+		`{"kind":"video","file":"walk.mp4","manifest":"walk.contact.png"}`: "/manifest: it is image/png, and this takes text/plain",
+		`{"kind":"image","file":"walk.manifest.json"}`:                     "/file: it is text/plain; charset=utf-8, and this takes image/*",
+		`{"kind":"image","file":"big.png"}`:                                "/file: it is larger than 10 MiB",
+	} {
+		if _, err := f.submit(t, video(evidence)); !errors.Is(err, service.ErrPluginFile) || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", evidence, err, want)
+		}
+	}
+}

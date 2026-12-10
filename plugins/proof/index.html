@@ -45,6 +45,21 @@
   .back { display: none; margin-bottom: 12px; background: none; border: 1px solid var(--color-border-primary); border-radius: var(--border-radius-md, 8px); padding: 4px 10px; cursor: pointer; }
   .zoom { position: fixed; inset: 0; background: color-mix(in srgb, var(--color-background-secondary) 94%, transparent); display: flex; align-items: center; justify-content: center; padding: 24px; cursor: zoom-out; border: none; width: 100%; }
   .zoom img { max-width: 100%; max-height: 100%; }
+  .clip { margin: 0; max-width: 960px; }
+  .clip-stage { border: 1px solid var(--color-border-secondary); border-radius: var(--border-radius-md, 8px); background: #000; overflow: hidden; }
+  .clip video { display: block; width: 100%; max-height: 480px; background: #000; }
+  .clip-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 6px; font-size: 12px; color: var(--color-text-secondary); }
+  .clip-bar .caption { margin: 0; flex: 1 1 auto; }
+  .clip-bar button, .theater-close { background: none; border: 1px solid var(--color-border-primary); border-radius: var(--border-radius-md, 8px); padding: 2px 10px; cursor: pointer; font-size: 12px; }
+  .chapters { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+  .chapter { display: flex; gap: 10px; width: 100%; text-align: left; background: none; border: none; border-radius: 4px; padding: 3px 6px; cursor: pointer; font-size: 13px; }
+  .chapter:hover { background: var(--color-background-tertiary); }
+  .chapter[aria-current="true"] { background: var(--color-background-tertiary); font-weight: 500; }
+  .chapter .mono { color: var(--color-text-secondary); min-width: 4ch; }
+  .clip-bar button:focus-visible, .chapter:focus-visible, .theater-close:focus-visible { outline: 2px solid var(--color-ring-primary); outline-offset: 2px; }
+  .theater { position: fixed; inset: 0; background: #000; display: flex; flex-direction: column; z-index: 10; }
+  .theater video { flex: 1; min-height: 0; width: 100%; max-height: none; }
+  .theater-close { position: absolute; top: 12px; right: 12px; z-index: 1; color: #fff; border-color: rgba(255, 255, 255, 0.5); background: rgba(0, 0, 0, 0.5); }
   @media (max-width: 720px) {
     .layout { grid-template-columns: 1fr; }
     .layout.reading .list { display: none; }
@@ -61,6 +76,7 @@
   var app = document.getElementById("app")
   var state = { records: [], head: "", selected: null, reading: false, fresh: {} }
   var images = {}
+  var manifests = {}
   var VERDICTS = { shown: "Shown", partial: "Partial", not_shown: "Not shown" }
 
   function el(tag, attrs, children) {
@@ -123,6 +139,109 @@
     return el("figure", { style: "margin: 0" }, [button, item.caption ? el("figcaption", { class: "caption", text: item.caption }) : null])
   }
 
+  function fileOf(record, id) { return (record.files || []).filter(function (f) { return f.id === id })[0] || null }
+
+  function size(bytes) {
+    if (!(bytes > 0)) return ""
+    var units = ["bytes", "KB", "MB", "GB"], n = bytes, i = 0
+    while (n >= 1000 && i < units.length - 1) { n /= 1000; i++ }
+    return (i === 0 ? n : n.toFixed(n < 10 ? 1 : 0)) + " " + units[i]
+  }
+
+  function clock(seconds) {
+    var s = Math.max(0, Math.floor(seconds || 0))
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = String(s % 60).padStart(2, "0")
+    return h > 0 ? h + ":" + String(m).padStart(2, "0") + ":" + r : m + ":" + r
+  }
+
+  // A player is made only where the page says it can play the format: a
+  // desktop build without the media plugins froze when one was made.
+  function canPlay(type) {
+    try { return document.createElement("video").canPlayType(type || "video/mp4") !== "" } catch (error) { return false }
+  }
+
+  // A libretto manifest (version 1) as the page reads it: the places to
+  // seek to (its chapters, else its scenes) and its captions, as cues.
+  function readManifest(text) {
+    var m = JSON.parse(text)
+    if (!m || m.version !== 1 || !Array.isArray(m.scenes)) throw new Error("it is not a libretto manifest of version 1")
+    var marks = (Array.isArray(m.chapters) && m.chapters.length > 0 ? m.chapters : m.scenes).map(function (c) {
+      var title = c.title || c.chapter || (c.source && c.source.title) || c.id || ""
+      return { title: String(title), startMs: Number(c.startMs) || 0 }
+    })
+    var cues = []
+    if (!m.captionsBurned) m.scenes.forEach(function (scene) {
+      ;(scene.cues || []).forEach(function (cue) { if (cue && cue.text) cues.push({ startMs: Number(cue.startMs) || 0, endMs: Number(cue.endMs) || 0, text: String(cue.text) }) })
+    })
+    return { marks: marks, cues: cues }
+  }
+
+  function vttTime(ms) {
+    var d = new Date(Math.max(0, ms)).toISOString()
+    return d.slice(11, 23)
+  }
+
+  function captionsTrack(cues) {
+    var text = "WEBVTT\n\n" + cues.map(function (cue, i) { return (i + 1) + "\n" + vttTime(cue.startMs) + " --> " + vttTime(cue.endMs) + "\n" + cue.text.replace(/-->/g, "→") + "\n" }).join("\n")
+    return el("track", { kind: "captions", srclang: "en", label: "Captions", default: "", src: URL.createObjectURL(new Blob([text], { type: "text/vtt" })) })
+  }
+
+  function chapterList(player, marks) {
+    var buttons = []
+    var listEl = el("ol", { class: "chapters", "aria-label": "Chapters" }, marks.map(function (mark) {
+      var button = el("button", { type: "button", class: "chapter", "aria-current": "false", onclick: function () { player.currentTime = mark.startMs / 1000 } }, [
+        el("span", { class: "mono", text: clock(mark.startMs / 1000) }), el("span", { text: mark.title }),
+      ])
+      buttons.push(button)
+      return el("li", {}, [button])
+    }))
+    player.addEventListener("timeupdate", function () {
+      var now = player.currentTime * 1000, current = -1
+      marks.forEach(function (mark, i) { if (mark.startMs <= now) current = i })
+      buttons.forEach(function (button, i) { button.setAttribute("aria-current", String(i === current)) })
+    })
+    return listEl
+  }
+
+  function video(record, item) {
+    var file = fileOf(record, item.file) || {}
+    var label = item.caption || "Video"
+    if (!canPlay(file.media_type)) {
+      return el("p", { class: "note", text: "Legato cannot play this video here: there is no player for " + (file.media_type || "its format") + "." })
+    }
+    // preload metadata, never autoplay: the person presses play.
+    var player = el("video", { controls: "", preload: "metadata", playsinline: "", "aria-label": label })
+    var stage = el("div", { class: "clip-stage" }, [player])
+    var facts = el("span", { class: "mono", text: size(file.size) })
+    function showFacts() { facts.textContent = [isFinite(player.duration) ? clock(player.duration) : "", size(file.size)].filter(Boolean).join(" · ") }
+    player.addEventListener("loadedmetadata", showFacts)
+    var figure = el("figure", { class: "clip" }, [
+      stage,
+      el("div", { class: "clip-bar" }, [
+        item.caption ? el("figcaption", { class: "caption", text: item.caption }) : null,
+        facts,
+        el("button", { type: "button", text: "Full window", "aria-label": "Play " + label + " in the full window", onclick: function () { theater(player, stage, label) } }),
+      ]),
+    ])
+    if (item.poster) {
+      if (!images[item.poster]) images[item.poster] = legato.files.url(item.poster)
+      images[item.poster].then(function (url) { player.poster = url }, function () {})
+    }
+    legato.files.stream(item.file).then(function (stream) { player.src = stream.url }, function (error) {
+      stage.replaceWith(el("p", { class: "error", role: "alert", text: "Could not stream the video: " + error.message }))
+    })
+    if (item.manifest) {
+      if (!manifests[item.manifest]) manifests[item.manifest] = legato.files.blob(item.manifest).then(function (blob) { return blob.text() }).then(readManifest)
+      manifests[item.manifest].then(function (m) {
+        if (m.cues.length > 0) player.appendChild(captionsTrack(m.cues))
+        if (m.marks.length > 0) figure.appendChild(chapterList(player, m.marks))
+      }, function (error) {
+        figure.appendChild(el("p", { class: "caption error", text: "Could not read the video's manifest: " + error.message }))
+      })
+    }
+    return figure
+  }
+
   function command(item, cut) {
     var failed = item.exit_code !== 0
     return el("div", { class: "command" }, [
@@ -140,11 +259,12 @@
   }
 
   function evidence(record, ci, item, ei) {
-    var label = { note: "Note", command: "Command", image: "Screenshot", link: "Link" }[item.kind] || item.kind
+    var label = { note: "Note", command: "Command", image: "Screenshot", video: "Video", link: "Link" }[item.kind] || item.kind
     var body
     if (item.kind === "note") body = el("p", { class: "note", text: item.text })
     else if (item.kind === "command") body = command(item, (record.truncated || []).indexOf("/cases/" + ci + "/evidence/" + ei + "/output") >= 0)
     else if (item.kind === "image") body = image(item)
+    else if (item.kind === "video") body = video(record, item)
     else if (item.kind === "link") body = link(item)
     return el("li", {}, [el("div", { class: "label", text: label }), body])
   }
@@ -167,6 +287,12 @@
   }
 
   function render() {
+    // A player in the full window belongs to the page being replaced.
+    if (watching) { watching.cover.remove(); watching = null }
+    if (state.records.length === 0 && state.away) {
+      app.replaceChildren(el("p", { class: "empty", text: "This task's agent works on another Legato, a worker, and its proof is kept there: open the agent on that Legato to read it and play its videos." }))
+      return
+    }
     if (state.records.length === 0) {
       app.replaceChildren(el("p", { class: "empty", text: "No proof has been submitted for this task. An agent submits it with the submit_proof tool (plugin_proof__submit_proof) after it finishes or changes behaviour." }))
       return
@@ -190,9 +316,29 @@
     zoomed.focus()
   }
   function closeZoom() { if (zoomed) { zoomed.remove(); zoomed = null } }
-  // Escape closes the enlarged image, not the whole window.
+
+  // The full window: the same player, moved over the page and back, so it
+  // keeps playing where it was.
+  var watching = null
+  function theater(player, stage, label) {
+    var close = el("button", { type: "button", class: "theater-close", text: "Close", "aria-label": "Close the full window", onclick: closeTheater })
+    var cover = el("div", { class: "theater", role: "dialog", "aria-label": label }, [close, player])
+    watching = { cover: cover, player: player, stage: stage }
+    document.body.appendChild(cover)
+    close.focus()
+  }
+  function closeTheater() {
+    if (!watching) return
+    watching.stage.appendChild(watching.player)
+    watching.cover.remove()
+    watching = null
+  }
+  // Escape closes the enlarged image or the full window, not the whole
+  // window.
   window.addEventListener("keydown", function (event) {
-    if (event.key === "Escape" && zoomed) { event.preventDefault(); closeZoom() }
+    if (event.key !== "Escape") return
+    if (zoomed) { event.preventDefault(); closeZoom() }
+    else if (watching) { event.preventDefault(); closeTheater() }
   }, true)
 
   function fail(error) {
@@ -203,9 +349,11 @@
     var before = state.records.map(function (r) { return r.id })
     // The context gives the branch's head now; without a work tree it has
     // none, and nothing is marked stale.
-    var context = legato.context().then(function (c) { return c && c.head ? c.head : "" }, function () { return "" })
+    var context = legato.context().then(function (c) { return c || {} }, function () { return {} })
     return Promise.all([context, legato.records.list()]).then(function (got) {
-      state.head = got[0]
+      state.head = got[0].head || ""
+      // A task away on a worker keeps its records there.
+      state.away = Boolean(got[0].changes && got[0].changes.unavailable && got[0].changes.unavailable.reason === "away")
       state.records = (got[1] || []).filter(function (r) { return r.tool === "submit_proof" })
       if (before.length > 0) state.records.forEach(function (r) { if (before.indexOf(r.id) < 0) state.fresh[r.id] = true })
       render()

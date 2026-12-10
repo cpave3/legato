@@ -20,6 +20,20 @@ import (
 // pngHead is enough of a PNG for its media type to be read.
 var pngHead = append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 32)...)
 
+// mp4Head is enough of an MP4 for its media type to be read.
+var mp4Head = []byte("\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isommp41")
+
+// sized writes a file of size bytes that starts with head.
+func sized(t *testing.T, path string, head []byte, size int64) {
+	t.Helper()
+	if err := os.WriteFile(path, head, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, size); err != nil {
+		t.Fatal(err)
+	}
+}
+
 type toolFixture struct {
 	pluginFixture
 	files string
@@ -191,7 +205,7 @@ func TestAPluginTurnedOffLosesItsTools(t *testing.T) {
 	f := newToolFixture(t, &fakeBackend{})
 	ctx := context.Background()
 	tools, err := f.svc.Tools(ctx)
-	if err != nil || len(tools) != 2 || tools[0].Name != "plugin_fixture__note" || !tools[0].Store || tools[1].Name != "plugin_fixture__count" {
+	if err != nil || len(tools) != 3 || tools[0].Name != "plugin_fixture__note" || !tools[0].Store || tools[1].Name != "plugin_fixture__clip" || tools[2].Name != "plugin_fixture__count" {
 		t.Fatalf("%+v, %v", tools, err)
 	}
 	if !strings.Contains(string(tools[0].InputSchema), `"x-legato-file":true`) {
@@ -254,7 +268,7 @@ func TestBuiltinPluginsStartOffAndOneOfThePluginsFolderWins(t *testing.T) {
 	if err := f.svc.SetEnabled(ctx, "fixture", true); err != nil {
 		t.Fatal(err)
 	}
-	if tools, _ := f.svc.Tools(ctx); len(tools) != 2 {
+	if tools, _ := f.svc.Tools(ctx); len(tools) != 3 {
 		t.Errorf("tools once on: %+v", tools)
 	}
 	copyTree(t, filepath.Join("testdata", "plugins", "fixture"), filepath.Join(f.plugins, "fixture"))
@@ -287,5 +301,66 @@ func TestOrphanFilesAreRemovedOnceTheirTaskIsGone(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(f.files); len(entries) != 0 {
 		t.Errorf("left %v", entries)
+	}
+}
+
+func TestAFilePropertyTakesWhatItsRuleSays(t *testing.T) {
+	t.Parallel()
+	f := newToolFixture(t, &fakeBackend{})
+	ctx := context.Background()
+	// Over the default 10 MiB, within the property's 20 MiB.
+	sized(t, filepath.Join(f.checkout, "walk.mp4"), mp4Head, 11<<20)
+	sized(t, filepath.Join(f.checkout, "huge.mp4"), mp4Head, 20<<20+1)
+	sized(t, filepath.Join(f.checkout, "shot.png"), pngHead, 64)
+	sized(t, filepath.Join(f.checkout, "short.mp4"), mp4Head, 64)
+	if _, err := f.call(t, "clip", `{"video":"walk.mp4","poster":"shot.png"}`); err != nil {
+		t.Fatalf("a video: %v", err)
+	}
+	records, err := f.svc.Records(ctx, "fixture", "task1", "", 0)
+	if err != nil || len(records) != 1 || len(records[0].Files) != 2 {
+		t.Fatalf("%+v, %v", records, err)
+	}
+	for _, file := range records[0].Files {
+		if file.Name == "walk.mp4" && (file.MediaType != "video/mp4" || file.Size != 11<<20) {
+			t.Errorf("the video %+v", file)
+		}
+	}
+	for _, tc := range []struct{ input, want string }{
+		{`{"video":"shot.png"}`, "/video: it is image/png, and this takes video/mp4, video/webm"},
+		{`{"video":"walk.mp4","poster":"short.mp4"}`, "/poster: it is video/mp4, and this takes image/*"},
+		{`{"video":"huge.mp4"}`, "/video: it is larger than 20 MiB"},
+	} {
+		if _, err := f.call(t, "clip", tc.input); !errors.Is(err, ErrPluginFile) || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want %q", tc.input, err, tc.want)
+		}
+	}
+	// x-legato-file: true is unchanged: any type, 10 MiB.
+	sized(t, filepath.Join(f.checkout, "notes.bin"), []byte("plain words"), 64)
+	if _, err := f.call(t, "note", `{"text":"x","shot":"notes.bin"}`); err != nil {
+		t.Errorf("any type: %v", err)
+	}
+	if _, err := f.call(t, "note", `{"text":"x","shot":"walk.mp4"}`); !errors.Is(err, ErrPluginFile) || !strings.Contains(err.Error(), "larger than 10 MiB") {
+		t.Errorf("a true property past 10 MiB: %v", err)
+	}
+	if entries, _ := os.ReadDir(f.files); len(entries) != 3 {
+		t.Errorf("kept %d files, want the video, its poster and the note's", len(entries))
+	}
+}
+
+func TestAPluginThatTakesLargeFilesKeepsMoreForATask(t *testing.T) {
+	t.Parallel()
+	f := newToolFixture(t, &fakeBackend{})
+	list, err := f.svc.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range list {
+		want := PluginMaxFilesBytes
+		if p.Name == "fixture" {
+			want = PluginMaxFilesBytesLarge
+		}
+		if got := pluginFilesLimit(p.plugin); got != want {
+			t.Errorf("%s keeps %d, want %d", p.Name, got, want)
+		}
 	}
 }

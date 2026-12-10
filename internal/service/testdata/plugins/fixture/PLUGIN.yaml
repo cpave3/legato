@@ -1,6 +1,6 @@
 # A plugin for Legato's own tests (LEG-1042), never shipped: it adds a
-# button, a menu entry with a badge, a store tool that takes a file and an
-# action tool.
+# button, a menu entry with a badge, store tools that take files (one with
+# file rules: a video) and an action tool.
 name: fixture
 description: Legato's test plugin
 adds:
@@ -17,6 +17,15 @@ adds:
           text: {type: string, minLength: 1, maxLength: 200, x-legato-truncate: true}
           shot: {type: string, x-legato-file: true}
         required: [text]
+    - name: clip
+      description: Keep a video for the operator.
+      store: true
+      input_schema:
+        type: object
+        properties:
+          video: {type: string, x-legato-file: {accept: [video/mp4, video/webm], max_bytes: 20971520}}
+          poster: {type: string, x-legato-file: {accept: ["image/*"]}}
+        required: [video]
     - name: count
       description: Count the files at the top of the work tree.
       action: count

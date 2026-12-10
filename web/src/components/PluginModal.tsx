@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react"
 import { useServer } from "../hooks/useServer"
 import { useWebSocket } from "../hooks/useWebSocket"
-import { answerPlugin, buildPluginDocument, fetchPluginPage, type AgentPlugin, type PluginEntry } from "../lib/plugins"
+import { answerPlugin, buildPluginDocument, fetchPluginPage, mediaSource, type AgentPlugin, type PluginEntry } from "../lib/plugins"
 import { queryKeys } from "../lib/query"
 import { webLink } from "../lib/webLink"
 import { Dialog, DialogClose, DialogHeader, DialogPanel, DialogTitle } from "./ui/Dialog"
@@ -102,7 +102,8 @@ function usePageEvents(frameRef: RefObject<HTMLIFrameElement | null>, agentId: s
 // the plugin's.
 function PluginFrame({ agentId, plugin, entry, html, onClose }: { agentId: string; plugin: AgentPlugin; entry: PluginEntry; html: string; onClose: () => void }) {
   const frameRef = useRef<HTMLIFrameElement>(null)
-  const document = useMemo(() => buildPluginDocument(html, entry.view), [entry.view, html])
+  const { baseUrl } = useServer()
+  const document = useMemo(() => buildPluginDocument(html, entry.view, mediaSource(baseUrl)), [baseUrl, entry.view, html])
   const { confirm, dialog } = useConfirm()
   usePageAnswers(frameRef, agentId, plugin, onClose, confirm)
   usePageEvents(frameRef, agentId, plugin.name)

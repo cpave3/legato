@@ -161,6 +161,7 @@ var routeClassTable = []routeClassEntry{
 	{"GET", "/api/agents/{task_id}/plugins/{name}/records", ClassRead, "List the records a plugin's tools kept for a task"},
 	{"GET", "/api/agents/{task_id}/plugins/{name}/records/{id}", ClassRead, "Read a record a plugin's tool kept"},
 	{"GET", "/api/agents/{task_id}/plugins/{name}/files/{id}", ClassRead, "Read a file a plugin's tool kept"},
+	{"POST", "/api/agents/{task_id}/plugins/{name}/files/{id}/stream", ClassRead, "Get a short-lived address to stream a file a plugin's tool kept"},
 	{"GET", "/api/agents/{task_id}/managed-hooks", ClassRead, "Read an agent's managed hooks: those it has, and why each other is off"},
 	{"POST", "/api/agents/{task_id}/compact", ClassChange, "Compact an agent's context with its tool's own compaction, between turns; Claude Code also takes focus instructions"},
 	{"GET", "/api/agents/interrupted", ClassRead, "List the agents a crash interrupted"},
@@ -388,6 +389,7 @@ var routeClassTable = []routeClassEntry{
 	{"GET", "/api/agents/{task_id}/review-briefing/page", ClassRead, "Read a review briefing page"},
 	{"GET", "/agent-ui-images/", ClassRead, "Read an image an agent showed"},
 	{"GET", "/agent-ui-videos/", ClassRead, "Read a video an agent showed"},
+	{"GET", "/plugin-media/", ClassRead, "Stream a file a plugin's tool kept, by a short-lived address"},
 	{"GET", "/plan-images/", ClassRead, "Read a plan's image"},
 	{"GET", "/review-images/", ClassRead, "Read a review's image"},
 

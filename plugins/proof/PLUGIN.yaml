@@ -13,9 +13,10 @@ adds:
       description: >-
         Show the operator that your work does what it claims. Use it after you
         finish or change behaviour: for each claim, the evidence they can check
-        (a command with its output, a screenshot, a link, a note) and your
-        verdict. Never a claim without evidence. Each call adds a submission;
-        earlier ones stay.
+        (a command with its output, a screenshot or video, a link, a note) and
+        your verdict. Never a claim without evidence. Each call adds a
+        submission; earlier ones stay. For a narrated walk-through, render it
+        with libretto and attach its mp4 and .manifest.json.
       store: true
       input_schema:
         type: object
@@ -77,8 +78,25 @@ adds:
                       - type: object
                         properties:
                           kind: {const: image}
-                          file: {type: string, x-legato-file: true}
+                          file: {type: string, x-legato-file: {accept: ["image/*"]}}
                           caption: {type: string, maxLength: 500}
+                        required: [kind, file]
+                      - type: object
+                        properties:
+                          kind: {const: video}
+                          file:
+                            type: string
+                            description: An mp4 or webm, such as a libretto render or a screen recording.
+                            x-legato-file: {accept: [video/mp4, video/webm], max_bytes: 536870912}
+                          caption: {type: string, maxLength: 500}
+                          poster:
+                            type: string
+                            description: A picture shown before it plays, such as libretto's .contact.png.
+                            x-legato-file: {accept: ["image/*"]}
+                          manifest:
+                            type: string
+                            description: The .manifest.json libretto render wrote beside it, for its chapters and captions.
+                            x-legato-file: {accept: [text/plain], max_bytes: 4194304}
                         required: [kind, file]
                       - type: object
                         properties:
