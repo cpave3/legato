@@ -10,8 +10,9 @@ afterEach(cleanup)
 beforeEach(() => {
   mockFetch.mockReset()
   mockFetch.mockResolvedValue({ ok: true, status: 200, json: async () => ({ text: "dictated question" }) })
-  const track = { stop: vi.fn() }
+  const track = { stop: vi.fn(), addEventListener: vi.fn() }
   vi.stubGlobal("AudioContext", class {
+    sampleRate = 16000
     destination = {}
     createMediaStreamSource() { return { connect: vi.fn(), disconnect: vi.fn() } }
     createScriptProcessor() { return { connect: vi.fn(), disconnect: vi.fn(), onaudioprocess: null } }

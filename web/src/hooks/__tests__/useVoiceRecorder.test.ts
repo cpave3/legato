@@ -27,6 +27,7 @@ describe("useVoiceRecorder", () => {
     vi.restoreAllMocks()
   })
 
+  // An app older than its stream: it records the whole of it.
   function inTheApp() {
     Object.assign(window, {
       legatoShell: { voice: 1, key: "page-key" },
@@ -49,7 +50,48 @@ describe("useVoiceRecorder", () => {
     expect(result.current.error).toMatch(/HTTPS/)
   })
 
-  it("has the Legato app record, and transcribes what it recorded", async () => {
+  it("dictates with the app's stream when it has one, and transcribes every frame", async () => {
+    Object.assign(window, {
+      legatoShell: { voice: 1, voiceStream: 1, app: "desktop", key: "page-key" },
+      ReactNativeWebView: { postMessage: (data: string) => posted.push(JSON.parse(data)) },
+    })
+    const onTranscription = vi.fn()
+    const { result } = renderHook(() => useVoiceRecorder({ baseUrl: "", transcriptionOnly: true, onTranscription }))
+
+    await act(() => result.current.start())
+    expect(posted).toEqual([{ legatoShell: "voice-stream", key: "page-key", action: "start" }])
+    appSays({ type: "stream-started" })
+    await waitFor(() => expect(result.current.state).toBe("recording"))
+    const frame = (samples: number[]) => btoa(String.fromCharCode(...new Uint8Array(Int16Array.from(samples).buffer)))
+    appSays({ type: "frame", data: frame([0, 0x3fff]) })
+    expect(result.current.levels).toHaveLength(1)
+
+    act(() => { void result.current.stop() })
+    expect(posted).toContainEqual({ legatoShell: "voice-stream", key: "page-key", action: "stop" })
+    // A frame still on its way when stop was pressed is kept.
+    appSays({ type: "frame", data: frame([-0x4000, 0x7fff]) })
+    appSays({ type: "stream-stopped" })
+
+    await waitFor(() => expect(onTranscription).toHaveBeenCalledWith("which tickets have designs"))
+    const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body))
+    expect(body.pcm).toEqual([0, 0, 0xff, 0x3f, 0x00, 0xc0, 0xff, 0x7f])
+  })
+
+  it("says what to do when the app's stream cannot start", async () => {
+    Object.assign(window, {
+      legatoShell: { voiceStream: 1, key: "page-key" },
+      ReactNativeWebView: { postMessage: (data: string) => posted.push(JSON.parse(data)) },
+    })
+    const { result } = renderHook(() => useVoiceRecorder({ baseUrl: "" }))
+
+    await act(() => result.current.start())
+    appSays({ type: "error", message: "Legato may not use the microphone. Allow it in the app's settings." })
+
+    await waitFor(() => expect(result.current.state).toBe("error"))
+    expect(result.current.error).toBe("Legato may not use the microphone. Allow it in the app's settings.")
+  })
+
+  it("has an older Legato app record, and transcribes what it recorded", async () => {
     inTheApp()
     const onTranscription = vi.fn()
     const { result } = renderHook(() => useVoiceRecorder({ baseUrl: "", transcriptionOnly: true, onTranscription }))
@@ -57,11 +99,11 @@ describe("useVoiceRecorder", () => {
     await act(() => result.current.start())
     expect(posted).toEqual([{ legatoShell: "voice", key: "page-key", action: "start" }])
     appSays({ type: "started" })
-    expect(result.current.state).toBe("recording")
+    await waitFor(() => expect(result.current.state).toBe("recording"))
     appSays({ type: "level", level: 0.6 })
     expect(result.current.levels).toEqual([0.6])
 
-    await act(() => result.current.stop())
+    act(() => { void result.current.stop() })
     expect(posted).toContainEqual({ legatoShell: "voice", key: "page-key", action: "stop" })
     expect(result.current.state).toBe("transcribing")
     appSays({ type: "audio", data: btoa("aac"), mime: "audio/mp4" })
@@ -87,7 +129,8 @@ describe("useVoiceRecorder", () => {
 
     await act(() => result.current.start())
     appSays({ type: "started" })
-    await act(() => result.current.stop())
+    await waitFor(() => expect(result.current.state).toBe("recording"))
+    act(() => { void result.current.stop() })
     const samples = [0, 0x3fff, -0x4000, 0x7fff]
     const wav = new DataView(new ArrayBuffer(44 + samples.length * 2))
     const text = (at: number, s: string) => [...s].forEach((c, i) => wav.setUint8(at + i, c.charCodeAt(0)))
@@ -109,6 +152,7 @@ describe("useVoiceRecorder", () => {
 
     await act(() => result.current.start())
     appSays({ type: "started" })
+    await waitFor(() => expect(result.current.state).toBe("recording"))
     act(() => result.current.cancel())
 
     expect(posted).toContainEqual({ legatoShell: "voice", key: "page-key", action: "cancel" })
@@ -122,7 +166,7 @@ describe("useVoiceRecorder", () => {
     await act(() => result.current.start())
     appSays({ type: "error", message: "Legato may not use the microphone." })
 
-    expect(result.current.state).toBe("error")
+    await waitFor(() => expect(result.current.state).toBe("error"))
     expect(result.current.error).toBe("Legato may not use the microphone.")
   })
 })

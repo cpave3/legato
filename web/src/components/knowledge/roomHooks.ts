@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { useSearchParams } from "react-router-dom"
-import { voiceAudio } from "../../voice/audio"
+import { microphone, microphoneMessage } from "../../lib/microphone"
 import type { RoomSocket } from "./roomSocket"
 import { fetchPairableAgents, openKnowledgeRoom, pairKnowledgeRoom, type KnowledgeRoom, type KnowledgeRoomState, type RoomVoice } from "../../lib/knowledgeRooms"
 
@@ -99,37 +99,36 @@ export function useRoomVoice() {
 }
 
 // useRoomMic streams the microphone to the room while micOn, as 16 kHz PCM
-// frames over its socket. It asks the room to listen only once the
-// microphone has started; one that cannot start, or stops, is told to
-// onVoice as mic_failed. Turning it off, or a capture superseded, says
-// nothing.
-export function useRoomMic(baseUrl: string, micOn: boolean, socket: RefObject<RoomSocket | null>, onVoice: RefObject<((voice: RoomVoice) => void) | undefined>) {
+// frames over its socket, through the shared microphone (the app's stream,
+// else the browser's; see lib/microphone.ts). It asks the room to listen
+// only once the microphone has started; one that cannot start, or stops, is
+// told to onVoice as mic_failed, in the microphone's own words, which say
+// where to allow it. Turning it off, or a capture superseded, says nothing.
+export function useRoomMic(micOn: boolean, socket: RefObject<RoomSocket | null>, onVoice: RefObject<((voice: RoomVoice) => void) | undefined>) {
   const micWanted = useRef(false)
   useEffect(() => {
     if (!micOn) return
     const failed = (text: string) => onVoice.current?.({ kind: "mic_failed", text })
-    const audio = voiceAudio(baseUrl)
-    if (!audio) {
-      failed("this page cannot use the microphone (it needs HTTPS or the app)")
-      return
-    }
+    const mic = microphone({ live: true })
     let stopped = false
-    audio.startCapture(pcm => { if (!stopped) socket.current?.sendAudio(pcm) }, () => { if (!stopped) failed("the microphone stopped") })
+    mic.start(pcm => { if (!stopped) socket.current?.sendAudio(pcm) }, {
+      onStopped: (why) => { if (!stopped) failed(why ? `the microphone stopped: ${why}` : "the microphone stopped") },
+    })
       .then(() => {
         if (stopped) return
         micWanted.current = true
         socket.current?.send({ type: "voice", on: true })
       })
-      .catch((err: Error) => { if (!stopped) failed(`the microphone could not start: ${err.message}`) })
+      .catch((err: unknown) => { if (!stopped) failed(microphoneMessage(err)) })
     return () => {
       stopped = true
       micWanted.current = false
-      audio.stopCapture()
+      mic.cancel()
       // The room's socket now, not when this began: it may have been made
       // again since, and it is the one to tell.
       // eslint-disable-next-line react-hooks/exhaustive-deps
       socket.current?.send({ type: "voice", on: false })
     }
-  }, [micOn, baseUrl, socket, onVoice])
+  }, [micOn, socket, onVoice])
   return micWanted
 }

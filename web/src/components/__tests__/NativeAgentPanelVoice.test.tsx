@@ -19,6 +19,7 @@ describe("NativeAgentPanel dictation", () => {
       return new Response("[]", { status: 200 })
     })
     vi.stubGlobal("AudioContext", class {
+      sampleRate = 16000
       destination = {}
       createMediaStreamSource() { return { connect: vi.fn(), disconnect: vi.fn() } }
       createScriptProcessor() { return { connect: vi.fn(), disconnect: vi.fn(), onaudioprocess: null } }
@@ -26,7 +27,7 @@ describe("NativeAgentPanel dictation", () => {
     })
     Object.defineProperty(navigator, "mediaDevices", {
       configurable: true,
-      value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] }) },
+      value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn(), addEventListener: vi.fn() }] }) },
     })
   })
 

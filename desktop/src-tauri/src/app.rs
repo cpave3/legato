@@ -21,7 +21,7 @@ use crate::updates;
 use crate::webauthn::{self, Attachment, ORIGIN, RP_ID};
 use crate::discovery::{Browser, Found};
 use crate::links;
-use crate::bridge::{self, PageMessage, VoiceAction, VoiceEvent};
+use crate::bridge::{self, PageMessage, StreamAction, StreamEvent, VoiceAction, VoiceEvent};
 use crate::{fido, hostline, lifecycle, screens, systrust, touchid, tray, voice, voiceclient, voicekey, voicemain, voicewidget, widgetapprovals, widgetitems, workers};
 use crate::voiceclient::{Command, Ui};
 use crate::voicekey::{Backend, Input, KeyBackend, VoiceKey};
@@ -58,6 +58,9 @@ pub struct Desktop {
     /// The recording made for a page's dictation, if one is.
     recording: Mutex<Option<Recording>>,
     recordings: std::sync::atomic::AtomicU64,
+    /// The microphone streamed to a page (a room's open mic, the Reeve), if
+    /// it is.
+    streaming: Mutex<Option<Streaming>>,
     /// Tickets the browser extension handed the app, for the shell to take.
     imports: Mutex<Vec<ImportLink>>,
     /// The key that starts talking to the Reeve.
@@ -232,7 +235,11 @@ fn make_server_view(app: &AppHandle, server: &Server, token: Option<String>, pat
         .initialization_script(&seed)
         .initialization_script(&shell_bridge)
         .initialization_script(&theme_seed)
-        .on_page_load(move |view, _| {
+        .on_page_load(move |view, load| {
+            // A page that reloads or leaves no longer listens to its stream.
+            if load.event() == tauri::webview::PageLoadEvent::Started {
+                stop_stream_for_page(view.app_handle(), &theme_server);
+            }
             // Read again: a retained page may reload long after it was made,
             // or a selection may change while its navigation is in flight.
             let script = crate::theme::page_script(&theme_origin, &view.app_handle().state::<Desktop>().store.lock().unwrap().state, Some(&theme_server));
@@ -280,6 +287,10 @@ fn make_server_view(app: &AppHandle, server: &Server, token: Option<String>, pat
                 Some(PageMessage::Enroll) => Some(json!({ "server": server_id, "kind": "enroll" })),
                 Some(PageMessage::Voice(action)) => {
                     record_for_page(&handle, &server_id, action);
+                    None
+                }
+                Some(PageMessage::VoiceStream(action)) => {
+                    stream_for_page(&handle, &server_id, action);
                     None
                 }
                 Some(PageMessage::WorkerCandidates { id }) => {
@@ -612,6 +623,114 @@ fn record_for_page(app: &AppHandle, server: &str, action: VoiceAction) {
                 tell_page(app, server, VoiceEvent::Cancelled);
             }
         }
+    }
+}
+
+/// The microphone streamed to a server's page.
+struct Streaming {
+    server: String,
+    /// Tells this stream from a later one.
+    number: u64,
+    recorder: voice::Recorder,
+}
+
+fn tell_stream(app: &AppHandle, server: &str, event: StreamEvent) {
+    if !matches!(event, StreamEvent::Frame(_)) {
+        println!("[voice] {server}: telling the page's stream {event:?}");
+    }
+    let Some(view) = app.get_webview(&webview_label(server)) else { return };
+    if let Err(e) = view.eval(bridge::stream_script(&event)) {
+        println!("[voice] {server}: the page's stream could not be told: {e}");
+    }
+}
+
+/// Whether stream number is the one streaming now.
+fn streaming_now(app: &AppHandle, number: u64) -> bool {
+    app.state::<Desktop>().streaming.lock().unwrap().as_ref().is_some_and(|s| s.number == number)
+}
+
+/// Streams the microphone to a server's page in frames of 100 ms, as the
+/// Android app does (`legato:shell-voice` events: stream-started, frame,
+/// stream-stopped, error), or stops it. One page streams at a time: a start
+/// stops another page's stream.
+fn stream_for_page(app: &AppHandle, server: &str, action: StreamAction) {
+    println!("[voice] {server}: the page asks to stream: {action:?}");
+    let desktop = app.state::<Desktop>();
+    let mut slot = desktop.streaming.lock().unwrap();
+    match action {
+        StreamAction::Start => {
+            if slot.as_ref().is_some_and(|s| s.server == server) {
+                drop(slot);
+                return tell_stream(app, server, StreamEvent::Started);
+            }
+            if let Some(other) = slot.take() {
+                drop(other.recorder);
+                tell_stream(app, &other.server, StreamEvent::Stopped);
+            }
+            let Some((program, args)) = voice::system_recorder() else {
+                drop(slot);
+                return tell_stream(app, server, StreamEvent::Error("The app records with parecord or arecord, and neither is installed. Install pulseaudio-utils or alsa-utils, then try again.".into()));
+            };
+            let number = desktop.recordings.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let mut framer = voice::Framer::of(voice::PAGE_FRAME_SAMPLES);
+            let (to, page) = (app.clone(), server.to_string());
+            let recorder = voice::Recorder::stream(program, args, move |bytes| {
+                for frame in framer.push(bytes) {
+                    if !streaming_now(&to, number) {
+                        return;
+                    }
+                    tell_stream(&to, &page, StreamEvent::Frame(frame));
+                }
+            });
+            let recorder = match recorder {
+                Ok(recorder) => recorder,
+                Err(e) => {
+                    drop(slot);
+                    return tell_stream(app, server, StreamEvent::Error(e));
+                }
+            };
+            println!("[voice] {server}: streaming with {program}");
+            *slot = Some(Streaming { server: server.into(), number, recorder });
+            drop(slot);
+            tell_stream(app, server, StreamEvent::Started);
+            // The recorder may stop by itself (the device went away): the
+            // page is told why, and that the stream stopped.
+            let (app, server) = (app.clone(), server.to_string());
+            std::thread::spawn(move || loop {
+                std::thread::sleep(LEVEL_EVERY);
+                let ended = {
+                    let desktop = app.state::<Desktop>();
+                    let mut slot = desktop.streaming.lock().unwrap();
+                    let Some(streaming) = slot.as_mut().filter(|s| s.number == number) else { return };
+                    match streaming.recorder.check() {
+                        Ok(()) => None,
+                        Err(e) => {
+                            slot.take();
+                            Some(e)
+                        }
+                    }
+                };
+                if let Some(why) = ended {
+                    tell_stream(&app, &server, StreamEvent::Error(why));
+                    return tell_stream(&app, &server, StreamEvent::Stopped);
+                }
+            });
+        }
+        StreamAction::Stop => {
+            let stopped = slot.take_if(|s| s.server == server);
+            drop(slot);
+            if stopped.is_some() {
+                tell_stream(app, server, StreamEvent::Stopped);
+            }
+        }
+    }
+}
+
+/// Stops a server's stream without telling its page, which has gone.
+fn stop_stream_for_page(app: &AppHandle, server: &str) {
+    let stopped = app.state::<Desktop>().streaming.lock().unwrap().take_if(|s| s.server == server);
+    if stopped.is_some() {
+        println!("[voice] {server}: the page left, so its stream stopped");
     }
 }
 
@@ -3047,6 +3166,7 @@ pub fn run() {
             page_trusted: Mutex::default(),
             recording: Mutex::default(),
             recordings: Default::default(),
+            streaming: Default::default(),
             imports: Mutex::default(),
             keys: Mutex::new(voicekey::Keys::new(hold_to_talk)),
             key: Mutex::new(KeyInfo { backend, choice, can_choose, key: None, talk: None, cancel: None, hold_to_talk, can_change: false, problem: None, link: VOICE_LINK }),
