@@ -615,6 +615,7 @@ func configurePlanCommands(plan *commandDef) {
 	applyCommandShapes(plan, map[string]commandShape{
 		"validate": {
 			arguments: []argumentDef{arg("markdown-file", "Plan Markdown file to validate")},
+			flags:     []commandFlag{valueFlag("task", "task-id", "Task whose designs the plan's design blocks embed; defaults to LEGATO_TASK_ID")},
 			examples:  []string{"legato plan validate plan.md", "legato plan validate .legato/plans/search/plan.md"},
 		},
 		"submit": {

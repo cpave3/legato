@@ -21,6 +21,9 @@ func TestChimeraGeneralPromptTeachesReviewCapture(t *testing.T) {
 		"legato-plan skill",
 		// Image files in plans, narration and answers
 		"assets/board.png",
+		// A screen is a design the plan embeds, not a mockup (LEG-1051)
+		"legato design submit",
+		"```design",
 		"--narration-file <path>",
 		"image file",
 		"granular reading order",

@@ -1,5 +1,6 @@
 // The blocks of a plan's Markdown that can take a comment: pure, so the
 // document and the comment box read a block the same way.
+import { designFenceName } from "../../lib/designEmbed"
 import type { PlanComment } from "../../lib/plan"
 
 type SourcePosition = { start?: { offset?: number }; end?: { offset?: number } }
@@ -38,6 +39,10 @@ function blockLabel(text: string, kind: string) {
   // Markdown that places it.
   const image = /^!\[([^\]]*)\]\([^)]*\)$/.exec(text.trim())
   if (image) return `Comment on image ${image[1] || "with no description"}`
+  // A design the plan embeds is named by its design, as an image is by
+  // what it shows; the comment is on the block, not a pin on a frame.
+  const design = designFenceName(text)
+  if (design) return `Comment on design ${design}`
   const excerpt = text.replace(/^#{1,6}\s+/, "").replace(/^[-*>+\d.)\s]+/, "").replace(/\s+/g, " ").trim().slice(0, 72)
   return `Comment on ${kind} beginning ${excerpt}`
 }

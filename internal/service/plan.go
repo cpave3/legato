@@ -132,7 +132,10 @@ type PlanView struct {
 	Plan     store.Plan         `json:"plan"`
 	Revision store.PlanRevision `json:"revision"`
 	// Images is the image files the revision's Markdown shows.
-	Images    []DocumentImage          `json:"images,omitempty"`
+	Images []DocumentImage `json:"images,omitempty"`
+	// Designs is the designs the revision's design blocks embed, each at
+	// the revision pinned when it was submitted (LEG-1051).
+	Designs   []PlanDesign             `json:"designs,omitempty"`
 	Questions []store.PlanQuestion     `json:"questions"`
 	Responses []store.PlanResponse     `json:"responses"`
 	Comments  []store.PlanComment      `json:"comments"`
@@ -281,6 +284,17 @@ func (p *PlanService) storeRevision(ctx context.Context, draft planDraft) (*Plan
 	if err != nil {
 		return nil, err
 	}
+	pins, designProblems, err := pinPlanDesigns(ctx, p.store, draft.taskID, []byte(draft.markdown))
+	if err != nil {
+		return nil, err
+	}
+	if len(designProblems) != 0 {
+		messages := make([]string, 0, len(designProblems))
+		for _, problem := range designProblems {
+			messages = append(messages, planvalidate.FormatDiagnostic(draft.label, problem))
+		}
+		return nil, fmt.Errorf("validate %s:\n%s", draft.label, strings.Join(messages, "\n"))
+	}
 	next, err := p.nextRevision(ctx, draft)
 	if err != nil {
 		return nil, err
@@ -307,7 +321,7 @@ func (p *PlanService) storeRevision(ctx context.Context, draft planDraft) (*Plan
 		Summary: draft.manifest.Summary, Status: status, LatestRevision: revisionNumber, SourceBundlePath: draft.sourcePath,
 		Kind: kind, Approval: approval, Source: next.source}
 	revision := store.PlanRevision{ID: revisionID, PlanID: planID, Revision: revisionNumber,
-		Markdown: draft.markdown, ManifestJSON: draft.manifestJSON, Images: keptImages}
+		Markdown: draft.markdown, ManifestJSON: draft.manifestJSON, Images: keptImages, Designs: encodePlanDesignPins(pins)}
 	origin := draft.origin
 	if executionID := p.proposingExecution(ctx, origin.ExecutionID); executionID != nil {
 		plan.ExecutionID, revision.ExecutionID = executionID, executionID
@@ -598,8 +612,12 @@ func (p *PlanService) PlanAt(ctx context.Context, planID string, number int) (*P
 	if origins == nil {
 		origins = []store.PlanReviewOrigin{}
 	}
+	designs, err := p.planDesigns(ctx, *revision)
+	if err != nil {
+		return nil, err
+	}
 	view := &PlanView{Plan: *plan, Revision: *revision, Questions: questions, Responses: responses, Comments: comments, Messages: messages, Origins: origins,
-		Images: p.images.list(planID, revision.Images)}
+		Images: p.images.list(planID, revision.Images), Designs: designs}
 	for _, message := range messages {
 		if images := p.images.list(planID, message.Images); len(images) > 0 {
 			if view.MessageImages == nil {

@@ -108,6 +108,19 @@ If the agent's session has ended, the decision is still kept. The page says the 
 
 `legato design feedback --json` gives the sections and frames with the notes the agent wrote, and each open comment with its frame, its point as fractions of the frame (`x` and `y` from the top left), the frame's size, the element hint, the text and the revision it was made on.
 
+## Embedding a design in a plan
+
+A [plan](/legato/using/plans/#embedding-a-design) can show a design of its task in place, so you read the screens beside the approach. After submitting the design, the agent writes a `design` block in `plan.md`:
+
+````markdown
+```design
+name: sidebar
+frames: [collapsed, expanded]
+```
+````
+
+The plan revision pins the design revision it was submitted with, and draws the named frames from the content origin, in the same sandbox as the canvas. **Open in Designs** comes back here, at that revision. Pins, comments on a frame and the design's decision stay on this page; a comment on the embed in the plan is a comment on the plan.
+
 ## Security
 
 A design is code that an agent wrote, so Legato runs it apart from everything else:

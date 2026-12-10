@@ -185,4 +185,9 @@ export async function stopScratch() {
   rmSync(state.tmuxDir, { recursive: true, force: true })
 }
 
+// scratchRun runs the scratch Legato's CLI, as an agent of its would.
+export function scratchRun(...args: string[]): string {
+  return run(scratchState(), ...args)
+}
+
 export const screenshotDir = process.env.LEGATO_E2E_SCREENSHOTS ?? join(tmpdir(), "legato-design-screenshots")

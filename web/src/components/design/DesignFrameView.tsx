@@ -1,9 +1,7 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
+import { useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
 import { cn } from "../../lib/utils"
 import { pinFraction, type DesignComment, type DesignFrame } from "../../lib/design"
-
-// How long a frame may take to load before the canvas says it has not.
-export const FRAME_LOAD_TIMEOUT_MS = 15_000
+import { useFrameLoad } from "./useFrameLoad"
 
 export interface DesignPin { comment: DesignComment; number: number; earlier: boolean }
 export interface DesignDraft { frameId: string; x: number; y: number }
@@ -72,26 +70,7 @@ function DraftAnchor({ draft, unscale, children }: { draft: DesignDraft; unscale
   )
 }
 
-// The load of the address a frame shows now. The same frame shows another
-// revision's address without being made again, and each change of address
-// is a new request: it starts again from loading. A frame whose request is
-// refused (its certificate not trusted, its server not answering) never
-// fires load, so it is late after FRAME_LOAD_TIMEOUT_MS.
-function useFrameLoad(src: string) {
-  const [load, setLoad] = useState({ src, loaded: false, late: false })
-  if (load.src !== src) setLoad({ src, loaded: false, late: false })
-  const current = load.src === src
-  const loaded = current && load.loaded
-  useEffect(() => {
-    if (loaded) return
-    const timer = setTimeout(() => setLoad(now => (now.src === src ? { ...now, late: true } : now)), FRAME_LOAD_TIMEOUT_MS)
-    return () => clearTimeout(timer)
-  }, [loaded, src])
-  const onLoad = () => setLoad(now => (now.src === src ? { ...now, loaded: true } : now))
-  return { loaded, late: current && load.late, onLoad }
-}
-
-function FrameNotLoaded({ src, fontSize }: { src: string; fontSize: number }) {
+export function FrameNotLoaded({ src, fontSize }: { src: string; fontSize: number }) {
   return (
     <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-lw-surface p-6 text-center text-lw-text-2" style={{ fontSize }}>
       <p>This frame hasn't loaded: its server may not be answering, or this window may not trust its certificate.</p>

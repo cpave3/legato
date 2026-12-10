@@ -183,3 +183,65 @@ func TestPlansListsPublishedPlansWithTheirGroup(t *testing.T) {
 		t.Fatalf("plans = %s", recorder.Body.String())
 	}
 }
+
+// A plan that embeds a design is read with the content origin its frames
+// load from, and the design pinned to the revision it had at submit.
+func TestPlanHTTPReadsEmbeddedDesignsWithTheContentOrigin(t *testing.T) {
+	t.Parallel()
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	if err := s.CreateTask(context.Background(), store.Task{ID: "task-1", Title: "Designs", Status: "Doing"}); err != nil {
+		t.Fatal(err)
+	}
+	bundle := filepath.Join(t.TempDir(), "sidebar")
+	if err := os.MkdirAll(bundle, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{
+		"design.json": `{"schema_version":1,"title":"Sidebar","frames":[{"id":"phone","name":"Phone","entry":"phone.html","width":390,"height":844}]}`,
+		"phone.html":  "<h1>Phone</h1>",
+	} {
+		if err := os.WriteFile(filepath.Join(bundle, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	designs := service.NewDesignService(s, service.NewDesignFileStore(t.TempDir()), nil)
+	design, err := designs.Submit(context.Background(), service.DesignSubmitInput{TaskID: "task-1", BundleDir: bundle})
+	if err != nil {
+		t.Fatal(err)
+	}
+	designID := design.Design.ID
+	srv := New(nil, nil, nil, "")
+	srv.SetDesignService(designs, "3081")
+	plans := service.NewPlanService(s, nil, nil)
+	srv.SetPlanService(plans)
+	path := filepath.Join(t.TempDir(), "plan.md")
+	if err := os.WriteFile(path, []byte("# Plan\n\n```design\nname: sidebar\nframes: [phone]\n```\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	view, err := plans.Submit(context.Background(), "task-1", "", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := designRequest(srv, http.MethodGet, "/api/plans/"+view.Plan.ID, "")
+	if got.Code != http.StatusOK {
+		t.Fatalf("read = %d: %s", got.Code, got.Body.String())
+	}
+	var body struct {
+		ContentOrigin string               `json:"content_origin"`
+		Designs       []service.PlanDesign `json:"designs"`
+		Revision      store.PlanRevision   `json:"revision"`
+	}
+	if err := json.Unmarshal(got.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.ContentOrigin != "http://legato.local:3081" || body.Revision.Revision != 1 {
+		t.Fatalf("body = %+v", body)
+	}
+	if len(body.Designs) != 1 || body.Designs[0].DesignID != designID || body.Designs[0].Revision != 1 || len(body.Designs[0].Frames) != 1 {
+		t.Fatalf("designs = %+v", body.Designs)
+	}
+}

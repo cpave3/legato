@@ -318,6 +318,9 @@ const chimeraGeneralPrompt = "You are a standalone coding agent launched by Lega
 	"`legato plan complete`; use the legato-plan skill for the full workflow. " +
 	"plan.md can show an image file of its own bundle, such as a screenshot of the " +
 	"screen the plan changes: `![The board today](assets/board.png)`. " +
+	"To show a screen that does not exist yet, submit a design of it with " +
+	"`legato design submit` and embed it in plan.md with a ```design block " +
+	"(`name: <design>`, optional `frames: [<frame-id>, ...]`); keep Mermaid for diagrams. " +
 	"If your session is sandboxed and you need to run the " +
 	"`legato` CLI or read host-side paths, switch that tool call to host mode; " +
 	"otherwise sandboxed calls will return \"command not found\" / \"no such file\".\n" +

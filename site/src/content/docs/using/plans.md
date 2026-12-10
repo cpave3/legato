@@ -9,7 +9,7 @@ A plan is an agent's proposal for a piece of work, written before it changes any
 
 A plan can also be a document a workflow publishes, such as a spec that a [refinement](/legato/using/workflows/#refining-an-artifact-refine) revises round by round. Such a plan needs no approval: you read it, compare its revisions and see what a critic found in each (see [Published plans](#published-plans)).
 
-A plan is a document. For screens that you want to see working, an agent submits a [design](/legato/using/designs/) instead: a canvas of live HTML frames that you pin comments on, with the same decisions.
+A plan is a document. For screens that you want to see working, an agent submits a [design](/legato/using/designs/): a canvas of live HTML frames that you pin comments on, with the same decisions. A plan can embed a design of its task, so you see the screens in the plan itself (see [Embedding a design](#embedding-a-design)).
 
 A plan is not the same as a swarm plan, which splits work between several agents (see [Swarms](/legato/using/swarms/)), or a review tour, which you read after the work is done (see [Reviews](/legato/using/reviews/)).
 
@@ -59,14 +59,39 @@ Legato checks the files and keeps a copy of them as a revision. When the agent s
 - Each question has an `id` that stays the same across revisions, a `kind` (`single_choice`, `multiple_choice` or `free_text`), a `prompt`, and optionally a `rationale`, `required`, `options` and `recommended_options`.
 - Each option has a unique `id`, a `label` and an optional `description`.
 
+### Embedding a design
+
+To show a screen, the agent submits a [design](/legato/using/designs/) of the task first (`legato design submit`), then embeds it in `plan.md` with a `design` block:
+
+````markdown
+```design
+name: sidebar
+frames: [collapsed, expanded]
+```
+````
+
+- `name` is the design's name, as `legato design submit` gave it. It must be a design of the plan's task.
+- `frames` lists the IDs of the frames to show, from the design's `design.json`, as `[a, b]` or `a, b`. Leave it out to show every frame.
+- A line that starts with `#` is a comment.
+
+`legato plan submit` and `legato plan validate` refuse a block, naming the file and the line, when the task has no design of that name or the design has no such frame.
+
+**The revision is pinned.** When the plan is submitted, each revision of the plan records the revision each design had then. Reading that plan revision later shows the design as it was, even after the agent submits the design again. When the design has a newer revision, the embed says so, with a link to it.
+
+In the web UI an embed shows the design's title and revision, and the frames it names, live and inline, at most 360 px high. They load from the design's own content origin, in a sandbox, exactly as on the Designs page; never from Legato's own address. Under each frame is its name and size.
+
+- **Open in Designs** goes to the design's canvas at the pinned revision, where you pin comments on a frame and decide on the design.
+- Click a frame to open it over the whole window, live, as you open a diagram or an image. Escape closes it.
+- A comment on an embed is a comment on the block, as on an image; pins stay on the Designs canvas.
+- A design withdrawn since is named, with no frames.
+
+The TUI shows an embed as a line: the design, its pinned revision, its frames, and the address of its canvas in the web UI.
+
 ### Diagrams and mockups
 
-`plan.md` can hold two kinds of drawing as fenced blocks:
+`plan.md` can hold a `mermaid` fenced block, drawn as a diagram. The web UI draws it; click it to see it larger. When it cannot be drawn, you see its source instead. The TUI always shows the source.
 
-- a `mermaid` block, drawn as a diagram;
-- a `wireframe` block, drawn as a [Wiremark](https://wiremark.dev) mockup of a screen.
-
-The web UI draws both. Click one to see it larger. When a drawing cannot be drawn, you see its source instead. The TUI always shows the source.
+For a screen, embed a design (above). Older plans drew screens as `wireframe` blocks, [Wiremark](https://wiremark.dev) mockups; the web UI still draws them, so those plans read as they did, but `legato plan validate` warns that a design is better for a new one.
 
 Check a plan before you submit it:
 
@@ -74,7 +99,7 @@ Check a plan before you submit it:
 legato plan validate .legato/plans/search/plan.md
 ```
 
-It prints `Plan is valid.`, or lists every error with its line and exits with status `2`. It needs no task. The first time it runs, it uses Node and npm to install the Mermaid and Wiremark parsers into your user cache; when Node is missing or the install fails, it exits with status `6`. `legato plan submit` runs the same checks.
+It prints `Plan is valid.`, or lists every error with its line and exits with status `2`. It needs no task unless the plan embeds a design: then it checks the design against the task's (`--task`, else `LEGATO_TASK_ID` inside an agent session). The first time it checks a `mermaid` or `wireframe` block, it uses Node and npm to install the Mermaid and Wiremark parsers into your user cache; when Node is missing or the install fails, it exits with status `6`. `legato plan submit` runs the same checks.
 
 ### Image files
 
@@ -87,7 +112,7 @@ A plan can show image files: a screenshot of the screen it changes, a mockup, a 
 A path with no scheme names a file of the bundle. `legato plan submit` and `legato plan validate` refuse the plan, and name the file and the line, when the file:
 
 - is missing, or is not inside the bundle (an absolute path, a path that climbs out, a link that leads out). Because a plan shows only files of its own bundle, the bundle is complete by itself and shows its images in any Markdown preview;
-- is not PNG, JPEG, GIF, WebP or BMP by its content. The file name does not count. SVG is refused, because it is a document: use a `mermaid` or `wireframe` block for a drawing;
+- is not PNG, JPEG, GIF, WebP or BMP by its content. The file name does not count. SVG is refused, because it is a document: use a `mermaid` block for a drawing, or a design for a screen;
 - is larger than 25 MiB, or is one of more than 60.
 
 An image at a web address (`https://…`) is not a file of the plan. Your browser loads it from that address when you read the plan.
@@ -153,9 +178,10 @@ Each row shows the kind, the task, the status, the revision and when the plan wa
 
 - **Questions.** Answer the agent's questions in the plan. You cannot approve until every required one has an answer.
 - **Kinds and revisions.** The kind is beside the title, and **Revision** and **Compare with** below it (see [Revisions and the diff](#revisions-and-the-diff)).
-- **Comments.** Select any text, a diagram or an image, and comment on it. A comment on a diagram or an image is about the whole block. Comments are drafts until you request changes. Write a comment about the plan as a whole in **General comment**; it shows under **General feedback** at the end of the plan.
+- **Comments.** Select any text, a diagram, an image or a design, and comment on it. A comment on a diagram, an image or a design is about the whole block. Comments are drafts until you request changes. Write a comment about the plan as a whole in **General comment**; it shows under **General feedback** at the end of the plan.
 - **Q&A.** Ask the agent a question about the plan in **Ask the agent**. It answers in the conversation beside the plan, without a new revision. When the agent is not running, the question is kept and you see a warning.
 - **Images.** An image is drawn in place. Click it, or press Enter on it, to see it over the whole window, with the plan's other images to step through.
+- **Designs.** A design the plan embeds shows its frames in place; click one to open it large, or **Open in Designs** for its canvas (see [Embedding a design](#embedding-a-design)).
 - **Decision.** Choose **Approve**, **Request changes** or **Reject**. A rejected plan offers **Reopen**.
 
 ## Reading a plan in the TUI
@@ -175,14 +201,14 @@ Press `P` on the board to open the plan queue. Select a plan with `j` and `k` an
 | `o` | Reopen |
 | Esc, `q` | Back to the queue |
 
-The TUI comments on paragraphs or on the plan as a whole; it does not select arbitrary text as the web UI does. It shows diagrams and mockups as their source, and an image as its alt text and path.
+The TUI comments on paragraphs or on the plan as a whole; it does not select arbitrary text as the web UI does. It shows diagrams and mockups as their source, an image as its alt text and path, and an embedded design as a line naming it, its revision and frames, with the address of its canvas in the web UI.
 
 ## Commands
 
 Agents use these; you rarely need them. The [CLI reference](/legato/reference/cli/) has every flag.
 
 ```text
-legato plan validate <markdown-file>
+legato plan validate <markdown-file> [--task ID]
 legato plan submit <directory|markdown-file> [--task ID] [--name NAME] [--kind KIND] [--no-approval] [--review-pass ID] [--finding ID]...
 legato plan show --json [--task ID] [--name NAME]
 legato plan feedback --json [--task ID] [--name NAME]

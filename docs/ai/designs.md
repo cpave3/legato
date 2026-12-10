@@ -99,6 +99,10 @@ A task's designs are also in `GET /api/tasks/{id}/activity` as `designs` (ID, na
 
 The task detail lists the task's designs on its metadata line: name, status, revision, open comments and the web link (`<web URL>/designs/<id>`) when the web UI's address is known. There is no canvas in the TUI.
 
+### Embedded in plans
+
+A plan's `design` block embeds a design of its task, pinned to the revision it had when the plan revision was submitted (LEG-1051). See [Plans](plans.md) § Design embeds. The plan page loads the frames from this content origin with the canvas's sandbox; pins and the design's decision stay on its canvas. Withdrawing a design leaves plans that embed it naming it with no frames.
+
 ### Not in v1
 
-Share links and their origin, pins from the browser extension (Scope), export, design systems, people editing a design, rendering thumbnails (the agent may include PNGs), and merging designs with plans.
+Share links and their origin, pins from the browser extension (Scope), export, design systems, people editing a design, rendering thumbnails (the agent may include PNGs), and embedding designs anywhere but plans.

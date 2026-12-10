@@ -1,9 +1,9 @@
-import { createContext, memo, useContext, type ReactNode } from "react"
+import { createContext, isValidElement, memo, useContext, type ReactNode } from "react"
 import ReactMarkdown, { type Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { MessageSquarePlus } from "lucide-react"
 import type { ItemImage } from "../../lib/agentUi"
-import type { PlanComment } from "../../lib/plan"
+import type { PlanComment, PlanDesign } from "../../lib/plan"
 import { DocumentImage, DocumentImages } from "../DocumentImages"
 import { VisualMarkdownPre } from "../VisualMarkdownPre"
 import { blockThreads, commentState, remarkOutermostBlocks, sourceBlock, type MarkdownNode, type SelectedBlock } from "./planBlocks"
@@ -11,6 +11,7 @@ import { findingFilterLabels, findingFilters, revisionComments, type FindingFilt
 import { SectionLabel } from "../ui/SectionLabel"
 import type { BlockEvents } from "./useBlockSelection"
 import { CommentList, CriticFinding } from "./PlanComments"
+import { PlanDesignEmbed } from "./PlanDesignEmbed"
 
 type UpdateComment = (comment: PlanComment, body: string) => Promise<void>
 
@@ -23,6 +24,9 @@ type PlanRenderContextValue = {
   // onUpdateComment is missing where comments are read-only (an earlier revision).
   onUpdateComment?: UpdateComment
   events: BlockEvents
+  // The designs the revision embeds and the origin their frames load from.
+  designs: PlanDesign[]
+  designOrigin: string
 }
 
 const PlanRenderContext = createContext<PlanRenderContextValue | null>(null)
@@ -64,6 +68,23 @@ function BlockFrame({ block, context, children }: { block: SelectedBlock; contex
   </div>
 }
 
+// designCodeSource is a `design` fence's text, else null.
+function designCodeSource(children: ReactNode) {
+  if (!isValidElement<{ className?: string; children?: ReactNode }>(children)) return null
+  if (!/^language-design(?:\s|$)/i.test(children.props.className ?? "")) return null
+  const source = children.props.children
+  return typeof source === "string" ? source : null
+}
+
+// PlanPre is a fenced block: a design the plan embeds, else a diagram, a
+// mockup or code.
+function PlanPre({ children }: { children?: ReactNode }) {
+  const context = useContext(PlanRenderContext)
+  const design = designCodeSource(children)
+  if (design !== null && context) return <PlanDesignEmbed source={design} designs={context.designs} origin={context.designOrigin}/>
+  return <VisualMarkdownPre>{children}</VisualMarkdownPre>
+}
+
 function PlanMarkdownBlock({ node, kind, children }: { node?: unknown; kind: string; children: ReactNode }) {
   const context = useContext(PlanRenderContext)
   if (!context) throw new Error("PlanMarkdownBlock must be rendered inside PlanRenderContext")
@@ -84,7 +105,7 @@ const planMarkdownComponents: Components = {
   p: props => <PlanMarkdownBlock node={props.node} kind="paragraph"><p className="my-3 text-lw-text">{props.children}</p></PlanMarkdownBlock>,
   li: ({ children }) => <li className="ml-5 list-item">{children}</li>,
   blockquote: props => <PlanMarkdownBlock node={props.node} kind="blockquote"><blockquote className="my-3 border-l-2 border-lw-line-strong pl-3 text-lw-text-2">{props.children}</blockquote></PlanMarkdownBlock>,
-  pre: props => <PlanMarkdownBlock node={props.node} kind="code block"><VisualMarkdownPre>{props.children}</VisualMarkdownPre></PlanMarkdownBlock>,
+  pre: props => <PlanMarkdownBlock node={props.node} kind="code block"><PlanPre>{props.children}</PlanPre></PlanMarkdownBlock>,
   tr: ({ children }) => <div role="row" className="grid grid-flow-col border-b border-lw-line">{children}</div>,
   ul: props => <PlanMarkdownBlock node={props.node} kind="list"><ul className="my-3 list-disc">{props.children}</ul></PlanMarkdownBlock>,
   ol: props => <PlanMarkdownBlock node={props.node} kind="list"><ol className="my-3 list-decimal">{props.children}</ol></PlanMarkdownBlock>,
@@ -97,6 +118,8 @@ const planMarkdownComponents: Components = {
   img: ({ src, alt }) => <DocumentImage src={src} alt={alt} />,
 }
 
+const noDesigns: PlanDesign[] = []
+
 function FindingFilterButtons({ count, filter, onFilter }: { count: number; filter: FindingFilter; onFilter: (filter: FindingFilter) => void }) {
   return <div role="group" aria-label="Show the critic's findings" className="mb-4 flex flex-wrap items-center gap-1 text-xs">
     <span className="mr-1 text-lw-text-2">Critic's findings ({count})</span>
@@ -106,9 +129,13 @@ function FindingFilterButtons({ count, filter, onFilter }: { count: number; filt
 
 // PlanDocument is one revision's Markdown with its comments and findings.
 // It is memoised: typing in the side panel must not draw it again.
-export const PlanDocument = memo(function PlanDocument({ markdown, images, revisionID, comments, findingFilter, onFindingFilter, selectedBlock, onUpdateComment, events }: {
+export const PlanDocument = memo(function PlanDocument({ markdown, images, designs = noDesigns, designOrigin = "", revisionID, comments, findingFilter, onFindingFilter, selectedBlock, onUpdateComment, events }: {
   markdown: string
   images: ItemImage[]
+  // designs are those the revision's design blocks embed, pinned at submit
+  // (LEG-1051); their frames load from designOrigin, the content origin.
+  designs?: PlanDesign[]
+  designOrigin?: string
   revisionID: string
   comments: PlanComment[]
   findingFilter: FindingFilter
@@ -119,7 +146,7 @@ export const PlanDocument = memo(function PlanDocument({ markdown, images, revis
   events: BlockEvents
 }) {
   const shown = revisionComments(comments, revisionID, findingFilter)
-  const renderContext = { markdown, anchoredComments: shown.anchored, anchoredFindings: shown.anchoredFindings, selectedBlock, onUpdateComment, events }
+  const renderContext = { markdown, anchoredComments: shown.anchored, anchoredFindings: shown.anchoredFindings, selectedBlock, onUpdateComment, events, designs, designOrigin }
 
   return <PlanRenderContext.Provider value={renderContext}><div data-plan-document>
     {shown.findingCount > 0 && <FindingFilterButtons count={shown.findingCount} filter={findingFilter} onFilter={onFindingFilter}/>}

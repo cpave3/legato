@@ -55,6 +55,6 @@ export function PlanPage() {
   >
     {compareWith
       ? <RevisionDiff shown={revision.revision} markdown={revision.markdown} compareWith={compareWith} revisions={revisions.data} error={revisions.error}/>
-      : <PlanDocument markdown={revision.markdown} images={images} revisionID={revision.id} comments={feedback.comments} findingFilter={findingFilter} onFindingFilter={setFindingFilter} selectedBlock={selection.selectedBlock} onUpdateComment={viewingLatest ? feedback.editComment : undefined} events={selection.events}/>}
+      : <PlanDocument markdown={revision.markdown} images={images} designs={data.designs} designOrigin={data.content_origin} revisionID={revision.id} comments={feedback.comments} findingFilter={findingFilter} onFindingFilter={setFindingFilter} selectedBlock={selection.selectedBlock} onUpdateComment={viewingLatest ? feedback.editComment : undefined} events={selection.events}/>}
   </DetailPage>
 }
