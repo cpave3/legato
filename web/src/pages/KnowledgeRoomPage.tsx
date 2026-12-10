@@ -43,6 +43,7 @@ function Room({ baseUrl, path }: { baseUrl: string; path: string }) {
   const [railOpen, setRailOpen] = useState(false)
   const [preview, setPreview] = useState(false)
   const [text, setText] = useState("")
+  const [refused, setRefused] = useState("")
   const readOnly = Boolean(state?.closing) || connection === "closed"
 
   const close = async () => {
@@ -64,7 +65,7 @@ function Room({ baseUrl, path }: { baseUrl: string; path: string }) {
         {words && <span role="status" aria-live="polite"><Chip tone={words.tone}>{words.text}</Chip></span>}
         {state && outsideRecently(state, now) && <Chip tone="notice">Changed outside the room · merged</Chip>}
       </>} />}
-    actions={room && <RoomActions url={room.url} micOn={voice.micOn} onTalk={voice.toggle} talkOff={readOnly} preview={preview} onPreview={() => setPreview(on => !on)}
+    actions={room && <RoomActions url={room.url} micOn={voice.micOn} onTalk={voice.toggle} talkOff={readOnly && !voice.micOn} preview={preview} onPreview={() => setPreview(on => !on)}
       railOpen={railOpen} onRail={() => setRailOpen(true)} closing={Boolean(state?.closing)} onClose={() => void close()} />} />
 
   if (error) {
@@ -77,6 +78,7 @@ function Room({ baseUrl, path }: { baseUrl: string; path: string }) {
     {header}
     {closeError && <RoomNotice variant="error">Could not close the room: {closeError}</RoomNotice>}
     {state?.save_error && <RoomNotice variant="error">The page could not be saved: {state.save_error}. Your edits are kept in the room; mend the text and it saves.</RoomNotice>}
+    {refused && <RoomNotice variant="error">The room refused your last edit: {refused}. Change the text (Undo, say) to send it again.</RoomNotice>}
     {connection === "closed" && <RoomNotice variant="info">This room was closed. Open the page again to edit it.</RoomNotice>}
     {pairing.pairError && <RoomNotice variant="error">Could not pair the agent: {pairing.pairError}</RoomNotice>}
     {pairing.notice && <RoomNotice variant="info">{pairing.notice}</RoomNotice>}
@@ -92,7 +94,7 @@ function Room({ baseUrl, path }: { baseUrl: string; path: string }) {
         <div className={preview ? "hidden" : "min-h-0 flex-1 px-4 sm:px-6"}>
           <Suspense fallback={<LoadingState label="Loading the editor…" />}>
             <RoomEditor baseUrl={baseUrl} room={room} label={`${room.title}, Markdown`} readOnly={readOnly} agentName={state?.paired_title ?? ""}
-              onState={setState} onConnection={setConnection} micOn={voice.micOn} onVoice={voice.onVoice} onRemote={voice.onRemote} onText={setText} />
+              onState={setState} onConnection={setConnection} micOn={voice.micOn && !readOnly} onVoice={voice.onVoice} onRemote={voice.onRemote} onText={setText} onRefused={setRefused} />
           </Suspense>
         </div>
       </div>

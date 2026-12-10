@@ -5,7 +5,7 @@ import type { RoomOut } from "../../../lib/knowledgeRooms"
 import { LastEdit, RoomSync } from "../roomSync"
 
 // An editor without a view: the state, and what the sync dispatches.
-function editor(text: string, version = 0, clientID = "tab-a") {
+function editor(text: string, version = 0, clientID = "tab-a", refusals: string[] = []) {
   let state = EditorState.create({ doc: text, extensions: [collab({ startVersion: version, clientID })] })
   const sent: unknown[] = []
   const socket = { open: true }
@@ -16,6 +16,7 @@ function editor(text: string, version = 0, clientID = "tab-a") {
       return socket.open
     },
     getState: () => state,
+    onRefused: error => refusals.push(error),
     dispatch: (spec: TransactionSpec | Transaction) => { state = "startState" in spec ? spec.state : state.update(spec).state },
     onRemote: (kind, ranges) => ranges.forEach(r => authors.push({ kind, ...r })),
   })
@@ -98,12 +99,21 @@ describe("RoomSync when things go wrong", () => {
     expect(e.sent).toHaveLength(2)
   })
 
-  it("pushes again after a refused push, and after one whose updates came first", () => {
-    const e = editor("Hello\n")
+  it("does not send a refused push again until the editor changes it, and says why", () => {
+    const refusals: string[] = []
+    const e = editor("Hello\n", 0, "tab-a", refusals)
     e.type(5, 5, "!")
     e.sync.handle({ type: "error", error: "page_too_large" })
     e.sync.handle({ type: "pushed", accepted: false, version: 0 })
-    expect(e.sent[1]).toEqual({ type: "push", version: 0, updates: [{ client_id: "tab-a", changes: [5, [0, "!"], 1] }] })
+    expect(e.sent).toHaveLength(1)
+    expect(refusals).toEqual(["page_too_large"])
+    e.type(6, 6, "?")
+    expect(e.sent).toHaveLength(2)
+    e.sync.handle({ type: "pushed", accepted: true, version: 1 })
+    expect(refusals).toEqual(["page_too_large", ""])
+  })
+
+  it("pushes again after one whose updates came first", () => {
 
     const f = editor("Hello\n")
     f.type(5, 5, "!")

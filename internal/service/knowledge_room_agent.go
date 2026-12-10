@@ -281,7 +281,7 @@ func (r *KnowledgeRooms) SetSelection(ctx context.Context, id string, from, to i
 // no longer fits.
 func (r *KnowledgeRooms) selected(ctx context.Context, room store.KnowledgeRoom) string {
 	var sel roomSelection
-	if room.Selection == "" || json.Unmarshal([]byte(room.Selection), &sel) != nil {
+	if room.Selection == "" || json.Unmarshal([]byte(room.Selection), &sel) != nil || sel.Version > room.Version {
 		return ""
 	}
 	updates, err := r.allUpdatesSince(ctx, room.ID, sel.Version)
@@ -289,6 +289,9 @@ func (r *KnowledgeRooms) selected(ctx context.Context, room store.KnowledgeRoom)
 		return ""
 	}
 	for _, u := range updates {
+		if u.Version > room.Version {
+			break // later than the text it is read from
+		}
 		cs, err := changeset.FromJSON([]byte(u.Changes))
 		if err != nil {
 			return ""

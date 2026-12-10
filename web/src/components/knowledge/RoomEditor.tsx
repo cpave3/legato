@@ -117,6 +117,9 @@ interface RoomEditorProps {
   onVoice?: (voice: RoomVoice) => void
   // onText is told the text as it changes (for the preview).
   onText?: (text: string) => void
+  // onRefused is told why the room refused an edit, and "" once it takes
+  // one again.
+  onRefused?: (error: string) => void
 }
 
 // SELECTION_EVERY is how often, at most, the operator's selection is sent.
@@ -126,12 +129,12 @@ const SELECTION_EVERY = 400
 // extension, kept in step with the room over its socket, connecting again
 // from the version it has when the socket drops. Another writer's change
 // is marked for a few seconds.
-export default function RoomEditor({ baseUrl, room, label, readOnly, agentName, onState, onConnection, onRemote, micOn = false, onVoice, onText }: RoomEditorProps) {
+export default function RoomEditor({ baseUrl, room, label, readOnly, agentName, onState, onConnection, onRemote, micOn = false, onVoice, onText, onRefused }: RoomEditorProps) {
   const host = useRef<HTMLDivElement>(null)
-  const callbacks = useRef({ onState, onConnection, onRemote, onText, agentName })
+  const callbacks = useRef({ onState, onConnection, onRemote, onText, agentName, onRefused })
   const voiceCallback = useRef(onVoice)
   useLayoutEffect(() => {
-    callbacks.current = { onState, onConnection, onRemote, onText, agentName }
+    callbacks.current = { onState, onConnection, onRemote, onText, agentName, onRefused }
     voiceCallback.current = onVoice
   })
   const socketRef = useRef<RoomSocket | null>(null)
@@ -167,6 +170,7 @@ export default function RoomEditor({ baseUrl, room, label, readOnly, agentName, 
       send: msg => socket.send(msg),
       getState: () => view.state,
       dispatch: tr => view.dispatch(tr),
+      onRefused: error => callbacks.current.onRefused?.(error),
       onRemote: (kind, ranges, author, tr) => {
         const until = Date.now() + MARK_FOR
         const name = callbacks.current.agentName || "Agent"

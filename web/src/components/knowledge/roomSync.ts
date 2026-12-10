@@ -12,6 +12,9 @@ export interface RoomSyncOptions {
   send: (msg: RoomIn) => boolean
   getState: () => EditorState
   dispatch: (tr: TransactionSpec | Transaction) => void
+  // onRefused is told why the room refused this editor's push, and "" once
+  // a push is taken again.
+  onRefused?: (error: string) => void
   // onRemote is told where another writer's update landed in the new text.
   onRemote?: (kind: string, ranges: { from: number; to: number }[], author?: string, tr?: Transaction) => void
 }
@@ -28,6 +31,9 @@ export class RoomSync {
   // receiving is true while the room's updates are being applied: the
   // editor's own changes are pushed once they all are.
   private receiving = false
+  // refused is the push the room last refused, as sent: it is not sent
+  // again as it is, only once the editor changes it or connects again.
+  private refused = ""
 
   private readonly opts: RoomSyncOptions
 
@@ -45,14 +51,22 @@ export class RoomSync {
     this.awaiting = -1
     const updates = sendableUpdates(state)
     if (updates.length === 0) return
-    this.inFlight = this.opts.send({ type: "push", version, updates: updates.map(u => ({ client_id: u.clientID, changes: u.changes.toJSON() })) })
+    const push = { type: "push" as const, version, updates: updates.map(u => ({ client_id: u.clientID, changes: u.changes.toJSON() })) }
+    const signature = JSON.stringify(push)
+    if (signature === this.refused) return
+    this.last = signature
+    this.inFlight = this.opts.send(push)
   }
+
+  // last is the push on its way, as sent, to remember if it is refused.
+  private last = ""
 
   // reset forgets a push on its way, for a socket that connected again: its
   // answer, if any, went with the old one.
   reset(): void {
     this.inFlight = false
     this.awaiting = -1
+    this.refused = ""
   }
 
   handle(msg: RoomOut): void {
@@ -62,6 +76,10 @@ export class RoomSync {
         const synced = getSyncedVersion(this.opts.getState())
         if (msg.accepted) {
           this.awaiting = msg.version
+          if (this.refused) {
+            this.refused = ""
+            this.opts.onRefused?.("")
+          }
         } else if (msg.version > synced) {
           // The room has updates this editor lacks: take them, then push.
           this.opts.send({ type: "pull", version: synced })
@@ -71,8 +89,11 @@ export class RoomSync {
         return
       }
       case "error":
-        // The room refused a push; its pushed answer follows. Nothing waits.
+        // The room refused the push; its pushed answer follows. The same
+        // push is not sent again: it would be refused again.
         this.inFlight = false
+        this.refused = this.last
+        this.opts.onRefused?.(msg.error)
         return
       case "updates":
         this.receiving = true

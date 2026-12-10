@@ -465,6 +465,8 @@ func (r *KnowledgeRooms) save(ctx context.Context, room store.KnowledgeRoom) err
 			if cerr := r.db.ClearKnowledgeRoomClosing(ctx, room.ID); cerr != nil {
 				return cerr
 			}
+			// Its editors may edit again now, whether or not the error is new.
+			r.opt.Changed(room.ID)
 		}
 		return r.failed(ctx, room, err)
 	}
