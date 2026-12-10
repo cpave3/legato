@@ -97,6 +97,20 @@ func pinPlanDesigns(ctx context.Context, s *store.Store, taskID string, markdown
 	return pins, problems, nil
 }
 
+// draftDesignPins pins the designs a draft embeds, or refuses it with each
+// problem at its line.
+func (p *PlanService) draftDesignPins(ctx context.Context, draft planDraft) ([]planDesignPin, error) {
+	pins, problems, err := pinPlanDesigns(ctx, p.store, draft.taskID, []byte(draft.markdown))
+	if err != nil || len(problems) == 0 {
+		return pins, err
+	}
+	messages := make([]string, 0, len(problems))
+	for _, problem := range problems {
+		messages = append(messages, planvalidate.FormatDiagnostic(draft.label, problem))
+	}
+	return nil, fmt.Errorf("validate %s:\n%s", draft.label, strings.Join(messages, "\n"))
+}
+
 // encodePlanDesignPins is the designs column of a revision: empty for none.
 func encodePlanDesignPins(pins []planDesignPin) string {
 	if len(pins) == 0 {

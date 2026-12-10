@@ -1,6 +1,7 @@
-import { isValidElement, useCallback, useSyncExternalStore, type ReactNode } from "react"
+import { useCallback, useSyncExternalStore, type ReactNode } from "react"
 
 import { appTheme, subscribeTheme } from "../lib/appTheme"
+import { fencedSource } from "../lib/fencedSource"
 import { mermaidConfig } from "../lib/agentUi"
 import { useRenderedDiagram } from "./useRenderedDiagram"
 
@@ -26,15 +27,8 @@ function loadMermaid() {
   })
 }
 
-function mermaidCodeSource(children: ReactNode) {
-  if (!isValidElement<{ className?: string; children?: ReactNode }>(children)) return null
-  if (!/^language-mermaid(?:\s|$)/i.test(children.props.className ?? "")) return null
-  const source = children.props.children
-  return typeof source === "string" ? source : null
-}
-
 export function MermaidMarkdownPre({ children, fallbackClassName = "my-3 overflow-x-auto rounded bg-[var(--theme-canvas,rgba(0,0,0,0.4))] p-3" }: { children?: ReactNode; fallbackClassName?: string }) {
-  const source = mermaidCodeSource(children)
+  const source = fencedSource(children, "mermaid")
   return source === null
     ? <pre className={fallbackClassName}>{children}</pre>
     : <MermaidDiagram source={source}/>

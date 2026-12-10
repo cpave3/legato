@@ -1,8 +1,9 @@
-import { createContext, isValidElement, memo, useContext, type ReactNode } from "react"
+import { createContext, memo, useContext, type ReactNode } from "react"
 import ReactMarkdown, { type Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { MessageSquarePlus } from "lucide-react"
 import type { ItemImage } from "../../lib/agentUi"
+import { fencedSource } from "../../lib/fencedSource"
 import type { PlanComment, PlanDesign } from "../../lib/plan"
 import { DocumentImage, DocumentImages } from "../DocumentImages"
 import { VisualMarkdownPre } from "../VisualMarkdownPre"
@@ -68,19 +69,11 @@ function BlockFrame({ block, context, children }: { block: SelectedBlock; contex
   </div>
 }
 
-// designCodeSource is a `design` fence's text, else null.
-function designCodeSource(children: ReactNode) {
-  if (!isValidElement<{ className?: string; children?: ReactNode }>(children)) return null
-  if (!/^language-design(?:\s|$)/i.test(children.props.className ?? "")) return null
-  const source = children.props.children
-  return typeof source === "string" ? source : null
-}
-
 // PlanPre is a fenced block: a design the plan embeds, else a diagram, a
 // mockup or code.
 function PlanPre({ children }: { children?: ReactNode }) {
   const context = useContext(PlanRenderContext)
-  const design = designCodeSource(children)
+  const design = fencedSource(children, "design")
   if (design !== null && context) return <PlanDesignEmbed source={design} designs={context.designs} origin={context.designOrigin}/>
   return <VisualMarkdownPre>{children}</VisualMarkdownPre>
 }

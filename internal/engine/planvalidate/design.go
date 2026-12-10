@@ -89,48 +89,46 @@ func ParseDesignEmbed(body string) (DesignEmbed, []Diagnostic) {
 	var embed DesignEmbed
 	var problems []Diagnostic
 	seen := map[string]bool{}
-	fail := func(line int, format string, args ...any) {
-		problems = append(problems, Diagnostic{Line: line, Message: fmt.Sprintf(format, args...)})
-	}
 	for i, raw := range strings.Split(strings.TrimRight(body, "\n"), "\n") {
-		line := i + 1
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-		key, value, ok := strings.Cut(trimmed, ":")
-		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
-		if !ok || key == "" {
-			fail(line, "write each line as key: value, such as name: sidebar")
-			continue
-		}
-		if seen[key] {
-			fail(line, "%s is given twice", key)
-			continue
-		}
-		seen[key] = true
-		switch key {
-		case "name":
-			if !designNameRE.MatchString(value) {
-				fail(line, "%q is not a design name: the name `legato design submit` gave it", value)
-				continue
-			}
-			embed.Name = value
-		case "frames":
-			frames, problem := designFrameList(value)
-			if problem != "" {
-				fail(line, "%s", problem)
-				continue
-			}
-			embed.Frames = frames
-		default:
-			fail(line, "unknown field %q: a design block has name and frames", key)
+		if problem := embed.readLine(strings.TrimSpace(raw), seen); problem != "" {
+			problems = append(problems, Diagnostic{Line: i + 1, Message: problem})
 		}
 	}
 	if embed.Name == "" && len(problems) == 0 {
-		fail(0, "a design block needs name: the design's name")
+		problems = append(problems, Diagnostic{Message: "a design block needs name: the design's name"})
 	}
 	return embed, problems
+}
+
+// readLine reads one line of a design block into the embed, and says what
+// is wrong with it, "" when nothing is.
+func (embed *DesignEmbed) readLine(line string, seen map[string]bool) string {
+	if line == "" || strings.HasPrefix(line, "#") {
+		return ""
+	}
+	key, value, ok := strings.Cut(line, ":")
+	key, value = strings.TrimSpace(key), strings.TrimSpace(value)
+	switch {
+	case !ok || key == "":
+		return "write each line as key: value, such as name: sidebar"
+	case seen[key]:
+		return key + " is given twice"
+	}
+	seen[key] = true
+	switch key {
+	case "name":
+		if !designNameRE.MatchString(value) {
+			return fmt.Sprintf("%q is not a design name: the name `legato design submit` gave it", value)
+		}
+		embed.Name = value
+	case "frames":
+		frames, problem := designFrameList(value)
+		embed.Frames = frames
+		return problem
+	default:
+		return fmt.Sprintf("unknown field %q: a design block has name and frames", key)
+	}
+	return ""
 }
 
 // designFrameList reads `[a, b]` or `a, b` as frame IDs.

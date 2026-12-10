@@ -18,46 +18,18 @@ import (
 // each error at its line. Only a design block needs the task and the store
 // (LEG-1051); a plan without one validates with no configuration at all.
 func runPlanValidate(args []string) int {
-	var path, taskID string
-	for i := 0; i < len(args); i++ {
-		switch arg := args[i]; {
-		case arg == "--task" && i+1 < len(args):
-			taskID = args[i+1]
-			i++
-		case strings.HasPrefix(arg, "--task="):
-			taskID = strings.TrimPrefix(arg, "--task=")
-		case path == "" && !strings.HasPrefix(arg, "-"):
-			path = arg
-		default:
-			path = ""
-			i = len(args)
-		}
-	}
+	path, taskID := planValidateArgs(args)
 	if path == "" {
 		fmt.Fprintln(os.Stderr, "usage: legato plan validate <markdown-file> [--task <task-id>]")
 		return exitUsage
 	}
-	if taskID == "" {
-		taskID = os.Getenv("LEGATO_TASK_ID")
+	markdown, code := readPlanMarkdown(path)
+	if code != 0 {
+		return code
 	}
-	markdown, err := os.ReadFile(path)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "error: read plan Markdown: %v\n", err)
-		return exitUsage
-	}
-	if strings.TrimSpace(string(markdown)) == "" {
-		fmt.Fprintln(os.Stderr, "error: plan Markdown must not be empty")
-		return exitUsage
-	}
-	diagnostics, err := planvalidate.Validate(markdown, planvalidate.Options{})
-	if err != nil {
-		var dependency *planvalidate.DependencyError
-		if errors.As(err, &dependency) {
-			fmt.Fprintf(os.Stderr, "error: %v\n", err)
-			return exitDependency
-		}
-		fmt.Fprintf(os.Stderr, "error: validate plan Markdown: %v\n", err)
-		return exitInternal
+	diagnostics, code := planVisualProblems(markdown)
+	if code != 0 {
+		return code
 	}
 	// The image files the plan names are files of its bundle, which is
 	// the folder the Markdown is in.
@@ -73,19 +45,75 @@ func runPlanValidate(args []string) int {
 		}
 		return exitUsage
 	}
-	// Wireframe blocks still render, so old plans show; a new screen is a
-	// design, embedded with a design block.
-	blocks, _ := planvalidate.Extract(markdown)
-	for _, block := range blocks {
-		if block.Kind == planvalidate.Wireframe {
-			fmt.Fprintf(os.Stderr, "warning: %s\n", planvalidate.FormatDiagnostic(path, planvalidate.Diagnostic{
-				Kind: block.Kind, Index: block.Index, Line: block.Line - 1,
-				Message: "prefer a design for a screen: submit one with legato design submit and embed it with a design block; wireframe blocks still render",
-			}))
-		}
-	}
+	warnWireframes(path, markdown)
 	fmt.Fprintln(os.Stdout, "Plan is valid.")
 	return 0
+}
+
+// planValidateArgs reads the Markdown file and --task (else
+// LEGATO_TASK_ID); an argument it does not know leaves the path empty.
+func planValidateArgs(args []string) (path, taskID string) {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "--task" && i+1 < len(args):
+			i++
+			taskID = args[i]
+		case strings.HasPrefix(arg, "--task="):
+			taskID = strings.TrimPrefix(arg, "--task=")
+		case path == "" && !strings.HasPrefix(arg, "-"):
+			path = arg
+		default:
+			return "", ""
+		}
+	}
+	if taskID == "" {
+		taskID = os.Getenv("LEGATO_TASK_ID")
+	}
+	return path, taskID
+}
+
+func readPlanMarkdown(path string) ([]byte, int) {
+	markdown, err := os.ReadFile(path)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: read plan Markdown: %v\n", err)
+		return nil, exitUsage
+	}
+	if strings.TrimSpace(string(markdown)) == "" {
+		fmt.Fprintln(os.Stderr, "error: plan Markdown must not be empty")
+		return nil, exitUsage
+	}
+	return markdown, 0
+}
+
+// planVisualProblems checks the Mermaid and Wiremark blocks with Node.
+func planVisualProblems(markdown []byte) ([]planvalidate.Diagnostic, int) {
+	diagnostics, err := planvalidate.Validate(markdown, planvalidate.Options{})
+	if err == nil {
+		return diagnostics, 0
+	}
+	var dependency *planvalidate.DependencyError
+	if errors.As(err, &dependency) {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		return nil, exitDependency
+	}
+	fmt.Fprintf(os.Stderr, "error: validate plan Markdown: %v\n", err)
+	return nil, exitInternal
+}
+
+// warnWireframes warns on each wireframe block: they still render, so old
+// plans show, but a new screen is a design, embedded with a design block.
+func warnWireframes(path string, markdown []byte) {
+	blocks, _ := planvalidate.Extract(markdown)
+	for _, block := range blocks {
+		if block.Kind != planvalidate.Wireframe {
+			continue
+		}
+		fmt.Fprintf(os.Stderr, "warning: %s\n", planvalidate.FormatDiagnostic(path, planvalidate.Diagnostic{
+			Kind: block.Kind, Index: block.Index, Line: block.Line - 1,
+			Message: "prefer a design for a screen: submit one with legato design submit and embed it with a design block; wireframe blocks still render",
+		}))
+	}
 }
 
 // planDesignProblems checks a plan's design blocks against its task's

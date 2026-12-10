@@ -284,16 +284,9 @@ func (p *PlanService) storeRevision(ctx context.Context, draft planDraft) (*Plan
 	if err != nil {
 		return nil, err
 	}
-	pins, designProblems, err := pinPlanDesigns(ctx, p.store, draft.taskID, []byte(draft.markdown))
+	pins, err := p.draftDesignPins(ctx, draft)
 	if err != nil {
 		return nil, err
-	}
-	if len(designProblems) != 0 {
-		messages := make([]string, 0, len(designProblems))
-		for _, problem := range designProblems {
-			messages = append(messages, planvalidate.FormatDiagnostic(draft.label, problem))
-		}
-		return nil, fmt.Errorf("validate %s:\n%s", draft.label, strings.Join(messages, "\n"))
 	}
 	next, err := p.nextRevision(ctx, draft)
 	if err != nil {

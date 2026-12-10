@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { Link } from "react-router-dom"
 import { ExternalLink, Maximize2, X } from "lucide-react"
@@ -99,6 +99,33 @@ function EmbeddedFrame({ frame, origin, width, onOpen }: { frame: DesignFrame; o
   )
 }
 
+// EmbedNote says why a design block draws no frame.
+function EmbedNote({ label, children }: { label: string; children: ReactNode }) {
+  return <div role="note" aria-label={label} className="my-3 rounded-md border border-dashed border-lw-line p-3 text-sm text-lw-text-2">{children}</div>
+}
+
+// EmbedHeader names the design and its pinned revision, links its canvas
+// there, and says when the design has a newer revision.
+function EmbedHeader({ design, name, canvas }: { design: PlanDesign; name: string; canvas: string }) {
+  const newer = (design.latest_revision ?? 0) > (design.revision ?? 0)
+  return (
+    <>
+      <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="rounded-sm bg-lw-raised px-1.5 py-0.5 text-xs font-medium text-lw-text-2">Design</span>
+        <span className="font-medium text-lw-text">{design.title || name}</span>
+        <span className="text-sm text-lw-text-2">Revision {design.revision}</span>
+        <Link to={canvas} className="ml-auto inline-flex items-center gap-1 text-sm text-lw-link underline"><ExternalLink size={14} aria-hidden="true" />Open in Designs</Link>
+      </header>
+      {newer && design.design_id && (
+        <p role="status" className="text-sm text-lw-text-2">
+          This design has a newer revision, {design.latest_revision}.{" "}
+          <Link to={designCanvasPath(design.design_id)} className="text-lw-link underline">See revision {design.latest_revision}</Link>
+        </p>
+      )}
+    </>
+  )
+}
+
 // PlanDesignEmbed draws a plan's `design` block (LEG-1051): the design at
 // the revision the plan revision pinned, its named frames live from the
 // design content origin, a link to its canvas at that revision, and a word
@@ -110,36 +137,19 @@ export function PlanDesignEmbed({ source, designs, origin }: { source: string; d
   if (!block) return <pre className="my-3 overflow-x-auto rounded-md bg-lw-raised p-3 font-lw-mono text-sm">{source}</pre>
   const design = designs.find(item => item.name === block.name)
   const label = `Design ${design?.title || block.name}`
-
-  if (!design || !design.design_id) {
-    return <div role="note" aria-label={label} className="my-3 rounded-md border border-dashed border-lw-line p-3 text-sm text-lw-text-2">Design <span className="font-medium text-lw-text">{block.name}</span> is not pinned to this revision of the plan.</div>
-  }
-  if (design.missing) {
-    return <div role="note" aria-label={label} className="my-3 rounded-md border border-dashed border-lw-line p-3 text-sm text-lw-text-2">Design <span className="font-medium text-lw-text">{block.name}</span> (revision {design.revision}) has been withdrawn, so its frames no longer show.</div>
-  }
+  const named = <span className="font-medium text-lw-text">{block.name}</span>
+  if (!design?.design_id) return <EmbedNote label={label}>Design {named} is not pinned to this revision of the plan.</EmbedNote>
+  if (design.missing) return <EmbedNote label={label}>Design {named} (revision {design.revision}) has been withdrawn, so its frames no longer show.</EmbedNote>
   const canvas = designCanvasPath(design.design_id, design.revision)
-  const newer = (design.latest_revision ?? 0) > (design.revision ?? 0)
-  const frames = embeddedFrames(design, block.frames)
 
   return (
     <section ref={ref} aria-label={label} data-design-embed={block.name} className="my-3 space-y-3 rounded-lg border border-lw-line bg-lw-surface p-3">
-      <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="rounded-sm bg-lw-raised px-1.5 py-0.5 text-xs font-medium text-lw-text-2">Design</span>
-        <span className="font-medium text-lw-text">{design.title || block.name}</span>
-        <span className="text-sm text-lw-text-2">Revision {design.revision}</span>
-        <Link to={canvas} className="ml-auto inline-flex items-center gap-1 text-sm text-lw-link underline"><ExternalLink size={14} aria-hidden="true" />Open in Designs</Link>
-      </header>
-      {newer && (
-        <p role="status" className="text-sm text-lw-text-2">
-          This design has a newer revision, {design.latest_revision}.{" "}
-          <Link to={designCanvasPath(design.design_id)} className="text-lw-link underline">See revision {design.latest_revision}</Link>
-        </p>
-      )}
-      {!origin
-        ? <p role="status" className="text-sm text-lw-text-2">The design content origin is not listening, so the frames cannot show here. Open the design to see them.</p>
-        : <div className="flex flex-wrap gap-4">
-            {frames.map(frame => <EmbeddedFrame key={frame.id} frame={frame} origin={origin} width={width ? width - 24 : 0} onOpen={() => setLarge(frame)} />)}
-          </div>}
+      <EmbedHeader design={design} name={block.name} canvas={canvas} />
+      {origin
+        ? <div className="flex flex-wrap gap-4">
+            {embeddedFrames(design, block.frames).map(frame => <EmbeddedFrame key={frame.id} frame={frame} origin={origin} width={width ? width - 24 : 0} onOpen={() => setLarge(frame)} />)}
+          </div>
+        : <p role="status" className="text-sm text-lw-text-2">The design content origin is not listening, so the frames cannot show here. Open the design to see them.</p>}
       {large && <LargeFrame frame={large} origin={origin} canvas={canvas} onClose={() => setLarge(null)} />}
     </section>
   )
