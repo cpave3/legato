@@ -30,8 +30,8 @@ describe("AgentSidebar", () => {
       { ...longAgent, id: 2, task_id: "default", agent_kind: "claude-code", has_chimera_endpoint: true },
     ]} selectedId={null} onSelect={() => {}} onSpawn={() => {}} />)
     // The tool is in the row's tooltip, not on the row (LEG-873).
-    expect(screen.getByRole("button", { name: /^work/ }).title.split("\n")).toContain("Work subscription, Claude Code, native session")
-    expect(screen.getByRole("button", { name: /^default/ }).title.split("\n")).toContain("Claude Code, native session")
+    expect(screen.getByRole("button", { name: /^(?:Claude Code|Codex)?work/ }).title.split("\n")).toContain("Work subscription, Claude Code, native session")
+    expect(screen.getByRole("button", { name: /^(?:Claude Code|Codex)?default/ }).title.split("\n")).toContain("Claude Code, native session")
   })
 
   it("marks an agent that showed artifacts the person has not seen", () => {
@@ -243,7 +243,7 @@ describe("AgentSidebar", () => {
       />,
     )
     expect(within(screen.getByRole("button", { name: /loud/ })).getByLabelText("Notifications on")).toBeTruthy()
-    const solo = screen.getByRole("button", { name: /^solo/ })
+    const solo = screen.getByRole("button", { name: /^(?:Claude Code|Codex|Chimera)?solo/ })
     expect(solo.parentElement?.className).toContain("bg-lw-selected")
     expect(within(solo).queryByLabelText("Notifications on")).toBeNull()
     expect(solo.parentElement?.querySelectorAll(":scope > div > button").length).toBe(0)

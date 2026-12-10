@@ -65,6 +65,8 @@ On a phone, the board shows one column at a time. Swipe sideways, or tap a colum
 
 The **Agents** page lists your running agents on the left, by state, as the TUI does. Open one to see it on the right.
 
+Each agent in the list starts with its tool's logo (Claude Code, Codex, Chimera, Antigravity; a terminal icon for a shell), so you can tell at a glance which tool it runs. Point at the logo for the tool's name. To hide the logos, turn off **Settings › Appearance › Agent tool logos**; the choice is kept in this browser.
+
 ### Agents of one task
 
 When several agents work on one task (an author and its reviewer, a refine run's author and its critic, a run's agent and the card's own, a swarm's conductor and workers), the list shows them together: a header with the task's key, how many agents it has, a mark when one needs you, and its title, then one line per agent, named by its slot (`main`, `reviewer`, `goldfish`, `workflow`, a worker's role) with its marks, its activity strip and its time. Point at a line for its stage, its tool and its context; point at the header for the task's work. The task's own agent (`main`, else the author, else the conductor) is always first, and the rows keep their order whatever the agents do. A task with one agent keeps its usual row.
@@ -220,7 +222,7 @@ On a phone, search sits below the title. **Cancel** clears the search and return
 
 | Group | Sections |
 | --- | --- |
-| You | **Appearance** (app and terminal theme, motion, this Legato's theme and tint, the TUI's theme and icons), **Attention** (what the rail shows, notifications in this browser, on the desktop and by ntfy, and what notifies), **Input and terminal** (the switch key, prompt detection, dictation, the TUI's editor and keys, tmux options) |
+| You | **Appearance** (app and terminal theme, motion, the agent list's tool logos, this Legato's theme and tint, the TUI's theme and icons), **Attention** (what the rail shows, notifications in this browser, on the desktop and by ntfy, and what notifies), **Input and terminal** (the switch key, prompt detection, dictation, the TUI's editor and keys, tmux options) |
 | Agents | **Agents** (defaults, Claude Code, Codex and Chimera, what agents get, [skills](/legato/agent-tools/skills/), [managed hooks](/legato/agent-tools/managed-hooks/), resources, engrams), **Repositories** (repositories, directory presets, guidance, fresh clones, worktrees), **Sandbox**, and **Macros**, which opens its own page |
 | Features | **Reeve**, **Swarms**, **Review passes**, **Learn**: each feature's own switch comes first |
 | Services | **Board and tickets** (workspaces, columns, Jira, Burnlite), **Integrations** (GitHub, Argus, MCP servers, Home Assistant, Manticore) |

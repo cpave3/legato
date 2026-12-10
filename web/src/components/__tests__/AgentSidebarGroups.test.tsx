@@ -46,7 +46,7 @@ function dataTransfer() {
   }
 }
 
-const groupHeader = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name},`) })
+const groupHeader = (name: string) => screen.getByRole("button", { name: new RegExp(`^(?:Claude Code|Codex)?${name},`) })
 
 afterEach(cleanup)
 
@@ -134,7 +134,7 @@ describe("AgentSidebar grouped by group", () => {
 
     fireEvent.dragStart(entry, { dataTransfer: transfer })
     const ungrouped = screen.getByRole("region", { name: "Ungrouped" })
-    fireEvent.drop(within(ungrouped).getByRole("button", { name: /^Ungrouped,/ }), { dataTransfer: transfer })
+    fireEvent.drop(within(ungrouped).getByRole("button", { name: /^(?:Claude Code|Codex)?Ungrouped,/ }), { dataTransfer: transfer })
     expect(move).toHaveBeenLastCalledWith("one", null)
   })
 
@@ -149,9 +149,9 @@ describe("AgentSidebar grouped by group", () => {
     expect(tooling.queryAllByRole("heading", { level: 3 })).toHaveLength(0)
     expect(tooling.getAllByRole("button").map((b) => b.getAttribute("data-agent")).filter(Boolean)).toEqual(["c", "c_reviewer", "x"])
     // Its agents are not dragged one by one.
-    expect(tooling.getByRole("button", { name: "reviewer, c_reviewer" }).closest("[draggable]")).toBeNull()
+    expect(tooling.getByRole("button", { name: "reviewer, c_reviewer, Claude Code" }).closest("[draggable]")).toBeNull()
 
-    const header = tooling.getByRole("button", { name: /^c, 2 agents/ }).closest("[draggable]")!
+    const header = tooling.getByRole("button", { name: /^(?:Claude Code|Codex)?c, 2 agents/ }).closest("[draggable]")!
     const transfer = dataTransfer()
     fireEvent.dragStart(header, { dataTransfer: transfer })
     fireEvent.drop(screen.getByRole("region", { name: "Tickets" }), { dataTransfer: transfer })
