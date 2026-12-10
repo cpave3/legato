@@ -276,20 +276,11 @@ func (s *Store) BeginKnowledgeRoomSave(ctx context.Context, id string, version i
 // expect (else ErrKnowledgeRoomMoved): the file now holds save.BaseText,
 // and save.Pending is what the room has changed since.
 func (s *Store) MarkKnowledgeRoomSaved(ctx context.Context, id string, expect int64, save KnowledgeRoomSave) error {
-	result, err := s.db.ExecContext(ctx, `
+	return changedOr(ErrKnowledgeRoomMoved)(s.db.ExecContext(ctx, `
 		UPDATE knowledge_rooms SET saved_version = ?, base_text = ?, base_file_version = ?, pending = ?, dirty_since = ?,
 			saved_at = ?, save_error = '', saving_version = -1, saving_text = ''
 		WHERE id = ? AND version = ?`,
-		save.SavedVersion, save.BaseText, save.FileVersion, save.Pending, roomStamp(save.DirtySince), roomStamp(save.At), id, expect)
-	if err != nil {
-		return err
-	}
-	if n, err := result.RowsAffected(); err != nil {
-		return err
-	} else if n == 0 {
-		return ErrKnowledgeRoomMoved
-	}
-	return nil
+		save.SavedVersion, save.BaseText, save.FileVersion, save.Pending, roomStamp(save.DirtySince), roomStamp(save.At), id, expect))
 }
 
 // SetKnowledgeRoomFileVersion records that the page's file changed in a
@@ -302,16 +293,7 @@ func (s *Store) SetKnowledgeRoomFileVersion(ctx context.Context, id, from, to st
 
 // SetKnowledgeRoomClosing marks a room to be saved and closed.
 func (s *Store) SetKnowledgeRoomClosing(ctx context.Context, id string) error {
-	result, err := s.db.ExecContext(ctx, `UPDATE knowledge_rooms SET closing = 1 WHERE id = ?`, id)
-	if err != nil {
-		return err
-	}
-	if n, err := result.RowsAffected(); err != nil {
-		return err
-	} else if n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return changedOr(ErrNotFound)(s.db.ExecContext(ctx, `UPDATE knowledge_rooms SET closing = 1 WHERE id = ?`, id))
 }
 
 // SetKnowledgeRoomSaveError records why the last save failed.
@@ -335,16 +317,7 @@ func (s *Store) CloseKnowledgeRoom(ctx context.Context, id string) error {
 // SetKnowledgeRoomPair pairs a room with a task's agent at one of its
 // executions; empty strings unpair it.
 func (s *Store) SetKnowledgeRoomPair(ctx context.Context, id, task, execution string) error {
-	result, err := s.db.ExecContext(ctx, `UPDATE knowledge_rooms SET paired_task = ?, paired_execution = ? WHERE id = ?`, task, execution, id)
-	if err != nil {
-		return err
-	}
-	if n, err := result.RowsAffected(); err != nil {
-		return err
-	} else if n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return changedOr(ErrNotFound)(s.db.ExecContext(ctx, `UPDATE knowledge_rooms SET paired_task = ?, paired_execution = ? WHERE id = ?`, task, execution, id))
 }
 
 // KnowledgeRoomByPage gives the open room of a page (root and folded
@@ -359,4 +332,22 @@ func (s *Store) KnowledgeRoomByPage(ctx context.Context, root, pathKey string) (
 		return KnowledgeRoom{}, err
 	}
 	return row.room(), nil
+}
+
+// changedOr reads an exec's result: its error, else missing when it
+// changed no row.
+func changedOr(missing error) func(sql.Result, error) error {
+	return func(result sql.Result, err error) error {
+		if err != nil {
+			return err
+		}
+		n, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return missing
+		}
+		return nil
+	}
 }

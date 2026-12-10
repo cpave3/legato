@@ -79,32 +79,12 @@ type roomTicker interface {
 }
 
 // startKnowledgeRooms runs the rooms' save loop while this process holds
-// the data folder's rooms.lock. The returned function stops it.
+// the data folder's rooms.lock; another tries to take it each minute. The
+// returned function stops it.
 func startKnowledgeRooms(cfg *config.Config, rooms roomTicker) func() {
-	return runKnowledgeRooms(config.ResolveDataDir(cfg), rooms, knowledgeRoomsClaimRetry, knowledgeRoomsTickEvery, log.Printf)
-}
-
-func runKnowledgeRooms(dir string, rooms roomTicker, retry, every time.Duration, logf func(string, ...any)) func() {
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		for {
-			release, err := claimDataDirLock(dir, "rooms.lock")
-			if err == nil {
-				defer release()
-				tickRooms(ctx, rooms, every, logf)
-				return
-			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(retry):
-			}
-		}
-	}()
-	var once sync.Once
-	return func() { once.Do(func() { cancel(); <-done }) }
+	return whileHoldingDataDirLock(config.ResolveDataDir(cfg), "rooms.lock", knowledgeRoomsClaimRetry, func(ctx context.Context) {
+		tickRooms(ctx, rooms, knowledgeRoomsTickEvery, log.Printf)
+	})
 }
 
 // tickRooms ticks until ctx ends, logging an error when it differs from

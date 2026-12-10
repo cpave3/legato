@@ -1,0 +1,69 @@
+import { X } from "lucide-react"
+import type { ReactNode } from "react"
+import { Button } from "../ui/Button"
+import { Chip } from "../ui/Chip"
+import { InlineNotice } from "../ui/InlineNotice"
+import { cn } from "../../lib/utils"
+import { latencyWords, voiceWords, type KnowledgeRoom, type KnowledgeRoomState, type RoomVoice } from "../../lib/knowledgeRooms"
+
+const band = "rounded-none border-x-0 border-t-0 px-4 py-2 text-xs sm:px-6"
+
+// RoomNotice is a notice across the room, under its header.
+export function RoomNotice({ variant, children }: { variant: "error" | "info" | "warning"; children: ReactNode }) {
+  return <InlineNotice variant={variant} className={band}>{children}</InlineNotice>
+}
+
+// MoveRoomQuestion asks before a room paired with a running agent moves to
+// the agent whose card the operator opened.
+export function MoveRoomQuestion({ state, agent, onMove, onKeep }: { state: KnowledgeRoomState; agent: string; onMove: () => void; onKeep: () => void }) {
+  const current = state.paired_title || state.paired_task
+  return <RoomNotice variant="warning">
+    <span>This room is paired with {current}. Move it to the agent whose card you opened (<span className="font-lw-mono">{agent}</span>)?</span>
+    <span className="ml-2 inline-flex gap-2">
+      <Button size="sm" onClick={onMove}>Move it</Button>
+      <Button size="sm" variant="outline" onClick={onKeep}>Keep {state.paired_title || "it"}</Button>
+    </span>
+  </RoomNotice>
+}
+
+// VoiceLine says what the room's microphone heard, and how long the agent
+// took to its first edit after the last spoken turn.
+export function VoiceLine({ micOn, voice, latency }: { micOn: boolean; voice: RoomVoice | null; latency: number | null }) {
+  const failed = voice?.kind === "failed" || voice?.kind === "mic_failed"
+  if (!micOn && !failed) return null
+  return <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-lw-line bg-lw-surface px-4 py-2 text-xs sm:px-6">
+    <span className={failed ? "text-lw-error" : "text-lw-text"}>{voiceWords(voice, micOn)}</span>
+    {latency !== null && <span className="text-lw-text-2 tabular-nums">{latencyWords(latency)}</span>}
+  </div>
+}
+
+// AgentSide holds the room's rail: at the right from lg, a sheet below it.
+export function AgentSide({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
+  return <div className={cn("min-h-0 w-[25rem] max-w-[calc(100vw-1rem)] shrink-0 flex-col border-l border-lw-line",
+    open ? "fixed inset-y-2 right-2 z-40 flex overflow-hidden rounded-xl border shadow-[var(--shadow-lw-overlay)] lg:static lg:rounded-none lg:border-y-0 lg:border-r-0 lg:shadow-none" : "hidden lg:flex")}>
+    <div className="flex justify-end border-b border-lw-line bg-lw-surface px-2 py-1 lg:hidden">
+      <button type="button" aria-label="Close the agent's panel" onClick={onClose} className="flex size-9 items-center justify-center rounded-md text-lw-text-2 hover:bg-lw-raised hover:text-lw-text"><X size={16} aria-hidden="true" /></button>
+    </div>
+    {children}
+  </div>
+}
+
+// Properties is the page's frontmatter, read only: Legato writes updated
+// and updated_by itself, and the rest is edited in Obsidian.
+export function Properties({ room }: { room: KnowledgeRoom }) {
+  const entries = Object.entries(room.frontmatter ?? {}).filter(([key]) => key !== "legato" && key !== "tags")
+  if (room.tags.length === 0 && entries.length === 0 && !room.frontmatter_error) return null
+  return <section aria-label="Properties" className="flex flex-wrap items-center gap-2 border-b border-lw-line px-4 py-2 text-xs text-lw-text-2 sm:px-6">
+    <span className="font-medium">Properties</span>
+    {room.tags.map(tag => <Chip key={tag}>#{tag}</Chip>)}
+    {entries.slice(0, 6).map(([key, value]) => <span key={key}><span className="text-lw-text-2">{key}:</span> <span className="text-lw-text">{propertyText(value)}</span></span>)}
+    {room.frontmatter_error && <Chip tone="error">The properties do not parse</Chip>}
+  </section>
+}
+
+function propertyText(value: unknown): string {
+  if (value === null || value === undefined) return ""
+  if (Array.isArray(value)) return value.map(propertyText).join(", ")
+  if (typeof value === "object") return JSON.stringify(value)
+  return String(value)
+}

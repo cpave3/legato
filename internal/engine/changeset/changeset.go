@@ -356,6 +356,7 @@ const maxLength = math.MaxInt32
 // 2³¹-1, inserted lines that hold a \n, and parts that change nothing in no
 // length (0, [0], [0, ""]), none of which CodeMirror writes; on the last,
 // its own map and compose can fail where sets of equal length never do.
+// codeeval-ignore debt/complexity: one pass that refuses each malformed form ChangeSet.fromJSON's input can take, in the order it reads them; splitting it scatters those checks.
 func FromJSON(data []byte) (ChangeSet, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()

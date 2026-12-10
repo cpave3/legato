@@ -6,14 +6,13 @@ import { HighlightStyle, syntaxHighlighting } from "@codemirror/language"
 import { markdown } from "@codemirror/lang-markdown"
 import { tags } from "@lezer/highlight"
 import { collab, getSyncedVersion } from "@codemirror/collab"
-import { roomSocketUrlFor, type KnowledgeRoom, type KnowledgeRoomState, type RoomConnection, type RoomOut, type RoomVoice } from "../../lib/knowledgeRooms"
-import { voiceAudio } from "../../voice/audio"
+import { roomSocketUrlFor, type KnowledgeRoom, type KnowledgeRoomState, type RoomConnection, type RoomVoice } from "../../lib/knowledgeRooms"
+import { useRoomMic } from "./roomHooks"
+import { RoomSocket } from "./roomSocket"
 import { LastEdit, RoomSync } from "./roomSync"
 
 // How long another writer's change stays marked.
 const MARK_FOR = 4000
-// How long to wait before connecting again after the socket drops.
-const RECONNECT_AFTER = 1000
 
 const markLabels: Record<string, string> = {
   agent: "Changed by the agent",
@@ -120,12 +119,14 @@ interface RoomEditorProps {
 // is marked for a few seconds.
 export default function RoomEditor({ baseUrl, room, label, onState, onConnection, onRemote, micOn = false, onVoice }: RoomEditorProps) {
   const host = useRef<HTMLDivElement>(null)
-  const callbacks = useRef({ onState, onConnection, onRemote, onVoice })
-  useLayoutEffect(() => { callbacks.current = { onState, onConnection, onRemote, onVoice } })
-  // The socket now, for the microphone's frames; micWanted, whether the
-  // microphone is to be on, so a socket that connects again turns it on.
-  const socketRef = useRef<WebSocket | null>(null)
-  const micWanted = useRef(micOn)
+  const callbacks = useRef({ onState, onConnection, onRemote })
+  const voiceCallback = useRef(onVoice)
+  useLayoutEffect(() => {
+    callbacks.current = { onState, onConnection, onRemote }
+    voiceCallback.current = onVoice
+  })
+  const socketRef = useRef<RoomSocket | null>(null)
+  const micWanted = useRoomMic(baseUrl, micOn, socketRef, voiceCallback)
   // undo takes back the agent's newest edit: its inverse, kept mapped over
   // every change since, and sent as the operator's own edit.
   const lastEdit = useRef(new LastEdit())
@@ -134,106 +135,47 @@ export default function RoomEditor({ baseUrl, room, label, onState, onConnection
   const [readOnly] = useState(Boolean(room.closing))
 
   useEffect(() => {
-    let socket: WebSocket | null = null
-    let stopped = false
     const edits = lastEdit.current
-    let retry: ReturnType<typeof setTimeout> | undefined
-    const view = new EditorView({
-      parent: host.current!,
-      state: EditorState.create({
-        doc: room.text,
-        extensions: [
-          collab({ startVersion: room.version }),
-          history(), drawSelection(), keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
-          markdown(), syntaxHighlighting(markdownStyle), EditorView.lineWrapping, theme, marks,
-          EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly),
-          EditorView.contentAttributes.of({ "aria-label": label }),
-          EditorView.updateListener.of(update => {
-            if (!update.docChanged) return
-            lastEdit.current.map(update.changes)
-            sync.flush()
-          }),
-        ],
-      }),
-    })
+    const view = roomView(host.current!, room, label, readOnly, () => sync.flush(), edits)
     viewRef.current = view
     const sync = new RoomSync({
-      send: msg => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg)) },
+      send: msg => socket.send(msg),
       getState: () => view.state,
       dispatch: tr => view.dispatch(tr),
       onRemote: (kind, ranges, _author, tr) => {
         const until = Date.now() + MARK_FOR
         view.dispatch({ effects: addMarks.of(ranges.map(r => ({ ...r, kind, until }))) })
         if (kind === "agent" && tr) {
-          lastEdit.current.take(tr)
+          edits.take(tr)
           setUndoable(true)
         }
         callbacks.current.onRemote?.(kind)
       },
     })
     const sweep = setInterval(() => view.dispatch({ effects: dropMarks.of(Date.now()) }), 1000)
-
-    const connect = (first: boolean) => {
-      callbacks.current.onConnection(first ? "connecting" : "reconnecting")
-      socket = new WebSocket(roomSocketUrlFor(baseUrl, room.id, getSyncedVersion(view.state)))
-      socket.binaryType = "arraybuffer"
-      socketRef.current = socket
-      socket.onopen = () => {
-        callbacks.current.onConnection("live")
+    const socket = new RoomSocket({
+      url: () => roomSocketUrlFor(baseUrl, room.id, getSyncedVersion(view.state)),
+      onOpen: () => {
         sync.flush()
-        if (micWanted.current) socket?.send(JSON.stringify({ type: "voice", on: true }))
-      }
-      socket.onmessage = event => {
-        let msg: RoomOut
-        try { msg = JSON.parse(String(event.data)) } catch { return }
+        if (micWanted.current) socket.send({ type: "voice", on: true })
+      },
+      onMessage: msg => {
         if (msg.type === "state") callbacks.current.onState(msg.state)
-        else if (msg.type === "voice") callbacks.current.onVoice?.(msg.voice)
-        else if (msg.type === "closed") { stopped = true; callbacks.current.onConnection("closed") }
+        else if (msg.type === "voice") voiceCallback.current?.(msg.voice)
         else sync.handle(msg)
-      }
-      socket.onclose = () => {
-        if (stopped) return
-        callbacks.current.onConnection("reconnecting")
-        retry = setTimeout(() => connect(false), RECONNECT_AFTER)
-      }
-    }
-    connect(true)
+      },
+      onConnection: state => callbacks.current.onConnection(state),
+    })
+    socketRef.current = socket
     return () => {
-      stopped = true
-      clearTimeout(retry)
+      socket.stop()
+      socketRef.current = null
       clearInterval(sweep)
-      socket?.close()
       viewRef.current = null
       edits.forget()
       view.destroy()
     }
-  }, [baseUrl, room.id, room.text, room.version, label, readOnly])
-
-  // The microphone: 16 kHz PCM frames over the room's socket while on.
-  useEffect(() => {
-    micWanted.current = micOn
-    const socket = socketRef.current
-    if (!micOn) {
-      if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "voice", on: false }))
-      return
-    }
-    const audio = voiceAudio(baseUrl)
-    if (!audio) {
-      callbacks.current.onVoice?.({ kind: "mic_failed", text: "this page cannot use the microphone (it needs HTTPS or the app)" })
-      return
-    }
-    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "voice", on: true }))
-    let stopped = false
-    audio.startCapture(pcm => {
-      const live = socketRef.current
-      if (!stopped && live?.readyState === WebSocket.OPEN) live.send(pcm)
-    }, () => callbacks.current.onVoice?.({ kind: "mic_failed", text: "the microphone stopped" }))
-      .catch((err: Error) => callbacks.current.onVoice?.({ kind: "mic_failed", text: `the microphone could not start: ${err.message}` }))
-    return () => {
-      stopped = true
-      audio.stopCapture()
-    }
-  }, [micOn, baseUrl])
+  }, [baseUrl, room, label, readOnly, micWanted])
 
   const undo = () => {
     const inverse = lastEdit.current.undo()
@@ -249,4 +191,28 @@ export default function RoomEditor({ baseUrl, room, label, onState, onConnection
       <button type="button" onClick={() => { lastEdit.current.forget(); setUndoable(false) }} className="min-h-8 rounded-md px-2 text-lw-text-2 hover:bg-lw-raised hover:text-lw-text">Keep</button>
     </div>}
   </div>
+}
+
+// roomView is the room's CodeMirror: the room's text at its version, the
+// collab extension, Markdown styled in place, and the marks of other
+// writers' changes; each local change is mapped into edits and flushed.
+function roomView(parent: HTMLElement, room: KnowledgeRoom, label: string, readOnly: boolean, flush: () => void, edits: LastEdit): EditorView {
+  return new EditorView({
+    parent,
+    state: EditorState.create({
+      doc: room.text,
+      extensions: [
+        collab({ startVersion: room.version }),
+        history(), drawSelection(), keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+        markdown(), syntaxHighlighting(markdownStyle), EditorView.lineWrapping, theme, marks,
+        EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly),
+        EditorView.contentAttributes.of({ "aria-label": label }),
+        EditorView.updateListener.of(update => {
+          if (!update.docChanged) return
+          edits.map(update.changes)
+          flush()
+        }),
+      ],
+    }),
+  })
 }

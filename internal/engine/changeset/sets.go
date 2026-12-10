@@ -109,6 +109,7 @@ func (it *sectionIter) forward2(n int) {
 
 // mapSet is CodeMirror's mapSet: a copy of setA that applies to the
 // document after setB, both starting from the same document.
+// codeeval-ignore debt/complexity: a line-for-line port of @codemirror/state's mapSet, kept in its shape so it reads against the original; the fixtures the JS library makes hold it to it.
 func mapSet(setA, setB ChangeSet, before bool) (ChangeSet, error) {
 	var sections []int
 	var insert [][]uint16
@@ -123,6 +124,7 @@ func mapSet(setA, setB ChangeSet, before bool) (ChangeSet, error) {
 			addSection(&sections, n, -1, false)
 			a.forward(n)
 			b.forward(n)
+		// codeeval-ignore readability/mixed-condition: CodeMirror's own condition, as written there, so the port reads against it.
 		case b.ins >= 0 && (a.ins < 0 || inserted == a.i || a.off == 0 && (b.n < a.n || b.n == a.n && !before)):
 			// A change in B that comes before the next change in A: skip
 			// it, and the changes in A it covers.
@@ -176,6 +178,7 @@ func mapSet(setA, setB ChangeSet, before bool) (ChangeSet, error) {
 }
 
 // composeSets is CodeMirror's composeSets: setA, then setB.
+// codeeval-ignore debt/complexity: a line-for-line port of @codemirror/state's composeSets, kept in its shape so it reads against the original; the fixtures the JS library makes hold it to it.
 func composeSets(setA, setB ChangeSet) (ChangeSet, error) {
 	var sections []int
 	var insert [][]uint16
@@ -222,6 +225,7 @@ func composeSets(setA, setB ChangeSet) (ChangeSet, error) {
 					addInsert(&insert, sections, b.text())
 				}
 			}
+			// codeeval-ignore readability/mixed-condition: CodeMirror's own condition, as written there, so the port reads against it.
 			open = (a.ins > n || b.ins >= 0 && b.n > n) && (open || len(sections) > sectionLen)
 			a.forward2(n)
 			b.forward(n)

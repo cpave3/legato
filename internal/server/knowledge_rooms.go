@@ -331,81 +331,112 @@ func (s *Server) knowledgeRoomSocketHandler() http.HandlerFunc {
 
 		wake, unsubscribe := s.roomHub.subscribe(id)
 		defer unsubscribe()
-		pulls := make(chan int64, 1)
-		out := make(chan roomOut, roomOutQueue)
-		send := func(m roomOut) {
-			select {
-			case out <- m:
-			default:
-				cancel() // the editor does not keep up; it reconnects
-			}
-		}
-		go func() {
-			defer cancel()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case m := <-out:
-					data, err := json.Marshal(m)
-					if err != nil {
-						continue
-					}
-					wctx, wcancel := context.WithTimeout(ctx, 5*time.Second)
-					err = conn.Write(wctx, websocket.MessageText, data)
-					wcancel()
-					if err != nil {
-						return
-					}
-					if m.Type == "closed" {
-						conn.Close(websocket.StatusNormalClosure, "the room closed")
-						return
-					}
-				}
-			}
-		}()
-		go s.pumpRoom(ctx, id, since, wake, pulls, send)
-		mic := &roomMic{s: s, id: id, send: send}
-		defer mic.off()
+		sock := &roomSocket{s: s, id: id, conn: conn, cancel: cancel, out: make(chan roomOut, roomOutQueue), pulls: make(chan int64, 1)}
+		sock.mic = &roomMic{s: s, id: id, send: sock.send}
+		defer sock.mic.off()
+		go sock.write(ctx)
+		go s.pumpRoom(ctx, id, since, wake, sock.pulls, sock.send)
+		sock.read(ctx)
+	}
+}
 
-		for {
-			typ, data, err := conn.Read(ctx)
+// roomSocket is one editor's connection to its room: what it reads goes
+// to the room, and what the room sends goes out through one writer.
+type roomSocket struct {
+	s      *Server
+	id     string
+	conn   *websocket.Conn
+	cancel context.CancelFunc
+	out    chan roomOut
+	pulls  chan int64
+	mic    *roomMic
+}
+
+// send queues a message for the editor; an editor that does not keep up
+// is disconnected, and catches up when it connects again.
+func (r *roomSocket) send(m roomOut) {
+	select {
+	case r.out <- m:
+	default:
+		r.cancel()
+	}
+}
+
+// write sends the queued messages until the connection ends, closing it
+// after closed.
+func (r *roomSocket) write(ctx context.Context) {
+	defer r.cancel()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case m := <-r.out:
+			data, err := json.Marshal(m)
+			if err != nil {
+				continue
+			}
+			wctx, wcancel := context.WithTimeout(ctx, 5*time.Second)
+			err = r.conn.Write(wctx, websocket.MessageText, data)
+			wcancel()
 			if err != nil {
 				return
 			}
-			if typ == websocket.MessageBinary {
-				mic.audio(data)
-				continue
-			}
-			var msg roomIn
-			if json.Unmarshal(data, &msg) != nil {
-				continue
-			}
-			switch msg.Type {
-			case "push":
-				accepted, version, err := s.rooms.Push(ctx, id, msg.Version, msg.Updates, service.RoomAuthor{Kind: service.RoomAuthorOperator})
-				if err != nil {
-					send(roomOut{Type: "error", Error: err.Error()})
-					if !errors.Is(err, service.ErrKnowledgeRoomBadUpdate) {
-						continue
-					}
-				}
-				send(roomOut{Type: "pushed", Accepted: &accepted, Version: version})
-				s.roomHub.notify(id)
-			case "pull":
-				select {
-				case pulls <- msg.Version:
-				default:
-				}
-			case "voice":
-				if msg.On {
-					mic.on()
-				} else {
-					mic.off()
-				}
+			if m.Type == "closed" {
+				r.conn.Close(websocket.StatusNormalClosure, "the room closed")
+				return
 			}
 		}
 	}
+}
+
+// read handles the editor's frames until the connection ends: audio for
+// the microphone, JSON messages for the room.
+func (r *roomSocket) read(ctx context.Context) {
+	for {
+		typ, data, err := r.conn.Read(ctx)
+		if err != nil {
+			return
+		}
+		if typ == websocket.MessageBinary {
+			r.mic.audio(data)
+			continue
+		}
+		var msg roomIn
+		if json.Unmarshal(data, &msg) == nil {
+			r.handle(ctx, msg)
+		}
+	}
+}
+
+func (r *roomSocket) handle(ctx context.Context, msg roomIn) {
+	switch msg.Type {
+	case "push":
+		r.push(ctx, msg)
+	case "pull":
+		select {
+		case r.pulls <- msg.Version:
+		default:
+		}
+	case "voice":
+		if msg.On {
+			r.mic.on()
+		} else {
+			r.mic.off()
+		}
+	}
+}
+
+// push adds the editor's change sets and says whether the room took them.
+func (r *roomSocket) push(ctx context.Context, msg roomIn) {
+	accepted, version, err := r.s.rooms.Push(ctx, r.id, msg.Version, msg.Updates, service.RoomAuthor{Kind: service.RoomAuthorOperator})
+	if err != nil {
+		r.send(roomOut{Type: "error", Error: err.Error()})
+		if !errors.Is(err, service.ErrKnowledgeRoomBadUpdate) {
+			return
+		}
+	}
+	r.send(roomOut{Type: "pushed", Accepted: &accepted, Version: version})
+	r.s.roomHub.notify(r.id)
 }
 
 // roomMic is an editor's open microphone in its room: what it hears goes
