@@ -143,7 +143,9 @@ func runSmoke(ctx context.Context, limit time.Duration, dir, name string, args .
 
 // CodeEvalVersionsInUse names the CodeEval versions running agents were
 // given: each agent's managed hooks name, in their hook.env files under the
-// capability folders, the folder current led to at its launch.
+// capability folders, the folder current led to at its launch. It sees
+// only this Legato's data folder; the install folder is shared by every
+// Legato on the home, so another data folder's agents are not protected.
 func CodeEvalVersionsInUse(capabilitiesDir, root string) func() map[string]bool {
 	return func() map[string]bool {
 		used := map[string]bool{}

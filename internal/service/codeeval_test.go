@@ -625,3 +625,25 @@ func TestCodeEvalSmokeRunsTheBinaryAndChecksTheManifests(t *testing.T) {
 		t.Fatalf("an analyze that fails: %v", err)
 	}
 }
+
+func TestCodeEvalPinMovesAFolderShapedCurrentAside(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	fx := newCodeEvalFixture(t, "0.11.0")
+	current := fx.svc.opts.Folder.Current()
+	_ = os.MkdirAll(current, 0o755)
+	_ = os.WriteFile(filepath.Join(current, "codeeval"), []byte("mine"), 0o755)
+	dev := filepath.Join(fx.home, "Projects", "code-evaluator", "dist")
+	_ = os.MkdirAll(dev, 0o755)
+	_ = os.WriteFile(filepath.Join(dev, "codeeval"), []byte("#!/bin/sh\n"), 0o755)
+	if err := fx.svc.Pin(ctx, dev); err != nil {
+		t.Fatalf("Pin over a folder-shaped current: %v", err)
+	}
+	if st := fx.svc.Status(ctx); st.State != CodeEvalPinned || st.Path != dev {
+		t.Fatalf("after Pin: %+v", st)
+	}
+	matches, _ := filepath.Glob(filepath.Join(filepath.Dir(current), ".current.replaced-*", "codeeval"))
+	if len(matches) != 1 || read(t, matches[0]) != "mine" {
+		t.Fatalf("the hand-made current was not moved aside: %v", matches)
+	}
+}

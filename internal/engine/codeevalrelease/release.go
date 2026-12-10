@@ -361,10 +361,11 @@ func unpackEntry(r io.Reader, h *tar.Header, top, out string, total *int64) erro
 	case h.Typeflag != tar.TypeReg:
 		return fmt.Errorf("%q is not a regular file or folder", h.Name)
 	}
-	*total += h.Size
-	if h.Size < 0 || *total > maxUnpacked {
+	// Checked before adding, so a huge size cannot wrap the total.
+	if h.Size < 0 || h.Size > maxUnpacked-*total {
 		return errors.New("the tarball unpacks to more than 1 GiB")
 	}
+	*total += h.Size
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return err
 	}

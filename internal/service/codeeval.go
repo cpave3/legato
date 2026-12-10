@@ -37,9 +37,6 @@ const (
 	CodeEvalUnsupported = "unsupported"
 )
 
-// codeEvalUpdatesKey is the setting of how CodeEval takes new releases.
-const codeEvalUpdatesKey = "codeeval.updates"
-
 // codeEvalRetryAfter is how long auto mode waits before trying again a
 // release whose install failed.
 const codeEvalRetryAfter = 24 * time.Hour
@@ -159,7 +156,6 @@ type CodeEvalService struct {
 
 	mu         sync.Mutex
 	installing bool
-	wake       chan struct{}
 }
 
 // NewCodeEvalService makes a CodeEvalService; Run starts its checks.
@@ -173,7 +169,7 @@ func NewCodeEvalService(opts CodeEvalOptions) *CodeEvalService {
 	if opts.Mode == nil {
 		opts.Mode = func(context.Context) string { return UpdateModeAsk }
 	}
-	return &CodeEvalService{opts: opts, wake: make(chan struct{}, 1)}
+	return &CodeEvalService{opts: opts}
 }
 
 func (s *CodeEvalService) mode(ctx context.Context) string {
@@ -725,6 +721,12 @@ func (s *CodeEvalService) Pin(ctx context.Context, path string) error {
 	if st.Pinned == "" {
 		st.PinnedFrom = cur.Target
 	}
+	// A hand-made folder is kept beside, as Manage keeps it.
+	if cur.Exists && !cur.Link {
+		if _, err := codeevalrelease.MoveAside(f.Current()); err != nil {
+			return err
+		}
+	}
 	if err := f.Switch(path); err != nil {
 		return err
 	}
@@ -785,16 +787,8 @@ func (s *CodeEvalService) unpinTarget(pinnedFrom string) string {
 	return ""
 }
 
-// Wake has Run check at once.
-func (s *CodeEvalService) Wake() {
-	select {
-	case s.wake <- struct{}{}:
-	default:
-	}
-}
-
 // Run checks for releases until ctx ends: after FirstCheckAfter, then every
-// CheckEvery, and when woken. In auto mode it installs a newer release (or
+// CheckEvery. In auto mode it installs a newer release (or
 // the first one); a hand install and a pin are never touched.
 func (s *CodeEvalService) Run(ctx context.Context) {
 	timer := time.NewTimer(s.opts.FirstCheckAfter)
@@ -804,13 +798,6 @@ func (s *CodeEvalService) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-timer.C:
-		case <-s.wake:
-			if !timer.Stop() {
-				select {
-				case <-timer.C:
-				default:
-				}
-			}
 		}
 		timer.Reset(s.opts.CheckEvery)
 		s.tick(ctx)

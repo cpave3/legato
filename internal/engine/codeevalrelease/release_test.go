@@ -315,3 +315,16 @@ func TestTheRealClientUsesHTTPSOnly(t *testing.T) {
 		t.Fatalf("a plain-HTTP address was not refused: %v", err)
 	}
 }
+
+func TestUnpackRefusesASizeThatWouldOverflowTheTotal(t *testing.T) {
+	t.Parallel()
+	out := t.TempDir()
+	total := int64(2)
+	h := &tar.Header{Name: "top/big", Typeflag: tar.TypeReg, Size: 1<<63 - 1, Mode: 0o644}
+	if err := unpackEntry(strings.NewReader("x"), h, "top/", out, &total); err == nil {
+		t.Fatal("an entry whose size overflows the running total was let through")
+	}
+	if _, err := os.Stat(filepath.Join(out, "big")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the oversized entry was written: %v", err)
+	}
+}
