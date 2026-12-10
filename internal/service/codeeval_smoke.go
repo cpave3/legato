@@ -53,7 +53,10 @@ func checkCodeEvalManifests(dir string) error {
 		return err
 	}
 	defer os.RemoveAll(scratch)
-	scans := map[string]func(string) (string, error){"legato-hook": scanHookProblem, "legato-plugin": scanPluginProblem}
+	scans := map[string]func(string) (string, error){
+		"legato-hook":   scanProblem(managedhooks.Scan, func(h managedhooks.Hook) string { return h.Err }),
+		"legato-plugin": scanProblem(plugins.Scan, func(p plugins.Plugin) string { return p.Err }),
+	}
 	for _, folder := range []string{"legato-hook", "legato-plugin"} {
 		if err := checkCodeEvalManifest(dir, scratch, folder, scans[folder]); err != nil {
 			return err
@@ -86,24 +89,17 @@ func checkCodeEvalManifest(dir, scratch, folder string, scan func(string) (strin
 	return nil
 }
 
-func scanHookProblem(d string) (string, error) {
-	hooks, err := managedhooks.Scan(d)
-	return onlyProblem(hooks, err, func(h managedhooks.Hook) string { return h.Err })
-}
-
-func scanPluginProblem(d string) (string, error) {
-	list, err := plugins.Scan(d)
-	return onlyProblem(list, err, func(p plugins.Plugin) string { return p.Err })
-}
-
-// onlyProblem is why the one entry a scan of a part's folder lists is not
-// usable: "" when it is, an error when the scan failed or listed other
-// than one.
-func onlyProblem[T any](list []T, err error, problem func(T) string) (string, error) {
-	if err != nil || len(list) != 1 {
-		return "", errors.Join(err, errors.New("not listed"))
+// scanProblem makes the check of a part's folder from its scan: why the
+// one entry the scan lists is not usable, "" when it is, an error when the
+// scan failed or listed other than one.
+func scanProblem[T any](scan func(string) ([]T, error), problem func(T) string) func(string) (string, error) {
+	return func(dir string) (string, error) {
+		list, err := scan(dir)
+		if err != nil || len(list) != 1 {
+			return "", errors.Join(err, errors.New("not listed"))
+		}
+		return problem(list[0]), nil
 	}
-	return problem(list[0]), nil
 }
 
 // smokeFixture makes a git repository with one Go file and one commit,
