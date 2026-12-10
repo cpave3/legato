@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { ChangeSet, EditorState, type Transaction, type TransactionSpec } from "@codemirror/state"
 import { collab, getClientID, getSyncedVersion } from "@codemirror/collab"
 import type { RoomOut } from "../../../lib/knowledgeRooms"
-import { RoomSync } from "../roomSync"
+import { LastEdit, RoomSync } from "../roomSync"
 
 // An editor without a view: the state, and what the sync dispatches.
 function editor(text: string, version = 0, clientID = "tab-a") {
@@ -71,5 +71,22 @@ describe("RoomSync", () => {
     e.sync.handle(update(4, "tab-b", ChangeSet.fromJSON([[0, "x"], 6])))
     expect(e.state.doc.toString()).toBe("Hello\n")
     expect(e.sent).toEqual([{ type: "pull", version: 2 }])
+  })
+})
+
+describe("LastEdit", () => {
+  it("takes back the agent's edit alone, after the operator typed before it", () => {
+    let state = EditorState.create({ doc: "Goals: ship.\n" })
+    const last = new LastEdit()
+    const agent = state.update({ changes: { from: 11, insert: " by Friday" } })
+    state = agent.state
+    last.take(agent)
+    const typed = state.update({ changes: { from: 0, insert: "## " } })
+    state = typed.state
+    last.map(typed.changes)
+    const undo = last.undo()
+    expect(undo).not.toBeNull()
+    expect(state.update({ changes: undo! }).state.doc.toString()).toBe("## Goals: ship.\n")
+    expect(last.undo()).toBeNull()
   })
 })

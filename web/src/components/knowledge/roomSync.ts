@@ -2,7 +2,7 @@
 // (LEG-1048). It lives beside the room editor so CodeMirror stays in the
 // editor's lazy chunk.
 
-import { ChangeSet, type EditorState, type Transaction, type TransactionSpec } from "@codemirror/state"
+import { ChangeSet, type ChangeDesc, type EditorState, type Transaction, type TransactionSpec } from "@codemirror/state"
 import { getSyncedVersion, receiveUpdates, sendableUpdates } from "@codemirror/collab"
 import type { RoomIn, RoomOut, RoomUpdate } from "../../lib/knowledgeRooms"
 
@@ -11,7 +11,7 @@ export interface RoomSyncOptions {
   getState: () => EditorState
   dispatch: (tr: TransactionSpec | Transaction) => void
   // onRemote is told where another writer's update landed in the new text.
-  onRemote?: (kind: string, ranges: { from: number; to: number }[], author?: string) => void
+  onRemote?: (kind: string, ranges: { from: number; to: number }[], author?: string, tr?: Transaction) => void
 }
 
 // RoomSync keeps an editor's collab state in step with its room: it pushes
@@ -83,8 +83,38 @@ export class RoomSync {
       if (tr.docChanged && this.opts.onRemote) {
         const ranges: { from: number; to: number }[] = []
         tr.changes.iterChangedRanges((_fromA, _toA, fromB, toB) => ranges.push({ from: fromB, to: toB }))
-        this.opts.onRemote(u.author_kind, ranges, u.author)
+        this.opts.onRemote(u.author_kind, ranges, u.author, tr)
       }
     }
+  }
+}
+
+// LastEdit keeps the inverse of the agent's newest edit, mapped over every
+// change made after it, so Undo takes back that edit alone, wherever the
+// text has moved since.
+export class LastEdit {
+  private inverse: ChangeSet | null = null
+
+  take(tr: Transaction): void {
+    this.inverse = tr.changes.invert(tr.startState.doc)
+  }
+
+  map(changes: ChangeDesc | ChangeSet): void {
+    if (this.inverse) this.inverse = this.inverse.map(changes as ChangeSet)
+  }
+
+  // undo gives the change that takes the edit back, once, and forgets it.
+  undo(): ChangeSet | null {
+    const inverse = this.inverse
+    this.inverse = null
+    return inverse && !inverse.empty ? inverse : null
+  }
+
+  forget(): void {
+    this.inverse = null
+  }
+
+  get held(): boolean {
+    return this.inverse !== null
   }
 }

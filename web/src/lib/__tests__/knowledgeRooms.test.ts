@@ -33,6 +33,7 @@ describe("the voice line", () => {
     expect(voiceWords({ kind: "partial", text: "tighten the" }, true)).toBe("“tighten the…”")
     expect(voiceWords({ kind: "heard", text: "tighten the goals" }, true)).toBe("Sent: “tighten the goals”")
     expect(voiceWords({ kind: "failed", text: "no_agent: pair one first" }, true)).toBe("Not sent: no_agent: pair one first")
+    expect(voiceWords({ kind: "mic_failed", text: "the microphone stopped" }, false)).toBe("The microphone is off: the microphone stopped")
     expect(latencyWords(2430)).toBe("First edit 2.4 s after you stopped speaking")
   })
 })

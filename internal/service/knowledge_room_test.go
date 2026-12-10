@@ -110,6 +110,9 @@ func TestOpeningAPageGivesItsBodyAndOpeningItAgainJoinsTheSameRoom(t *testing.T)
 	if room.Path != "projects/Plan.md" || room.Title != "Plan" || room.Text != roomBody || room.Version != 0 || !room.Saved {
 		t.Fatalf("opened room: %+v", room)
 	}
+	if !strings.HasPrefix(room.URL, "obsidian://open?vault=My%20Vault&file=projects%2FPlan") {
+		t.Fatalf("the room's Obsidian link: %q", room.URL)
+	}
 	if room.Frontmatter["owner"] != "ops" {
 		t.Fatalf("the room's properties: %+v", room.Frontmatter)
 	}

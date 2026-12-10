@@ -44,6 +44,7 @@ export function KnowledgeRoomPage() {
   const onVoice = useCallback((next: RoomVoice) => {
     if (next.kind === "off") return
     setVoice(next)
+    if (next.kind === "mic_failed") setMicOn(false)
     if (next.kind === "heard") heardAt.current = { at: Date.now(), toText: next.to_text_ms ?? 0 }
   }, [])
   const onRemote = useCallback((kind: string) => {
@@ -114,6 +115,7 @@ export function KnowledgeRoomPage() {
         title={micOn ? "Stop talking to the agent" : "Talk to the agent: each pause sends what you said"}>
         {micOn ? <MicOff size={14} aria-hidden="true" /> : <Mic size={14} aria-hidden="true" />}{micOn ? "Stop talking" : "Talk"}
       </Button>
+      {room.url && <Button asChild variant="outline" size="sm"><a href={room.url}>Open in Obsidian</a></Button>}
       <Button variant="outline" size="sm" className="lg:hidden" onClick={() => setRailOpen(true)} aria-expanded={railOpen}><Bot size={14} aria-hidden="true" />Agent</Button>
       <Button variant="outline" size="sm" onClick={() => void close()} disabled={Boolean(state?.closing)}>Close room</Button>
     </>} />
@@ -137,8 +139,8 @@ export function KnowledgeRoomPage() {
         <Button size="sm" variant="outline" onClick={dropAgent}>Keep {state.paired_title || "it"}</Button>
       </span>
     </InlineNotice>}
-    {(micOn || voice?.kind === "failed") && <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-lw-line bg-lw-surface px-4 py-2 text-xs sm:px-6">
-      <span className={voice?.kind === "failed" ? "text-lw-error" : "text-lw-text"}>{voiceWords(voice, micOn)}</span>
+    {(micOn || voice?.kind === "failed" || voice?.kind === "mic_failed") && <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-lw-line bg-lw-surface px-4 py-2 text-xs sm:px-6">
+      <span className={voice?.kind === "failed" || voice?.kind === "mic_failed" ? "text-lw-error" : "text-lw-text"}>{voiceWords(voice, micOn)}</span>
       {latency !== null && <span className="text-lw-text-2 tabular-nums">{latencyWords(latency)}</span>}
     </div>}
     {!room && <LoadingState label="Opening the page…" />}

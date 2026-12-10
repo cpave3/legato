@@ -51,6 +51,8 @@ export interface KnowledgeRoom extends KnowledgeRoomState {
   tags: string[]
   frontmatter?: Record<string, unknown>
   frontmatter_error?: string
+  // url opens the page in Obsidian.
+  url?: string
 }
 
 export interface KnowledgeRoomSummary extends KnowledgeRoomState {
@@ -86,7 +88,8 @@ export interface RoomUpdate {
 
 // RoomVoice is what the room's microphone heard: listening, off, speech,
 // partial (the words so far), heard (sent to the agent; to_text_ms from
-// the end of speech to its text) or failed (text says why).
+// the end of speech to its text) or failed (text says why); mic_failed is
+// the page's own: the microphone could not start or stopped.
 export interface RoomVoice {
   kind: "listening" | "off" | "speech" | "partial" | "heard" | "failed" | string
   text?: string
@@ -212,6 +215,7 @@ export function voiceWords(voice: RoomVoice | null, micOn: boolean): string {
     case "partial": return voice.text ? `“${voice.text}…”` : "Listening…"
     case "heard": return `Sent: “${voice.text ?? ""}”`
     case "failed": return `Not sent: ${voice.text ?? "the microphone failed"}`
+    case "mic_failed": return `The microphone is off: ${voice.text ?? "it failed"}`
     default: return ""
   }
 }

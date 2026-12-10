@@ -41,6 +41,8 @@ func (p *pageShelf) Edit(_ context.Context, _ service.KnowledgeActor, in service
 
 func (p *pageShelf) RootKey(context.Context) string { return "shelf" }
 
+func (p *pageShelf) URLFor(_ context.Context, path string) string { return "obsidian://open?file=" + path }
+
 func roomServer(t *testing.T) (*Server, *service.KnowledgeRooms, string) {
 	t.Helper()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "legato.db"))

@@ -8,7 +8,7 @@ import { tags } from "@lezer/highlight"
 import { collab, getSyncedVersion } from "@codemirror/collab"
 import { roomSocketUrlFor, type KnowledgeRoom, type KnowledgeRoomState, type RoomConnection, type RoomOut, type RoomVoice } from "../../lib/knowledgeRooms"
 import { voiceAudio } from "../../voice/audio"
-import { RoomSync } from "./roomSync"
+import { LastEdit, RoomSync } from "./roomSync"
 
 // How long another writer's change stays marked.
 const MARK_FOR = 4000
@@ -126,11 +126,17 @@ export default function RoomEditor({ baseUrl, room, label, onState, onConnection
   // microphone is to be on, so a socket that connects again turns it on.
   const socketRef = useRef<WebSocket | null>(null)
   const micWanted = useRef(micOn)
+  // undo takes back the agent's newest edit: its inverse, kept mapped over
+  // every change since, and sent as the operator's own edit.
+  const lastEdit = useRef(new LastEdit())
+  const viewRef = useRef<EditorView | null>(null)
+  const [undoable, setUndoable] = useState(false)
   const [readOnly] = useState(Boolean(room.closing))
 
   useEffect(() => {
     let socket: WebSocket | null = null
     let stopped = false
+    const edits = lastEdit.current
     let retry: ReturnType<typeof setTimeout> | undefined
     const view = new EditorView({
       parent: host.current!,
@@ -142,17 +148,26 @@ export default function RoomEditor({ baseUrl, room, label, onState, onConnection
           markdown(), syntaxHighlighting(markdownStyle), EditorView.lineWrapping, theme, marks,
           EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly),
           EditorView.contentAttributes.of({ "aria-label": label }),
-          EditorView.updateListener.of(update => { if (update.docChanged) sync.flush() }),
+          EditorView.updateListener.of(update => {
+            if (!update.docChanged) return
+            lastEdit.current.map(update.changes)
+            sync.flush()
+          }),
         ],
       }),
     })
+    viewRef.current = view
     const sync = new RoomSync({
       send: msg => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg)) },
       getState: () => view.state,
       dispatch: tr => view.dispatch(tr),
-      onRemote: (kind, ranges) => {
+      onRemote: (kind, ranges, _author, tr) => {
         const until = Date.now() + MARK_FOR
         view.dispatch({ effects: addMarks.of(ranges.map(r => ({ ...r, kind, until }))) })
+        if (kind === "agent" && tr) {
+          lastEdit.current.take(tr)
+          setUndoable(true)
+        }
         callbacks.current.onRemote?.(kind)
       },
     })
@@ -188,6 +203,8 @@ export default function RoomEditor({ baseUrl, room, label, onState, onConnection
       clearTimeout(retry)
       clearInterval(sweep)
       socket?.close()
+      viewRef.current = null
+      edits.forget()
       view.destroy()
     }
   }, [baseUrl, room.id, room.text, room.version, label, readOnly])
@@ -202,7 +219,7 @@ export default function RoomEditor({ baseUrl, room, label, onState, onConnection
     }
     const audio = voiceAudio(baseUrl)
     if (!audio) {
-      callbacks.current.onVoice?.({ kind: "failed", text: "this page cannot use the microphone (it needs HTTPS or the app)" })
+      callbacks.current.onVoice?.({ kind: "mic_failed", text: "this page cannot use the microphone (it needs HTTPS or the app)" })
       return
     }
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "voice", on: true }))
@@ -210,13 +227,26 @@ export default function RoomEditor({ baseUrl, room, label, onState, onConnection
     audio.startCapture(pcm => {
       const live = socketRef.current
       if (!stopped && live?.readyState === WebSocket.OPEN) live.send(pcm)
-    }, () => callbacks.current.onVoice?.({ kind: "failed", text: "the microphone stopped" }))
-      .catch((err: Error) => callbacks.current.onVoice?.({ kind: "failed", text: `the microphone could not start: ${err.message}` }))
+    }, () => callbacks.current.onVoice?.({ kind: "mic_failed", text: "the microphone stopped" }))
+      .catch((err: Error) => callbacks.current.onVoice?.({ kind: "mic_failed", text: `the microphone could not start: ${err.message}` }))
     return () => {
       stopped = true
       audio.stopCapture()
     }
   }, [micOn, baseUrl])
 
-  return <div ref={host} className="h-full min-h-0 overflow-hidden" data-testid="room-editor" />
+  const undo = () => {
+    const inverse = lastEdit.current.undo()
+    setUndoable(false)
+    if (inverse) viewRef.current?.dispatch({ changes: inverse, userEvent: "undo" })
+  }
+
+  return <div className="relative h-full min-h-0">
+    <div ref={host} className="h-full min-h-0 overflow-hidden" data-testid="room-editor" />
+    {undoable && <div className="absolute bottom-4 right-4 flex items-center gap-2 rounded-lg border border-lw-line bg-lw-surface px-3 py-2 text-xs text-lw-text shadow-[var(--shadow-lw-overlay)]">
+      <span>The agent changed the page</span>
+      <button type="button" onClick={undo} className="min-h-8 rounded-md border border-lw-line-strong px-2 font-medium hover:bg-lw-raised">Undo</button>
+      <button type="button" onClick={() => { lastEdit.current.forget(); setUndoable(false) }} className="min-h-8 rounded-md px-2 text-lw-text-2 hover:bg-lw-raised hover:text-lw-text">Keep</button>
+    </div>}
+  </div>
 }

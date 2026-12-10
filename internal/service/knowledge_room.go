@@ -49,6 +49,7 @@ type RoomKnowledge interface {
 	Read(ctx context.Context, path string) (KnowledgePageView, error)
 	Edit(ctx context.Context, actor KnowledgeActor, in EditPage) (WrittenPage, error)
 	RootKey(ctx context.Context) string
+	URLFor(ctx context.Context, path string) string
 }
 
 // KnowledgeRoomOptions are a room service's clock, IDs and timings. Changed
@@ -112,6 +113,8 @@ type KnowledgeRoomView struct {
 	Tags             []string       `json:"tags"`
 	Frontmatter      map[string]any `json:"frontmatter,omitempty"`
 	FrontmatterError string         `json:"frontmatter_error,omitempty"`
+	// URL opens the page in Obsidian ("" with no usable root).
+	URL string `json:"url,omitempty"`
 	KnowledgeRoomState
 }
 
@@ -616,7 +619,7 @@ func (r *KnowledgeRooms) roomState(ctx context.Context, room store.KnowledgeRoom
 }
 
 func (r *KnowledgeRooms) roomView(ctx context.Context, room store.KnowledgeRoom, page *KnowledgePageView) KnowledgeRoomView {
-	view := KnowledgeRoomView{ID: room.ID, Path: room.Path, Title: pageTitle(room.Path), Version: room.Version, Text: room.Head, Tags: []string{}, KnowledgeRoomState: r.roomState(ctx, room)}
+	view := KnowledgeRoomView{ID: room.ID, Path: room.Path, Title: pageTitle(room.Path), Version: room.Version, Text: room.Head, Tags: []string{}, URL: r.kb.URLFor(ctx, room.Path), KnowledgeRoomState: r.roomState(ctx, room)}
 	if page != nil {
 		view.Tags, view.Frontmatter, view.FrontmatterError = page.Tags, page.Frontmatter, page.FrontmatterError
 		if view.Tags == nil {
