@@ -128,8 +128,12 @@ func (a *App) showAgentDurations(agentList []service.AgentSession) {
 	for _, ag := range agentList {
 		taskIDs = append(taskIDs, ag.TaskID)
 	}
-	durations := a.taskDurations(taskIDs)
-	if durations == nil {
+	if len(taskIDs) == 0 {
+		return
+	}
+	// Each row's own slot's time, not its card's (LEG-1052).
+	durations, err := a.agentSvc.GetAgentDurations(context.Background(), taskIDs)
+	if err != nil || len(durations) == 0 {
 		return
 	}
 	shown := make(map[string]agents.DurationData, len(durations))

@@ -37,8 +37,38 @@ func (s *Store) GetStateDurations(ctx context.Context, taskID string) (map[strin
 	return batch[taskID], nil
 }
 
-// GetStateTimeline returns the majority activity state in each bucket over the window.
+// AgentPlace is one agent's place: a task and its slot (SlotMain, or a
+// named slot such as reviewer). An agents list row is one place's agent.
+type AgentPlace struct {
+	TaskID string
+	Slot   string
+}
+
+// agentPlaceTask is the task an execution's agent ran on: its session's
+// task, which an older row may not have recorded apart from its
+// attribution.
+const agentPlaceTask = `COALESCE(e.execution_task_id, e.task_id)`
+
+// GetStateTimeline returns the majority activity state in each bucket over
+// the window, over every execution attributed to the task (all its slots).
 func (s *Store) GetStateTimeline(ctx context.Context, taskID string, window time.Duration, buckets int) ([]string, error) {
+	return s.stateTimeline(ctx, `e.task_id = ?`, []any{taskID}, window, buckets)
+}
+
+// GetAgentStateTimeline is GetStateTimeline for one agent: the executions of
+// its task's slot only (LEG-1052).
+func (s *Store) GetAgentStateTimeline(ctx context.Context, place AgentPlace, window time.Duration, buckets int) ([]string, error) {
+	return s.stateTimeline(ctx, agentPlaceTask+` = ? AND e.slot = ?`, []any{place.TaskID, placeSlot(place.Slot)}, window, buckets)
+}
+
+func placeSlot(slot string) string {
+	if slot == "" {
+		return SlotMain
+	}
+	return slot
+}
+
+func (s *Store) stateTimeline(ctx context.Context, where string, whereArgs []any, window time.Duration, buckets int) ([]string, error) {
 	if buckets <= 0 {
 		return []string{}, nil
 	}
@@ -57,9 +87,9 @@ func (s *Store) GetStateTimeline(ctx context.Context, taskID string, window time
 			CAST(strftime('%s', MIN(COALESCE(a.ended_at, e.ended_at, datetime('now')), COALESCE(e.ended_at, datetime('now')))) AS INTEGER) AS ended_at
 		FROM execution_activity a
 		JOIN executions e ON e.id = a.execution_id
-		WHERE e.task_id = ? AND a.started_at < ?
+		WHERE `+where+` AND a.started_at < ?
 		  AND MIN(COALESCE(a.ended_at, e.ended_at, datetime('now')), COALESCE(e.ended_at, datetime('now'))) > ?
-		ORDER BY a.started_at`, taskID, formatExecutionTime(now), formatExecutionTime(windowStart))
+		ORDER BY a.started_at`, append(whereArgs, formatExecutionTime(now), formatExecutionTime(windowStart))...)
 	if err != nil {
 		return nil, err
 	}
@@ -138,6 +168,59 @@ func (s *Store) GetStateDurationsBatch(ctx context.Context, taskIDs []string) (m
 			result[taskID] = map[string]time.Duration{}
 		}
 		result[taskID][state] = time.Duration(seconds) * time.Second
+	}
+	return result, rows.Err()
+}
+
+// GetAgentStateDurationsBatch is GetStateDurationsBatch for agents: each
+// place's durations come from the executions of its task's slot only, so a
+// reviewer's time is its own and not its card's main agent's (LEG-1052). A
+// place with no activity is left out.
+func (s *Store) GetAgentStateDurationsBatch(ctx context.Context, places []AgentPlace) (map[AgentPlace]map[string]time.Duration, error) {
+	result := make(map[AgentPlace]map[string]time.Duration)
+	if len(places) == 0 {
+		return result, nil
+	}
+	wanted := make(map[AgentPlace]bool, len(places))
+	taskIDs := make([]string, 0, len(places))
+	for _, place := range places {
+		place.Slot = placeSlot(place.Slot)
+		if !wanted[place] {
+			wanted[place] = true
+			taskIDs = append(taskIDs, place.TaskID)
+		}
+	}
+	query, args, err := sqlx.In(`
+		SELECT `+agentPlaceTask+` AS place_task, e.slot, a.state,
+			CAST(ROUND(SUM(MAX(0,
+				(julianday(MIN(COALESCE(a.ended_at, e.ended_at, datetime('now')), COALESCE(e.ended_at, datetime('now')))) - julianday(a.started_at)) * 86400
+			))) AS INTEGER) AS total_seconds
+		FROM execution_activity a
+		JOIN executions e ON e.id = a.execution_id
+		WHERE `+agentPlaceTask+` IN (?)
+		GROUP BY place_task, e.slot, a.state`, taskIDs)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, s.db.Rebind(query), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var place AgentPlace
+		var state string
+		var seconds int64
+		if err := rows.Scan(&place.TaskID, &place.Slot, &state, &seconds); err != nil {
+			return nil, err
+		}
+		if !wanted[place] {
+			continue
+		}
+		if result[place] == nil {
+			result[place] = map[string]time.Duration{}
+		}
+		result[place][state] = time.Duration(seconds) * time.Second
 	}
 	return result, rows.Err()
 }

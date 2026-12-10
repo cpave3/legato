@@ -94,3 +94,69 @@ func TestGetStateTimelineUsesExecutionBoundedActivity(t *testing.T) {
 		t.Fatalf("timeline = %#v", got)
 	}
 }
+
+// seedSlotActivity records one execution of a task's slot with one activity.
+func seedSlotActivity(t *testing.T, s *Store, executionID, taskID, slot, state string, start, end time.Time) {
+	t.Helper()
+	execution := executionAt(executionID, taskID, start)
+	execution.Slot = slot
+	if err := s.CreateExecution(context.Background(), execution); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RecordExecutionActivityAt(context.Background(), executionID, state, "", start); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.TerminalizeExecutionAt(context.Background(), executionID, ExecutionSucceeded, end); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// LEG-1052: a card's reviewer slot is an agent of its own. Its time and
+// timeline are its executions', and the main slot's leave them out.
+func TestAgentStateDurationsAndTimelineAreTheSlots(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	seedSlotActivity(t, s, "exec-main", "task-1", "", ActivityWorking, now.Add(-6*time.Minute), now.Add(-4*time.Minute))
+	seedSlotActivity(t, s, "exec-reviewer", "task-1", "reviewer", ActivityWorking, now.Add(-3*time.Minute), now.Add(-30*time.Second))
+
+	main, reviewer := AgentPlace{TaskID: "task-1", Slot: SlotMain}, AgentPlace{TaskID: "task-1", Slot: "reviewer"}
+	got, err := s.GetAgentStateDurationsBatch(ctx, []AgentPlace{main, reviewer, {TaskID: "task-1", Slot: "triage"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[main][ActivityWorking] != 2*time.Minute {
+		t.Fatalf("main durations = %#v, want 2m working", got[main])
+	}
+	if got[reviewer][ActivityWorking] != 150*time.Second {
+		t.Fatalf("reviewer durations = %#v, want 2m30s working", got[reviewer])
+	}
+	if len(got) != 2 {
+		t.Fatalf("durations = %#v, want only main and reviewer", got)
+	}
+
+	timeline, err := s.GetAgentStateTimeline(ctx, reviewer, 6*time.Minute, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(timeline) != 3 || timeline[0] != "" || timeline[1] != ActivityWorking || timeline[2] != ActivityWorking {
+		t.Fatalf("reviewer timeline = %#v", timeline)
+	}
+	timeline, err = s.GetAgentStateTimeline(ctx, main, 6*time.Minute, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(timeline) != 3 || timeline[0] != ActivityWorking || timeline[1] != "" || timeline[2] != "" {
+		t.Fatalf("main timeline = %#v", timeline)
+	}
+
+	// The card's own totals still count every slot.
+	card, err := s.GetStateDurationsBatch(ctx, []string{"task-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if card["task-1"][ActivityWorking] != 270*time.Second {
+		t.Fatalf("card durations = %#v, want 4m30s working", card["task-1"])
+	}
+}

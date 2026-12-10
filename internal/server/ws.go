@@ -330,7 +330,7 @@ func (s *Server) sendAgentList(client *wsClient) {
 	for i, a := range agents {
 		taskIDs[i] = a.TaskID
 	}
-	durations, _ := s.agents.GetTaskDurations(context.Background(), taskIDs)
+	durations, _ := s.agents.GetAgentDurations(context.Background(), taskIDs)
 
 	resp := s.agentResponses(context.Background(), agents)
 	for i, a := range agents {

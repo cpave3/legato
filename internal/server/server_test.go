@@ -411,6 +411,9 @@ func (p *promptAgentService) AttachCmd(context.Context, string) (*exec.Cmd, erro
 func (p *promptAgentService) GetTaskDurations(context.Context, []string) (map[string]service.DurationData, error) {
 	return nil, nil
 }
+func (p *promptAgentService) GetAgentDurations(context.Context, []string) (map[string]service.DurationData, error) {
+	return nil, nil
+}
 func (p *promptAgentService) GetAgentSummary(context.Context, string) (int, int, int, int, error) {
 	return 0, 0, 0, 0, nil
 }
