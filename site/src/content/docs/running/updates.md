@@ -151,6 +151,10 @@ When Legato runs Obsidian Sync for your knowledge base (see [Knowledge base](/le
 
 `legato tools list` shows the tools Legato keeps current, and `legato tools update <name>` updates one, as Settings does. They run on the machine Legato runs on, never in an agent's sandbox.
 
+## CodeEval
+
+Legato also keeps [CodeEval](/legato/agent-tools/codeeval/), with its managed hook, plugin and skill, on its newest release. It has a setting of its own, `codeeval.updates` (**Settings › Agents › CodeEval**), with the same `auto`, `ask` and `off`, and looks every hour. A CodeEval installed by hand is left alone until you let Legato manage it.
+
 ## The desktop app
 
 The desktop app updates itself from the same releases, when a release carries a new desktop build. See [The desktop app](/legato/running/desktop-app/#updates).
