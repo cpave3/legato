@@ -1,13 +1,11 @@
-import { Bot, Eye, Mic, MicOff, PenLine } from "lucide-react"
 import { lazy, Suspense, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { MarkdownBody } from "../components/MarkdownBody"
 import { RoomRail } from "../components/knowledge/RoomRail"
-import { AgentSide, MoveRoomQuestion, Properties, RoomNotice, VoiceLine } from "../components/knowledge/RoomParts"
+import { AgentSide, MoveRoomQuestion, Properties, RoomActions, RoomNotice, VoiceLine } from "../components/knowledge/RoomParts"
 import { useOpenRoom, useRoomPairing, useRoomVoice } from "../components/knowledge/roomHooks"
 import { ItemHeading } from "../components/shell/ItemHeading"
 import { PageHeader } from "../components/shell/PageHeader"
-import { Button } from "../components/ui/Button"
 import { Chip } from "../components/ui/Chip"
 import { InlineNotice } from "../components/ui/InlineNotice"
 import { LoadingState } from "../components/ui/LoadingState"
@@ -66,18 +64,8 @@ function Room({ baseUrl, path }: { baseUrl: string; path: string }) {
         {words && <span role="status" aria-live="polite"><Chip tone={words.tone}>{words.text}</Chip></span>}
         {state && outsideRecently(state, now) && <Chip tone="notice">Changed outside the room · merged</Chip>}
       </>} />}
-    actions={room && <>
-      <Button variant={voice.micOn ? "primary" : "outline"} size="sm" aria-pressed={voice.micOn} onClick={voice.toggle} disabled={readOnly}
-        title={voice.micOn ? "Stop talking to the agent" : "Talk to the agent: each pause sends what you said"}>
-        {voice.micOn ? <MicOff size={14} aria-hidden="true" /> : <Mic size={14} aria-hidden="true" />}{voice.micOn ? "Stop talking" : "Talk"}
-      </Button>
-      <Button variant="outline" size="sm" aria-pressed={preview} onClick={() => setPreview(on => !on)}>
-        {preview ? <PenLine size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}{preview ? "Edit" : "Preview"}
-      </Button>
-      {room.url && <Button asChild variant="outline" size="sm"><a href={room.url}>Open in Obsidian</a></Button>}
-      <Button variant="outline" size="sm" className="lg:hidden" onClick={() => setRailOpen(true)} aria-expanded={railOpen}><Bot size={14} aria-hidden="true" />Agent</Button>
-      <Button variant="outline" size="sm" onClick={() => void close()} disabled={Boolean(state?.closing)}>Close room</Button>
-    </>} />
+    actions={room && <RoomActions url={room.url} micOn={voice.micOn} onTalk={voice.toggle} talkOff={readOnly} preview={preview} onPreview={() => setPreview(on => !on)}
+      railOpen={railOpen} onRail={() => setRailOpen(true)} closing={Boolean(state?.closing)} onClose={() => void close()} />} />
 
   if (error) {
     return <div className="flex h-full min-h-0 flex-col bg-lw-ground font-lw text-lw-text">

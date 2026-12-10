@@ -1,4 +1,4 @@
-import { X } from "lucide-react"
+import { Bot, Eye, Mic, MicOff, PenLine, X } from "lucide-react"
 import { useRef, type ReactNode } from "react"
 import { useMediaQuery } from "../../hooks/useMediaQuery"
 import { useModalLayer } from "../ui/useModalLayer"
@@ -9,6 +9,26 @@ import { cn } from "../../lib/utils"
 import { latencyWords, voiceWords, type KnowledgeRoom, type KnowledgeRoomState, type RoomVoice } from "../../lib/knowledgeRooms"
 
 const band = "rounded-none border-x-0 border-t-0 px-4 py-2 text-xs sm:px-6"
+
+// RoomActions are the room header's buttons: Talk, Preview, Open in
+// Obsidian, the agent's sheet (below lg) and Close room.
+export function RoomActions({ url, micOn, onTalk, talkOff, preview, onPreview, railOpen, onRail, closing, onClose }: {
+  url?: string; micOn: boolean; onTalk: () => void; talkOff: boolean; preview: boolean; onPreview: () => void
+  railOpen: boolean; onRail: () => void; closing: boolean; onClose: () => void
+}) {
+  return <>
+    <Button variant={micOn ? "primary" : "outline"} size="sm" aria-pressed={micOn} onClick={onTalk} disabled={talkOff}
+      title={micOn ? "Stop talking to the agent" : "Talk to the agent: each pause sends what you said"}>
+      {micOn ? <MicOff size={14} aria-hidden="true" /> : <Mic size={14} aria-hidden="true" />}{micOn ? "Stop talking" : "Talk"}
+    </Button>
+    <Button variant="outline" size="sm" aria-pressed={preview} onClick={onPreview}>
+      {preview ? <PenLine size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}{preview ? "Edit" : "Preview"}
+    </Button>
+    {url && <Button asChild variant="outline" size="sm"><a href={url}>Open in Obsidian</a></Button>}
+    <Button variant="outline" size="sm" className="lg:hidden" onClick={onRail} aria-expanded={railOpen}><Bot size={14} aria-hidden="true" />Agent</Button>
+    <Button variant="outline" size="sm" onClick={onClose} disabled={closing}>Close room</Button>
+  </>
+}
 
 // RoomNotice is a notice across the room, under its header.
 export function RoomNotice({ variant, children }: { variant: "error" | "info" | "warning"; children: ReactNode }) {

@@ -577,51 +577,7 @@ func roomEditRange(text string, edit RoomEdit) (from, to int, insert string, err
 		}
 		return from, to, body, nil
 	case "insert":
-		if strings.TrimSpace(edit.Text) == "" {
-			return 0, 0, "", roomEditErr("invalid_input", "text is empty")
-		}
-		if placements(edit) > 1 {
-			return 0, 0, "", roomEditErr("invalid_input", "give one of after_heading, after_text, before_text and at, not several")
-		}
-		switch {
-		case edit.AfterHeading != "":
-			_, end, err := findSection(text, edit.AfterHeading)
-			if err != nil {
-				return 0, 0, "", err
-			}
-			// At the end of the section's last paragraph, before the blank
-			// line that parts it from the next heading.
-			body := strings.TrimRight(text[:end], "\n")
-			at := len(body)
-			insert := "\n\n" + strings.Trim(edit.Text, "\n")
-			if end == len(text) {
-				insert += "\n"
-				return at, len(text), insert, nil
-			}
-			return at, at, insert, nil
-		case edit.AfterText != "":
-			at, err := findText(text, edit.AfterText, edit.Occurrence, "after_text")
-			if err != nil {
-				return 0, 0, "", err
-			}
-			at += len(edit.AfterText)
-			return at, at, edit.Text, nil
-		case edit.BeforeText != "":
-			at, err := findText(text, edit.BeforeText, edit.Occurrence, "before_text")
-			if err != nil {
-				return 0, 0, "", err
-			}
-			return at, at, edit.Text, nil
-		case edit.At == "start":
-			return 0, 0, paragraph(edit.Text) + "\n", nil
-		case edit.At == "end":
-			trimmed := strings.TrimRight(text, "\n")
-			if trimmed == "" {
-				return 0, len(text), paragraph(edit.Text), nil
-			}
-			return len(trimmed), len(text), "\n\n" + paragraph(edit.Text), nil
-		}
-		return 0, 0, "", roomEditErr("invalid_input", "say where to insert: after_heading, after_text, before_text, or at (start or end)")
+		return insertRange(text, edit)
 	}
 	return 0, 0, "", roomEditErr("invalid_input", "unknown edit %q", edit.Op)
 }
@@ -649,4 +605,54 @@ func (r *KnowledgeRooms) Say(ctx context.Context, id, text string) error {
 	}
 	r.tell(ctx, room.PairedTask, RoomVoiceMarker+text)
 	return nil
+}
+
+// insertRange is where an insert goes: at the end of a section's last
+// paragraph, beside exact text, or as a paragraph at the start or end.
+func insertRange(text string, edit RoomEdit) (from, to int, insert string, err error) {
+	if strings.TrimSpace(edit.Text) == "" {
+		return 0, 0, "", roomEditErr("invalid_input", "text is empty")
+	}
+	if placements(edit) > 1 {
+		return 0, 0, "", roomEditErr("invalid_input", "give one of after_heading, after_text, before_text and at, not several")
+	}
+	switch {
+	case edit.AfterHeading != "":
+		_, end, err := findSection(text, edit.AfterHeading)
+		if err != nil {
+			return 0, 0, "", err
+		}
+		// At the end of the section's last paragraph, before the blank
+		// line that parts it from the next heading.
+		body := strings.TrimRight(text[:end], "\n")
+		at := len(body)
+		insert := "\n\n" + strings.Trim(edit.Text, "\n")
+		if end == len(text) {
+			insert += "\n"
+			return at, len(text), insert, nil
+		}
+		return at, at, insert, nil
+	case edit.AfterText != "":
+		at, err := findText(text, edit.AfterText, edit.Occurrence, "after_text")
+		if err != nil {
+			return 0, 0, "", err
+		}
+		at += len(edit.AfterText)
+		return at, at, edit.Text, nil
+	case edit.BeforeText != "":
+		at, err := findText(text, edit.BeforeText, edit.Occurrence, "before_text")
+		if err != nil {
+			return 0, 0, "", err
+		}
+		return at, at, edit.Text, nil
+	case edit.At == "start":
+		return 0, 0, paragraph(edit.Text) + "\n", nil
+	case edit.At == "end":
+		trimmed := strings.TrimRight(text, "\n")
+		if trimmed == "" {
+			return 0, len(text), paragraph(edit.Text), nil
+		}
+		return len(trimmed), len(text), "\n\n" + paragraph(edit.Text), nil
+	}
+	return 0, 0, "", roomEditErr("invalid_input", "say where to insert: after_heading, after_text, before_text, or at (start or end)")
 }
