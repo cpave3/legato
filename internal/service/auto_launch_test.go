@@ -19,7 +19,11 @@ type fakeAdapter struct {
 	name        string
 	rolePrompts map[string]string
 	launchFn    func(env map[string]string, brief, model, tier string) string
+	// noEngram makes it a tool that cannot be started as an engram.
+	noEngram bool
 }
+
+func (f *fakeAdapter) TakesEngram() bool { return !f.noEngram }
 
 func (f *fakeAdapter) Name() string                { return f.name }
 func (f *fakeAdapter) InstallHooks(string) error   { return nil }

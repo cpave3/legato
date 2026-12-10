@@ -223,6 +223,9 @@ func (a *ClaudeCodeAdapter) PromptsOffArgs() []string {
 
 func (a *ClaudeCodeAdapter) Name() string { return "claude-code" }
 
+// TakesEngram implements service.EngramAdapter: the launch prompt goes in --append-system-prompt.
+func (a *ClaudeCodeAdapter) TakesEngram() bool { return true }
+
 func (a *ClaudeCodeAdapter) EnvVars(taskID, socketPath string) map[string]string {
 	vars := map[string]string{
 		"LEGATO_TASK_ID": taskID,

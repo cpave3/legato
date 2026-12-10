@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"sort"
 	"strings"
@@ -193,12 +194,19 @@ func EngramRunner(getenv func(string) string) func(command, home string) EngramC
 // ErrEngramsOff says engram.enabled is off.
 var ErrEngramsOff = errors.New("engrams are off here (engram.enabled)")
 
-// EngramHarness is the ENGRAM_HARNESS of an agent tool, "" for one that
-// cannot be started as an engram (it takes no launch prompt).
-func EngramHarness(agentKind string) string {
-	switch agentKind {
-	case "claude-code", "codex", "chimera":
-		return agentKind
+// EngramAdapter is an agent tool's adapter that can start its agents as an
+// engram: the tool takes a launch prompt, where the boot packet goes, and
+// passes the session's environment to the commands it runs. Every place
+// that offers an engram asks this, never a list of tools of its own.
+type EngramAdapter interface {
+	TakesEngram() bool
+}
+
+// EngramHarness is the ENGRAM_HARNESS of an agent tool, its name, "" for
+// one that cannot be started as an engram.
+func EngramHarness(adapter AIToolAdapter) string {
+	if engrams, ok := adapter.(EngramAdapter); ok && engrams.TakesEngram() {
+		return adapter.Name()
 	}
 	return ""
 }
@@ -208,8 +216,10 @@ type EngramBootRequest struct {
 	Name string
 	// Session is the engram session key: the new execution's ID on a
 	// fresh start, the resumed execution's on a resumed conversation.
-	Session     string
-	Harness     string // EngramHarness of the agent tool
+	Session string
+	Harness string // EngramHarness of the agent tool
+	// Kind is the agent tool, for the refusal of one with no Harness.
+	Kind        string
 	Model       string // the chosen model, "" for the tool's default
 	TaskID      string
 	ExecutionID string
@@ -242,7 +252,11 @@ type EngramBoot struct {
 // environment. On a resume the environment is all it gives.
 func (s *EngramService) Boot(ctx context.Context, req EngramBootRequest) (EngramBoot, error) {
 	if req.Harness == "" {
-		return EngramBoot{}, errors.New("only Claude Code, Codex and Chimera agents can be started as an engram")
+		kind := req.Kind
+		if kind == "" {
+			kind = "these"
+		}
+		return EngramBoot{}, fmt.Errorf("%s agents cannot be started as an engram", kind)
 	}
 	cfg := s.config(ctx)
 	cli := s.cliIn(cfg, req.Home)

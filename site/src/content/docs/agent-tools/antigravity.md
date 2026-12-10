@@ -130,12 +130,18 @@ Antigravity agents get their [managed hooks](/legato/agent-tools/managed-hooks/)
 
 To limit a hook to some tools, name `antigravity` in its `agent_tools`.
 
+## Engrams
+
+An Antigravity agent can be started as an [engram](/legato/agent-tools/engrams/), as Claude Code, Codex and Chimera agents can: pick one in **Engram** when you spawn it. The boot packet heads the prompt Legato adds to agy's own system prompt, and agy and the commands it runs get the engram's variables, so its `engram` commands write to that engram.
+
+A resumed conversation keeps its engram session and gets no packet. If agy no longer has the conversation, the new session it opens boots the engram again, in the same engram session, and its packet heads that session's system prompt.
+
 ## Not yet
 
 - [Skills](/legato/agent-tools/skills/): agy has skills and plugins of its own, which Legato does not write into.
 - **Claude accounts** do not apply: agy has one Google login per machine.
 - **Session history** lists Antigravity conversations, but cannot read their transcripts, which agy keeps in a form of its own.
-- [Engrams](/legato/agent-tools/engrams/), [blind sessions](/legato/security/sandbox/) and the report of sub-agents' time.
+- [Blind sessions](/legato/security/sandbox/) and the report of sub-agents' time.
 
 ## Limits
 

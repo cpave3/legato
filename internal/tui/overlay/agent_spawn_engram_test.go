@@ -14,7 +14,8 @@ func engramPicker() SpawnEngramPicker {
 		Engrams: []SpawnEngram{
 			{Name: "mneme", Mark: "last"}, {Name: "argus", Mark: "default"}, {Name: "hestia"}, {Name: "clio"},
 		},
-		Preselect: "mneme",
+		Preselect:  "mneme",
+		AgentTools: []string{"antigravity", "claude-code", "codex"},
 	}
 }
 
@@ -146,3 +147,22 @@ func TestAnotherPlaceAsksForItsEngrams(t *testing.T) {
 }
 
 var _ = tea.KeyMsg{}
+
+func TestTheEngramRowIsOfferedForTheToolsThatTakeOne(t *testing.T) {
+	m := NewAgentSpawn([]string{"antigravity", "staccato"}, "antigravity", "/home/me/Projects/legato", "T-1", "Fix it")
+	next, _ := m.Update(AgentSpawnEngramsMsg{Dir: "/home/me/Projects/legato", Picker: engramPicker()})
+	m = next.(AgentSpawnOverlay)
+	if !strings.Contains(viewText(m), "‹ mneme · last on this task ›") {
+		t.Fatalf("Antigravity is not offered an engram:\n%s", viewText(m))
+	}
+	_, msg := spawnKey(t, m, keyEnter)
+	if submit := msg.(AgentSpawnSubmitMsg); submit.Engram != "mneme" {
+		t.Fatalf("Antigravity was started as %q", submit.Engram)
+	}
+	// default (antigravity), antigravity, staccato: a tool the picker does
+	// not name takes none.
+	m, _ = spawnKey(t, m, runes("l"), runes("l"))
+	if strings.Contains(viewText(m), "engram") {
+		t.Fatalf("a tool that takes no engram is offered one:\n%s", viewText(m))
+	}
+}

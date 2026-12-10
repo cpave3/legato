@@ -97,7 +97,7 @@ func (a *agentService) SpawnAgent(ctx context.Context, taskID string, width, hei
 	// An engram boots on the host, where the agent will work, before its
 	// launch prompt is written. A boot that fails leaves the agent to start
 	// without it.
-	if s.engram, err = a.bootEngram(ctx, taskID, s.executionID, s.agentKind, s.workDir, s.opt); err != nil {
+	if s.engram, err = a.bootEngram(ctx, taskID, s.executionID, s.adapter, s.agentKind, s.workDir, s.opt); err != nil {
 		return err
 	}
 	defer func() {

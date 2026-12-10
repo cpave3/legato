@@ -511,6 +511,7 @@ describe("SpawnAgentDialog", () => {
       enabled: true,
       place: { key: "dir:/x", label: "~/Projects/legato", kind: "folder", default: "" },
       engrams: [{ name: "argus", summary: "Watches pull requests" }],
+      agent_tools: ["chimera", "claude-code", "codex"],
     }) })
     await openDialog()
     fireEvent.change(await screen.findByRole("combobox", { name: "Engram" }), { target: { value: "argus" } })

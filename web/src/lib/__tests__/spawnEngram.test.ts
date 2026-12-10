@@ -11,6 +11,7 @@ const picker = (fields: Partial<EngramPicker> = {}): EngramPicker => ({
     { name: "hestia", summary: "", bound: true },
     { name: "clio", summary: "" },
   ],
+  agent_tools: ["antigravity", "chimera", "claude-code", "codex"],
   ...fields,
 })
 
@@ -31,9 +32,11 @@ it("names a folder's place, and a repository's otherwise", () => {
   expect(engramPlaceWords(null)).toEqual({ word: "This repo", noun: "repo" })
 })
 
-it("offers engrams for a tool that takes a launch prompt", () => {
+it("offers engrams for the tools the picker names", () => {
   expect(engramOffered(picker(), "codex")).toBe(true)
+  expect(engramOffered(picker(), "antigravity")).toBe(true)
   expect(engramOffered(picker(), "shell")).toBe(false)
+  expect(engramOffered(picker({ agent_tools: undefined }), "codex")).toBe(false)
   expect(engramOffered(picker({ enabled: false }), "codex")).toBe(false)
   expect(engramOffered(null, "codex")).toBe(false)
 })

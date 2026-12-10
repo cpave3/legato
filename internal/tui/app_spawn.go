@@ -176,17 +176,19 @@ func (a App) spawnEngrams(dir, taskID string) tea.Cmd {
 		return nil
 	}
 	expanded := a.expandSpawnDir(dir)
+	agents := a.agentSvc
 	return func() tea.Msg {
 		picker, err := svc.Picker(context.Background(), service.EngramPickerRequest{Dir: expanded, TaskID: taskID})
 		if err != nil {
 			return overlay.AgentSpawnEngramsMsg{Dir: dir}
 		}
+		picker.AgentTools = service.EngramAgentToolsOf(agents)
 		return overlay.AgentSpawnEngramsMsg{Dir: dir, Picker: spawnEngramPicker(picker)}
 	}
 }
 
 func spawnEngramPicker(picker service.EngramPicker) overlay.SpawnEngramPicker {
-	out := overlay.SpawnEngramPicker{Enabled: picker.Enabled, Preselect: picker.Preselect}
+	out := overlay.SpawnEngramPicker{Enabled: picker.Enabled, Preselect: picker.Preselect, AgentTools: picker.AgentTools}
 	if picker.Place != nil {
 		out.PlaceKind, out.PlaceLabel, out.Default = picker.Place.Kind, picker.Place.Label, picker.Place.Default
 	}

@@ -210,6 +210,9 @@ func (a *CodexAdapter) PromptsOffArgs() []string {
 
 func (a *CodexAdapter) Name() string { return "codex" }
 
+// TakesEngram implements service.EngramAdapter: the launch prompt goes in developer_instructions.
+func (a *CodexAdapter) TakesEngram() bool { return true }
+
 func (a *CodexAdapter) EnvVars(taskID, socketPath string) map[string]string {
 	return map[string]string{
 		"LEGATO_TASK_ID": taskID,

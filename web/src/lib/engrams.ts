@@ -18,6 +18,8 @@ export interface EngramPicker {
   place?: { key: string; label: string; kind: "repo" | "folder"; default?: string }
   engrams: EngramChoice[]
   preselect?: string
+  // The agent tools here that can be started as an engram.
+  agent_tools?: string[]
 }
 
 // Where the agent will start, as the picker is asked for it: a folder, or a
@@ -28,10 +30,10 @@ export interface EngramPlace {
   taskId?: string
 }
 
-// The agent tools that can be started as an engram: those that take a
-// launch prompt.
-export function takesEngram(agentKind: string): boolean {
-  return agentKind === "claude-code" || agentKind === "codex" || agentKind === "chimera"
+// Whether the agent tool can be started as an engram: the picker names the
+// tools whose adapters take one.
+export function takesEngram(picker: EngramPicker | null, agentKind: string): boolean {
+  return Boolean(agentKind) && (picker?.agent_tools ?? []).includes(agentKind)
 }
 
 export async function fetchEngramPicker(baseUrl: string, place: EngramPlace, signal?: AbortSignal): Promise<EngramPicker> {
@@ -43,7 +45,10 @@ export async function fetchEngramPicker(baseUrl: string, place: EngramPlace, sig
   const response = await apiFetch(baseUrl, `/api/engrams${suffix}`, { signal })
   if (!response.ok) return { enabled: false, engrams: [] }
   const data = await response.json()
-  return { enabled: data.enabled === true, place: data.place, engrams: data.engrams ?? [], preselect: data.preselect ?? "" }
+  return {
+    enabled: data.enabled === true, place: data.place, engrams: data.engrams ?? [], preselect: data.preselect ?? "",
+    agent_tools: Array.isArray(data.agent_tools) ? data.agent_tools : [],
+  }
 }
 
 // The words beside an engram in the list.

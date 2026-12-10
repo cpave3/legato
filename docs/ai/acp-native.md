@@ -82,7 +82,8 @@ agy keeps its Google login in the OS keyring (Secret Service over D-Bus) unless 
 | Managed skills | not yet: agy has skills and plugins of its own, their format not researched |
 | Accounts | no: one Google login per home |
 | Session history | listed; transcripts not read (`transcript.ErrUnsupported`): agy's store is not documented |
-| Engram, blind sessions, sub-agent time | not yet |
+| Engram | yes (LEG-1046): the packet heads the launch prompt, which the bridge gives agy in `session/new`'s `_meta`; the `ENGRAM_*` variables reach agy and its commands through `legato agent acp`'s environment; a resume keeps the engram session without a packet; a resume agy can no longer load boots the engram again in the kept session and gives its packet as the new session's system prompt (`Options.NewSessionPrompt`, `cli.ACPEngramNewSessionPrompt`, `engram` on the session's `PATH`); a failure is a notice in the panel |
+| Blind sessions, sub-agent time | not yet |
 
 ### Known limits of Antigravity
 

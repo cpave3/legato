@@ -35,7 +35,7 @@ func (s *Server) engramsHandler() http.HandlerFunc {
 			return
 		}
 		if s.engrams == nil {
-			s.writeJSON(w, http.StatusOK, service.EngramPicker{EngramStatus: service.EngramStatus{Mode: "off"}, Engrams: []service.EngramChoice{}})
+			s.writeJSON(w, http.StatusOK, service.EngramPicker{EngramStatus: service.EngramStatus{Mode: "off"}, Engrams: []service.EngramChoice{}, AgentTools: []string{}})
 			return
 		}
 		q := r.URL.Query()
@@ -48,6 +48,7 @@ func (s *Server) engramsHandler() http.HandlerFunc {
 			s.writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
+		picker.AgentTools = service.EngramAgentToolsOf(s.agents)
 		s.writeJSON(w, http.StatusOK, picker)
 	}
 }
