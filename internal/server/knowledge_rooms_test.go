@@ -212,8 +212,10 @@ func TestARoomPairsOnlyWithARunningAgent(t *testing.T) {
 // roomVoiceService transcribes every turn as the same words.
 type roomVoiceService struct{ fixedTranscription }
 
-func (roomVoiceService) Deliver(context.Context, string, string, string, string, bool) error { return nil }
-func (roomVoiceService) AutoSend() bool                                                   { return false }
+func (roomVoiceService) Deliver(context.Context, string, string, string, string, bool) error {
+	return nil
+}
+func (roomVoiceService) AutoSend() bool { return false }
 
 func readRoomVoice(t *testing.T, ctx context.Context, conn *websocket.Conn, kind string) roomVoice {
 	t.Helper()
