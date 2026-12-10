@@ -25,7 +25,7 @@ function sidebar(agents: AgentInfo[], props: Partial<Parameters<typeof AgentSide
   return render(<AgentSidebar agents={agents} selectedId={null} onSelect={() => {}} onSpawn={() => {}} {...props} />)
 }
 
-const header = () => screen.getByRole("button", { name: /^LEG-742, 2 agents/ })
+const header = () => screen.getByRole("button", { name: /^(?:Claude Code|Codex)?LEG-742, 2 agents/ })
 
 beforeEach(() => localStorage.clear())
 afterEach(cleanup)
@@ -38,7 +38,7 @@ describe("AgentSidebar task groups", () => {
     expect(screen.getAllByText("Group agents by task")).toHaveLength(1)
     const slots = screen.getAllByRole("button").map((button) => button.getAttribute("data-agent")).filter(Boolean)
     expect(slots).toEqual(["LEG-742", "LEG-742_reviewer"])
-    const review = screen.getByRole("button", { name: "reviewer, LEG-742_reviewer" })
+    const review = screen.getByRole("button", { name: "reviewer, LEG-742_reviewer, Codex" })
     // One line a slot (LEG-873): its name, marks, activity and time; the tool in its tooltip.
     expect(within(review).getByText("reviewer")).toBeTruthy()
     expect(review.title.split("\n")).toContain("Codex, terminal session")
@@ -47,7 +47,7 @@ describe("AgentSidebar task groups", () => {
   it("draws a task with one agent as it always has", () => {
     sidebar([agent("solo", { run_card: { task_id: "c", key: "LEG-5", title: "Card" } })])
     expect(screen.queryByRole("button", { name: /agents/ })).toBeNull()
-    const row = screen.getByRole("button", { name: /^solo/ })
+    const row = screen.getByRole("button", { name: /^(?:Claude Code|Codex)?solo/ })
     expect(within(row).getByText("Title of solo")).toBeTruthy()
     expect(row.title.split("\n")).toContain("For LEG-5: Card")
   })
@@ -56,10 +56,10 @@ describe("AgentSidebar task groups", () => {
     sidebar([author(), reviewer({ activity: "waiting", waiting_seconds: 180 }), agent("solo")])
     const needs = screen.getByRole("region", { name: "Needs you" })
     expect(within(needs).getByRole("heading").textContent).toBe("Needs you, 1")
-    expect(within(needs).getByRole("button", { name: /^LEG-742, 2 agents, 1 needs you/ })).toBeTruthy()
+    expect(within(needs).getByRole("button", { name: /^(?:Claude Code|Codex)?LEG-742, 2 agents, 1 needs you/ })).toBeTruthy()
     const working = screen.getByRole("region", { name: "Working" })
     expect(within(working).getByRole("heading").textContent).toBe("Working, 2")
-    expect(within(working).queryByRole("button", { name: /^LEG-742/ })).toBeNull()
+    expect(within(working).queryByRole("button", { name: /^(?:Claude Code|Codex)?LEG-742/ })).toBeNull()
   })
 
   it("opens what needs the operator from the header, else the primary", () => {
@@ -80,7 +80,7 @@ describe("AgentSidebar task groups", () => {
     ], { selectedId: "LEG-742" })
     expect(within(header()).queryByRole("img", { name: /^Recent activity/ })).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Collapse LEG-742" }))
-    expect(screen.queryByRole("button", { name: "reviewer, LEG-742_reviewer" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "reviewer, LEG-742_reviewer, Codex" })).toBeNull()
     const strip = within(header()).getByRole("img", { name: /^Recent activity/ })
     expect([...strip.querySelectorAll("[data-state]")].map((cell) => cell.getAttribute("data-state"))).toEqual(["working", "waiting", "error"])
     expect(within(header()).getByRole("img", { name: "reviewer: Stopped on an error" }).className).toContain("text-lw-error")
@@ -110,10 +110,10 @@ describe("AgentSidebar task groups", () => {
       agent("P", { parent_task_id: "P", role: "conductor" }), agent("w1", { parent_task_id: "P", role: "scope-a" }),
       agent("solo"),
     ], { modifierHeld: true })
-    expect(within(screen.getByRole("button", { name: "main, LEG-742" })).getByText("1")).toBeTruthy()
-    expect(within(screen.getByRole("button", { name: "reviewer, LEG-742_reviewer" })).getByText("2")).toBeTruthy()
-    expect(within(screen.getByRole("button", { name: /^P, 2 agents/ })).getByText("3")).toBeTruthy()
-    expect(within(screen.getByRole("button", { name: /^solo/ })).getByText("4")).toBeTruthy()
+    expect(within(screen.getByRole("button", { name: "main, LEG-742, Claude Code" })).getByText("1")).toBeTruthy()
+    expect(within(screen.getByRole("button", { name: "reviewer, LEG-742_reviewer, Codex" })).getByText("2")).toBeTruthy()
+    expect(within(screen.getByRole("button", { name: /^(?:Claude Code|Codex)?P, 2 agents/ })).getByText("3")).toBeTruthy()
+    expect(within(screen.getByRole("button", { name: /^(?:Claude Code|Codex)?solo/ })).getByText("4")).toBeTruthy()
   })
 
   it("keeps a swarm together under one header, the conductor first, each worker with the swarm's menu", () => {
@@ -122,13 +122,13 @@ describe("AgentSidebar task groups", () => {
       agent("solo"),
       agent("P", { parent_task_id: "P", role: "conductor", task_title: "Swarm task" }),
     ])
-    const swarm = screen.getByRole("button", { name: /^P, 2 agents/ })
+    const swarm = screen.getByRole("button", { name: /^(?:Claude Code|Codex)?P, 2 agents/ })
     expect(within(swarm).getByRole("img", { name: "Swarm of 2 agents" })).toBeTruthy()
     const order = screen.getAllByRole("button").map((button) => button.getAttribute("data-agent")).filter(Boolean)
     // Placed where its pressing agent (the conductor, both working) came.
     expect(order).toEqual(["solo", "P", "worker-a"])
     expect(screen.getByTitle("Swarm conductor")).toBeTruthy()
-    const worker = screen.getByRole("button", { name: "backend, worker-a" })
+    const worker = screen.getByRole("button", { name: "backend, worker-a, Claude Code" })
     expect(worker.parentElement!.querySelectorAll("button").length).toBeGreaterThan(1)
   })
 
@@ -136,7 +136,7 @@ describe("AgentSidebar task groups", () => {
     const onSelect = vi.fn()
     const onAgentContextMenu = vi.fn()
     sidebar([author(), reviewer()], { onSelect, onAgentContextMenu, selectedId: "LEG-742_reviewer" })
-    const review = screen.getByRole("button", { name: "reviewer, LEG-742_reviewer" })
+    const review = screen.getByRole("button", { name: "reviewer, LEG-742_reviewer, Codex" })
     expect(review.parentElement?.className).toContain("bg-lw-selected")
     expect(header().parentElement?.className).not.toContain("bg-lw-selected")
     fireEvent.click(review)

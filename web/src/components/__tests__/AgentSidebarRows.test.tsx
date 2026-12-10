@@ -24,7 +24,7 @@ function sidebar(agents: AgentInfo[], props: Partial<Parameters<typeof AgentSide
   return render(<AgentSidebar agents={agents} selectedId={null} onSelect={() => {}} onSpawn={() => {}} {...props} />)
 }
 
-const row = (id: string) => screen.getByRole("button", { name: new RegExp(`^${id}`) })
+const row = (id: string) => screen.getByRole("button", { name: new RegExp(`^(?:Claude Code|Codex)?${id}`) })
 
 afterEach(cleanup)
 
@@ -97,7 +97,7 @@ describe("AgentSidebar rows (LEG-873)", () => {
     sidebar([agent("busy-one"), agent("idle-one", { activity: "" })])
     expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual(["Your turn, 1", "Working, 1"])
     fireEvent.click(screen.getByRole("button", { name: "Working, 1" }))
-    expect(screen.queryByRole("button", { name: /^busy-one/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: /^(?:Claude Code|Codex)?busy-one/ })).toBeNull()
     expect(screen.getByRole("button", { name: "Working, 1" }).getAttribute("aria-expanded")).toBe("false")
     fireEvent.click(screen.getByRole("button", { name: "Working, 1" }))
     expect(row("busy-one")).toBeTruthy()
