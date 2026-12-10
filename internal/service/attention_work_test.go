@@ -532,8 +532,10 @@ func TestUntiedThreadsThatWait(t *testing.T) {
 	f.stepStatus("wr-gate", "work", "gate", "waiting", `{}`)
 	f.stepStatus("wr-manual", "work", "worktree.remove", "waiting_manual", `{}`)
 	f.stepStatus("wr-paused", "work", "agent.run", "paused", `{}`)
-	f.exec(`UPDATE workflow_runs SET status = 'failed', error = 'exit 1', completed_at = datetime('now', '-1 day') WHERE id = 'wr-failed'`)
-	f.exec(`UPDATE workflow_runs SET status = 'failed', completed_at = datetime('now', '-17 days') WHERE id = 'wr-failed-old'`)
+	// Times from the fixture's clock, not the real one, which moves on.
+	ago := func(days int) string { return f.now.AddDate(0, 0, -days).Format(time.DateTime) }
+	f.exec(`UPDATE workflow_runs SET status = 'failed', error = 'exit 1', completed_at = ? WHERE id = 'wr-failed'`, ago(1))
+	f.exec(`UPDATE workflow_runs SET status = 'failed', completed_at = ? WHERE id = 'wr-failed-old'`, ago(17))
 	stuck := f.loop(store.ReviewLoop{RunID: "wr-loop", HostTask: "own-wr-loop"}, store.ReviewLoopPR{Number: 7})
 	held := f.loop(store.ReviewLoop{RunID: "wr-held", HostTask: "own-wr-held"}, store.ReviewLoopPR{Number: 8})
 	f.exec(`UPDATE review_loops SET phase = 'stuck', reason = 'pass 3 did not converge' WHERE id = ?`, stuck)

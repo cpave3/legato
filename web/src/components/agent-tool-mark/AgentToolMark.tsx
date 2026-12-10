@@ -1,6 +1,6 @@
 import { Bot, Gauge, SquareTerminal } from "lucide-react"
 import type { ComponentType, ReactNode, SVGProps } from "react"
-import { agentKindMark, type AgentMark } from "../../lib/agentKind"
+import { agentKindLabel, agentKindMark, type AgentMark } from "../../lib/agentKind"
 import { cn } from "../../lib/utils"
 import { AntigravityMark, ChimeraMark, ClaudeMark, CodexMark } from "./marks"
 
@@ -58,6 +58,21 @@ export function AgentSelectFrame({ kind, className, children }: { kind: string; 
     <span className={cn("relative block", kind && "[&>select]:pl-9", className)}>
       {kind && <AgentToolMark kind={kind} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />}
       {children}
+    </span>
+  )
+}
+
+// AgentToolLogo is an agent tool's mark where it stands for the tool, with
+// no name beside it: the agent sidebar's rows (LEG-1049). Unlike
+// AgentToolMark it names itself, to assistive technology and in a tooltip.
+// Its square is fixed, so the IDs after it line up whatever the mark's shape,
+// and a tool with no logo of its own takes the same square with its neutral
+// icon.
+export function AgentToolLogo({ kind }: { kind: string | undefined }) {
+  const label = agentKindLabel(kind)
+  return (
+    <span role="img" aria-label={label} title={label} data-agent-tool-logo={agentKindMark(kind)} className="inline-flex size-3.5 shrink-0 items-center justify-center">
+      <AgentToolMark kind={kind} className="size-full" />
     </span>
   )
 }

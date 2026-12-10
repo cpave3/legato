@@ -11,6 +11,9 @@ import { cn } from "../lib/utils";
 import { AgentActionMenu } from "./AgentActionMenu";
 import { ActivityBar } from "./AgentMeters";
 import { AgentRowMarks, Mark } from "./AgentRowMarks";
+import { AgentToolLogo } from "./agent-tool-mark/AgentToolMark";
+import { agentKindLabel } from "../lib/agentKind";
+import { useAgentToolLogos } from "../lib/appearancePreferences";
 
 export function UnseenBadge({ unseen }: { unseen: number }) {
   if (unseen <= 0) return null;
@@ -205,8 +208,9 @@ export function SlotLabel({ slot, muted }: { slot: TaskSlot; muted: boolean }) {
   return <span className={cn("max-w-[9rem] shrink-0 truncate text-xs font-medium", muted && "text-lw-text-2")}>{slot.label}</span>;
 }
 
-// SlotRow is one agent of a task group, in one line (LEG-873): its slot, its
-// marks, its activity and its time. The rest is in its tooltip.
+// SlotRow is one agent of a task group, in one line (LEG-873): its tool's
+// logo (LEG-1049), its slot, its marks, its activity and its time. The rest
+// is in its tooltip.
 function SlotRow({ slot, swarm, index, selected, modifierHeld, unseen, context, onSelect, onAgentContextMenu }: {
   slot: TaskSlot;
   swarm: boolean;
@@ -221,6 +225,7 @@ function SlotRow({ slot, swarm, index, selected, modifierHeld, unseen, context, 
   const agent = slot.agent;
   const section = glanceSection(agent);
   const share = agentContextShare(agent, context);
+  const logos = useAgentToolLogos();
 
   return (
     <div
@@ -232,11 +237,12 @@ function SlotRow({ slot, swarm, index, selected, modifierHeld, unseen, context, 
     >
       <button
         data-agent={agent.task_id}
-        aria-label={`${slot.label}, ${agent.task_id}`}
+        aria-label={`${slot.label}, ${agent.task_id}${logos ? `, ${agentKindLabel(agent.agent_kind)}` : ""}`}
         title={agentRowTitle(agent, share)}
         onClick={() => onSelect(agent.task_id)}
         className="flex min-h-7 min-w-0 max-w-full flex-1 items-center gap-1.5 overflow-hidden px-2 py-1 text-left text-lw-text"
       >
+        {logos && <AgentToolLogo kind={agent.agent_kind} />}
         <SlotLabel slot={slot} muted={section === "finished" || section === "ended"} />
         <AgentRowMarks agent={agent} contextShare={share} />
         <UnseenBadge unseen={unseen} />
