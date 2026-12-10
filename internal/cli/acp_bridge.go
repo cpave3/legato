@@ -270,6 +270,10 @@ func (r *acpRun) bridgeOptions(ctx context.Context, agent ACPAgentProcess) acpbr
 			}
 			r.report(ctx, "activity", func(ctx context.Context) error { return host.Activity(ctx, activity, r.cwd) })
 		},
+		OnSubagents: func(running []acpbridge.Subagent) {
+			jobs := subagentJobs(running)
+			r.report(ctx, "the subagents that run", func(ctx context.Context) error { return host.Subagents(ctx, jobs) })
+		},
 		OnTurnEnded: func(reason string) {
 			r.report(ctx, "the end of a turn", func(ctx context.Context) error { return host.TurnEnded(ctx, reason) })
 		},
@@ -283,6 +287,19 @@ func (r *acpRun) bridgeOptions(ctx context.Context, agent ACPAgentProcess) acpbr
 		opts.OnSessionOpen, opts.OnTurnStart, opts.StopGate = hooks.open, hooks.turnStart, hooks.stop
 	}
 	return opts
+}
+
+// subagentJobs are a bridge's running subagents as the agent's jobs.
+func subagentJobs(running []acpbridge.Subagent) []store.BackgroundJob {
+	jobs := make([]store.BackgroundJob, 0, len(running))
+	for _, subagent := range running {
+		state := store.ActivityWorking
+		if subagent.State == acpbridge.ActivityWaiting {
+			state = store.ActivityWaiting
+		}
+		jobs = append(jobs, store.BackgroundJob{Kind: store.JobSubagent, ID: subagent.ID, Label: subagent.Label, State: state})
+	}
+	return jobs
 }
 
 // serve serves the bridge until stop is called.

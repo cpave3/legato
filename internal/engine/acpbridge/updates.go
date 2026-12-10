@@ -185,6 +185,11 @@ func blockText(raw json.RawMessage) string {
 // its result is reported, and any request still open on it was answered.
 func (s *session) applyTool(fields toolFields, now int64) []nativeEvent {
 	index, known := s.byID[fields.ToolCallID]
+	if !known {
+		if record := s.subagentOf(fields.ToolCallID); record != nil {
+			return s.applySubagentTool(record, fields, now)
+		}
+	}
 	var out []nativeEvent
 	if !known || s.items[index].tool == nil {
 		call := &toolCall{callID: fields.ToolCallID, startedAt: now}
@@ -195,6 +200,9 @@ func (s *session) applyTool(fields toolFields, now int64) []nativeEvent {
 			"type": "tool_call_start", "callId": call.callID, "name": call.name, "args": call.args,
 			"display": map[string]any{"summary": call.summary},
 		})
+		if call.name == nativeSpawnAgent {
+			out = append(out, s.spawnSubagent(call, now)...)
+		}
 	} else {
 		call := s.items[index].tool
 		call.acp.merge(fields)

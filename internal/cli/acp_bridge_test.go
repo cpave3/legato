@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/acpbridge"
+	"github.com/cpave3/legato/internal/engine/store"
 )
 
 // fakeBridgeHost records what a bridge tells its host.
@@ -26,6 +27,14 @@ type fakeBridgeHost struct {
 	operator   []string
 	holds      []string
 	reports    []ManagedHooksReport
+	subagents  [][]store.BackgroundJob
+}
+
+func (h *fakeBridgeHost) Subagents(_ context.Context, running []store.BackgroundJob) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.subagents = append(h.subagents, running)
+	return nil
 }
 
 func (h *fakeBridgeHost) Session(context.Context, string, string) (BridgeSession, error) {
@@ -350,4 +359,24 @@ func mustMarshal(t *testing.T, value any) string {
 		t.Fatal(err)
 	}
 	return string(data)
+}
+
+// A bridge's running subagents are the agent's subagent jobs, the one that
+// waits on a request of its own as waiting.
+func TestABridgesSubagentsAreTheAgentsSubagentJobs(t *testing.T) {
+	t.Parallel()
+	got := subagentJobs([]acpbridge.Subagent{
+		{ID: "spawn-1", Label: "Researcher", State: acpbridge.ActivityWorking},
+		{ID: "spawn-2", Label: "Writer", State: acpbridge.ActivityWaiting},
+	})
+	want := []store.BackgroundJob{
+		{Kind: store.JobSubagent, ID: "spawn-1", Label: "Researcher", State: store.ActivityWorking},
+		{Kind: store.JobSubagent, ID: "spawn-2", Label: "Writer", State: store.ActivityWaiting},
+	}
+	if mustMarshal(t, got) != mustMarshal(t, want) {
+		t.Errorf("jobs = %+v", got)
+	}
+	if jobs := subagentJobs(nil); jobs == nil || len(jobs) != 0 {
+		t.Errorf("none running = %#v, want an empty list", jobs)
+	}
 }

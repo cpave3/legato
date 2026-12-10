@@ -34,6 +34,8 @@ type toolCall struct {
 	endedAt   int64
 	// acp is the call as the agent has described it so far.
 	acp acpTool
+	// subagent is the subagent the call started, if it started one.
+	subagent *subagentRecord
 }
 
 type contextUsage struct {
@@ -79,6 +81,8 @@ type session struct {
 	mcpServers []string
 	// shells are execute calls promoted to background shells.
 	shells []*shellRecord
+	// subagents are the subagents the agent started, oldest first.
+	subagents []*subagentRecord
 	// stops counts ended turns, to name each item uniquely.
 	turns int
 	seq   int
@@ -207,12 +211,13 @@ func (s *session) startTurn() []nativeEvent {
 
 // finishTurn ends the turn: the last prompt was answered. Requests nobody
 // answered went with it.
-func (s *session) finishTurn(reason, failure string) []nativeEvent {
+func (s *session) finishTurn(reason, failure string, now int64) []nativeEvent {
 	s.prompts = 0
 	s.turns++
 	out := s.closeOpen()
 	out = append(out, s.settleReplayedUser()...)
 	out = append(out, s.expireRequests()...)
+	out = append(out, s.endSubagents(reason, now)...)
 	for index := range s.items {
 		s.items[index].settled = true
 	}
@@ -256,13 +261,14 @@ type snapshotMessage struct {
 }
 
 type snapshotToolCall struct {
-	CallID    string          `json:"callId"`
-	Name      string          `json:"name"`
-	Args      map[string]any  `json:"args"`
-	Result    map[string]any  `json:"result,omitempty"`
-	StartedAt int64           `json:"startedAt,omitempty"`
-	EndedAt   int64           `json:"endedAt,omitempty"`
-	Display   snapshotDisplay `json:"display"`
+	CallID    string            `json:"callId"`
+	Name      string            `json:"name"`
+	Args      map[string]any    `json:"args"`
+	Result    map[string]any    `json:"result,omitempty"`
+	StartedAt int64             `json:"startedAt,omitempty"`
+	EndedAt   int64             `json:"endedAt,omitempty"`
+	Display   snapshotDisplay   `json:"display"`
+	Subagent  *snapshotSubagent `json:"subagent,omitempty"`
 }
 
 type snapshotDisplay struct {
@@ -345,7 +351,7 @@ func (s *session) snapshot(taskID, provider string) sessionSnapshot {
 			toolCalls = append(toolCalls, snapshotToolCall{
 				CallID: entry.tool.callID, Name: entry.tool.name, Args: entry.tool.args,
 				Result: entry.tool.result, StartedAt: entry.tool.startedAt, EndedAt: entry.tool.endedAt,
-				Display: snapshotDisplay{Summary: entry.tool.summary},
+				Display: snapshotDisplay{Summary: entry.tool.summary}, Subagent: entry.tool.subagent.snapshot(),
 			})
 		}
 	}

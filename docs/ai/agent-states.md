@@ -69,8 +69,11 @@ See [Web UI](web-ui.md) § Background shell tiles.
   stays `working` while they run, its stop held (`agent.stop_hold`, the gate
   "checking <names>"), and a block keeps it `working`; the idle report, which
   also writes `turn_ended_at`, comes once the stop goes through (see
-  [Managed hooks](managed-hooks.md) § ACP agents). See
-  [ACP native integration](acp-native.md).
+  [Managed hooks](managed-hooks.md) § ACP agents). Its running subagents
+  are listed as `subagent` jobs through `BridgeHost.Subagents` (the hook event
+  `Subagents`, which replaces the subagent jobs and leaves the activity
+  alone), each `working` or `waiting`; they leave when the turn ends. See
+  [ACP native integration](acp-native.md) § Subagents.
 - **Chimera with the mod:** the ordered mod stream reaches `ParseChimeraHook`
   and `ApplyChimeraHook`, through broker op `agent.hook` with `kind: chimera`
   inside the sandbox, or directly through the store outside it. The first main

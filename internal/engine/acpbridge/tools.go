@@ -201,6 +201,10 @@ func (t acpTool) native(servers ...string) (name string, args map[string]any, su
 		}
 		return server + "." + tool, args, summary
 	}
+	if t.Name == subagentTool {
+		args, role := subagentArgs(t.input())
+		return nativeSpawnAgent, args, role
+	}
 	switch t.Kind {
 	case "execute":
 		command := t.command()
