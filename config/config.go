@@ -72,6 +72,9 @@ type Config struct {
 	Evals EvalsConfig `yaml:"evals"`
 	// Updates is how this Legato takes new releases.
 	Updates UpdatesConfig `yaml:"updates"`
+	// CodeEval is how this Legato keeps CodeEval, its managed hook, plugin
+	// and skill. See docs/ai/updates.md § CodeEval.
+	CodeEval CodeEvalConfig `yaml:"codeeval"`
 	// Usage is reading the Claude and Codex subscriptions' usage limits.
 	// See docs/ai/usage.md.
 	Usage          UsageConfig     `yaml:"usage"`
@@ -1336,6 +1339,12 @@ type UpdatesConfig struct {
 	Mode string `yaml:"mode"`
 	// Claude is how Legato keeps its own Claude Code.
 	Claude UpdatesClaudeConfig `yaml:"claude"`
+}
+
+// CodeEvalConfig is how Legato keeps CodeEval.
+type CodeEvalConfig struct {
+	// Updates is auto, ask (the default when empty) or off.
+	Updates string `yaml:"updates"`
 }
 
 // UpdatesClaudeConfig is Legato's own Claude Code.

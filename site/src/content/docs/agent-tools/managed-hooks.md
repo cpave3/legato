@@ -24,13 +24,9 @@ Put a folder in `~/.legato/managed-hooks` with a `HOOK.yaml` and the scripts it 
     stop-check.sh
 ```
 
-A link to a folder elsewhere works too. CodeEval's release has a ready `legato-hook/` folder: link it in as `codeeval`.
+A link to a folder elsewhere works too. CodeEval's hook you need not add: Legato installs CodeEval and links its hook in as `codeeval`, and keeps it current. See [CodeEval](/legato/agent-tools/codeeval/).
 
-```bash
-ln -s /path/to/codeeval/legato-hook ~/.legato/managed-hooks/codeeval
-```
-
-Legato reads the folder each time it lists hooks and each time it starts an agent, so a hook you add, change or remove counts at once: no restart. Legato never writes into the folder; it only makes the empty folder when it is missing.
+Legato reads the folder each time it lists hooks and each time it starts an agent, so a hook you add, change or remove counts at once: no restart. Legato writes nothing else into the folder: only the `codeeval` link of a CodeEval it manages, and the empty folder when it is missing.
 
 To keep hooks somewhere else, set `managed_hooks.dir` (it takes effect at the next restart):
 

@@ -633,6 +633,23 @@
       "mode": "restart"
     },
     {
+      "key": "codeeval.updates",
+      "title": "Install CodeEval releases",
+      "section": "agents",
+      "group": "CodeEval",
+      "help": "Legato keeps CodeEval, its managed hook, plugin and skill on the newest release of cpave3/code-analyzer: auto installs a new one within the hour; ask offers it in Attention; off never looks. A CodeEval you installed by hand is left alone.",
+      "description": "Legato keeps CodeEval, its managed hook, plugin and skill on the newest release of cpave3/code-analyzer: auto installs a new one within the hour; ask offers it in Attention; off never looks. A CodeEval you installed by hand is left alone.",
+      "default_label": "ask",
+      "kind": "enum",
+      "enum": [
+        "auto",
+        "ask",
+        "off"
+      ],
+      "class": "risky",
+      "mode": "live"
+    },
+    {
       "key": "notifications.ntfy.token",
       "title": "Token",
       "section": "attention",

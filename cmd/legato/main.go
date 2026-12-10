@@ -781,8 +781,9 @@ func runServeCmd(args []string) int {
 	}
 	approvalsRT.attach(srv)
 	updates := newUpdateService(cfg, db, bus, agentSvc, serveRestarter())
+	serveCodeEval := newCodeEvalService(cfg, db, bus)
 	serveReviewPrompt := newReviewPrompt(cfg, db, workflowSvc)
-	serveAttention := wireAttention(context.Background(), db, bus, srv, reviewSvc, agentSvc, approvalsRT, updates, mainSide, serveReviewPrompt, triggerCoordinator)
+	serveAttention := wireAttention(context.Background(), db, bus, srv, reviewSvc, agentSvc, approvalsRT, updates, serveCodeEval, mainSide, serveReviewPrompt, triggerCoordinator)
 	tellCtx, stopTelling := context.WithCancel(context.Background())
 	defer stopTelling()
 	approvalsRT.tellAttention(tellCtx, cfg, db, bus, serveAttention)
@@ -802,6 +803,7 @@ func runServeCmd(args []string) int {
 	srv.SetReeveSecrets(processSecrets)
 	srv.SetSettingsImporter(processChangeSets)
 	wireUpdates(srv, updates)
+	wireCodeEval(srv, serveCodeEval)
 	srv.SetRestarter(restartAll)
 	srv.SetMacros(cfg.Macros)
 	srv.SetReviewEngine(reviewEngineStatus(cfg))
@@ -1258,8 +1260,9 @@ func runTUI() int {
 			}
 			approvalsRT.attach(webSrv)
 			updates := newUpdateService(cfg, db, bus, agentSvc, tuiRestarter())
+			webCodeEval := newCodeEvalService(cfg, db, bus)
 			webReviewPrompt := reviewPrompt
-			webAttention := wireAttention(context.Background(), db, bus, webSrv, reviewSvc, agentSvc, approvalsRT, updates, mainSide, webReviewPrompt, triggerCoordinator)
+			webAttention := wireAttention(context.Background(), db, bus, webSrv, reviewSvc, agentSvc, approvalsRT, updates, webCodeEval, mainSide, webReviewPrompt, triggerCoordinator)
 			webSrv.SetSettingsService(wireSettings(db, bus, webAttention))
 			webSrv.SetSettingsMover(settingsMover(db), restartAll)
 			webReeve := wireReeve(webSrv, db, agentSvc, bus, approvalsRT.approvals)
@@ -1272,6 +1275,7 @@ func runTUI() int {
 			webSrv.SetReeveSecrets(processSecrets)
 			webSrv.SetSettingsImporter(processChangeSets)
 			wireUpdates(webSrv, updates)
+			wireCodeEval(webSrv, webCodeEval)
 			webSrv.SetRestarter(restartAll)
 			webSrv.SetMacros(cfg.Macros)
 			webSrv.SetReviewEngine(reviewEngineStatus(cfg))

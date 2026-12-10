@@ -41,6 +41,7 @@ type Server struct {
 	terminal              TerminalAttacher
 	bus                   *events.Bus
 	updates               UpdateService
+	codeeval              CodeEvalService
 	restart               func()
 	routes                []string // every pattern the mux was given
 	settingsRegistry      SettingsRegistry
@@ -295,6 +296,12 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/config/lists/{list}/{name}", s.configListEntryHandler())
 	mux.HandleFunc("/api/updates/tools/{name}/apply", s.updateToolApplyHandler())
 	mux.HandleFunc("/api/updates/tools/{name}/rollback", s.updateToolRollbackHandler())
+	mux.HandleFunc("/api/codeeval", s.codeEvalHandler())
+	mux.HandleFunc("/api/codeeval/check", s.codeEvalCheckHandler())
+	mux.HandleFunc("/api/codeeval/install", s.codeEvalInstallHandler(false))
+	mux.HandleFunc("/api/codeeval/manage", s.codeEvalInstallHandler(true))
+	mux.HandleFunc("/api/codeeval/rollback", s.codeEvalAction(func(ctx context.Context) error { return s.codeeval.Rollback(ctx) }))
+	mux.HandleFunc("/api/codeeval/unpin", s.codeEvalAction(func(ctx context.Context) error { return s.codeeval.Unpin(ctx) }))
 	mux.HandleFunc("/api/hot-reload/build", s.hotReloadBuildHandler())
 	mux.HandleFunc("/api/navigation-summary", s.navigationSummaryHandler())
 	mux.HandleFunc("/api/ca-cert", s.caCertHandler())
