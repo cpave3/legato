@@ -6,7 +6,8 @@ import { HighlightStyle, syntaxHighlighting } from "@codemirror/language"
 import { markdown } from "@codemirror/lang-markdown"
 import { tags } from "@lezer/highlight"
 import { collab, getSyncedVersion } from "@codemirror/collab"
-import { RoomSync, roomSocketUrlFor, type KnowledgeRoom, type KnowledgeRoomState, type RoomConnection, type RoomOut } from "../../lib/knowledgeRooms"
+import { roomSocketUrlFor, type KnowledgeRoom, type KnowledgeRoomState, type RoomConnection, type RoomOut } from "../../lib/knowledgeRooms"
+import { RoomSync } from "./roomSync"
 
 // How long another writer's change stays marked.
 const MARK_FOR = 4000
