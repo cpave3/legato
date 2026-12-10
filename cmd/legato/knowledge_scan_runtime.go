@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log"
-	"sync"
 	"time"
 
 	"github.com/cpave3/legato/config"
@@ -41,26 +40,7 @@ func startKnowledgeScan(cfg *config.Config, db *store.Store) func() {
 // knowledge.lock, trying to take it every retry, scanning at once and then
 // every interval.
 func runKnowledgeScan(dir string, k knowledgeScanner, retry, every time.Duration, logf func(string, ...any)) func() {
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		for {
-			release, err := claimDataDirLock(dir, "knowledge.lock")
-			if err == nil {
-				defer release()
-				scanKnowledgeEvery(ctx, k, every, logf)
-				return
-			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(retry):
-			}
-		}
-	}()
-	var once sync.Once
-	return func() { once.Do(func() { cancel(); <-done }) }
+	return whileHoldingDataDirLock(dir, "knowledge.lock", retry, func(ctx context.Context) { scanKnowledgeEvery(ctx, k, every, logf) })
 }
 
 // scanKnowledgeEvery scans until ctx ends. Settings are read on each tick,

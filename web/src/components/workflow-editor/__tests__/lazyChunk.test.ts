@@ -2,11 +2,12 @@ import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
 import { describe, expect, it } from "vitest"
 
-// The YAML editor is loaded only by the pages that edit a workflow:
-// CodeMirror is imported by the editor component alone, and the component
-// only through a dynamic import, so it and the schema stay in its chunk.
+// The YAML editor is loaded only by the pages that edit a workflow, and the
+// knowledge room's editor only by the room page: CodeMirror is imported by
+// those editors alone, and each editor only through a dynamic import, so
+// CodeMirror and the schema stay in their chunks.
 const src = join(__dirname, "..", "..", "..")
-const editorDir = join("components", "workflow-editor")
+const editorDirs = [join("components", "workflow-editor"), join("components", "knowledge", "RoomEditor.tsx"), join("components", "knowledge", "roomSync.ts")]
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap(name => {
@@ -17,13 +18,13 @@ function sources(dir: string): string[] {
 }
 
 describe("the workflow editor chunk", () => {
-  it("is the only code that imports CodeMirror", () => {
-    const offenders = sources(src).filter(path => !relative(src, path).startsWith(editorDir)).filter(path => /from\s+["']@codemirror\//.test(readFileSync(path, "utf8")))
+  it("is, with the room editor, the only code that imports CodeMirror", () => {
+    const offenders = sources(src).filter(path => !editorDirs.some(dir => relative(src, path).startsWith(dir))).filter(path => /from\s+["']@codemirror\//.test(readFileSync(path, "utf8")))
     expect(offenders.map(path => relative(src, path))).toEqual([])
   })
 
   it("is reached only through a dynamic import", () => {
-    const offenders = sources(src).filter(path => /^import\s+(?!type\b).*workflow-editor\/(WorkflowYamlEditor|WorkflowBuilder|WorkflowOutline|WorkflowStart)["']/m.test(readFileSync(path, "utf8")))
+    const offenders = sources(src).filter(path => /^import\s+(?!type\b).*(workflow-editor\/(WorkflowYamlEditor|WorkflowBuilder|WorkflowOutline|WorkflowStart)|knowledge\/RoomEditor)["']/m.test(readFileSync(path, "utf8")))
     expect(offenders.map(path => relative(src, path))).toEqual([])
   })
 

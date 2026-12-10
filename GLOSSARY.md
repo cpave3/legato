@@ -435,6 +435,10 @@ _Avoid_: note, entry, article, artifact
 What stores the pages (Obsidian in v1).
 _Avoid_: provider (ticket providers), backend, adapter (agent tools)
 
+**Room** (knowledge room):
+A knowledge page open for live editing in the web UI, by the operator and the agent paired with it. One room per page; it saves the page a few seconds after the edits stop.
+_Avoid_: session (an agent's), document, editor
+
 ### Evals
 
 **Eval**:

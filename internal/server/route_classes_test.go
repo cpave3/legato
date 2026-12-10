@@ -139,13 +139,14 @@ func TestTheReevesEverydayReadsAreReads(t *testing.T) {
 // getNotRead lists every GET route that is not a read, on purpose, and why.
 // A GET classed anything else by mistake fails the test below.
 var getNotRead = map[string]string{
-	"/api/pairing":                   "shows the pairing phrase, which hands out a token",
-	"/api/agents/{task_id}/terminal": "a socket that types into an agent's terminal",
-	"/ws":                            "the live connection that can type into agents",
-	"/api/reeve/voice/session":       "the person's own spoken conversation",
-	"/oauth/callback":                "finishes connecting an integration",
-	"/api/mcp/oauth/attempts/{id}":   "the operator's own authorization attempt, with the account being connected",
-	"/api/job-clones/{id}/hook/log":  "what a clone hook printed, which may echo a secret it fetched",
+	"/api/pairing":                     "shows the pairing phrase, which hands out a token",
+	"/api/agents/{task_id}/terminal":   "a socket that types into an agent's terminal",
+	"/ws":                              "the live connection that can type into agents",
+	"/api/reeve/voice/session":         "the person's own spoken conversation",
+	"/oauth/callback":                  "finishes connecting an integration",
+	"/api/mcp/oauth/attempts/{id}":     "the operator's own authorization attempt, with the account being connected",
+	"/api/job-clones/{id}/hook/log":    "what a clone hook printed, which may echo a secret it fetched",
+	"/api/knowledge/rooms/{id}/socket": "a socket that edits a knowledge room as the operator",
 }
 
 func TestEveryGETIsAReadUnlessListedOnPurpose(t *testing.T) {

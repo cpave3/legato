@@ -70,6 +70,9 @@ type MCPOptions struct {
 	// knowledge_append) are offered only with it, and only while it says a
 	// knowledge base is configured, which it reads live on each listing.
 	Knowledge MCPKnowledge
+	// Rooms serves the knowledge room tools (show_knowledge_page, room_*),
+	// offered with the knowledge tools (LEG-1048).
+	Rooms MCPRooms
 	// Reeve serves the Reeve's own tools (docs, instance_status, read_logs,
 	// legato_api), offered only to a session of the Reeve.
 	Reeve *MCPReeve
@@ -188,7 +191,8 @@ func MCPToolNames() []string {
 	// request_access is offered only with credentials, reply_case only
 	// with an integration and the knowledge tools only with a knowledge
 	// base; they are named always.
-	for _, always := range []string{"request_access", "reply_case", "submit_review", "submit_brief", "docs", "instance_status", "read_logs", "legato_api", "watch_agent", "unwatch_agent", "list_watches", "work_items", "propose_changes", "restart_legato", "propose_config_edit", "draft_workflow", "request_secret", "legato", "host_shell", "edit_file", "manage_service", "message_reeve", "speak", "knowledge_create", "knowledge_read", "knowledge_search", "knowledge_edit", "knowledge_append"} {
+	for _, always := range []string{"request_access", "reply_case", "submit_review", "submit_brief", "docs", "instance_status", "read_logs", "legato_api", "watch_agent", "unwatch_agent", "list_watches", "work_items", "propose_changes", "restart_legato", "propose_config_edit", "draft_workflow", "request_secret", "legato", "host_shell", "edit_file", "manage_service", "message_reeve", "speak", "knowledge_create", "knowledge_read", "knowledge_search", "knowledge_edit", "knowledge_append",
+		"show_knowledge_page", "room_read", "room_replace", "room_replace_section", "room_insert", "room_delete"} {
 		if !listHasName(names, always) {
 			names = append(names, always)
 		}
@@ -258,6 +262,7 @@ func (m *mcpTools) all() []mcpserver.Tool {
 		m.sessionInfo(), m.taskContext(), m.addTaskNote(),
 	}
 	tools = append(tools, m.knowledgeTools()...)
+	tools = append(tools, m.roomTools()...)
 	tools = append(tools, m.operatorTools()...)
 	tools = append(tools, m.reportStage())
 	if m.opts.Agents != nil {

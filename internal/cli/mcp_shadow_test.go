@@ -24,7 +24,7 @@ func TestAShadowSessionIsOfferedOnlyTheShadowSet(t *testing.T) {
 	}
 	scope, _ := newMCPScope(t, s)
 	all := cli.MCPOptions{Store: s, TaskID: "task1", ExecutionID: execution, Agents: &fakePeers{}, Credentials: &fakeCredentials{},
-		CaseReplies: &fakeCaseReplies{}, Reviews: &recordingReviews{}, Scope: scope, Work: workOf(t, s), Knowledge: configuredKnowledge{}}
+		CaseReplies: &fakeCaseReplies{}, Reviews: &recordingReviews{}, Scope: scope, Work: workOf(t, s), Knowledge: configuredKnowledge{}, Rooms: idleRooms{}}
 	got := strings.Split(toolNames(t, all), ",")
 	want := []string{"knowledge_read", "knowledge_search", "report_stage", "session_info", "show_artifact", "show_card", "show_components", "show_studio", "show_video", "task_context"}
 	slices.Sort(got)

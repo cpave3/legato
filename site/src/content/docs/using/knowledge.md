@@ -6,7 +6,7 @@ sidebar:
 ---
 
 :::caution
-Only part of the knowledge base is built. Agents can create, read, search, edit and append to pages, a task lists the pages it wrote, and workflows can read, search and write them.
+Only part of the knowledge base is built. Agents can create, read, search, edit and append to pages, a task lists the pages it wrote, workflows can read, search and write them, and you can edit a page live in a room in the web UI.
 :::
 
 The knowledge base is a set of Markdown pages that your agents and workflows write and read: how a system works, how you deploy, what a past investigation found. Legato keeps the pages in an Obsidian vault on your machine, or in a folder of one, so you can read, link and edit them in Obsidian like any other note.
@@ -100,7 +100,36 @@ When the Obsidian app on this machine merely knows the vault (it has opened it b
 
 ## Agents and the knowledge base
 
-While a knowledge base is set, every agent Legato starts has five [tools](/legato/agent-tools/mcp-tools/): `knowledge_create`, which creates a page, `knowledge_read`, which reads one, `knowledge_search`, which finds pages, `knowledge_edit`, which rewrites the text of a page it read, and `knowledge_append`, which adds a dated section to the end of one. Each agent is also told to search the knowledge base before it starts its work, and to write up what it works out that is worth keeping. Legato never puts a page into an agent's prompt: the agent reads what it needs. An agent gets its tools and this guidance when it starts, so an agent that was running when you set the knowledge base gets them when you restart it. When the vault cannot be reached, the tools are still offered and a call says why.
+While a knowledge base is set, every agent Legato starts has five [tools](/legato/agent-tools/mcp-tools/) for pages: `knowledge_create`, which creates a page, `knowledge_read`, which reads one, `knowledge_search`, which finds pages, `knowledge_edit`, which rewrites the text of a page it read, and `knowledge_append`, which adds a dated section to the end of one. It also has `show_knowledge_page` and the `room_*` tools, for working on a page with you in a room (see Editing a page in a room). Each agent is also told to search the knowledge base before it starts its work, and to write up what it works out that is worth keeping. Legato never puts a page into an agent's prompt: the agent reads what it needs. An agent gets its tools and this guidance when it starts, so an agent that was running when you set the knowledge base gets them when you restart it. When the vault cannot be reached, the tools are still offered and a call says why.
+
+## Editing a page in a room
+
+The **Knowledge** page of the web UI lists the newest pages of the knowledge base and finds pages by the words in them. Open a page to edit it in a **room**: a live editor for the page's Markdown, with headings and emphasis styled in place.
+
+- **Everyone sees every edit at once.** Open the same page in another tab or on another device and you join the same room: each edit shows in every editor as it is made. There is one room for each page.
+- **Legato saves for you.** The room saves the page to the vault 3 seconds after the edits stop, and at least every 30 seconds while they go on. The header says "Saving…", then when it was saved. A save that fails says why, and the room keeps your edits and tries again.
+- **Only the text is edited.** The page's properties show above the text, read only; edit them in Obsidian. A save keeps them, and sets `updated` as every write does.
+- **A change made outside the room is merged, not overwritten.** While a room is open, Legato looks at its file every second. When Obsidian, Obsidian Sync or an agent's `knowledge_edit` changes the page, the change is merged into the room beside any edits not saved yet, marked for a few seconds, and the header says "Changed outside the room · merged". Hover the marked text to see who changed it: Obsidian, or the agent that wrote it. When both sides changed the same words, both are kept next to each other, so nothing is lost; tidy the text up in the room.
+- **Preview** shows the page as it reads, Markdown drawn; **Edit** goes back to the text.
+- **Open in Obsidian** opens the page in the Obsidian app. A task's **Knowledge** tab has **Open in room** beside each page its agents wrote, paired with the task's agent.
+- **Close room** saves the page, closes the room and tells its agent. A page that cannot be saved as it is (a `---` block at the top of the text, say) stays open, so you can mend it. A room nobody has open, with nothing to save, closes by itself after a day.
+
+### Working on a page with an agent
+
+A room is paired with one of your running agents, which edits the page while you watch. The panel at the right of the room is that agent's own conversation, the same as on its page: type to it there. On a narrow screen, **Agent** in the header opens it.
+
+- **From an agent's card.** Ask an agent to write a page for the two of you to refine: it shows the page as a card in its conversation, and **Open in room** opens the room paired with that agent. If the room is already paired with another agent that still runs, the room asks before it moves to the new one; the agent it leaves is told it is no longer paired.
+- **From the room.** **Pair with…** lists your running agents. **Start an agent** starts a new one with your default agent tool and tier, named "Refine <page>", and pairs it. When the paired agent has ended, the room offers **Resume**.
+- **Point at what you mean.** Select text before you ask; the agent sees what you selected, so "rewrite this" works.
+- **How the agent edits.** The paired agent changes the page one sentence, paragraph or section at a time (the `room_*` [tools](/legato/agent-tools/mcp-tools/)). Each change shows at once, marked in green for a few seconds, with the agent's cursor at its end, and **Undo** takes back the agent's last change, wherever the text has moved since. It finds the place by the text or heading, as the page is at that moment, so typing at the same time never moves its edit to the wrong place. Any other agent that writes the page with `knowledge_edit` is merged in like a change made in Obsidian.
+
+### Talking to the agent
+
+**Talk** in the room's header opens your microphone (it needs [dictation](/legato/reference/configuration/) on, as in Settings › Input and terminal). Speak to the paired agent as you look at the page: each time you pause, what you said goes to it, even while it is still working on your last words, and it edits the page as you watch. You never press a key to send, and you can keep talking while it edits.
+
+- The line under the header shows the words as you speak them, then what was sent. After the agent's first edit it says how long that took from the moment you stopped speaking.
+- The agent answers by changing the page, with a short written reply in its conversation. It does not speak.
+- **Stop talking** closes the microphone. The desktop app's voice widget stays the Reeve's: it does not talk to the room.
 
 ## Links between pages
 
