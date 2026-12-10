@@ -75,6 +75,7 @@ export const settingsCards: (Place & { id: string; title: string; terms: string;
   { id: "skills", title: "Skills", section: "agents", group: "Skills", terms: "skill.md legato-skills plugin mod" },
   { id: "managed-hooks", title: "Managed hooks", section: "agents", group: "Managed hooks", terms: "hook.yaml hooks gate codeeval stop" },
   { id: "plugins", title: "Plugins", section: "agents", group: "Plugins", terms: "plugin.yaml plugin codeeval report button modal" },
+  { id: "codeeval", title: "CodeEval", section: "agents", group: "CodeEval", terms: "codeeval code-analyzer release update install rollback pin hook plugin skill" },
   { id: "resources", title: "Resources", section: "agents", group: "Resources", terms: "files folders" },
   { id: "engram-bindings", title: "Engram bindings", section: "agents", group: "Engrams", terms: "memory" },
   { id: "reeve-auto", title: "Runs without asking", section: "reeve", group: "Approvals", terms: "automation" },
