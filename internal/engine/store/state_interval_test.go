@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -158,5 +159,80 @@ func TestAgentStateDurationsAndTimelineAreTheSlots(t *testing.T) {
 	}
 	if card["task-1"][ActivityWorking] != 270*time.Second {
 		t.Fatalf("card durations = %#v, want 4m30s working", card["task-1"])
+	}
+}
+
+// An agent row is read on every agent list refresh, so its queries find the
+// slot's executions by index, never by reading every execution or activity
+// (LEG-1052 review).
+func TestAgentStateQueriesUseIndexes(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	durations, durationArgs, err := agentStateDurationsQuery([]string{"task-1", "task-2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, q := range map[string]struct {
+		sql  string
+		args []any
+	}{
+		"durations": {durations, durationArgs},
+		"timeline":  {stateTimelineQuery(agentPlaceWhere), []any{"task-1", "task-1", "reviewer", "2026-12-10 00:00:00", "2026-12-10 00:00:00"}},
+	} {
+		rows, err := s.db.QueryxContext(ctx, "EXPLAIN QUERY PLAN "+s.db.Rebind(q.sql), q.args...)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		var plan []string
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				t.Fatal(err)
+			}
+			plan = append(plan, detail)
+		}
+		rows.Close()
+		for _, step := range plan {
+			if strings.HasPrefix(step, "SCAN ") {
+				t.Errorf("%s scans a table: %q", name, plan)
+			}
+		}
+	}
+}
+
+// An execution from before execution_task_id was recorded is its task's
+// main agent's.
+func TestAgentStateDurationsReadAnExecutionWithoutItsOwnTask(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	execution := executionAt("exec-old", "task-1", now.Add(-3*time.Minute))
+	execution.ExecutionTaskID = ""
+	if err := s.CreateExecution(ctx, execution); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RecordExecutionActivityAt(ctx, "exec-old", ActivityWorking, "", now.Add(-3*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.TerminalizeExecutionAt(ctx, "exec-old", ExecutionSucceeded, now.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	main := AgentPlace{TaskID: "task-1", Slot: SlotMain}
+	got, err := s.GetAgentStateDurationsBatch(ctx, []AgentPlace{main})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[main][ActivityWorking] != 2*time.Minute {
+		t.Fatalf("durations = %#v, want 2m working", got)
+	}
+	timeline, err := s.GetAgentStateTimeline(ctx, main, 4*time.Minute, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(timeline) != 2 || timeline[0] != ActivityWorking {
+		t.Fatalf("timeline = %#v", timeline)
 	}
 }

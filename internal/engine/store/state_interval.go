@@ -49,6 +49,13 @@ type AgentPlace struct {
 // attribution.
 const agentPlaceTask = `COALESCE(e.execution_task_id, e.task_id)`
 
+// agentPlaceWhere picks one place's executions (task, task, slot): agentPlaceTask
+// spelled as an OR of its two cases, so SQLite finds them by
+// idx_executions_execution_task_slot and idx_executions_task_time instead of
+// reading every execution. The unary + keeps the older rows' case off the
+// execution_task_id index, where IS NULL would match every such row.
+const agentPlaceWhere = `(e.execution_task_id = ? OR (+e.execution_task_id IS NULL AND e.task_id = ?)) AND e.slot = ?`
+
 // GetStateTimeline returns the majority activity state in each bucket over
 // the window, over every execution attributed to the task (all its slots).
 func (s *Store) GetStateTimeline(ctx context.Context, taskID string, window time.Duration, buckets int) ([]string, error) {
@@ -58,7 +65,7 @@ func (s *Store) GetStateTimeline(ctx context.Context, taskID string, window time
 // GetAgentStateTimeline is GetStateTimeline for one agent: the executions of
 // its task's slot only (LEG-1052).
 func (s *Store) GetAgentStateTimeline(ctx context.Context, place AgentPlace, window time.Duration, buckets int) ([]string, error) {
-	return s.stateTimeline(ctx, agentPlaceTask+` = ? AND e.slot = ?`, []any{place.TaskID, placeSlot(place.Slot)}, window, buckets)
+	return s.stateTimeline(ctx, agentPlaceWhere, []any{place.TaskID, place.TaskID, placeSlot(place.Slot)}, window, buckets)
 }
 
 func placeSlot(slot string) string {
@@ -76,23 +83,36 @@ func (s *Store) stateTimeline(ctx context.Context, where string, whereArgs []any
 	slotDuration := window / time.Duration(buckets)
 	windowStart := now.Add(-window)
 
-	var rows []struct {
-		State     string `db:"state"`
-		StartedAt int64  `db:"started_at"`
-		EndedAt   int64  `db:"ended_at"`
+	var rows []timelineRow
+	err := s.db.SelectContext(ctx, &rows, stateTimelineQuery(where), append(whereArgs, formatExecutionTime(now), formatExecutionTime(windowStart))...)
+	if err != nil {
+		return nil, err
 	}
-	err := s.db.SelectContext(ctx, &rows, `
+	return timelineBuckets(rows, now, windowStart, slotDuration, buckets), nil
+}
+
+// stateTimelineQuery is the activity of the executions where picks that
+// overlaps a window: where's arguments, then the window's end and start.
+func stateTimelineQuery(where string) string {
+	return `
 		SELECT a.state,
 			CAST(strftime('%s', a.started_at) AS INTEGER) AS started_at,
 			CAST(strftime('%s', MIN(COALESCE(a.ended_at, e.ended_at, datetime('now')), COALESCE(e.ended_at, datetime('now')))) AS INTEGER) AS ended_at
 		FROM execution_activity a
 		JOIN executions e ON e.id = a.execution_id
-		WHERE `+where+` AND a.started_at < ?
+		WHERE ` + where + ` AND a.started_at < ?
 		  AND MIN(COALESCE(a.ended_at, e.ended_at, datetime('now')), COALESCE(e.ended_at, datetime('now'))) > ?
-		ORDER BY a.started_at`, append(whereArgs, formatExecutionTime(now), formatExecutionTime(windowStart))...)
-	if err != nil {
-		return nil, err
-	}
+		ORDER BY a.started_at`
+}
+
+type timelineRow struct {
+	State     string `db:"state"`
+	StartedAt int64  `db:"started_at"`
+	EndedAt   int64  `db:"ended_at"`
+}
+
+// timelineBuckets is the majority state of rows in each bucket.
+func timelineBuckets(rows []timelineRow, now, windowStart time.Time, slotDuration time.Duration, buckets int) []string {
 	type slotAcc struct{ working, waiting, failed time.Duration }
 	acc := make([]slotAcc, buckets)
 	for _, row := range rows {
@@ -132,7 +152,7 @@ func (s *Store) stateTimeline(ctx context.Context, where string, whereArgs []any
 			result[i] = ActivityWorking
 		}
 	}
-	return result, nil
+	return result
 }
 
 func (s *Store) GetStateDurationsBatch(ctx context.Context, taskIDs []string) (map[string]map[string]time.Duration, error) {
@@ -190,15 +210,7 @@ func (s *Store) GetAgentStateDurationsBatch(ctx context.Context, places []AgentP
 			taskIDs = append(taskIDs, place.TaskID)
 		}
 	}
-	query, args, err := sqlx.In(`
-		SELECT `+agentPlaceTask+` AS place_task, e.slot, a.state,
-			CAST(ROUND(SUM(MAX(0,
-				(julianday(MIN(COALESCE(a.ended_at, e.ended_at, datetime('now')), COALESCE(e.ended_at, datetime('now')))) - julianday(a.started_at)) * 86400
-			))) AS INTEGER) AS total_seconds
-		FROM execution_activity a
-		JOIN executions e ON e.id = a.execution_id
-		WHERE `+agentPlaceTask+` IN (?)
-		GROUP BY place_task, e.slot, a.state`, taskIDs)
+	query, args, err := agentStateDurationsQuery(taskIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -223,4 +235,19 @@ func (s *Store) GetAgentStateDurationsBatch(ctx context.Context, places []AgentP
 		result[place][state] = time.Duration(seconds) * time.Second
 	}
 	return result, rows.Err()
+}
+
+// agentStateDurationsQuery is the time in each state of the executions of
+// the tasks' places, by place: agentPlaceTask spelled as an OR of its two
+// cases, as agentPlaceWhere is, so its executions are found by index.
+func agentStateDurationsQuery(taskIDs []string) (string, []any, error) {
+	return sqlx.In(`
+		SELECT `+agentPlaceTask+` AS place_task, e.slot, a.state,
+			CAST(ROUND(SUM(MAX(0,
+				(julianday(MIN(COALESCE(a.ended_at, e.ended_at, datetime('now')), COALESCE(e.ended_at, datetime('now')))) - julianday(a.started_at)) * 86400
+			))) AS INTEGER) AS total_seconds
+		FROM execution_activity a
+		JOIN executions e ON e.id = a.execution_id
+		WHERE e.execution_task_id IN (?) OR (+e.execution_task_id IS NULL AND e.task_id IN (?))
+		GROUP BY place_task, e.slot, a.state`, taskIDs, taskIDs)
 }
