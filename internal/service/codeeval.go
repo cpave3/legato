@@ -234,17 +234,12 @@ func (s *CodeEvalService) available(st CodeEvalStatus) bool {
 
 // classify says where CodeEval stands, and what was put there by hand.
 func (s *CodeEvalService) classify(cur codeevalrelease.CurrentState, st codeevalrelease.State, parts []CodeEvalPart) (string, []string) {
-	var manual []string
-	for _, p := range parts {
-		if p.State == codeEvalPartManual {
-			manual = append(manual, fmt.Sprintf("%s %s → %s", p.Name, p.Path, p.Leads))
-		}
-	}
+	manual := manualParts(parts)
 	pinned := st.Pinned != "" && cur.Link && cur.Target == st.Pinned
-	switch {
-	case cur.Exists && !cur.Managed && !pinned:
+	if cur.Exists && !cur.Managed && !pinned {
 		manual = append([]string{describeCurrent(cur, s.opts.Folder.Current())}, manual...)
-		return CodeEvalManual, manual
+	}
+	switch {
 	case len(manual) > 0:
 		return CodeEvalManual, manual
 	case pinned:
@@ -255,6 +250,17 @@ func (s *CodeEvalService) classify(cur codeevalrelease.CurrentState, st codeeval
 		return CodeEvalUnsupported, nil
 	}
 	return CodeEvalMissing, nil
+}
+
+// manualParts describes the parts put there by hand.
+func manualParts(parts []CodeEvalPart) []string {
+	var manual []string
+	for _, p := range parts {
+		if p.State == codeEvalPartManual {
+			manual = append(manual, fmt.Sprintf("%s %s → %s", p.Name, p.Path, p.Leads))
+		}
+	}
+	return manual
 }
 
 func describeCurrent(cur codeevalrelease.CurrentState, path string) string {
@@ -743,16 +749,7 @@ func (s *CodeEvalService) Unpin(ctx context.Context) error {
 	if st.Pinned == "" {
 		return ErrCodeEvalNotPinned
 	}
-	back := st.PinnedFrom
-	if back != "" && !filepath.IsAbs(back) {
-		back = filepath.Join(f.Root, back)
-	}
-	if back == "" || !codeEvalExists(back) {
-		back = ""
-		if versions := f.Versions(); len(versions) > 0 {
-			back = f.VersionDir(versions[0])
-		}
-	}
+	back := s.unpinTarget(st.PinnedFrom)
 	if back == "" {
 		err = os.Remove(f.Current())
 	} else {
@@ -762,13 +759,27 @@ func (s *CodeEvalService) Unpin(ctx context.Context) error {
 		return err
 	}
 	st.Pinned, st.PinnedFrom, st.InstalledAt = "", "", time.Now().UTC()
-	if err := f.WriteState(st); err != nil {
+	if err := f.WriteState(st); err != nil || back == "" {
 		return err
 	}
-	if back != "" {
-		return s.linkParts(back, false)
+	return s.linkParts(back, false)
+}
+
+// unpinTarget is where current goes back to: where it led before the pin
+// while that is there, else the newest version Legato installed, else ""
+// (none).
+func (s *CodeEvalService) unpinTarget(pinnedFrom string) string {
+	f := s.opts.Folder
+	if pinnedFrom != "" && !filepath.IsAbs(pinnedFrom) {
+		pinnedFrom = filepath.Join(f.Root, pinnedFrom)
 	}
-	return nil
+	if pinnedFrom != "" && codeEvalExists(pinnedFrom) {
+		return pinnedFrom
+	}
+	if versions := f.Versions(); len(versions) > 0 {
+		return f.VersionDir(versions[0])
+	}
+	return ""
 }
 
 // Wake has Run check at once.

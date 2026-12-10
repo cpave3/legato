@@ -1,7 +1,6 @@
 package service
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -146,25 +145,26 @@ func CodeEvalVersionsInUse(capabilitiesDir, root string) func() map[string]bool 
 		}
 		files, _ := filepath.Glob(filepath.Join(capabilitiesDir, "*", "*", "*", "env", "*.env"))
 		for _, file := range files {
-			f, err := os.Open(file)
-			if err != nil {
-				continue
-			}
-			lines := bufio.NewScanner(f)
-			for lines.Scan() {
-				_, value, ok := strings.Cut(lines.Text(), "=")
-				if !ok {
-					continue
-				}
-				for _, path := range strings.Split(value, ":") {
-					if rest, ok := strings.CutPrefix(path, realRoot+string(filepath.Separator)); ok {
-						version, _, _ := strings.Cut(rest, string(filepath.Separator))
-						used[version] = true
-					}
-				}
-			}
-			f.Close()
+			versionsNamedIn(file, realRoot+string(filepath.Separator), used)
 		}
 		return used
+	}
+}
+
+// versionsNamedIn adds to used the version folders under prefix that a
+// hook.env's values name (a value may be several paths joined with ":").
+func versionsNamedIn(file, prefix string, used map[string]bool) {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		_, value, _ := strings.Cut(line, "=")
+		for _, path := range strings.Split(value, ":") {
+			if rest, ok := strings.CutPrefix(path, prefix); ok {
+				version, _, _ := strings.Cut(rest, string(filepath.Separator))
+				used[version] = true
+			}
+		}
 	}
 }

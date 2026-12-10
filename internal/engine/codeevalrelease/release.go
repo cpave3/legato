@@ -241,32 +241,43 @@ func (c Client) Fetch(ctx context.Context, rel Release, goos, goarch, dir string
 	if err != nil {
 		return Fetched{}, err
 	}
-	if !rel.Has(asset) {
-		return Fetched{}, fmt.Errorf("release %s has no %s", rel.Tag, asset)
-	}
-	if !rel.Has(SumsAsset) {
-		return Fetched{}, fmt.Errorf("release %s has no %s to check its tarball against", rel.Tag, SumsAsset)
-	}
 	base := c.downloadBase() + "/" + Repo + "/releases/download/" + rel.Tag + "/"
-	sums, err := c.get(ctx, base+SumsAsset, maxSums)
+	want, err := c.wantedChecksum(ctx, rel, base, asset)
 	if err != nil {
-		return Fetched{}, fmt.Errorf("reading %s of %s: %w", SumsAsset, rel.Tag, err)
+		return Fetched{}, err
 	}
-	want, err := checksumOf(sums, asset)
-	if err != nil {
-		return Fetched{}, fmt.Errorf("release %s: %w", rel.Tag, err)
-	}
-
 	work, err := os.MkdirTemp(dir, ".fetch-"+rel.Version+"-")
 	if err != nil {
 		return Fetched{}, err
 	}
-	ok := false
-	defer func() {
-		if !ok {
-			_ = os.RemoveAll(work)
+	fetched, err := c.fetchInto(ctx, work, base, asset, want)
+	if err != nil {
+		_ = os.RemoveAll(work)
+	}
+	return fetched, err
+}
+
+// wantedChecksum is the asset's SHA-256 in the release's checksums.txt.
+func (c Client) wantedChecksum(ctx context.Context, rel Release, base, asset string) (string, error) {
+	for _, name := range []string{asset, SumsAsset} {
+		if !rel.Has(name) {
+			return "", fmt.Errorf("release %s has no %s", rel.Tag, name)
 		}
-	}()
+	}
+	sums, err := c.get(ctx, base+SumsAsset, maxSums)
+	if err != nil {
+		return "", fmt.Errorf("reading %s of %s: %w", SumsAsset, rel.Tag, err)
+	}
+	want, err := checksumOf(sums, asset)
+	if err != nil {
+		return "", fmt.Errorf("release %s: %w", rel.Tag, err)
+	}
+	return want, nil
+}
+
+// fetchInto downloads the asset into work, checks it, and only then unpacks
+// it into work/release.
+func (c Client) fetchInto(ctx context.Context, work, base, asset, want string) (Fetched, error) {
 	tarPath := filepath.Join(work, asset)
 	got, err := c.downloadTo(ctx, base+asset, tarPath)
 	if err != nil {
@@ -276,18 +287,13 @@ func (c Client) Fetch(ctx context.Context, rel Release, goos, goarch, dir string
 		return Fetched{}, fmt.Errorf("%s: %w", asset, ErrChecksumMismatch)
 	}
 	out := filepath.Join(work, "release")
-	top := strings.TrimSuffix(asset, ".tar.gz") + "/"
-	if err := unpack(tarPath, top, out); err != nil {
+	if err := unpack(tarPath, strings.TrimSuffix(asset, ".tar.gz")+"/", out); err != nil {
 		return Fetched{}, fmt.Errorf("unpacking %s: %w", asset, err)
 	}
 	if info, err := os.Stat(filepath.Join(out, "codeeval")); err != nil || !info.Mode().IsRegular() {
 		return Fetched{}, fmt.Errorf("%s has no codeeval binary", asset)
 	}
-	if err := os.Remove(tarPath); err != nil {
-		return Fetched{}, err
-	}
-	ok = true
-	return Fetched{Dir: out, Asset: asset, SHA256: got}, nil
+	return Fetched{Dir: out, Asset: asset, SHA256: got}, os.Remove(tarPath)
 }
 
 // checksumOf is asset's SHA-256 in a checksums.txt.

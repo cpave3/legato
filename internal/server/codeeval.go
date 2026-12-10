@@ -82,29 +82,14 @@ func (s *Server) codeEvalInstallHandler(takeOver bool) http.HandlerFunc {
 		if !s.haveCodeEval(w) {
 			return
 		}
-		var req struct {
-			Version string `json:"version"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
-			s.writeError(w, http.StatusBadRequest, "invalid JSON")
+		version, err := installVersion(r)
+		if err != nil {
+			s.writeError(w, http.StatusBadRequest, err.Error())
 			return
-		}
-		if req.Version != "" {
-			if _, err := codeevalrelease.VersionOf(req.Version); err != nil {
-				s.writeError(w, http.StatusBadRequest, err.Error())
-				return
-			}
 		}
 		status := s.codeeval.Status(r.Context())
-		switch {
-		case status.State == service.CodeEvalUnsupported:
-			s.writeError(w, http.StatusConflict, codeevalrelease.ErrUnsupportedPlatform.Error())
-			return
-		case status.State == service.CodeEvalPinned:
-			s.writeError(w, http.StatusConflict, service.ErrCodeEvalPinned.Error())
-			return
-		case status.State == service.CodeEvalManual && !takeOver:
-			s.writeError(w, http.StatusConflict, service.ErrCodeEvalManual.Error())
+		if refusal := installRefusal(status.State, takeOver); refusal != nil {
+			s.writeError(w, http.StatusConflict, refusal.Error())
 			return
 		}
 		go func() {
@@ -112,7 +97,7 @@ func (s *Server) codeEvalInstallHandler(takeOver bool) http.HandlerFunc {
 			if takeOver {
 				err = s.codeeval.Manage(context.Background())
 			} else {
-				err = s.codeeval.Install(context.Background(), req.Version)
+				err = s.codeeval.Install(context.Background(), version)
 			}
 			if err != nil {
 				log.Printf("codeeval: %v", err)
@@ -120,6 +105,36 @@ func (s *Server) codeEvalInstallHandler(takeOver bool) http.HandlerFunc {
 		}()
 		s.writeJSON(w, http.StatusAccepted, status)
 	}
+}
+
+// installVersion is the version an install body asks for, "" for the
+// latest; an empty body asks for the latest.
+func installVersion(r *http.Request) (string, error) {
+	var req struct {
+		Version string `json:"version"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		return "", errors.New("invalid JSON")
+	}
+	if req.Version == "" {
+		return "", nil
+	}
+	_, err := codeevalrelease.VersionOf(req.Version)
+	return req.Version, err
+}
+
+// installRefusal is why an install cannot start in a state: no build, a
+// pin, or a hand install (unless taking it over).
+func installRefusal(state string, takeOver bool) error {
+	switch {
+	case state == service.CodeEvalUnsupported:
+		return codeevalrelease.ErrUnsupportedPlatform
+	case state == service.CodeEvalPinned:
+		return service.ErrCodeEvalPinned
+	case state == service.CodeEvalManual && !takeOver:
+		return service.ErrCodeEvalManual
+	}
+	return nil
 }
 
 // codeEvalAction serves POST /api/codeeval/rollback (back to the previous
