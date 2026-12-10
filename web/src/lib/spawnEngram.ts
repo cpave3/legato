@@ -16,9 +16,10 @@ export function engramPlaceWords(picker: EngramPicker | null): { word: string; n
   return picker?.place?.kind === "folder" ? { word: "This folder", noun: "folder" } : { word: "This repo", noun: "repo" }
 }
 
-// Whether the field shows: engrams are offered, and the tool takes one.
+// Whether the field shows: engrams are offered, and the picker names the
+// tool as one that takes an engram.
 export function engramOffered(picker: EngramPicker | null, adapter: string): boolean {
-  return Boolean(picker?.enabled) && takesEngram(adapter)
+  return Boolean(picker?.enabled) && takesEngram(picker, adapter)
 }
 
 // Remember is offered only when ticking it would change something: binding

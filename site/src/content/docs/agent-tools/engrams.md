@@ -24,7 +24,7 @@ Both can be changed in Settings or in `config.yaml`; see [Configuration](/legato
 
 ## Start an agent as an engram
 
-In the web UI's spawn dialog, pick an engram in **Engram**, under **Agent**. **No engram** starts a normal session. Only Claude Code, Codex and Chimera agents can be started as an engram; a shell cannot.
+In the web UI's spawn dialog, pick an engram in **Engram**, under **Agent**. **No engram** starts a normal session. Only Claude Code, Codex, Chimera and Antigravity agents can be started as an engram; a shell cannot.
 
 The agent starts with the engram's boot packet at the top of its launch prompt, and with the engram's name, store and session in its environment, so its own `engram` commands write to that engram. Legato adds no guidance of its own about keeping the engram current: the boot packet says when to note, remember and hand off.
 

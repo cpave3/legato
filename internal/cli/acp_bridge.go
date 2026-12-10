@@ -117,6 +117,10 @@ type ACPBridgeOptions struct {
 	StartAgent func(ctx context.Context, command []string, env []string, logPath string) (ACPAgentProcess, error)
 	// ShutdownGrace bounds the wait for the agent to save and exit.
 	ShutdownGrace time.Duration
+	// NewSessionPrompt, when set, gives the system prompt of a new session
+	// that replaces a resumed one the agent no longer has
+	// (ACPEngramNewSessionPrompt).
+	NewSessionPrompt func(ctx context.Context) (string, error)
 	// HooksBundle, when set, is the execution's managed-hooks bundle
 	// (LEGATO_HOOKS_BUNDLE): the bridge runs its hooks (acpHooks).
 	HooksBundle string
@@ -256,7 +260,8 @@ func (r *acpRun) bridgeOptions(ctx context.Context, agent ACPAgentProcess) acpbr
 		TaskID: r.opts.TaskID, Token: r.token, CWD: r.cwd, Profile: r.tool.Profile,
 		AgentInput: agent.Stdin, AgentOutput: agent.Stdout,
 		SystemPrompt: r.opts.SystemPrompt, ResumeSessionID: r.opts.ResumeSessionID,
-		Model: r.opts.Model, Mode: r.opts.Mode, MCPServers: servers,
+		NewSessionPrompt: r.opts.NewSessionPrompt,
+		Model:            r.opts.Model, Mode: r.opts.Mode, MCPServers: servers,
 		OnIdentity: nativeIdentityRecorder(ctx, host, r.opts.TaskID, r.session, r.opts.Tool, ""),
 		OnActivity: func(activity string) {
 			if activity == acpbridge.ActivityIdle {

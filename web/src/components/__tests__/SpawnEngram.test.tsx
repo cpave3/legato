@@ -27,6 +27,7 @@ const enabled = {
     { name: "argus", summary: "Watches pull requests" },
     { name: "mneme", summary: "Keeps the project's notes" },
   ],
+  agent_tools: ["antigravity", "claude-code", "codex"],
 }
 
 const bound = {
@@ -39,6 +40,7 @@ const bound = {
     { name: "clio", summary: "" },
   ],
   preselect: "mneme",
+  agent_tools: ["antigravity", "claude-code", "codex"],
 }
 
 function json(body: unknown, status = 200) {
@@ -48,7 +50,7 @@ function json(body: unknown, status = 200) {
 function serve(engrams: unknown, spawned: unknown = { status: "ok" }) {
   apiFetch.mockImplementation((_: string, path: string, init?: RequestInit) => {
     const key = `${init?.method ?? "GET"} ${path.split("?")[0]}`
-    if (key === "GET /api/adapters") return json({ adapters: ["claude-code", "codex"], default: "claude-code" })
+    if (key === "GET /api/adapters") return json({ adapters: ["antigravity", "claude-code", "codex"], default: "claude-code" })
     if (key === "GET /api/directories/presets") return json(presets)
     if (key === "GET /api/directories") return json({ query: "", resolved: "", exists: false, base: "", prefix: "", total: 0, items: [] })
     if (key === "GET /api/engrams") return json(engrams)
@@ -114,6 +116,25 @@ describe("the Engram field", () => {
     await openModal()
     await screen.findByRole("combobox", { name: "Engram" })
     fireEvent.click(screen.getByRole("radio", { name: "Shell" }))
+    expect(screen.queryByRole("combobox", { name: "Engram" })).toBeNull()
+  })
+
+  it("is offered for Antigravity, and starts it as the engram", async () => {
+    serve(enabled)
+    await openModal()
+    await screen.findByRole("combobox", { name: "Engram" })
+    fireEvent.click(screen.getByRole("radio", { name: "Antigravity" }))
+    fireEvent.change(await screen.findByRole("combobox", { name: "Engram" }), { target: { value: "mneme" } })
+    fireEvent.click(screen.getByRole("button", { name: /^Spawn in/ }))
+    await vi.waitFor(() => expect(spawnBodies()).toHaveLength(1))
+    expect(spawnBodies()[0]).toMatchObject({ agent_kind: "antigravity", engram: "mneme" })
+  })
+
+  it("is not offered for a tool the server does not name", async () => {
+    serve({ ...enabled, agent_tools: ["claude-code"] })
+    await openModal()
+    await screen.findByRole("combobox", { name: "Engram" })
+    fireEvent.click(screen.getByRole("radio", { name: "Codex" }))
     expect(screen.queryByRole("combobox", { name: "Engram" })).toBeNull()
   })
 

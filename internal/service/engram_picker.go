@@ -52,6 +52,26 @@ type EngramPicker struct {
 	Place     *EngramPlace   `json:"place,omitempty"`
 	Engrams   []EngramChoice `json:"engrams"`
 	Preselect string         `json:"preselect"`
+	// AgentTools names the agent tools that can be started as an engram
+	// (EngramAgentTools), so a spawn dialog offers the row only for them.
+	AgentTools []string `json:"agent_tools"`
+}
+
+// EngramAgentTools is an agent service that says which of its agent tools
+// can be started as an engram: those whose adapter is an EngramAdapter.
+type EngramAgentTools interface {
+	EngramAgentKinds() []string
+}
+
+// EngramAgentToolsOf is what agents says of the tools that take an engram,
+// none when it says nothing.
+func EngramAgentToolsOf(agents any) []string {
+	if tools, ok := agents.(EngramAgentTools); ok {
+		if kinds := tools.EngramAgentKinds(); kinds != nil {
+			return kinds
+		}
+	}
+	return []string{}
 }
 
 // Picker lists the engrams an agent can start as where req says, with the

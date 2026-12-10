@@ -3,6 +3,7 @@ package overlay
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -59,6 +60,8 @@ type SpawnEngramPicker struct {
 	Default    string
 	Engrams    []SpawnEngram
 	Preselect  string
+	// AgentTools are the agent tools that can be started as an engram.
+	AgentTools []string
 }
 
 // SpawnEngram is one engram of the picker. Mark is last or default.
@@ -456,7 +459,7 @@ func (m *AgentSpawnOverlay) askForEngrams() tea.Cmd {
 }
 
 // engramShown says whether the engram row is offered: engrams are on, and
-// the chosen tool takes a launch prompt.
+// the picker names the chosen tool as one that takes an engram.
 func (m AgentSpawnOverlay) engramShown() bool {
 	if !m.engrams.Enabled {
 		return false
@@ -465,11 +468,7 @@ func (m AgentSpawnOverlay) engramShown() bool {
 	if kind == "" {
 		kind = m.defaultAdapter
 	}
-	switch kind {
-	case "claude-code", "codex", "chimera":
-		return true
-	}
-	return false
+	return slices.Contains(m.engrams.AgentTools, kind)
 }
 
 // engram is the engram picked, "" for none.

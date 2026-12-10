@@ -99,6 +99,12 @@ type Options struct {
 	// ResumeSessionID, when set, is the agent's session to resume with
 	// session/load. A session the agent no longer has is started anew.
 	ResumeSessionID string
+	// NewSessionPrompt, when set, is asked for the system prompt of the new
+	// session that replaces a resumed one the agent no longer has: a resume
+	// launches with no system prompt, so the host gives what a fresh session
+	// needs (an engram's boot packet). Its error is shown, and the session
+	// opens with none.
+	NewSessionPrompt func(ctx context.Context) (string, error)
 	// MCPServers are given to the session: Legato's own tools among them.
 	MCPServers []MCPServer
 	// AdditionalDirectories are folders besides CWD the session may use.
@@ -362,6 +368,16 @@ func (b *Bridge) open(ctx context.Context) error {
 			return err
 		}
 		b.notice(fmt.Sprintf("%s no longer has the conversation to resume (%s); this is a new session.", b.label(), resume))
+		if b.opts.NewSessionPrompt != nil {
+			prompt, err := b.opts.NewSessionPrompt(ctx)
+			if err != nil {
+				b.notice(fmt.Sprintf("The new session could not be readied: %v", err))
+			} else if prompt != "" && b.opts.SystemPrompt != "" {
+				b.opts.SystemPrompt = prompt + "\n\n" + b.opts.SystemPrompt
+			} else if prompt != "" {
+				b.opts.SystemPrompt = prompt
+			}
+		}
 	}
 	return b.openNew(ctx, servers)
 }

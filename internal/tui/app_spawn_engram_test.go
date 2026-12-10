@@ -116,3 +116,21 @@ func TestATypedPathGetsTheEngramsOfTheDirectoryItNames(t *testing.T) {
 		t.Fatalf("answer for %q, asked %+v", answer.Dir, engrams.asked)
 	}
 }
+
+// EngramAgentKinds says which tools take an engram, as the agent service's
+// adapters do.
+func (f *fakeAgentService) EngramAgentKinds() []string {
+	return []string{"antigravity", "chimera", "claude-code", "codex"}
+}
+
+func TestTheSpawnOverlayOffersAnAntigravityAgentAnEngram(t *testing.T) {
+	agentSvc := &fakeAgentService{captureErr: true, defaultAdapter: "antigravity"}
+	app := openEngramSpawn(t, agentSvc, &fakeEngramPicker{})
+	if view := app.View(); !strings.Contains(view, "‹ mneme · last on this task ›") {
+		t.Fatalf("view:\n%s", view)
+	}
+	spawnWithEnter(t, app)
+	if agentSvc.lastSpawnOpts == nil || agentSvc.lastSpawnOpts.Engram != "mneme" {
+		t.Fatalf("spawn options = %+v", agentSvc.lastSpawnOpts)
+	}
+}

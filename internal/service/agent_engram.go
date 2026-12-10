@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"sort"
 
 	"github.com/cpave3/legato/internal/engine/engram"
 	"github.com/cpave3/legato/internal/engine/store"
@@ -61,7 +62,7 @@ func (b *spawnedEngram) endIfFresh(ctx context.Context, engrams AgentEngrams, di
 // bootEngram boots the engram a spawn names. nil is a spawn without one;
 // one whose boot failed says why in failed, and the agent then starts
 // without it and the caller's report says why. An error stops the spawn.
-func (a *agentService) bootEngram(ctx context.Context, taskID, executionID, agentKind, workDir string, opt AgentSpawnOptions) (*spawnedEngram, error) {
+func (a *agentService) bootEngram(ctx context.Context, taskID, executionID string, adapter AIToolAdapter, agentKind, workDir string, opt AgentSpawnOptions) (*spawnedEngram, error) {
 	if opt.Engram == "" {
 		return nil, nil
 	}
@@ -108,7 +109,7 @@ func (a *agentService) bootEngram(ctx context.Context, taskID, executionID, agen
 		}
 	}
 	boot, err := engrams.Boot(ctx, EngramBootRequest{
-		Name: opt.Engram, Session: session, Harness: EngramHarness(agentKind), Model: opt.Model,
+		Name: opt.Engram, Session: session, Harness: EngramHarness(adapter), Kind: agentKind, Model: opt.Model,
 		TaskID: taskID, ExecutionID: executionID, Dir: workDir, Resume: resume,
 		Home: opt.EngramHome, Seed: opt.EngramSeed,
 	})
@@ -178,6 +179,25 @@ func (a *agentService) endEngramSession(ctx context.Context, executionID string)
 	if err := engrams.EndSession(context.WithoutCancel(ctx), EngramSessionRef{Name: name, Session: session, Dir: dir, Home: home}); err != nil {
 		log.Printf("engram: ending %s's session %s: %v", name, session, err)
 	}
+}
+
+// EngramAgentKinds names the agent tools here that can be started as an
+// engram, sorted: those whose adapter is an EngramAdapter that takes one.
+func (a *agentService) EngramAgentKinds() []string {
+	kinds := []string{}
+	seen := map[string]bool{}
+	add := func(adapter AIToolAdapter) {
+		if harness := EngramHarness(adapter); harness != "" && !seen[harness] {
+			seen[harness] = true
+			kinds = append(kinds, harness)
+		}
+	}
+	add(a.adapter)
+	for _, adapter := range a.adapters {
+		add(adapter)
+	}
+	sort.Strings(kinds)
+	return kinds
 }
 
 // SpawnReportFromContext is the report WithSpawnReport asked for, nil when

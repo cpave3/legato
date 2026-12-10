@@ -33,6 +33,9 @@ func NewAntigravityAdapter(legatoBin, command string) *AntigravityAdapter {
 
 func (a *AntigravityAdapter) Name() string { return "antigravity" }
 
+// TakesEngram implements service.EngramAdapter: agy takes the launch prompt as its system prompt (the bridge's session/new), and `legato agent acp` passes the session's environment to agy and the commands it runs.
+func (a *AntigravityAdapter) TakesEngram() bool { return true }
+
 // Command is the agy executable the adapter launches.
 func (a *AntigravityAdapter) Command() string { return a.command }
 

@@ -86,7 +86,8 @@ func runAgentACPContract(args []string) int {
 	err := cli.RunACPBridge(ctx, db, cli.ACPBridgeOptions{
 		Tool: tool, TaskID: taskID, ExecutionID: executionID, Command: agentCommand,
 		SystemPrompt: systemPrompt, ResumeSessionID: resume,
-		Model: strings.TrimSpace(parsed.Values["model"]), Mode: strings.TrimSpace(parsed.Values["mode"]),
+		NewSessionPrompt: newSessionPrompt(resume),
+		Model:            strings.TrimSpace(parsed.Values["model"]), Mode: strings.TrimSpace(parsed.Values["mode"]),
 		LegatoBin: legatoBin, Host: host, Transcript: os.Stdout, In: os.Stdin,
 		// The spawn's managed hooks, which the bridge runs (LEG-979).
 		HooksBundle: strings.TrimSpace(os.Getenv(hooks.ACPHooksBundleEnv)),
@@ -95,4 +96,15 @@ func runAgentACPContract(args []string) int {
 		return renderCommandError(command, commandDomainError(err), false)
 	}
 	return exitOK
+}
+
+// newSessionPrompt is what the new session of a resume the agent can no
+// longer load gets: the engram the agent runs as, booted again in the
+// session it kept (LEG-1046). A fresh start has its launch prompt.
+func newSessionPrompt(resume string) func(context.Context) (string, error) {
+	if resume == "" {
+		return nil
+	}
+	cwd, _ := os.Getwd()
+	return cli.ACPEngramNewSessionPrompt(os.Environ(), cwd, cli.HostEngramBooter)
 }

@@ -585,6 +585,9 @@ func (a *ChimeraAdapter) PromptsOffArgs() []string { return []string{"--auto-app
 
 func (a *ChimeraAdapter) Name() string { return "chimera" }
 
+// TakesEngram implements service.EngramAdapter: the launch prompt goes in --prompt.
+func (a *ChimeraAdapter) TakesEngram() bool { return true }
+
 func (a *ChimeraAdapter) EnvVars(taskID, socketPath string) map[string]string {
 	// LEGATO_TASK_ID is the gating env var for the Chimera hook scripts at
 	// ~/.chimera/hooks/<event>/legato-*.sh — without it, those scripts

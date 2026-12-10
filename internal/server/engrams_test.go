@@ -181,3 +181,33 @@ func TestEngramBindingsAreListedUnboundAndTheirDefaultSet(t *testing.T) {
 		t.Fatalf("defaults = %v", stub.defaults)
 	}
 }
+
+// engramToolsAgents is an agent service whose adapters say which tools
+// take an engram.
+type engramToolsAgents struct {
+	*promptAgentService
+	kinds []string
+}
+
+func (a *engramToolsAgents) EngramAgentKinds() []string { return a.kinds }
+
+func TestEngramsNameTheAgentToolsThatTakeOne(t *testing.T) {
+	t.Parallel()
+	srv := New(nil, &engramToolsAgents{promptAgentService: &promptAgentService{}, kinds: []string{"antigravity", "claude-code"}}, nil, ":0")
+	srv.SetEngramService(&stubEngrams{status: service.EngramStatus{Enabled: true, Mode: "auto", Found: true}})
+	code, body := getEngrams(t, srv, "")
+	tools, _ := body["agent_tools"].([]any)
+	if code != http.StatusOK || len(tools) != 2 || tools[0] != "antigravity" || tools[1] != "claude-code" {
+		t.Fatalf("GET /api/engrams = %d agent_tools %v", code, body["agent_tools"])
+	}
+}
+
+func TestEngramsNameNoAgentToolsWithoutAnAgentService(t *testing.T) {
+	t.Parallel()
+	srv := New(nil, nil, nil, ":0")
+	srv.SetEngramService(&stubEngrams{status: service.EngramStatus{Enabled: true, Mode: "auto", Found: true}})
+	_, body := getEngrams(t, srv, "")
+	if tools, ok := body["agent_tools"].([]any); !ok || len(tools) != 0 {
+		t.Fatalf("agent_tools = %v", body["agent_tools"])
+	}
+}

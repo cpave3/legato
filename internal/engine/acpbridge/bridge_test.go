@@ -556,6 +556,64 @@ func TestResumeOfAGoneSessionStartsANewOne(t *testing.T) {
 	h.event("error", func(e map[string]any) bool { return strings.Contains(e["error"].(string), "new session") })
 }
 
+func TestTheNewSessionOfAGoneResumeGetsTheHostsSystemPrompt(t *testing.T) {
+	t.Parallel()
+	asked := 0
+	h := newHarness(t, func(o *Options) {
+		o.ResumeSessionID = "gone"
+		o.Profile.SystemPromptMeta = func(prompt string) map[string]any {
+			return map[string]any{"fake": map[string]any{"systemPrompt": map[string]any{"append": prompt}}}
+		}
+		o.NewSessionPrompt = func(context.Context) (string, error) {
+			asked++
+			return "You are the engram mneme.", nil
+		}
+	})
+	h.agent.on("session/load", func(map[string]any) (any, *RPCError) {
+		return nil, &RPCError{Code: CodeNotFound, Message: "Session not found"}
+	})
+	h.start()
+	opened := h.agent.called("session/new").Params
+	if got := mustJSON(t, opened["_meta"]); got != `{"fake":{"systemPrompt":{"append":"You are the engram mneme."}}}` {
+		t.Errorf("_meta = %s", got)
+	}
+	if asked != 1 {
+		t.Errorf("asked %d times", asked)
+	}
+}
+
+func TestAResumeThatLoadsNeverAsksForANewSessionPrompt(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, func(o *Options) {
+		o.ResumeSessionID = "sess-old"
+		o.NewSessionPrompt = func(context.Context) (string, error) {
+			t.Error("a loaded session asked for a new session's prompt")
+			return "", nil
+		}
+	})
+	h.agent.on("session/load", func(map[string]any) (any, *RPCError) { return map[string]any{}, nil })
+	h.start()
+	if !h.bridge.Resumed() {
+		t.Fatal("the session was not resumed")
+	}
+}
+
+func TestANewSessionPromptThatFailsIsShownAndTheSessionOpens(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, func(o *Options) {
+		o.ResumeSessionID = "gone"
+		o.NewSessionPrompt = func(context.Context) (string, error) { return "", errors.New("disk is full") }
+	})
+	h.agent.on("session/load", func(map[string]any) (any, *RPCError) {
+		return nil, &RPCError{Code: CodeNotFound, Message: "Session not found"}
+	})
+	h.start()
+	if h.bridge.SessionID() != "sess-1" {
+		t.Fatalf("id=%s", h.bridge.SessionID())
+	}
+	h.event("error", func(e map[string]any) bool { return strings.Contains(e["error"].(string), "disk is full") })
+}
+
 func TestShutdownClosesTheSessionAndTheAgentsInput(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, nil)
