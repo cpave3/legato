@@ -32,6 +32,10 @@ var legacyFixes = []legacyFix{
 	{suffixed("_trial_facts.sql"), withoutStatementUnlessTable("plans", "ALTER TABLE plans ADD COLUMN execution_id TEXT;")},
 	{suffixed("_trial_facts.sql"), withoutStatementUnlessTable("plan_revisions", "ALTER TABLE plan_revisions ADD COLUMN execution_id TEXT;")},
 	{suffixed("_trial_facts.sql"), withoutStatementUnlessTable("executions", "ALTER TABLE executions ADD COLUMN launch_tier TEXT;\nALTER TABLE executions ADD COLUMN tool_version TEXT;")},
+	// Nor executions, or the sessions an execution's slot is read from
+	// (LEG-1052).
+	{suffixed("_execution_slot.sql"), onlyWithTables("executions")},
+	{suffixed("_execution_slot.sql"), beforeUnlessTables("-- The backfill.", "agent_sessions")},
 	// Nor the attempts a spawn under a run's variant is recorded on
 	// (LEG-924).
 	{suffixed("_attempt_spawn.sql"), onlyWithTables("workflow_step_attempts")},

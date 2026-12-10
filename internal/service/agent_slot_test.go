@@ -394,3 +394,62 @@ func TestACardSummarisesItsMainSlotAndChipsItsNamedSlots(t *testing.T) {
 		t.Fatalf("reviewer alone: %+v", summary)
 	}
 }
+
+// LEG-1052: a named slot's row shows its own agent's working time and
+// activity timeline, and the main slot's row does not take them.
+func TestANamedSlotsRowHasItsOwnWorkingTimeAndTimeline(t *testing.T) {
+	f := newSlotFixture(t)
+	ctx := context.Background()
+	createTask(t, f.store, "task-s")
+	if err := f.svc.SpawnAgent(ctx, "task-s", 0, 0, AgentSpawnOptions{AgentKind: "claude-code"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.SpawnAgent(ctx, "task-s", 0, 0, AgentSpawnOptions{AgentKind: "chimera", Slot: "reviewer"}); err != nil {
+		t.Fatal(err)
+	}
+	agents, err := f.svc.ListAgents(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := map[string]AgentSession{}
+	for _, agent := range agents {
+		rows[agent.Slot] = agent
+	}
+	main, reviewer := rows["main"], rows["reviewer"]
+	now := time.Now().UTC()
+	if err := f.store.RecordExecutionActivityAt(ctx, main.ExecutionID, store.ActivityWorking, "", now.Add(-5*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.RecordExecutionActivityAt(ctx, main.ExecutionID, "", "", now.Add(-4*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.RecordExecutionActivityAt(ctx, reviewer.ExecutionID, store.ActivityWorking, "", now.Add(-2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+
+	durations, err := f.svc.GetAgentDurations(ctx, []string{main.TaskID, reviewer.TaskID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := durations[reviewer.TaskID].Working; got < 110*time.Second || got > 130*time.Second {
+		t.Fatalf("reviewer row %q working = %v, want about 2m", reviewer.TaskID, got)
+	}
+	if got := durations[main.TaskID].Working; got != time.Minute {
+		t.Fatalf("main row working = %v, want 1m: the reviewer's time is not the main agent's", got)
+	}
+
+	timeline, err := f.svc.GetStateTimeline(ctx, reviewer.TaskID, 6*time.Minute, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(timeline) != 3 || timeline[2] != store.ActivityWorking {
+		t.Fatalf("reviewer row timeline = %#v, want working at its end", timeline)
+	}
+	timeline, err = f.svc.GetStateTimeline(ctx, main.TaskID, 6*time.Minute, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(timeline) != 3 || timeline[2] != "" {
+		t.Fatalf("main row timeline = %#v, want nothing at its end", timeline)
+	}
+}

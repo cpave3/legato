@@ -20,11 +20,14 @@ func (s *Store) CreateExecution(ctx context.Context, execution Execution) error 
 	if execution.ID == "" || execution.StartedAt.IsZero() {
 		return errors.New("execution id and start time are required")
 	}
-	// label, start_kind, start_head, launch_tier and tool_version are named only when set: tests build executions
+	// label, slot, start_kind, start_head, launch_tier and tool_version are named only when set: tests build executions
 	// on databases from before their migrations.
 	columns, marks, late := "", "", []any{}
 	if execution.Label != "" {
 		columns, marks, late = columns+", label", marks+", ?", append(late, execution.Label)
+	}
+	if execution.Slot != "" && execution.Slot != SlotMain {
+		columns, marks, late = columns+", slot", marks+", ?", append(late, execution.Slot)
 	}
 	if execution.StartKind != "" {
 		columns, marks, late = columns+", start_kind", marks+", ?", append(late, execution.StartKind)

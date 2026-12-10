@@ -375,6 +375,9 @@ type Execution struct {
 	// StartKind is what started it (service.StartKind), "" for an
 	// execution from before they were recorded.
 	StartKind string `db:"start_kind"`
+	// Slot is the agent slot of its task it ran in: main ("" when
+	// creating), or a named slot such as reviewer (LEG-1052).
+	Slot string `db:"slot"`
 	// StartHead is the commit checked out where it started, "" outside a
 	// git checkout or for an execution from before it was recorded.
 	StartHead string `db:"start_head"`
