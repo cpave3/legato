@@ -6,7 +6,8 @@ import { HighlightStyle, syntaxHighlighting } from "@codemirror/language"
 import { markdown } from "@codemirror/lang-markdown"
 import { tags } from "@lezer/highlight"
 import { collab, getSyncedVersion } from "@codemirror/collab"
-import { roomSocketUrlFor, type KnowledgeRoom, type KnowledgeRoomState, type RoomConnection, type RoomOut } from "../../lib/knowledgeRooms"
+import { roomSocketUrlFor, type KnowledgeRoom, type KnowledgeRoomState, type RoomConnection, type RoomOut, type RoomVoice } from "../../lib/knowledgeRooms"
+import { voiceAudio } from "../../voice/audio"
 import { RoomSync } from "./roomSync"
 
 // How long another writer's change stays marked.
@@ -107,16 +108,24 @@ interface RoomEditorProps {
   onState: (state: KnowledgeRoomState) => void
   onConnection: (state: RoomConnection) => void
   onRemote?: (kind: string) => void
+  // micOn streams the microphone to the room, which sends what it hears
+  // to the paired agent; onVoice is told what the room heard.
+  micOn?: boolean
+  onVoice?: (voice: RoomVoice) => void
 }
 
 // RoomEditor is a room's live Markdown editor: CodeMirror with the collab
 // extension, kept in step with the room over its socket, connecting again
 // from the version it has when the socket drops. Another writer's change
 // is marked for a few seconds.
-export default function RoomEditor({ baseUrl, room, label, onState, onConnection, onRemote }: RoomEditorProps) {
+export default function RoomEditor({ baseUrl, room, label, onState, onConnection, onRemote, micOn = false, onVoice }: RoomEditorProps) {
   const host = useRef<HTMLDivElement>(null)
-  const callbacks = useRef({ onState, onConnection, onRemote })
-  useLayoutEffect(() => { callbacks.current = { onState, onConnection, onRemote } })
+  const callbacks = useRef({ onState, onConnection, onRemote, onVoice })
+  useLayoutEffect(() => { callbacks.current = { onState, onConnection, onRemote, onVoice } })
+  // The socket now, for the microphone's frames; micWanted, whether the
+  // microphone is to be on, so a socket that connects again turns it on.
+  const socketRef = useRef<WebSocket | null>(null)
+  const micWanted = useRef(micOn)
   const [readOnly] = useState(Boolean(room.closing))
 
   useEffect(() => {
@@ -152,11 +161,18 @@ export default function RoomEditor({ baseUrl, room, label, onState, onConnection
     const connect = (first: boolean) => {
       callbacks.current.onConnection(first ? "connecting" : "reconnecting")
       socket = new WebSocket(roomSocketUrlFor(baseUrl, room.id, getSyncedVersion(view.state)))
-      socket.onopen = () => { callbacks.current.onConnection("live"); sync.flush() }
+      socket.binaryType = "arraybuffer"
+      socketRef.current = socket
+      socket.onopen = () => {
+        callbacks.current.onConnection("live")
+        sync.flush()
+        if (micWanted.current) socket?.send(JSON.stringify({ type: "voice", on: true }))
+      }
       socket.onmessage = event => {
         let msg: RoomOut
         try { msg = JSON.parse(String(event.data)) } catch { return }
         if (msg.type === "state") callbacks.current.onState(msg.state)
+        else if (msg.type === "voice") callbacks.current.onVoice?.(msg.voice)
         else if (msg.type === "closed") { stopped = true; callbacks.current.onConnection("closed") }
         else sync.handle(msg)
       }
@@ -175,6 +191,32 @@ export default function RoomEditor({ baseUrl, room, label, onState, onConnection
       view.destroy()
     }
   }, [baseUrl, room.id, room.text, room.version, label, readOnly])
+
+  // The microphone: 16 kHz PCM frames over the room's socket while on.
+  useEffect(() => {
+    micWanted.current = micOn
+    const socket = socketRef.current
+    if (!micOn) {
+      if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "voice", on: false }))
+      return
+    }
+    const audio = voiceAudio(baseUrl)
+    if (!audio) {
+      callbacks.current.onVoice?.({ kind: "failed", text: "this page cannot use the microphone (it needs HTTPS or the app)" })
+      return
+    }
+    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "voice", on: true }))
+    let stopped = false
+    audio.startCapture(pcm => {
+      const live = socketRef.current
+      if (!stopped && live?.readyState === WebSocket.OPEN) live.send(pcm)
+    }, () => callbacks.current.onVoice?.({ kind: "failed", text: "the microphone stopped" }))
+      .catch((err: Error) => callbacks.current.onVoice?.({ kind: "failed", text: `the microphone could not start: ${err.message}` }))
+    return () => {
+      stopped = true
+      audio.stopCapture()
+    }
+  }, [micOn, baseUrl])
 
   return <div ref={host} className="h-full min-h-0 overflow-hidden" data-testid="room-editor" />
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { roomPagePath, roomSocketUrl, saveWords } from "../knowledgeRooms"
+import { latencyWords, roomPagePath, roomSocketUrl, saveWords, voiceWords } from "../knowledgeRooms"
 
 describe("room addresses", () => {
   it("keeps a page's folders as the route's path, escapes each name and drops .md", () => {
@@ -23,5 +23,16 @@ describe("saveWords", () => {
     expect(saveWords({ ...saved, save_error: "knowledge_unavailable" }, "live", now)).toEqual({ text: "Not saved", tone: "error" })
     expect(saveWords({ ...saved, save_error: "x" }, "reconnecting", now).text).toBe("Reconnecting…")
     expect(saveWords(saved, "closed", now).text).toBe("Room closed")
+  })
+})
+
+describe("the voice line", () => {
+  it("says what the microphone heard, and why a turn was not sent", () => {
+    expect(voiceWords(null, true)).toBe("Starting the microphone…")
+    expect(voiceWords(null, false)).toBe("")
+    expect(voiceWords({ kind: "partial", text: "tighten the" }, true)).toBe("“tighten the…”")
+    expect(voiceWords({ kind: "heard", text: "tighten the goals" }, true)).toBe("Sent: “tighten the goals”")
+    expect(voiceWords({ kind: "failed", text: "no_agent: pair one first" }, true)).toBe("Not sent: no_agent: pair one first")
+    expect(latencyWords(2430)).toBe("First edit 2.4 s after you stopped speaking")
   })
 })

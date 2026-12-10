@@ -1,5 +1,5 @@
-import { Bot, X } from "lucide-react"
-import { lazy, Suspense, useCallback, useEffect, useState } from "react"
+import { Bot, Mic, MicOff, X } from "lucide-react"
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { RoomRail } from "../components/knowledge/RoomRail"
 import { ItemHeading } from "../components/shell/ItemHeading"
@@ -11,7 +11,7 @@ import { LoadingState } from "../components/ui/LoadingState"
 import { useServer } from "../hooks/useServer"
 import { useNow } from "../hooks/useNow"
 import { cn } from "../lib/utils"
-import { closeKnowledgeRoom, openKnowledgeRoom, pairKnowledgeRoom, saveWords, type KnowledgeRoom, type KnowledgeRoomState, type RoomConnection } from "../lib/knowledgeRooms"
+import { closeKnowledgeRoom, latencyWords, openKnowledgeRoom, pairKnowledgeRoom, saveWords, voiceWords, type KnowledgeRoom, type KnowledgeRoomState, type RoomConnection, type RoomVoice } from "../lib/knowledgeRooms"
 
 const RoomEditor = lazy(() => import("../components/knowledge/RoomEditor"))
 
@@ -35,6 +35,23 @@ export function KnowledgeRoomPage() {
   const [connection, setConnection] = useState<RoomConnection>("connecting")
   const [closeError, setCloseError] = useState("")
   const [railOpen, setRailOpen] = useState(false)
+  // The open microphone: what it heard last, and the time from the end of
+  // the last spoken turn to the agent's first edit after it.
+  const [micOn, setMicOn] = useState(false)
+  const [voice, setVoice] = useState<RoomVoice | null>(null)
+  const [latency, setLatency] = useState<number | null>(null)
+  const heardAt = useRef<{ at: number; toText: number } | null>(null)
+  const onVoice = useCallback((next: RoomVoice) => {
+    if (next.kind === "off") return
+    setVoice(next)
+    if (next.kind === "heard") heardAt.current = { at: Date.now(), toText: next.to_text_ms ?? 0 }
+  }, [])
+  const onRemote = useCallback((kind: string) => {
+    const heard = heardAt.current
+    if (kind !== "agent" || !heard) return
+    heardAt.current = null
+    setLatency(heard.toText + Date.now() - heard.at)
+  }, [])
   const [params, setParams] = useSearchParams()
   // agent is the agent whose page card opened the room: the room pairs with
   // it, asking first when it is paired with another that still runs.
@@ -93,6 +110,10 @@ export function KnowledgeRoomPage() {
         {state && outsideRecently(state, now) && <Chip tone="notice">Obsidian changed this page · merged</Chip>}
       </>} />}
     actions={room && <>
+      <Button variant={micOn ? "primary" : "outline"} size="sm" aria-pressed={micOn} onClick={() => { setMicOn(on => !on); setVoice(null) }}
+        title={micOn ? "Stop talking to the agent" : "Talk to the agent: each pause sends what you said"}>
+        {micOn ? <MicOff size={14} aria-hidden="true" /> : <Mic size={14} aria-hidden="true" />}{micOn ? "Stop talking" : "Talk"}
+      </Button>
       <Button variant="outline" size="sm" className="lg:hidden" onClick={() => setRailOpen(true)} aria-expanded={railOpen}><Bot size={14} aria-hidden="true" />Agent</Button>
       <Button variant="outline" size="sm" onClick={() => void close()} disabled={Boolean(state?.closing)}>Close room</Button>
     </>} />
@@ -116,13 +137,18 @@ export function KnowledgeRoomPage() {
         <Button size="sm" variant="outline" onClick={dropAgent}>Keep {state.paired_title || "it"}</Button>
       </span>
     </InlineNotice>}
+    {(micOn || voice?.kind === "failed") && <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-lw-line bg-lw-surface px-4 py-2 text-xs sm:px-6">
+      <span className={voice?.kind === "failed" ? "text-lw-error" : "text-lw-text"}>{voiceWords(voice, micOn)}</span>
+      {latency !== null && <span className="text-lw-text-2 tabular-nums">{latencyWords(latency)}</span>}
+    </div>}
     {!room && <LoadingState label="Opening the page…" />}
     {room && <div className="flex min-h-0 flex-1">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <Properties room={room} />
         <div className="min-h-0 flex-1 px-4 sm:px-6">
           <Suspense fallback={<LoadingState label="Loading the editor…" />}>
-            <RoomEditor baseUrl={baseUrl} room={room} label={`${room.title}, Markdown`} onState={onState} onConnection={setConnection} />
+            <RoomEditor baseUrl={baseUrl} room={room} label={`${room.title}, Markdown`} onState={onState} onConnection={setConnection}
+              micOn={micOn} onVoice={onVoice} onRemote={onRemote} />
           </Suspense>
         </div>
       </div>

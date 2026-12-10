@@ -84,17 +84,28 @@ export interface RoomUpdate {
   changes: unknown
 }
 
+// RoomVoice is what the room's microphone heard: listening, off, speech,
+// partial (the words so far), heard (sent to the agent; to_text_ms from
+// the end of speech to its text) or failed (text says why).
+export interface RoomVoice {
+  kind: "listening" | "off" | "speech" | "partial" | "heard" | "failed" | string
+  text?: string
+  to_text_ms?: number
+}
+
 // RoomOut is a message from the room; RoomIn one to it.
 export type RoomOut =
   | { type: "updates"; updates: RoomUpdate[] }
   | { type: "pushed"; accepted: boolean; version: number }
   | { type: "state"; state: KnowledgeRoomState; version?: number }
+  | { type: "voice"; voice: RoomVoice }
   | { type: "closed" }
   | { type: "error"; error: string }
 
 export type RoomIn =
   | { type: "push"; version: number; updates: { client_id: string; changes: unknown }[] }
   | { type: "pull"; version: number }
+  | { type: "voice"; on: boolean }
 
 // roomPagePath is the room page's address for a knowledge page: its folders
 // kept as the route's path, each name escaped, without .md (the service
@@ -189,4 +200,24 @@ export async function resumeRoomAgent(baseUrl: string, taskId: string): Promise<
   await ok(await apiFetch(baseUrl, `/api/tasks/${encodeURIComponent(taskId)}/agent`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session_policy: "resume" }),
   }))
+}
+
+// voiceWords is what the room's voice line says of what the microphone
+// heard last; "" for nothing to say.
+export function voiceWords(voice: RoomVoice | null, micOn: boolean): string {
+  if (!voice) return micOn ? "Starting the microphone…" : ""
+  switch (voice.kind) {
+    case "listening": return "Listening. Speak to the agent; it hears each pause."
+    case "speech": return "Listening…"
+    case "partial": return voice.text ? `“${voice.text}…”` : "Listening…"
+    case "heard": return `Sent: “${voice.text ?? ""}”`
+    case "failed": return `Not sent: ${voice.text ?? "the microphone failed"}`
+    default: return ""
+  }
+}
+
+// latencyWords is the time from the end of speech to the agent's first
+// edit after it, as the voice line says it.
+export function latencyWords(ms: number): string {
+  return `First edit ${(ms / 1000).toFixed(1)} s after you stopped speaking`
 }

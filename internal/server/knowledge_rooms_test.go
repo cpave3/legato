@@ -208,3 +208,61 @@ func TestARoomPairsOnlyWithARunningAgent(t *testing.T) {
 		t.Fatalf("unpairing: %d %s", rec.Code, rec.Body)
 	}
 }
+
+// roomVoiceService transcribes every turn as the same words.
+type roomVoiceService struct{ fixedTranscription }
+
+func (roomVoiceService) Deliver(context.Context, string, string, string, string, bool) error { return nil }
+func (roomVoiceService) AutoSend() bool                                                   { return false }
+
+func readRoomVoice(t *testing.T, ctx context.Context, conn *websocket.Conn, kind string) roomVoice {
+	t.Helper()
+	for {
+		out := readRoomOut(t, ctx, conn, "voice")
+		if out.Voice != nil && out.Voice.Kind == kind {
+			return *out.Voice
+		}
+	}
+}
+
+func TestARoomsMicrophoneSaysWhenItCannotListenOrNobodyHears(t *testing.T) {
+	t.Parallel()
+	srv, rooms, base := roomServer(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	room, err := rooms.Open(ctx, "Plan.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dial := func() *websocket.Conn {
+		conn, _, err := websocket.Dial(ctx, base+"/api/knowledge/rooms/"+room.ID+"/socket?version=0&token=secret", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.CloseNow() })
+		return conn
+	}
+	conn := dial()
+	if err := conn.Write(ctx, websocket.MessageText, []byte(`{"type":"voice","on":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got := readRoomVoice(t, ctx, conn, "failed"); !strings.Contains(got.Text, "transcription is off") {
+		t.Fatalf("a microphone with no transcription: %+v", got)
+	}
+
+	srv.SetVoiceService(roomVoiceService{fixedTranscription{text: "tighten the goals"}}, false)
+	conn = dial()
+	if err := conn.Write(ctx, websocket.MessageText, []byte(`{"type":"voice","on":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	readRoomVoice(t, ctx, conn, "listening")
+	for _, frame := range voiceFrames(1000, 4000) {
+		_ = conn.Write(ctx, websocket.MessageBinary, frame)
+	}
+	for _, frame := range voiceFrames(800, 0) {
+		_ = conn.Write(ctx, websocket.MessageBinary, frame)
+	}
+	if got := readRoomVoice(t, ctx, conn, "failed"); !strings.HasPrefix(got.Text, "no_agent") {
+		t.Fatalf("speech in a room with no agent: %+v", got)
+	}
+}

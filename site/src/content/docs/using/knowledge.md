@@ -120,6 +120,14 @@ A room is paired with one of your running agents, which edits the page while you
 - **From the room.** **Pair with…** lists your running agents. **Start an agent** starts a new one with your default agent tool and tier, named "Refine <page>", and pairs it. When the paired agent has ended, the room offers **Resume**.
 - **How the agent edits.** The paired agent changes the page one sentence, paragraph or section at a time (the `room_*` [tools](/legato/agent-tools/mcp-tools/)). Each change shows at once, marked in green for a few seconds, with the agent's cursor at its end. It finds the place by the text or heading, as the page is at that moment, so typing at the same time never moves its edit to the wrong place. Any other agent that writes the page with `knowledge_edit` is merged in like a change made in Obsidian.
 
+### Talking to the agent
+
+**Talk** in the room's header opens your microphone (it needs [dictation](/legato/reference/configuration/) on, as in Settings › Input and terminal). Speak to the paired agent as you look at the page: each time you pause, what you said goes to it, even while it is still working on your last words, and it edits the page as you watch. You never press a key to send, and you can keep talking while it edits.
+
+- The line under the header shows the words as you speak them, then what was sent. After the agent's first edit it says how long that took from the moment you stopped speaking.
+- The agent answers by changing the page, with a short written reply in its conversation. It does not speak.
+- **Stop talking** closes the microphone. The desktop app's voice widget stays the Reeve's: it does not talk to the room.
+
 ## Links between pages
 
 When an agent reads a page, it also gets the page's links, each with the page it leads to, and the pages that link to it (at most 200), so it can follow related pages. Legato counts the links Obsidian draws: `[[Note]]`, `![[Note]]`, `[text](Note.md)` and `[[Note]]` in a property. A heading or block after `#` is kept apart; the link leads to the page.

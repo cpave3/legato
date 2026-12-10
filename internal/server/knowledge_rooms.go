@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -33,6 +34,7 @@ type KnowledgeRoomService interface {
 	Close(ctx context.Context, id string) error
 	Pair(ctx context.Context, id, taskID string) error
 	Unpair(ctx context.Context, id string) error
+	Say(ctx context.Context, id, text string) error
 }
 
 // KnowledgePageSearch finds pages to open (service.KnowledgeService).
@@ -273,6 +275,18 @@ type roomIn struct {
 	Type    string             `json:"type"`
 	Version int64              `json:"version"`
 	Updates []service.RoomPush `json:"updates,omitempty"`
+	// On turns the editor's microphone on or off (type voice); its audio
+	// comes as binary frames, 16 kHz mono s16le PCM.
+	On bool `json:"on,omitempty"`
+}
+
+// roomVoice is what the room's microphone heard: Kind listening, off,
+// speech, partial, heard (sent to the agent; ToTextMs from the end of
+// speech to its text) or failed (Text says why).
+type roomVoice struct {
+	Kind     string `json:"kind"`
+	Text     string `json:"text,omitempty"`
+	ToTextMs int64  `json:"to_text_ms,omitempty"`
 }
 
 // roomOut is a message to an editor: updates (after its version), pushed
@@ -284,6 +298,7 @@ type roomOut struct {
 	Accepted *bool                         `json:"accepted,omitempty"`
 	Updates  []service.KnowledgeRoomUpdate `json:"updates,omitempty"`
 	State    *service.KnowledgeRoomState   `json:"state,omitempty"`
+	Voice    *roomVoice                    `json:"voice,omitempty"`
 	Error    string                        `json:"error,omitempty"`
 }
 
@@ -350,13 +365,16 @@ func (s *Server) knowledgeRoomSocketHandler() http.HandlerFunc {
 			}
 		}()
 		go s.pumpRoom(ctx, id, since, wake, pulls, send)
+		mic := &roomMic{s: s, id: id, send: send}
+		defer mic.off()
 
 		for {
 			typ, data, err := conn.Read(ctx)
 			if err != nil {
 				return
 			}
-			if typ != websocket.MessageText {
+			if typ == websocket.MessageBinary {
+				mic.audio(data)
 				continue
 			}
 			var msg roomIn
@@ -379,9 +397,75 @@ func (s *Server) knowledgeRoomSocketHandler() http.HandlerFunc {
 				case pulls <- msg.Version:
 				default:
 				}
+			case "voice":
+				if msg.On {
+					mic.on()
+				} else {
+					mic.off()
+				}
 			}
 		}
 	}
+}
+
+// roomMic is an editor's open microphone in its room: what it hears goes
+// to the room's paired agent as a spoken turn.
+type roomMic struct {
+	s        *Server
+	id       string
+	send     func(roomOut)
+	mu       sync.Mutex
+	listener *service.VoiceListener
+}
+
+func (m *roomMic) on() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.listener != nil {
+		return
+	}
+	transcriber, ok := m.s.voiceSvc.(service.PCMTranscriber)
+	if m.s.voiceSvc == nil || !ok {
+		m.send(roomOut{Type: "voice", Voice: &roomVoice{Kind: service.VoiceFailed, Text: "transcription is off on this Legato: turn on dictation in Settings › Input and terminal"}})
+		return
+	}
+	m.listener = service.NewVoiceListener(service.VoiceListenerOptions{Transcription: transcriber, Partials: true}, m.heard)
+	m.send(roomOut{Type: "voice", Voice: &roomVoice{Kind: "listening"}})
+}
+
+func (m *roomMic) off() {
+	m.mu.Lock()
+	listener := m.listener
+	m.listener = nil
+	m.mu.Unlock()
+	if listener != nil {
+		listener.Close()
+		m.send(roomOut{Type: "voice", Voice: &roomVoice{Kind: "off"}})
+	}
+}
+
+func (m *roomMic) audio(pcm []byte) {
+	m.mu.Lock()
+	listener := m.listener
+	m.mu.Unlock()
+	if listener != nil {
+		listener.Audio(pcm)
+	}
+}
+
+// heard passes on what the microphone heard, and sends a turn to the
+// paired agent; the time from the end of speech to its text is logged.
+func (m *roomMic) heard(ev service.VoiceListenerEvent) {
+	out := &roomVoice{Kind: ev.Kind, Text: ev.Text}
+	if ev.Kind == service.VoiceHeard {
+		out.ToTextMs = ev.Ready.Sub(ev.SpeechEnd).Milliseconds()
+		if err := m.s.rooms.Say(context.Background(), m.id, ev.Text); err != nil {
+			out = &roomVoice{Kind: service.VoiceFailed, Text: err.Error()}
+		} else {
+			log.Printf("room voice: %s: text %d ms after speech ended, sent to the agent %d ms after", m.id, out.ToTextMs, time.Since(ev.Ready).Milliseconds())
+		}
+	}
+	m.send(roomOut{Type: "voice", Voice: out})
 }
 
 // pumpRoom sends an editor every update after the version it has, and how

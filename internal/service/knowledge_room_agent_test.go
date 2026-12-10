@@ -292,3 +292,21 @@ func TestAnAgentWithNoRoomOpenOnThePageIsToldToUseKnowledgeEdit(t *testing.T) {
 		t.Fatalf("the refusal: %v", rerr)
 	}
 }
+
+func TestWhatTheOperatorSaysInARoomGoesToItsAgentMarkedAsSpoken(t *testing.T) {
+	t.Parallel()
+	f, messages, room := pairedRoom(t)
+	if err := f.rooms.Say(context.Background(), room.ID, "tighten the goals"); err != nil {
+		t.Fatal(err)
+	}
+	sent := messages.to("T-A", 2)
+	if len(sent) != 2 || sent[1] != "[legato room voice] tighten the goals" && sent[0] != "[legato room voice] tighten the goals" {
+		t.Fatalf("the agent heard %q", sent)
+	}
+	if err := f.rooms.Unpair(context.Background(), room.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.rooms.Say(context.Background(), room.ID, "anyone?"); !errors.Is(err, ErrKnowledgeRoomNoAgent) {
+		t.Fatalf("speaking in a room with no agent: %v", err)
+	}
+}

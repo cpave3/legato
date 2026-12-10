@@ -497,3 +497,28 @@ func roomEditRange(text string, edit RoomEdit) (from, to int, insert string, err
 	}
 	return 0, 0, "", roomEditErr("invalid_input", "unknown edit %q", edit.Op)
 }
+
+// ErrKnowledgeRoomNoAgent is a spoken turn in a room with no running
+// paired agent to hear it.
+var ErrKnowledgeRoomNoAgent = errors.New("no_agent: the room has no running agent to hear you; pair one first")
+
+// RoomVoiceMarker opens a turn the operator spoke in a room: the words are
+// speech recognition's, and may be misheard.
+const RoomVoiceMarker = "[legato room voice] "
+
+// Say sends the room's paired agent what the operator said, as a message
+// that steers it even mid-turn (QueueMessage).
+func (r *KnowledgeRooms) Say(ctx context.Context, id, text string) error {
+	room, err := r.room(ctx, id)
+	if err != nil {
+		return err
+	}
+	if room.PairedTask == "" {
+		return ErrKnowledgeRoomNoAgent
+	}
+	if _, err := r.db.GetAgentSessionByTaskID(ctx, room.PairedTask); err != nil {
+		return ErrKnowledgeRoomNoAgent
+	}
+	r.tell(ctx, room.PairedTask, RoomVoiceMarker+text)
+	return nil
+}
