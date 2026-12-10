@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Link } from "react-router-dom"
-import { Activity, Download, FolderGit2, Keyboard, Palette, Plus, QrCode, RefreshCw, ScanSearch, Server, ShieldCheck, Smartphone, SquareTerminal, Trash2, Zap } from "lucide-react"
+import { Activity, Bot, Download, FolderGit2, Keyboard, Palette, Plus, QrCode, RefreshCw, ScanSearch, Server, ShieldCheck, Smartphone, SquareTerminal, Trash2, Zap } from "lucide-react"
 import { SettingsCard, SettingsRow, SettingsRows, Toggle } from "./SettingsUI"
 import { Button } from "../ui/Button"
 import { Chip } from "../ui/Chip"
@@ -10,7 +10,7 @@ import { TerminalThemePicker } from "./TerminalThemePicker"
 import { TintPicker } from "./TintPicker"
 import { SettingSource } from "./RegistrySettings"
 import type { ConfigSetting } from "../../lib/configSettings"
-import { animatedAgentActivityEnabled, setAnimatedAgentActivityEnabled } from "../../lib/appearancePreferences"
+import { animatedAgentActivityEnabled, setAgentToolLogosEnabled, setAnimatedAgentActivityEnabled, useAgentToolLogos } from "../../lib/appearancePreferences"
 import { useServer } from "../../hooks/useServer"
 import { useToast } from "../../hooks/useToast"
 import { apiFetch } from "../../lib/api"
@@ -29,10 +29,12 @@ function store(key: string, value: string) {
   try { localStorage.setItem(key, value) } catch { /* Private windows keep nothing; the choice holds until reload. */ }
 }
 
-// App and terminal theme and motion, kept in this browser.
+// App and terminal theme, motion and the agent list's tool logos, kept in
+// this browser.
 export function AppAppearanceCard() {
   const [glitch, setGlitch] = useState(() => stored("legato:glitch-effect", "true") !== "false")
   const [animated, setAnimated] = useState(animatedAgentActivityEnabled)
+  const logos = useAgentToolLogos()
   return <div id="app-appearance">
     <SettingsRows>
       <SettingsRow icon={Palette} title="App theme" description="Colours for this device. Terminals follow unless you choose a separate theme." browser={((window as { legatoShell?: { theme?: number } }).legatoShell?.theme ?? 0) < 1} control={<AppThemePicker />} />
@@ -41,6 +43,8 @@ export function AppAppearanceCard() {
         control={<Toggle label="Glitch effect" on={glitch} onChange={() => { const next = !glitch; setGlitch(next); store("legato:glitch-effect", next ? "true" : "false") }} />} />
       <SettingsRow icon={Activity} title="Animated agent activity" description="A light that runs around a card while its agent works." browser
         control={<Toggle label="Animated agent activity" on={animated} onChange={() => { const next = !animated; setAnimated(next); setAnimatedAgentActivityEnabled(next) }} />} />
+      <SettingsRow icon={Bot} title="Agent tool logos" description="Each agent's tool logo (Claude Code, Codex, Chimera…) before its ID in the agent list." browser
+        control={<Toggle label="Agent tool logos" on={logos} onChange={() => setAgentToolLogosEnabled(!logos)} />} />
     </SettingsRows>
   </div>
 }

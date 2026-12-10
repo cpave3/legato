@@ -6,6 +6,8 @@ import { cn } from "../lib/utils";
 import { Plus, Layers, LayoutGrid, ChevronRight, MoreHorizontal, Folders, Activity, Diamond, MessageSquare, Circle, Check, CircleStop, type LucideIcon } from "lucide-react";
 import { ActivityBar } from "./AgentMeters";
 import { AgentRowMarks } from "./AgentRowMarks";
+import { AgentToolLogo } from "./agent-tool-mark/AgentToolMark";
+import { useAgentToolLogos } from "../lib/appearancePreferences";
 import { formatAgentTime, sectionLabels, stateSeconds } from "../lib/agentList";
 import { taskSections, type TaskEntry, type TaskSection } from "../lib/agentTasks";
 import { agentGroupLayout, type AgentGroupBlock } from "../lib/agentGroups";
@@ -429,13 +431,16 @@ function GroupMenu({ name, label, grouping }: { name: string | null; label: stri
   );
 }
 
-// The row's first line (LEG-873): a swarm role, the key, the row's marks and
-// new artifacts, then its recent activity.
+// The row's first line (LEG-873): the agent tool's logo unless Settings ›
+// Appearance turns it off (LEG-1049), a swarm role, the key, the row's marks
+// and new artifacts, then its recent activity.
 function EntryKeyLine({ agent, unseen, contextShare }: { agent: AgentInfo; unseen: number; contextShare?: number }) {
   const isConductor = agent.role === "conductor";
   const isWorker = Boolean(agent.parent_task_id) && !isConductor;
+  const logos = useAgentToolLogos();
   return (
     <span className="flex min-w-0 items-center gap-1.5">
+      {logos && <AgentToolLogo kind={agent.agent_kind} />}
       {isConductor && <span className="shrink-0 rounded bg-lw-accent-soft px-1.5 text-xs font-medium text-lw-accent-text">Conductor</span>}
       {isWorker && agent.role && <span className="shrink-0 rounded bg-lw-raised px-1.5 text-xs font-medium text-lw-text-2">{agent.role}</span>}
       <span className="min-w-0 truncate font-lw-mono text-xs text-lw-text-2">{agent.task_id}</span>
