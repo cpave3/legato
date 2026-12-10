@@ -1,7 +1,7 @@
 import { BookOpen } from "lucide-react"
 import { Link } from "react-router-dom"
-import type { KnowledgePageCall } from "../../lib/agentUi"
-import { roomPagePath } from "../../lib/knowledgeRooms"
+import type { KnowledgePageCall } from "../lib/agentUi"
+import { roomPagePath } from "../lib/knowledgeRooms"
 
 // pageTitle is a page path's file name without .md.
 function pageTitle(path: string): string {
