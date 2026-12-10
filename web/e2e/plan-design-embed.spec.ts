@@ -78,8 +78,15 @@ test("a plan draws the design it embeds from the content origin, and says when i
   await expect(embed.getByRole("link", { name: "See revision 2" })).toHaveAttribute("href", `/designs/${designs.sidebar}`)
   await expect(embed.getByRole("link", { name: "Open in Designs" })).toHaveAttribute("href", `/designs/${designs.sidebar}?revision=1`)
 
+  await page.screenshot({ path: join(screenshotDir, "plan-design-embed-newer.png"), fullPage: true })
+
   await page.setViewportSize({ width: 390, height: 844 })
+  // On a phone the Attention sheet opens by itself while designs wait.
+  const attention = page.getByRole("dialog", { name: "Attention" })
+  if (await attention.isVisible()) await page.keyboard.press("Escape")
+  await expect(attention).toBeHidden()
+  await embed.scrollIntoViewIfNeeded()
   await expect(embed).toBeVisible()
   expect(await page.evaluate<number>("document.documentElement.scrollWidth")).toBeLessThanOrEqual(390)
-  await page.screenshot({ path: join(screenshotDir, "plan-design-embed-phone.png"), fullPage: true })
+  await embed.screenshot({ path: join(screenshotDir, "plan-design-embed-phone.png") })
 })
