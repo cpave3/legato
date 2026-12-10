@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { latencyWords, roomPagePath, roomSocketUrl, saveWords, voiceWords } from "../knowledgeRooms"
+import { latencyWords, markLabel, roomPagePath, roomSocketUrl, saveWords, voiceWords } from "../knowledgeRooms"
 
 describe("room addresses", () => {
   it("keeps a page's folders as the route's path, escapes each name and drops .md", () => {
@@ -35,5 +35,14 @@ describe("the voice line", () => {
     expect(voiceWords({ kind: "failed", text: "no_agent: pair one first" }, true)).toBe("Not sent: no_agent: pair one first")
     expect(voiceWords({ kind: "mic_failed", text: "the microphone stopped" }, false)).toBe("The microphone is off: the microphone stopped")
     expect(latencyWords(2430)).toBe("First edit 2.4 s after you stopped speaking")
+  })
+})
+
+describe("markLabel", () => {
+  it("names who changed the text: the paired agent, another agent, Obsidian or another editor", () => {
+    expect(markLabel("agent", "T-1", "Refine the PRD")).toBe("Changed by Refine the PRD")
+    expect(markLabel("outside", "T-2", "")).toBe("Changed outside the room by agent T-2")
+    expect(markLabel("outside", "", "")).toBe("Changed outside Legato, in Obsidian")
+    expect(markLabel("operator", "", "")).toBe("Changed in another editor")
   })
 })

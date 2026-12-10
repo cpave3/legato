@@ -1,5 +1,7 @@
 import { X } from "lucide-react"
-import type { ReactNode } from "react"
+import { useRef, type ReactNode } from "react"
+import { useMediaQuery } from "../../hooks/useMediaQuery"
+import { useModalLayer } from "../ui/useModalLayer"
 import { Button } from "../ui/Button"
 import { Chip } from "../ui/Chip"
 import { InlineNotice } from "../ui/InlineNotice"
@@ -27,22 +29,30 @@ export function MoveRoomQuestion({ state, agent, onMove, onKeep }: { state: Know
 }
 
 // VoiceLine says what the room's microphone heard, and how long the agent
-// took to its first edit after the last spoken turn.
+// took to its first edit after the last spoken turn; why a turn was not
+// sent, or the microphone stopped, is an error notice.
 export function VoiceLine({ micOn, voice, latency }: { micOn: boolean; voice: RoomVoice | null; latency: number | null }) {
-  const failed = voice?.kind === "failed" || voice?.kind === "mic_failed"
+  const failed = voice?.kind === "failed" || voice?.kind === "mic_failed" || voice?.kind === "unavailable"
   if (!micOn && !failed) return null
+  if (failed) return <RoomNotice variant="error">{voiceWords(voice, micOn)}</RoomNotice>
   return <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-lw-line bg-lw-surface px-4 py-2 text-xs sm:px-6">
-    <span className={failed ? "text-lw-error" : "text-lw-text"}>{voiceWords(voice, micOn)}</span>
+    <span className="text-lw-text">{voiceWords(voice, micOn)}</span>
     {latency !== null && <span className="text-lw-text-2 tabular-nums">{latencyWords(latency)}</span>}
   </div>
 }
 
-// AgentSide holds the room's rail: at the right from lg, a sheet below it.
+// AgentSide holds the room's rail: at the right from lg, below it a sheet
+// that is a dialog (focus held, Escape closes it).
 export function AgentSide({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
-  return <div className={cn("min-h-0 w-[25rem] max-w-[calc(100vw-1rem)] shrink-0 flex-col border-l border-lw-line",
-    open ? "fixed inset-y-2 right-2 z-40 flex overflow-hidden rounded-xl border shadow-[var(--shadow-lw-overlay)] lg:static lg:rounded-none lg:border-y-0 lg:border-r-0 lg:shadow-none" : "hidden lg:flex")}>
+  const phone = useMediaQuery("(max-width: 1023px)")
+  const panel = useRef<HTMLDivElement>(null)
+  const modal = phone && open
+  useModalLayer({ open: modal, onClose, containerRef: panel })
+  return <div ref={panel} role={modal ? "dialog" : undefined} aria-modal={modal || undefined} aria-label="The room's agent" tabIndex={-1}
+    className={cn("min-h-0 w-[25rem] max-w-[calc(100vw-1rem)] shrink-0 flex-col border-l border-lw-line",
+      open ? "fixed inset-y-2 right-2 z-40 flex overflow-hidden rounded-xl border shadow-[var(--shadow-lw-overlay)] lg:static lg:rounded-none lg:border-y-0 lg:border-r-0 lg:shadow-none" : "hidden lg:flex")}>
     <div className="flex justify-end border-b border-lw-line bg-lw-surface px-2 py-1 lg:hidden">
-      <button type="button" aria-label="Close the agent's panel" onClick={onClose} className="flex size-9 items-center justify-center rounded-md text-lw-text-2 hover:bg-lw-raised hover:text-lw-text"><X size={16} aria-hidden="true" /></button>
+      <button type="button" aria-label="Close the agent's panel" onClick={onClose} className="flex size-11 items-center justify-center rounded-md text-lw-text-2 hover:bg-lw-raised hover:text-lw-text"><X size={16} aria-hidden="true" /></button>
     </div>
     {children}
   </div>

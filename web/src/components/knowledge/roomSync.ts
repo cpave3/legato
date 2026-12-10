@@ -7,7 +7,9 @@ import { getSyncedVersion, receiveUpdates, sendableUpdates } from "@codemirror/c
 import type { RoomIn, RoomOut, RoomUpdate } from "../../lib/knowledgeRooms"
 
 export interface RoomSyncOptions {
-  send: (msg: RoomIn) => void
+  // send sends a message to the room and says whether it went: a socket
+  // that is not open sends nothing.
+  send: (msg: RoomIn) => boolean
   getState: () => EditorState
   dispatch: (tr: TransactionSpec | Transaction) => void
   // onRemote is told where another writer's update landed in the new text.
@@ -34,6 +36,7 @@ export class RoomSync {
   }
 
   // flush pushes what the editor has not sent, when nothing is on its way.
+  // A push the socket could not send is not waited on.
   flush(): void {
     if (this.inFlight || this.receiving) return
     const state = this.opts.getState()
@@ -42,19 +45,34 @@ export class RoomSync {
     this.awaiting = -1
     const updates = sendableUpdates(state)
     if (updates.length === 0) return
-    this.inFlight = true
-    this.opts.send({ type: "push", version, updates: updates.map(u => ({ client_id: u.clientID, changes: u.changes.toJSON() })) })
+    this.inFlight = this.opts.send({ type: "push", version, updates: updates.map(u => ({ client_id: u.clientID, changes: u.changes.toJSON() })) })
+  }
+
+  // reset forgets a push on its way, for a socket that connected again: its
+  // answer, if any, went with the old one.
+  reset(): void {
+    this.inFlight = false
+    this.awaiting = -1
   }
 
   handle(msg: RoomOut): void {
     switch (msg.type) {
-      case "pushed":
+      case "pushed": {
         this.inFlight = false
+        const synced = getSyncedVersion(this.opts.getState())
         if (msg.accepted) {
           this.awaiting = msg.version
-        } else {
-          this.opts.send({ type: "pull", version: getSyncedVersion(this.opts.getState()) })
+        } else if (msg.version > synced) {
+          // The room has updates this editor lacks: take them, then push.
+          this.opts.send({ type: "pull", version: synced })
+          return
         }
+        this.flush()
+        return
+      }
+      case "error":
+        // The room refused a push; its pushed answer follows. Nothing waits.
+        this.inFlight = false
         return
       case "updates":
         this.receiving = true

@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
-import { EditorState, StateEffect, StateField } from "@codemirror/state"
-import { Decoration, EditorView, WidgetType, drawSelection, keymap, type DecorationSet } from "@codemirror/view"
+import { Compartment, EditorState, StateEffect, StateField } from "@codemirror/state"
+import { Decoration, EditorView, WidgetType, drawSelection, keymap, type DecorationSet, type ViewUpdate } from "@codemirror/view"
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands"
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language"
 import { markdown } from "@codemirror/lang-markdown"
 import { tags } from "@lezer/highlight"
 import { collab, getSyncedVersion } from "@codemirror/collab"
-import { roomSocketUrlFor, type KnowledgeRoom, type KnowledgeRoomState, type RoomConnection, type RoomVoice } from "../../lib/knowledgeRooms"
+import { markLabel, roomExists, roomSocketUrlFor, type KnowledgeRoom, type KnowledgeRoomState, type RoomConnection, type RoomVoice } from "../../lib/knowledgeRooms"
+import { Button } from "../ui/Button"
 import { useRoomMic } from "./roomHooks"
 import { RoomSocket } from "./roomSocket"
 import { LastEdit, RoomSync } from "./roomSync"
@@ -14,24 +15,23 @@ import { LastEdit, RoomSync } from "./roomSync"
 // How long another writer's change stays marked.
 const MARK_FOR = 4000
 
-const markLabels: Record<string, string> = {
-  agent: "Changed by the agent",
-  outside: "Changed outside Legato, in Obsidian",
-  operator: "Changed in another editor",
-}
+type Mark = { from: number; to: number; kind: string; until: number; label: string; name: string }
 
-type Mark = { from: number; to: number; kind: string; until: number }
-
-// AgentCaret is where the agent's last edit ended, named.
+// AgentCaret is where the agent's last edit ended, with its name.
 class AgentCaret extends WidgetType {
-  eq() { return true }
+  private readonly name: string
+  constructor(name: string) {
+    super()
+    this.name = name
+  }
+  eq(other: AgentCaret) { return other.name === this.name }
   toDOM() {
     const caret = document.createElement("span")
     caret.className = "cm-room-caret"
     caret.setAttribute("aria-hidden", "true")
     const name = document.createElement("span")
     name.className = "cm-room-caret-name"
-    name.textContent = "Agent"
+    name.textContent = this.name
     caret.appendChild(name)
     return caret
   }
@@ -51,14 +51,14 @@ const marks = StateField.define<{ list: Mark[]; deco: DecorationSet }>({
       if (effect.is(dropMarks)) list = list.filter(m => m.until > effect.value)
     }
     if (list === value.list) return value
-    const ranges = list.map(m => Decoration.mark({ class: `cm-room-mark cm-room-mark-${m.kind}`, attributes: { title: markLabels[m.kind] ?? "Changed" } }).range(m.from, m.to))
+    const ranges = list.map(m => Decoration.mark({ class: `cm-room-mark cm-room-mark-${m.kind}`, attributes: { title: m.label } }).range(m.from, m.to))
     // The agent's caret sits at the end of its newest edit.
     const newest = list.filter(m => m.kind === "agent").sort((a, b) => b.until - a.until)[0]
     if (newest) {
       // At the end of the text it wrote, not after the line breaks it left.
       let at = newest.to
       while (at > newest.from && tr.state.doc.sliceString(at - 1, at) === "\n") at--
-      ranges.push(Decoration.widget({ widget: new AgentCaret(), side: 1 }).range(at))
+      ranges.push(Decoration.widget({ widget: new AgentCaret(newest.name), side: 1 }).range(at))
     }
     const deco = Decoration.set(ranges, true)
     return { list, deco }
@@ -94,7 +94,7 @@ const theme = EditorView.theme({
   "@keyframes cm-room-reveal": { from: { clipPath: "inset(0 100% 0 0)" }, to: { clipPath: "inset(0 0 0 0)" } },
   "@media (prefers-reduced-motion: reduce)": { ".cm-room-mark-agent": { animation: "none" } },
   ".cm-room-caret": { position: "relative", display: "inline-block", width: "0", height: "1.2em", verticalAlign: "text-bottom", borderLeft: "2px solid var(--color-lw-live)" },
-  ".cm-room-caret-name": { position: "absolute", bottom: "100%", left: "-2px", padding: "0 4px", borderRadius: "3px", fontSize: "11px", lineHeight: "16px", whiteSpace: "nowrap", backgroundColor: "var(--color-lw-live)", color: "var(--color-lw-ground)" },
+  ".cm-room-caret-name": { position: "absolute", bottom: "100%", left: "-2px", padding: "0 4px", borderRadius: "4px", fontSize: "12px", lineHeight: "16px", whiteSpace: "nowrap", backgroundColor: "var(--color-lw-live)", color: "var(--color-lw-ground)" },
   ".cm-room-mark-outside": { backgroundColor: "var(--color-lw-notice-soft)" },
   ".cm-room-mark-operator": { backgroundColor: "var(--color-lw-accent-soft)" },
 })
@@ -104,6 +104,10 @@ interface RoomEditorProps {
   baseUrl: string
   room: KnowledgeRoom
   label: string
+  // readOnly holds the text still: a room that is closing, or closed.
+  readOnly: boolean
+  // agentName names the paired agent's edits and caret.
+  agentName: string
   onState: (state: KnowledgeRoomState) => void
   onConnection: (state: RoomConnection) => void
   onRemote?: (kind: string) => void
@@ -111,18 +115,23 @@ interface RoomEditorProps {
   // to the paired agent; onVoice is told what the room heard.
   micOn?: boolean
   onVoice?: (voice: RoomVoice) => void
+  // onText is told the text as it changes (for the preview).
+  onText?: (text: string) => void
 }
+
+// SELECTION_EVERY is how often, at most, the operator's selection is sent.
+const SELECTION_EVERY = 400
 
 // RoomEditor is a room's live Markdown editor: CodeMirror with the collab
 // extension, kept in step with the room over its socket, connecting again
 // from the version it has when the socket drops. Another writer's change
 // is marked for a few seconds.
-export default function RoomEditor({ baseUrl, room, label, onState, onConnection, onRemote, micOn = false, onVoice }: RoomEditorProps) {
+export default function RoomEditor({ baseUrl, room, label, readOnly, agentName, onState, onConnection, onRemote, micOn = false, onVoice, onText }: RoomEditorProps) {
   const host = useRef<HTMLDivElement>(null)
-  const callbacks = useRef({ onState, onConnection, onRemote })
+  const callbacks = useRef({ onState, onConnection, onRemote, onText, agentName })
   const voiceCallback = useRef(onVoice)
   useLayoutEffect(() => {
-    callbacks.current = { onState, onConnection, onRemote }
+    callbacks.current = { onState, onConnection, onRemote, onText, agentName }
     voiceCallback.current = onVoice
   })
   const socketRef = useRef<RoomSocket | null>(null)
@@ -131,20 +140,38 @@ export default function RoomEditor({ baseUrl, room, label, onState, onConnection
   // every change since, and sent as the operator's own edit.
   const lastEdit = useRef(new LastEdit())
   const viewRef = useRef<EditorView | null>(null)
+  const editable = useRef(new Compartment())
   const [undoable, setUndoable] = useState(false)
-  const [readOnly] = useState(Boolean(room.closing))
 
   useEffect(() => {
     const edits = lastEdit.current
-    const view = roomView(host.current!, room, label, readOnly, () => sync.flush(), edits)
+    let selectionTimer: ReturnType<typeof setTimeout> | undefined
+    const sendSelection = () => {
+      clearTimeout(selectionTimer)
+      selectionTimer = setTimeout(() => {
+        const main = view.state.selection.main
+        socket.send({ type: "selection", from: main.from, to: main.to, version: getSyncedVersion(view.state) })
+      }, SELECTION_EVERY)
+    }
+    const view = roomView(host.current!, room, label, editable.current, update => {
+      if (update.docChanged) {
+        edits.map(update.changes)
+        sync.flush()
+        callbacks.current.onText?.(update.state.doc.toString())
+      }
+      if (update.selectionSet) sendSelection()
+    })
     viewRef.current = view
+    callbacks.current.onText?.(room.text)
     const sync = new RoomSync({
       send: msg => socket.send(msg),
       getState: () => view.state,
       dispatch: tr => view.dispatch(tr),
-      onRemote: (kind, ranges, _author, tr) => {
+      onRemote: (kind, ranges, author, tr) => {
         const until = Date.now() + MARK_FOR
-        view.dispatch({ effects: addMarks.of(ranges.map(r => ({ ...r, kind, until }))) })
+        const name = callbacks.current.agentName || "Agent"
+        const label = markLabel(kind, author, callbacks.current.agentName)
+        view.dispatch({ effects: addMarks.of(ranges.map(r => ({ ...r, kind, until, label, name }))) })
         if (kind === "agent" && tr) {
           edits.take(tr)
           setUndoable(true)
@@ -156,6 +183,7 @@ export default function RoomEditor({ baseUrl, room, label, onState, onConnection
     const socket = new RoomSocket({
       url: () => roomSocketUrlFor(baseUrl, room.id, getSyncedVersion(view.state)),
       onOpen: () => {
+        sync.reset()
         sync.flush()
         if (micWanted.current) socket.send({ type: "voice", on: true })
       },
@@ -165,9 +193,11 @@ export default function RoomEditor({ baseUrl, room, label, onState, onConnection
         else sync.handle(msg)
       },
       onConnection: state => callbacks.current.onConnection(state),
+      exists: () => roomExists(baseUrl, room.id),
     })
     socketRef.current = socket
     return () => {
+      clearTimeout(selectionTimer)
       socket.stop()
       socketRef.current = null
       clearInterval(sweep)
@@ -175,7 +205,12 @@ export default function RoomEditor({ baseUrl, room, label, onState, onConnection
       edits.forget()
       view.destroy()
     }
-  }, [baseUrl, room, label, readOnly, micWanted])
+  }, [baseUrl, room, label, micWanted])
+
+  // A room that closes holds its text still: an edit could not be sent.
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: editable.current.reconfigure(editability(readOnly)) })
+  }, [readOnly])
 
   const undo = () => {
     const inverse = lastEdit.current.undo()
@@ -185,18 +220,22 @@ export default function RoomEditor({ baseUrl, room, label, onState, onConnection
 
   return <div className="relative h-full min-h-0">
     <div ref={host} className="h-full min-h-0 overflow-hidden" data-testid="room-editor" />
-    {undoable && <div className="absolute bottom-4 right-4 flex items-center gap-2 rounded-lg border border-lw-line bg-lw-surface px-3 py-2 text-xs text-lw-text shadow-[var(--shadow-lw-overlay)]">
-      <span>The agent changed the page</span>
-      <button type="button" onClick={undo} className="min-h-8 rounded-md border border-lw-line-strong px-2 font-medium hover:bg-lw-raised">Undo</button>
-      <button type="button" onClick={() => { lastEdit.current.forget(); setUndoable(false) }} className="min-h-8 rounded-md px-2 text-lw-text-2 hover:bg-lw-raised hover:text-lw-text">Keep</button>
+    {undoable && !readOnly && <div role="status" className="absolute bottom-4 right-4 flex items-center gap-2 rounded-lg border border-lw-line bg-lw-surface px-3 py-2 text-xs text-lw-text shadow-[var(--shadow-lw-overlay)]">
+      <span>{agentName || "The agent"} changed the page</span>
+      <Button variant="outline" size="sm" onClick={undo}>Undo</Button>
+      <Button variant="ghost" size="sm" onClick={() => { lastEdit.current.forget(); setUndoable(false) }}>Keep</Button>
     </div>}
   </div>
 }
 
+function editability(readOnly: boolean) {
+  return [EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]
+}
+
 // roomView is the room's CodeMirror: the room's text at its version, the
 // collab extension, Markdown styled in place, and the marks of other
-// writers' changes; each local change is mapped into edits and flushed.
-function roomView(parent: HTMLElement, room: KnowledgeRoom, label: string, readOnly: boolean, flush: () => void, edits: LastEdit): EditorView {
+// writers' changes; listen hears each update.
+function roomView(parent: HTMLElement, room: KnowledgeRoom, label: string, editable: Compartment, listen: (update: ViewUpdate) => void): EditorView {
   return new EditorView({
     parent,
     state: EditorState.create({
@@ -205,13 +244,9 @@ function roomView(parent: HTMLElement, room: KnowledgeRoom, label: string, readO
         collab({ startVersion: room.version }),
         history(), drawSelection(), keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
         markdown(), syntaxHighlighting(markdownStyle), EditorView.lineWrapping, theme, marks,
-        EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly),
+        editable.of(editability(Boolean(room.closing))),
         EditorView.contentAttributes.of({ "aria-label": label }),
-        EditorView.updateListener.of(update => {
-          if (!update.docChanged) return
-          edits.map(update.changes)
-          flush()
-        }),
+        EditorView.updateListener.of(listen),
       ],
     }),
   })

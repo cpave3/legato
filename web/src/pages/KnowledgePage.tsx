@@ -7,6 +7,7 @@ import { FilterBar, SearchField } from "../components/shell/FilterBar"
 import { ListRow, ListRows, ListSection } from "../components/shell/ListParts"
 import { ListPage } from "../components/shell/PageFrame"
 import { PageHeader } from "../components/shell/PageHeader"
+import { Button } from "../components/ui/Button"
 import { Chip } from "../components/ui/Chip"
 import { EmptyState } from "../components/ui/EmptyState"
 import { InlineNotice } from "../components/ui/InlineNotice"
@@ -45,7 +46,10 @@ export function KnowledgePage() {
   return <ListPage header={<PageHeader title="Knowledge" updatedAt={pages.dataUpdatedAt || undefined} onRefresh={refresh} refreshing={pages.isFetching && !!pages.data} />}>
     {off && <EmptyState icon={BookOpen} title="No knowledge base" fact="Set a vault in Settings › Knowledge to edit its pages here."
       action={<Link to="/settings#knowledge" className="text-sm text-lw-link underline">Open Settings › Knowledge</Link>} />}
-    {error && !off && <InlineNotice variant="error" className="mb-4">Could not load the knowledge base: {error.message}</InlineNotice>}
+    {error && !off && <InlineNotice variant="error" className="mb-4">
+      Could not load the knowledge base: {error.message}{" "}
+      <Button variant="outline" size="sm" onClick={refresh}>Retry</Button>
+    </InlineNotice>}
     {!off && <div className="flex flex-col gap-8">
       <FilterBar label="Find a page">
         <SearchField label="Search" name="knowledge" placeholder="Words in a title, tag or page" value={search} onChange={setSearch} />
@@ -53,12 +57,12 @@ export function KnowledgePage() {
       {(rooms.data?.length ?? 0) > 0 && <ListSection title="Open rooms" count={rooms.data!.length}>
         <ListRows label="Open rooms">{rooms.data!.map(room => <RoomRow key={room.id} room={room} />)}</ListRows>
       </ListSection>}
-      {pages.isPending
-        ? <LoadingState label="Loading pages…" />
-        : <ListSection title={query ? "Pages found" : "Newest pages"} count={pages.data?.length}
-          empty={query ? "No page matches." : "The knowledge base has no pages yet."}>
-          {pages.data && pages.data.length > 0 ? <ListRows label="Pages">{pages.data.map(page => <PageRow key={page.path} page={page} />)}</ListRows> : null}
-        </ListSection>}
+      {pages.isPending && <LoadingState label="Loading pages…" />}
+      {pages.data && pages.data.length === 0 && !query && <EmptyState icon={BookOpen} title="No pages yet" fact="A page shows here when an agent writes one, or you add one to the vault." />}
+      {pages.data && (pages.data.length > 0 || query) && <ListSection title={query ? "Pages found" : "Newest pages"} count={pages.data.length}
+        empty={<>No page matches. <button type="button" onClick={() => setSearch("")} className="text-lw-link underline">Clear the search</button></>}>
+        {pages.data.length > 0 ? <ListRows label="Pages">{pages.data.map(page => <PageRow key={page.path} page={page} />)}</ListRows> : null}
+      </ListSection>}
     </div>}
   </ListPage>
 }
@@ -69,6 +73,7 @@ function RoomRow({ room }: { room: KnowledgeRoomSummary }) {
     meta={<>
       <span className="font-lw-mono">{room.path}</span>
       {room.save_error ? <Chip tone="error">Not saved</Chip> : room.saved ? <Chip tone="done">Saved</Chip> : <Chip tone="notice">Saving</Chip>}
+      {room.paired_task && <span>With {room.paired_title || room.paired_task}{room.paired_running ? "" : " (ended)"}</span>}
       {seen && <span>{seen === "now" ? "Open now" : `Last open ${seen} ago`}</span>}
     </>}
     trailing={<ArrowRight size={16} aria-hidden="true" />} />

@@ -8,15 +8,19 @@ import { LastEdit, RoomSync } from "../roomSync"
 function editor(text: string, version = 0, clientID = "tab-a") {
   let state = EditorState.create({ doc: text, extensions: [collab({ startVersion: version, clientID })] })
   const sent: unknown[] = []
+  const socket = { open: true }
   const authors: { kind: string; from: number; to: number }[] = []
   const sync = new RoomSync({
-    send: msg => sent.push(msg),
+    send: msg => {
+      if (socket.open) sent.push(msg)
+      return socket.open
+    },
     getState: () => state,
     dispatch: (spec: TransactionSpec | Transaction) => { state = "startState" in spec ? spec.state : state.update(spec).state },
     onRemote: (kind, ranges) => ranges.forEach(r => authors.push({ kind, ...r })),
   })
   return {
-    sync, sent, authors,
+    sync, sent, authors, socket,
     get state() { return state },
     type(from: number, to: number, insert: string) { state = state.update({ changes: { from, to, insert } }).state; sync.flush() },
   }
@@ -71,6 +75,42 @@ describe("RoomSync", () => {
     e.sync.handle(update(4, "tab-b", ChangeSet.fromJSON([[0, "x"], 6])))
     expect(e.state.doc.toString()).toBe("Hello\n")
     expect(e.sent).toEqual([{ type: "pull", version: 2 }])
+  })
+})
+
+describe("RoomSync when things go wrong", () => {
+  it("does not wait on a push the socket could not send, and pushes once it can", () => {
+    const e = editor("Hello\n")
+    e.socket.open = false
+    e.type(5, 5, "!")
+    expect(e.sent).toHaveLength(0)
+    e.socket.open = true
+    e.sync.reset()
+    e.sync.flush()
+    expect(e.sent).toEqual([{ type: "push", version: 0, updates: [{ client_id: "tab-a", changes: [5, [0, "!"], 1] }] }])
+  })
+
+  it("forgets a push whose answer went with a socket that dropped", () => {
+    const e = editor("Hello\n")
+    e.type(5, 5, "!")
+    e.sync.reset()
+    e.sync.flush()
+    expect(e.sent).toHaveLength(2)
+  })
+
+  it("pushes again after a refused push, and after one whose updates came first", () => {
+    const e = editor("Hello\n")
+    e.type(5, 5, "!")
+    e.sync.handle({ type: "error", error: "page_too_large" })
+    e.sync.handle({ type: "pushed", accepted: false, version: 0 })
+    expect(e.sent[1]).toEqual({ type: "push", version: 0, updates: [{ client_id: "tab-a", changes: [5, [0, "!"], 1] }] })
+
+    const f = editor("Hello\n")
+    f.type(5, 5, "!")
+    f.type(6, 6, "?")
+    f.sync.handle(update(1, "tab-a", ChangeSet.fromJSON([5, [0, "!"], 1])))
+    f.sync.handle({ type: "pushed", accepted: true, version: 1 })
+    expect(f.sent[1]).toEqual({ type: "push", version: 1, updates: [{ client_id: "tab-a", changes: [6, [0, "?"], 1] }] })
   })
 })
 

@@ -109,6 +109,7 @@ export type RoomIn =
   | { type: "push"; version: number; updates: { client_id: string; changes: unknown }[] }
   | { type: "pull"; version: number }
   | { type: "voice"; on: boolean }
+  | { type: "selection"; from: number; to: number; version: number }
 
 // roomPagePath is the room page's address for a knowledge page: its folders
 // kept as the route's path, each name escaped, without .md (the service
@@ -155,6 +156,15 @@ export async function openKnowledgeRoom(baseUrl: string, path: string): Promise<
   return okJSON<KnowledgeRoom>(await apiFetch(baseUrl, "/api/knowledge/rooms", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path }),
   }))
+}
+
+// roomExists says whether a room is still open: false for a room that has
+// closed (404); any other failure is thrown.
+export async function roomExists(baseUrl: string, roomId: string): Promise<boolean> {
+  const res = await apiFetch(baseUrl, `/api/knowledge/rooms/${encodeURIComponent(roomId)}`)
+  if (res.status === 404) return false
+  await ok(res)
+  return true
 }
 
 // closeKnowledgeRoom asks the room to save and close.
@@ -215,6 +225,7 @@ export function voiceWords(voice: RoomVoice | null, micOn: boolean): string {
     case "partial": return voice.text ? `“${voice.text}…”` : "Listening…"
     case "heard": return `Sent: “${voice.text ?? ""}”`
     case "failed": return `Not sent: ${voice.text ?? "the microphone failed"}`
+    case "unavailable": return `The microphone is off: ${voice.text ?? "this Legato cannot listen"}`
     case "mic_failed": return `The microphone is off: ${voice.text ?? "it failed"}`
     default: return ""
   }
@@ -224,4 +235,13 @@ export function voiceWords(voice: RoomVoice | null, micOn: boolean): string {
 // edit after it, as the voice line says it.
 export function latencyWords(ms: number): string {
   return `First edit ${(ms / 1000).toFixed(1)} s after you stopped speaking`
+}
+
+// markLabel names who changed a range: the paired agent (by name), an
+// agent outside the room (by its task), Obsidian, or another editor.
+export function markLabel(kind: string, author: string | undefined, agentName: string): string {
+  if (kind === "agent") return `Changed by ${agentName || "the agent"}`
+  if (kind === "outside") return author ? `Changed outside the room by agent ${author}` : "Changed outside Legato, in Obsidian"
+  if (kind === "operator") return "Changed in another editor"
+  return "Changed"
 }

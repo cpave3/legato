@@ -37,7 +37,7 @@ export function MobileTabBar({ sections, connected, moreOpen, onMore }: {
   const tabs = [sections.mission, sections.board, agents, sections.review]
   const rest = [sections.plans, sections.designs, sections.learning, sections.workflows]
   const restCount = rest.reduce((sum, section) => sum + (section.count ?? 0), 0)
-  const restActive = moreOpen || [...rest, sections.shipping, sections.macros, sections.reports, sections.remote, sections.audit, sections.settings].some((section) => sectionActive(section, pathname, search))
+  const restActive = moreOpen || [...rest, sections.shipping, sections.macros, sections.knowledge, sections.reports, sections.remote, sections.audit, sections.settings].some((section) => sectionActive(section, pathname, search))
 
   return (
     <nav aria-label="Primary navigation" {...{ [TAB_BAR_ATTRIBUTE]: "" }} className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-lw-line bg-lw-rail px-1 pb-[env(safe-area-inset-bottom)] pt-1.5 font-lw md:hidden">
@@ -208,6 +208,7 @@ export function MoreSheet({ sections, connected, servers, activeServerName, base
           <Group label="Tools">
             <SectionRow section={sections.workflows} />
             <SectionRow section={sections.macros} onClick={onClose} />
+            <SectionRow section={sections.knowledge} onClick={onClose} />
             <SectionRow section={sections.reports} />
             <SectionRow section={sections.remote} onClick={onClose} />
             <SectionRow section={sections.audit} />

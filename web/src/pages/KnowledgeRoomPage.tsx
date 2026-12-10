@@ -1,6 +1,7 @@
-import { Bot, Mic, MicOff } from "lucide-react"
+import { Bot, Eye, Mic, MicOff, PenLine } from "lucide-react"
 import { lazy, Suspense, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
+import { MarkdownBody } from "../components/MarkdownBody"
 import { RoomRail } from "../components/knowledge/RoomRail"
 import { AgentSide, MoveRoomQuestion, Properties, RoomNotice, VoiceLine } from "../components/knowledge/RoomParts"
 import { useOpenRoom, useRoomPairing, useRoomVoice } from "../components/knowledge/roomHooks"
@@ -25,9 +26,15 @@ function outsideRecently(state: KnowledgeRoomState, now: number): boolean {
 // KnowledgeRoomPage is a knowledge page open in a room (LEG-1048): the
 // page's Markdown in a live editor that every viewer and the room's agent
 // edit together, saved to the vault a few seconds after the edits stop.
+// Each page gets a room of its own, keyed, so nothing of the last page's
+// state carries over when the address changes.
 export function KnowledgeRoomPage() {
   const path = useParams()["*"] ?? ""
   const { baseUrl } = useServer()
+  return <Room key={`${baseUrl}\0${path}`} baseUrl={baseUrl} path={path} />
+}
+
+function Room({ baseUrl, path }: { baseUrl: string; path: string }) {
   const navigate = useNavigate()
   const now = useNow(5_000)
   const { room, error, state, setState } = useOpenRoom(baseUrl, path)
@@ -36,6 +43,9 @@ export function KnowledgeRoomPage() {
   const [connection, setConnection] = useState<RoomConnection>("connecting")
   const [closeError, setCloseError] = useState("")
   const [railOpen, setRailOpen] = useState(false)
+  const [preview, setPreview] = useState(false)
+  const [text, setText] = useState("")
+  const readOnly = Boolean(state?.closing) || connection === "closed"
 
   const close = async () => {
     if (!room) return
@@ -54,12 +64,15 @@ export function KnowledgeRoomPage() {
       meta={<>
         <span className="font-lw-mono">{room?.path ?? path}</span>
         {words && <span role="status" aria-live="polite"><Chip tone={words.tone}>{words.text}</Chip></span>}
-        {state && outsideRecently(state, now) && <Chip tone="notice">Obsidian changed this page · merged</Chip>}
+        {state && outsideRecently(state, now) && <Chip tone="notice">Changed outside the room · merged</Chip>}
       </>} />}
     actions={room && <>
-      <Button variant={voice.micOn ? "primary" : "outline"} size="sm" aria-pressed={voice.micOn} onClick={voice.toggle}
+      <Button variant={voice.micOn ? "primary" : "outline"} size="sm" aria-pressed={voice.micOn} onClick={voice.toggle} disabled={readOnly}
         title={voice.micOn ? "Stop talking to the agent" : "Talk to the agent: each pause sends what you said"}>
         {voice.micOn ? <MicOff size={14} aria-hidden="true" /> : <Mic size={14} aria-hidden="true" />}{voice.micOn ? "Stop talking" : "Talk"}
+      </Button>
+      <Button variant="outline" size="sm" aria-pressed={preview} onClick={() => setPreview(on => !on)}>
+        {preview ? <PenLine size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}{preview ? "Edit" : "Preview"}
       </Button>
       {room.url && <Button asChild variant="outline" size="sm"><a href={room.url}>Open in Obsidian</a></Button>}
       <Button variant="outline" size="sm" className="lg:hidden" onClick={() => setRailOpen(true)} aria-expanded={railOpen}><Bot size={14} aria-hidden="true" />Agent</Button>
@@ -75,19 +88,23 @@ export function KnowledgeRoomPage() {
   return <div className="flex h-full min-h-0 flex-col bg-lw-ground font-lw text-lw-text">
     {header}
     {closeError && <RoomNotice variant="error">Could not close the room: {closeError}</RoomNotice>}
-    {state?.save_error && <RoomNotice variant="error">The page could not be saved: {state.save_error}. Your edits are kept in the room; it tries again.</RoomNotice>}
+    {state?.save_error && <RoomNotice variant="error">The page could not be saved: {state.save_error}. Your edits are kept in the room; mend the text and it saves.</RoomNotice>}
     {connection === "closed" && <RoomNotice variant="info">This room was closed. Open the page again to edit it.</RoomNotice>}
     {pairing.pairError && <RoomNotice variant="error">Could not pair the agent: {pairing.pairError}</RoomNotice>}
+    {pairing.notice && <RoomNotice variant="info">{pairing.notice}</RoomNotice>}
     {pairing.asking && room && state && <MoveRoomQuestion state={state} agent={pairing.agent} onMove={() => pairing.pairWith(room.id, pairing.agent)} onKeep={pairing.dropAgent} />}
     <VoiceLine micOn={voice.micOn} voice={voice.voice} latency={voice.latency} />
     {!room && <LoadingState label="Opening the page…" />}
     {room && <div className="flex min-h-0 flex-1">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <Properties room={room} />
-        <div className="min-h-0 flex-1 px-4 sm:px-6">
+        {preview && <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6">
+          <div className="mx-auto max-w-[72ch]"><MarkdownBody body={text} skipHtml /></div>
+        </div>}
+        <div className={preview ? "hidden" : "min-h-0 flex-1 px-4 sm:px-6"}>
           <Suspense fallback={<LoadingState label="Loading the editor…" />}>
-            <RoomEditor baseUrl={baseUrl} room={room} label={`${room.title}, Markdown`} onState={setState} onConnection={setConnection}
-              micOn={voice.micOn} onVoice={voice.onVoice} onRemote={voice.onRemote} />
+            <RoomEditor baseUrl={baseUrl} room={room} label={`${room.title}, Markdown`} readOnly={readOnly} agentName={state?.paired_title ?? ""}
+              onState={setState} onConnection={setConnection} micOn={voice.micOn} onVoice={voice.onVoice} onRemote={voice.onRemote} onText={setText} />
           </Suspense>
         </div>
       </div>

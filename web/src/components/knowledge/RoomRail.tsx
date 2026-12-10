@@ -59,7 +59,7 @@ export function RoomRail({ baseUrl, room, state }: RoomRailProps) {
     {picking && <AgentPicker baseUrl={baseUrl} current={state.paired_task} onPick={id => void pair(id)} onStart={() => void start()} busy={busy} />}
     {!picking && state.paired_task && state.paired_running &&
       <div className="min-h-0 flex-1">
-        <NativeAgentPanel agentId={state.paired_task} agentKind={state.paired_kind} title={state.paired_title} />
+        <NativeAgentPanel key={state.paired_task} agentId={state.paired_task} agentKind={state.paired_kind} title={state.paired_title} />
       </div>}
     {!picking && state.paired_task && !state.paired_running &&
       <div className="flex flex-col gap-3 p-4 text-sm">

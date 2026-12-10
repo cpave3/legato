@@ -2,6 +2,7 @@ import { BookOpen } from "lucide-react"
 import { Link } from "react-router-dom"
 import type { KnowledgePageCall } from "../lib/agentUi"
 import { roomPagePath } from "../lib/knowledgeRooms"
+import { Button } from "./ui/Button"
 
 // pageTitle is a page path's file name without .md.
 function pageTitle(path: string): string {
@@ -26,8 +27,7 @@ export function KnowledgePageCard({ call, agentId }: { call: KnowledgePageCall; 
       </div>
       <div className="mt-3 flex justify-end">
         {call.state === "shown"
-          ? <Link to={`${roomPagePath(call.path)}?agent=${encodeURIComponent(agentId)}`}
-            className="inline-flex min-h-9 items-center rounded-md bg-lw-accent px-3 text-xs font-medium text-[var(--theme-canvas,white)] hover:brightness-110">Open in room</Link>
+          ? <Button asChild size="sm"><Link to={`${roomPagePath(call.path)}?agent=${encodeURIComponent(agentId)}`}>Open in room</Link></Button>
           : <span className="text-xs text-lw-text-2">Showing the page…</span>}
       </div>
     </div>
