@@ -90,7 +90,10 @@ func TestTheSandboxSeesItsWorkAndToolsAndNoCredentials(t *testing.T) {
 			t.Errorf("%s is mounted", never)
 		}
 	}
-	if plan.Home != "/var/home/me" || plan.Chdir != "/var/home/me/Projects/app" || plan.Setenv["LEGATO_SANDBOXED"] != "1" || plan.Setenv["TMPDIR"] != "/tmp" {
+	if plan.Home != "/var/home/me" || plan.Chdir != "/var/home/me/Projects/app" || plan.Setenv["LEGATO_SANDBOXED"] != "1" || plan.Setenv["TMPDIR"] != "/tmp" ||
+		plan.Setenv["CLAUDE_CODE_TMPDIR"] != "/tmp" {
+		// Claude Code's temp folder follows CLAUDE_CODE_TMPDIR, not TMPDIR: an
+		// operator's own value must not reach the sandbox.
 		t.Errorf("home %q chdir %q env %v", plan.Home, plan.Chdir, plan.Setenv)
 	}
 	unset := strings.Join(plan.Unsetenv, " ")
