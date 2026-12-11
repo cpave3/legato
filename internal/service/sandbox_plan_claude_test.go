@@ -64,7 +64,7 @@ func claudeHostFS() fakeFS {
 	return fs
 }
 
-var claudeBaseEnv = []string{"DOTNET_CLI_TELEMETRY_OPTOUT=1", "DOTNET_NOLOGO=1", "LEGATO_SANDBOXED=1", "NUGET_PACKAGES=/var/home/me/.nuget/packages", "TMPDIR=/tmp"}
+var claudeBaseEnv = []string{"CLAUDE_CODE_TMPDIR=/tmp", "DOTNET_CLI_TELEMETRY_OPTOUT=1", "DOTNET_NOLOGO=1", "LEGATO_SANDBOXED=1", "NUGET_PACKAGES=/var/home/me/.nuget/packages", "TMPDIR=/tmp"}
 
 func claudePlanInput(kind string) SandboxPlanInput {
 	in := baseInput()
@@ -310,7 +310,7 @@ func TestSandboxPlansAreExactlyAsBeforeAroundClaudeAccounts(t *testing.T) {
 				in.FS.(fakeFS)["/var/home/me/.nuget/packages"] = "link:/srv/nuget"
 				return in
 			},
-			env: []string{"DOTNET_CLI_TELEMETRY_OPTOUT=1", "DOTNET_NOLOGO=1", "LEGATO_SANDBOXED=1", "TMPDIR=/tmp"},
+			env: []string{"CLAUDE_CODE_TMPDIR=/tmp", "DOTNET_CLI_TELEMETRY_OPTOUT=1", "DOTNET_NOLOGO=1", "LEGATO_SANDBOXED=1", "TMPDIR=/tmp"},
 			mounts: []string{
 				"ro /usr",
 				"link /bin @usr/bin",
@@ -337,7 +337,7 @@ func TestSandboxPlansAreExactlyAsBeforeAroundClaudeAccounts(t *testing.T) {
 				in.ClaudeConfigDir = "/var/home/me/.claude"
 				return in
 			},
-			env: []string{"DOTNET_CLI_TELEMETRY_OPTOUT=1", "DOTNET_NOLOGO=1", "LEGATO_SANDBOXED=1", "TMPDIR=/tmp"},
+			env: []string{"CLAUDE_CODE_TMPDIR=/tmp", "DOTNET_CLI_TELEMETRY_OPTOUT=1", "DOTNET_NOLOGO=1", "LEGATO_SANDBOXED=1", "TMPDIR=/tmp"},
 			mounts: []string{
 				"ro /usr",
 				"link /bin @usr/bin",

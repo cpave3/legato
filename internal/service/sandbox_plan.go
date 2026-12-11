@@ -595,6 +595,9 @@ func newPlanBuilder(in SandboxPlanInput) *planBuilder {
 	b := &planBuilder{in: in, no: forbidden(in), scratch: scratchFor(in)}
 	b.plan = sandbox.Plan{Home: in.Home, Chdir: in.WorkDir, Setenv: map[string]string{
 		"LEGATO_SANDBOXED": "1", "TMPDIR": "/tmp", "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1",
+		// Claude Code's temporary folder follows this, not TMPDIR; the
+		// operator's own value would name a folder the sandbox cannot write.
+		"CLAUDE_CODE_TMPDIR": "/tmp",
 	}}
 	if b.scratch.Root != "" {
 		b.plan.HomeSource = b.scratch.Home(in.ExecutionID)

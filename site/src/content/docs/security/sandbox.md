@@ -277,7 +277,7 @@ On a Mac, Legato builds the sandbox with Seatbelt (`sandbox-exec`), which comes 
   ```
 
   Without it, starting a Claude Code agent in the sandbox fails and says so. An `ANTHROPIC_API_KEY` in the agent's environment works too. Codex keeps its login in a file and needs nothing. `legato doctor` checks both.
-- **The home is a scratch folder.** `HOME` is the agent's own scratch home, which holds links to what it may see (`~/.claude`, `~/.codex`, your toolchains). Your real home is refused, whatever its path. `TMPDIR` is the agent's own; `/tmp` is read-only.
+- **The home is a scratch folder.** `HOME` is the agent's own scratch home, which holds links to what it may see (`~/.claude`, `~/.codex`, your toolchains). Your real home is refused, whatever its path. `TMPDIR` is the agent's own; `/tmp` is read-only. Claude Code keeps its shell's working files under `/tmp` whatever `TMPDIR` says, so Legato also points `CLAUDE_CODE_TMPDIR` at the agent's own folder.
 - **Throwaway checkouts are APFS clones.** A reviewer's throwaway checkout is a copy-on-write clone of the checkout, made in an instant, which it may change; your checkout stays read-only.
 - **Claude Code's and Codex's own sandboxes are off inside.** Seatbelt sandboxes cannot be nested, so Legato starts them with their own sandbox turned off. Legato's is the one that holds.
 
