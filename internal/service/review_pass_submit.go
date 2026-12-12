@@ -222,12 +222,17 @@ func (s *ReviewPassService) validate(ctx context.Context, l ReviewLoop, pass *st
 }
 
 // submissionBaseline is what a later pass's submission is checked since:
-// the last posted pass with the heads it pinned (LEG-1067 makes it the
-// pass's recorded baseline). None when there is none, or it cannot be
-// read: what cannot be read holds no finding to it.
+// the pass's recorded baseline (computed for a pass from before) with the
+// heads it pinned. None when there is none, or it cannot be read: what
+// cannot be read holds no finding to it.
 func (s *ReviewPassService) submissionBaseline(ctx context.Context, pass *store.HandoffReviewPass) (ReviewBaseline, []store.HandoffReviewPR) {
-	since, err := s.lastPostedPass(ctx, pass.TaskID, pass.Pass)
-	if err != nil || since == 0 {
+	since := 0
+	if pass.BaselinePass != nil {
+		since = *pass.BaselinePass
+	} else if passes, err := s.db.ListHandoffReviewPasses(ctx, pass.TaskID); err == nil {
+		since = lastPostedBefore(passes, pass.Pass)
+	}
+	if since == 0 {
 		return ReviewBaseline{}, nil
 	}
 	layers, err := s.db.ListHandoffReviewPRs(ctx, pass.TaskID, since)
@@ -235,23 +240,6 @@ func (s *ReviewPassService) submissionBaseline(ctx context.Context, pass *store.
 		return ReviewBaseline{}, nil
 	}
 	return ReviewBaseline{Pass: since}, layers
-}
-
-// lastPostedPass is the last pass before pass whose review was posted; 0
-// when none was. A pass the reviewer was unable to do, or one discarded,
-// moves no baseline.
-func (s *ReviewPassService) lastPostedPass(ctx context.Context, taskID string, pass int) (int, error) {
-	passes, err := s.db.ListHandoffReviewPasses(ctx, taskID)
-	if err != nil {
-		return 0, err
-	}
-	last := 0
-	for _, p := range passes {
-		if p.Pass < pass && p.State == ReviewPassPosted && p.Pass > last {
-			last = p.Pass
-		}
-	}
-	return last, nil
 }
 
 // onHeldLines says whether a place has a line in both sets of changed

@@ -36,8 +36,8 @@ func reviewDeterminismFixture() reviewStageFixture {
 		Dir:      "/nowhere",
 	}
 	return reviewStageFixture{
-		Skip:       ReviewSkipInput{ReviewStageInput: base},
-		Baseline:   ReviewBaselineInput{ReviewStageInput: base},
+		Skip:       reviewSkipFixture(base),
+		Baseline:   ReviewBaselineInput{ReviewStageInput: base, Passes: []store.HandoffReviewPass{{Pass: 1, State: ReviewPassPosted}, {Pass: 2, State: ReviewPassReviewing}}},
 		Widening:   ReviewWideningInput{ReviewStageInput: base, Baseline: ReviewBaseline{Pass: 1}},
 		Files:      ReviewFileInput{ReviewStageInput: base, Baseline: ReviewBaseline{Pass: 1}},
 		Partition:  ReviewPartitionInput{ReviewStageInput: withLayers(base, 12, 13)},
@@ -47,6 +47,17 @@ func reviewDeterminismFixture() reviewStageFixture {
 		Findings:   ReviewFindingsInput{ReviewStageInput: base},
 		Publish:    ReviewPublishInput{ReviewStageInput: base},
 	}
+}
+
+// reviewSkipFixture is an approved stack of two whose layers both moved:
+// one only rebased, the other changed a patch.
+func reviewSkipFixture(base ReviewStageInput) ReviewSkipInput {
+	var queries []RebaseQuery
+	in := rebaseSkipInput(map[string]RebaseComparison{"a1": {Same: true}, "b1": {Why: "a patch changed", RangeDiff: "1: a ! 1: b"}}, &queries)
+	checkout := in.Checkout
+	in.ReviewStageInput = base
+	in.Checkout = checkout
+	return in
 }
 
 // reviewPromptFixture is a later pass's Prompt input with something for

@@ -749,11 +749,22 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 			Base: pr.Base, Title: pr.Title, Body: pr.Body, URL: pr.URL, HeadSHA: pr.HeadSHA, BaseSHA: s.pinBase(ctx, l, dir, pr),
 			Author: pr.Author, LocalBranch: pr.LocalBranch, HeadRepo: pr.HeadRepo})
 	}
-	// Widening, File annotators and Partition, after Baseline (LEG-1067
-	// decides the baseline). legato-v1 widens and annotates nothing, and
-	// its one group is the whole pass, so nothing reads the plan yet: the
-	// first modules that annotate (LEG-1081) hand it to the Prompt sections.
-	if _, err := s.planPass(ctx, s.stageInput(l, pass, pinned, settings, dir), ReviewBaseline{}); err != nil {
+	// The review stages a pass starts with, through the loop's frozen
+	// preset: Baseline, decided once and recorded with the pass, then
+	// Widening, File annotators and Partition. legato-v1 widens and
+	// annotates nothing, and its one group is the whole pass.
+	preset, err := s.passPreset(ctx, l.TaskID)
+	if err != nil {
+		return s.stuck(ctx, l, loop, "Legato could not start the review pass: "+err.Error())
+	}
+	in := s.stageInput(l, pass, pinned, settings, dir)
+	baseline, err := s.decideBaseline(ctx, preset, in)
+	if err != nil {
+		return s.stuck(ctx, l, loop, "Legato could not start the review pass: "+err.Error())
+	}
+	record.BaselinePass = &baseline.Pass
+	plan, err := planReviewPass(ctx, preset, in, baseline)
+	if err != nil {
 		return s.stuck(ctx, l, loop, "Legato could not start the review pass: "+err.Error())
 	}
 	before := *loop
@@ -793,19 +804,15 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 	if err != nil {
 		return s.unable(ctx, l, loop, record, "Legato could not write the reviewer's brief: "+err.Error())
 	}
-	opts := AgentSpawnOptions{Start: StartReview, AgentKind: settings.Agent, Model: settings.Model, Tier: settings.Tier, Account: settings.Account, AccountIdentity: settings.accountIdentity, Slot: SlotReviewer,
-		WorkingDir: dir, Assignment: brief, Unattended: true, ReadOnlyCheckout: true, ThrowawayCheckout: true,
-		ExecutionKind: store.ExecutionInteractive, Usage: s.passUsage(ctx, loop.LoopID, pass)}
 	// The reviewer runs in the reviewer slot of the loop's card: the work's
 	// own card when it has one (LEG-774), else the loop's host task.
-	card := s.reviewerTask(ctx, l.TaskID)
-	if !s.resumeReviewer(ctx, card, pass, settings, opts) {
-		if err := s.opts.Agents.SpawnAgent(ctx, card, 0, 0, opts); err != nil {
-			return s.unable(ctx, l, loop, record, "the reviewer could not start: "+err.Error())
-		}
+	handle, err := runReviewer(ctx, preset, ReviewRunnerInput{ReviewStageInput: in, Group: plan.Group, Brief: brief,
+		Card: s.reviewerTask(ctx, l.TaskID), Usage: s.passUsage(ctx, loop.LoopID, pass), Agents: s.opts.Agents})
+	if err != nil {
+		return s.unable(ctx, l, loop, record, "the reviewer could not start: "+err.Error())
 	}
-	if session, err := s.opts.Agents.GetAgentSessionInSlot(ctx, card, SlotReviewer); err == nil {
-		record.ExecutionID = session.ExecutionID
+	if handle.ExecutionID != "" {
+		record.ExecutionID = handle.ExecutionID
 		_ = s.db.UpdateHandoffReviewPass(ctx, record)
 	}
 	return nil
@@ -824,30 +831,6 @@ func (s *ReviewPassService) passRefused(ctx context.Context, l ReviewLoop, loop 
 		return s.stuck(ctx, l, loop, fmt.Sprintf("another review loop reviews #%d: %s (%s)%s", active.PR, active.Name, active.Link, loopNamed(active.LoopID)))
 	}
 	return s.startRefused(ctx, loop, pass, err)
-}
-
-// resumeReviewer starts a later pass's reviewer on card, in the
-// conversation the card's reviewer slot saved, so it remembers what it read
-// and decided. False when there is none or it would not resume: a fresh
-// reviewer starts instead.
-func (s *ReviewPassService) resumeReviewer(ctx context.Context, card string, pass int, settings ReviewPassSettings, opts AgentSpawnOptions) bool {
-	if pass < 2 {
-		return false
-	}
-	saved, err := s.opts.Agents.GetTaskResumeSessionInSlot(ctx, card, SlotReviewer, settings.Agent)
-	if err != nil || saved == nil || saved.ID == "" {
-		return false
-	}
-	opts.Start, opts.SessionPolicy, opts.ResumeSessionID, opts.ResumeStorageDir = StartReview, "resume", saved.ID, saved.StorageDir
-	// A resumed launch sends no kickoff for an assignment (and Chimera's
-	// resume drops --prompt), but every tool is sent its prompt: the
-	// brief is the conversation's next message.
-	opts.Prompt, opts.Assignment = opts.Assignment, ""
-	if err := s.opts.Agents.SpawnAgent(ctx, card, 0, 0, opts); err != nil {
-		log.Printf("review passes: %s: resuming the reviewer for pass %d, starting a fresh one: %v", card, pass, err)
-		return false
-	}
-	return true
 }
 
 // watchReviewer makes a reviewer that ran past its time, or ended without
@@ -904,17 +887,21 @@ func (s *ReviewPassService) reviewerDied(ctx context.Context, l ReviewLoop, loop
 	if err != nil {
 		return s.unable(ctx, l, loop, pass, "Legato could not write the reviewer's brief: "+err.Error())
 	}
-	opts := AgentSpawnOptions{Start: StartReview, AgentKind: settings.Agent, Model: settings.Model, Tier: settings.Tier, Account: settings.Account, AccountIdentity: settings.accountIdentity, Slot: SlotReviewer,
-		WorkingDir: pass.Checkout, Assignment: brief, Unattended: true, ReadOnlyCheckout: true, ThrowawayCheckout: true,
-		ExecutionKind: store.ExecutionInteractive, Usage: s.passUsage(ctx, loop.LoopID, pass.Pass)}
-	if err := s.opts.Agents.SpawnAgent(ctx, s.reviewerTask(ctx, l.TaskID), 0, 0, opts); err != nil {
+	preset, err := s.passPreset(ctx, l.TaskID)
+	if err != nil {
+		return s.unable(ctx, l, loop, pass, "the reviewer could not start again: "+err.Error())
+	}
+	in := ReviewRunnerInput{ReviewStageInput: s.stageInput(l, pass.Pass, pinned, settings, pass.Checkout), Group: reviewGroupOf(pinned), Brief: brief,
+		Card: s.reviewerTask(ctx, l.TaskID), Again: true, Usage: s.passUsage(ctx, loop.LoopID, pass.Pass), Agents: s.opts.Agents}
+	handle, err := runReviewer(ctx, preset, in)
+	if err != nil {
 		return s.unable(ctx, l, loop, pass, "the reviewer could not start again: "+err.Error())
 	}
 	// The pass's time starts again, and the new reviewer is the one that
 	// submits it.
 	pass.StartedAt = s.now()
-	if session, err := s.opts.Agents.GetAgentSessionInSlot(ctx, s.reviewerTask(ctx, l.TaskID), SlotReviewer); err == nil && session != nil {
-		pass.ExecutionID = session.ExecutionID
+	if handle.ExecutionID != "" {
+		pass.ExecutionID = handle.ExecutionID
 	}
 	if err := s.db.UpdateHandoffReviewPass(ctx, pass); err != nil {
 		return err
