@@ -2614,10 +2614,17 @@
           }
         },
         "slot": {
-          "description": "With task: the card's named agent slot the agent runs in, such as triage, plan or review, beside the card's own agent, in a fresh clone of its own; main (the default) is the card's own agent, and reviewer is the review loop's",
+          "description": "With task: the card's named agent slot the agent runs in, such as triage, plan or review, beside the card's own agent, in a fresh clone of its own; main (the default) is the card's own agent, and reviewer and any slot starting reviewer- are the review loop's",
           "not": {
-            "enum": [
-              "reviewer"
+            "anyOf": [
+              {
+                "enum": [
+                  "reviewer"
+                ]
+              },
+              {
+                "pattern": "^reviewer-"
+              }
             ]
           },
           "pattern": "^[a-z][a-z0-9-]{0,31}$",

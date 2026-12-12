@@ -37,20 +37,6 @@ func reviewPartSlot(n, parts int) string {
 	return SlotReviewer + "-" + strconv.Itoa(n)
 }
 
-// IsReviewerSlot says whether slot is a review pass's reviewer's: the
-// reviewer slot, or a review part's reviewer-<n>.
-func IsReviewerSlot(slot string) bool {
-	if slot == SlotReviewer {
-		return true
-	}
-	n, ok := strings.CutPrefix(slot, SlotReviewer+"-")
-	if !ok || n == "" {
-		return false
-	}
-	_, err := strconv.Atoi(n)
-	return err == nil && !strings.ContainsAny(n, "+-")
-}
-
 // reviewPartOwner is the part (index into groups) that rules an earlier
 // finding on pr at path: the first whose group holds the path (a group
 // with no files holds every file of its pull requests), else the first

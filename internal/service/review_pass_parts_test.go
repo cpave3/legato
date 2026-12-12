@@ -18,7 +18,7 @@ func TestAPassOfOnePartKeepsTheReviewerSlotAndPartsAreNumbered(t *testing.T) {
 	if got := reviewPartSlot(2, 3); got != "reviewer-2" {
 		t.Fatalf("part 2 of 3's slot = %q", got)
 	}
-	for slot, want := range map[string]bool{"reviewer": true, "reviewer-1": true, "reviewer-12": true, "reviewer-": false, "reviewer-x": false, "briefer": false, "": false} {
+	for slot, want := range map[string]bool{"reviewer": true, "reviewer-1": true, "reviewer-12": true, "reviewer-": false, "reviewer-x": false, "reviewer-0": false, "reviewer-01": false, "reviewer-+1": false, "reviewer-1x": false, "briefer": false, "": false} {
 		if IsReviewerSlot(slot) != want {
 			t.Errorf("IsReviewerSlot(%q) = %v", slot, !want)
 		}
