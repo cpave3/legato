@@ -101,6 +101,12 @@ func (r ReviewRunRepositories) PullHead(ctx context.Context, repo string, number
 	return r.Repos.PullHead(ctx, repo, number)
 }
 
+// ScratchClone is the repository cache's throwaway clone, for the review
+// scope preview of a first pass.
+func (r ReviewRunRepositories) ScratchClone(ctx context.Context, repo string) (string, func(), error) {
+	return r.Repos.ScratchClone(ctx, repo)
+}
+
 func (r ReviewRunRepositories) JobClone(ctx context.Context, req JobCloneRequest) (store.JobClone, error) {
 	return r.Repos.JobClone(ctx, req)
 }

@@ -31,20 +31,16 @@ func carriedPass(pass *store.HandoffReviewPass) bool {
 // the next tick (done, the loop saved); a Skip stage that fails makes the
 // loop stuck, as the pass's other stages do.
 func (s *ReviewPassService) carryRebase(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, dir string, prs []ReviewGitHubPR) (done bool, skip passSkip, err error) {
-	approved, ok, err := s.approvedLayers(ctx, l, loop)
-	if err != nil {
-		return false, passSkip{}, err
-	}
-	in := ReviewSkipInput{ReviewStageInput: s.stageInput(l, loop.Pass+1, nil, ReviewPassSettings{}, dir), PRs: prs, GitHub: s.github(ctx, l.Repo)}
-	if ok {
-		in.Approved = approved.byNumber
-	}
-	skip, err = s.skipPass(ctx, in)
+	skip, approved, ok, err := s.decideSkip(ctx, l, loop, dir, prs, nil)
 	var unread *ReviewSkipUnreadError
 	if errors.As(err, &unread) {
 		s.setWaiting(l.TaskID, ReviewWaitingOnGitHub)
 		s.logGitHubError(l.TaskID, unread.Err)
 		return true, passSkip{}, s.save(ctx, loop)
+	}
+	var noApproval *approvalUnreadError
+	if errors.As(err, &noApproval) {
+		return false, passSkip{}, noApproval.err
 	}
 	if err != nil {
 		return true, passSkip{}, s.stuck(ctx, l, loop, "Legato could not start the review pass: "+err.Error())
@@ -65,12 +61,39 @@ type passSkip struct {
 	preset ResolvedReviewPreset
 }
 
-// skipPass runs the loop's Skip modules and combines what they decide.
-func (s *ReviewPassService) skipPass(ctx context.Context, in ReviewSkipInput) (passSkip, error) {
-	preset, err := s.passPreset(ctx, in.Loop.TaskID)
+// approvalUnreadError is an approved loop's layers that could not be
+// read: carryRebase returns it as it is, before any Skip module runs.
+type approvalUnreadError struct{ err error }
+
+func (e *approvalUnreadError) Error() string { return e.err.Error() }
+
+// decideSkip runs the loop's Skip stage before a pass, under preset (nil:
+// the loop's frozen preset), with the loop's approved layers when it is
+// approved at its last pass (ok). It writes nothing: carryRebase and the
+// scope preview (LEG-1078) act on what it decides.
+func (s *ReviewPassService) decideSkip(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, dir string, prs []ReviewGitHubPR,
+	preset *ResolvedReviewPreset) (skip passSkip, approved approvedLoop, ok bool, err error) {
+	approved, ok, err = s.approvedLayers(ctx, l, loop)
 	if err != nil {
-		return passSkip{}, err
+		return passSkip{}, approvedLoop{}, false, &approvalUnreadError{err: err}
 	}
+	in := ReviewSkipInput{ReviewStageInput: s.stageInput(l, loop.Pass+1, nil, ReviewPassSettings{}, dir), PRs: prs, GitHub: s.github(ctx, l.Repo)}
+	if ok {
+		in.Approved = approved.byNumber
+	}
+	if preset == nil {
+		p, err := s.passPreset(ctx, in.Loop.TaskID)
+		if err != nil {
+			return passSkip{}, approved, ok, err
+		}
+		preset = &p
+	}
+	skip, err = skipPassUnder(ctx, *preset, in)
+	return skip, approved, ok, err
+}
+
+// skipPassUnder runs preset's Skip modules and combines what they decide.
+func skipPassUnder(ctx context.Context, preset ResolvedReviewPreset, in ReviewSkipInput) (passSkip, error) {
 	modules, err := stageModules[ReviewSkipper](preset, ReviewSkipStage)
 	if err != nil {
 		return passSkip{}, err

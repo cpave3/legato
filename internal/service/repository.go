@@ -221,6 +221,35 @@ func (s *RepositoryService) readPush(ctx context.Context, repo, cache string, up
 	return s.opts.Git.ChangedUnder(ctx, cache, scratch, pack, updates, dir)
 }
 
+// ScratchClone makes a throwaway clone of repo at the cache's default
+// branch, in a new temporary folder, borrowing the cache's objects (a
+// pull request's head fetched with PullHead can be checked out in it).
+// It is no job clone: nothing records it, no sweep knows it, and its
+// pushes go nowhere. remove deletes the folder; the caller calls it when
+// done (the review scope preview, LEG-1078).
+func (s *RepositoryService) ScratchClone(ctx context.Context, repo string) (dir string, remove func(), err error) {
+	cache, err := s.Ensure(ctx, repo)
+	if err != nil {
+		return "", nil, err
+	}
+	origin, err := s.opts.Git.OriginURL(ctx, cache)
+	if err != nil {
+		return "", nil, fmt.Errorf("reading the cache of %s: %w", repo, err)
+	}
+	tmp, err := os.MkdirTemp("", "legato-scratch-clone-")
+	if err != nil {
+		return "", nil, err
+	}
+	remove = func() { _ = os.RemoveAll(tmp) }
+	_, name, _ := strings.Cut(repo, "/")
+	dest := filepath.Join(tmp, strings.TrimSuffix(name, ".git"))
+	if _, err := s.opts.Git.CloneJob(ctx, gitrepo.JobClone{Cache: cache, Origin: origin, Dest: dest, PushURL: JobClonePushPlaceholder}); err != nil {
+		remove()
+		return "", nil, fmt.Errorf("checking out %s: %w", repo, err)
+	}
+	return dest, remove, nil
+}
+
 // PullHead fetches a pull request's head into the repository's cache, as
 // refs/pull/<number>/head, so a job clone can be made at it even when it is
 // a fork's.

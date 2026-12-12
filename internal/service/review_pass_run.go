@@ -1196,6 +1196,33 @@ func (c *ReviewRunCaller) Checkout(ctx context.Context, l ReviewLoop) (string, [
 	return run.Dir, open, nil
 }
 
+// PreviewCheckout is Checkout for the scope preview (LEG-1078): the run's
+// clone and its pull requests still open, each named with its branch of
+// the clone, with every head fetched into the repository's cache (whose
+// objects the clone borrows) but no branch of the clone moved: a reviewer
+// may be reading it.
+func (c *ReviewRunCaller) PreviewCheckout(ctx context.Context, l ReviewLoop) (string, []ReviewGitHubPR, error) {
+	run, err := c.run(ctx, l.TaskID)
+	if err != nil {
+		return "", nil, &ReviewCheckoutError{Err: err}
+	}
+	branches := map[int]string{}
+	for _, p := range run.prs() {
+		branches[p.Number] = p.Branch
+	}
+	open, err := c.openRunPRs(ctx, run)
+	if err != nil {
+		return "", nil, err
+	}
+	for i, pr := range open {
+		if err := c.clones(ctx, run.Repo).PullHead(ctx, run.Repo, pr.Number); err != nil {
+			return "", nil, err
+		}
+		open[i].LocalBranch = branches[pr.Number]
+	}
+	return run.Dir, open, nil
+}
+
 // OpenPRs are the run's pull requests still open.
 func (c *ReviewRunCaller) OpenPRs(ctx context.Context, l ReviewLoop) ([]ReviewGitHubPR, error) {
 	run, err := c.run(ctx, l.TaskID)

@@ -755,66 +755,17 @@ func (s *ReviewPassService) startQueued(ctx context.Context) {
 // and, once written, its prompt (LEG-1075).
 func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, dir string, prs []ReviewGitHubPR, skip passSkip) error {
 	cfg := s.config()
-	pass := loop.Pass + 1
-	settings, err := s.newPassSettings(ctx, loop, pass, l.Repo)
-	if err != nil {
-		return s.stuck(ctx, l, loop, "Legato could not choose the reviewer: "+err.Error())
+	st, err := s.decidePassStart(ctx, l, loop, dir, prs, skip, nil, func(pr ReviewGitHubPR, ref string) error {
+		return s.opts.Checkout.Pin(ctx, dir, ref, pr.HeadSHA)
+	})
+	var refused *passStartError
+	if errors.As(err, &refused) {
+		return s.stuck(ctx, l, loop, refused.reason)
 	}
-	head, _, err := s.opts.Checkout.State(ctx, dir)
 	if err != nil {
-		return s.stuck(ctx, l, loop, "Legato could not read the author's checkout: "+err.Error())
-	}
-	record := store.HandoffReviewPass{TaskID: l.TaskID, Pass: pass, State: ReviewPassReviewing, Checkout: dir, HeadSHA: head, StartedAt: s.now()}
-	if record.ReviewerSettings, err = encodePassSettings(settings); err != nil {
 		return err
 	}
-	var pinned []store.HandoffReviewPR
-	for _, pr := range prs {
-		if err := s.opts.Checkout.Pin(ctx, dir, pinRef(l.TaskID, pass, pr.Number), pr.HeadSHA); err != nil {
-			return s.stuck(ctx, l, loop, "Legato could not pin the head of #"+fmt.Sprint(pr.Number)+": "+err.Error())
-		}
-		pinned = append(pinned, store.HandoffReviewPR{TaskID: l.TaskID, Pass: pass, Repo: l.Repo, Number: pr.Number, Branch: pr.Branch,
-			Base: pr.Base, Title: pr.Title, Body: pr.Body, URL: pr.URL, HeadSHA: pr.HeadSHA, BaseSHA: s.pinBase(ctx, l, dir, pr),
-			Author: pr.Author, LocalBranch: pr.LocalBranch, HeadRepo: pr.HeadRepo})
-	}
-	// The review stages a pass starts with, through the loop's frozen
-	// preset: Baseline, decided once and recorded with the pass, then
-	// Widening, File annotators and Partition. legato-v1 widens and
-	// annotates nothing, and its one group is the whole pass.
-	preset, err := s.passPreset(ctx, l.TaskID)
-	if err != nil {
-		return s.stuck(ctx, l, loop, "Legato could not start the review pass: "+err.Error())
-	}
-	in := s.stageInput(l, pass, pinned, settings, dir)
-	// Fingerprints are read now only for a Baseline that compares them;
-	// otherwise once the pass is written, so a refused start reads none.
-	var fingerprints []store.ReviewPassFingerprint
-	readFirst := baselineReadsFingerprints(preset)
-	fingerprinted := false
-	if readFirst {
-		fingerprints, fingerprinted = s.pinFingerprints(ctx, l, dir, pass, pinned)
-	}
-	baseline, err := s.decideBaseline(ctx, preset, in, fingerprints)
-	if err != nil {
-		return s.stuck(ctx, l, loop, "Legato could not start the review pass: "+err.Error())
-	}
-	record.BaselinePass = &baseline.Pass
-	fingerprint := s.configFingerprint(ctx, preset, settings)
-	if record.ConfigFingerprint, err = encodeConfigFingerprint(fingerprint); err != nil {
-		return err
-	}
-	widen, err := s.wideningInput(ctx, in, baseline, fingerprint)
-	if err != nil {
-		return s.stuck(ctx, l, loop, "Legato could not start the review pass: "+err.Error())
-	}
-	plan, err := planReviewPass(ctx, preset, widen)
-	if err != nil {
-		return s.stuck(ctx, l, loop, "Legato could not start the review pass: "+err.Error())
-	}
-	manifest := s.startManifest(ctx, preset, l.TaskID, skip, plan)
-	if record.Manifest, err = encodeManifest(manifest); err != nil {
-		return err
-	}
+	pass, record, pinned, preset, manifest := st.Pass, st.Record, st.Layers, st.Preset, st.Manifest
 	before := *loop
 	loop.Pass, loop.Phase, loop.QueuedAt, loop.Reason = pass, ReviewPhaseReviewing, "", ""
 	if l.CountChecks && loop.ChecksHeads != checkHeads(pinned) {
@@ -830,10 +781,10 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 		return s.passRefused(ctx, l, loop, pass, err)
 	}
 	s.setWaiting(l.TaskID, "")
-	if !readFirst {
+	if !st.ReadFirst {
 		s.recordFingerprints(ctx, l, dir, pass, pinned)
-	} else if fingerprinted {
-		s.storeFingerprints(ctx, l, pass, fingerprints)
+	} else if st.Fingerprinted {
+		s.storeFingerprints(ctx, l, pass, st.Fingerprints)
 	}
 	// A new pass: its reviewer has not died yet.
 	// codeeval-ignore lost-errors/log-and-continue: the pass has started; a death count not reset only brings the stuck limit nearer, and the next pass resets it
@@ -852,7 +803,7 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 		Stage: store.WorkStageReviewing, Reason: fmt.Sprintf("review pass %d", pass)})
 	publishMilestone(s.opts.Bus, events.WorkMilestonePayload{TaskID: s.reviewerTask(ctx, l.TaskID), Slot: SlotReviewer,
 		Stage: store.WorkStageReviewing, Reason: fmt.Sprintf("pass %d", pass), Back: true})
-	brief, err := s.brief(ctx, l, pass, pinned, settings, skip.Decision.Rebases)
+	brief, err := s.startBrief(ctx, l, st, skip.Decision.Rebases)
 	if err != nil {
 		return s.unable(ctx, l, loop, record, "Legato could not write the reviewer's brief: "+err.Error())
 	}
@@ -863,7 +814,7 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 	}
 	// The reviewer runs in the reviewer slot of the loop's card: the work's
 	// own card when it has one (LEG-774), else the loop's host task.
-	handle, err := runReviewer(ctx, preset, ReviewRunnerInput{ReviewStageInput: in, Group: plan.Group, Brief: brief.Text,
+	handle, err := runReviewer(ctx, preset, ReviewRunnerInput{ReviewStageInput: st.Input, Group: st.Plan.Group, Brief: brief.Text,
 		Card: s.reviewerTask(ctx, l.TaskID), Usage: s.passUsage(ctx, loop.LoopID, pass), Agents: s.opts.Agents})
 	if err != nil {
 		return s.unable(ctx, l, loop, record, "the reviewer could not start: "+err.Error())
