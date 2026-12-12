@@ -77,6 +77,10 @@ func TestARequestIsClassedByItsRoute(t *testing.T) {
 		{http.MethodPost, "/api/mcp/oauth/attempts/at-1/deliver", ClassNever},
 		{http.MethodPost, "/api/mcp/oauth/attempts/at-1/confirm", ClassNever},
 		{http.MethodPost, "/api/mcp/oauth/attempts/at-1/cancel", ClassNever},
+		// The scope preview clones and fetches into the repository cache
+		// (LEG-1078), as adding a repository does: the Reeve asks first.
+		{http.MethodGet, "/api/review-scope?repo=acme/widget&pr=12", ClassChange},
+		{http.MethodGet, "/api/review-loops/rl-1/scope", ClassChange},
 	} {
 		got := ClassifyRequest(httptest.NewRequest(tc.method, tc.path, nil))
 		if got.Class != tc.want {
@@ -147,6 +151,8 @@ var getNotRead = map[string]string{
 	"/api/mcp/oauth/attempts/{id}":     "the operator's own authorization attempt, with the account being connected",
 	"/api/job-clones/{id}/hook/log":    "what a clone hook printed, which may echo a secret it fetched",
 	"/api/knowledge/rooms/{id}/socket": "a socket that edits a knowledge room as the operator",
+	"/api/review-scope":                "clones a repository into the cache and fetches pull requests' heads",
+	"/api/review-loops/{loop}/scope":   "fetches the loop's pull requests' heads into the repository cache",
 }
 
 func TestEveryGETIsAReadUnlessListedOnPurpose(t *testing.T) {

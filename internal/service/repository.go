@@ -222,7 +222,7 @@ func (s *RepositoryService) readPush(ctx context.Context, repo, cache string, up
 }
 
 // ScratchClone makes a throwaway clone of repo at the cache's default
-// branch, in a new temporary folder, borrowing the cache's objects (a
+// branch, in a new folder under <data_dir>/scratch-clones, borrowing the cache's objects (a
 // pull request's head fetched with PullHead can be checked out in it).
 // It is no job clone: nothing records it, no sweep knows it, and its
 // pushes go nowhere. remove deletes the folder; the caller calls it when
@@ -236,7 +236,11 @@ func (s *RepositoryService) ScratchClone(ctx context.Context, repo string) (dir 
 	if err != nil {
 		return "", nil, fmt.Errorf("reading the cache of %s: %w", repo, err)
 	}
-	tmp, err := os.MkdirTemp("", "legato-scratch-clone-")
+	root := filepath.Join(s.opts.DataDir, "scratch-clones")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		return "", nil, err
+	}
+	tmp, err := os.MkdirTemp(root, "clone-")
 	if err != nil {
 		return "", nil, err
 	}

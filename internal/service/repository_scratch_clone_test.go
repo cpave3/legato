@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -26,6 +27,11 @@ func TestAScratchCloneHasAPullRequestsHeadIsNotRecordedAndIsRemoved(t *testing.T
 	}
 	if filepath.Base(dir) != "widget" {
 		t.Fatalf("dir = %s", dir)
+	}
+	// Under the data folder, not the system's temporary folder: a large
+	// checkout lands where Legato's own copies are (f-209658c8).
+	if rel, err := filepath.Rel(filepath.Join(f.data, "scratch-clones"), dir); err != nil || strings.HasPrefix(rel, "..") {
+		t.Fatalf("dir = %s; want it under %s", dir, filepath.Join(f.data, "scratch-clones"))
 	}
 	if err := (GitReviewCheckout{}).Reset(ctx, dir, "feature/x", head); err != nil {
 		t.Fatalf("checking out the pull request's head: %v", err)

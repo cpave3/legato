@@ -74,7 +74,7 @@ func (s *Server) writeReviewScope(w http.ResponseWriter, preview *service.Review
 		s.writeJSON(w, http.StatusOK, preview)
 	case errors.Is(err, store.ErrNotFound):
 		s.writeError(w, http.StatusNotFound, err.Error())
-	case errors.Is(err, store.ErrReviewLoopClosed):
+	case errors.Is(err, store.ErrReviewLoopClosed), errors.Is(err, service.ErrReviewPreviewBusy):
 		s.writeError(w, http.StatusConflict, err.Error())
 	case errors.As(err, &refused) && refused.Code != "":
 		s.writeError(w, http.StatusBadRequest, err.Error())

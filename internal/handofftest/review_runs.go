@@ -230,11 +230,18 @@ type FakeRunClones struct {
 	// scratch are the throwaway clones ScratchClone made (the review
 	// scope preview, LEG-1078), each a real temporary folder.
 	scratch []string
+	// Hold, when set, makes ScratchClone tell Entered and wait for Hold to
+	// close: a preview held in flight.
+	Hold, Entered chan struct{}
 }
 
 // ScratchClone makes a real temporary folder, as the repository cache's
 // throwaway clone does, and removes it when told.
 func (f *FakeRunClones) ScratchClone(_ context.Context, repo string) (string, func(), error) {
+	if f.Hold != nil {
+		f.Entered <- struct{}{}
+		<-f.Hold
+	}
 	tmp, err := os.MkdirTemp("", "legato-scratch-clone-")
 	if err != nil {
 		return "", nil, err

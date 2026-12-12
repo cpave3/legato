@@ -28,6 +28,9 @@ func (f *fakeReviewScope) PreviewLoop(_ context.Context, loopID, preset string) 
 
 func (f *fakeReviewScope) PreviewPR(_ context.Context, repo string, number int, scope, preset string) (*service.ReviewScopePreview, error) {
 	f.asked = append(f.asked, fmt.Sprintf("pr %s %d %s %s", repo, number, scope, preset))
+	if repo == "acme/busy" {
+		return nil, service.ErrReviewPreviewBusy
+	}
 	return &service.ReviewScopePreview{Repo: repo, Pass: 1, Prompt: "# Review pass 1"}, nil
 }
 
@@ -59,6 +62,7 @@ func TestTheReviewScopePreviewIsServedForALoopAndAPullRequest(t *testing.T) {
 		"/api/review-scope?repo=acme/widget":      http.StatusBadRequest,
 		"/api/review-scope?repo=nope&pr=12":       http.StatusBadRequest,
 		"/api/review-scope?repo=acme/widget&pr=x": http.StatusBadRequest,
+		"/api/review-scope?repo=acme/busy&pr=12":  http.StatusConflict,
 	} {
 		if rec := getReviewPass(t, srv, path); rec.Code != code {
 			t.Errorf("%s: %d %s; want %d", path, rec.Code, rec.Body, code)

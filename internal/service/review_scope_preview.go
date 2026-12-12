@@ -70,6 +70,12 @@ type ReviewScratchCloner interface {
 // is not wired.
 var ErrReviewPreviewUnavailable = errors.New("the review scope preview is not available here")
 
+// ErrReviewPreviewBusy is a preview of a pull request asked for while
+// another runs in this process: each copies the repository, fetches and
+// checks out a whole tree, so one runs at a time and the next is refused,
+// not queued.
+var ErrReviewPreviewBusy = errors.New("another review scope preview of a pull request is running; try again when it ends")
+
 // PreviewLoop previews the next pass of the open loop loopID, at its pull
 // requests' heads on GitHub now, with its history and baseline, under its
 // frozen preset or, when preset names one, that preset.
@@ -111,8 +117,13 @@ func (s *ReviewPassService) PreviewLoop(ctx context.Context, loopID, preset stri
 // PreviewPR previews a first pass of repo's pull request number: its
 // stack as a review loop's scope would take it (stack or pr; "" is
 // stack), read from GitHub, reviewed from a throwaway clone at the heads,
-// removed before it returns.
+// removed before it returns. One runs at a time in a process; another is
+// ErrReviewPreviewBusy.
 func (s *ReviewPassService) PreviewPR(ctx context.Context, repo string, number int, scope, preset string) (*ReviewScopePreview, error) {
+	if !s.previewing.TryLock() {
+		return nil, ErrReviewPreviewBusy
+	}
+	defer s.previewing.Unlock()
 	scope, err := reviewScope(map[string]any{"scope": scope})
 	if err != nil {
 		return nil, err

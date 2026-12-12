@@ -173,3 +173,29 @@ func TestTheScopePreviewOfAPullRequestReviewsItsStackFromAClonesItRemoves(t *tes
 		t.Fatalf("scope pr: %+v, %v", alone, err)
 	}
 }
+
+// f-209658c8: a preview of a pull request clones and fetches, so one runs
+// at a time in a process; a second is refused while it does, not queued.
+func TestOnlyOneScopePreviewOfAPullRequestRunsAtATime(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	r := newStackRun(t)
+	r.runs.Clones.Hold, r.runs.Clones.Entered = make(chan struct{}), make(chan struct{}, 1)
+	first := make(chan error, 1)
+	go func() {
+		_, err := r.worker.Reviews.PreviewPR(ctx, "acme/widget", 22, "", "")
+		first <- err
+	}()
+	<-r.runs.Clones.Entered
+	if _, err := r.worker.Reviews.PreviewPR(ctx, "acme/widget", 22, "pr", ""); !errors.Is(err, service.ErrReviewPreviewBusy) {
+		t.Fatalf("a second preview while one runs: %v; want ErrReviewPreviewBusy", err)
+	}
+	close(r.runs.Clones.Hold)
+	if err := <-first; err != nil {
+		t.Fatalf("the first preview: %v", err)
+	}
+	r.runs.Clones.Hold = nil
+	if _, err := r.worker.Reviews.PreviewPR(ctx, "acme/widget", 22, "pr", ""); err != nil {
+		t.Fatalf("a preview after the first ended: %v", err)
+	}
+}

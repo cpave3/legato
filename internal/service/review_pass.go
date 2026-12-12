@@ -277,6 +277,9 @@ type ReviewPassService struct {
 	// watchRouted is when each stewarding loop's watch read was last
 	// routed (routeWatch): each read is routed once.
 	watchRouted map[string]time.Time
+	// previewing holds while a preview of a pull request clones and
+	// fetches (PreviewPR): one at a time in a process.
+	previewing sync.Mutex
 
 	// The reconciler (review_reconcile.go): the engine's first tick, the
 	// last look, and when it last resumed each author. In memory, under mu.
