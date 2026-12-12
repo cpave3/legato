@@ -1,13 +1,16 @@
 package service
 
 import (
+	"bytes"
+	"context"
+	"log"
+	"reflect"
+	"strings"
+	"testing"
 	"time"
 
-	"context"
-	"reflect"
-	"testing"
-
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // A loop shows its passes in order, each with its head, its verdict and
@@ -152,5 +155,24 @@ func TestShippingNeverSaysAFinishedAuthorWaitsOnTheReeve(t *testing.T) {
 
 	if got := f.shipping()[loop].Author; got == nil || got.State == ShippingAuthorReeve || got.ReeveSince != "" || got.ReeveWait != "" {
 		t.Fatalf("a finished author: %+v", got)
+	}
+}
+
+// A loop's repeated nits that cannot be read are logged, not dropped
+// silently: the run page then lists none. Not parallel: it swaps the
+// standard logger.
+func TestRepeatedNitsThatCannotBeReadAreLogged(t *testing.T) {
+	var out bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&out)
+	t.Cleanup(func() { log.SetOutput(previous) })
+	db := storetest.New(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if got := repeatedNitsByPass(ctx, db, "rl-gone", nil); got != nil {
+		t.Fatalf("repeated = %v, want none", got)
+	}
+	if !strings.Contains(out.String(), "rl-gone") || !strings.Contains(out.String(), "repeated nits") {
+		t.Fatalf("log = %q; want the loop's read failure logged", out.String())
 	}
 }

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"log"
 
 	"github.com/cpave3/legato/internal/engine/store"
 )
@@ -135,7 +136,13 @@ func shippingPasses(ctx context.Context, db *store.Store, loopID string) []Shipp
 // earlier finding it repeats, from the loop's findings.
 func repeatedNitsByPass(ctx context.Context, db *store.Store, loopID string, findings []store.ReviewLoopFinding) map[int][]ReviewRepeatedNitView {
 	nits, err := db.ListReviewLoopRepeatedNits(ctx, loopID)
-	if err != nil || len(nits) == 0 {
+	if err != nil {
+		// The page still shows the loop; it lists no repeated nits until
+		// the next read works.
+		log.Printf("review loop %s: reading its repeated nits: %v", loopID, err)
+		return nil
+	}
+	if len(nits) == 0 {
 		return nil
 	}
 	byID := map[string]store.ReviewLoopFinding{}
