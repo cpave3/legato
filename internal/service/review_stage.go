@@ -1,0 +1,753 @@
+package service
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/cpave3/legato/internal/engine/store"
+)
+
+// Review stages, review modules and review presets (LEG-1055, phase 0:
+// LEG-1056; the terms are LEG-1061's). A review stage is a fixed point in
+// every review pass where review modules decide one part of that pass; a
+// review module is one way of doing a stage's part; a review preset is a
+// named, versioned choice of a module and its options for every stage.
+//
+// Nothing in the review loop uses these yet: later tickets move today's
+// review pass behind them as the legato-v1 modules (review_v1_*.go), and
+// freeze a loop's preset when it opens.
+//
+// What a loop reviews is not a review stage: the loop's caller and its
+// scope input decide it, and a preset never overrides it.
+
+// ReviewStage names one of the ten review stages. Its value is the name
+// the canonical form of a preset gives it, so it never changes. (Not an
+// agent's stage, nor the ReviewStage* reports a caller is told of.)
+type ReviewStage string
+
+// The ten review stages, in the order a pass meets them.
+const (
+	ReviewSkipStage                  ReviewStage = "skip"
+	ReviewBaselineStage              ReviewStage = "baseline"
+	ReviewWideningStage              ReviewStage = "widening"
+	ReviewFileAnnotatorsStage        ReviewStage = "file-annotators"
+	ReviewPartitionStage             ReviewStage = "partition"
+	ReviewPromptSectionsStage        ReviewStage = "prompt-sections"
+	ReviewerRunnerStage              ReviewStage = "reviewer-runner"
+	ReviewSubmissionRulesStage       ReviewStage = "submission-rules"
+	ReviewFindingPostProcessorsStage ReviewStage = "finding-post-processors"
+	ReviewPublisherStage             ReviewStage = "publisher"
+)
+
+// ReviewStages are every review stage, in the order a pass meets them,
+// which is also their order in a preset's canonical form.
+var ReviewStages = []ReviewStage{
+	ReviewSkipStage,
+	ReviewBaselineStage,
+	ReviewWideningStage,
+	ReviewFileAnnotatorsStage,
+	ReviewPartitionStage,
+	ReviewPromptSectionsStage,
+	ReviewerRunnerStage,
+	ReviewSubmissionRulesStage,
+	ReviewFindingPostProcessorsStage,
+	ReviewPublisherStage,
+}
+
+// ReviewStageKind says how many modules a review stage takes.
+type ReviewStageKind int
+
+const (
+	// ReviewStageUnknown is the kind of a name that is no review stage.
+	ReviewStageUnknown ReviewStageKind = iota
+	// ReviewStageSingle takes exactly one module.
+	ReviewStageSingle
+	// ReviewStageList takes an ordered list of modules, combined by the
+	// stage's own rule (the combine* functions below), possibly empty.
+	ReviewStageList
+)
+
+// Kind is the review stage's kind; ReviewStageUnknown for a name that is
+// none.
+func (s ReviewStage) Kind() ReviewStageKind {
+	switch s {
+	case ReviewBaselineStage, ReviewPartitionStage, ReviewerRunnerStage, ReviewPublisherStage:
+		return ReviewStageSingle
+	case ReviewSkipStage, ReviewWideningStage, ReviewFileAnnotatorsStage, ReviewPromptSectionsStage,
+		ReviewSubmissionRulesStage, ReviewFindingPostProcessorsStage:
+		return ReviewStageList
+	}
+	return ReviewStageUnknown
+}
+
+// ---- What every review stage is given ----
+
+// ReviewStageInput is what every review stage is given about the pass.
+type ReviewStageInput struct {
+	// Loop is the review loop.
+	Loop ReviewLoop
+	// Pass is the pass's number.
+	Pass int
+	// Layers are the loop's pull requests with the heads the pass pins,
+	// bottom of the stack first. Before the pass starts (Skip) their
+	// heads are those read now, which the pass would pin.
+	Layers []store.HandoffReviewPR
+	// Settings are the pass's reviewer settings.
+	Settings ReviewPassSettings
+	// Checkout reads the author's checkout, in the folder Dir.
+	Checkout ReviewCheckout
+	Dir      string
+}
+
+// ---- Skip (list) ----
+
+// ReviewSkipInput is what a Skip module is given: the pass about to start,
+// and each layer as GitHub has it now (with its base's tip).
+type ReviewSkipInput struct {
+	ReviewStageInput
+	PRs []ReviewGitHubPR
+}
+
+// ReviewSkipDecision is whether a pass is skipped, and why. Only decides:
+// the review pass does what a skip means (a carry pins the heads, records
+// the pass and posts). Rebases are the comparisons it made, by pull
+// request, which a pass that is not skipped puts in its brief.
+type ReviewSkipDecision struct {
+	Skip    bool                     `json:"skip"`
+	Reason  string                   `json:"reason,omitempty"`
+	Rebases map[int]RebaseComparison `json:"rebases,omitempty"`
+}
+
+// ReviewSkipper is a Skip module.
+type ReviewSkipper interface {
+	Skip(ctx context.Context, in ReviewSkipInput) (ReviewSkipDecision, error)
+}
+
+// combineReviewSkips is the Skip stage's rule: the first module that skips
+// wins. When none does, the comparisons of every module are kept, the
+// first module's for a pull request two compared.
+func combineReviewSkips(decisions []ReviewSkipDecision) ReviewSkipDecision {
+	var out ReviewSkipDecision
+	for _, d := range decisions {
+		if d.Skip {
+			return d
+		}
+		for pr, c := range d.Rebases {
+			if _, ok := out.Rebases[pr]; ok {
+				continue
+			}
+			if out.Rebases == nil {
+				out.Rebases = map[int]RebaseComparison{}
+			}
+			out.Rebases[pr] = c
+		}
+	}
+	return out
+}
+
+// ---- Baseline (single) ----
+
+// ReviewBaselineInput is what the Baseline module is given: the loop's
+// passes so far.
+type ReviewBaselineInput struct {
+	ReviewStageInput
+	Passes []store.HandoffReviewPass
+}
+
+// ReviewBaseline is the earlier pass a pass reviews the changes since,
+// decided once when the pass starts and recorded on it; Pass 0 reviews in
+// full.
+type ReviewBaseline struct {
+	Pass int `json:"pass"`
+}
+
+// ReviewBaseliner is the Baseline module.
+type ReviewBaseliner interface {
+	Baseline(ctx context.Context, in ReviewBaselineInput) (ReviewBaseline, error)
+}
+
+// ---- Widening (list) ----
+
+// ReviewWideningInput is what a Widening module is given: the baseline.
+type ReviewWideningInput struct {
+	ReviewStageInput
+	Baseline ReviewBaseline
+}
+
+// ReviewWidening says whether a pass with a baseline reviews in full
+// instead, and why.
+type ReviewWidening struct {
+	Full   bool   `json:"full"`
+	Reason string `json:"reason,omitempty"`
+}
+
+// ReviewWidener is a Widening module.
+type ReviewWidener interface {
+	Widen(ctx context.Context, in ReviewWideningInput) (ReviewWidening, error)
+}
+
+// combineReviewWidenings is the Widening stage's rule: the pass is full if
+// any module widens it; the reasons of those that do are joined in order.
+func combineReviewWidenings(widenings []ReviewWidening) ReviewWidening {
+	var out ReviewWidening
+	var reasons []string
+	for _, w := range widenings {
+		if !w.Full {
+			continue
+		}
+		out.Full = true
+		if w.Reason != "" {
+			reasons = append(reasons, w.Reason)
+		}
+	}
+	out.Reason = strings.Join(reasons, "; ")
+	return out
+}
+
+// ---- File annotators (list) ----
+
+// The tags a pass's brief reads: review beats skim.
+const (
+	ReviewFileTagReview = "review"
+	ReviewFileTagSkim   = "skim"
+)
+
+// ReviewFileInput is what a File annotator is given: the baseline and
+// whether the pass is full.
+type ReviewFileInput struct {
+	ReviewStageInput
+	Baseline ReviewBaseline
+	Widening ReviewWidening
+}
+
+// ReviewFileAnnotations are tags by file path.
+type ReviewFileAnnotations map[string][]string
+
+// ReviewFileAnnotator is a File annotator module.
+type ReviewFileAnnotator interface {
+	Annotate(ctx context.Context, in ReviewFileInput) (ReviewFileAnnotations, error)
+}
+
+// combineReviewFileAnnotations is the File annotators stage's rule: each
+// file's tags are unioned, sorted, and review beats skim (a file tagged
+// both is tagged review).
+func combineReviewFileAnnotations(annotations []ReviewFileAnnotations) ReviewFileAnnotations {
+	out := ReviewFileAnnotations{}
+	for _, a := range annotations {
+		for path, tags := range a {
+			for _, tag := range tags {
+				if !slices.Contains(out[path], tag) {
+					out[path] = append(out[path], tag)
+				}
+			}
+		}
+	}
+	for path, tags := range out {
+		if slices.Contains(tags, ReviewFileTagReview) {
+			tags = slices.DeleteFunc(tags, func(t string) bool { return t == ReviewFileTagSkim })
+		}
+		slices.Sort(tags)
+		out[path] = tags
+	}
+	return out
+}
+
+// ---- Partition (single) ----
+
+// ReviewPartitionInput is what the Partition module is given: the files'
+// tags.
+type ReviewPartitionInput struct {
+	ReviewStageInput
+	Files ReviewFileAnnotations
+}
+
+// ReviewGroup is one reviewer's share of a pass: pull requests, and the
+// files among them (nil for all).
+type ReviewGroup struct {
+	Name  string   `json:"name"`
+	PRs   []int    `json:"prs"`
+	Files []string `json:"files,omitempty"`
+}
+
+// ReviewPartition is how a pass is split among reviewers. The loop refuses
+// more than one group until phase 4.
+type ReviewPartition struct {
+	Groups []ReviewGroup `json:"groups"`
+}
+
+// ReviewPartitioner is the Partition module.
+type ReviewPartitioner interface {
+	Partition(ctx context.Context, in ReviewPartitionInput) (ReviewPartition, error)
+}
+
+// ---- Prompt sections (list) ----
+
+// ReviewPromptInput is what a Prompt section is given to write its part of
+// one group's brief.
+type ReviewPromptInput struct {
+	ReviewStageInput
+	Group    ReviewGroup
+	Baseline ReviewBaseline
+	Widening ReviewWidening
+	Files    ReviewFileAnnotations
+	// Rebases are the Skip stage's comparisons, by pull request.
+	Rebases map[int]RebaseComparison
+	// Task is the loop's task (the card), nil when it is gone.
+	Task *store.Task
+}
+
+// ReviewPromptSection is a Prompt sections module: one section of the
+// brief, "" for none. A section owns its own blank lines.
+type ReviewPromptSection interface {
+	Section(ctx context.Context, in ReviewPromptInput) (string, error)
+}
+
+// combineReviewPromptSections is the Prompt sections stage's rule: the
+// sections joined in order, as they are.
+func combineReviewPromptSections(sections []string) string {
+	return strings.Join(sections, "")
+}
+
+// ---- Reviewer runner (single) ----
+
+// ReviewRunnerInput is what the Reviewer runner is given: one group and
+// its brief.
+type ReviewRunnerInput struct {
+	ReviewStageInput
+	Group ReviewGroup
+	Brief string
+}
+
+// ReviewerHandle is the reviewer a runner started, resumed or re-briefed.
+// Its submission still arrives through submit_review.
+type ReviewerHandle struct {
+	ExecutionID string `json:"execution_id,omitempty"`
+	Resumed     bool   `json:"resumed,omitempty"`
+}
+
+// ReviewerRunner is the Reviewer runner module.
+type ReviewerRunner interface {
+	StartReviewer(ctx context.Context, in ReviewRunnerInput) (ReviewerHandle, error)
+}
+
+// ---- Submission rules (list) ----
+
+// ReviewSubmissionInput is what a Submission rule is given: the pass as
+// recorded, the open blocking findings of earlier passes, the baseline and
+// the submission.
+type ReviewSubmissionInput struct {
+	ReviewStageInput
+	Record     store.HandoffReviewPass
+	Earlier    []store.HandoffReviewFinding
+	Baseline   ReviewBaseline
+	Submission ReviewSubmission
+}
+
+// ReviewSubmissionRule is a Submission rules module: what is wrong with a
+// submission, none when nothing is.
+type ReviewSubmissionRule interface {
+	Problems(ctx context.Context, in ReviewSubmissionInput) ([]string, error)
+}
+
+// combineReviewSubmissionProblems is the Submission rules stage's rule:
+// every rule runs, and their problems are concatenated in order.
+func combineReviewSubmissionProblems(problems [][]string) []string {
+	var out []string
+	for _, p := range problems {
+		out = append(out, p...)
+	}
+	return out
+}
+
+// ---- Finding post-processors (list) ----
+
+// ReviewFindingsInput is what a Finding post-processor is given: the
+// findings as the module before it left them.
+type ReviewFindingsInput struct {
+	ReviewStageInput
+	Findings []SubmittedFinding
+}
+
+// ReviewFindingPostProcessor is a Finding post-processors module: the
+// findings it gives back go to the next module, in order.
+type ReviewFindingPostProcessor interface {
+	Process(ctx context.Context, in ReviewFindingsInput) ([]SubmittedFinding, error)
+}
+
+// ---- Publisher (single) ----
+
+// ReviewPublishInput is what the Publisher is given: one pull request's
+// review. The verdict, the X2 guard, markers, retries and bookkeeping are
+// the loop's.
+type ReviewPublishInput struct {
+	ReviewStageInput
+	Post ReviewPost
+}
+
+// ReviewPublisherModule is the Publisher module: only the write. Find
+// looks for a post by its marker before it is tried again.
+type ReviewPublisherModule interface {
+	Publish(ctx context.Context, in ReviewPublishInput) (PostedReview, error)
+	Find(ctx context.Context, in ReviewPublishInput) (PostedReview, bool, error)
+}
+
+// reviewStageImplements says impl is a module of each review stage implements.
+func reviewStageImplements(stage ReviewStage, impl any) bool {
+	var ok bool
+	switch stage {
+	case ReviewSkipStage:
+		_, ok = impl.(ReviewSkipper)
+	case ReviewBaselineStage:
+		_, ok = impl.(ReviewBaseliner)
+	case ReviewWideningStage:
+		_, ok = impl.(ReviewWidener)
+	case ReviewFileAnnotatorsStage:
+		_, ok = impl.(ReviewFileAnnotator)
+	case ReviewPartitionStage:
+		_, ok = impl.(ReviewPartitioner)
+	case ReviewPromptSectionsStage:
+		_, ok = impl.(ReviewPromptSection)
+	case ReviewerRunnerStage:
+		_, ok = impl.(ReviewerRunner)
+	case ReviewSubmissionRulesStage:
+		_, ok = impl.(ReviewSubmissionRule)
+	case ReviewFindingPostProcessorsStage:
+		_, ok = impl.(ReviewFindingPostProcessor)
+	case ReviewPublisherStage:
+		_, ok = impl.(ReviewPublisherModule)
+	}
+	return ok
+}
+
+// ---- Modules and the registry ----
+
+// ReviewModuleRef names a module: its review stage and its name there.
+type ReviewModuleRef struct {
+	Stage ReviewStage
+	Name  string
+}
+
+func (r ReviewModuleRef) String() string { return string(r.Stage) + "/" + r.Name }
+
+// ReviewOptionsSchema is the options a module takes. Empty for now: no
+// module takes options, and a preset that gives some is refused.
+type ReviewOptionsSchema struct{}
+
+// ReviewModule is one review module as the registry keeps it.
+type ReviewModule struct {
+	Stage ReviewStage
+	// Name is unique within its review stage.
+	Name string
+	// Version is a whole number from 1; a change in what the module does
+	// bumps it, which changes every preset's digest that holds it.
+	Version int
+	// Deterministic says the module gives the same output for the same
+	// input; the determinism harness holds it to that.
+	Deterministic bool
+	// Requires are modules a preset holding this one must hold too, and
+	// Conflicts modules it must not.
+	Requires  []ReviewModuleRef
+	Conflicts []ReviewModuleRef
+	Options   ReviewOptionsSchema
+	// Impl implements the review stage's interface (ReviewSkipper, ...);
+	// nil while the module is a stub.
+	Impl any
+}
+
+// Ref is the module's name with its review stage.
+func (m ReviewModule) Ref() ReviewModuleRef { return ReviewModuleRef{Stage: m.Stage, Name: m.Name} }
+
+// ReviewModuleRegistry keeps review modules by review stage.
+type ReviewModuleRegistry struct {
+	modules map[ReviewModuleRef]ReviewModule
+	order   []ReviewModuleRef
+}
+
+// NewReviewModuleRegistry is an empty registry.
+func NewReviewModuleRegistry() *ReviewModuleRegistry {
+	return &ReviewModuleRegistry{modules: map[ReviewModuleRef]ReviewModule{}}
+}
+
+// Register adds a module. It refuses a review stage there is not, a module
+// with no name or no version, a name its review stage already has, and an
+// implementation that is not of its review stage.
+func (r *ReviewModuleRegistry) Register(m ReviewModule) error {
+	switch {
+	case m.Stage.Kind() == ReviewStageUnknown:
+		return fmt.Errorf("review module %q: %q is not a review stage", m.Name, m.Stage)
+	case m.Name == "":
+		return fmt.Errorf("a review module of review stage %s has no name", m.Stage)
+	case m.Version < 1:
+		return fmt.Errorf("review module %s: version %d is not a whole number from 1", m.Ref(), m.Version)
+	case m.Impl != nil && !reviewStageImplements(m.Stage, m.Impl):
+		return fmt.Errorf("review module %s: %T is not a module of review stage %s", m.Ref(), m.Impl, m.Stage)
+	}
+	if _, ok := r.modules[m.Ref()]; ok {
+		return fmt.Errorf("review module %s is registered already", m.Ref())
+	}
+	r.modules[m.Ref()] = m
+	r.order = append(r.order, m.Ref())
+	return nil
+}
+
+// Lookup is a module by its review stage and name.
+func (r *ReviewModuleRegistry) Lookup(stage ReviewStage, name string) (ReviewModule, bool) {
+	m, ok := r.modules[ReviewModuleRef{Stage: stage, Name: name}]
+	return m, ok
+}
+
+// Modules are every module, in the order they were registered.
+func (r *ReviewModuleRegistry) Modules() []ReviewModule {
+	out := make([]ReviewModule, 0, len(r.order))
+	for _, ref := range r.order {
+		out = append(out, r.modules[ref])
+	}
+	return out
+}
+
+// ---- Presets ----
+
+// ReviewModuleChoice is a preset's choice of a module, with its options.
+type ReviewModuleChoice struct {
+	Module  string
+	Options map[string]any
+}
+
+// ReviewPreset is a named, versioned choice of modules for every review
+// stage. A review stage it leaves out has none.
+type ReviewPreset struct {
+	Name    string
+	Version int
+	Stages  map[ReviewStage][]ReviewModuleChoice
+}
+
+// ReviewPresetRefusal is why a preset was refused.
+type ReviewPresetRefusal string
+
+const (
+	// ReviewPresetUnknownStage: the preset names a review stage there is
+	// not.
+	ReviewPresetUnknownStage ReviewPresetRefusal = "unknown_stage"
+	// ReviewPresetNotOneModule: a single review stage does not have
+	// exactly one module.
+	ReviewPresetNotOneModule ReviewPresetRefusal = "not_one_module"
+	// ReviewPresetUnknownModule: a module its review stage does not have.
+	ReviewPresetUnknownModule ReviewPresetRefusal = "unknown_module"
+	// ReviewPresetUnmetRequires: a module requires one the preset lacks.
+	ReviewPresetUnmetRequires ReviewPresetRefusal = "unmet_requires"
+	// ReviewPresetConflict: two of its modules conflict.
+	ReviewPresetConflict ReviewPresetRefusal = "conflict"
+	// ReviewPresetOptions: options a module does not take.
+	ReviewPresetOptions ReviewPresetRefusal = "options"
+)
+
+// ReviewPresetError is a preset refused: why, and where.
+type ReviewPresetError struct {
+	Preset string
+	Reason ReviewPresetRefusal
+	Stage  ReviewStage
+	// Module is the module refused, and Other the one it requires or
+	// conflicts with; "" where none is.
+	Module string
+	Other  ReviewModuleRef
+	// Count is how many modules a single review stage was given.
+	Count int
+}
+
+func (e *ReviewPresetError) Error() string {
+	prefix := fmt.Sprintf("review preset %q: ", e.Preset)
+	switch e.Reason {
+	case ReviewPresetUnknownStage:
+		return prefix + fmt.Sprintf("%q is not a review stage", e.Stage)
+	case ReviewPresetNotOneModule:
+		return prefix + fmt.Sprintf("review stage %s takes exactly one module, not %d", e.Stage, e.Count)
+	case ReviewPresetUnknownModule:
+		return prefix + fmt.Sprintf("review stage %s has no module %q", e.Stage, e.Module)
+	case ReviewPresetUnmetRequires:
+		return prefix + fmt.Sprintf("module %s/%s requires %s, which the preset does not hold", e.Stage, e.Module, e.Other)
+	case ReviewPresetConflict:
+		return prefix + fmt.Sprintf("module %s/%s conflicts with %s", e.Stage, e.Module, e.Other)
+	case ReviewPresetOptions:
+		return prefix + fmt.Sprintf("module %s/%s takes no options", e.Stage, e.Module)
+	}
+	return prefix + string(e.Reason)
+}
+
+// ResolvedReviewModule is a module a preset chose, with its options.
+type ResolvedReviewModule struct {
+	ReviewModule
+	Options map[string]any
+}
+
+// ResolvedReviewPreset is a preset checked against a registry: a module of
+// it for each single review stage, a list for each list stage.
+type ResolvedReviewPreset struct {
+	Name      string
+	Version   int
+	stages    map[ReviewStage][]ResolvedReviewModule
+	canonical []byte
+}
+
+// Module is a single review stage's module.
+func (p ResolvedReviewPreset) Module(stage ReviewStage) ResolvedReviewModule {
+	if ms := p.stages[stage]; len(ms) == 1 && stage.Kind() == ReviewStageSingle {
+		return ms[0]
+	}
+	return ResolvedReviewModule{}
+}
+
+// Modules are a review stage's modules, in order.
+func (p ResolvedReviewPreset) Modules(stage ReviewStage) []ResolvedReviewModule {
+	return slices.Clone(p.stages[stage])
+}
+
+// Resolve checks a preset against the registry. It is refused
+// (*ReviewPresetError) when it names a review stage there is not, a single
+// review stage does not have exactly one module, a module is unknown to its
+// review stage or given options, a module's requires is not met, or two of
+// its modules conflict; the first such found, review stages in order.
+func (r *ReviewModuleRegistry) Resolve(p ReviewPreset) (ResolvedReviewPreset, error) {
+	out := ResolvedReviewPreset{Name: p.Name, Version: p.Version, stages: map[ReviewStage][]ResolvedReviewModule{}}
+	err := firstUnknownStage(p)
+	held := map[ReviewModuleRef]bool{}
+	for _, stage := range ReviewStages {
+		if err != nil {
+			break
+		}
+		out.stages[stage], err = r.resolveStage(stage, p.Stages[stage], held)
+	}
+	if err == nil {
+		err = out.checkRelations(held)
+	}
+	if e, ok := err.(*ReviewPresetError); ok {
+		e.Preset = p.Name
+		return ResolvedReviewPreset{}, e
+	}
+	canonical, err := out.encode()
+	if err != nil {
+		return ResolvedReviewPreset{}, fmt.Errorf("review preset %q: canonical form: %w", p.Name, err)
+	}
+	out.canonical = canonical
+	return out, nil
+}
+
+// firstUnknownStage refuses a preset that names a review stage there is not,
+// naming the first in sorted order.
+func firstUnknownStage(p ReviewPreset) error {
+	var unknown []string
+	for stage := range p.Stages {
+		if stage.Kind() == ReviewStageUnknown {
+			unknown = append(unknown, string(stage))
+		}
+	}
+	if len(unknown) == 0 {
+		return nil
+	}
+	slices.Sort(unknown)
+	return &ReviewPresetError{Reason: ReviewPresetUnknownStage, Stage: ReviewStage(unknown[0])}
+}
+
+// resolveStage looks up one review stage's modules, marking each in held.
+func (r *ReviewModuleRegistry) resolveStage(stage ReviewStage, choices []ReviewModuleChoice, held map[ReviewModuleRef]bool) ([]ResolvedReviewModule, error) {
+	if stage.Kind() == ReviewStageSingle && len(choices) != 1 {
+		return nil, &ReviewPresetError{Reason: ReviewPresetNotOneModule, Stage: stage, Count: len(choices)}
+	}
+	resolved := []ResolvedReviewModule{}
+	for _, c := range choices {
+		m, ok := r.Lookup(stage, c.Module)
+		if !ok {
+			return nil, &ReviewPresetError{Reason: ReviewPresetUnknownModule, Stage: stage, Module: c.Module}
+		}
+		if len(c.Options) > 0 {
+			return nil, &ReviewPresetError{Reason: ReviewPresetOptions, Stage: stage, Module: c.Module}
+		}
+		resolved = append(resolved, ResolvedReviewModule{ReviewModule: m, Options: map[string]any{}})
+		held[m.Ref()] = true
+	}
+	return resolved, nil
+}
+
+// checkRelations refuses a module whose requires is not held, or that
+// conflicts with one held, review stages in order.
+func (p ResolvedReviewPreset) checkRelations(held map[ReviewModuleRef]bool) error {
+	for _, stage := range ReviewStages {
+		for _, m := range p.stages[stage] {
+			if err := m.checkRelations(stage, held); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (m ResolvedReviewModule) checkRelations(stage ReviewStage, held map[ReviewModuleRef]bool) error {
+	for _, need := range m.Requires {
+		if !held[need] {
+			return &ReviewPresetError{Reason: ReviewPresetUnmetRequires, Stage: stage, Module: m.Name, Other: need}
+		}
+	}
+	for _, rival := range m.Conflicts {
+		if held[rival] {
+			return &ReviewPresetError{Reason: ReviewPresetConflict, Stage: stage, Module: m.Name, Other: rival}
+		}
+	}
+	return nil
+}
+
+// ---- Canonical form and digest ----
+
+// Canonical is the preset's canonical form: compact JSON with sorted keys,
+// HTML left unescaped. It holds the preset's name and version, then every
+// review stage in the order of ReviewStages, the empty ones included, so
+// adding a module elsewhere never changes a preset's form:
+//
+//	{"name":"…","stages":[{"module":{"module":"…","options":{},"version":1},"stage":"baseline"},
+//	 {"modules":[…],"stage":"skip"},…],"version":1}
+//
+// A single review stage has "module", a list stage "modules".
+func (p ResolvedReviewPreset) Canonical() []byte { return slices.Clone(p.canonical) }
+
+// encode makes the canonical form.
+func (p ResolvedReviewPreset) encode() ([]byte, error) {
+	entry := func(m ResolvedReviewModule) map[string]any {
+		options := m.Options
+		if options == nil {
+			options = map[string]any{}
+		}
+		return map[string]any{"module": m.Name, "version": m.Version, "options": options}
+	}
+	stages := make([]any, 0, len(ReviewStages))
+	for _, stage := range ReviewStages {
+		s := map[string]any{"stage": string(stage)}
+		if stage.Kind() == ReviewStageSingle {
+			s["module"] = entry(p.Module(stage))
+		} else {
+			list := []any{}
+			for _, m := range p.stages[stage] {
+				list = append(list, entry(m))
+			}
+			s["modules"] = list
+		}
+		stages = append(stages, s)
+	}
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	// encoding/json writes a map's keys sorted.
+	if err := enc.Encode(map[string]any{"name": p.Name, "version": p.Version, "stages": stages}); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(b.Bytes(), []byte("\n")), nil
+}
+
+// Digest is "sha256:<hex>" of the canonical form.
+func (p ResolvedReviewPreset) Digest() string {
+	sum := sha256.Sum256(p.canonical)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
