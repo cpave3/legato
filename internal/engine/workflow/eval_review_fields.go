@@ -13,7 +13,7 @@ import (
 //	review.loop                the loop's ID
 //	review.approved            whether a pass came out clean
 //	review.passes_to_approval  the first clean pass's number; null when none
-//	review.passes              each pass: pass, step, verdict, findings,
+//	review.passes              each pass: pass, state, verdict, findings,
 //	                           blocking, prompt_bytes
 //	review.findings            every finding submitted: pass, pr, path,
 //	                           start, end, severity, blocking, title

@@ -135,7 +135,7 @@ legato eval trace <run-id> --json   # the same, as the API gives it
 
 The API gives it at `GET /api/workflow-runs/<run-id>/trace`.
 
-On a run's page in the web UI, open a step (its row in the list, or its node on the graph) to see its **Trace**: each attempt, the latest first, with its signals. A signal that is partial says why under its value ("Partial: counted for the whole card"); one that is not known says so and why ("Not captured: this agent tool does not report its tool calls", "Pruned: gone with its retention") instead of a number. A step that ran no agent shows its wall time only.
+On a run's page in the web UI, open a step (its row in the list, or its node on the graph) to see its **Trace**: each attempt, the latest first, with its signals. A signal that is partial says why under its value ("Partial: counted for the whole card"); one that is not known says so and why ("Not captured: this agent tool does not report its tool calls", "Pruned: gone with its retention") instead of a number. A step that ran no agent shows its wall time only; a review pass step shows its reviewer's.
 
 In the web UI, the **Evals** tab on the Workflows page lists every eval: those that do not load first, with their errors, then the live and the pure ones, each with its kind, subject, variants, tags and warnings.
 
@@ -145,7 +145,7 @@ A live eval scores its workflow's runs by itself: each run that ends after the e
 
 Each score is `scored`, or says why not: `unknown` (something it needs was not recorded, such as the tool calls of an agent tool that does not report them, or a run that failed for an infrastructure reason), `error` (`bad_path` when a path reads nothing, `timeout`, retried once) or `skipped` (its step never ran). None of these counts as a fail. A check over a signal that is only partly known (tool calls some of which were lost, tokens of some attempts, a cost with unpriced requests) is `unknown` unless what is known already settles it: one call seen meets `at_least: 1`, and 3 000 tokens already break `lt: 2000`. Stalls, heals and nudges, counted for the whole card, are read as they are. A scorer `at: { step: <id> }` scores the step's last attempt, once for each pass of a loop.
 
-A scorer reads paths that start at `inputs`, `outputs` (the run's, or at a step that step's), `steps.<id>.outputs`, `steps.<id>.effects`, `trace` and `reference.<name>` (see [References](#references)). A step's effects are what it sent: a chat post's text, a ticket it made. On a real run that is what the step was given; on a shadow run, what it would have sent. So one check can judge a post's format on both.
+A scorer reads paths that start at `inputs`, `outputs` (the run's, or at a step that step's), `steps.<id>.outputs`, `steps.<id>.effects`, `trace`, `reference.<name>` (see [References](#references)) and `review` (see [Scoring a review loop](#scoring-a-review-loop)). A step's effects are what it sent: a chat post's text, a ticket it made. On a real run that is what the step was given; on a shadow run, what it would have sent. So one check can judge a post's format on both.
 
 The checks a `check` or `trace` scorer can make:
 
@@ -157,6 +157,7 @@ The checks a `check` or `trace` scorer can make:
 | order | `{ order: { of: outputs.issues, by: severity, descending: true } }` | a pass: the items are in that order |
 | order of tool calls | `{ order: { tools: [legato/knowledge_search, legato/show_artifact] } }` | trace only: each tool was first called in that order |
 | overlap | `{ overlap: { reference: ledger, reference_key: data.key, of: outputs.issues, key: key, where: { field: data.status, not_equals: resolved } } }` | a `ratio`: the share of the reference's keys (the items `where` keeps) found among the keys of the items at `of`; its pass comes from a `threshold`, if you give one |
+| finding_overlap | `{ finding_overlap: { reference: seeded, min_iou: 0.1 } }` | a `ratio`: the share of the seeded findings a review found (see [Scoring a review loop](#scoring-a-review-loop)) |
 | condition | `{ field: outputs.note, empty: false }`, with `equals`, `not_equals`, `in`, `gt`, `lt`, `exists`, `empty`, `all`, `any` and `not` | a pass, as a workflow's `if:` |
 
 A `trace` scorer reads `trace.wall_s`, `trace.working_s`, `trace.waiting_s`, `trace.error_s` (seconds), `trace.tokens.total` (and `.input`, `.output`, `.cache_read`, `.cache_write`, `.requests`), `trace.cost_usd`, `trace.tool_calls.total`, `trace.tool_calls.errors`, `trace.tool_calls.by_name.<tool>`, `trace.retries`, `trace.stalls`, `trace.heals`, `trace.nudges`, `trace.hook_blocks`, `trace.permission_prompts`, `trace.broker_refusals`, `trace.plans`, and at a step `trace.agent_tool`, `trace.tool_version`, `trace.tier` and `trace.models`. A `threshold` scorer turns a cost into a score: `metric` is one of the time, token, cost, tool call and retry fields, and `threshold` is `gt`, `gte`, `lt` or `lte`. Legato refuses a path the trace does not offer when it loads the eval.
@@ -171,6 +172,39 @@ scorers:
 ```
 
 Scores show up without a reload: whichever Legato process scores a run, every web page open on that Legato hears of it and reads the run's scores again. A run's scores, with each one's reason, evidence, coverage and the variant the run ran, are at `GET /api/workflow-runs/{run_id}/scores` (see the [API reference](/legato/reference/api/)).
+
+### Scoring a review loop
+
+For an eval whose subject opens a review loop (`review-loop`), a `check` scorer reads the loop the run opened under `review`:
+
+| Path | What it is |
+| --- | --- |
+| `review.approved` | whether a pass came out clean |
+| `review.passes_to_approval` | the number of the first clean pass; empty when none came out clean, so a bound on it fails |
+| `review.passes` | each pass, with its `pass`, `verdict`, `findings`, `blocking` findings and `prompt_bytes` (the size of its reviewer's prompt) |
+| `review.findings` | every finding the passes gave, each with `pass`, `pr`, `path`, `start` and `end` lines, `severity`, `blocking` and `title` |
+| `review.blocking` | the blocking findings |
+| `review.prompt_bytes` | every pass's prompt size added up |
+| `review.pass` | at the pass step only: that step's pass |
+
+A `finding_overlap` check scores how many seeded findings the review found. Its reference is a JSON list of the bugs you put in the fixture, each `{ "path": "auth/token.go", "start": 40, "end": 44, "blocking": true }`. A seeded finding counts as found when a finding is in the same file and its lines overlap; with `min_iou`, the lines they share must be at least that share of the lines either covers. A seeded finding marked `blocking` is found only by a blocking finding. The score is the share found, and its evidence lists each seeded finding found (with the finding that found it) and each one missed. It reads `review.findings` unless `of` names other findings, such as a captured review's `steps.pass.effects[0].payload.findings`.
+
+```yaml
+references: { seeded: { file: seeded.json } }
+scorers:
+  - { name: recall, kind: check, at: run, type: ratio, threshold: { gte: 0.66 },
+      check: { finding_overlap: { reference: seeded } } }
+  - { name: blocking-per-pass, kind: check, at: { step: review/pass }, type: amount, unit: count,
+      check: { count: { of: review.pass.blocking, at_most: 3 } } }
+  - { name: approved-by-pass-2, kind: check, at: run, type: pass,
+      check: { field: review.passes_to_approval, lt: 3 } }
+  - { name: small-prompt, kind: check, at: { step: review/pass }, type: pass,
+      check: { field: review.pass.prompt_bytes, lt: 60000 } }
+  - { name: reviewer-tokens, kind: threshold, at: { step: review/pass }, type: amount, unit: tokens,
+      metric: trace.tokens.total, threshold: { lt: 400000 } }
+```
+
+The reviewer's tokens and time count toward its pass step in the trace, so `trace.tokens.*`, `trace.wall_s` and `threshold` scorers at the pass step read what each pass's reviewer cost. Its time counts from when the reviewer started, which may be just before the step did.
 
 ### Your own score
 
