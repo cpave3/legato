@@ -1403,25 +1403,31 @@ func (s *Store) ConfirmReviewLoop(ctx context.Context, id string, pass int, head
 }
 
 // ClosedLoopReviewer is a reviewer execution of a loop that closed: the
-// card whose reviewer slot it ran in (ReviewerTask) and the execution a
-// pass of it ran.
+// card whose reviewer slots it ran in (ReviewerTask), the slot (reviewer,
+// or a review part's reviewer-<n>) and the execution a pass or a part of
+// it ran.
 type ClosedLoopReviewer struct {
 	LoopID      string `db:"loop_id"`
 	SlotTask    string `db:"slot_task"`
+	Slot        string `db:"slot"`
 	ExecutionID string `db:"execution_id"`
 }
 
 // ClosedLoopReviewers are the reviewer executions of the loops closed at
-// or after since whose reviewer slot no open loop uses: what Close's side
-// effects stop, for a sweep after a crash between the close and them.
+// or after since whose reviewer slots no open loop uses: what Close's side
+// effects stop, for a sweep after a crash between the close and them. A
+// pass of several parts has its reviewers in its parts, one slot each.
 func (s *Store) ClosedLoopReviewers(ctx context.Context, since string) ([]ClosedLoopReviewer, error) {
 	var out []ClosedLoopReviewer
-	err := s.db.SelectContext(ctx, &out, `SELECT DISTINCT l.id AS loop_id, COALESCE(NULLIF(l.slot_task, ''), l.host_task) AS slot_task, p.execution_id
-		FROM review_loops l JOIN review_loop_passes p ON p.loop_id = l.id
-		WHERE l.state = 'closed' AND l.closed_at >= ? AND p.execution_id != ''
+	err := s.db.SelectContext(ctx, &out, `SELECT DISTINCT l.id AS loop_id, COALESCE(NULLIF(l.slot_task, ''), l.host_task) AS slot_task, r.slot, r.execution_id
+		FROM review_loops l JOIN (
+			SELECT loop_id, 'reviewer' AS slot, execution_id FROM review_loop_passes
+			UNION ALL SELECT loop_id, slot, execution_id FROM review_pass_parts
+		) r ON r.loop_id = l.id
+		WHERE l.state = 'closed' AND l.closed_at >= ? AND r.execution_id != ''
 			AND NOT EXISTS (SELECT 1 FROM review_loops o WHERE o.state = 'open'
 				AND COALESCE(NULLIF(o.slot_task, ''), o.host_task) = COALESCE(NULLIF(l.slot_task, ''), l.host_task))
-		ORDER BY l.closed_at, l.id`, since)
+		ORDER BY l.closed_at, l.id, r.slot`, since)
 	return out, err
 }
 

@@ -72,3 +72,32 @@ func TestAPassPinnedAgainLosesItsDiscardedParts(t *testing.T) {
 		t.Fatalf("the re-pinned pass has %v, %v; want none", got, err)
 	}
 }
+
+// A closed loop's part reviewers are swept as its one reviewer is, each in
+// its own slot.
+func TestAClosedLoopsPartReviewersAreAmongItsReviewers(t *testing.T) {
+	t.Parallel()
+	s := reviewedRun(t)
+	ctx := context.Background()
+	if err := s.SetReviewPassParts(ctx, "run-task", 1, twoParts()); err != nil {
+		t.Fatal(err)
+	}
+	loop, err := s.CurrentReviewLoop(ctx, "run-task")
+	if err != nil || loop == nil {
+		t.Fatalf("loop %v, %v", loop, err)
+	}
+	if _, _, err := s.CloseReviewLoop(ctx, loop.ID, "cancelled", "2026-11-25T00:00:00Z"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ClosedLoopReviewers(ctx, "2026-11-24T00:00:00Z")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []ClosedLoopReviewer{
+		{LoopID: loop.ID, SlotTask: "run-task", Slot: "reviewer-1", ExecutionID: "ex-a"},
+		{LoopID: loop.ID, SlotTask: "run-task", Slot: "reviewer-2", ExecutionID: "ex-b"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}

@@ -63,7 +63,7 @@ One execution does several kinds of work, so a span begins:
 | --- | --- | --- |
 | An agent is spawned | `agentService.spawnUsage` | the execution's own task, slot, role, repository, account, profile and workflow attempt, or `AgentSpawnOptions.Usage` (a review pass, a briefer, `agent.run` with `on:`). A resumed conversation whose run or loop is still open keeps what it was on (`ResumedUsageSpan`). |
 | A step starts or messages an agent | `noteStepUsage` in `WorkflowService` | that attempt |
-| A review pass starts its reviewer | `passUsage` | role `reviewer`, the loop, the pass, the pass step. A pass after an author's round starts in the tick that ends the wait, before its step waits, so the step is filled in when it does (`PlaceUsageSpan`). |
+| A review pass starts its reviewer | `passUsage` | role `reviewer`, the loop, the pass, the pass step. A pass after an author's round starts in the tick that ends the wait, before its step waits, so the step is filled in when it does (`PlaceUsageSpan`), for the reviewer slot's and each review part's reviewer. |
 | A loop waits for its author, or tells it something | `noteAuthorUsage` | the wait step, the loop and pass; role `author`, or `steward` once the steward watches |
 | A loop closes | `noteAuthorDone` | what the author was on before |
 | A step attempt ends (completes or fails) | `endAttemptUsage`, in the store's transaction | each execution whose newest span is the attempt's (a kept or reused agent) goes on in a span with the same task, place, role and loop but no run, attempt or step, written as it is (never filled). Its later requests are not the step's (LEG-908). |

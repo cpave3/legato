@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
@@ -264,6 +265,56 @@ func TestAPassWhosePartsAllSubmittedIsMergedByTheNextTick(t *testing.T) {
 	pass, err := r.worker.Store.GetHandoffReviewPass(ctx, task, 1)
 	if err != nil || pass.State == service.ReviewPassReviewing {
 		t.Fatalf("pass = %+v, %v", pass, err)
+	}
+}
+
+// A loop closed by a process that crashed before stopping its reviewers
+// has its parts' reviewers stopped by the next tick's sweep.
+func TestTheSweepStopsAClosedLoopsPartReviewers(t *testing.T) {
+	t.Parallel()
+	r, task := newPartsRun(t)
+	ctx := context.Background()
+	card := r.cardOf(t, task)
+	r.partReviewer(t, task, "reviewer-1")
+	r.partReviewer(t, task, "reviewer-2")
+	loop, err := r.worker.Store.CurrentReviewLoop(ctx, task)
+	if err != nil || loop == nil {
+		t.Fatalf("loop %v, %v", loop, err)
+	}
+	// Close's transaction alone, as a crash before its side effects leaves it.
+	if _, _, err := r.worker.Store.CloseReviewLoop(ctx, loop.ID, "cancelled", r.worker.Clock.Now().UTC().Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+	r.tick()
+	for _, slot := range []string{"reviewer-1", "reviewer-2"} {
+		if session, err := r.worker.Store.GetAgentSessionInSlot(ctx, card, slot); err == nil && session != nil && session.Status == "running" {
+			t.Errorf("%s still runs", slot)
+		}
+	}
+}
+
+// Each part's reviewer, started in the tick that ends the author's round
+// and so before the run's next pass step, is given that step, as the one
+// reviewer is.
+func TestAPartsReviewerIsAttributedToThePassStep(t *testing.T) {
+	t.Parallel()
+	r, task := newPartsRun(t)
+	r.submitPart(t, task, "reviewer-1", service.ReviewSubmission{Summary: "The bottom is fine."})
+	r.submitPart(t, task, "reviewer-2", service.ReviewSubmission{Summary: "The top drops an error.", Findings: []service.SubmittedFinding{blocking22}})
+	r.tick()
+	r.tick()
+	r.worker.ReviewGitHub.Push(22, "sha22b")
+	r.tick()
+	r.worker.Clock.Advance(3 * time.Minute)
+	r.tick()
+	if loop := r.loopPhase(t, task); loop.Pass != 2 {
+		t.Fatalf("loop = %s pass %d", loop.Phase, loop.Pass)
+	}
+	for _, slot := range []string{"reviewer-1", "reviewer-2"} {
+		span := r.usageNow(t, r.cardOf(t, task), slot)
+		if span.Role != store.UsageRoleReviewer || span.Pass != 2 || span.StepPath != "review/1/pass" {
+			t.Errorf("%s: span = %+v", slot, span)
+		}
 	}
 }
 
