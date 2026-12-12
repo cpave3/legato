@@ -2,6 +2,8 @@ package reviewscope
 
 import (
 	"io/fs"
+	"os"
+	"path/filepath"
 	"testing"
 	"testing/fstest"
 )
@@ -141,5 +143,81 @@ func TestParseGitattributesSkipsALineWithABadAttributeName(t *testing.T) {
 	t.Parallel()
 	if got := ParseGitattributes([]byte("*.go -diff b@d\n")).Check("a.go"); got != (Marks{}) {
 		t.Fatalf("a line with a bad name applied: %+v", got)
+	}
+}
+
+// rootTree writes files (path to content) under a temporary folder and
+// opens it as an os.Root, closed when the test ends.
+func rootTree(t *testing.T, files map[string]string) (string, fs.FS) {
+	t.Helper()
+	dir := t.TempDir()
+	for name, data := range files {
+		full := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	return dir, root.FS()
+}
+
+func TestReadGitattributesDoesNotFollowALinkedDirectory(t *testing.T) {
+	t.Parallel()
+	dir, fsys := rootTree(t, map[string]string{
+		"generated/.gitattributes": "* linguist-generated -diff\n",
+		"generated/a.go":           "",
+	})
+	if err := os.Symlink("generated", filepath.Join(dir, "sub")); err != nil {
+		t.Fatal(err)
+	}
+	attrs, err := ReadGitattributes(fsys, []string{"sub/a.go", "sub/deep/b.go"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"sub/a.go", "sub/deep/b.go"} {
+		if got := attrs.Check(p); got != (Marks{}) {
+			t.Fatalf("Check(%q) = %+v: a linked folder's .gitattributes applied", p, got)
+		}
+	}
+}
+
+func TestReadGitattributesSkipsALinkOutOfTheRoot(t *testing.T) {
+	t.Parallel()
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, ".gitattributes"), []byte("* -diff\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dir, fsys := rootTree(t, map[string]string{".gitattributes": "*.js linguist-generated\n"})
+	if err := os.Symlink(outside, filepath.Join(dir, "escape")); err != nil {
+		t.Fatal(err)
+	}
+	attrs, err := ReadGitattributes(fsys, []string{"escape/a.go", "escape/x/b.go", "c.js"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := attrs.Check("escape/a.go"); got != (Marks{}) {
+		t.Fatalf("Check(escape/a.go) = %+v", got)
+	}
+	if got := attrs.Check("c.js"); !got.Generated {
+		t.Fatalf("Check(c.js) = %+v: the root's file was lost", got)
+	}
+}
+
+func TestReadGitattributesSkipsAFileWhereAFolderWas(t *testing.T) {
+	t.Parallel()
+	_, fsys := rootTree(t, map[string]string{".gitattributes": "*.go -diff\n", "foo": "now a file"})
+	attrs, err := ReadGitattributes(fsys, []string{"foo/bar.go", "foo/x/y.go", "foo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := attrs.Check("foo/bar.go"); !got.NoDiff {
+		t.Fatalf("Check(foo/bar.go) = %+v: the root's file should still apply", got)
 	}
 }

@@ -70,8 +70,11 @@ func ParseGitattributes(data []byte) Attributes {
 // fsys, the repository's working tree (os.Root.FS gives one): the root's
 // and those of each directory above a path. A missing file, one that is not
 // a regular file (a link is not followed, as git does not follow one) or one
-// over 100 MiB is left out; any other failure to read is returned. Check
-// a path only when its directory, or one under it, was among paths.
+// over 100 MiB is left out; any other failure to read is returned. A
+// directory that is missing, is not a directory (a link to one included) or
+// cannot be looked at is skipped with everything under it, as git reads no
+// .gitattributes through a link. Check a path only when its directory, or
+// one under it, was among paths.
 func ReadGitattributes(fsys fs.FS, paths []string) (Attributes, error) {
 	dirs := map[string]bool{"": true}
 	for _, p := range paths {
@@ -91,7 +94,12 @@ func ReadGitattributes(fsys fs.FS, paths []string) (Attributes, error) {
 		return strings.Compare(x, y)
 	})
 	a := newAttributes()
+	skipped := map[string]bool{}
 	for _, d := range ordered {
+		if !isRealDir(fsys, d, skipped) {
+			skipped[d] = true
+			continue
+		}
 		data, err := readAttrFile(fsys, path.Join(d, ".gitattributes"))
 		if err != nil {
 			return Attributes{}, err
@@ -101,6 +109,20 @@ func ReadGitattributes(fsys fs.FS, paths []string) (Attributes, error) {
 		}
 	}
 	return a, nil
+}
+
+// isRealDir says whether dir is a directory of the tree itself, reached
+// through no link. dirs are asked shallowest first, so a parent that was
+// skipped is already in skipped. The root is always one.
+func isRealDir(fsys fs.FS, dir string, skipped map[string]bool) bool {
+	if dir == "" {
+		return true
+	}
+	if parent := path.Dir(dir); parent != "." && skipped[parent] {
+		return false
+	}
+	info, err := fs.Lstat(fsys, dir)
+	return err == nil && info.IsDir()
 }
 
 func depth(dir string) int {
