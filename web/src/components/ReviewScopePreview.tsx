@@ -20,19 +20,23 @@ const block = "mt-1 max-h-80 overflow-auto whitespace-pre-wrap break-words round
 const select = cn("min-h-9 rounded-md border border-lw-line-strong bg-lw-ground px-2 text-xs text-lw-text max-md:min-h-11", fieldFocus)
 
 // PresetPicker chooses the preset to preview under: "" is the loop's own
-// (or, for a first pass, the default).
+// (or, for a first pass, the default). A list that fails to load is said:
+// the picker then offers only the own preset.
 function PresetPicker({ value, onChange, own }: { value: string; onChange: (preset: string) => void; own: string }) {
   const { baseUrl } = useServer()
-  const { data } = useQuery({ queryKey: queryKeys.reviewPresets(baseUrl), queryFn: () => listReviewPresets(baseUrl) })
+  const { data, error } = useQuery({ queryKey: queryKeys.reviewPresets(baseUrl), queryFn: () => listReviewPresets(baseUrl) })
   const id = useId()
   const presets = data ? usablePresets(data) : []
-  return <p className="flex flex-wrap items-center gap-2">
-    <label htmlFor={id}>Preset</label>
-    <select id={id} className={select} value={value} onChange={event => onChange(event.target.value)}>
-      <option value="">{own}</option>
-      {presets.map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
-    </select>
-  </p>
+  return <>
+    <p className="flex flex-wrap items-center gap-2">
+      <label htmlFor={id}>Preset</label>
+      <select id={id} className={select} value={value} onChange={event => onChange(event.target.value)}>
+        <option value="">{own}</option>
+        {presets.map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
+      </select>
+    </p>
+    {error && <p role="alert" className="text-lw-error">Could not list the review presets: {error instanceof Error ? error.message : String(error)}</p>}
+  </>
 }
 
 // ReviewScopeBody reads the preview of target and shows it.
