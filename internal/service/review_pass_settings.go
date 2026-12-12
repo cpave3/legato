@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"sort"
 
+	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/store"
 )
 
@@ -21,6 +22,11 @@ type ReviewPassSettings struct {
 	Tier             string              `json:"tier,omitempty"`
 	Skill            string              `json:"skill,omitempty"`
 	MaxPasses        int                 `json:"max_passes"`
+	// Preset is the review preset a main's override names for the loop
+	// (ReviewPassOverride.Preset), as the worker spells it; "" for the
+	// worker's review_passes.preset. Only the loop's open reads it: the
+	// loop then keeps the preset it froze.
+	Preset string `json:"preset,omitempty"`
 	// SkillManaged says Skill is one of the worker's Legato-managed skills
 	// (and not also the agent tools' own), which Claude Code names
 	// legato-skills:<name>.
@@ -46,6 +52,37 @@ type ReviewPassesAdvert struct {
 	// ManagedSkills are those of Skills that come only from the worker's
 	// Legato skills folder.
 	ManagedSkills []string `json:"managed_skills,omitempty"`
+	// Presets are the review presets a main's override may name (each
+	// usable one), and DefaultPreset the one a handoff naming none gets
+	// (review_passes.preset); "" when that one cannot be used. Only the
+	// worker's definitions count: a main names one, never sends its own.
+	Presets       []ReviewPresetAdvert `json:"presets,omitempty"`
+	DefaultPreset string               `json:"default_preset,omitempty"`
+}
+
+// ReviewPresetAdvert is a review preset a worker offers: its name, the
+// digest of its canonical form now, and its one-line description.
+type ReviewPresetAdvert struct {
+	Name        string `json:"name"`
+	Digest      string `json:"digest"`
+	Description string `json:"description,omitempty"`
+}
+
+// ReviewPresetAdvertOf is the review presets of cfg a worker advertises:
+// each usable one in the catalog's order, and the default's name ("" when
+// the default cannot be used).
+func ReviewPresetAdvertOf(cfg *config.Config, reg *ReviewModuleRegistry) ([]ReviewPresetAdvert, string) {
+	out := []ReviewPresetAdvert{}
+	for _, e := range ReviewPresetsOf(cfg, reg) {
+		if e.Valid {
+			out = append(out, ReviewPresetAdvert{Name: e.Name, Digest: e.Digest, Description: e.Description})
+		}
+	}
+	deflt := ""
+	if p, err := ResolveReviewPresetIn(cfg, reg, ""); err == nil {
+		deflt = p.Name
+	}
+	return out, deflt
 }
 
 // managedSkillPrefix is how Claude Code names a skill of Legato's skills
