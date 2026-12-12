@@ -312,6 +312,27 @@ func TestEveryFileChangedSinceAPassWithNoBaseline(t *testing.T) {
 	}
 }
 
+func TestABaselineHeadThatCannotBeReadCountsEveryFileAsChanged(t *testing.T) {
+	t.Parallel()
+	// As D3 does: a baseline head the clone lacks (a replaced job clone)
+	// is unknown, so every file of the layer counts as changed.
+	r := newAnnotatorRepo(t)
+	in := r.input()
+	in.BaselineLayers[0].HeadSHA = strings.Repeat("0", 40)
+	got, err := listReviewFiles(context.Background(), in)
+	if err != nil {
+		t.Fatalf("an unreadable baseline head stopped the stage: %v", err)
+	}
+	if len(got) == 0 {
+		t.Fatal("no files")
+	}
+	for _, f := range got {
+		if !f.ChangedSinceBaseline {
+			t.Errorf("%s: not changed since an unreadable baseline", f.Path)
+		}
+	}
+}
+
 func TestAPresetWithNoFileAnnotatorsListsNoFiles(t *testing.T) {
 	t.Parallel()
 	got, err := annotatePass(context.Background(), legatoV1(t), ReviewFileInput{})

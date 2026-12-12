@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"log"
 	"slices"
 	"strings"
 
@@ -29,10 +30,7 @@ func listReviewFiles(ctx context.Context, in ReviewFileInput) ([]ReviewFile, err
 		if err != nil {
 			return nil, fmt.Errorf("the diff of #%d: %w", layer.Number, err)
 		}
-		changed, err := changedSinceBaseline(ctx, in, layer)
-		if err != nil {
-			return nil, fmt.Errorf("what #%d changed since pass %d: %w", layer.Number, in.Baseline.Pass, err)
-		}
+		changed := changedSinceBaseline(ctx, in, layer)
 		files := make([]ReviewFile, 0, len(stats))
 		for _, st := range stats {
 			f := ReviewFile{PR: layer.Number, Path: st.Path, Status: ReviewFileModified, Added: st.Added, Deleted: st.Deleted,
@@ -70,27 +68,30 @@ func layerDiffBase(ctx context.Context, c ReviewCheckout, dir string, layers []s
 // changedSinceBaseline are the files whose content at the layer's head is
 // not what it was at the baseline pass's head of the layer; nil when every
 // file counts as changed (no baseline, or a layer the baseline did not
-// pin).
-func changedSinceBaseline(ctx context.Context, in ReviewFileInput, layer store.HandoffReviewPR) (map[string]bool, error) {
+// pin, or a diff from the baseline's head that cannot be read, such as a
+// head a replaced job clone lacks). As D3 does, what cannot be read is
+// unknown and logged, never a stuck loop.
+func changedSinceBaseline(ctx context.Context, in ReviewFileInput, layer store.HandoffReviewPR) map[string]bool {
 	if in.Baseline.Pass == 0 {
-		return nil, nil
+		return nil
 	}
 	before, ok := layerHeads(in.BaselineLayers)[layer.Number]
 	if !ok || before == "" {
-		return nil, nil
+		return nil
 	}
 	changed := map[string]bool{}
 	if before == layer.HeadSHA {
-		return changed, nil
+		return changed
 	}
 	stats, err := in.Checkout.Numstat(ctx, in.Dir, before, layer.HeadSHA)
 	if err != nil {
-		return nil, err
+		log.Printf("review passes: what changed in #%d since pass %d: %v", layer.Number, in.Baseline.Pass, err)
+		return nil // unknown: every file counts as changed
 	}
 	for _, st := range stats {
 		changed[st.Path] = true
 	}
-	return changed, nil
+	return changed
 }
 
 // manifestFiles are the pass's files as its manifest records them.
