@@ -23,6 +23,13 @@ type ReviewPassShadows interface {
 	PassStarted(ctx context.Context, start ReviewShadowStart)
 }
 
+// ReviewLoopShadowsClosed is a ReviewPassShadows told when a real loop
+// closes (ReviewShadows is one): its shadow reviews are scored once their
+// shadow passes settle (LEG-1093). It must not make the close wait.
+type ReviewLoopShadowsClosed interface {
+	LoopClosed(ctx context.Context, loopID string)
+}
+
 // ReviewShadowStart is a real pass that started, as its shadow passes
 // start from it.
 type ReviewShadowStart struct {
@@ -39,6 +46,10 @@ type ReviewShadowStart struct {
 	Pins []store.HandoffReviewPR
 
 	decide func(ctx context.Context, ask ReviewShadowAsk) (ReviewShadowPlan, error)
+	// changed reads the lines git diff -U0 gives from one commit to
+	// another in the real pass's checkout (ReviewCheckout.Changed): what a
+	// push changed, for the shadow reviews' outcomes (LEG-1093).
+	changed func(ctx context.Context, from, to string) (map[string][][2]int, error)
 }
 
 // ReviewShadowAsk is a shadow pass to decide: a variant's preset and
@@ -85,6 +96,9 @@ func (s *ReviewPassService) shadowPass(ctx context.Context, l ReviewLoop, loop s
 		Baseline: st.Plan.Baseline.Pass, Pins: st.Layers,
 		decide: func(ctx context.Context, ask ReviewShadowAsk) (ReviewShadowPlan, error) {
 			return s.decideShadowStart(ctx, l, loop, st, skip, ask)
+		},
+		changed: func(ctx context.Context, from, to string) (map[string][][2]int, error) {
+			return s.opts.Checkout.Changed(ctx, st.Record.Checkout, from, to)
 		}})
 }
 

@@ -198,6 +198,10 @@ func (s *ReviewPassService) closed(ctx context.Context, loop *store.ReviewLoop) 
 		// engine's lock. An approved loop's reviewer finished its pass.
 		s.killReviewers(ctx, loop.ReviewerTask(), loop.HostTask)
 	}
+	if closer, ok := s.opts.Shadows.(ReviewLoopShadowsClosed); ok {
+		// Its shadow reviews are scored from its history (LEG-1093).
+		closer.LoopClosed(ctx, loop.ID)
+	}
 	// Not under the engine's lock, which a tick that closes a loop holds:
 	// callers are added once, before the engine runs (as loops reads them).
 	for _, caller := range s.callers {

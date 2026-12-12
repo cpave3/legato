@@ -1,9 +1,11 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
 )
@@ -120,5 +122,89 @@ func TestAShadowReviewThatCapturedNothingMissesEveryRealFinding(t *testing.T) {
 	got := scoreShadowReview(h)
 	if got.Counts != (ShadowReviewCounts{Missed: 4}) || len(got.Evidence.ShadowFindings) != 0 {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+var _ ReviewLoopShadowsClosed = (*ReviewShadows)(nil)
+
+// realPass records real pass n of the fixture's loop, ended, at head.
+func (f *reviewShadowFixture) realPass(t *testing.T, n int, head string) {
+	t.Helper()
+	err := f.db.InsertHandoffReviewPass(context.Background(), store.HandoffReviewPass{TaskID: "task-wr-1", Pass: n, State: "posted",
+		StartedAt: time.Now().UTC().Format(time.RFC3339)}, []store.HandoffReviewPR{{TaskID: "task-wr-1", Pass: n, Repo: "acme/widget", Number: 7, HeadSHA: head}})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Through the store: the push before pass 2 is read from the checkout when
+// pass 2 starts, and once the loop closes and its shadow passes settle the
+// shadow review is scored once, a pass still reviewing waited for until
+// ReviewShadowSettleWait.
+func TestAClosedLoopsShadowReviewIsScoredOnceItsPassesSettle(t *testing.T) {
+	t.Parallel()
+	f := newReviewShadowFixture(t)
+	ctx := context.Background()
+	now := time.Now()
+	f.shadows.opts.Now = func() time.Time { return now }
+	f.realPass(t, 1, "h1")
+	f.shadows.PassStarted(ctx, f.start(1, 0, "h1"))
+	review := encodeShadow(shadowCapturedReview{Verdict: VerdictChanges, Findings: []SubmittedFinding{placed("b.go", 0, 10), placed("a.go", 0, 5),
+		placed("c.go", 0, 3)}})
+	if err := f.db.CaptureReviewShadowReview(ctx, f.pass(t, "scoped", 1).ID, review); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.ReplaceHandoffReviewFindings(ctx, "task-wr-1", 1, []store.HandoffReviewFinding{{ID: "r1", TaskID: "task-wr-1", Pass: 1, PR: 7,
+		Severity: SeverityBlocking, Title: "r1", Body: "b", Path: "b.go", Line: 10}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.UpsertReviewLoopItem(ctx, store.ReviewLoopItem{LoopID: f.loopID, ID: "c1", Kind: "comment", Pass: 1, PR: 7, Path: "c.go", Line: 3,
+		Author: "bob"}); err != nil {
+		t.Fatal(err)
+	}
+
+	f.realPass(t, 2, "h2")
+	second := f.start(2, 1, "h2")
+	var asked []string
+	second.changed = func(_ context.Context, from, to string) (map[string][][2]int, error) {
+		asked = append(asked, from+".."+to)
+		return map[string][][2]int{"a.go": {{5, 5}}}, nil
+	}
+	f.shadows.PassStarted(ctx, second)
+	if !reflect.DeepEqual(asked, []string{"h2..h1"}) {
+		t.Fatalf("the push was read as %v; want from this head to the last one", asked)
+	}
+	if _, _, err := f.db.CloseReviewLoop(ctx, f.loopID, ReviewOutcomeApproved, now.UTC().Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+
+	f.shadows.LoopClosed(ctx, f.loopID)
+	if got, err := f.db.ReviewShadowOutcomesOfEval(ctx, "presets"); err != nil || len(got) != 0 {
+		t.Fatalf("scored while shadow pass 2 still reviews: %+v, %v", got, err)
+	}
+	now = now.Add(ReviewShadowSettleWait)
+	// Score, not Watch: Watch would fail pass 2, whose fake reviewer runs no
+	// execution, as reviewer_exited.
+	if err := f.shadows.Score(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.db.ReviewShadowOutcomesOfEval(ctx, "presets")
+	if err != nil || len(got) != 1 {
+		t.Fatalf("outcomes %+v, %v", got, err)
+	}
+	o := got[0]
+	if o.VariantName != "scoped" || o.LoopID != f.loopID || o.LoopOutcome != ReviewOutcomeApproved || o.ConfirmedByReviewer != 1 ||
+		o.FixedByAuthor != 1 || o.RaisedByPerson != 1 || o.Unconfirmed != 0 || o.Matched != 1 || o.Missed != 0 {
+		t.Fatalf("outcome %+v", o)
+	}
+	var ev ShadowReviewEvidence
+	if err := json.Unmarshal([]byte(o.EvidenceJSON), &ev); err != nil || len(ev.Passes) != 2 || ev.Passes[1].State != store.ReviewShadowReviewing {
+		t.Fatalf("evidence %s, %v", o.EvidenceJSON, err)
+	}
+	if err := f.shadows.Watch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := f.db.ReviewShadowOutcomesOfEval(ctx, "presets"); len(again) != 1 || again[0].ScoredMs != o.ScoredMs {
+		t.Fatalf("scored again: %+v", again)
 	}
 }

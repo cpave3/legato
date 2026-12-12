@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/config"
+	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
 )
@@ -100,8 +101,15 @@ type ReviewShadowOptions struct {
 	// then fails it (ReviewShadowFailedNoReviewer).
 	Reviewer ShadowReviewer
 	// Run runs a real pass's shadow passes in the background, so the real
-	// pass never waits; the caller's goroutine when nil.
+	// pass never waits, and a closed loop's scoring; the caller's goroutine
+	// when nil.
 	Run func(func())
+	// Now is the clock the scoring reads (ReviewShadowSettleWait);
+	// time.Now when nil.
+	Now func() time.Time
+	// Bus is told EventEvalScoresChanged, naming the eval, when a shadow
+	// review is scored (LEG-1093); nil tells no one.
+	Bus *events.Bus
 }
 
 // ReviewShadows starts the shadow passes riding along with real review
@@ -148,7 +156,12 @@ func (r *ReviewShadows) ride(ctx context.Context, start ReviewShadowStart) {
 	if !ok {
 		return
 	}
-	for _, loaded := range r.reviewEvals(ctx) {
+	evals := r.reviewEvals(ctx)
+	if len(evals) > 0 {
+		// What the author's push changed, for the outcomes (LEG-1093).
+		r.recordPush(ctx, start)
+	}
+	for _, loaded := range evals {
 		for _, v := range loaded.Eval.Variants {
 			if v.IsBaseline() {
 				continue
@@ -257,7 +270,9 @@ func (r *ReviewShadows) Watch(ctx context.Context) error {
 	if n > 0 {
 		log.Printf("evals: %d shadow passes whose reviewer exited failed", n)
 	}
-	return err
+	// Then the shadow reviews of closed loops whose passes settled
+	// (LEG-1093), a loop's close not told to this process among them.
+	return errors.Join(err, r.Score(ctx))
 }
 
 // trial is the variant's shadow review of the loop, made on its first pass.

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/config"
+	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
 )
@@ -87,8 +88,9 @@ func evalsMaxConcurrent(cfg *config.Config, db *store.Store) func(ctx context.Co
 // shadow run is: the sandbox, evals.max_concurrent, the budget and the
 // meter ceiling, then the availability preflight. Each shadow pass's
 // reviewer starts through agents (LEG-1092): in its variant's slot on the
-// loop's card, marked shadow, read-only.
-func reviewShadowsFor(cfg *config.Config, db *store.Store, agents service.ShadowReviewerAgents) service.ReviewPassShadows {
+// loop's card, marked shadow, read-only. Once a real loop closes, its
+// shadow reviews are scored (LEG-1093), and bus is told of each.
+func reviewShadowsFor(cfg *config.Config, db *store.Store, bus *events.Bus, agents service.ShadowReviewerAgents) service.ReviewPassShadows {
 	if !service.ShadowStartEnabled || db == nil {
 		return nil
 	}
@@ -102,8 +104,10 @@ func reviewShadowsFor(cfg *config.Config, db *store.Store, agents service.Shadow
 		SandboxOn:     func(context.Context) bool { return cfg.Agents.Sandbox.Enabled },
 		MaxConcurrent: evalsMaxConcurrent(cfg, db),
 		PreStart:      []service.EvalTrialCheck{evalBudgetsFor(cfg, db).ShadowCheck(), evalAvailabilityFor(cfg, db).Check()},
-		// The real pass never waits for its shadows.
+		// The real pass never waits for its shadows, nor a close for their
+		// scoring.
 		Run: func(f func()) { go f() },
+		Bus: bus,
 	})
 }
 
