@@ -245,42 +245,65 @@ var relatedHits = []SettingHit{
 // its entries and their fields.
 func (s *SettingsService) catalogue(ctx context.Context) ([]SettingHit, error) {
 	ref := s.configReference()
-	values, err := s.List(ctx)
-	if err != nil {
-		return nil, err
-	}
 	cfg, err := s.load()
 	if err != nil {
 		return nil, err
 	}
 	var out []SettingHit
+	for _, part := range []func(context.Context, *config.Config, configReference) ([]SettingHit, error){s.settingHits, s.fileOnlyHits, s.listHits} {
+		hits, err := part(ctx, cfg, ref)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, hits...)
+	}
+	out = append(out, otherHits(ref)...)
+	for i := range out {
+		out[i].order = i
+	}
+	return out, nil
+}
+
+func (s *SettingsService) settingHits(ctx context.Context, cfg *config.Config, ref configReference) ([]SettingHit, error) {
+	values, err := s.List(ctx)
+	out := make([]SettingHit, 0, len(values))
 	for _, v := range values {
 		out = append(out, settingHit(v, cfg, ref))
 	}
-	fileValues, err := s.FileOnlyValues(ctx)
-	if err != nil {
-		return nil, err
-	}
+	return out, err
+}
+
+func (s *SettingsService) fileOnlyHits(ctx context.Context, cfg *config.Config, ref configReference) ([]SettingHit, error) {
+	values, err := s.FileOnlyValues(ctx)
+	var out []SettingHit
 	for _, key := range config.FileOnlySettings() {
-		out = append(out, fileOnlyHit(key, fileValues, cfg, ref))
+		out = append(out, fileOnlyHit(key, values, cfg, ref))
 	}
+	return out, err
+}
+
+// listHits are each list, its entries with their fields, and the fields
+// any entry can have.
+func (s *SettingsService) listHits(ctx context.Context, cfg *config.Config, ref configReference) ([]SettingHit, error) {
 	lists, err := s.Lists(ctx)
-	if err != nil {
-		return nil, err
-	}
+	var out []SettingHit
 	for _, l := range lists {
 		out = append(out, listHit(l, ref))
-		fields := config.EntryFields(l.Key)
 		for _, e := range l.Entries {
 			entry := entryHit(l, e, cfg, ref)
-			out = append(out, entry)
-			out = append(out, fieldHits(entry, e.Value)...)
+			out = append(append(out, entry), fieldHits(entry, e.Value)...)
 		}
-		for _, f := range fields {
+		for _, f := range config.EntryFields(l.Key) {
 			out = append(out, SettingHit{Ref: l.Key + "/*." + f, Kind: SettingKindField, Title: l.Title + ": " + f,
 				Help: "A field of each entry of " + l.Key + ".", Class: string(l.Class), Mode: string(l.Mode), Docs: ref.docs(l.Key)})
 		}
 	}
+	return out, err
+}
+
+// otherHits are the tabled lists and the related hints.
+func otherHits(ref configReference) []SettingHit {
+	var out []SettingHit
 	for _, key := range tabledListKeys() {
 		out = append(out, SettingHit{Ref: key, Kind: SettingKindList, Title: key,
 			Help: "Kept in a table of its own: change it on its Settings page or its own route. " + ref.describeLine(key), Docs: ref.docs(key)})
@@ -289,10 +312,7 @@ func (s *SettingsService) catalogue(ctx context.Context) ([]SettingHit, error) {
 		r.Docs = ref.docs(r.Ref)
 		out = append(out, r)
 	}
-	for i := range out {
-		out[i].order = i
-	}
-	return out, nil
+	return out
 }
 
 // tabledListKeys are the lists config.EntryLists names that the entry

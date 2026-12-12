@@ -30,11 +30,7 @@ type SettingsExplainer interface {
 func (s *Server) SetSettingsExplainer(e SettingsExplainer) { s.settingsExplainer = e }
 
 func (s *Server) settingsLookup(w http.ResponseWriter) (SettingsLookup, bool) {
-	lookup, ok := s.settingsRegistry.(SettingsLookup)
-	if !ok {
-		s.writeError(w, http.StatusServiceUnavailable, "settings are not available")
-	}
-	return lookup, ok
+	return serviceAs[SettingsLookup](s, w, s.settingsRegistry, "settings are not available")
 }
 
 func (s *Server) writeLookupError(w http.ResponseWriter, err error) {

@@ -21,29 +21,34 @@ func EntryFields(list string) []string {
 	if t.Kind() != reflect.Map && t.Kind() != reflect.Slice {
 		return nil
 	}
-	var out []string
-	var walk func(prefix string, t reflect.Type, depth int)
-	walk = func(prefix string, t reflect.Type, depth int) {
-		for t.Kind() == reflect.Pointer {
-			t = t.Elem()
-		}
-		if t.Kind() != reflect.Struct || depth > 4 {
-			return
-		}
-		for i := 0; i < t.NumField(); i++ {
-			f := t.Field(i)
-			name := strings.Split(f.Tag.Get("yaml"), ",")[0]
-			if !f.IsExported() || name == "" || name == "-" {
-				continue
-			}
-			path := name
-			if prefix != "" {
-				path = prefix + "." + name
-			}
-			out = append(out, path)
-			walk(path, f.Type, depth+1)
-		}
+	return structFields(nil, "", t.Elem(), 0)
+}
+
+// structFields adds t's yaml fields under prefix to out, through structs
+// and pointers to them, at most a few levels down.
+func structFields(out []string, prefix string, t reflect.Type, depth int) []string {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
 	}
-	walk("", t.Elem(), 0)
+	if t.Kind() != reflect.Struct || depth > 4 {
+		return out
+	}
+	for i := 0; i < t.NumField(); i++ {
+		name := yamlName(t.Field(i))
+		if name == "" {
+			continue
+		}
+		path := strings.TrimPrefix(prefix+"."+name, ".")
+		out = structFields(append(out, path), path, t.Field(i).Type, depth+1)
+	}
 	return out
+}
+
+// yamlName is a field's yaml name, "" for one yaml leaves out.
+func yamlName(f reflect.StructField) string {
+	name := strings.Split(f.Tag.Get("yaml"), ",")[0]
+	if !f.IsExported() || name == "-" {
+		return ""
+	}
+	return name
 }

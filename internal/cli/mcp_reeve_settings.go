@@ -109,36 +109,48 @@ func (m *mcpTools) settingsGet(ctx context.Context, ref string) (mcpserver.Resul
 	}
 	var b strings.Builder
 	writeSettingHit(&b, d.SettingHit)
+	writeDetail(&b, d)
+	writeEntries(&b, d)
+	return mcpserver.Result{Text: b.String(), Data: d}, nil
+}
+
+// writeDetail writes what get adds to a hit: its type, default, the value
+// Legato runs with, its fields and what it combines with.
+func writeDetail(b *strings.Builder, d service.SettingDetail) {
 	if d.ValueKind != "" {
-		fmt.Fprintf(&b, "  type: %s", d.ValueKind)
+		fmt.Fprintf(b, "  type: %s", d.ValueKind)
 		if len(d.Enum) > 0 {
-			fmt.Fprintf(&b, " (one of %s)", strings.Join(d.Enum, ", "))
+			fmt.Fprintf(b, " (one of %s)", strings.Join(d.Enum, ", "))
 		}
 		b.WriteString("\n")
 	}
 	if d.Default != nil {
-		fmt.Fprintf(&b, "  default: %s\n", compactJSON(d.Default))
+		fmt.Fprintf(b, "  default: %s\n", compactJSON(d.Default))
 	}
 	if d.StartedValue != nil {
-		fmt.Fprintf(&b, "  Legato runs with %s until it restarts\n", compactJSON(d.StartedValue))
+		fmt.Fprintf(b, "  Legato runs with %s until it restarts\n", compactJSON(d.StartedValue))
 	}
 	if len(d.Fields) > 0 {
-		fmt.Fprintf(&b, "  fields: %s\n", strings.Join(d.Fields, ", "))
+		fmt.Fprintf(b, "  fields: %s\n", strings.Join(d.Fields, ", "))
 	}
 	if d.Explain != "" {
-		fmt.Fprintf(&b, "  combines with other settings: explain %s says which wins\n", d.Explain)
+		fmt.Fprintf(b, "  combines with other settings: explain %s says which wins\n", d.Explain)
 	}
-	if d.Kind == service.SettingKindList {
-		if len(d.Entries) == 0 {
-			b.WriteString("\nNo entries.\n")
-		} else {
-			b.WriteString("\nEntries:\n")
-		}
-		for _, e := range d.Entries {
-			writeSettingHit(&b, e)
-		}
+}
+
+// writeEntries writes a list's entries.
+func writeEntries(b *strings.Builder, d service.SettingDetail) {
+	if d.Kind != service.SettingKindList {
+		return
 	}
-	return mcpserver.Result{Text: b.String(), Data: d}, nil
+	if len(d.Entries) == 0 {
+		b.WriteString("\nNo entries.\n")
+		return
+	}
+	b.WriteString("\nEntries:\n")
+	for _, e := range d.Entries {
+		writeSettingHit(b, e)
+	}
 }
 
 // settingsChange checks the change through the check route, then proposes
