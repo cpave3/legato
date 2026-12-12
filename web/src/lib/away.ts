@@ -292,11 +292,23 @@ export interface HandOffRequest {
 }
 
 // A worker's review passes, as its /api/meta says them: its defaults, and
-// the tools, tiers and skills a handoff may choose.
+// the tools, tiers, skills and review presets a handoff may choose. Only
+// the worker's own presets are offered, with the one a handoff naming none
+// gets (default_preset; absent from an older worker).
 export interface ReviewPassesAdvert {
   defaults: { enabled: boolean; agent: string; model?: string; tier?: string; skill?: string; max_passes: number }
   adapters: { name: string; tiers?: string[] }[]
   skills: string[]
+  presets?: ReviewPresetAdvert[]
+  default_preset?: string
+}
+
+// A review preset a worker offers: its name, its digest now, and a line
+// saying what it does.
+export interface ReviewPresetAdvert {
+  name: string
+  digest: string
+  description?: string
 }
 
 // What the Hand off dialog changes of a worker's review passes.
@@ -307,6 +319,8 @@ export interface ReviewOverride {
   tier?: string
   skill?: string
   max_passes?: number
+  // One of the worker's review presets, by name; absent for its default.
+  preset?: string
 }
 
 // workerReviewPasses is what a worker says of its review passes, or null

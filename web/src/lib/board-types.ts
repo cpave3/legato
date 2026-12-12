@@ -128,6 +128,10 @@ export interface AwayReview {
   // author_waiting, author_push, github, reviewer_slot or start. A worker
   // that predates it leaves it out.
   waiting_on?: string
+  // The review preset the worker's loop froze, by the worker's name and
+  // digest. A worker that predates presets leaves them out.
+  preset?: string
+  preset_digest?: string
 }
 
 export interface HandoffFrom {

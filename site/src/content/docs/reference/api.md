@@ -52,7 +52,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | Change a setting | `PUT /api/config/settings/<key>` | `{"value": …}` |
 | List the workers this Legato hands tasks to | `GET /api/settings/workers` |  |
 | Read what a worker's review passes can do | `GET /api/settings/workers/<instance_id>/review-passes` |  |
-| Hand a task to a worker, with its review passes | `POST /api/tasks/<id>/handoff` | `{"worker": "<instance_id>", "purpose": "make-change", "kind": "new-branch", "branch": "…", "repo": "owner/name", "agent_kind": "claude-code", "review": {"enabled": true, "agent": "codex", "model": "…", "tier": "…", "skill": "…", "max_passes": 3}, "workflow": "…", "hooks_off": ["…"]}` |
+| Hand a task to a worker, with its review passes | `POST /api/tasks/<id>/handoff` | `{"worker": "<instance_id>", "purpose": "make-change", "kind": "new-branch", "branch": "…", "repo": "owner/name", "agent_kind": "claude-code", "review": {"enabled": true, "agent": "codex", "model": "…", "tier": "…", "skill": "…", "max_passes": 3, "preset": "…"}, "workflow": "…", "hooks_off": ["…"]}` |
 
 ## Handing a task to a worker
 
@@ -63,7 +63,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 - `kind`: `new-branch`, or `pushed-branch` with the branch on GitHub in `branch`.
 - `repo`: the repository, `owner/name`.
 - `agent_kind`: the author's agent tool; empty for the worker's default.
-- `review` (make-change only, optional): what changes of the worker's review passes for this handoff. Leave it out to keep the worker's settings. `enabled` turns them on or off; `agent` is the reviewer's tool, with `model` or one of its `tier`s; `skill` and `max_passes` (at least 1). A field left out keeps the worker's. `GET /api/settings/workers/<instance_id>/review-passes` says the worker's settings and the tools, tiers and skills it has; anything else is refused with `422` in the worker's words.
+- `review` (make-change only, optional): what changes of the worker's review passes for this handoff. Leave it out to keep the worker's settings. `enabled` turns them on or off; `agent` is the reviewer's tool, with `model` or one of its `tier`s; `skill` and `max_passes` (at least 1); `preset`, one of the worker's review presets by name (the worker freezes its own definition of it). A field left out keeps the worker's. `GET /api/settings/workers/<instance_id>/review-passes` says the worker's settings and the tools, tiers, skills and review presets it has, with its default preset; anything else is refused with `422` in the worker's words.
 - `workflow` (optional): the worker's handoff workflow to run the task through, by name, in place of its built-in process; leave it out for the worker's default (its handoff workflow with `default: true`, else the built-in process). A worker lists its handoff workflows in its advert, `advert.workflows` of `GET /api/settings/workers`: each with its `name`, `title`, `description`, the `purposes` it takes (empty for any), the `inputs` it fills and whether it is the `default`. A name it does not list, or one whose purposes leave out the handoff's, is refused with `422`; a worker too old for workflows with `409`, saying to update it.
 
 ## Tasks and cards
@@ -95,7 +95,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/tasks/{id}` | read | Read a task |  |
 | `PATCH` | `/api/tasks/{id}` | change | Edit or move a task | `{"title": "…", "description": "…", "column": "Done", "before": "LEG-12", "workspace_id": 1}` |
 | `DELETE` | `/api/tasks/{id}` | risky | Delete a task |  |
-| `POST` | `/api/tasks/{id}/handoff` | change | Hand a task to a worker | `{"worker": "<instance_id>", "purpose": "make-change", "kind": "new-branch", "branch": "…", "repo": "owner/name", "agent_kind": "claude-code", "review": {"enabled": true, "agent": "codex", "model": "…", "tier": "…", "skill": "…", "max_passes": 3}, "workflow": "…", "hooks_off": ["…"]}` |
+| `POST` | `/api/tasks/{id}/handoff` | change | Hand a task to a worker | `{"worker": "<instance_id>", "purpose": "make-change", "kind": "new-branch", "branch": "…", "repo": "owner/name", "agent_kind": "claude-code", "review": {"enabled": true, "agent": "codex", "model": "…", "tier": "…", "skill": "…", "max_passes": 3, "preset": "…"}, "workflow": "…", "hooks_off": ["…"]}` |
 | `POST` | `/api/tasks/{id}/return` | change | Return a finished task from its worker |  |
 | `POST` | `/api/tasks/{id}/recall` | risky | Recall a task from its worker, stopping its agents |  |
 | `POST` | `/api/tasks/{id}/take-back` | risky | Take a task back without its results |  |
