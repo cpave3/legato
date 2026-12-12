@@ -935,7 +935,7 @@ The `annotators` stage classifies each file of the pull requests a pass reviews 
 | Module | What it does |
 | --- | --- |
 | `skim-builtin` | Skims lockfiles (`go.sum`, `pnpm-lock.yaml`, `package-lock.json` and the like), generated files (`*.pb.go`, `*.min.js`, `*.snap`, ...), files under `vendor/`, `node_modules/`, `dist/` or `build/`, and binary files. |
-| `gitattributes` | Skims a file `.gitattributes` marks `linguist-generated` or `-diff`. |
+| `gitattributes` | Skims a file `.gitattributes` marks `linguist-generated` or `-diff`. It reads `.gitattributes` from the branch checked out, so every pull request of a stack is classified by that branch's file. The pull request's author controls the file: `* -diff` skims every file except tests, migrations and those `path-risk` keeps. |
 | `path-risk` | Tags a file the review brief counts as risky (a migration, a config default, credentials, docs claims) and keeps it for review. |
 | `size` | Tags a file `large` when its changed lines (added and deleted) are more than `max_lines` (a whole number, default 400). |
 
