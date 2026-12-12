@@ -249,28 +249,9 @@ func writeSettingHit(b *strings.Builder, h service.SettingHit) {
 
 // SettingFacts are a hit's source and class as short phrases.
 func SettingFacts(h service.SettingHit) []string {
-	var facts []string
-	switch h.Source {
-	case service.SettingFromFile:
-		source := "config.yaml"
-		if h.FileLine > 0 {
-			source += fmt.Sprintf(" line %d", h.FileLine)
-		}
-		if h.Pinned {
-			source += ", pinned"
-		}
+	facts := []string{}
+	if source := sourceFact(h); source != "" {
 		facts = append(facts, source)
-	case service.SettingFromDatabase:
-		source := "set here"
-		if h.UpdatedBy != "" {
-			source += " by " + h.UpdatedBy
-		}
-		if h.UpdatedAt != "" {
-			source += " at " + h.UpdatedAt
-		}
-		facts = append(facts, source)
-	case service.SettingFromDefault:
-		facts = append(facts, "default")
 	}
 	if h.Kind != service.SettingKindSetting {
 		facts = append(facts, h.Kind)
@@ -280,19 +261,42 @@ func SettingFacts(h service.SettingHit) []string {
 	} else if h.Class != "" {
 		facts = append(facts, "class "+h.Class)
 	}
-	if h.Mode == "restart" {
-		facts = append(facts, "applies at restart")
-	}
-	if h.PendingRestart {
-		facts = append(facts, "changed, waits for a restart")
-	}
-	if h.SecretStatus != "" {
-		facts = append(facts, "secret "+h.SecretStatus)
-	}
-	if h.Docs != "" {
-		facts = append(facts, h.Docs)
+	for _, f := range []struct {
+		on   bool
+		fact string
+	}{{h.Mode == "restart", "applies at restart"}, {h.PendingRestart, "changed, waits for a restart"}, {h.SecretStatus != "", "secret " + h.SecretStatus}, {h.Docs != "", h.Docs}} {
+		if f.on {
+			facts = append(facts, f.fact)
+		}
 	}
 	return facts
+}
+
+// sourceFact says where a hit's value comes from.
+func sourceFact(h service.SettingHit) string {
+	switch h.Source {
+	case service.SettingFromFile:
+		source := "config.yaml"
+		if h.FileLine > 0 {
+			source += fmt.Sprintf(" line %d", h.FileLine)
+		}
+		if h.Pinned {
+			source += ", pinned"
+		}
+		return source
+	case service.SettingFromDatabase:
+		source := "set here"
+		if h.UpdatedBy != "" {
+			source += " by " + h.UpdatedBy
+		}
+		if h.UpdatedAt != "" {
+			source += " at " + h.UpdatedAt
+		}
+		return source
+	case service.SettingFromDefault:
+		return "default"
+	}
+	return ""
 }
 
 func compactJSON(v any) string {

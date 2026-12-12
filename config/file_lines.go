@@ -16,38 +16,46 @@ func fileLines(data []byte) map[string]int {
 	if yaml.Unmarshal(data, &doc) != nil || len(doc.Content) == 0 {
 		return lines
 	}
-	var walk func(prefix string, n *yaml.Node)
-	walk = func(prefix string, n *yaml.Node) {
-		switch n.Kind {
-		case yaml.MappingNode:
-			for i := 0; i+1 < len(n.Content); i += 2 {
-				key := n.Content[i].Value
-				if prefix != "" {
-					key = prefix + "." + key
-				}
-				if _, seen := lines[key]; !seen {
-					lines[key] = n.Content[i].Line
-				}
-				walk(key, n.Content[i+1])
+	walkLines(lines, "", doc.Content[0])
+	return lines
+}
+
+// keep records key's line unless an earlier one is kept.
+func keepLine(lines map[string]int, key string, line int) {
+	if _, seen := lines[key]; !seen {
+		lines[key] = line
+	}
+}
+
+func walkLines(lines map[string]int, prefix string, n *yaml.Node) {
+	switch n.Kind {
+	case yaml.MappingNode:
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			key := n.Content[i].Value
+			if prefix != "" {
+				key = prefix + "." + key
 			}
-		case yaml.SequenceNode:
-			for _, item := range n.Content {
-				if item.Kind != yaml.MappingNode {
-					continue
-				}
-				for i := 0; i+1 < len(item.Content); i += 2 {
-					if v := item.Content[i+1]; v.Kind == yaml.ScalarNode {
-						key := prefix + "[" + item.Content[i].Value + "=" + strings.ToLower(v.Value) + "]"
-						if _, seen := lines[key]; !seen {
-							lines[key] = item.Line
-						}
-					}
-				}
-			}
+			keepLine(lines, key, n.Content[i].Line)
+			walkLines(lines, key, n.Content[i+1])
+		}
+	case yaml.SequenceNode:
+		for _, item := range n.Content {
+			itemLines(lines, prefix, item)
 		}
 	}
-	walk("", doc.Content[0])
-	return lines
+}
+
+// itemLines records a list item that is a mapping by each of its scalar
+// fields: path[field=value].
+func itemLines(lines map[string]int, prefix string, item *yaml.Node) {
+	if item.Kind != yaml.MappingNode {
+		return
+	}
+	for i := 0; i+1 < len(item.Content); i += 2 {
+		if v := item.Content[i+1]; v.Kind == yaml.ScalarNode {
+			keepLine(lines, prefix+"["+item.Content[i].Value+"="+strings.ToLower(v.Value)+"]", item.Line)
+		}
+	}
 }
 
 // FileLine is the line of config.yaml that gives key, or the nearest key

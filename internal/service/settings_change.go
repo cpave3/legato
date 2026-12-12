@@ -68,25 +68,28 @@ func (s *SettingsService) PlanChange(ctx context.Context, ref string, value json
 	if err != nil && r.Kind != SettingKindEntry {
 		return SettingChange{}, err
 	}
-	var plan SettingChange
-	switch r.Kind {
-	case SettingKindSetting:
-		plan, err = s.planSetting(ctx, cfg, r.Key, value, action, detail)
-	case SettingKindFileOnly:
-		plan, err = planFileOnly(r.Key, value, action, detail)
-	case SettingKindList:
-		return SettingChange{}, fmt.Errorf("%s is a list: change one entry, as %s/<name>", r.Key, r.Key)
-	case SettingKindEntry:
-		plan, err = s.planEntry(ctx, cfg, r, value, action, detail)
-	case SettingKindField:
-		plan, err = s.planField(ctx, cfg, r, value, action, detail)
-	}
+	plan, err := s.planFor(ctx, cfg, r, value, action, detail)
 	if err != nil {
 		return SettingChange{}, err
 	}
 	plan.Ref, plan.Kind, plan.Action = strings.TrimSpace(ref), r.Kind, action
 	plan.Diff = valueDiff(plan.Ref, plan.Before, plan.After)
 	return plan, nil
+}
+
+// planFor plans a change by what ref names.
+func (s *SettingsService) planFor(ctx context.Context, cfg *config.Config, r settingRef, value json.RawMessage, action string, detail SettingDetail) (SettingChange, error) {
+	switch r.Kind {
+	case SettingKindSetting:
+		return s.planSetting(ctx, cfg, r.Key, value, action, detail)
+	case SettingKindFileOnly:
+		return planFileOnly(r.Key, value, action, detail)
+	case SettingKindEntry:
+		return s.planEntry(ctx, cfg, r, value, action, detail)
+	case SettingKindField:
+		return s.planField(ctx, cfg, r, value, action, detail)
+	}
+	return SettingChange{}, fmt.Errorf("%s is a list: change one entry, as %s/<name>", r.Key, r.Key)
 }
 
 const pinnedWhy = "config.yaml pins this, so it is proposed as an edit to config.yaml"
