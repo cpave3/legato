@@ -45,12 +45,15 @@ const evalWorkspaceColor = "#a855f7"
 type EvalFixtureRepos interface {
 	JobClone(ctx context.Context, req JobCloneRequest) (store.JobClone, error)
 	Refresh(ctx context.Context, repo string) (string, error)
+	CachePath(repo string) string
 	RemoveJobClone(ctx context.Context, id int64) error
 }
 
-// EvalFixtureGit commits a files fixture: gitrepo.Runner.
+// EvalFixtureGit commits a files fixture, and gives a repo fixture's
+// clone the refs its pulls and pushes name: gitrepo.Runner.
 type EvalFixtureGit interface {
 	InitCommit(ctx context.Context, dir, message string) (string, error)
+	FetchRefs(ctx context.Context, clone, cache string, refs []string) (map[string]string, error)
 }
 
 // EvalWorldOptions are what the worlds are made with.
@@ -85,13 +88,16 @@ type EvalWorldRequest struct {
 
 // EvalWorld is a trial's world as made. Dir is the folder its agent works
 // in (the clone or the scratch repository) and Base the commit it starts
-// at; TaskID the trial's task; KnowledgeRoot the trial's own knowledge
-// root (KnowledgeContext binds calls to it); Reeve the stand-in's answers.
+// at; Refs the commit of each ref a review fixture's pulls and pushes
+// name, which the clone has (Fixture.Refs); TaskID the trial's task;
+// KnowledgeRoot the trial's own knowledge root (KnowledgeContext binds
+// calls to it); Reeve the stand-in's answers.
 type EvalWorld struct {
 	Trial, Eval, Case string
 	TaskID            string
 	Dir, Base         string
 	Repo, Ref         string
+	Refs              map[string]string
 	CloneID           int64
 	KnowledgeRoot     string
 	Reeve             []workflowengine.ReeveAnswer
@@ -272,10 +278,40 @@ func (w *EvalWorlds) cloneRepo(ctx context.Context, req EvalWorldRequest, world 
 		}
 	}
 	world.Dir, world.CloneID = made.Path, made.ID
+	if err := w.fetchRefs(ctx, req, world); err != nil {
+		return err
+	}
 	// codeeval-ignore lost-errors/error-to-success: a clone whose head cannot be read has no base to diff against; the trial still runs.
 	if _, commit, err := gitrepo.Head(made.Path); err == nil {
 		world.Base = commit
 	}
+	return nil
+}
+
+// fetchRefs gives the clone every ref a review fixture's pulls and pushes
+// name, from the repository cache. A ref the cache lacks fetches the
+// cache once and tries again; a second failure is clone_failed.
+func (w *EvalWorlds) fetchRefs(ctx context.Context, req EvalWorldRequest, world *EvalWorld) error {
+	refs := req.Case.Fixture.Refs()
+	if len(refs) == 0 {
+		return nil
+	}
+	if w.opts.Git == nil {
+		return &WorkflowStepError{Code: WorkflowStepCloneFailed, Err: errors.New("a review fixture's refs need git, which this Legato was not given")}
+	}
+	cache := w.opts.Repos.CachePath(world.Repo)
+	commits, err := w.opts.Git.FetchRefs(ctx, world.Dir, cache, refs)
+	var missing *gitrepo.MissingRefError
+	if errors.As(err, &missing) {
+		if _, fetchErr := w.opts.Repos.Refresh(ctx, world.Repo); fetchErr != nil {
+			return &WorkflowStepError{Code: WorkflowStepCloneFailed, Err: fmt.Errorf("%w (and fetching %s: %v)", err, world.Repo, fetchErr)}
+		}
+		commits, err = w.opts.Git.FetchRefs(ctx, world.Dir, cache, refs)
+	}
+	if err != nil {
+		return &WorkflowStepError{Code: WorkflowStepCloneFailed, Err: err}
+	}
+	world.Refs = commits
 	return nil
 }
 
