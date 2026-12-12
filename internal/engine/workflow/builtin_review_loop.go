@@ -66,6 +66,10 @@ inputs:
     type: string
     default: ""
     description: The review skill the reviewer is told to use; this Legato's setting when empty
+  preset:
+    type: string
+    default: ""
+    description: The review preset the loop runs, frozen when it opens; this Legato's review_passes.preset when empty
   max_passes:
     type: integer
     default: 0
@@ -115,6 +119,7 @@ steps:
       agent_author: ${{ workflow.inputs.agent_author }}
       reviewer: ${{ workflow.inputs.reviewer }}
       skill: ${{ workflow.inputs.skill }}
+      preset: ${{ workflow.inputs.preset }}
       max_passes: ${{ workflow.inputs.max_passes }}
       max_reentries: ${{ workflow.inputs.max_reentries }}
       ready: ${{ workflow.inputs.ready }}
