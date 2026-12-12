@@ -56,6 +56,9 @@ func (captureReviewPublisher) Find(ctx context.Context, in ReviewPublishInput) (
 type runReviewCapture struct {
 	db    *store.Store
 	runID string
+	// step is the step a review is recorded on; reviewEffectStep when
+	// nil.
+	step func(ctx context.Context) (path, attempt string, err error)
 }
 
 // captureSink is the capture sink of a loop: its run's; nil for a loop
@@ -75,27 +78,16 @@ func capturedReviewEffect(post ReviewPost) string {
 }
 
 func (c runReviewCapture) CaptureReview(ctx context.Context, post ReviewPost) (PostedReview, error) {
-	findings := make([]map[string]any, 0, len(post.Findings))
-	for _, f := range post.Findings {
-		finding := map[string]any{"title": f.Title, "body": f.Body}
-		if f.Place != nil {
-			finding["path"], finding["line"] = f.Place.Path, f.Place.Line
-			if f.Place.StartLine > 0 {
-				finding["start_line"] = f.Place.StartLine
-			}
-			if f.Place.Side != "" {
-				finding["side"] = f.Place.Side
-			}
-		}
-		findings = append(findings, finding)
+	payload := reviewCapturePayload(post)
+	step := c.step
+	if step == nil {
+		step = func(ctx context.Context) (string, string, error) { return reviewEffectStep(ctx, c.db, c.runID) }
 	}
-	rulings := post.Rulings
-	if rulings == nil {
-		rulings = []string{}
+	path, attempt, err := step(ctx)
+	if err == nil {
+		err = captureReviewEffectAt(ctx, c.db, c.runID, path, attempt, capturedReviewEffect(post), post.Repo, post.Number, post.Marker, payload)
 	}
-	payload := map[string]any{"pr": post.Number, "commit_id": post.CommitID, "event": post.Event, "summary": post.Summary,
-		"findings": findings, "rulings": rulings, "footer": post.Footer, "marker": post.Marker}
-	if err := captureReviewEffectKeyed(ctx, c.db, c.runID, capturedReviewEffect(post), post.Repo, post.Number, post.Marker, payload); err != nil {
+	if err != nil {
 		return PostedReview{}, fmt.Errorf("capturing the review of #%d: %w", post.Number, err)
 	}
 	return c.standIn(post), nil
@@ -128,4 +120,29 @@ func (c runReviewCapture) standIn(post ReviewPost) PostedReview {
 		}
 	}
 	return posted
+}
+
+// reviewCapturePayload is what a captured review records: what the post
+// would have sent, each finding with its place.
+func reviewCapturePayload(post ReviewPost) map[string]any {
+	findings := make([]map[string]any, 0, len(post.Findings))
+	for _, f := range post.Findings {
+		finding := map[string]any{"title": f.Title, "body": f.Body}
+		if f.Place != nil {
+			finding["path"], finding["line"] = f.Place.Path, f.Place.Line
+			if f.Place.StartLine > 0 {
+				finding["start_line"] = f.Place.StartLine
+			}
+			if f.Place.Side != "" {
+				finding["side"] = f.Place.Side
+			}
+		}
+		findings = append(findings, finding)
+	}
+	rulings := post.Rulings
+	if rulings == nil {
+		rulings = []string{}
+	}
+	return map[string]any{"pr": post.Number, "commit_id": post.CommitID, "event": post.Event, "summary": post.Summary,
+		"findings": findings, "rulings": rulings, "footer": post.Footer, "marker": post.Marker}
 }

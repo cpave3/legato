@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/reviewscope"
@@ -136,7 +137,13 @@ type FakeReviewGitHub struct {
 	// dismissed are the reviews a person dismissed, by ID (the posted
 	// review's: its place in posted, from 1).
 	dismissed map[int64]bool
+	// seamCalls counts every call of a review seam GitHub answers (a
+	// read or a write): a pure trial's loop makes none (SeamCalls).
+	seamCalls atomic.Int64
 }
+
+// SeamCalls is how many times the review seams called GitHub.
+func (f *FakeReviewGitHub) SeamCalls() int64 { return f.seamCalls.Load() }
 
 // DismissReview dismisses the newest review posted on a pull request, as a
 // person with write access does on GitHub (no push): the watch reads it
@@ -234,6 +241,7 @@ func (f *FakeReviewGitHub) Readied() []int {
 // MarkReady marks a draft ready, as the author App does host-side; a
 // pull request already ready is left alone.
 func (f *FakeReviewGitHub) MarkReady(_ context.Context, _ string, number int) (bool, error) {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if number == f.refuseReady {
@@ -283,6 +291,7 @@ func (f *FakeReviewGitHub) Flips() []string {
 // MarkDraft turns an open pull request into a draft, as the author App
 // does host-side; a draft is left alone.
 func (f *FakeReviewGitHub) MarkDraft(_ context.Context, _ string, number int) (bool, error) {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.refuseDraft[number] {
@@ -348,6 +357,7 @@ func (f *FakeReviewGitHub) Diff(head, path string, first, last int) {
 }
 
 func (f *FakeReviewGitHub) PullDiff(_ context.Context, _ string, number int) (map[string][][2]int, error) {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, pr := range f.prs {
@@ -394,6 +404,7 @@ func (f *FakeReviewGitHub) Tried() []service.ReviewPost {
 // FindReview finds the review with the post's marker, as the publisher
 // does.
 func (f *FakeReviewGitHub) FindReview(_ context.Context, post service.ReviewPost) (service.PostedReview, bool, error) {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	review, ok := f.reviews[post.Marker]
@@ -501,6 +512,7 @@ func (f *FakeReviewGitHub) OpenStackedPR(number int, branch, base, head string) 
 }
 
 func (f *FakeReviewGitHub) OpenPulls(_ context.Context, _ string, q service.PullQuery) ([]service.ReviewGitHubPR, error) {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.readFails() {
@@ -540,6 +552,7 @@ func (f *FakeReviewGitHub) Resolved() []int64 {
 }
 
 func (f *FakeReviewGitHub) PullRequests(_ context.Context, _ string, branches []string) ([]service.ReviewGitHubPR, error) {
+	f.seamCalls.Add(1)
 	f.beforeRead()
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -556,6 +569,7 @@ func (f *FakeReviewGitHub) PullRequests(_ context.Context, _ string, branches []
 }
 
 func (f *FakeReviewGitHub) PostReview(_ context.Context, post service.ReviewPost) (service.PostedReview, error) {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.tried = append(f.tried, post)
@@ -651,6 +665,7 @@ func (f *FakeReviewGitHub) SetCheckRunDetails(runID int64, summary, excerpt stri
 // CheckRunDetails is what a check run reported, as SetCheckRunDetails set
 // it.
 func (f *FakeReviewGitHub) CheckRunDetails(_ context.Context, _ string, runID int64) (string, string, error) {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	d, ok := f.details[runID]
@@ -688,6 +703,7 @@ func (f *FakeReviewGitHub) failingOnBase(base, name string) bool {
 }
 
 func (f *FakeReviewGitHub) Checks(_ context.Context, _, base, head string, _ []string) ([]service.CheckResult, error) {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	out := append([]service.CheckResult(nil), f.checks[head]...)
@@ -746,6 +762,7 @@ func (f *FakeReviewGitHub) PollsOf(repo string) int {
 }
 
 func (f *FakeReviewGitHub) PollComments(_ context.Context, repo string, number int, _ service.PollPages) (service.CommentPoll, error) {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.polls++
@@ -767,6 +784,7 @@ func (f *FakeReviewGitHub) Comments() []string {
 }
 
 func (f *FakeReviewGitHub) PostIssueComment(_ context.Context, who service.GitHubIdentity, _ string, _ int, body string, marker service.CommentMarker) (int64, error) {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	_, err := f.take(marker, func() { f.comments = append(f.comments, identityName(who)+": "+body) })
@@ -776,6 +794,7 @@ func (f *FakeReviewGitHub) PostIssueComment(_ context.Context, who service.GitHu
 // UpdateIssueComment replaces comment id's body (ids count the comments
 // from 1); a comment DeleteComment took is gone.
 func (f *FakeReviewGitHub) UpdateIssueComment(_ context.Context, who service.GitHubIdentity, _ string, id int64, body string, marker service.CommentMarker) error {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if id < 1 || int(id) > len(f.comments) || f.deleted[id] {
@@ -813,6 +832,7 @@ func identityName(who service.GitHubIdentity) string {
 }
 
 func (f *FakeReviewGitHub) Reply(_ context.Context, who service.GitHubIdentity, _ string, _ int, commentID int64, body string, marker service.CommentMarker) error {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	_, err := f.take(marker, func() { f.replies = append(f.replies, fmt.Sprintf("%s %d: %s", identityName(who), commentID, body)) })
@@ -820,6 +840,7 @@ func (f *FakeReviewGitHub) Reply(_ context.Context, who service.GitHubIdentity, 
 }
 
 func (f *FakeReviewGitHub) ResolveThread(_ context.Context, _ string, _ int, commentID int64) error {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.resolved = append(f.resolved, commentID)
@@ -1197,6 +1218,7 @@ func (f *FakeReviewGitHub) Rebase(number int, head, base string) {
 }
 
 func (f *FakeReviewGitHub) Installed(_ context.Context, repo string) error {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.notInstalled[repo] {
@@ -1229,6 +1251,7 @@ func (f *FakeReviewGitHub) readFails() bool {
 }
 
 func (f *FakeReviewGitHub) PullRequest(_ context.Context, _ string, number int) (service.ReviewGitHubPR, string, error) {
+	f.seamCalls.Add(1)
 	f.beforeRead()
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -1251,6 +1274,7 @@ func (f *FakeReviewGitHub) PullRequest(_ context.Context, _ string, number int) 
 // PullHead fetches a pull request's head for review, as the repository
 // cache does.
 func (f *FakeReviewGitHub) PullHead(_ context.Context, _ string, number int) error {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.fetched = append(f.fetched, number)
@@ -1278,6 +1302,7 @@ func (f *FakeReviewGitHub) OpenForkPR(number int, branch, head, headRepo string)
 // their comments. Every check the fake has is one branch protection
 // requires.
 func (f *FakeReviewGitHub) WatchSession(repo string) service.ReviewWatchSession {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.watches++

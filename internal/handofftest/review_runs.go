@@ -118,7 +118,7 @@ func newReviewRunsOn(w *Worker, engine *service.ReviewPassService) *ReviewRuns {
 	discover := &FakeDiscover{}
 	caller := service.NewReviewRunCaller(engine, service.ReviewRunOptions{
 		GitHub: w.ReviewGitHub, Clones: clones, Owners: service.NewOwnerLookupService(w.Store, w.Agents, ""), Discover: discover,
-		SummaryDir: filepath.Join(w.Dir, "review-summaries"),
+		SummaryDir: filepath.Join(w.Dir, "review-summaries"), EvalScratch: filepath.Join(w.Dir, "eval-scratch"),
 	})
 	caller.SetWorkflows(workflows)
 	step.Attach(caller)

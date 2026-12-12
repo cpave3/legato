@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -445,16 +446,16 @@ const (
 // to GitHub, on the run's newest review step: the pass step that waits
 // for the loop, else the newest review step that ran.
 func captureReviewEffect(ctx context.Context, db *store.Store, runID, effect, repo string, number int, payload map[string]any) error {
-	return captureReviewEffectKeyed(ctx, db, runID, effect, repo, number, "", payload)
-}
-
-// captureReviewEffectKeyed is captureReviewEffect with the effect's key
-// (a review's marker).
-func captureReviewEffectKeyed(ctx context.Context, db *store.Store, runID, effect, repo string, number int, key string, payload map[string]any) error {
 	path, attempt, err := reviewEffectStep(ctx, db, runID)
 	if err != nil {
 		return err
 	}
+	return captureReviewEffectAt(ctx, db, runID, path, attempt, effect, repo, number, "", payload)
+}
+
+// captureReviewEffectAt records a captured write on a run's step, with its
+// key (a review's marker).
+func captureReviewEffectAt(ctx context.Context, db *store.Store, runID, path, attempt, effect, repo string, number int, key string, payload map[string]any) error {
 	data, err := json.Marshal(payload)
 	if err != nil {
 		return err
@@ -642,7 +643,16 @@ func (c *ReviewRunCaller) trialAuthorDone(ctx context.Context, l ReviewLoop, run
 	if err != nil || loop == nil {
 		return false
 	}
-	if !fixture.pushLeft(loop.Pass) {
+	if loop.Pass == 0 {
+		return true // nothing reviewed yet: pass 1 reviews the fixture's heads
+	}
+	if c.consumedPass(ctx, run.RunID, run.loopID(ctx, c.engine.db, l.TaskID)) < loop.Pass {
+		// The script pushes at once, so the run reads each pass before
+		// the next starts: its pass step reports this one first.
+		return false
+	}
+	if pass, err := c.engine.db.GetHandoffReviewPass(ctx, l.TaskID, loop.Pass); err == nil && pass != nil &&
+		pass.State == ReviewPassPosted && pass.Verdict == VerdictChanges && !fixture.pushLeft(loop.Pass) {
 		c.finish(ctx, l.TaskID, ReviewOutcomeStuck)
 		return false
 	}
@@ -664,6 +674,16 @@ func (c *ReviewRunCaller) endStuckTrial(ctx context.Context, rec *store.ReviewLo
 	if err != nil || loop == nil || loop.LoopID != rec.ID || loop.Phase != ReviewPhaseStuck {
 		return nil, err
 	}
+	log.Printf("review passes: %s: a pure trial's loop went stuck (%s), and no operator ends it: it ends stuck", rec.ID, loop.Reason)
 	c.finish(ctx, rec.HostTask, ReviewOutcomeStuck)
 	return c.engine.db.GetReviewLoop(ctx, rec.ID)
+}
+
+// loopID is the ID of the loop a run's task hosts now.
+func (r *reviewRun) loopID(ctx context.Context, db *store.Store, taskID string) string {
+	rec, err := db.CurrentReviewLoop(ctx, taskID)
+	if err != nil || rec == nil {
+		return ""
+	}
+	return rec.ID
 }
