@@ -1,0 +1,226 @@
+package service
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/cpave3/legato/internal/engine/store"
+)
+
+// The review stages a pass calls through its loop's frozen preset
+// (LEG-1070): Widening, File annotators and Partition when it starts,
+// Finding post-processors when a submission is accepted, the Publisher
+// when it posts. Each is a small helper the pass calls in one line.
+
+// reviewPassPlan is what the review stages decided when a pass started.
+type reviewPassPlan struct {
+	Baseline ReviewBaseline
+	Widening ReviewWidening
+	// Files are the File annotators' tags, which the Prompt sections are
+	// given (LEG-1068).
+	Files ReviewFileAnnotations
+	// Group is the pass's one reviewer's share: every layer with
+	// legato-v1.
+	Group ReviewGroup
+}
+
+// ReviewPartitionError is a Partition that did not give the pass exactly
+// one group: a review pass has one reviewer until several reviewers per
+// pass come (phase 4).
+type ReviewPartitionError struct {
+	Preset string
+	Module string
+	Groups int
+}
+
+func (e *ReviewPartitionError) Error() string {
+	return fmt.Sprintf("review preset %q: its partition %s split the pass into %d groups, and a review pass has exactly one reviewer",
+		e.Preset, e.Module, e.Groups)
+}
+
+// passPreset is the loop's frozen preset, its modules run from the
+// registry the service was given (ReviewPassOptions.ReviewModules) when it
+// was given one.
+func (s *ReviewPassService) passPreset(ctx context.Context, taskID string) (ResolvedReviewPreset, error) {
+	p, err := s.loopPreset(ctx, taskID)
+	if err != nil || s.opts.ReviewModules == nil {
+		return p, err
+	}
+	return p.runFrom(s.opts.ReviewModules)
+}
+
+// runFrom is the preset with each module's implementation taken from r,
+// which must hold every module at the version the preset froze.
+func (p ResolvedReviewPreset) runFrom(r *ReviewModuleRegistry) (ResolvedReviewPreset, error) {
+	out := p
+	out.stages = map[ReviewStage][]ResolvedReviewModule{}
+	for _, stage := range ReviewStages { // in order, so the refusal names the first module missing
+		modules, ok := p.stages[stage]
+		if !ok {
+			continue
+		}
+		list := make([]ResolvedReviewModule, 0, len(modules))
+		for _, m := range modules {
+			got, ok := r.Lookup(stage, m.Name)
+			if !ok || got.Version != m.Version {
+				return ResolvedReviewPreset{}, fmt.Errorf("review preset %q: the review modules have no %s at version %d", p.Name, m.Ref(), m.Version)
+			}
+			m.ReviewModule = got
+			list = append(list, m)
+		}
+		out.stages[stage] = list
+	}
+	return out, nil
+}
+
+// stageInput is what every review stage is given about the pass.
+func (s *ReviewPassService) stageInput(l ReviewLoop, pass int, layers []store.HandoffReviewPR, settings ReviewPassSettings, dir string) ReviewStageInput {
+	return ReviewStageInput{Loop: l, Pass: pass, Layers: layers, Settings: settings, Checkout: s.opts.Checkout, Dir: dir}
+}
+
+// stageModules are a list review stage's implementations, in order. A stub
+// (no implementation) is an error.
+func stageModules[T any](p ResolvedReviewPreset, stage ReviewStage) ([]T, error) {
+	var out []T
+	for _, m := range p.Modules(stage) {
+		impl, ok := m.Impl.(T)
+		if !ok {
+			return nil, fmt.Errorf("review preset %q: review module %s has no implementation", p.Name, m.Ref())
+		}
+		out = append(out, impl)
+	}
+	return out, nil
+}
+
+// stageModule is a single review stage's implementation.
+func stageModule[T any](p ResolvedReviewPreset, stage ReviewStage) (T, error) {
+	m := p.Module(stage)
+	impl, ok := m.Impl.(T)
+	if !ok {
+		return impl, fmt.Errorf("review preset %q: review module %s has no implementation", p.Name, m.Ref())
+	}
+	return impl, nil
+}
+
+// planPass runs the review stages a pass starts with, after Baseline:
+// Widening, File annotators, then Partition, which must give one group.
+func (s *ReviewPassService) planPass(ctx context.Context, in ReviewStageInput, baseline ReviewBaseline) (reviewPassPlan, error) {
+	preset, err := s.passPreset(ctx, in.Loop.TaskID)
+	if err != nil {
+		return reviewPassPlan{}, err
+	}
+	return planReviewPass(ctx, preset, in, baseline)
+}
+
+func planReviewPass(ctx context.Context, preset ResolvedReviewPreset, in ReviewStageInput, baseline ReviewBaseline) (reviewPassPlan, error) {
+	plan := reviewPassPlan{Baseline: baseline}
+	var err error
+	if plan.Widening, err = widenPass(ctx, preset, ReviewWideningInput{ReviewStageInput: in, Baseline: baseline}); err != nil {
+		return reviewPassPlan{}, err
+	}
+	files := ReviewFileInput{ReviewStageInput: in, Baseline: baseline, Widening: plan.Widening}
+	if plan.Files, err = annotatePass(ctx, preset, files); err != nil {
+		return reviewPassPlan{}, err
+	}
+	plan.Group, err = partitionPass(ctx, preset, ReviewPartitionInput{ReviewStageInput: in, Files: plan.Files})
+	return plan, err
+}
+
+// widenPass runs the Widening modules and combines what they say.
+func widenPass(ctx context.Context, preset ResolvedReviewPreset, in ReviewWideningInput) (ReviewWidening, error) {
+	modules, err := stageModules[ReviewWidener](preset, ReviewWideningStage)
+	if err != nil {
+		return ReviewWidening{}, err
+	}
+	var widenings []ReviewWidening
+	for _, m := range modules {
+		w, err := m.Widen(ctx, in)
+		if err != nil {
+			return ReviewWidening{}, err
+		}
+		widenings = append(widenings, w)
+	}
+	return combineReviewWidenings(widenings), nil
+}
+
+// annotatePass runs the File annotators and combines their tags.
+func annotatePass(ctx context.Context, preset ResolvedReviewPreset, in ReviewFileInput) (ReviewFileAnnotations, error) {
+	modules, err := stageModules[ReviewFileAnnotator](preset, ReviewFileAnnotatorsStage)
+	if err != nil {
+		return nil, err
+	}
+	var all []ReviewFileAnnotations
+	for _, m := range modules {
+		a, err := m.Annotate(ctx, in)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, a)
+	}
+	return combineReviewFileAnnotations(all), nil
+}
+
+// partitionPass runs the Partition module, refusing anything but one group
+// (*ReviewPartitionError).
+func partitionPass(ctx context.Context, preset ResolvedReviewPreset, in ReviewPartitionInput) (ReviewGroup, error) {
+	module, err := stageModule[ReviewPartitioner](preset, ReviewPartitionStage)
+	if err != nil {
+		return ReviewGroup{}, err
+	}
+	partition, err := module.Partition(ctx, in)
+	if err != nil {
+		return ReviewGroup{}, err
+	}
+	if len(partition.Groups) != 1 {
+		return ReviewGroup{}, &ReviewPartitionError{Preset: preset.Name, Module: preset.Module(ReviewPartitionStage).Name, Groups: len(partition.Groups)}
+	}
+	return partition.Groups[0], nil
+}
+
+// postProcessFindings runs an accepted submission's findings through the
+// Finding post-processors, before the verdict is decided. With none (as
+// legato-v1 has) the findings are given back as they are.
+func (s *ReviewPassService) postProcessFindings(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, pass *store.HandoffReviewPass, prs []store.HandoffReviewPR, findings []SubmittedFinding) ([]SubmittedFinding, error) {
+	preset, err := s.passPreset(ctx, l.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	modules, err := stageModules[ReviewFindingPostProcessor](preset, ReviewFindingPostProcessorsStage)
+	if err != nil || len(modules) == 0 {
+		return findings, err
+	}
+	settings, err := passSettings(*pass, loopSettings(loop, s.config().Defaults))
+	if err != nil {
+		return nil, err
+	}
+	in := ReviewFindingsInput{ReviewStageInput: s.stageInput(l, pass.Pass, prs, settings, pass.Checkout), Findings: findings}
+	return runReviewFindingPostProcessors(ctx, modules, in)
+}
+
+// passPublisher is the Publisher of one pass's posts, bound to the pass.
+type passPublisher struct {
+	module ReviewPublisherModule
+	in     ReviewStageInput
+	github ReviewPostWriter
+}
+
+// publisher is the pass's Publisher, from the loop's frozen preset.
+func (s *ReviewPassService) publisher(ctx context.Context, l ReviewLoop, pass *store.HandoffReviewPass, prs []store.HandoffReviewPR, settings ReviewPassSettings) (passPublisher, error) {
+	preset, err := s.passPreset(ctx, l.TaskID)
+	if err != nil {
+		return passPublisher{}, err
+	}
+	module, err := stageModule[ReviewPublisherModule](preset, ReviewPublisherStage)
+	if err != nil {
+		return passPublisher{}, err
+	}
+	return passPublisher{module: module, in: s.stageInput(l, pass.Pass, prs, settings, pass.Checkout), github: s.opts.GitHub}, nil
+}
+
+func (p passPublisher) publish(ctx context.Context, post ReviewPost) (PostedReview, error) {
+	return p.module.Publish(ctx, ReviewPublishInput{ReviewStageInput: p.in, Post: post, GitHub: p.github})
+}
+
+func (p passPublisher) find(ctx context.Context, post ReviewPost) (PostedReview, bool, error) {
+	return p.module.Find(ctx, ReviewPublishInput{ReviewStageInput: p.in, Post: post, GitHub: p.github})
+}

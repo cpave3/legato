@@ -121,6 +121,9 @@ func (s *ReviewPassService) Submit(ctx context.Context, taskID, executionID stri
 	if len(problems) > 0 {
 		return ReviewSubmitResult{}, &ReviewSubmissionError{Problems: problems}
 	}
+	if sub.Findings, err = s.postProcessFindings(ctx, l, loop, pass, prs, sub.Findings); err != nil {
+		return ReviewSubmitResult{}, err
+	}
 	moved, err := s.headsMoved(ctx, pass, prs)
 	// codeeval-ignore lost-errors/log-and-continue: GitHub did not answer: mayWrite's check of the heads before posting decides
 	if err != nil {
@@ -388,6 +391,10 @@ func (s *ReviewPassService) post(ctx context.Context, taskID string) error {
 	if err != nil {
 		return err
 	}
+	publisher, err := s.publisher(ctx, l, pass, prs, reviewer)
+	if err != nil {
+		return err
+	}
 	all, err := s.db.ListHandoffReviewFindings(ctx, taskID)
 	if err != nil {
 		return err
@@ -435,7 +442,7 @@ func (s *ReviewPassService) post(ctx context.Context, taskID string) error {
 				waiting = append(waiting, layer)
 				continue
 			}
-			found, ok, err := s.opts.GitHub.FindReview(ctx, layer.post)
+			found, ok, err := publisher.find(ctx, layer.post)
 			if err != nil {
 				return s.postFailed(ctx, l, loop, pass, layers, err)
 			}
@@ -474,7 +481,7 @@ func (s *ReviewPassService) post(ctx context.Context, taskID string) error {
 			}
 			continue
 		}
-		posted, err := s.opts.GitHub.PostReview(ctx, layer.post)
+		posted, err := publisher.publish(ctx, layer.post)
 		if err != nil {
 			var gh *GitHubError
 			if errors.As(err, &gh) && gh.Status < 500 {
