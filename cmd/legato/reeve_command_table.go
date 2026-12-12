@@ -219,9 +219,14 @@ var legatoCommandClasses = map[string]legatoCommandClass{
 	"auth regenerate": {"never", "Replace the web token"},
 
 	// Settings.
-	"config show":   {"read", "Show the settings"},
-	"config export": {"read", "Export the settings as YAML"},
-	"config import": {"change", "Propose importing settings"},
+	"config show":    {"read", "Show the settings"},
+	"config export":  {"read", "Export the settings as YAML"},
+	"config import":  {"change", "Propose importing settings"},
+	"config search":  {"read", "Search the settings"},
+	"config get":     {"read", "Read a setting, list or entry"},
+	"config explain": {"read", "Explain which value a combined setting takes"},
+	"config set":     {"change", "Propose a change to a setting"},
+	"config reset":   {"change", "Propose resetting a setting or removing an entry"},
 
 	// Legato itself.
 	"restart":        {"risky", "Restart Legato"},

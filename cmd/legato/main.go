@@ -790,6 +790,7 @@ func runServeCmd(args []string) int {
 	defer startMQTT(cfg, db, bus, agentSvc, serveAttention, approvalsRT)()
 	defer startChatBots(cfg, db, triggerCoordinator)()
 	srv.SetSettingsService(wireSettings(db, bus, serveAttention))
+	srv.SetSettingsExplainer(settingsExplainer(cfg, db))
 	srv.SetSettingsMover(settingsMover(db), restartAll)
 	serveReeve := wireReeve(srv, db, agentSvc, bus, approvalsRT.approvals)
 	serveVoice, stopVoice := newVoiceService(cfg, db, tmuxMgr, agentSvc)
@@ -1262,6 +1263,7 @@ func runTUI() int {
 			webReviewPrompt := reviewPrompt
 			webAttention := wireAttention(context.Background(), db, bus, webSrv, reviewSvc, agentSvc, approvalsRT, updates, mainSide, webReviewPrompt, triggerCoordinator)
 			webSrv.SetSettingsService(wireSettings(db, bus, webAttention))
+			webSrv.SetSettingsExplainer(settingsExplainer(cfg, db))
 			webSrv.SetSettingsMover(settingsMover(db), restartAll)
 			webReeve := wireReeve(webSrv, db, agentSvc, bus, approvalsRT.approvals)
 			wireReeveVoice(webSrv, cfg, db, webReeve, agentSvc, voiceSvc)

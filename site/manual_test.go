@@ -72,3 +72,16 @@ func TestSearchShowsTheLinesWithEveryWordFirst(t *testing.T) {
 		t.Fatalf("hits = %+v", hits)
 	}
 }
+
+// A query for a route finds the API page's route rows by what the route is
+// for, and shows them first.
+func TestSearchFindsARouteByWhatItIsFor(t *testing.T) {
+	t.Parallel()
+	hits := Search("usage profile route", 5)
+	if len(hits) == 0 || hits[0].Path != "reference/api" {
+		t.Fatalf("hits: %+v", hits)
+	}
+	if len(hits[0].Lines) == 0 || !strings.Contains(hits[0].Lines[0], "PUT /api/config/lists/") {
+		t.Fatalf("first line: %q", hits[0].Lines)
+	}
+}

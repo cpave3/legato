@@ -54,16 +54,10 @@ func usageReviewerDefaults(ctx context.Context, db *store.Store, repo string, de
 	return defaults, nil
 }
 
-// applyProfileReviewer puts a usage profile's reviewer on the review
-// defaults. A Claude Code reviewer with no account is the profile editor's
-// Default account, so it becomes "default": the pass must not take the
-// profile's author account for it (LEG-715).
+// applyProfileReviewer is service.ApplyProfileReviewer: ExplainReviewer
+// reads the same rule.
 func applyProfileReviewer(defaults service.ReviewPassSettings, r config.UsageProfileReviewer) service.ReviewPassSettings {
-	defaults.Agent, defaults.Tier, defaults.Account, defaults.Model = r.Agent, r.Tier, r.Account, ""
-	if r.Agent == "claude-code" && r.Account == "" {
-		defaults.Account = "default"
-	}
-	return defaults
+	return service.ApplyProfileReviewer(defaults, r)
 }
 
 // withUsageNewWork gives an agent service's options what usage defaults for

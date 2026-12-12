@@ -49,7 +49,10 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | List what needs attention | `GET /api/attention` |  |
 | List what the Attention rail shows, by its settings | `GET /api/attention?view=rail` |  |
 | Dismiss an attention item, as you saw it (`source_revision` from the list) | `POST /api/attention/<id>/dismiss` | `{"expected_revision": "<source_revision>"}` |
+| Find a setting, list or entry by name, with its value and where it comes from | `GET /api/config/search?q=reviewer` |  |
 | Change a setting | `PUT /api/config/settings/<key>` | `{"value": …}` |
+| Change an entry of a settings list, such as a usage profile | `PUT /api/config/lists/<list>/<name>` | `{"value": {…}}` |
+| See which reviewer or agent wins for a repository, and why | `GET /api/config/explain?key=review_passes.reviewer&repo=owner/name` |  |
 | List the workers this Legato hands tasks to | `GET /api/settings/workers` |  |
 | Read what a worker's review passes can do | `GET /api/settings/workers/<instance_id>/review-passes` |  |
 | Hand a task to a worker, with its review passes | `POST /api/tasks/<id>/handoff` | `{"worker": "<instance_id>", "purpose": "make-change", "kind": "new-branch", "branch": "…", "repo": "owner/name", "agent_kind": "claude-code", "review": {"enabled": true, "agent": "codex", "model": "…", "tier": "…", "skill": "…", "max_passes": 3}, "workflow": "…", "hooks_off": ["…"]}` |
@@ -445,6 +448,10 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `PUT` | `/api/config/settings/{key}` | change | Change a setting | `{"value": …}` |
 | `DELETE` | `/api/config/settings/{key}` | change | Reset a setting |  |
 | `GET` | `/api/config/lists` | read | List the settings lists |  |
+| `GET` | `/api/config/search` | read | Search the settings, lists, entries and their fields by name, with values and sources |  |
+| `GET` | `/api/config/describe` | read | Read one setting, list, entry (list/name) or field in full |  |
+| `POST` | `/api/config/check` | read | Check a change to a setting or entry and plan its calls, writing nothing | `{"ref": "usage.profiles/Economy.reviewer", "value": {…}, "action": "set"}` |
+| `GET` | `/api/config/explain` | read | Explain which value a combined setting takes (the reviewer, new work's agent) and why |  |
 | `GET` | `/api/config/move` | read | List the settings that can be moved |  |
 | `POST` | `/api/config/move` | risky | Move settings out of config.yaml |  |
 | `GET` | `/api/config/export` | read | Export the settings |  |
@@ -575,3 +582,26 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/` | read | Load the web UI |  |
 
 The settings routes (`/api/config/settings/{key}`, `/api/config/lists/{list}/{name}`) take each setting's class from the [configuration reference](/legato/reference/configuration/): the class above is the least a change needs.
+
+## Settings lists
+
+Each list of named entries kept beside config.yaml, and the route that saves one of its entries (`DELETE` on the same route removes it). The Reeve's `settings` tool finds and changes them by name.
+
+| List | Key | Class | Save an entry |
+| --- | --- | --- | --- |
+| Claude accounts | `claude_accounts` | risky | `PUT /api/config/lists/claude_accounts/<name>` |
+| Usage profiles | `usage.profiles` | change | `PUT /api/config/lists/usage.profiles/<name>` |
+| Usage rules | `usage.rules` | change | `PUT /api/config/lists/usage.rules/<name>` |
+| Repository defaults | `usage.repositories` | change | `PUT /api/config/lists/usage.repositories/<name>` |
+| Workspaces | `workspaces` | change | `PUT /api/config/lists/workspaces/<name>` |
+| Macros | `macros` | change | `PUT /api/config/lists/macros/<name>` |
+| Claude Code, Codex and Chimera | `adapters` | change | `PUT /api/config/lists/adapters/<name>` |
+| Credentials | `credentials` | risky | `PUT /api/config/lists/credentials/<name>` |
+| Credential sources | `credential_sources` | risky | `PUT /api/config/lists/credential_sources/<name>` |
+| tmux options | `agents.tmux_options` | change | `PUT /api/config/lists/agents.tmux_options/<name>` |
+| Clone hooks | `agents.clone_hooks` | risky | `PUT /api/config/lists/agents.clone_hooks/<name>` |
+| Extra folders | `agents.sandbox.mounts` | risky | `PUT /api/config/lists/agents.sandbox.mounts/<name>` |
+| Pull requests | `pull_requests.rules` | risky | `PUT /api/config/lists/pull_requests.rules/<name>` |
+| Review presets | `review_passes.presets` | change | `PUT /api/config/lists/review_passes.presets/<name>` |
+| Role prompts | `swarm.prompts` | change | `PUT /api/config/lists/swarm.prompts/<name>` |
+| The Reeve's rules | `reeve.rules` | risky | `PUT /api/config/lists/reeve.rules/<name>` |

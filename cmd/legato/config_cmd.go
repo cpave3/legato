@@ -30,7 +30,12 @@ func runConfigShowCmd(args []string) int {
 		return renderCommandError(command, &commandError{Code: "database", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
 	}
 	defer db.Close()
-	settings, err := service.NewSettingsService(db, nil).List(context.Background())
+	settingsSvc := service.NewSettingsService(db, nil)
+	settings, err := settingsSvc.List(context.Background())
+	if err != nil {
+		return renderCommandError(command, commandDomainError(err), jsonMode)
+	}
+	lists, err := settingsSvc.Lists(context.Background())
 	if err != nil {
 		return renderCommandError(command, commandDomainError(err), jsonMode)
 	}
@@ -43,7 +48,49 @@ func runConfigShowCmd(args []string) int {
 		}
 		text.WriteString("\n")
 	}
-	return writeCommandSuccess(command, map[string]any{"settings": settings}, text.String(), jsonMode)
+	shown := shownLists(lists)
+	for _, l := range shown {
+		for _, e := range l.Entries {
+			value, _ := json.Marshal(e.Value)
+			fmt.Fprintf(&text, "%s/%s: %s", l.Key, e.Name, value)
+			if parsed.Present["sources"] {
+				fmt.Fprintf(&text, "  (%s)", entrySourceLabel(e))
+			}
+			text.WriteString("\n")
+		}
+	}
+	return writeCommandSuccess(command, map[string]any{"settings": settings, "lists": shown}, text.String(), jsonMode)
+}
+
+// shownList is a list of named entries as legato config show gives it:
+// every entry's value with its secrets hidden.
+type shownList struct {
+	Key     string                      `json:"key"`
+	Title   string                      `json:"title"`
+	Entries []service.SettingEntryValue `json:"entries"`
+}
+
+func shownLists(lists []service.SettingList) []shownList {
+	out := make([]shownList, 0, len(lists))
+	for _, l := range lists {
+		entries := make([]service.SettingEntryValue, 0, len(l.Entries))
+		for _, e := range l.Entries {
+			e.Value = service.RedactSecrets(e.Value)
+			entries = append(entries, e)
+		}
+		out = append(out, shownList{Key: l.Key, Title: l.Title, Entries: entries})
+	}
+	return out
+}
+
+func entrySourceLabel(e service.SettingEntryValue) string {
+	if e.Source == service.SettingFromFile {
+		return "config.yaml, pinned"
+	}
+	if e.Source == service.SettingFromDatabase {
+		return "set here"
+	}
+	return "built in"
 }
 
 func sourceLabel(s service.SettingValue) string {

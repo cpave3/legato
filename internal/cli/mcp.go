@@ -191,7 +191,7 @@ func MCPToolNames() []string {
 	// request_access is offered only with credentials, reply_case only
 	// with an integration and the knowledge tools only with a knowledge
 	// base; they are named always.
-	for _, always := range []string{"request_access", "reply_case", "submit_review", "submit_brief", "docs", "instance_status", "read_logs", "legato_api", "watch_agent", "unwatch_agent", "list_watches", "work_items", "propose_changes", "restart_legato", "propose_config_edit", "draft_workflow", "request_secret", "legato", "host_shell", "edit_file", "manage_service", "message_reeve", "speak", "knowledge_create", "knowledge_read", "knowledge_search", "knowledge_edit", "knowledge_append",
+	for _, always := range []string{"request_access", "reply_case", "submit_review", "submit_brief", "docs", "instance_status", "read_logs", "legato_api", "settings", "watch_agent", "unwatch_agent", "list_watches", "work_items", "propose_changes", "restart_legato", "propose_config_edit", "draft_workflow", "request_secret", "legato", "host_shell", "edit_file", "manage_service", "message_reeve", "speak", "knowledge_create", "knowledge_read", "knowledge_search", "knowledge_edit", "knowledge_append",
 		"show_knowledge_page", "room_read", "room_replace", "room_replace_section", "room_insert", "room_delete"} {
 		if !listHasName(names, always) {
 			names = append(names, always)

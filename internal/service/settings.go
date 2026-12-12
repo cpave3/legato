@@ -129,6 +129,9 @@ type SettingsService struct {
 	// startedEntries is each list's entries kept here at MarkStarted, as
 	// name to JSON.
 	startedEntries map[string]map[string]string
+	// reference is the configuration reference search reads
+	// (SetReference).
+	reference configReference
 
 	// resolve reads a secret a setting names, to say whether it can be
 	// read; checked keeps each answer for a short while.

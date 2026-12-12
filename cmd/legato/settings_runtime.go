@@ -10,6 +10,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/site"
 )
 
 // processSettings holds this process's settings service for each store:
@@ -24,6 +25,7 @@ func settingsFor(db *store.Store) *service.SettingsService {
 	}
 	s := service.NewSettingsService(db, nil)
 	s.MarkStarted(context.Background())
+	s.SetReference(configReferencePage())
 	// Settings say whether each secret setting's secret can be read.
 	if cfg, err := config.Load(); err == nil {
 		s.SetSecretResolver(settingSecrets(cfg, db))
@@ -84,4 +86,24 @@ func (w wizardSettings) StoreSecret(ctx context.Context, name, value string) (st
 		return "", err
 	}
 	return "legato://" + name, nil
+}
+
+// configReferencePage is the manual's configuration reference, which
+// settings search reads and links to.
+func configReferencePage() string {
+	text, _ := site.Read("reference/configuration")
+	return text
+}
+
+// settingsExplainer explains the settings that combine, with the
+// configuration this process started with (cfg), which its review engine
+// and agent service hold, and the live usage profile for a repository.
+func settingsExplainer(cfg *config.Config, db *store.Store) *service.SettingsExplainer {
+	return service.NewSettingsExplainer(service.SettingsExplainerOptions{
+		Store: db, Settings: settingsFor(db),
+		Started: func() *config.Config { return cfg },
+		Selection: func(ctx context.Context, repo string) (service.UsageSelection, error) {
+			return usageSelection(ctx, db, repo)
+		},
+	})
 }

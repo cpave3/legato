@@ -74,14 +74,17 @@ func Read(p string) (string, bool) {
 // Search finds the pages whose text holds every word of query, ignoring
 // case and small words (a, the, to, …) when others are given, best first:
 // pages with the query as a phrase on a line, its words in the title or
-// description, and lines that hold every word. Each hit has up to five
-// lines, those with every word first; at most limit pages.
+// description, and lines that hold every word. A query that asks for a
+// route (route, api, endpoint) also matches the API's route rows (lines
+// that name /api/…) by its other words, and puts them first. Each hit has
+// up to five lines, those with every word first; at most limit pages.
 func Search(query string, limit int) []Hit {
 	phrase := strings.Join(strings.Fields(strings.ToLower(query)), " ")
 	words := searchWords(phrase)
 	if len(words) == 0 {
 		return nil
 	}
+	subject := routeSubject(words)
 	type scored struct {
 		hit   Hit
 		score int
@@ -93,10 +96,12 @@ func Search(query string, limit int) []Hit {
 		if !containsAll(lower, words) {
 			continue
 		}
-		var phraseLines, allLines, someLines []string
+		var routeLines, phraseLines, allLines, someLines []string
 		for _, line := range strings.Split(text, "\n") {
 			l := strings.ToLower(line)
 			switch {
+			case len(subject) > 0 && strings.Contains(l, "/api/") && containsAll(l, subject):
+				routeLines = append(routeLines, strings.TrimSpace(line))
 			case strings.Contains(l, phrase):
 				phraseLines = append(phraseLines, strings.TrimSpace(line))
 			case containsAll(l, words):
@@ -112,8 +117,8 @@ func Search(query string, limit int) []Hit {
 				meta++
 			}
 		}
-		score := 4*min(len(phraseLines), 5) + 2*min(len(phraseLines)+len(allLines), 5) + 3*meta
-		lines := append(append(phraseLines, allLines...), someLines...)
+		score := 4*min(len(phraseLines), 5) + 2*min(len(phraseLines)+len(allLines), 5) + 3*meta + 6*min(len(routeLines), 3)
+		lines := append(append(append(routeLines, phraseLines...), allLines...), someLines...)
 		if len(lines) > 5 {
 			lines = lines[:5]
 		}
@@ -128,6 +133,27 @@ func Search(query string, limit int) []Hit {
 		}
 	}
 	return hits
+}
+
+// routeWords ask for a route of the API.
+var routeWords = map[string]bool{"route": true, "routes": true, "api": true, "endpoint": true, "endpoints": true}
+
+// routeSubject is what a query asks a route for: its words without the
+// route words, nil when it names no route (or nothing else).
+func routeSubject(words []string) []string {
+	var subject []string
+	asked := false
+	for _, w := range words {
+		if routeWords[w] {
+			asked = true
+			continue
+		}
+		subject = append(subject, w)
+	}
+	if !asked {
+		return nil
+	}
+	return subject
 }
 
 // smallWords are left out of a search that has other words: nearly every
