@@ -1,9 +1,11 @@
 package handofftest
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/cpave3/legato/config"
@@ -132,4 +134,31 @@ func TestAWorkerWithoutTheReviewPresetFeatureIsSentNoPreset(t *testing.T) {
 		t.Fatalf("a preset to a worker without the feature: %v", err)
 	}
 	stillHome(t, main, worker, taskID)
+}
+
+func TestARetriedLoopOpensWithThePresetTheMainChose(t *testing.T) {
+	t.Parallel()
+	presets := newPresetConfig(strictPreset)
+	opts := presetWorker(presets)
+	// The first resolve is the override's check at accept, the second the
+	// loop's opening there, which fails; the retry's succeeds.
+	var calls atomic.Int32
+	opts.Presets = func(ctx context.Context, name string) (service.ResolvedReviewPreset, error) {
+		if calls.Add(1) == 2 {
+			return service.ResolvedReviewPreset{}, errors.New("the preset store is busy")
+		}
+		return presets.resolve(ctx, name)
+	}
+	r := newReviewedHandoff(t, WorkerOptions{ReviewPasses: &opts}, nil, &service.ReviewPassOverride{Preset: "strict"})
+	if calls.Load() < 2 {
+		t.Fatalf("the loop's opening at accept was never tried (%d resolves)", calls.Load())
+	}
+
+	r.tick()
+	if frozen, ok := r.handoffLoop(t).FrozenPreset(); !ok || frozen.Name != "strict" {
+		t.Fatalf("the retried loop froze %+v, want the main's strict", frozen)
+	}
+	if got := r.presetInput(t); got != "strict" {
+		t.Fatalf("the retried run's preset input = %v, want strict", got)
+	}
 }

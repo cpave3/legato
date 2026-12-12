@@ -222,7 +222,7 @@ func (c *HandoffReviewCaller) StartReview(ctx context.Context, taskID string) er
 	if err != nil || !c.applies(h) {
 		return err
 	}
-	return c.openLoop(ctx, h, true, "")
+	return c.openLoop(ctx, h, true, h.ReviewPreset)
 }
 
 // Override checks a main's override against this worker's review passes
@@ -277,7 +277,9 @@ func (c *HandoffReviewCaller) OpenWaiting(ctx context.Context) {
 		}
 		// Logged once until it changes: a default preset that cannot be
 		// used fails every tick until it is fixed.
-		if err := c.openLoop(ctx, h, true, ""); err != nil {
+		// With the preset its main named, kept on the handoff: a loop that
+		// failed to open at accept opens with it now.
+		if err := c.openLoop(ctx, h, true, h.ReviewPreset); err != nil {
 			c.logStep(h.TaskID, fmt.Errorf("opening the loop of handoff %s: %w", h.HandoffID, err))
 		}
 	}
