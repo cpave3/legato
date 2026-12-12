@@ -346,10 +346,11 @@ Run a pure eval with `legato eval run <eval>`, `legato eval run --tag <tag>` for
 
 When a pure eval's subject is `review-loop` (or a workflow that calls it), each trial's loop reviews the case's fixture `pulls` with the variant's review preset, and nothing reaches GitHub:
 
-- The loop's `repo` must be the fixture's. The run names it `eval.<run>/<name>` so it never meets a real loop on the same numbers, and Legato refuses any GitHub call for such a name.
+- The loop's `repo` must be the fixture's. The run names it `eval.<run>/<name>` so it never meets a real loop on the same numbers, and Legato refuses any GitHub call for such a name. Only that trial's own run may open a loop on such a name: any other run is refused with `trial_repo_refused`. A fixture that cannot be read is refused with `fixture_unreadable`.
+- A pure trial's loop needs no reviewer App installed on any repository, since it never calls GitHub.
 - The reviewer works in its own copy of the trial's clone, checked out at each pull request's head.
 - Each review, reply, resolved thread and ready mark is kept on the run page as captured, never posted. A pass's reviews and findings are on its pass step, so a scorer reads them at `steps.pass.effects`, each with `payload.findings` (`title`, `body`, `path`, `line`). The trial still reports the preset its loop opened with; its pass records say the capture publisher stood in for the preset's publisher.
-- The author is scripted: after a pass with blocking findings, each push named for that pass moves its pull request's head, and the next pass starts. With no push for that pass, or at the pass limit, the loop ends stuck at that pass's verdict.
+- The author is scripted: after a pass with blocking findings, each push named for that pass moves its pull request's head, and the next pass starts. With no push for that pass on one of the loop's pull requests, or at the pass limit, the loop ends stuck at that pass's verdict.
 - `agent_author`, `steward` and `brief` are refused in a pure trial; a brief left to your setting is off.
 
 ### On a schedule
