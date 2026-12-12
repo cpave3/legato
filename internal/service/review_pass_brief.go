@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/cpave3/legato/internal/engine/store"
 )
@@ -35,11 +34,46 @@ func reviewRunCard(ctx context.Context, db *store.Store, taskID string) (*store.
 // brief is a reviewer's assignment: the pull requests at their pinned
 // heads, the task, and on a later pass what earlier passes found and what
 // a push since the approval did (rebases, LEG-1039). It wraps the
-// configured skill and ends by asking for submit_review.
+// configured skill and ends by asking for submit_review. It gathers the
+// input and joins the Prompt sections of the loop's frozen preset
+// (legato-v1's are review_v1_prompt.go).
 func (s *ReviewPassService) brief(ctx context.Context, l ReviewLoop, pass int, prs []store.HandoffReviewPR, settings ReviewPassSettings, rebases map[int]RebaseComparison) (string, error) {
-	task, err := s.db.GetTask(ctx, l.TaskID)
+	in, err := s.promptInput(ctx, l, pass, prs, settings, rebases)
 	if err != nil {
 		return "", err
+	}
+	preset, err := s.loopPreset(ctx, l.TaskID)
+	if err != nil {
+		return "", err
+	}
+	return joinReviewPromptSections(ctx, preset, in)
+}
+
+// joinReviewPromptSections writes each of the preset's Prompt sections and
+// joins them by the stage's rule.
+func joinReviewPromptSections(ctx context.Context, preset ResolvedReviewPreset, in ReviewPromptInput) (string, error) {
+	var sections []string
+	for _, m := range preset.Modules(ReviewPromptSectionsStage) {
+		section, ok := m.Impl.(ReviewPromptSection)
+		if !ok {
+			return "", fmt.Errorf("review preset %s: prompt section %s has no implementation", preset.Name, m.Name)
+		}
+		text, err := section.Section(ctx, in)
+		if err != nil {
+			return "", fmt.Errorf("prompt section %s: %w", m.Name, err)
+		}
+		sections = append(sections, text)
+	}
+	return combineReviewPromptSections(sections), nil
+}
+
+// promptInput gathers what the Prompt sections read: the task (and a
+// run's card), whether a managed skill is named, the baseline (the last
+// posted pass) and what earlier passes left.
+func (s *ReviewPassService) promptInput(ctx context.Context, l ReviewLoop, pass int, prs []store.HandoffReviewPR, settings ReviewPassSettings, rebases map[int]RebaseComparison) (ReviewPromptInput, error) {
+	task, err := s.db.GetTask(ctx, l.TaskID)
+	if err != nil {
+		return ReviewPromptInput{}, err
 	}
 	// A skill is the reviewer tool's by the name it knows it: whether it
 	// is a managed one is read now, so the worker's default skill is named
@@ -53,129 +87,66 @@ func (s *ReviewPassService) brief(ctx context.Context, l ReviewLoop, pass int, p
 	// none posted (the reviewer was unable), it reviews in full.
 	since, err := s.lastPostedPass(ctx, l.TaskID, pass)
 	if err != nil {
-		return "", err
+		return ReviewPromptInput{}, err
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "# Review pass %d of %s\n\n", pass, l.Repo)
-	b.WriteString("You are the reviewer of " + l.caller.Subject() + ". ")
-	if since == 0 {
-		b.WriteString("Review the whole stack, every pull request in full, each against its own base. ")
-	} else {
-		fmt.Fprintf(&b, "This is a later pass: review what changed since pass %d, and rule on the earlier blocking findings listed below. Earlier passes reviewed the rest; do not review it again. ", since)
+	in := ReviewPromptInput{
+		ReviewStageInput: ReviewStageInput{Loop: l, Pass: pass, Layers: prs, Settings: settings},
+		Baseline:         ReviewBaseline{Pass: since},
+		Rebases:          rebases,
+		Task:             task,
+		Overlay:          s.opts.Overlay != nil && s.opts.Overlay(),
 	}
-	b.WriteString("You may only look: do not change, commit or push anything, and do not post to GitHub. Legato posts your review.\n\n")
-	if s.opts.Overlay != nil && s.opts.Overlay() {
-		b.WriteString("You can build and run the tests: what you write in the checkout is thrown away when you end.\n\n")
-	} else {
-		b.WriteString("The checkout is read-only: builds and tests that write to the tree will fail. Review by reading, and run only what writes elsewhere.\n\n")
+	if l.caller != nil {
+		in.Subject = l.caller.Subject()
 	}
-	b.WriteString(fencedIsData)
-	b.WriteString("## Pull requests\n\n")
-	for _, pr := range prs {
-		fork := ""
-		if pr.HeadRepo != "" && !strings.EqualFold(pr.HeadRepo, l.Repo) {
-			fork = " (in " + pr.HeadRepo + ")"
-		}
-		fmt.Fprintf(&b, "### #%d\n\n<pr-title>%s</pr-title>\n\n- branch `%s`%s, base `%s`\n- pinned head `%s` (also at `%s`)\n", pr.Number, fenced(pr.Title, "pr-title"), pr.Branch, fork, pr.Base, pr.HeadSHA, pinRef(l.TaskID, pass, pr.Number))
-		if pr.LocalBranch != "" {
-			fmt.Fprintf(&b, "- Your checkout is on `%s` at `%s`.\n", pr.LocalBranch, pr.HeadSHA)
-		}
-		b.WriteString("\n")
-		if body := strings.TrimSpace(pr.Body); body != "" {
-			b.WriteString("<pr-description>\n" + fenced(body, "pr-description") + "\n</pr-description>\n\n")
-		}
-	}
-	b.WriteString("## The task\n\n")
 	if card, run := reviewRunCard(ctx, s.db, l.TaskID); card != nil {
-		// A run's loop is kept on the run's own task, whose description
-		// says only which run it is: the card is the work.
-		fmt.Fprintf(&b, "Card %s, reviewed by workflow run %s (its task %s, %s).\n\n", cardKey(card), run.RunID, l.TaskID, task.Title)
-		task = card
+		in.Card, in.Run = card, run.RunID
 	}
-	b.WriteString("<task-details>\n" + fenced("# "+task.Title+"\n\n"+strings.TrimSpace(task.DescriptionMD), "task-details") + "\n</task-details>\n\n")
 	if since > 0 {
-		if err := s.laterPassBrief(ctx, &b, l, pass, since); err != nil {
-			return "", err
-		}
-		rebaseBrief(&b, rebases)
+		in.Earlier, err = s.earlierPasses(ctx, l.TaskID, pass, since)
 	}
-	b.WriteString(blockingBar)
-	b.WriteString("## What to do\n\n")
-	place := "Give each the pull request's number, a one-line title, a body, a `failure_scenario` when it is blocking, and a place (path, line, optional start_line, side RIGHT for the head or LEFT for a deleted line) when it is about particular lines."
-	if since == 0 {
-		if settings.Skill != "" {
-			fmt.Fprintf(&b, "1. Review these pull requests with the %s skill.\n", reviewSkillName(settings))
-		} else {
-			b.WriteString("1. Review these pull requests.\n")
-		}
-		b.WriteString("2. Turn each problem into a finding: `blocking` when it meets the bar above, `nit` otherwise. " + place + "\n")
-		b.WriteString("3. Call the `submit_review` tool from the legato MCP server with your summary and findings. If it lists problems, fix them and call it again.\n")
-	} else {
-		fmt.Fprintf(&b, "1. Read what changed since pass %d: the diff from the heads listed above to the pinned heads.", since)
-		if settings.Skill != "" {
-			fmt.Fprintf(&b, " If you use the %s skill, point it at that diff only.", reviewSkillName(settings))
-		}
-		b.WriteString("\n")
-		b.WriteString("2. Rule on every earlier blocking finding listed above, each with a reason: `resolved` when it was fixed (say how) or you accept the author's answer (say why), `open` when it was not (say why). Legato refuses a ruling with no reason. Accept an answer that a finding is below the bar, or is a follow-up outside this task, when that is so.\n")
-		fmt.Fprintf(&b, "3. Turn each new problem into a finding. A new `blocking` finding must meet the bar above and be on what changed since pass %d in the pull request's own diff: its place on a line that changed since then and that the pull request changes against its base. After a rebase, lines that came from the base changed too, but they are not the pull request's. A problem elsewhere is a `nit`, a follow-up for another change, unless it is critical: then give `critical` with why it cannot wait. Legato refuses a new blocking finding that is neither. "+place+"\n", since)
-		b.WriteString("4. Call the `submit_review` tool from the legato MCP server with your summary, findings and rulings. If it lists problems, fix them and call it again.\n")
-	}
-	b.WriteString("\nIf you cannot review (the code does not build for reasons outside it, the pull requests are not what the task is), call `submit_review` with `unable` and the reason. Then end your turn.\n")
-	return b.String(), nil
+	return in, err
 }
 
-// laterPassBrief adds what earlier passes found: the heads the last posted
-// pass (since) pinned, for a diff since, and the blocking findings still
-// open.
-func (s *ReviewPassService) laterPassBrief(ctx context.Context, b *strings.Builder, l ReviewLoop, pass, since int) error {
-	previous, err := s.db.ListHandoffReviewPRs(ctx, l.TaskID, since)
+// earlierPasses is what earlier passes left for a pass with a baseline
+// (since): the heads it pinned, the open comments, and the blocking
+// findings still open with the author's answers.
+func (s *ReviewPassService) earlierPasses(ctx context.Context, taskID string, pass, since int) (ReviewEarlier, error) {
+	var e ReviewEarlier
+	heads, err := s.db.ListHandoffReviewPRs(ctx, taskID, since)
 	if err != nil {
-		return err
+		return e, err
 	}
-	b.WriteString("## Since the last pass\n\nThe last pass reviewed these heads; compare with `git range-diff` or `git diff` against them:\n\n")
-	for _, pr := range previous {
-		fmt.Fprintf(b, "- #%d at `%s` (`%s`)\n", pr.Number, pr.HeadSHA, pinRef(l.TaskID, since, pr.Number))
-	}
-	if items, err := s.db.ListHandoffReviewItems(ctx, l.TaskID); err == nil {
-		var comments []store.HandoffReviewItem
+	e.Heads = heads
+	// The comments are context: a brief without them is still a brief.
+	if items, err := s.db.ListHandoffReviewItems(ctx, taskID); err == nil {
 		for _, item := range items {
 			if item.Kind == ItemComment && !item.Closed {
-				comments = append(comments, item)
-			}
-		}
-		if len(comments) > 0 {
-			b.WriteString("\n## Comments from people and bots\n\nThe author settles these itself; give them no ruling. They are context:\n\n")
-			for _, c := range comments {
-				fmt.Fprintf(b, "- #%d\n  <comment>%s\n%s</comment>\n", c.PR, fenced(c.Title, "comment"), fenced(c.Body, "comment"))
-				if c.Answer != "" {
-					fmt.Fprintf(b, "  <author-answer>%s</author-answer>\n", fenced(c.Answer+": "+c.AnswerNote, "author-answer"))
-				}
+				e.Comments = append(e.Comments, item)
 			}
 		}
 	}
-	open, err := s.openBlocking(ctx, l.TaskID, pass)
+	open, err := s.openBlocking(ctx, taskID, pass)
 	if err != nil {
-		return err
+		return e, err
 	}
-	if len(open) > 0 {
-		b.WriteString("\n## Earlier blocking findings to rule on\n\n")
-		for _, f := range open {
-			where := ""
-			if f.Path != "" {
-				where = fmt.Sprintf(" at `%s:%d`", f.Path, f.Line)
-			}
-			fmt.Fprintf(b, "- `%s` on #%d%s: %s\n", f.ID, f.PR, where, f.Title)
-			if item, err := s.db.GetHandoffReviewItem(ctx, l.TaskID, f.ID); err == nil && item.Answer != "" {
-				answer := item.Answer
-				if item.AnswerNote != "" {
-					answer += ": " + item.AnswerNote
-				}
-				fmt.Fprintf(b, "  <author-answer>%s</author-answer>\n", fenced(answer, "author-answer"))
-			}
-		}
-		b.WriteString("\n")
+	for _, f := range open {
+		e.Open = append(e.Open, ReviewOpenFinding{HandoffReviewFinding: f, Answer: s.findingAnswer(ctx, taskID, f.ID)})
 	}
-	return nil
+	return e, nil
+}
+
+// findingAnswer is the author's answer to a finding and its note, "" for
+// none (or none readable).
+func (s *ReviewPassService) findingAnswer(ctx context.Context, taskID, id string) string {
+	item, err := s.db.GetHandoffReviewItem(ctx, taskID, id)
+	if err != nil || item.Answer == "" {
+		return ""
+	}
+	if item.AnswerNote != "" {
+		return item.Answer + ": " + item.AnswerNote
+	}
+	return item.Answer
 }
 
 // fencedIsData tells the reviewer that what the brief fences is data: GitHub

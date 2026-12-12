@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/cpave3/legato/internal/engine/store"
 )
 
 // reviewStageFixture is one input for every review stage, which the
@@ -39,11 +41,41 @@ func reviewDeterminismFixture() reviewStageFixture {
 		Widening:   ReviewWideningInput{ReviewStageInput: base, Baseline: ReviewBaseline{Pass: 1}},
 		Files:      ReviewFileInput{ReviewStageInput: base, Baseline: ReviewBaseline{Pass: 1}},
 		Partition:  ReviewPartitionInput{ReviewStageInput: base},
-		Prompt:     ReviewPromptInput{ReviewStageInput: base, Group: ReviewGroup{Name: "all"}, Baseline: ReviewBaseline{Pass: 1}},
+		Prompt:     reviewPromptFixture(base),
 		Runner:     ReviewRunnerInput{ReviewStageInput: base, Group: ReviewGroup{Name: "all"}, Brief: "# Review pass 2\n"},
 		Submission: ReviewSubmissionInput{ReviewStageInput: base, Baseline: ReviewBaseline{Pass: 1}},
 		Findings:   ReviewFindingsInput{ReviewStageInput: base},
 		Publish:    ReviewPublishInput{ReviewStageInput: base},
+	}
+}
+
+// reviewPromptFixture is a later pass's Prompt input with something for
+// every legato-v1 section to write: two layers, a run's card, comments,
+// an answered finding and two rebases.
+func reviewPromptFixture(base ReviewStageInput) ReviewPromptInput {
+	base.Layers = []store.HandoffReviewPR{
+		{Number: 7, Title: "Add widgets", Branch: "widgets", Base: "main", HeadSHA: "aaa", Body: "Adds them."},
+		{Number: 8, Title: "Use widgets", Branch: "use", Base: "widgets", HeadSHA: "bbb", HeadRepo: "fork/widgets", LocalBranch: "use"},
+	}
+	base.Settings.Skill = "review"
+	return ReviewPromptInput{
+		ReviewStageInput: base,
+		Group:            ReviewGroup{Name: "all"},
+		Baseline:         ReviewBaseline{Pass: 1},
+		Rebases: map[int]RebaseComparison{
+			8: {Why: "a patch changed", RangeDiff: "1: abc ! 1: def"},
+			7: {Same: true},
+		},
+		Task:    &store.Task{ID: "loop-1", Title: "Review run wr-1"},
+		Card:    &store.Task{ID: "card-1", Title: "Widgets", DescriptionMD: "Make widgets."},
+		Run:     "wr-1",
+		Subject: "a pull request on GitHub",
+		Earlier: ReviewEarlier{
+			Heads:    []store.HandoffReviewPR{{Number: 7, HeadSHA: "a0"}, {Number: 8, HeadSHA: "b0"}},
+			Comments: []store.HandoffReviewItem{{PR: 7, Title: "Typo", Body: "In the README.", Answer: "fixed", AnswerNote: "done"}},
+			Open: []ReviewOpenFinding{{HandoffReviewFinding: store.HandoffReviewFinding{ID: "f-1", PR: 8, Title: "Leaks", Path: "a.go", Line: 3},
+				Answer: "disagree: it is closed"}},
+		},
 	}
 }
 

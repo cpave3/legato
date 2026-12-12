@@ -304,8 +304,38 @@ type ReviewPromptInput struct {
 	Files    ReviewFileAnnotations
 	// Rebases are the Skip stage's comparisons, by pull request.
 	Rebases map[int]RebaseComparison
-	// Task is the loop's task (the card), nil when it is gone.
+	// Task is the loop's own task, nil when it is gone.
 	Task *store.Task
+	// Card is the board card a workflow run's loop reviews for, which the
+	// brief gives in Task's place, and Run that run's ID; nil and ""
+	// for a handoff's loop or a run's with no card.
+	Card *store.Task
+	Run  string
+	// Subject is what the loop reviews, in its caller's words.
+	Subject string
+	// Overlay says the reviewer's checkout takes writes it throws away;
+	// false, it is read-only.
+	Overlay bool
+	// Earlier is what passes up to the baseline left; empty on a pass
+	// with no baseline.
+	Earlier ReviewEarlier
+}
+
+// ReviewEarlier is what earlier passes left for a pass with a baseline:
+// the heads the baseline pinned, the open comments from people and bots,
+// and the earlier blocking findings still open, each with the author's
+// answer ("" for none).
+type ReviewEarlier struct {
+	Heads    []store.HandoffReviewPR
+	Comments []store.HandoffReviewItem
+	Open     []ReviewOpenFinding
+}
+
+// ReviewOpenFinding is an earlier blocking finding still open, with the
+// author's answer and its note as the brief gives them ("" for none).
+type ReviewOpenFinding struct {
+	store.HandoffReviewFinding
+	Answer string
 }
 
 // ReviewPromptSection is a Prompt sections module: one section of the
