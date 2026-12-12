@@ -1,6 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { MemoryRouter, useLocation } from "react-router-dom"
+import { useQueryClient } from "@tanstack/react-query"
+import { renderWithQueryClient } from "../../test/renderWithQueryClient"
+import { queryKeys } from "../../lib/query"
 import { RunWorkflowDialog } from "../RunWorkflowDialog"
 import type { WorkflowDefinition } from "../../lib/workflow"
 
@@ -172,7 +175,12 @@ describe("RunWorkflowDialog", () => {
     }
     const serve = (presets: () => Promise<unknown>) => mockFetch.mockImplementation((url: string) =>
       String(url).includes("/api/settings/review-presets") ? presets() : Promise.resolve({ ok: true, json: async () => ({ run: { id: "wr-1" } }) }))
-    const open = () => render(<MemoryRouter><RunWorkflowDialog definition={reviewLoop} repositories={[]} initialValues={{ repo: "o/r", pr_number: "7" }} readOnlyInputs={["repo", "pr_number"]} onClose={() => {}} /></MemoryRouter>)
+    // Refresh is what settings_changed does to the presets' query.
+    function Refresh() {
+      const client = useQueryClient()
+      return <button type="button" onClick={() => void client.invalidateQueries({ queryKey: queryKeys.reviewPresets("") })}>Refresh presets</button>
+    }
+    const open = () => renderWithQueryClient(<MemoryRouter><RunWorkflowDialog definition={reviewLoop} repositories={[]} initialValues={{ repo: "o/r", pr_number: "7" }} readOnlyInputs={["repo", "pr_number"]} onClose={() => {}} /><Refresh /></MemoryRouter>)
     const started = () => mockFetch.mock.calls.find(([url]) => String(url).includes("/run"))
 
     it("offers the usable presets with the default selected, and starts with the one chosen", async () => {
@@ -181,6 +189,30 @@ describe("RunWorkflowDialog", () => {
       const picker = await screen.findByRole("combobox", { name: "preset" }) as HTMLSelectElement
       expect(Array.from(picker.options).map(o => o.textContent)).toEqual(["legato-v1 (default)", "strict"])
       expect(picker.value).toBe("")
+      fireEvent.change(picker, { target: { value: "strict" } })
+      fireEvent.click(screen.getByRole("button", { name: "Start" }))
+      await waitFor(() => expect(started()).toBeTruthy())
+      expect(JSON.parse(started()![1].body).inputs.preset).toBe("strict")
+    })
+
+    it("follows the presets' query, so a settings change reaches it", async () => {
+      let presets = listing.presets.slice(0, 1)
+      serve(async () => ({ ok: true, json: async () => ({ ...listing, presets }) }))
+      open()
+      const picker = await screen.findByRole("combobox", { name: "preset" }) as HTMLSelectElement
+      expect(Array.from(picker.options).map(o => o.textContent)).toEqual(["legato-v1 (default)"])
+      presets = listing.presets
+      fireEvent.click(screen.getByRole("button", { name: "Refresh presets" }))
+      await waitFor(() => expect(Array.from(picker.options).map(o => o.textContent)).toEqual(["legato-v1 (default)", "strict"]))
+    })
+
+    it("does not offer a default that cannot be used, and says why", async () => {
+      serve(async () => ({ ok: true, json: async () => ({ ...listing, default: "broken" }) }))
+      open()
+      const picker = await screen.findByRole("combobox", { name: "preset" }) as HTMLSelectElement
+      expect(Array.from(picker.options).map(o => [o.textContent, o.disabled])).toEqual([["Choose a preset", true], ["legato-v1", false], ["strict", false]])
+      expect(picker.value).toBe("")
+      expect(screen.getByRole("alert").textContent).toBe("The default preset broken cannot be used: extends nowhere")
       fireEvent.change(picker, { target: { value: "strict" } })
       fireEvent.click(screen.getByRole("button", { name: "Start" }))
       await waitFor(() => expect(started()).toBeTruthy())

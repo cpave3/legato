@@ -17,6 +17,7 @@ import (
 type ReviewPresets interface {
 	Listing(ctx context.Context) (service.ReviewPresetListing, error)
 	SaveYAML(ctx context.Context, name, text, by string) error
+	CreateYAML(ctx context.Context, name, text, by string) error
 	Delete(ctx context.Context, name string) error
 }
 
@@ -44,9 +45,11 @@ func (s *Server) reviewPresetsHandler() http.HandlerFunc {
 }
 
 // reviewPresetHandler serves PUT /api/settings/review-presets/{name}
-// {yaml}, which saves a preset written as YAML and answers it as listed,
-// and DELETE, which removes a saved one. A refusal says why: 409 for a
-// preset config.yaml gives, 400 for one that could not be used.
+// {yaml}, which saves a preset written as YAML and answers it as listed
+// (with If-None-Match: *, only a new one: a saved preset of the name is
+// 409), and DELETE, which removes a saved one. A refusal says why: 409 for
+// a preset config.yaml gives, 400 for one that could not be used; any
+// other failure is 500.
 func (s *Server) reviewPresetHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if s.reviewPresets == nil {
@@ -64,7 +67,11 @@ func (s *Server) reviewPresetHandler() http.HandlerFunc {
 				s.writeError(w, http.StatusBadRequest, "want {\"yaml\": \"…\"}")
 				return
 			}
-			err = s.reviewPresets.SaveYAML(r.Context(), name, *req.YAML, "web")
+			save := s.reviewPresets.SaveYAML
+			if r.Header.Get("If-None-Match") == "*" {
+				save = s.reviewPresets.CreateYAML
+			}
+			err = save(r.Context(), name, *req.YAML, "web")
 		case http.MethodDelete:
 			err = s.reviewPresets.Delete(r.Context(), name)
 		default:
@@ -75,11 +82,14 @@ func (s *Server) reviewPresetHandler() http.HandlerFunc {
 		case errors.Is(err, store.ErrNotFound):
 			s.writeError(w, http.StatusNotFound, "no saved review preset named "+name)
 			return
-		case errors.Is(err, config.ErrEntryPinned):
+		case errors.Is(err, config.ErrEntryPinned), errors.Is(err, service.ErrReviewPresetExists):
 			s.writeError(w, http.StatusConflict, err.Error())
 			return
-		case err != nil:
+		case errors.Is(err, service.ErrReviewPresetInvalid), errors.Is(err, service.ErrReviewPresetNotFound):
 			s.writeError(w, http.StatusBadRequest, err.Error())
+			return
+		case err != nil:
+			s.writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 		s.broadcastSettingsChanged()

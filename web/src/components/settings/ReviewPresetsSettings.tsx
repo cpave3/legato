@@ -121,14 +121,15 @@ function NewPreset({ baseUrl, onCancel, onSaved }: { baseUrl: string; onCancel: 
     <label className="block text-xs text-lw-text-2">Name
       <input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} className={`mt-1 ${fieldClass}`} placeholder="strict" />
     </label>
-    <PresetEditor baseUrl={baseUrl} name={name.trim()} label="New preset as YAML" initial={starter} onCancel={onCancel} onSaved={() => onSaved(name.trim())} />
+    <PresetEditor baseUrl={baseUrl} name={name.trim()} label="New preset as YAML" initial={starter} create onCancel={onCancel} onSaved={() => onSaved(name.trim())} />
   </div>
 }
 
 // PresetEditor is a preset's YAML and Save: a refusal shows the server's
-// reason, and the text stays to be fixed.
-function PresetEditor({ baseUrl, name, label, initial, onCancel, onSaved }: {
-  baseUrl: string; name: string; label: string; initial: string; onCancel: () => void; onSaved: () => void
+// reason, and the text stays to be fixed. A new preset (create) never
+// replaces a saved one of its name.
+function PresetEditor({ baseUrl, name, label, initial, create = false, onCancel, onSaved }: {
+  baseUrl: string; name: string; label: string; initial: string; create?: boolean; onCancel: () => void; onSaved: () => void
 }) {
   const [text, setText] = useState(initial)
   const [error, setError] = useState("")
@@ -137,7 +138,7 @@ function PresetEditor({ baseUrl, name, label, initial, onCancel, onSaved }: {
     setSaving(true)
     setError("")
     try {
-      await saveReviewPreset(baseUrl, name, text)
+      await saveReviewPreset(baseUrl, name, text, { create })
       onSaved()
     } catch (reason) {
       setError(couldNot(`save ${name}`, reason))

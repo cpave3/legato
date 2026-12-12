@@ -1,7 +1,11 @@
 package server
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -41,6 +45,12 @@ func TestReviewPresetsAreListedSavedAsYAMLAndDeleted(t *testing.T) {
 	if status := serveJSON(t, srv, http.MethodPut, path+"/strict", `{"yaml":"extends: legato-v1\n"}`, &refused); status != http.StatusConflict {
 		t.Fatalf("config.yaml's preset saved over: %d %+v", status, refused)
 	}
+	if status := serveJSON(t, srv, http.MethodPut, path+"/mine", `{"yaml":"stages: ["}`, &refused); status != http.StatusBadRequest || !strings.Contains(refused.Error, "YAML") {
+		t.Fatalf("not YAML: %d %+v", status, refused)
+	}
+	if status := serveJSON(t, srv, http.MethodPut, path+"/legato-v1", `{"yaml":"extends: strict\n"}`, &refused); status != http.StatusBadRequest {
+		t.Fatalf("a built-in's name: %d %+v", status, refused)
+	}
 	if status := serveJSON(t, srv, http.MethodPut, path+"/mine", `{}`, &refused); status != http.StatusBadRequest {
 		t.Fatalf("no yaml: %d %+v", status, refused)
 	}
@@ -66,6 +76,76 @@ func TestReviewPresetsAreListedSavedAsYAMLAndDeleted(t *testing.T) {
 	serveJSON(t, srv, http.MethodGet, path, "", &listed)
 	if len(listed.Presets) != 2 {
 		t.Fatalf("after deleting: %+v", listed.Presets)
+	}
+}
+
+// createPreset is PUT …/{name} with If-None-Match: *, which only creates.
+func createPreset(t *testing.T, srv *Server, name, body string, into any) int {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPut, "/api/settings/review-presets/"+name, strings.NewReader(body))
+	req.Header.Set("If-None-Match", "*")
+	srv.Handler().ServeHTTP(rec, req)
+	if into != nil {
+		if err := json.Unmarshal(rec.Body.Bytes(), into); err != nil {
+			t.Fatalf("PUT %s: %v in %q", name, err, rec.Body.String())
+		}
+	}
+	return rec.Code
+}
+
+func TestAddingAReviewPresetNeverReplacesASavedOne(t *testing.T) {
+	t.Parallel()
+	srv := reviewPresetsServer(t)
+	const path = "/api/settings/review-presets"
+
+	var saved service.ReviewPresetListed
+	if status := createPreset(t, srv, "mine", `{"yaml":"description: First\nextends: legato-v1\n"}`, &saved); status != http.StatusOK || saved.Name != "mine" {
+		t.Fatalf("creating mine: %d %+v", status, saved)
+	}
+	var refused struct {
+		Error string `json:"error"`
+	}
+	for _, name := range []string{"mine", "MINE"} {
+		if status := createPreset(t, srv, name, `{"yaml":"description: Second\nextends: legato-v1\n"}`, &refused); status != http.StatusConflict || !strings.Contains(refused.Error, "already") {
+			t.Fatalf("creating %s again: %d %+v", name, status, refused)
+		}
+	}
+	var listed service.ReviewPresetListing
+	serveJSON(t, srv, http.MethodGet, path, "", &listed)
+	if p := listed.Presets[len(listed.Presets)-1]; p.Name != "mine" || p.Description != "First" {
+		t.Fatalf("mine was replaced: %+v", p)
+	}
+	// config.yaml's is refused as before.
+	if status := createPreset(t, srv, "strict", `{"yaml":"extends: legato-v1\n"}`, &refused); status != http.StatusConflict {
+		t.Fatalf("creating config.yaml's strict: %d %+v", status, refused)
+	}
+	// Saving without the header edits it.
+	if status := serveJSON(t, srv, http.MethodPut, path+"/mine", `{"yaml":"description: Edited\nextends: legato-v1\n"}`, &saved); status != http.StatusOK || saved.Description != "Edited" {
+		t.Fatalf("editing mine: %d %+v", status, saved)
+	}
+}
+
+// failingPresets fails as a store would.
+type failingPresets struct{ ReviewPresets }
+
+func (failingPresets) SaveYAML(context.Context, string, string, string) error {
+	return errors.New("database is locked")
+}
+func (failingPresets) CreateYAML(context.Context, string, string, string) error {
+	return errors.New("database is locked")
+}
+func (failingPresets) Delete(context.Context, string) error { return errors.New("database is locked") }
+
+func TestAReviewPresetThatCannotBeSavedForAnotherReasonIsAServerError(t *testing.T) {
+	t.Parallel()
+	srv := New(nil, nil, nil, ":0")
+	srv.SetReviewPresets(failingPresets{})
+	if status := serveJSON(t, srv, http.MethodPut, "/api/settings/review-presets/mine", `{"yaml":"extends: legato-v1\n"}`, nil); status != http.StatusInternalServerError {
+		t.Fatalf("save: %d", status)
+	}
+	if status := serveJSON(t, srv, http.MethodDelete, "/api/settings/review-presets/mine", "", nil); status != http.StatusInternalServerError {
+		t.Fatalf("delete: %d", status)
 	}
 }
 

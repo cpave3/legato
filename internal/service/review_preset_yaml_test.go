@@ -86,18 +86,38 @@ func TestSavingAReviewPresetAsYAML(t *testing.T) {
 		"unknown key": {"extends: legato-v1\nstage: {}\n", `unknown field "stage"`},
 	}
 	for label, c := range refusals {
-		if err := catalog.SaveYAML(ctx, "other", c.text, "test"); err == nil || !strings.Contains(err.Error(), c.want) {
-			t.Errorf("%s: err = %v, want %q", label, err, c.want)
+		if err := catalog.SaveYAML(ctx, "other", c.text, "test"); !errors.Is(err, ErrReviewPresetInvalid) || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: err = %v, want ErrReviewPresetInvalid with %q", label, err, c.want)
 		}
 	}
 	if err := catalog.SaveYAML(ctx, "strict", "extends: legato-v1\n", "test"); !errors.Is(err, config.ErrEntryPinned) {
 		t.Fatalf("config.yaml's preset saved over: err = %v", err)
 	}
-	if err := catalog.SaveYAML(ctx, "legato-v1", "extends: strict\n", "test"); err == nil || !strings.Contains(err.Error(), "reserved") {
+	if err := catalog.SaveYAML(ctx, "legato-v1", "extends: strict\n", "test"); !errors.Is(err, ErrReviewPresetInvalid) || !strings.Contains(err.Error(), "reserved") {
 		t.Fatalf("a built-in preset saved over: err = %v", err)
 	}
 	if l, _ := catalog.Listing(ctx); len(l.Presets) != 3 {
 		t.Fatalf("a refused preset was kept: %+v", l.Presets)
+	}
+}
+
+func TestCreatingAReviewPresetNeverReplacesASavedOne(t *testing.T) {
+	t.Parallel()
+	catalog := yamlCatalog(t, "review_passes:\n  presets: [{name: strict, extends: legato-v1}]\n")
+	ctx := context.Background()
+	if err := catalog.CreateYAML(ctx, "mine", "description: First\nextends: legato-v1\n", "test"); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"mine", " Mine "} {
+		if err := catalog.CreateYAML(ctx, name, "description: Second\nextends: legato-v1\n", "test"); !errors.Is(err, ErrReviewPresetExists) || !strings.Contains(err.Error(), "mine") {
+			t.Fatalf("CreateYAML(%q) again: err = %v", name, err)
+		}
+	}
+	if l, _ := catalog.Listing(ctx); listedPreset(t, l, "mine").Description != "First" {
+		t.Fatalf("mine was replaced: %+v", l.Presets)
+	}
+	if err := catalog.CreateYAML(ctx, "strict", "extends: legato-v1\n", "test"); !errors.Is(err, config.ErrEntryPinned) {
+		t.Fatalf("config.yaml's preset: err = %v", err)
 	}
 }
 
