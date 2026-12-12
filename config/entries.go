@@ -49,6 +49,7 @@ var entryListDefs = []EntryList{
 	{Key: "agents.clone_hooks", Title: "Clone hooks", Class: ClassRisky, Mode: ModeLive, NameField: "repo"},
 	{Key: "agents.sandbox.mounts", Title: "Extra folders", Class: ClassRisky, Mode: ModeRestart, NameField: "path"},
 	{Key: "pull_requests.rules", Title: "Pull requests", Class: ClassRisky, Mode: ModeLive, NameField: "match"},
+	{Key: "review_passes.presets", Title: "Review presets", Class: ClassChange, Mode: ModeLive, NameField: "name"},
 	{Key: "swarm.prompts", Title: "Role prompts", Class: ClassChange, Mode: ModeRestart},
 	{Key: "reeve.rules", Title: "The Reeve's rules", Class: ClassRisky, Mode: ModeLive, NameField: "pattern", OwnRule: true, Ordered: true},
 }

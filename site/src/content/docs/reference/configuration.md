@@ -903,6 +903,33 @@ review_passes:
   counted_bots: ["cubic-dev-ai[bot]"]
 ```
 
+#### Review presets
+
+A review preset names the review modules a review pass runs, stage by stage. Legato has built-in presets, and you can add your own in `config.yaml` or in Settings › Review passes › Presets.
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `review_passes.preset` | string | `legato-v1` | The preset a review loop opens with when it names none. Empty means `legato-v1`. Applies to loops that open after the change. |
+| `review_passes.presets[].name` | string | required | The preset's name. It may not be a built-in preset's name: `legato-v1`, `scoped`, `scoped+fingerprints`, `scoped+groups` or `scoped+nits`. Names ignore case, and each is given once. |
+| `review_passes.presets[].description` | string | none | One line that says what the preset is for. |
+| `review_passes.presets[].extends` | string | none | Another preset, built in or your own. The preset starts from that one; a stage it gives replaces that whole stage. A preset may not extend itself, directly or through others. |
+| `review_passes.presets[].stages` | map | none | The modules of each stage it gives. The keys are `skip`, `baseline`, `widening`, `annotators`, `partition`, `prompt`, `runner`, `rules`, `post_processors` and `publisher`; any other key is refused. A stage is one module or a list of them. |
+| `review_passes.presets[].stages.<stage>[].module` | string | required | A module, written as its name alone or as `{module, options}`. |
+| `review_passes.presets[].stages.<stage>[].options` | map | none | The module's options. |
+
+```yaml
+review_passes:
+  preset: strict
+  presets:
+    - name: strict
+      extends: legato-v1
+      description: legato-v1, reviewed by a stronger rule set
+      stages:
+        rules: [shape, placement, since-last-pass, rulings]
+```
+
+A preset saved in Settings may not take the name of one in `config.yaml`. When `config.yaml` loads, Legato checks only a preset's shape: its name, its stage keys and its `extends`. Whether each module exists and takes its options is not checked yet: that comes with the review preset catalog.
+
 ### Named Claude usage accounts
 
 `claude_accounts` is a named entry list in Settings › Usage › Accounts. It applies at restart and leaves the existing default login unchanged.
