@@ -55,7 +55,9 @@ func (s *ReviewPassService) configFingerprint(ctx context.Context, preset Resolv
 	if settings.Skill == "" || s.opts.SkillHash == nil {
 		return fp
 	}
-	hash, err := s.opts.SkillHash(ctx, settings)
+	// The copy hashed is the one the reviewer is given, so whether the
+	// skill is a managed one is read as its brief reads it.
+	hash, err := s.opts.SkillHash(ctx, s.withSkillManaged(settings))
 	if err != nil {
 		// codeeval-ignore lost-errors/log-and-continue: the pass goes on; a skill it could not read is recorded as unreadable, which widens the next pass that reads it
 		log.Printf("review passes: hashing the skill %s: %v", settings.Skill, err)
@@ -177,26 +179,17 @@ func (baseMovedWidening) Widen(_ context.Context, in ReviewWideningInput) (Revie
 }
 
 // ReviewSkillHash hashes a reviewer skill's folder (ReviewPassOptions
-// .SkillHash): the agent tools' own under home first, as AgentSkills finds
-// them, then Legato's skills folder managed. A skill in neither is "".
-// The hash covers each file's path and content and each link's target,
-// read through an os.Root: a link is not followed.
+// .SkillHash): the copy the reviewer is given (reviewSkillDirs), Legato's
+// managed one for a managed skill, else its own tool's under home. A skill
+// in none of them is "". The hash covers each file's path and content and
+// each link's target, read through an os.Root: a link is not followed.
 func ReviewSkillHash(home, managed string) func(ctx context.Context, settings ReviewPassSettings) (string, error) {
 	return func(_ context.Context, settings ReviewPassSettings) (string, error) {
 		name := settings.Skill
 		if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
 			return "", fmt.Errorf("%q is not a skill's name", name)
 		}
-		var dirs []string
-		if home != "" {
-			for _, dir := range agentSkillDirs {
-				dirs = append(dirs, filepath.Join(home, dir, name))
-			}
-		}
-		if managed != "" {
-			dirs = append(dirs, filepath.Join(managed, name))
-		}
-		for _, dir := range dirs {
+		for _, dir := range reviewSkillDirs(home, managed, settings) {
 			if _, err := os.Stat(filepath.Join(dir, "SKILL.md")); err == nil {
 				return hashSkillFolder(dir)
 			}

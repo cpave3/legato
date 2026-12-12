@@ -214,3 +214,58 @@ func TestTheSkillHashFollowsTheSkillFoldersFiles(t *testing.T) {
 		t.Fatal("a skill name with a path was hashed")
 	}
 }
+
+func TestTheSkillHashHashesTheCopyTheReviewerUses(t *testing.T) {
+	t.Parallel()
+	home, managed := t.TempDir(), t.TempDir()
+	write := func(dir, content string) {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	claude := filepath.Join(home, ".claude", "skills", "review")
+	codex := filepath.Join(home, ".codex", "skills", "review")
+	mine := filepath.Join(managed, "review")
+	write(claude, "claude's copy")
+	write(codex, "codex's copy")
+	write(mine, "the managed copy")
+	hash := ReviewSkillHash(home, managed)
+	ctx := context.Background()
+	of := func(dir string) string {
+		h, err := hashSkillFolder(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	for _, tc := range []struct {
+		name     string
+		settings ReviewPassSettings
+		want     string
+	}{
+		{"a managed skill, for Claude Code", ReviewPassSettings{Agent: "claude-code", Skill: "review", SkillManaged: true}, of(mine)},
+		{"a managed skill, for Codex", ReviewPassSettings{Agent: "codex", Skill: "review", SkillManaged: true}, of(mine)},
+		{"Claude Code's own", ReviewPassSettings{Agent: "claude-code", Skill: "review"}, of(claude)},
+		{"Codex's own, not Claude Code's", ReviewPassSettings{Agent: "codex", Skill: "review"}, of(codex)},
+	} {
+		got, err := hash(ctx, tc.settings)
+		if err != nil || got != tc.want {
+			t.Errorf("%s: hash = %q, %v; want %q", tc.name, got, err, tc.want)
+		}
+	}
+	// Codex does not read Claude Code's folder: a skill only there is not
+	// the Codex reviewer's.
+	write(filepath.Join(home, ".claude", "skills", "claude-only"), "x")
+	if got, err := hash(ctx, ReviewPassSettings{Agent: "codex", Skill: "claude-only"}); err != nil || got != "" {
+		t.Errorf("a Codex reviewer hashed Claude Code's skill: %q, %v", got, err)
+	}
+	// The managed copy changing changes the hash of a managed skill.
+	before, _ := hash(ctx, ReviewPassSettings{Agent: "claude-code", Skill: "review", SkillManaged: true})
+	write(mine, "the managed copy, edited")
+	if after, _ := hash(ctx, ReviewPassSettings{Agent: "claude-code", Skill: "review", SkillManaged: true}); after == before {
+		t.Error("editing the managed copy left a managed skill's hash as it was")
+	}
+}

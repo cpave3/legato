@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	"github.com/cpave3/legato/internal/engine/store"
 )
@@ -81,11 +80,7 @@ func (s *ReviewPassService) promptInput(ctx context.Context, l ReviewLoop, pass 
 	// A skill is the reviewer tool's by the name it knows it: whether it
 	// is a managed one is read now, so the worker's default skill is named
 	// as an override's is.
-	if !settings.SkillManaged && settings.Skill != "" && s.opts.Advert != nil {
-		if advert := s.opts.Advert(); advert != nil {
-			settings.SkillManaged = slices.Contains(advert.ManagedSkills, settings.Skill)
-		}
-	}
+	settings = s.withSkillManaged(settings)
 	// A later pass reviews what changed since its baseline, recorded when
 	// it started (legato-v1: the last posted pass); with none, or widened,
 	// in full.
