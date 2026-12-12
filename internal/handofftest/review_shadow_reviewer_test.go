@@ -175,3 +175,72 @@ func shadowText(s *string) string {
 	}
 	return *s
 }
+
+// earlierFinding is the real loop's one finding of pass 1.
+func (s *shadowed) earlierFinding(t *testing.T) store.HandoffReviewFinding {
+	t.Helper()
+	findings, err := s.worker.Store.ListHandoffReviewFindings(context.Background(), s.card)
+	if err != nil || len(findings) != 1 || findings[0].Pass != 1 {
+		t.Fatalf("findings %+v, %v; want pass 1's one", findings, err)
+	}
+	return findings[0]
+}
+
+// A shadow pass rules on the earlier blocking findings as they were when
+// its pass started: the real reviewer of the same pass ruling first
+// changes neither what the shadow must rule on nor what its refusals say.
+func TestAShadowPassRulesOnTheFindingsOpenAtItsStart(t *testing.T) {
+	t.Parallel()
+	s := newLiveShadowed(t)
+	toPassTwoAfter(t, s.reviewed, func() {
+		if _, err := s.submitShadow(t, shadowFinding); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if passes := s.shadowPasses(t); len(passes) != 2 || passes[1].BaselinePass != 1 {
+		t.Fatalf("shadow passes %+v; want pass 2 since pass 1", passes)
+	}
+	f1 := s.earlierFinding(t)
+	resolved := service.ReviewSubmission{Summary: "Fixed.", Rulings: []service.SubmittedRuling{{Finding: f1.ID, Status: "resolved", Reason: "bounded"}}}
+	if _, err := s.submit(t, resolved); err != nil {
+		t.Fatalf("the real reviewer's ruling: %v", err)
+	}
+	if f := s.earlierFinding(t); f.Status == "open" || f.RuledPass != 2 {
+		t.Fatalf("the real ruling was not written: %+v", f)
+	}
+
+	var refused *service.ReviewSubmissionError
+	if _, err := s.submitShadow(t, service.ReviewSubmission{Summary: "Nothing."}); !errors.As(err, &refused) ||
+		!strings.Contains(err.Error(), "no ruling on "+f1.ID) {
+		t.Fatalf("a shadow submission with no ruling on %s: %v", f1.ID, err)
+	}
+	if _, err := s.submitShadow(t, resolved); err != nil {
+		t.Fatalf("the shadow's ruling on %s: %v", f1.ID, err)
+	}
+	if captured := s.shadowPasses(t)[1]; captured.State != store.ReviewShadowCaptured || !strings.Contains(shadowText(captured.Review), "bounded") {
+		t.Fatalf("shadow pass 2 = %+v", captured)
+	}
+}
+
+// A shadow pass that reviews in full after its last one captured nothing
+// was shown no earlier findings, so it is asked to rule on none.
+func TestAFullShadowPassIsNotAskedToRuleOnFindingsItWasNotShown(t *testing.T) {
+	t.Parallel()
+	s := newLiveShadowed(t)
+	toPassTwoAfter(t, s.reviewed, func() {
+		if _, err := s.submitShadow(t, service.ReviewSubmission{Unable: "no time"}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	passes := s.shadowPasses(t)
+	if len(passes) != 2 || passes[1].BaselinePass != 0 || passes[1].State != store.ReviewShadowReviewing {
+		t.Fatalf("shadow passes %+v; want pass 2 reviewing in full", passes)
+	}
+	f1 := s.earlierFinding(t)
+	if strings.Contains(shadowText(passes[1].Manifest), f1.ID) {
+		t.Fatalf("the full shadow pass's brief lists %s", f1.ID)
+	}
+	if _, err := s.submitShadow(t, shadowFinding); err != nil {
+		t.Fatalf("a full shadow pass with no rulings: %v", err)
+	}
+}

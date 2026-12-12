@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"log"
 	"strings"
 
 	"github.com/cpave3/legato/internal/engine/store"
@@ -103,16 +102,16 @@ func (r agentShadowReviewer) StartShadowPass(ctx context.Context, run ShadowPass
 	return session.ExecutionID, nil
 }
 
-// shadowReviewerOptions start a shadow reviewer on its prompt: a review's
-// agent, unattended on a read-only, throwaway checkout, marked shadow. Its
-// tokens are counted to a span of its own on no run (the real loop's
-// usage never holds them), which its eval's budget counts by execution.
+// shadowReviewerOptions start a shadow reviewer on its prompt as the real
+// reviewer starts (reviewerSpawnOptions: a review's agent, unattended on a
+// read-only, throwaway checkout), marked shadow. Its tokens are counted to
+// a span of its own on no run (the real loop's usage never holds them),
+// which its eval's budget counts by execution.
 func shadowReviewerOptions(run ShadowPassRun, slot string) AgentSpawnOptions {
-	settings := run.Settings
-	return AgentSpawnOptions{Start: StartReview, AgentKind: settings.Agent, Model: settings.Model, Tier: settings.Tier, Account: settings.Account,
-		AccountIdentity: settings.accountIdentity, Slot: slot, WorkingDir: run.Dir, Assignment: run.Prompt, Unattended: true,
-		ReadOnlyCheckout: true, ThrowawayCheckout: true, ExecutionKind: store.ExecutionInteractive, EvalMark: store.ExecutionEvalShadow,
-		Usage: &store.UsageSpan{TaskID: run.Card, Role: store.UsageRoleReviewer, Repo: run.Repo}}
+	opts := reviewerSpawnOptions(ReviewRunnerInput{ReviewStageInput: ReviewStageInput{Settings: run.Settings, Dir: run.Dir},
+		Brief: run.Prompt, Slot: slot, Usage: &store.UsageSpan{TaskID: run.Card, Role: store.UsageRoleReviewer, Repo: run.Repo}})
+	opts.EvalMark = store.ExecutionEvalShadow
+	return opts
 }
 
 // resume starts a later shadow pass's reviewer in the conversation its
@@ -123,18 +122,7 @@ func (r agentShadowReviewer) resume(ctx context.Context, run ShadowPassRun, opts
 	if run.Pass.BaselinePass == 0 {
 		return false
 	}
-	saved, err := r.agents.GetTaskResumeSessionInSlot(ctx, run.Card, opts.Slot, opts.AgentKind)
-	if err != nil || saved == nil || saved.ID == "" {
-		return false
-	}
-	opts.Start, opts.SessionPolicy, opts.ResumeSessionID, opts.ResumeStorageDir = StartReview, "resume", saved.ID, saved.StorageDir
-	// The prompt is the conversation's next message (resumeReviewer).
-	opts.Prompt, opts.Assignment = opts.Assignment, ""
-	if err := r.agents.SpawnAgent(ctx, run.Card, 0, 0, opts); err != nil {
-		log.Printf("evals: %s: resuming shadow reviewer %s for pass %d, starting a fresh one: %v", run.Card, opts.Slot, run.Pass.Pass, err)
-		return false
-	}
-	return true
+	return resumeReviewer(ctx, r.agents, run.Card, run.Pass.Pass, run.Settings, opts, "")
 }
 
 // withoutShadowReviewers leaves the shadow reviewers out of a list of

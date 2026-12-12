@@ -24,7 +24,7 @@ func TestAnAgentRunStepCanNameACardSlot(t *testing.T) {
 // A slot name is checked when the file loads: its form, the slots other
 // executors keep, and that it is a card's slot.
 func TestAnAgentRunSlotIsCheckedWhenTheFileLoads(t *testing.T) {
-	const invalid = `step "s": with slot must be main or a slot name: lowercase letters, digits and dashes, starting with a letter, at most 32; reviewer and any slot starting reviewer- are the review loop's`
+	const invalid = `step "s": with slot must be main or a slot name: lowercase letters, digits and dashes, starting with a letter, at most 32; reviewer and any slot starting reviewer- or review-shadow- are the review loop's`
 	cases := []struct{ name, with, want string }{
 		{"capitals", `{prompt: hi, task: "${{ workflow.inputs.task }}", slot: Triage}`, invalid},
 		{"leading digit", `{prompt: hi, task: "${{ workflow.inputs.task }}", slot: "1x"}`, invalid},
@@ -35,6 +35,7 @@ func TestAnAgentRunSlotIsCheckedWhenTheFileLoads(t *testing.T) {
 		{"reserved", `{prompt: hi, task: "${{ workflow.inputs.task }}", slot: reviewer}`, invalid},
 		{"a review part's", `{prompt: hi, task: "${{ workflow.inputs.task }}", slot: reviewer-1}`, invalid},
 		{"reserved prefix", `{prompt: hi, task: "${{ workflow.inputs.task }}", slot: reviewer-x}`, invalid},
+		{"a shadow reviewer's", `{prompt: hi, task: "${{ workflow.inputs.task }}", slot: review-shadow-x}`, invalid},
 		{"expression", `{prompt: hi, task: "${{ workflow.inputs.task }}", slot: "${{ workflow.inputs.task.id }}"}`, invalid},
 		{"without task", `{prompt: hi, slot: triage}`, `step "s": with slot requires task`},
 	}

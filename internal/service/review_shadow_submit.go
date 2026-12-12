@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 
 	"github.com/cpave3/legato/internal/engine/store"
@@ -121,8 +122,23 @@ func (s *ReviewPassService) shadowSubmission(ctx context.Context, row store.Revi
 	if sp.prs, err = s.db.ListHandoffReviewPRs(ctx, rec.HostTask, row.Pass); err != nil {
 		return sp, err
 	}
+	if !briefListsEarlier(sp.record) {
+		return sp, nil
+	}
 	sp.earlier, err = s.openBlocking(ctx, rec.HostTask, row.Pass)
 	return sp, err
+}
+
+// briefListsEarlier says a shadow pass's brief listed the earlier blocking
+// findings to rule on, as promptInput lists them: on a pass with a
+// baseline, or one widened to review in full. A full review after a skip
+// was shown none, so it rules on none.
+func briefListsEarlier(record store.HandoffReviewPass) bool {
+	if record.BaselinePass != nil && *record.BaselinePass > 0 {
+		return true
+	}
+	_, manifest := passManifestDigest(record)
+	return manifest != nil && manifest.Widening.Full
 }
 
 // shadowRecord is the real pass as its shadow pass sees it: the real
@@ -176,7 +192,7 @@ func (s *ReviewPassService) captureShadow(ctx context.Context, sp shadowSubmit, 
 			return ReviewSubmitResult{}, err
 		}
 	}
-	verdict := shadowVerdict(sub)
+	verdict := submissionVerdict(sub)
 	review := encodeShadow(shadowCapturedReview{Verdict: verdict, Summary: strings.TrimSpace(sub.Summary), Findings: sub.Findings,
 		Rulings: sub.Rulings, Reviews: sink.reviews})
 	if err := s.db.SetReviewShadowSubmission(ctx, sp.row.ID, encodeShadow(sub)); err != nil {
@@ -209,7 +225,13 @@ func (s *ReviewPassService) stopShadowReviewer(sp shadowSubmit) {
 		return
 	}
 	card, slot := sp.card, ReviewShadowSlot(sp.row.VariantName)
-	s.opts.Run(func() { _ = s.opts.Agents.KillAgentInSlot(context.Background(), card, slot) })
+	s.opts.Run(func() {
+		// A reviewer left running is stopped before its slot's next shadow
+		// pass starts (StartShadowPass), so a failed stop is only logged.
+		if err := s.opts.Agents.KillAgentInSlot(context.Background(), card, slot); err != nil {
+			log.Printf("evals: %s: stopping shadow reviewer %s after pass %d: %v", card, slot, sp.row.Pass, err)
+		}
+	})
 }
 
 // shadowPostProcess runs the shadow preset's Finding post-processors: the
@@ -250,7 +272,10 @@ func shadowPosts(sp shadowSubmit, sub ReviewSubmission, lines map[int][]string) 
 			Marker: passReviewMarker(sp.record, pr.Number) + "/shadow-" + sp.row.VariantName}
 		for _, f := range sub.Findings {
 			if f.PR == pr.Number {
-				post.Findings = append(post.Findings, ReviewPostFinding{Title: shadowFindingTitle(f), Body: submittedFindingBody(f), Place: f.Place})
+				// As the real review posts it: the finding as the loop
+				// would keep it (storedFinding), titled by severityTitle.
+				stored := storedFinding(sp.l.TaskID, sp.row.Pass, f)
+				post.Findings = append(post.Findings, ReviewPostFinding{Title: severityTitle(stored), Body: stored.Body, Place: f.Place})
 				post.Event = shadowEvent(post.Event, f.Severity == SeverityBlocking)
 			}
 		}
@@ -284,28 +309,10 @@ func shadowEvent(event string, blocks bool) string {
 	return event
 }
 
-func shadowFindingTitle(f SubmittedFinding) string {
-	if f.Severity == SeverityNit {
-		return "Nit (optional): " + strings.TrimSpace(f.Title)
-	}
-	return strings.TrimSpace(f.Title)
-}
-
-// submittedFindingBody is a finding's body as a review posts it, its
-// failure scenario and why it is critical after it (accept).
-func submittedFindingBody(f SubmittedFinding) string {
-	body := strings.TrimSpace(f.Body)
-	if scenario := strings.TrimSpace(f.FailureScenario); scenario != "" {
-		body += "\n\n**Failure scenario:** " + scenario
-	}
-	if critical := strings.TrimSpace(f.Critical); critical != "" && f.Severity == SeverityBlocking {
-		body += "\n\n**Critical:** " + critical
-	}
-	return body
-}
-
-// shadowVerdict is a submission's verdict, as accept derives the real one.
-func shadowVerdict(sub ReviewSubmission) string {
+// submissionVerdict is a checked submission's verdict: changes when a
+// finding blocks or a ruling leaves an earlier one open, else clean. A
+// real pass (accept) and a shadow pass derive it alike.
+func submissionVerdict(sub ReviewSubmission) string {
 	for _, f := range sub.Findings {
 		if f.Severity == SeverityBlocking {
 			return VerdictChanges
@@ -348,6 +355,7 @@ func (c *shadowReviewCapture) FindCapturedReview(context.Context, ReviewPost) (P
 // encodeShadow is v as JSON; what cannot be encoded is "{}".
 func encodeShadow(v any) string {
 	b, err := json.Marshal(v)
+	// codeeval-ignore lost-errors/fallback: v is a submission or a captured review, plain structs and maps of JSON values that always encode; "{}" only keeps the row's column valid JSON
 	if err != nil {
 		return "{}"
 	}

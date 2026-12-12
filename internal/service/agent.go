@@ -2125,6 +2125,13 @@ func (a *agentService) ListPeers(ctx context.Context, taskID, executionID, direc
 // SendPeerMessage queues a coordination message so busy structured agents
 // receive it at their next supported step boundary.
 func (a *agentService) SendPeerMessage(ctx context.Context, senderTaskID, recipientID, message string) error {
+	// An eval's agent (a shadow reviewer in the real pass's checkout,
+	// LEG-1092) is no one's peer (ListRunningExecutionPeers).
+	if mark, err := a.store.ExecutionEvalMark(ctx, recipientID); err != nil {
+		return err
+	} else if mark != "" {
+		return fmt.Errorf("agent address %s is an eval's agent, which is no one's peer", recipientID)
+	}
 	recipientCtx, recipientTaskID, err := a.resolveAgentAddress(ctx, recipientID)
 	if err != nil {
 		return err

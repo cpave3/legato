@@ -72,6 +72,11 @@ func TestAShadowReviewerIsOfferedSubmitReview(t *testing.T) {
 	if names := toolNames(t, opts); !strings.Contains(names, "submit_review") || strings.Contains(names, "add_task_note") {
 		t.Fatalf("a shadow reviewer is offered %s", names)
 	}
+	// It runs on the real loop's card, so nothing it shows may land in that
+	// card's side panel or conversation.
+	if names := toolNames(t, opts); strings.Contains(names, "show_") {
+		t.Fatalf("a shadow reviewer is offered a show tool: %s", names)
+	}
 	result := callMCP(t, connectMCP(t, opts), "submit_review", map[string]any{"summary": "Clean."})
 	if result.IsError || reviews.executionID != shadow {
 		t.Fatalf("submit_review = %q by %s", mcpText(result), reviews.executionID)

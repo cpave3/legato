@@ -246,17 +246,7 @@ func (m *mcpTools) all() []mcpserver.Tool {
 	// reaches its peers, the Reeve or the operator. It completes its step
 	// with legato workflow step complete, through the host broker.
 	if m.shadowSession() {
-		tools := []mcpserver.Tool{m.showArtifact(), m.showCard(), m.showComponents(), m.showVideo(), m.showStudio(), m.reportStage(),
-			m.sessionInfo(), m.taskContext()}
-		if m.knowledgeOffered() {
-			tools = append(tools, m.knowledgeRead(), m.knowledgeSearch())
-		}
-		// A shadow pass's reviewer (LEG-1092) submits its review, which
-		// goes to its shadow pass, never to the real one.
-		if m.shadowReviewerSession() {
-			tools = append(tools, m.submitReview())
-		}
-		return tools
+		return m.shadowTools()
 	}
 	// A pure trial's agent (LEG-928) gets what works inside its trial.
 	if m.evalSession() {
@@ -310,6 +300,22 @@ func (m *mcpTools) pluginsOffered() bool {
 // little rather than too much.
 func (m *mcpTools) blindSession() bool {
 	return MCPSessionBlind(context.Background(), m.opts.Store, m.opts.ExecutionID)
+}
+
+// shadowTools are a shadow session's: the blind set and what lets it read
+// its task and the knowledge base. A shadow pass's reviewer (LEG-1092)
+// runs on the real loop's card, so it shows nothing (what it showed would
+// be that card's), and it submits its review, which goes to its shadow
+// pass, never to the real one.
+func (m *mcpTools) shadowTools() []mcpserver.Tool {
+	tools := []mcpserver.Tool{m.reportStage(), m.sessionInfo(), m.taskContext()}
+	if m.knowledgeOffered() {
+		tools = append(tools, m.knowledgeRead(), m.knowledgeSearch())
+	}
+	if m.shadowReviewerSession() {
+		return append(tools, m.submitReview())
+	}
+	return append(tools, m.showArtifact(), m.showCard(), m.showComponents(), m.showVideo(), m.showStudio())
 }
 
 // shadowSession says whether the caller's execution is a shadow run's
