@@ -85,7 +85,7 @@ variants:
   - { name: scoped-fast, review_preset: scoped, tier: fast }
 ```
 
-`legato eval validate` refuses a `review_preset` on any other subject, a preset Legato does not have or cannot use (with why), and a usage profile on a `review-loop` variant. Each trial records the preset its loop opened with, and its version, so editing the preset later does not change what the trial measured. Shadow and pure trials do not run review loops yet; a rotate trial does.
+`legato eval validate` refuses a `review_preset` on any other subject, a preset Legato does not have or cannot use (with why), and a usage profile on a `review-loop` variant. Each trial records the preset its loop opened with, and its version, so editing the preset later does not change what the trial measured. A pure trial runs its review loop on its fixture's pull requests (see [Review loops in a pure trial](#review-loops-in-a-pure-trial)); a rotate trial runs it on yours; shadow trials do not run review loops yet.
 - `mode`: a live eval's `rotate` or `shadow`. Rotate needs a baseline among the variants, and a workflow can have only one rotate eval.
 - `cases`, `repeats` and `schedule`: a pure eval's. Each case has a `name`, `inputs` and a `fixture`. The schedule uses the [workflow schedule](/legato/using/workflows/) grammar and skips missed times unless it says `catch_up: once`.
 - `scorers`: the rules that score a run. Each has a `name`, a `kind`, `at: run` or `at: { step: <id> }`, and a `type`: `pass`, `ratio` (0 to 1), `label` (one of its `labels`; `pass_labels` are the ones that pass) or `amount` (with a `unit`: `s`, `tokens`, `count` or `usd`). The kinds are `check` (over the outputs and inputs), `trace` (over what the agent did), `threshold` (over a cost), `skill_check` (a managed skill's check script), `model` (a judge agent with your rubric) and `human` (your own score).
@@ -338,8 +338,19 @@ Run a pure eval with `legato eval run <eval>`, `legato eval run --tag <tag>` for
 - Before each trial: Legato's sandbox must be on (else the trial is skipped, `sandbox_off`), the eval's budget must allow it (else it stays pending until the budget does, and is skipped after 7 days), and the variant's tool must be ready (else it is skipped with the reason). Then its fixture is made.
 - The trial's agent works in its fixture's folder, never in yours. An agent step that names a folder outside the fixture, or a repository to clone, is refused. Its engram, if it has one, boots in a copy, so your engram's memories are not changed.
 - Steps that would send something (a chat message, a ticket) send nothing: what they would have sent is kept on the run page, as in a shadow.
+- A review loop reviews the fixture's pull requests and never GitHub's (see below).
 - When the run ends, Legato keeps what the trial left: the diff against the fixture's commit, the changed files (2 MiB in all at most), the knowledge pages it wrote and the questions it asked the Reeve. Then its `skill_check` scorers run on the kept files, and its other scores are written. Then the fixture's task is archived, its plans withdrawn, and its folder, knowledge base and engram copy removed.
 - A trial that infrastructure stopped is unscored (`infra`), with the cause beside it, and never counts against the agent: a fixture that could not be cloned (`clone_failed`), an agent Legato refused to start (`spawn_refused`), an agent with no broker (`no_broker`), or an agent that was running when Legato or the machine stopped (`interrupted`). Its place goes to the next trial at once. An eval trial is never resumed after a restart, unlike an ordinary workflow step: the trial ends and the next one starts.
+
+### Review loops in a pure trial
+
+When a pure eval's subject is `review-loop` (or a workflow that calls it), each trial's loop reviews the case's fixture `pulls` with the variant's review preset, and nothing reaches GitHub:
+
+- The loop's `repo` must be the fixture's. The run names it `eval.<run>/<name>` so it never meets a real loop on the same numbers, and Legato refuses any GitHub call for such a name.
+- The reviewer works in its own copy of the trial's clone, checked out at each pull request's head.
+- Each review, reply, resolved thread and ready mark is kept on the run page as captured, never posted. A pass's reviews and findings are on its pass step, so a scorer reads them at `steps.pass.effects`, each with `payload.findings` (`title`, `body`, `path`, `line`). The trial still reports the preset its loop opened with; its pass records say the capture publisher stood in for the preset's publisher.
+- The author is scripted: after a pass with blocking findings, each push named for that pass moves its pull request's head, and the next pass starts. With no push for that pass, or at the pass limit, the loop ends stuck at that pass's verdict.
+- `agent_author`, `steward` and `brief` are refused in a pure trial; a brief left to your setting is off.
 
 ### On a schedule
 
