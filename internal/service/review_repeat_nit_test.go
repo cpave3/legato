@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"reflect"
 	"testing"
 )
@@ -137,5 +139,36 @@ func TestRepeatNitIsABuiltinModuleInNoBuiltinPreset(t *testing.T) {
 	}
 	if options, bad, _ := m.OptionsSchema.resolve(map[string]any{"min_iou": 1}); bad != "" || options["min_iou"] != 1.0 {
 		t.Fatalf("min_iou 1: %v, %q", options, bad)
+	}
+}
+
+// coverage-line counts what repeat-nit left out, so a preset that lists
+// coverage-line before repeat-nit is refused; after it, it resolves.
+func TestAPresetWithCoverageLineBeforeRepeatNitIsRefused(t *testing.T) {
+	t.Parallel()
+	preset := func(order ...string) ReviewPreset {
+		p := LegatoV1ReviewPreset()
+		p.Name = "ordered"
+		p.Stages = maps.Clone(p.Stages)
+		var choices []ReviewModuleChoice
+		for _, name := range order {
+			choices = append(choices, ReviewModuleChoice{Module: name})
+		}
+		p.Stages[ReviewFindingPostProcessorsStage] = choices
+		return p
+	}
+	_, err := BuiltinReviewModules().Resolve(preset("coverage-line", "repeat-nit"))
+	var refused *ReviewPresetError
+	if !errors.As(err, &refused) || refused.Reason != ReviewPresetOrder || refused.Module != "coverage-line" ||
+		refused.Other != (ReviewModuleRef{Stage: ReviewFindingPostProcessorsStage, Name: "repeat-nit"}) {
+		t.Fatalf("err = %v; want coverage-line refused for coming before repeat-nit", err)
+	}
+	if want := `review preset "ordered": module finding-post-processors/coverage-line must come after finding-post-processors/repeat-nit`; err.Error() != want {
+		t.Fatalf("err = %q, want %q", err, want)
+	}
+	for _, order := range [][]string{{"repeat-nit", "coverage-line"}, {"coverage-line"}, {"repeat-nit"}} {
+		if _, err := BuiltinReviewModules().Resolve(preset(order...)); err != nil {
+			t.Fatalf("%v: %v", order, err)
+		}
 	}
 }

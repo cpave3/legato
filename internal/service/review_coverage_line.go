@@ -18,7 +18,8 @@ import (
 // them (scope-manifest, size-tier) made the pass list, every one then to
 // review. With neither the manifest lists no files, and it says nothing
 // of them. It also counts the repeated nits the modules before it left
-// out (repeat-nit, LEG-1101), so it goes after them in a preset.
+// out (repeat-nit, LEG-1101), so it goes after them: a preset that lists it
+// before repeat-nit is refused (its After).
 
 // coverageLine is the coverage-line module.
 type coverageLine struct{}

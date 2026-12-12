@@ -192,7 +192,7 @@ In the web UI, the dialog that starts `review-loop`, from the workflow's page or
 
 A preset with the `repeat-nit` module keeps a pass from posting a nit that an earlier finding of the same loop already covers: a nit on the same pull request and file whose lines overlap an earlier nit, or an earlier blocking finding a later pass resolved, by at least `min_iou` (intersection over union of the two line ranges; 0.5 unless the preset sets it, as in `{module: repeat-nit, options: {min_iou: 0.7}}`). For example, after pass 1 posted a nit on lines 12–20, a nit on lines 10–20 in pass 2 is left out, and one on lines 30–40 is posted. A blocking finding is always posted, whatever it overlaps.
 
-A nit left out this way is a repeated nit. It is not deleted: the pass keeps it, and the loop's run page lists it under the pass with the finding it repeats (**Repeats pass 1: Name the retry**). It is never posted to GitHub and never sent to the author. With `coverage-line` after it in the preset, the review's coverage line counts them. `legato-v1` has no such module.
+A nit left out this way is a repeated nit. It is not deleted: the pass keeps it, and the loop's run page lists it under the pass with the finding it repeats (**Repeats pass 1: Name the retry**). It is never posted to GitHub and never sent to the author. With `coverage-line` after it in the preset, the review's coverage line counts them; a preset that lists `coverage-line` before `repeat-nit` is refused. `legato-v1` has no such module.
 
 ### What each pass was given
 

@@ -75,7 +75,9 @@ func BuiltinReviewModules() *ReviewModuleRegistry {
 	}
 	register(captureReviewPublisherModule()) // the pure trials' publisher (LEG-1088)
 	register(ReviewModule{Stage: ReviewBaselineStage, Name: "fingerprints", Version: 1, Deterministic: true, Impl: fingerprintsBaseline{}})
-	register(ReviewModule{Stage: ReviewFindingPostProcessorsStage, Name: "coverage-line", Version: 1, Deterministic: true, Impl: coverageLine{}})
+	register(ReviewModule{Stage: ReviewFindingPostProcessorsStage, Name: "coverage-line", Version: 1, Deterministic: true, Impl: coverageLine{},
+		// It counts the repeated nits repeat-nit left out.
+		After: []ReviewModuleRef{{Stage: ReviewFindingPostProcessorsStage, Name: "repeat-nit"}}})
 	register(directoryGroupsModule()) // LEG-1099
 	register(repeatNitModule())       // LEG-1101
 	return r

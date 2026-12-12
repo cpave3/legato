@@ -1031,8 +1031,12 @@ type ReviewModule struct {
 	Deterministic bool
 	// Requires are modules a preset holding this one must hold too, and
 	// Conflicts modules it must not.
-	Requires      []ReviewModuleRef
-	Conflicts     []ReviewModuleRef
+	Requires  []ReviewModuleRef
+	Conflicts []ReviewModuleRef
+	// After are modules of its own list stage that, when a preset holds
+	// them, must come before this one there: it reads what they give.
+	// Not part of the canonical form.
+	After         []ReviewModuleRef
 	OptionsSchema ReviewOptionsSchema
 	// Impl implements the review stage's interface (ReviewSkipper, ...);
 	// nil while the module is a stub.
@@ -1125,6 +1129,9 @@ const (
 	// ReviewPresetOptions: an option a module does not take, or a value
 	// its schema refuses.
 	ReviewPresetOptions ReviewPresetRefusal = "options"
+	// ReviewPresetOrder: a module comes before one of its list stage it
+	// must come after.
+	ReviewPresetOrder ReviewPresetRefusal = "order"
 )
 
 // ReviewPresetError is a preset refused: why, and where.
@@ -1132,8 +1139,8 @@ type ReviewPresetError struct {
 	Preset string
 	Reason ReviewPresetRefusal
 	Stage  ReviewStage
-	// Module is the module refused, and Other the one it requires or
-	// conflicts with; "" where none is.
+	// Module is the module refused, and Other the one it requires,
+	// conflicts with or must come after; "" where none is.
 	Module string
 	Other  ReviewModuleRef
 	// Count is how many modules a single review stage was given.
@@ -1157,6 +1164,8 @@ func (e *ReviewPresetError) Error() string {
 		return prefix + fmt.Sprintf("module %s/%s requires %s, which the preset does not hold", e.Stage, e.Module, e.Other)
 	case ReviewPresetConflict:
 		return prefix + fmt.Sprintf("module %s/%s conflicts with %s", e.Stage, e.Module, e.Other)
+	case ReviewPresetOrder:
+		return prefix + fmt.Sprintf("module %s/%s must come after %s", e.Stage, e.Module, e.Other)
 	case ReviewPresetOptions:
 		if e.Why != "" {
 			return prefix + fmt.Sprintf("module %s/%s: option %q %s", e.Stage, e.Module, e.Option, e.Why)
@@ -1198,7 +1207,8 @@ func (p ResolvedReviewPreset) Modules(stage ReviewStage) []ResolvedReviewModule 
 // (*ReviewPresetError) when it names a review stage there is not, a single
 // review stage does not have exactly one module, a module is unknown to its
 // review stage or given options its schema refuses, a module's requires is
-// not met, or two of its modules conflict; the first such found, review
+// not met, two of its modules conflict, or a module comes before one of its
+// list stage it must come after (After); the first such found, review
 // stages in order.
 func (r *ReviewModuleRegistry) Resolve(p ReviewPreset) (ResolvedReviewPreset, error) {
 	out := ResolvedReviewPreset{Name: p.Name, Version: p.Version, stages: map[ReviewStage][]ResolvedReviewModule{}}
@@ -1262,14 +1272,28 @@ func (r *ReviewModuleRegistry) resolveStage(stage ReviewStage, choices []ReviewM
 	return resolved, nil
 }
 
-// checkRelations refuses a module whose requires is not held, or that
-// conflicts with one held, review stages in order.
+// checkRelations refuses a module whose requires is not held, that
+// conflicts with one held, or that comes before one it must come after,
+// review stages in order.
 func (p ResolvedReviewPreset) checkRelations(held map[ReviewModuleRef]bool) error {
 	for _, stage := range ReviewStages {
-		for _, m := range p.stages[stage] {
+		for i, m := range p.stages[stage] {
 			if err := m.checkRelations(stage, held); err != nil {
 				return err
 			}
+			if err := m.checkOrder(stage, p.stages[stage][i+1:]); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// checkOrder refuses a module that one it must come after follows.
+func (m ResolvedReviewModule) checkOrder(stage ReviewStage, later []ResolvedReviewModule) error {
+	for _, l := range later {
+		if slices.Contains(m.After, l.Ref()) {
+			return &ReviewPresetError{Reason: ReviewPresetOrder, Stage: stage, Module: m.Name, Other: l.Ref()}
 		}
 	}
 	return nil
