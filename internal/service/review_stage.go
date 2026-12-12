@@ -2,11 +2,13 @@ package service
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -379,24 +381,110 @@ type ReviewerRunner interface {
 // the submission.
 type ReviewSubmissionInput struct {
 	ReviewStageInput
-	Record     store.HandoffReviewPass
-	Earlier    []store.HandoffReviewFinding
-	Baseline   ReviewBaseline
+	Record   store.HandoffReviewPass
+	Earlier  []store.HandoffReviewFinding
+	Baseline ReviewBaseline
+	// BaselineLayers are the baseline pass's pull requests with the heads
+	// it pinned; none when there is no baseline.
+	BaselineLayers []store.HandoffReviewPR
+	// Diffs reads a pull request's own diff on GitHub.
+	Diffs      ReviewPullDiffs
 	Submission ReviewSubmission
+	// Unplaced are the findings, by index, that the rules before this one
+	// marked as placed nowhere at the head (their place is already
+	// refused). The stage fills it from their reports.
+	Unplaced map[int]bool
+}
+
+// ReviewPullDiffs reads a pull request's own diff at its head: the line
+// ranges of its head, first and last, by file; nil when GitHub could not
+// say.
+type ReviewPullDiffs interface {
+	PullDiff(ctx context.Context, repo string, number int) (map[string][][2]int, error)
+}
+
+// ReviewSubmissionReport is what a Submission rule finds: the problems of
+// the submission, and the findings, by index, it marks as placed nowhere,
+// which the rules after it are given as Unplaced. PerFinding says its
+// problems are each about one finding on its own, to be merged by finding
+// with those of the rules beside it that say so too.
+type ReviewSubmissionReport struct {
+	Problems   []ReviewSubmissionProblem `json:"problems,omitempty"`
+	PerFinding bool                      `json:"per_finding,omitempty"`
+	Unplaced   []int                     `json:"unplaced,omitempty"`
+}
+
+// NoFinding is the finding of a problem with the submission as a whole.
+const NoFinding = -1
+
+// ReviewSubmissionProblem is one problem of a submission: the finding it
+// is about, by index, or NoFinding, and what to fix.
+type ReviewSubmissionProblem struct {
+	Finding int    `json:"finding"`
+	Text    string `json:"text"`
 }
 
 // ReviewSubmissionRule is a Submission rules module: what is wrong with a
 // submission, none when nothing is.
 type ReviewSubmissionRule interface {
-	Problems(ctx context.Context, in ReviewSubmissionInput) ([]string, error)
+	Check(ctx context.Context, in ReviewSubmissionInput) (ReviewSubmissionReport, error)
+}
+
+// runReviewSubmissionRules runs every rule in order, each given the
+// findings the rules before it marked unplaced, and combines their
+// problems; the first error stops it.
+func runReviewSubmissionRules(ctx context.Context, rules []ReviewSubmissionRule, in ReviewSubmissionInput) ([]string, error) {
+	unplaced := maps.Clone(in.Unplaced)
+	if unplaced == nil {
+		unplaced = map[int]bool{}
+	}
+	var reports []ReviewSubmissionReport
+	for _, rule := range rules {
+		next := in
+		next.Unplaced = maps.Clone(unplaced)
+		report, err := rule.Check(ctx, next)
+		if err != nil {
+			return nil, err
+		}
+		reports = append(reports, report)
+		for _, i := range report.Unplaced {
+			unplaced[i] = true
+		}
+	}
+	return combineReviewSubmissionProblems(reports), nil
 }
 
 // combineReviewSubmissionProblems is the Submission rules stage's rule:
-// every rule runs, and their problems are concatenated in order.
-func combineReviewSubmissionProblems(problems [][]string) []string {
+// every rule runs, and their problems are concatenated in order, but the
+// problems of adjacent PerFinding rules are merged: those of no finding
+// first, then each finding's, in finding order and, within a finding, in
+// rule order.
+func combineReviewSubmissionProblems(reports []ReviewSubmissionReport) []string {
 	var out []string
+	for i := 0; i < len(reports); {
+		j := i + 1
+		for reports[i].PerFinding && j < len(reports) && reports[j].PerFinding {
+			j++
+		}
+		out = append(out, mergeByFinding(reports[i:j])...)
+		i = j
+	}
+	return out
+}
+
+// mergeByFinding is the problems of reports, merged by finding when there
+// are several.
+func mergeByFinding(reports []ReviewSubmissionReport) []string {
+	var problems []ReviewSubmissionProblem
+	for _, r := range reports {
+		problems = append(problems, r.Problems...)
+	}
+	if len(reports) > 1 {
+		slices.SortStableFunc(problems, func(a, b ReviewSubmissionProblem) int { return cmp.Compare(a.Finding, b.Finding) })
+	}
+	out := make([]string, 0, len(problems))
 	for _, p := range problems {
-		out = append(out, p...)
+		out = append(out, p.Text)
 	}
 	return out
 }
