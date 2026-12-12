@@ -135,6 +135,10 @@ func (s *ReviewPassService) anotherPass(ctx context.Context, taskID string) erro
 	if loop == nil || loop.Phase != ReviewPhaseStuck {
 		return ErrReviewNotStuck
 	}
+	// A preset this Legato cannot run would only go stuck again.
+	if _, err := s.passPreset(ctx, taskID); err != nil {
+		return fmt.Errorf("another pass would go stuck again: %w", err)
+	}
 	if pass, err := s.db.GetHandoffReviewPass(ctx, taskID, loop.Pass); err == nil && pass.State == ReviewPassSubmitted {
 		// Its post was never confirmed: GitHub may have its reviews. The
 		// same pass is posted again, its markers finding what GitHub took,
