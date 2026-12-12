@@ -66,6 +66,7 @@ var reviewOpenSpec = ExecutorSpec{
 		{Name: "steward", Kind: KindBoolean, Label: "Look after it until it merges", Description: "After approval, watch an agent-authored pull request until it merges, closes or goes idle, and send its author what GitHub reports; needs agent_author", Default: false, Checked: true, Invalid: "must be true or false", Order: 11},
 		{Name: "brief", Kind: KindString, Label: "Write a review brief", Description: "true or false: after approval, list only what needs the operator; empty for this Legato's review_passes.brief", Enum: []string{"", "true", "false"}, Order: 12},
 		{Name: "human_gate", Kind: KindString, Label: "What the brief holds back", Description: "none: it informs; ready: the run waits until the operator works through it before the stack is marked ready; merge: it is shown before the merge wait. Empty: ready with a brief, none without", Enum: []string{"", "none", "ready", "merge"}, Order: 13},
+		{Name: "preset", Kind: KindString, Label: "Review preset", Description: "The review preset the loop runs, frozen when it opens: nothing changes it while the loop is open; this Legato's review_passes.preset when empty", Order: 14},
 	},
 	// pr_number and prs: exactly one, scope only with pr_number. A file
 	// that writes them as values is checked when it loads

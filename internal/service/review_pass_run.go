@@ -646,6 +646,12 @@ func (c *ReviewRunCaller) open(ctx context.Context, step ResolvedWorkflowStep, i
 	if err != nil {
 		return nil, err
 	}
+	// The preset it freezes: an unknown or unusable one is refused before
+	// any GitHub or clone work.
+	preset, err := c.engine.openPreset(ctx, in.Preset)
+	if err != nil {
+		return nil, err
+	}
 	if err := c.opts.GitHub.Installed(ctx, repo); err != nil {
 		return nil, &WorkflowStepError{Code: ReviewRefusalAppMissing, Err: ErrReviewAppMissing, Message: fmt.Sprintf("%v: Legato's reviewer App cannot read %s (%v). Either the App is not installed on the account, %s is not among the repositories the installation selects, or there is no such repository. Install the App on %s, or run the find-only review-pr workflow instead", ErrReviewAppMissing, repo, err, repo, repo)}
 	}
@@ -757,6 +763,7 @@ func (c *ReviewRunCaller) open(ctx context.Context, step ResolvedWorkflowStep, i
 	}
 	open.Loop.MaxReentries, open.Loop.Ready, open.Loop.Steward = in.MaxReentries, in.Ready, in.Steward
 	open.Loop.Brief, open.Loop.HumanGate = in.Brief, in.HumanGate
+	open.Loop.FreezePreset(frozenReviewPreset(preset))
 	_, created, err := c.engine.Open(ctx, open)
 	if err == nil && !created {
 		err = fmt.Errorf("run %s's step %s has opened its review loop already", run.RunID, run.StepID)

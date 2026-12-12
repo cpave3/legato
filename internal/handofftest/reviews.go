@@ -33,6 +33,9 @@ type ReviewPassOptions struct {
 	// BriefPost is review_passes.brief_post: each brief is posted once
 	// written.
 	BriefPost bool
+	// Presets resolves the review preset a loop opens with (service
+	// .ReviewPassOptions.Presets): the built-in presets only when nil.
+	Presets func(ctx context.Context, name string) (service.ResolvedReviewPreset, error)
 }
 
 // FakeReviewGitHub is GitHub as review passes see it: open pull requests by

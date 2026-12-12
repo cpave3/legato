@@ -134,7 +134,8 @@ A review is stuck when:
 - the author's checkout still did not match GitHub after it was told to push;
 - the author could not be told of its feedback for ten minutes, or ended and could not be brought back to hear it (see [when the author is away](#when-the-author-is-away));
 - GitHub refused a post;
-- GitHub did not confirm a post after ten tries or an hour. The reason names the pull requests.
+- GitHub did not confirm a post after ten tries or an hour. The reason names the pull requests;
+- the loop's review preset uses a module this Legato does not have (a loop opened by a newer Legato on the same data folder, say). The reason names the module, and **Run another pass** is refused until a Legato that has it runs the loop.
 
 A stuck review is a decision in [Attention](/legato/using/attention/) and on Mission Control, and the row and its panel offer:
 
@@ -176,6 +177,8 @@ Legato makes the reviewer a clone of its own at the pull request's head (a fork'
 By default the loop reviews the whole stack the pull request is in (`scope: stack`): Legato follows GitHub's chain from its branch, down base by base to the default branch and up through the open pull requests stacked on it by the same author, and reviews every one of them in one loop, each against its own base, with one GitHub review per pull request. Start it on any layer; the run is named after the stack (`acme/widget#137–#141`). A layer that merges or closes drops out, and the loop ends closed only when none is left open. A push to any layer, such as a fix at the bottom with the layers above restacked, starts the next pass once the heads stay still. Give `scope: pr` to review the named pull request alone. A run on a layer another loop already reviews is refused, naming that loop.
 
 A loop takes its settings from this Legato's `review_passes`: the reviewer, its model or tier, the skill, the maximum passes and the timings. The `review-loop` inputs override some of them for one run: `max_passes`, `reviewer` (an agent tool, or `tool:tier`, such as `codex:careful`) and `skill`. An input left empty uses the setting. An old copy's `github.pr.review_passes` step takes `max_passes` and `reviewer` the same way, and when they template a run input, the input wins. A reviewer this Legato does not offer is refused when the loop is picked up, with the ones it does: the run fails at its review step.
+
+`review-loop`'s `preset` input names the [review preset](/legato/reference/configuration/#review-presets) the loop runs; empty uses `review_passes.preset`. The loop keeps the preset as it was when it opened: editing or deleting the preset afterwards, or changing the default, changes only loops that open later. A preset that is not there, or cannot be used, is refused when the loop is picked up, with the reason: the run fails at its open step with `unknown_preset` or `invalid_preset`. That holds for the default too, so fix a broken `review_passes.preset` in Settings › Review passes before starting a loop that names none.
 
 ### How the author moves the loop on
 

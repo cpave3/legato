@@ -5618,6 +5618,17 @@
             "order": 2
           }
         },
+        "preset": {
+          "description": "The review preset the loop runs, frozen when it opens: nothing changes it while the loop is open; this Legato's review_passes.preset when empty",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "string",
+            "label": "Review preset",
+            "order": 14
+          }
+        },
         "prs": {
           "description": "The pull requests' numbers, bottom of the stack first, at most 20; or give pr_number",
           "x-legato": {

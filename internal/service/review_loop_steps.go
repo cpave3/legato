@@ -62,6 +62,11 @@ const (
 	ReviewRefusalNotApprovedAtHeads = "not_approved_at_heads"
 	// ReviewRefusalReadyFailed: a layer GitHub would not mark ready.
 	ReviewRefusalReadyFailed = "ready_failed"
+	// ReviewRefusalUnknownPreset: the open step's preset, or
+	// review_passes.preset when it names none, is no review preset.
+	ReviewRefusalUnknownPreset = "unknown_preset"
+	// ReviewRefusalInvalidPreset: that review preset cannot be used.
+	ReviewRefusalInvalidPreset = "invalid_preset"
 )
 
 // ReviewOutcomeEnded is a loop the operator ended while its steward
@@ -116,6 +121,9 @@ type reviewOpenInput struct {
 	// review_passes.brief, the gate none, ready or merge.
 	Brief     bool
 	HumanGate string
+	// Preset is the review preset the loop freezes; "" for
+	// review_passes.preset.
+	Preset string
 }
 
 // numbers are the pull requests the subject names before its stack is
@@ -265,6 +273,8 @@ func parseReviewOpen(with map[string]any, instanceReentries int, briefDefault bo
 	in.Reviewer = strings.TrimSpace(in.Reviewer)
 	in.Skill, _ = with["skill"].(string)
 	in.Skill = strings.TrimSpace(in.Skill)
+	in.Preset, _ = with["preset"].(string)
+	in.Preset = strings.TrimSpace(in.Preset)
 	if in.Brief, in.HumanGate, err = parseBriefGate(with, briefDefault); err != nil {
 		return in, err
 	}

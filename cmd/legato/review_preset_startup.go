@@ -14,10 +14,10 @@ import (
 // rule; Settings refuse to save one that does not resolve, but an older
 // Legato may have): it is logged with logf instead, and Legato starts.
 // Then the catalog's Resolve of the default ("") keeps refusing until the
-// operator fixes it in Settings. Loops are unaffected for now, since each
-// still freezes legato-v1; LEG-1074, which makes a loop open with the
-// default, must decide what such a loop uses (legato-v1, or refusing the
-// loop with the reason).
+// operator fixes it in Settings, and a review loop that names no preset
+// does not open: its open step fails with the reason (unknown_preset or
+// invalid_preset, LEG-1074), rather than running a preset the operator
+// did not choose.
 func checkReviewPresetAtStart(cfg *config.Config, logf func(string, ...any)) error {
 	err := service.CheckDefaultReviewPreset(cfg, service.BuiltinReviewModules())
 	if err == nil || cfg.Pinned("review_passes.preset") {
