@@ -19,9 +19,8 @@ var legatoV1Stages = map[ReviewStage][]string{
 	ReviewPublisherStage:       {"github"},
 }
 
-// legatoV1Impls are the legato-v1 modules that exist, by reference; the
-// others are stubs (Impl nil) until their tickets add them (LEG-1067 to
-// LEG-1070).
+// legatoV1Impls are the legato-v1 modules' implementations, by reference:
+// every module of the preset has one.
 var legatoV1Impls = map[ReviewModuleRef]any{
 	{Stage: ReviewPromptSectionsStage, Name: "header"}:           v1PromptSection(v1Header),
 	{Stage: ReviewPromptSectionsStage, Name: "role"}:             v1PromptSection(v1Role),

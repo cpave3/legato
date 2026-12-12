@@ -108,7 +108,7 @@ What started an agent: the operator's board, the TUI, a macro, a workflow, a han
 _Avoid_: source, origin, trigger
 
 **Stage**:
-Where an agent's work stands: Exploring, Planning, Implementing, Reviewing or Finished. Legato infers it for each agent place (a task's slot, or a workflow agent) from what the operator sets, what the agent reports, milestones such as a plan approved or a pull request merged, and edits. It is separate from what the agent is doing now and from the card's column. The Reeve has none.
+Where an agent's work stands: Exploring, Planning, Implementing, Reviewing or Finished. Legato infers it for each agent place (a task's slot, or a workflow agent) from what the operator sets, what the agent reports, milestones such as a plan approved or a pull request merged, and edits. It is separate from what the agent is doing now and from the card's column. The Reeve has none. Not a **Review stage**.
 _Avoid_: progress, phase, status
 
 **Glance**:
@@ -305,6 +305,18 @@ One thing the author must handle after a review pass: a finding, a counted comme
 
 **Reviewer App**:
 The second GitHub App a Legato instance posts review passes as. Only Legato holds its credential; no agent is given it.
+
+**Review stage**:
+A fixed point in every review pass where review modules decide one part of that pass. A single review stage takes exactly one module; a list review stage takes an ordered list, combined by the stage's own rule. There are ten: Skip, Baseline, Widening, File annotators, Partition, Prompt sections, Reviewer runner, Submission rules, Finding post-processors and Publisher. What a loop reviews is not one. Always written in full, never "stage" alone. Not a **Stage**.
+_Avoid_: stage (alone), seam, phase, part, stacking stage
+
+**Review module**:
+One way of doing a review stage's part. It has a name, a version and options, and declares whether it is deterministic and which modules it requires and conflicts with.
+_Avoid_: driver, plugin, strategy, component
+
+**Review preset**:
+A named, versioned choice of a review module and its options for every review stage. A review loop freezes its preset when it opens. `legato-v1` is the review pass as it was before review presets.
+_Avoid_: review profile, recipe, config, variant
 
 ### Running Legato
 
