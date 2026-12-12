@@ -27,23 +27,23 @@ type reviewPassPlan struct {
 	// (LEG-1081), which Partition and the Prompt sections are given; none
 	// when the preset has no File annotators.
 	Files []ReviewFile
-	// Group is the pass's one reviewer's share: every layer with
-	// legato-v1.
-	Group ReviewGroup
+	// Groups are the pass's review parts, one reviewer's share each, in
+	// order: legato-v1 gives one, every layer (LEG-1098).
+	Groups []ReviewGroup
 }
 
-// ReviewPartitionError is a Partition that did not give the pass exactly
-// one group: a review pass has one reviewer until several reviewers per
-// pass come (phase 4).
+// ReviewPartitionError is a Partition whose groups a pass cannot be
+// split into: none, or (with several) a group that names no pull request
+// or one the pass does not review, two of one name, or a pull request no
+// group holds.
 type ReviewPartitionError struct {
 	Preset string
 	Module string
-	Groups int
+	Why    string
 }
 
 func (e *ReviewPartitionError) Error() string {
-	return fmt.Sprintf("review preset %q: its partition %s split the pass into %d groups, and a review pass has exactly one reviewer",
-		e.Preset, e.Module, e.Groups)
+	return fmt.Sprintf("review preset %q: its partition %s %s", e.Preset, e.Module, e.Why)
 }
 
 // passPreset is the loop's frozen preset, its modules run from the
@@ -112,7 +112,7 @@ func stageModule[T any](p ResolvedReviewPreset, stage ReviewStage) (T, error) {
 
 // planReviewPass runs the review stages a pass starts with, after
 // Baseline (widen holds it): Widening, File annotators, then Partition,
-// which must give one group.
+// whose groups are the pass's review parts.
 func planReviewPass(ctx context.Context, preset ResolvedReviewPreset, widen ReviewWideningInput) (reviewPassPlan, error) {
 	in, baseline := widen.ReviewStageInput, widen.Baseline
 	plan := reviewPassPlan{Baseline: baseline}
@@ -124,7 +124,7 @@ func planReviewPass(ctx context.Context, preset ResolvedReviewPreset, widen Revi
 	if plan.Files, err = annotatePass(ctx, preset, files); err != nil {
 		return reviewPassPlan{}, err
 	}
-	plan.Group, err = partitionPass(ctx, preset, ReviewPartitionInput{ReviewStageInput: in, Files: plan.Files})
+	plan.Groups, err = partitionPass(ctx, preset, ReviewPartitionInput{ReviewStageInput: in, Files: plan.Files})
 	return plan, err
 }
 
@@ -178,21 +178,65 @@ func annotatePass(ctx context.Context, preset ResolvedReviewPreset, in ReviewFil
 	return combineReviewFiles(in.Files, names, all), nil
 }
 
-// partitionPass runs the Partition module, refusing anything but one group
-// (*ReviewPartitionError).
-func partitionPass(ctx context.Context, preset ResolvedReviewPreset, in ReviewPartitionInput) (ReviewGroup, error) {
+// partitionPass runs the Partition module, refusing groups the pass
+// cannot be split into (*ReviewPartitionError).
+func partitionPass(ctx context.Context, preset ResolvedReviewPreset, in ReviewPartitionInput) ([]ReviewGroup, error) {
 	module, err := stageModule[ReviewPartitioner](preset, ReviewPartitionStage)
 	if err != nil {
-		return ReviewGroup{}, err
+		return nil, err
 	}
 	partition, err := module.Partition(ctx, in)
 	if err != nil {
-		return ReviewGroup{}, err
+		return nil, err
 	}
-	if len(partition.Groups) != 1 {
-		return ReviewGroup{}, &ReviewPartitionError{Preset: preset.Name, Module: preset.Module(ReviewPartitionStage).Name, Groups: len(partition.Groups)}
+	if why := partitionProblem(partition.Groups, in.Layers); why != "" {
+		return nil, &ReviewPartitionError{Preset: preset.Name, Module: preset.Module(ReviewPartitionStage).Name, Why: why}
 	}
-	return partition.Groups[0], nil
+	return partition.Groups, nil
+}
+
+// partitionProblem is why groups cannot split a pass of layers, "" when
+// they can. One group is the pass's one reviewer, whatever it names, as
+// before parts (legato-v1's names every layer).
+func partitionProblem(groups []ReviewGroup, layers []store.HandoffReviewPR) string {
+	if len(groups) == 0 {
+		return "split the pass into no groups, and a review pass has at least one reviewer"
+	}
+	if len(groups) == 1 {
+		return ""
+	}
+	held, names := map[int]bool{}, map[string]bool{}
+	for _, g := range groups {
+		if why := groupProblem(g, layers, names); why != "" {
+			return why
+		}
+		for _, pr := range g.PRs {
+			held[pr] = true
+		}
+	}
+	for _, pr := range layers {
+		if !held[pr.Number] {
+			return fmt.Sprintf("split the pass so that no group holds #%d, and every pull request of a pass is reviewed", pr.Number)
+		}
+	}
+	return ""
+}
+
+// groupProblem is why one of several groups cannot be a review part.
+func groupProblem(g ReviewGroup, layers []store.HandoffReviewPR, names map[string]bool) string {
+	if names[g.Name] {
+		return fmt.Sprintf("gave two groups named %q", g.Name)
+	}
+	names[g.Name] = true
+	if len(g.PRs) == 0 {
+		return fmt.Sprintf("gave group %q naming no pull request", g.Name)
+	}
+	for _, pr := range g.PRs {
+		if !slices.ContainsFunc(layers, func(l store.HandoffReviewPR) bool { return l.Number == pr }) {
+			return fmt.Sprintf("gave group %q naming #%d, which the pass does not review", g.Name, pr)
+		}
+	}
+	return ""
 }
 
 // postProcessFindings runs an accepted submission's findings through the

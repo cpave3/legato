@@ -1,0 +1,174 @@
+package handofftest
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/service"
+)
+
+// groupPerPR is a Partition that gives each pull request a review part of
+// its own.
+type groupPerPR struct{}
+
+func (groupPerPR) Partition(_ context.Context, in service.ReviewPartitionInput) (service.ReviewPartition, error) {
+	var groups []service.ReviewGroup
+	for _, pr := range in.Layers {
+		groups = append(groups, service.ReviewGroup{Name: fmt.Sprintf("#%d", pr.Number), PRs: []int{pr.Number}})
+	}
+	return service.ReviewPartition{Groups: groups}, nil
+}
+
+// newPartsRun is a worker whose acme/widget has a stack of two pull
+// requests, #21 on main and #22 on #21, reviewed one part per pull
+// request; its loop has started pass 1.
+func newPartsRun(t *testing.T) (reviewRun, string) {
+	t.Helper()
+	r := newReviewRun(t, ReviewPassOptions{Runtime: withPartition(groupPerPR{})})
+	r.worker.ReviewGitHub.OpenStackedPR(21, "stack/one", "main", "sha21")
+	r.worker.ReviewGitHub.OpenStackedPR(22, "stack/two", "stack/one", "sha22")
+	view := r.startLoop(t, map[string]string{"repo": "acme/widget", "pr_number": "22"})
+	r.tick()
+	return r, view.Run.TaskID
+}
+
+// partReviewer is the agent reviewing a part.
+func (r reviewRun) partReviewer(t *testing.T, task, slot string) *store.AgentSession {
+	t.Helper()
+	session, err := r.worker.Store.GetAgentSessionInSlot(context.Background(), r.cardOf(t, task), slot)
+	if err != nil || session == nil {
+		t.Fatalf("no reviewer in %s: %v", slot, err)
+	}
+	return session
+}
+
+func (r reviewRun) submitPart(t *testing.T, task, slot string, sub service.ReviewSubmission) service.ReviewSubmitResult {
+	t.Helper()
+	result, err := r.worker.Reviews.Submit(context.Background(), r.cardOf(t, task), r.partReviewer(t, task, slot).ExecutionID, sub)
+	if err != nil {
+		t.Fatalf("submit %s: %v", slot, err)
+	}
+	r.worker.Settle()
+	return result
+}
+
+var nit21 = service.SubmittedFinding{PR: 21, Severity: "nit", Title: "Name the constant", Body: "A bare 3 reads as magic."}
+
+var blocking22 = service.SubmittedFinding{PR: 22, Severity: "blocking", Title: "Drops the error", Body: "The write's error is ignored.",
+	FailureScenario: "A full disk loses the file silently."}
+
+func TestATwoPartPassPostsOneReviewPerPullRequestWithBothPartsFindings(t *testing.T) {
+	t.Parallel()
+	r, task := newPartsRun(t)
+	ctx := context.Background()
+
+	loop := r.loopPhase(t, task)
+	if loop.Phase != service.ReviewPhaseReviewing || loop.Pass != 1 {
+		t.Fatalf("loop = %s pass %d", loop.Phase, loop.Pass)
+	}
+	if r.reviewer(t, task) {
+		t.Fatal("a pass of two parts started a reviewer in the reviewer slot")
+	}
+	one, two := r.partReviewer(t, task, "reviewer-1"), r.partReviewer(t, task, "reviewer-2")
+	if one.ExecutionID == two.ExecutionID {
+		t.Fatal("the parts share an execution")
+	}
+	if n, err := r.worker.Store.ReviewPassesInFlight(ctx); err != nil || n != 1 {
+		t.Fatalf("in flight = %d, %v; a pass of parts counts once", n, err)
+	}
+	parts, err := r.worker.Store.ReviewPassParts(ctx, task, 1)
+	if err != nil || len(parts) != 2 || !strings.Contains(parts[0].Prompt, "#21") || strings.Contains(parts[0].Prompt, "### #22") {
+		t.Fatalf("parts = %+v, %v", parts, err)
+	}
+
+	result := r.submitPart(t, task, "reviewer-1", service.ReviewSubmission{Summary: "The bottom is fine.", Findings: []service.SubmittedFinding{nit21}})
+	if !strings.Contains(result.Message, "once every part has submitted") || len(r.worker.ReviewGitHub.Posted()) != 0 {
+		t.Fatalf("after one part: %q, posted %d", result.Message, len(r.worker.ReviewGitHub.Posted()))
+	}
+	if _, err := r.worker.Reviews.Submit(ctx, r.cardOf(t, task), one.ExecutionID, service.ReviewSubmission{Summary: "again"}); err == nil {
+		t.Fatal("a part submitted twice")
+	}
+	// A part is held to its own pull requests.
+	if _, err := r.worker.Reviews.Submit(ctx, r.cardOf(t, task), two.ExecutionID, service.ReviewSubmission{Summary: "x", Findings: []service.SubmittedFinding{nit21}}); err == nil {
+		t.Fatal("part 2 filed a finding on part 1's pull request")
+	}
+	result = r.submitPart(t, task, "reviewer-2", service.ReviewSubmission{Summary: "The top drops an error.", Findings: []service.SubmittedFinding{blocking22}})
+	if result.Verdict != service.VerdictChanges {
+		t.Fatalf("verdict = %q", result.Verdict)
+	}
+	r.tick()
+
+	posted := r.worker.ReviewGitHub.Posted()
+	if got := fmt.Sprint(postedEvents(posted)); got != "[#21 APPROVE #22 COMMENT]" {
+		t.Fatalf("posted %s", got)
+	}
+	if !postHasFinding(posted[0], nit21.Title) || !postHasFinding(posted[1], blocking22.Title) {
+		t.Fatalf("posts %+v", posted)
+	}
+	pass, err := r.worker.Store.GetHandoffReviewPass(ctx, task, 1)
+	if err != nil || pass.Summary != "### #21\n\nThe bottom is fine.\n\n### #22\n\nThe top drops an error." {
+		t.Fatalf("pass = %+v, %v", pass, err)
+	}
+	manifest := manifestOf(t, *pass)
+	if len(manifest.Parts) != 2 || manifest.Parts[1].Slot != "reviewer-2" || manifest.Parts[1].Execution != two.ExecutionID ||
+		fmt.Sprint(manifest.Parts[0].PRs) != "[21]" || manifest.Parts[0].Prompt.SHA256 == "" {
+		t.Fatalf("manifest parts = %+v", manifest.Parts)
+	}
+}
+
+func TestKillingOnePartsReviewerRetriesOnlyThatPart(t *testing.T) {
+	t.Parallel()
+	r, task := newPartsRun(t)
+	ctx := context.Background()
+	one, two := r.partReviewer(t, task, "reviewer-1"), r.partReviewer(t, task, "reviewer-2")
+	r.submitPart(t, task, "reviewer-2", service.ReviewSubmission{Summary: "The top is fine."})
+
+	_ = r.worker.Tmux.Kill("legato-" + r.cardOf(t, task) + "_reviewer-1")
+	r.tick()
+
+	again := r.partReviewer(t, task, "reviewer-1")
+	if again.ExecutionID == one.ExecutionID {
+		t.Fatal("part 1 was not run again")
+	}
+	parts, _ := r.worker.Store.ReviewPassParts(ctx, task, 1)
+	if parts[0].Deaths != 1 || parts[0].ExecutionID != again.ExecutionID || parts[1].State != service.ReviewPassSubmitted || parts[1].ExecutionID != two.ExecutionID {
+		t.Fatalf("parts = %+v", parts)
+	}
+	if loop := r.loopPhase(t, task); loop.Phase != service.ReviewPhaseReviewing || loop.Pass != 1 {
+		t.Fatalf("loop = %s pass %d", loop.Phase, loop.Pass)
+	}
+	r.submitPart(t, task, "reviewer-1", service.ReviewSubmission{Summary: "The bottom is fine."})
+	r.tick()
+	if got := fmt.Sprint(postedEvents(r.worker.ReviewGitHub.Posted())); got != "[#21 APPROVE #22 APPROVE]" {
+		t.Fatalf("posted %s", got)
+	}
+}
+
+func TestAPartsReviewerKilledTwiceMakesThePassUnable(t *testing.T) {
+	t.Parallel()
+	r, task := newPartsRun(t)
+	card := r.cardOf(t, task)
+	_ = r.worker.Tmux.Kill("legato-" + card + "_reviewer-1")
+	r.tick()
+	_ = r.worker.Tmux.Kill("legato-" + card + "_reviewer-1")
+	r.tick()
+	loop := r.loopPhase(t, task)
+	if loop.Phase != service.ReviewPhaseStuck || !strings.Contains(loop.Reason, "part 1 of pass 1 exited twice") {
+		t.Fatalf("loop = %s %q", loop.Phase, loop.Reason)
+	}
+	if _, err := r.worker.Store.GetAgentSessionInSlot(context.Background(), card, "reviewer-2"); err == nil {
+		t.Fatal("part 2's reviewer still runs")
+	}
+}
+
+func postHasFinding(post service.ReviewPost, title string) bool {
+	for _, f := range post.Findings {
+		if strings.Contains(f.Title, title) {
+			return true
+		}
+	}
+	return false
+}

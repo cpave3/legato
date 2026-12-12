@@ -196,7 +196,7 @@ func (s *ReviewPassService) closed(ctx context.Context, loop *store.ReviewLoop) 
 	if s.opts.Agents != nil && loop.Outcome != ReviewOutcomeApproved {
 		// Called inside a tick as well: stop the reviewer without the
 		// engine's lock. An approved loop's reviewer finished its pass.
-		_ = s.opts.Agents.KillAgentInSlot(ctx, loop.ReviewerTask(), SlotReviewer)
+		s.killReviewers(ctx, loop.ReviewerTask(), loop.HostTask)
 	}
 	// Not under the engine's lock, which a tick that closes a loop holds:
 	// callers are added once, before the engine runs (as loops reads them).

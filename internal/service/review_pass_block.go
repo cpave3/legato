@@ -287,7 +287,7 @@ func (s *ReviewPassService) StopReview(ctx context.Context, taskID string) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_ = s.opts.Agents.KillAgentInSlot(ctx, s.reviewerTask(ctx, taskID), SlotReviewer)
+	s.killReviewers(ctx, s.reviewerTask(ctx, taskID), taskID)
 	ended, err := end()
 	if err != nil {
 		log.Printf("review passes: ending the loop of %s: %v", taskID, err)

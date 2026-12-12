@@ -406,7 +406,7 @@ func stepAgentSlot(with map[string]any, agentTask string) (string, error) {
 	if err := ValidateAgentSlot(slot); err != nil {
 		return "", fmt.Errorf("with slot: %w", err)
 	}
-	if slot == SlotReviewer || slot == SlotBriefer {
+	if IsReviewerSlot(slot) || slot == SlotBriefer {
 		return "", fmt.Errorf("with slot %s is the review loop's", slot)
 	}
 	return slot, nil

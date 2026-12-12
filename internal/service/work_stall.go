@@ -386,7 +386,7 @@ func (f *WorkFacts) waitsOnPeople(executionID string) bool {
 
 // reviews says an agent reviews: its pass has a threshold of its own.
 func (agent *WorkAgentFact) reviews() bool {
-	return agent.Slot == SlotReviewer || agent.Slot == SlotBriefer
+	return IsReviewerSlot(agent.Slot) || agent.Slot == SlotBriefer
 }
 
 // works says an agent is in its turn.

@@ -579,7 +579,7 @@ func refineSlotAllowed(slot string) error {
 	if err := ValidateAgentSlot(slot); err != nil {
 		return err
 	}
-	if slot == SlotReviewer || slot == SlotBriefer || slot == "author" {
+	if IsReviewerSlot(slot) || slot == SlotBriefer || slot == "author" {
 		return fmt.Errorf("the slot %s is taken", slot)
 	}
 	return nil

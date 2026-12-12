@@ -267,14 +267,24 @@ func TestTheManifestRecordsTheSizeTier(t *testing.T) {
 func TestTheManifestsSizeTierIsOfTheGroupsFiles(t *testing.T) {
 	t.Parallel()
 	in := largeScope()
-	plan := reviewPassPlan{Files: in.Files, Group: in.Group}
+	plan := reviewPassPlan{Files: in.Files, Groups: []ReviewGroup{in.Group}}
 	want := manifestSizeTier(sectionsPreset(t), groupFiles(in))
 	if got := planSizeTier(sectionsPreset(t), plan); got == nil || want == nil || *got != *want {
 		t.Fatalf("whole group: size tier = %+v, want %+v", got, want)
 	}
-	plan.Group = ReviewGroup{Name: "one", PRs: []int{in.Files[0].PR}, Files: []string{in.Files[0].Path}}
+	one := ReviewGroup{Name: "one", PRs: []int{in.Files[0].PR}, Files: []string{in.Files[0].Path}}
+	plan.Groups = []ReviewGroup{one}
 	if got := planSizeTier(sectionsPreset(t), plan); got == nil || got.Files+got.Skimmed != 1 {
 		t.Fatalf("a group of one file: size tier = %+v", got)
+	}
+	// With several review parts the manifest's tier is the whole pass's,
+	// and each part's is its own group's.
+	plan.Groups = []ReviewGroup{one, {Name: "rest"}}
+	if got := planSizeTier(sectionsPreset(t), plan); got == nil || got.Files+got.Skimmed != len(in.Files) {
+		t.Fatalf("several parts: size tier = %+v, want every file", got)
+	}
+	if got := partSizeTier(sectionsPreset(t), in.Files, one); got == nil || got.Files+got.Skimmed != 1 {
+		t.Fatalf("a part of one file: size tier = %+v", got)
 	}
 }
 
