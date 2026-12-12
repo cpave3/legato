@@ -128,7 +128,7 @@ var legatoCommandClasses = map[string]legatoCommandClass{
 	"review handoff show":       {"read", "Show a review's handoffs"},
 	"review handoff export":     {"read", "Preview a handoff as Markdown"},
 	"review-pass list":          {"read", "List every review loop and where it stands"},
-	"review-pass scope":         {"read", "Preview a review pass: its manifest and prompt"},
+	"review-pass scope":         {"change", "Preview a review pass: its manifest and prompt (copies or fetches the repository)"},
 	"review-pass feedback":      {"read", "Show a review pass's feedback"},
 	"review-pass answer":        {"risky", "Answer review feedback on GitHub"},
 	"review-pass another-pass":  {"change", "Run another pass of a review loop"},
