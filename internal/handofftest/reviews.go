@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cpave3/legato/internal/engine/reviewscope"
 	"github.com/cpave3/legato/internal/service"
 )
 
@@ -969,6 +970,28 @@ func (f *FakeCheckout) Changed(_ context.Context, _, from, to string) (map[strin
 	}
 	for path, ranges := range changes {
 		out[path] = append([][2]int(nil), ranges...)
+	}
+	return out, nil
+}
+
+// MergeBase is "base-<head>": a pass's base SHA (LEG-1096).
+func (f *FakeCheckout) MergeBase(_ context.Context, _, _, _, head string) (string, error) {
+	return "base-" + head, nil
+}
+
+// Fingerprints are the files Change recorded at head, sorted, each with the
+// ID "<head>:<path>".
+func (f *FakeCheckout) Fingerprints(_ context.Context, _, _, head string) ([]reviewscope.FileFingerprint, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	paths := make([]string, 0, len(f.changes[head]))
+	for path := range f.changes[head] {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	out := make([]reviewscope.FileFingerprint, 0, len(paths))
+	for _, path := range paths {
+		out = append(out, reviewscope.FileFingerprint{Path: path, Status: "M", PatchID: head + ":" + path})
 	}
 	return out, nil
 }

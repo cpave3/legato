@@ -66,3 +66,20 @@ func TestAPassPinnedAgainLosesItsDiscardedFingerprints(t *testing.T) {
 		t.Fatalf("the re-pinned pass has %v, %v; want none", got, err)
 	}
 }
+
+func TestAPinKeepsItsBaseSHA(t *testing.T) {
+	t.Parallel()
+	s := reviewedRun(t)
+	ctx := context.Background()
+	if err := s.UpdateHandoffReviewPass(ctx, HandoffReviewPass{TaskID: "run-task", Pass: 1, State: "discarded"}); err != nil {
+		t.Fatal(err)
+	}
+	pr := HandoffReviewPR{TaskID: "run-task", Pass: 1, Repo: "acme/widget", Number: 7, Base: "main", HeadSHA: "h7", BaseSHA: "b7"}
+	if err := s.InsertHandoffReviewPass(ctx, HandoffReviewPass{TaskID: "run-task", Pass: 1, State: "reviewing"}, []HandoffReviewPR{pr}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ListHandoffReviewPRs(ctx, "run-task", 1)
+	if err != nil || len(got) != 1 || got[0].BaseSHA != "b7" {
+		t.Fatalf("got %+v, %v; want base SHA b7", got, err)
+	}
+}

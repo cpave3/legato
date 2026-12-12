@@ -221,3 +221,37 @@ func withLayers(in ReviewStageInput, numbers ...int) ReviewStageInput {
 	}
 	return in
 }
+
+// checkFingerprintsDeterministic fingerprints one pin twice, as a pass
+// records them (LEG-1096), and reports any difference: the same pins give
+// the same IDs.
+func checkFingerprintsDeterministic(t reviewReporter, fp ReviewFingerprinter, dir, base, head string) {
+	t.Helper()
+	ctx := context.Background()
+	first, err := fp.Fingerprints(ctx, dir, base, head)
+	if err != nil {
+		t.Errorf("fingerprints: %v", err)
+		return
+	}
+	second, err := fp.Fingerprints(ctx, dir, base, head)
+	if err != nil {
+		t.Errorf("fingerprints: %v", err)
+		return
+	}
+	a, _ := json.Marshal(first)
+	b, _ := json.Marshal(second)
+	if string(a) != string(b) || len(first) == 0 {
+		t.Errorf("the same pins gave\n%s\nthen\n%s", a, b)
+	}
+}
+
+func TestTheSamePinsGiveTheSameFingerprints(t *testing.T) {
+	t.Parallel()
+	r := newFingerprintRepo(t)
+	c := GitReviewCheckout{}
+	base, err := c.MergeBase(context.Background(), r.dir, r.main, "main", r.head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkFingerprintsDeterministic(t, c, r.dir, base, r.head)
+}
