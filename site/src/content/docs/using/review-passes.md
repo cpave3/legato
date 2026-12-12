@@ -190,6 +190,10 @@ In the web UI, the dialog that starts `review-loop`, from the workflow's page or
 
 A loop's run page names its review preset, with the start of its digest, and lists its passes. Each pass shows the digest of the preset it ran under. The digest changes between passes only when a Legato upgrade raised the version of one of the preset's modules; the pass then says so, naming each module that changed (**Preset changed since its baseline pass: last-posted-pass v1 → v2**). **What this pass was given** opens the pass's manifest (what each review stage decided: the baseline (with the files that changed since it, under the `fingerprints` baseline), widening, the files and their groups, each prompt section's size, and any submission the rules refused or findings dropped) and the full prompt its reviewer got. A pass that ran before Legato kept these says it was not recorded. The same is `GET /api/review-loops/<loop>/passes/<n>`.
 
+### What a pass would be given
+
+You can see what a pass would be given before it runs. While a loop is open, its run page has **Preview the next pass**: the pass as it would start now, at the pull requests' heads on GitHub, with its baseline, any widening, its groups, the manifest and the full prompt. A **Preset** list previews it under another preset instead of the loop's, to compare them. For a pull request no loop reviews, a card's menu has **Preview review · #N** next to each **Review passes** item: a first pass of its stack (or of it alone), under your default preset. A preview starts no reviewer and records nothing; the pull request's preview reads it from a temporary clone that it removes. On the command line it is `legato review-pass scope <loop-id|owner/name#N>` (see [CLI](/legato/reference/cli/)).
+
 ### How the author moves the loop on
 
 After a pass with findings, the run waits for the branch's owner, with no time limit. The next pass starts when:
