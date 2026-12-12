@@ -30,50 +30,64 @@ func carriedPass(pass *store.HandoffReviewPass) bool {
 // the comparisons go to the pass's brief. GitHub not answering waits for
 // the next tick (done, the loop saved); a Skip stage that fails makes the
 // loop stuck, as the pass's other stages do.
-func (s *ReviewPassService) carryRebase(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, dir string, prs []ReviewGitHubPR) (done bool, compared map[int]RebaseComparison, err error) {
+func (s *ReviewPassService) carryRebase(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, dir string, prs []ReviewGitHubPR) (done bool, skip passSkip, err error) {
 	approved, ok, err := s.approvedLayers(ctx, l, loop)
 	if err != nil {
-		return false, nil, err
+		return false, passSkip{}, err
 	}
 	in := ReviewSkipInput{ReviewStageInput: s.stageInput(l, loop.Pass+1, nil, ReviewPassSettings{}, dir), PRs: prs, GitHub: s.opts.GitHub}
 	if ok {
 		in.Approved = approved.byNumber
 	}
-	decision, err := s.skipPass(ctx, in)
+	skip, err = s.skipPass(ctx, in)
 	var unread *ReviewSkipUnreadError
 	if errors.As(err, &unread) {
 		s.setWaiting(l.TaskID, ReviewWaitingOnGitHub)
 		s.logGitHubError(l.TaskID, unread.Err)
-		return true, nil, s.save(ctx, loop)
+		return true, passSkip{}, s.save(ctx, loop)
 	}
 	if err != nil {
-		return true, nil, s.stuck(ctx, l, loop, "Legato could not start the review pass: "+err.Error())
+		return true, passSkip{}, s.stuck(ctx, l, loop, "Legato could not start the review pass: "+err.Error())
 	}
-	if !decision.Skip || !ok {
-		return false, decision.Rebases, nil // only an approval is carried: a loop not approved is reviewed
+	if !skip.Decision.Skip || !ok {
+		return false, skip, nil // only an approval is carried: a loop not approved is reviewed
 	}
-	return true, nil, s.carry(ctx, l, loop, approved.rec, dir, prs, approved.byNumber, decision.Rebases)
+	return true, passSkip{}, s.carry(ctx, l, loop, approved.rec, dir, prs, approved.byNumber, skip)
+}
+
+// passSkip is what the Skip stage decided, and the module that decided:
+// the one that skipped, else every module's name, joined (the pass's
+// manifest, LEG-1075).
+type passSkip struct {
+	Decision ReviewSkipDecision
+	Module   string
+	// preset is the loop's preset the Skip stage ran from.
+	preset ResolvedReviewPreset
 }
 
 // skipPass runs the loop's Skip modules and combines what they decide.
-func (s *ReviewPassService) skipPass(ctx context.Context, in ReviewSkipInput) (ReviewSkipDecision, error) {
+func (s *ReviewPassService) skipPass(ctx context.Context, in ReviewSkipInput) (passSkip, error) {
 	preset, err := s.passPreset(ctx, in.Loop.TaskID)
 	if err != nil {
-		return ReviewSkipDecision{}, err
+		return passSkip{}, err
 	}
 	modules, err := stageModules[ReviewSkipper](preset, ReviewSkipStage)
 	if err != nil {
-		return ReviewSkipDecision{}, err
+		return passSkip{}, err
 	}
+	names := preset.Modules(ReviewSkipStage)
 	var decisions []ReviewSkipDecision
-	for _, m := range modules {
+	for i, m := range modules {
 		d, err := m.Skip(ctx, in)
 		if err != nil {
-			return ReviewSkipDecision{}, err
+			return passSkip{}, err
+		}
+		if d.Skip {
+			return passSkip{Decision: combineReviewSkips(append(decisions, d)), Module: names[i].Name, preset: preset}, nil
 		}
 		decisions = append(decisions, d)
 	}
-	return combineReviewSkips(decisions), nil
+	return passSkip{Decision: combineReviewSkips(decisions), Module: stageModuleNames(preset, ReviewSkipStage), preset: preset}, nil
 }
 
 // approvedLoop is a loop approved at its last pass, with its layers by
@@ -110,7 +124,8 @@ func (s *ReviewPassService) approvedLayers(ctx context.Context, l ReviewLoop, lo
 // saying so. The re-entry that brought a stewarding loop here is given
 // back: it started no pass.
 func (s *ReviewPassService) carry(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, rec *store.ReviewLoop, dir string, prs []ReviewGitHubPR,
-	layers map[int]store.ReviewLoopPR, compared map[int]RebaseComparison) error {
+	layers map[int]store.ReviewLoopPR, skip passSkip) error {
+	compared := skip.Decision.Rebases
 	approved, err := s.db.GetHandoffReviewPass(ctx, l.TaskID, loop.Pass)
 	if err != nil {
 		return err
@@ -128,6 +143,13 @@ func (s *ReviewPassService) carry(ctx context.Context, l ReviewLoop, loop *store
 		rebaseOnlyPrefix, rebaseOnlyWhy, loop.Pass, strings.Join(moves, "; "))
 	record := store.HandoffReviewPass{TaskID: l.TaskID, Pass: pass, State: ReviewPassSubmitted, Verdict: VerdictClean, Summary: summary,
 		ReviewerSettings: approved.ReviewerSettings, Checkout: dir, HeadSHA: head, StartedAt: s.now()}
+	// Its manifest says only that the Skip stage skipped it: no other
+	// stage ran.
+	m := newPassManifest(skip.preset)
+	m.Skip = ReviewManifestSkip{Skipped: true, Module: skip.Module, Reason: skip.Decision.Reason}
+	if record.Manifest, err = encodeManifest(m); err != nil {
+		return err
+	}
 	before := *loop
 	loop.Pass, loop.Phase, loop.QueuedAt, loop.Reason = pass, ReviewPhaseReviewing, "", ""
 	if l.CountChecks && loop.ChecksHeads != checkHeads(pinned) {

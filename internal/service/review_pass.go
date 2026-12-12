@@ -659,14 +659,14 @@ func (s *ReviewPassService) ready(ctx context.Context, l ReviewLoop, loop *store
 	}
 	// A push to an approved loop that only rebased it needs no reviewer
 	// (LEG-1039); what it did to each layer otherwise goes to the brief.
-	done, rebases, err := s.carryRebase(ctx, l, loop, dir, prs)
+	done, skip, err := s.carryRebase(ctx, l, loop, dir, prs)
 	if done || err != nil {
 		return err
 	}
 	if s.slotsFull(ctx) {
 		return s.waitForReviewer(ctx, loop)
 	}
-	return s.startPass(ctx, l, loop, dir, prs, rebases)
+	return s.startPass(ctx, l, loop, dir, prs, skip)
 }
 
 // waitForReviewer queues a loop whose pass found every reviewer slot taken.
@@ -727,9 +727,11 @@ func (s *ReviewPassService) startQueued(ctx context.Context) {
 }
 
 // startPass pins the heads, tells the caller a pass started, and starts a
-// fresh reviewer in the loop task's reviewer slot. rebases are what the
-// push since the approval did to each layer that moved, for the brief.
-func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, dir string, prs []ReviewGitHubPR, rebases map[int]RebaseComparison) error {
+// fresh reviewer in the loop task's reviewer slot. skip is what the Skip
+// stage decided: its comparisons (what the push since the approval did to
+// each layer that moved) go to the brief. The pass records its manifest
+// and, once written, its prompt (LEG-1075).
+func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, dir string, prs []ReviewGitHubPR, skip passSkip) error {
 	cfg := s.config()
 	pass := loop.Pass + 1
 	settings, err := s.newPassSettings(ctx, loop, pass, l.Repo)
@@ -771,6 +773,10 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 	if err != nil {
 		return s.stuck(ctx, l, loop, "Legato could not start the review pass: "+err.Error())
 	}
+	manifest := s.startManifest(ctx, preset, l.TaskID, skip, plan)
+	if record.Manifest, err = encodeManifest(manifest); err != nil {
+		return err
+	}
 	before := *loop
 	loop.Pass, loop.Phase, loop.QueuedAt, loop.Reason = pass, ReviewPhaseReviewing, "", ""
 	if l.CountChecks && loop.ChecksHeads != checkHeads(pinned) {
@@ -804,13 +810,18 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 		Stage: store.WorkStageReviewing, Reason: fmt.Sprintf("review pass %d", pass)})
 	publishMilestone(s.opts.Bus, events.WorkMilestonePayload{TaskID: s.reviewerTask(ctx, l.TaskID), Slot: SlotReviewer,
 		Stage: store.WorkStageReviewing, Reason: fmt.Sprintf("pass %d", pass), Back: true})
-	brief, err := s.brief(ctx, l, pass, pinned, settings, rebases)
+	brief, err := s.brief(ctx, l, pass, pinned, settings, skip.Decision.Rebases)
 	if err != nil {
 		return s.unable(ctx, l, loop, record, "Legato could not write the reviewer's brief: "+err.Error())
 	}
+	// The prompt is recorded before the reviewer is given it: a re-brief
+	// sends exactly these bytes.
+	if err := s.recordPrompt(ctx, l.TaskID, pass, manifest, brief); err != nil {
+		return s.unable(ctx, l, loop, record, "Legato could not record the reviewer's brief: "+err.Error())
+	}
 	// The reviewer runs in the reviewer slot of the loop's card: the work's
 	// own card when it has one (LEG-774), else the loop's host task.
-	handle, err := runReviewer(ctx, preset, ReviewRunnerInput{ReviewStageInput: in, Group: plan.Group, Brief: brief,
+	handle, err := runReviewer(ctx, preset, ReviewRunnerInput{ReviewStageInput: in, Group: plan.Group, Brief: brief.Text,
 		Card: s.reviewerTask(ctx, l.TaskID), Usage: s.passUsage(ctx, loop.LoopID, pass), Agents: s.opts.Agents})
 	if err != nil {
 		return s.unable(ctx, l, loop, record, "the reviewer could not start: "+err.Error())
@@ -862,8 +873,10 @@ func (s *ReviewPassService) watchReviewer(ctx context.Context, l ReviewLoop, loo
 
 // reviewerDied runs a pass whose reviewer exited without submitting once
 // more, at the same pins and under the same number, so it uses no pass (a
-// crash, or Legato restarting mid-pass); a second death of the same pass
-// makes the loop stuck, so a broken reviewer never loops (spec LEG-559 D1).
+// crash, or Legato restarting mid-pass), on exactly the prompt the pass
+// recorded (one written again for a pass from before LEG-1075); a second
+// death of the same pass makes the loop stuck, so a broken reviewer never
+// loops (spec LEG-559 D1).
 func (s *ReviewPassService) reviewerDied(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, pass store.HandoffReviewPass) error {
 	rec, err := s.db.GetReviewLoop(ctx, loop.LoopID)
 	if err != nil {
@@ -887,9 +900,15 @@ func (s *ReviewPassService) reviewerDied(ctx context.Context, l ReviewLoop, loop
 	if err != nil {
 		return err
 	}
-	brief, err := s.brief(ctx, l, pass.Pass, pinned, settings, nil)
-	if err != nil {
-		return s.unable(ctx, l, loop, pass, "Legato could not write the reviewer's brief: "+err.Error())
+	var brief string
+	if pass.Prompt != nil {
+		brief = *pass.Prompt
+	} else {
+		written, err := s.brief(ctx, l, pass.Pass, pinned, settings, nil)
+		if err != nil {
+			return s.unable(ctx, l, loop, pass, "Legato could not write the reviewer's brief: "+err.Error())
+		}
+		brief = written.Text
 	}
 	preset, err := s.passPreset(ctx, l.TaskID)
 	if err != nil {

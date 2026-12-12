@@ -100,6 +100,12 @@ type HandoffReviewPass struct {
 	// is nil on a pass from before review presets (LEG-1066).
 	PresetDigest *string `db:"preset_digest"`
 	BaselinePass *int    `db:"baseline_pass"`
+	// Manifest and Prompt are the pass's manifest (JSON) and its
+	// reviewer's full prompt (LEG-1075): written when it is recorded and
+	// by SetHandoffReviewPassManifest, never by UpdateHandoffReviewPass.
+	// Nil on a pass from before, and Prompt until it is written.
+	Manifest *string `db:"manifest"`
+	Prompt   *string `db:"prompt"`
 }
 
 // HandoffReviewPR is a pull request of a pass, pinned at its head (one of
@@ -682,7 +688,8 @@ func (s *Store) CloseHostedReviewLoop(ctx context.Context, taskID, phase, reason
 func passOf(l *ReviewLoop, p ReviewLoopPass) HandoffReviewPass {
 	return HandoffReviewPass{TaskID: l.HostTask, MarkerKey: l.MarkerKey, Pass: p.Pass, State: p.State, Verdict: p.Verdict, Summary: p.Summary, Reason: p.Reason,
 		ExecutionID: p.ExecutionID, ReviewerSettings: p.ReviewerSettings, Checkout: p.Checkout, HeadSHA: p.HeadSHA, StartedAt: p.StartedAt, EndedAt: p.EndedAt,
-		Attempt: p.Attempt, PostingStartedAt: p.PostingStartedAt, PostAttempts: p.Attempts, PresetDigest: p.PresetDigest, BaselinePass: p.BaselinePass}
+		Attempt: p.Attempt, PostingStartedAt: p.PostingStartedAt, PostAttempts: p.Attempts, PresetDigest: p.PresetDigest, BaselinePass: p.BaselinePass,
+		Manifest: p.Manifest, Prompt: p.Prompt}
 }
 
 func pinsOf(prs []HandoffReviewPR) ReviewLoopPins {
@@ -746,7 +753,7 @@ func insertReviewLoopPass(ctx context.Context, tx *sqlx.Tx, l *ReviewLoop, p Han
 	record := ReviewLoopPass{LoopID: l.ID, Pass: p.Pass, StepPath: l.StepPath, State: p.State, Verdict: p.Verdict, Summary: p.Summary,
 		Reason: p.Reason, ExecutionID: p.ExecutionID, ReviewerSettings: p.ReviewerSettings, Checkout: p.Checkout, HeadSHA: p.HeadSHA, Pins: pinsOf(prs),
 		PostingStartedAt: p.PostingStartedAt, Attempts: p.PostAttempts, Attempt: p.Attempt, StartedAt: p.StartedAt, EndedAt: p.EndedAt,
-		PresetDigest: l.PresetDigest, BaselinePass: p.BaselinePass}
+		PresetDigest: l.PresetDigest, BaselinePass: p.BaselinePass, Manifest: p.Manifest, Prompt: p.Prompt}
 	if _, err := tx.NamedExecContext(ctx, `INSERT INTO review_loop_passes (`+reviewLoopPassColumns+`) VALUES (`+reviewLoopPassValues+`)`, record); err != nil {
 		return err
 	}
