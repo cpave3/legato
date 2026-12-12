@@ -192,3 +192,54 @@ func TestLoadRefusesReviewPathsTheSubjectCannotGive(t *testing.T) {
 		})
 	}
 }
+
+func TestAFindingMatchesAtMostOneSeededFinding(t *testing.T) {
+	t.Parallel()
+	in := seeded()
+	in.Roots["reference"] = map[string]any{"seeded": []any{
+		map[string]any{"path": "auth/token.go", "start": 40.0, "end": 44.0},
+		map[string]any{"path": "auth/token.go", "start": 900.0, "end": 910.0},
+	}}
+	// One finding spans the whole file; the second sits on the first seed.
+	in.Roots["review"] = map[string]any{"findings": []any{
+		map[string]any{"path": "auth/token.go", "start": 1.0, "end": 2000.0},
+	}}
+	const check = `{ name: s, kind: check, at: run, type: ratio, check: { finding_overlap: { reference: seeded } } }`
+	got := workflow.ScoreScorer(reviewScorer(t, check), in)
+	if got.Value == nil || *got.Value != 0.5 {
+		t.Fatalf("one wide finding found both seeds: %+v", got)
+	}
+	in.Roots["review"] = map[string]any{"findings": []any{
+		map[string]any{"path": "auth/token.go", "start": 1.0, "end": 2000.0},
+		map[string]any{"path": "auth/token.go", "start": 40.0, "end": 44.0},
+	}}
+	got = workflow.ScoreScorer(reviewScorer(t, check), in)
+	evidence, err := json.Marshal(got.Evidence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The best overlap is taken first: the exact finding takes the first
+	// seed, so the wide one is left for the second.
+	want := `{"matches":[{"end":44,"finding":1,"iou":1,"path":"auth/token.go","reference":0,"start":40},` +
+		`{"end":910,"finding":0,"iou":0.0055,"path":"auth/token.go","reference":1,"start":900}],"misses":[]}`
+	if got.Value == nil || *got.Value != 1 || string(evidence) != want {
+		t.Fatalf("score = %+v, evidence =\n%s\nwant\n%s", got, evidence, want)
+	}
+}
+
+func TestAFindingOverlapComparesCleanedPaths(t *testing.T) {
+	t.Parallel()
+	in := seeded()
+	in.Roots["reference"] = map[string]any{"seeded": []any{
+		map[string]any{"path": "./auth/token.go", "start": 40.0, "end": 44.0},
+		map[string]any{"path": "cache//lru.go", "start": 10.0, "end": 12.0},
+	}}
+	in.Roots["review"] = map[string]any{"findings": []any{
+		map[string]any{"path": "auth/token.go", "start": 40.0, "end": 44.0},
+		map[string]any{"path": "./cache/./lru.go", "start": 10.0, "end": 12.0},
+	}}
+	got := workflow.ScoreScorer(reviewScorer(t, `{ name: s, kind: check, at: run, type: ratio, check: { finding_overlap: { reference: seeded } } }`), in)
+	if got.Value == nil || *got.Value != 1 {
+		t.Fatalf("score = %+v", got)
+	}
+}

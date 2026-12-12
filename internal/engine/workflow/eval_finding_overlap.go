@@ -3,14 +3,18 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"path"
+	"sort"
 )
 
 // The finding_overlap check (LEG-1089): a review's recall of seeded
 // findings. Each seeded finding (an item of the reference) is matched by
-// the finding at Of in the same path whose lines overlap its lines most
-// (intersection over union, at least MinIoU; the first on a tie); a seeded
-// finding marked blocking only by a finding marked blocking. A finding
-// with no path or no line matches nothing. The evidence lists each match
+// a finding at Of in the same path (both cleaned, without a leading "./")
+// whose lines overlap its lines (intersection over union, above 0 and at
+// least MinIoU); a seeded finding marked blocking only by a finding marked
+// blocking. Matching is one to one, the highest IoU first (then the earlier
+// seed, then the earlier finding), so one wide finding finds one seed. A
+// finding with no path or no line matches nothing. The evidence lists each match
 // and each miss.
 
 // lineSpan is a finding's place: its path and its lines, start to end.
@@ -49,23 +53,77 @@ func (r *scoreReader) findingOverlap(c FindingOverlapCheck) (bool, float64, stri
 	return false, recall, fmt.Sprintf("%d of %d seeded findings of reference %s found in %s (recall %.0f%%)", len(matches), len(seeds), c.Reference, c.Findings(), recall*100), nil
 }
 
-// matchSeeds matches each seeded finding to the findings: the places
-// found, each with its finding and IoU, and those missed.
+// matchSeeds matches the seeded findings to the findings one to one:
+// the places found, each with its finding and IoU, and those missed, in
+// the reference's order.
 func (r *scoreReader) matchSeeds(at string, seeds []any, findings []lineSpan, minIoU float64) (matches, misses []any, err error) {
+	spans := make([]lineSpan, len(seeds))
 	for i, item := range seeds {
 		seed, ok := seedSpan(item)
 		if !ok {
 			return nil, nil, &badPathError{fmt.Sprintf("%s[%d] is not a seeded finding: it needs path, start and end", at, i)}
 		}
+		spans[i] = seed
+	}
+	assigned := assignFindings(r.candidates(spans, findings, minIoU), len(spans))
+	for i, seed := range spans {
 		place := map[string]any{"reference": i, "path": seed.path, "start": seed.start, "end": seed.end}
-		if j, iou := r.bestMatch(seed, findings, minIoU); j >= 0 {
-			place["finding"], place["iou"] = j, iou
+		if pair, ok := assigned[i]; ok {
+			place["finding"], place["iou"] = pair.finding, pair.iou
 			matches = append(matches, place)
 			continue
 		}
 		misses = append(misses, place)
 	}
 	return matches, misses, nil
+}
+
+// overlapPair is a seeded finding a finding may match, with their IoU.
+type overlapPair struct {
+	seed, finding int
+	iou           float64
+}
+
+// candidates is every pair of a seeded finding and a finding that may
+// match it: the same path, a blocking seed only with a blocking finding,
+// and an IoU above 0 and at least minIoU.
+func (r *scoreReader) candidates(seeds, findings []lineSpan, minIoU float64) []overlapPair {
+	var pairs []overlapPair
+	for i, seed := range seeds {
+		for j, f := range findings {
+			if f.path == "" || f.path != seed.path || seed.blocking && !f.blocking {
+				continue
+			}
+			if iou := r.in.LineIoU(seed.start, seed.end, f.start, f.end); iou > 0 && iou >= minIoU {
+				pairs = append(pairs, overlapPair{seed: i, finding: j, iou: iou})
+			}
+		}
+	}
+	return pairs
+}
+
+// assignFindings matches each seeded finding to at most one finding and
+// each finding to at most one seeded finding, greedily: the highest IoU
+// first, then the earlier seeded finding, then the earlier finding.
+func assignFindings(pairs []overlapPair, seeds int) map[int]overlapPair {
+	sort.SliceStable(pairs, func(a, b int) bool {
+		if pairs[a].iou != pairs[b].iou {
+			return pairs[a].iou > pairs[b].iou
+		}
+		if pairs[a].seed != pairs[b].seed {
+			return pairs[a].seed < pairs[b].seed
+		}
+		return pairs[a].finding < pairs[b].finding
+	})
+	assigned := make(map[int]overlapPair, seeds)
+	used := map[int]bool{}
+	for _, pair := range pairs {
+		if _, done := assigned[pair.seed]; done || used[pair.finding] {
+			continue
+		}
+		assigned[pair.seed], used[pair.finding] = pair, true
+	}
+	return assigned
 }
 
 // list is the list a path reads.
@@ -81,22 +139,6 @@ func (r *scoreReader) list(path string) ([]any, error) {
 	return items, nil
 }
 
-// bestMatch is the finding that matches seed best, with its IoU; -1 when
-// none does.
-func (r *scoreReader) bestMatch(seed lineSpan, findings []lineSpan, minIoU float64) (int, float64) {
-	best, bestIoU := -1, 0.0
-	for j, f := range findings {
-		if f.path == "" || f.path != seed.path || seed.blocking && !f.blocking {
-			continue
-		}
-		iou := r.in.LineIoU(seed.start, seed.end, f.start, f.end)
-		if iou > 0 && iou >= minIoU && iou > bestIoU {
-			best, bestIoU = j, iou
-		}
-	}
-	return best, bestIoU
-}
-
 func orEmpty(items []any) []any {
 	if items == nil {
 		return []any{}
@@ -110,7 +152,7 @@ func seedSpan(item any) (lineSpan, bool) {
 	if !ok {
 		return lineSpan{}, false
 	}
-	path, _ := fields["path"].(string)
+	path := cleanPath(fields["path"])
 	start, hasStart := lineOf(fields["start"])
 	end, hasEnd := lineOf(fields["end"])
 	blocking, _ := fields["blocking"].(bool)
@@ -124,7 +166,7 @@ func findingSpan(item any) (lineSpan, bool) {
 	if !ok {
 		return lineSpan{}, false
 	}
-	path, _ := fields["path"].(string)
+	path := cleanPath(fields["path"])
 	end, hasEnd := lineOf(fields["end"])
 	if !hasEnd {
 		end, hasEnd = lineOf(fields["line"])
@@ -135,6 +177,20 @@ func findingSpan(item any) (lineSpan, bool) {
 	}
 	blocking, _ := fields["blocking"].(bool)
 	return lineSpan{path: path, start: start, end: end, blocking: blocking}, path != "" && hasEnd
+}
+
+// cleanPath is a finding's path as the two sides compare it: cleaned
+// (path.Clean), without a leading "./"; "" for no path.
+func cleanPath(value any) string {
+	p, _ := value.(string)
+	if p == "" {
+		return ""
+	}
+	p = path.Clean(p) // which drops a leading "./"
+	if p == "." {
+		return ""
+	}
+	return p
 }
 
 // lineOf is a line number a value gives: a whole number of 1 or more.
