@@ -1,0 +1,18 @@
+the review was not accepted; fix these and call submit_review again:
+- summary is empty
+- findings[0]: pr 99 is not a pull request of this review
+- findings[1]: severity is blocking or nit, not "major"
+- findings[1]: title and body are required
+- findings[2]: a blocking finding needs a failure_scenario: what happens, and what goes wrong. Without one, make it a nit
+- findings[3]: side is RIGHT or LEFT, not "UP"
+- findings[4]: a place needs a path and a line (and a start_line no later than line)
+- findings[5]: reading broken.go: git cat-file: broken.go is unreadable
+- findings[6]: missing.go does not exist at bbb222, the head of #7
+- findings[7]: login.go has 40 lines at bbb222, not 400
+- findings[2]: pass 2 reviews what changed since pass 1 in the pull request's own diff, and this blocking finding is not on those lines (after a rebase, lines that came from the base are not the pull request's). Make it a nit (a follow-up), or give critical: why it cannot wait for another change
+- findings[8]: pass 2 reviews what changed since pass 1 in the pull request's own diff, and this blocking finding is not on those lines (after a rebase, lines that came from the base are not the pull request's). Make it a nit (a follow-up), or give critical: why it cannot wait for another change
+- rulings[0]: "f-nothing" is not an open blocking finding of an earlier pass
+- rulings[1]: status is resolved or open, not "maybe"
+- rulings[2]: an open ruling needs a reason: say why <finding-2> is not fixed
+- rulings[3]: a resolved ruling needs a reason: say how <finding-3> was fixed, or why you accept the author's answer
+- no ruling on <finding-4> ("The error is swallowed"): rule on every earlier blocking finding

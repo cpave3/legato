@@ -840,6 +840,8 @@ type FakeCheckout struct {
 	rebases map[string]service.RebaseComparison
 	// rebaseQueries are the comparisons asked for, in order.
 	rebaseQueries []service.RebaseQuery
+	// unreadable are files Lines cannot read.
+	unreadable map[string]bool
 }
 
 // RebaseOnly records that the push from old to now only rebased: every
@@ -1065,9 +1067,22 @@ func (f *FakeCheckout) Excerpt(_ context.Context, _, _, path string, start, end 
 	return strings.Join(lines, "\n"), nil
 }
 
+// Unreadable makes Lines fail for path, at every commit.
+func (f *FakeCheckout) Unreadable(path string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.unreadable == nil {
+		f.unreadable = map[string]bool{}
+	}
+	f.unreadable[path] = true
+}
+
 func (f *FakeCheckout) Lines(_ context.Context, _, _, path string) (int, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.unreadable[path] {
+		return 0, false, fmt.Errorf("git cat-file: %s is unreadable", path)
+	}
 	n, ok := f.lines[path]
 	return n, ok, nil
 }
