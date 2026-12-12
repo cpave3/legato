@@ -1,5 +1,6 @@
 import type { RunWork } from "./card-work-types"
 import { apiFetch } from "./api"
+import { okJSON } from "./responseBody"
 import type { PullStatus } from "./pullStatus"
 
 export type WorkflowInput = { type: "string"|"integer"|"boolean"|"json"|"task"|"repository"; required?: boolean; default?: unknown; description?: string; secret?: boolean; choices?: unknown[] }
@@ -74,7 +75,7 @@ export type ReviewRunPass = { pass: number; state: string; verdict?: string; hea
 // manifest, null on a pass from before manifests, and its reviewer's
 // prompt, null until written.
 export type ReviewPassGiven = { loop_id:string; pass:number; state:string; preset:string; digest?:string; baseline_pass:number; manifest:Record<string,unknown> | null; prompt:string | null }
-export const fetchReviewPassGiven=(baseUrl:string,loopId:string,pass:number)=>apiFetch(baseUrl,`/api/review-loops/${encodeURIComponent(loopId)}/passes/${pass}`).then(decode<ReviewPassGiven>)
+export const fetchReviewPassGiven=(baseUrl:string,loopId:string,pass:number)=>apiFetch(baseUrl,`/api/review-loops/${encodeURIComponent(loopId)}/passes/${pass}`).then(okJSON<ReviewPassGiven>)
 export type ReviewRunDetails = { phase:string; pass:number; summary:string; blocking_open:number; reason?:string; needs_you?:boolean; reviews:{pass:number;pr:number;url:string}[] | null
   loop_id?:string; outcome?:string; reviewer?:string; reviewer_model?:string; findings?:{total:number;blocking:number;nits:number;open:number}; layers?:ReviewRunLayer[]
   steward?:ReviewStewardView; approval_stands?:string; actions?:ReviewLoopAction[]; author_task?:string; author_left_running?:boolean
