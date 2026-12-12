@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -83,6 +84,9 @@ func readMigration(name string) (string, error) {
 
 type Store struct {
 	db *sqlx.DB
+	// reviewPreset is the review preset a loop opened without one freezes
+	// (SetReviewLoopPreset); nil leaves it NULL.
+	reviewPreset atomic.Pointer[ReviewLoopPreset]
 }
 
 type SchemaStatus struct {

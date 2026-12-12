@@ -348,6 +348,11 @@ func NewReviewPassService(db *store.Store, opts ReviewPassOptions) *ReviewPassSe
 	if opts.Run == nil {
 		opts.Run = func(f func()) { f() }
 	}
+	if db != nil {
+		// A loop the store opens itself (a handed-off card's) freezes
+		// legato-v1 too.
+		db.SetReviewLoopPreset(frozenReviewPreset(legatoV1Resolved()))
+	}
 	return &ReviewPassService{db: db, opts: opts, watchSchedule: NewReviewWatchSchedule(opts.WatchCadence)}
 }
 

@@ -94,6 +94,12 @@ type HandoffReviewPass struct {
 	// markers, up to a limit (LEG-561).
 	PostingStartedAt string `db:"posting_started_at"`
 	PostAttempts     int    `db:"post_attempts"`
+	// PresetDigest is the digest of the review preset the pass ran under,
+	// its loop's when recorded (not written: the loop's is); BaselinePass
+	// the pass it was reviewed against, written when it is recorded. Each
+	// is nil on a pass from before review presets (LEG-1066).
+	PresetDigest *string `db:"preset_digest"`
+	BaselinePass *int    `db:"baseline_pass"`
 }
 
 // HandoffReviewPR is a pull request of a pass, pinned at its head (one of
@@ -230,7 +236,7 @@ func (s *Store) reviewTransition(ctx context.Context, taskID string, create bool
 	var err error
 	for try := 0; try < 5; try++ {
 		err = withTx(ctx, s.db, func(tx *sqlx.Tx) error {
-			l, err := hostedLoop(ctx, tx, taskID, create)
+			l, err := s.hostedLoop(ctx, tx, taskID, create)
 			if err != nil {
 				return err
 			}
@@ -256,7 +262,7 @@ func (s *Store) reviewTransition(ctx context.Context, taskID string, create bool
 // create, a task with no loop at all gets one first.
 func (s *Store) reviewWrite(ctx context.Context, taskID string, create bool, write func(tx *sqlx.Tx, loop *ReviewLoop) error) error {
 	return withTx(ctx, s.db, func(tx *sqlx.Tx) error {
-		l, err := hostedLoop(ctx, tx, taskID, create)
+		l, err := s.hostedLoop(ctx, tx, taskID, create)
 		if err != nil {
 			return err
 		}
@@ -268,7 +274,7 @@ func (s *Store) reviewWrite(ctx context.Context, taskID string, create bool, wri
 // none, or whose newest loop is closed and belonged to another handoff of
 // the card than its current one, gets its handoff's loop opened
 // (newHostedReviewLoop). ErrNotFound when it has none otherwise.
-func hostedLoop(ctx context.Context, tx *sqlx.Tx, taskID string, create bool) (*ReviewLoop, error) {
+func (s *Store) hostedLoop(ctx context.Context, tx *sqlx.Tx, taskID string, create bool) (*ReviewLoop, error) {
 	l, err := currentReviewLoop(ctx, tx, taskID)
 	if err != nil {
 		return nil, err
@@ -287,7 +293,7 @@ func hostedLoop(ctx context.Context, tx *sqlx.Tx, taskID string, create bool) (*
 	if l != nil && (h.HandoffID == "" || sameHandoff) {
 		return l, nil // its own loop, closed: history
 	}
-	return newHostedReviewLoop(ctx, tx, taskID, h)
+	return s.newHostedReviewLoop(ctx, tx, taskID, h)
 }
 
 // HandoffOfCard is the handoff a card's loop belongs to: its open handoff,
@@ -383,10 +389,13 @@ func (s *Store) AdoptHandoffReviewLoop(ctx context.Context, loopID, runID, stepP
 }
 
 // newHostedReviewLoop opens the loop of a card's handoff on the loop record
-// (HandoffReviewLoopOpen) in the transaction. A workflow run's loop is
-// opened with OpenReviewLoop instead.
-func newHostedReviewLoop(ctx context.Context, tx *sqlx.Tx, taskID string, h HandoffOfCard) (*ReviewLoop, error) {
-	l, _, err := openReviewLoopTx(ctx, tx, HandoffReviewLoopOpen(taskID, h))
+// (HandoffReviewLoopOpen) in the transaction, freezing the store's review
+// preset (SetReviewLoopPreset). A workflow run's loop is opened with
+// OpenReviewLoop instead.
+func (s *Store) newHostedReviewLoop(ctx context.Context, tx *sqlx.Tx, taskID string, h HandoffOfCard) (*ReviewLoop, error) {
+	open := HandoffReviewLoopOpen(taskID, h)
+	open.Loop = s.withReviewPreset(open.Loop)
+	l, _, err := openReviewLoopTx(ctx, tx, open)
 	return l, err
 }
 
@@ -670,7 +679,7 @@ func (s *Store) CloseHostedReviewLoop(ctx context.Context, taskID, phase, reason
 func passOf(l *ReviewLoop, p ReviewLoopPass) HandoffReviewPass {
 	return HandoffReviewPass{TaskID: l.HostTask, MarkerKey: l.MarkerKey, Pass: p.Pass, State: p.State, Verdict: p.Verdict, Summary: p.Summary, Reason: p.Reason,
 		ExecutionID: p.ExecutionID, ReviewerSettings: p.ReviewerSettings, Checkout: p.Checkout, HeadSHA: p.HeadSHA, StartedAt: p.StartedAt, EndedAt: p.EndedAt,
-		Attempt: p.Attempt, PostingStartedAt: p.PostingStartedAt, PostAttempts: p.Attempts}
+		Attempt: p.Attempt, PostingStartedAt: p.PostingStartedAt, PostAttempts: p.Attempts, PresetDigest: p.PresetDigest, BaselinePass: p.BaselinePass}
 }
 
 func pinsOf(prs []HandoffReviewPR) ReviewLoopPins {
@@ -730,7 +739,8 @@ func insertReviewLoopPass(ctx context.Context, tx *sqlx.Tx, l *ReviewLoop, p Han
 	}
 	record := ReviewLoopPass{LoopID: l.ID, Pass: p.Pass, StepPath: l.StepPath, State: p.State, Verdict: p.Verdict, Summary: p.Summary,
 		Reason: p.Reason, ExecutionID: p.ExecutionID, ReviewerSettings: p.ReviewerSettings, Checkout: p.Checkout, HeadSHA: p.HeadSHA, Pins: pinsOf(prs),
-		PostingStartedAt: p.PostingStartedAt, Attempts: p.PostAttempts, Attempt: p.Attempt, StartedAt: p.StartedAt, EndedAt: p.EndedAt}
+		PostingStartedAt: p.PostingStartedAt, Attempts: p.PostAttempts, Attempt: p.Attempt, StartedAt: p.StartedAt, EndedAt: p.EndedAt,
+		PresetDigest: l.PresetDigest, BaselinePass: p.BaselinePass}
 	if _, err := tx.NamedExecContext(ctx, `INSERT INTO review_loop_passes (`+reviewLoopPassColumns+`) VALUES (`+reviewLoopPassValues+`)`, record); err != nil {
 		return err
 	}

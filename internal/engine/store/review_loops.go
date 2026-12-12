@@ -224,6 +224,13 @@ type ReviewLoop struct {
 	CreatedAt string `db:"created_at"`
 	UpdatedAt string `db:"updated_at"`
 	ClosedAt  string `db:"closed_at"`
+	// The review preset the loop froze when it opened: its name, digest
+	// and canonical form (LEG-1066). NULL on a loop from before review
+	// presets, which reads as legato-v1. Written only when the loop opens
+	// (FreezePreset, SetReviewLoopPreset); a transition never changes them.
+	Preset         *string `db:"preset"`
+	PresetDigest   *string `db:"preset_digest"`
+	PresetResolved *string `db:"preset_resolved"`
 }
 
 // ReviewLoopPR is a layer of a loop, in stack order (Position).
@@ -347,6 +354,12 @@ type ReviewLoopPass struct {
 	Attempt   int    `db:"attempt"`
 	StartedAt string `db:"started_at"`
 	EndedAt   string `db:"ended_at"`
+	// PresetDigest is the digest of the review preset the pass ran under,
+	// its loop's when the pass was recorded; BaselinePass the pass it was
+	// reviewed against, decided when it starts (0: none, the whole change).
+	// NULL on a pass from before review presets (LEG-1066).
+	PresetDigest *string `db:"preset_digest"`
+	BaselinePass *int    `db:"baseline_pass"`
 }
 
 // ReviewLoopFinding is one finding of a pass, with a later pass's ruling.
@@ -461,6 +474,7 @@ func (s *Store) OpenReviewLoop(ctx context.Context, open ReviewLoopOpen) (*Revie
 		return nil, false, err
 	}
 	defer tx.Rollback()
+	open.Loop = s.withReviewPreset(open.Loop)
 	loop, created, err := openReviewLoopTx(ctx, tx, open)
 	if err != nil {
 		return nil, false, err
@@ -940,6 +954,9 @@ func (t *ReviewLoopTx) StartPass(p ReviewLoopPass, maxConcurrent int) error {
 	if p.StartedAt == "" {
 		p.StartedAt = reviewLoopNow()
 	}
+	if p.PresetDigest == nil {
+		p.PresetDigest = t.Loop.PresetDigest
+	}
 	_, err := t.tx.NamedExecContext(t.ctx, `INSERT INTO review_loop_passes (`+reviewLoopPassColumns+`) VALUES (`+reviewLoopPassValues+`)`, p)
 	return err
 }
@@ -1417,7 +1434,7 @@ const reviewLoopColumns = `id, rev, owner_kind, run_id, step_path, attempt_id, h
 	last_wake, last_wake_at, held, idle_deadline, confirmed_at, clean_pass, confirm_clean,
 	nudged_at, author_busy_since_nudge, seen_head, seen_at, replies,
 	polled_at, last_new_at, skipped_comments, checks_polled_at, checks_heads, checks_pending, away_since, away_why, stuck_from,
-	marker_key, clone_id, clone_dir, queued_at, created_at, updated_at, closed_at`
+	marker_key, clone_id, clone_dir, queued_at, created_at, updated_at, closed_at, preset, preset_digest, preset_resolved`
 
 const reviewLoopValues = `:id, :rev, :owner_kind, :run_id, :step_path, :attempt_id, :handoff_id, :handoff_columns, :main_instance_id, :host_task, :slot_task, :repo,
 	:subject_pr, :scope, :agent_author, :author_task, :linked_task, :state, :phase, :outcome, :reason,
@@ -1426,7 +1443,7 @@ const reviewLoopValues = `:id, :rev, :owner_kind, :run_id, :step_path, :attempt_
 	:last_wake, :last_wake_at, :held, :idle_deadline, :confirmed_at, :clean_pass, :confirm_clean,
 	:nudged_at, :author_busy_since_nudge, :seen_head, :seen_at, :replies,
 	:polled_at, :last_new_at, :skipped_comments, :checks_polled_at, :checks_heads, :checks_pending, :away_since, :away_why, :stuck_from,
-	:marker_key, :clone_id, :clone_dir, :queued_at, :created_at, :updated_at, :closed_at`
+	:marker_key, :clone_id, :clone_dir, :queued_at, :created_at, :updated_at, :closed_at, :preset, :preset_digest, :preset_resolved`
 
 // reviewLoopUpdates is what a transition writes: everything but the ID,
 // rev, state and the times of creation and closing.
@@ -1453,10 +1470,10 @@ const reviewLoopPRValues = `:loop_id, :number, :position, :branch, :base, :title
 	:author, :author_association, :author_task, :pinned_head, :clean_head, :review_id, :review_url, :claimed_at, :local_branch`
 
 const reviewLoopPassColumns = `loop_id, pass, pass_window, step_path, state, verdict, summary, reason, execution_id, reviewer_settings, checkout,
-	head_sha, pins, submission_digest, posting_started_at, attempts, attempt, started_at, ended_at`
+	head_sha, pins, submission_digest, posting_started_at, attempts, attempt, started_at, ended_at, preset_digest, baseline_pass`
 
 const reviewLoopPassValues = `:loop_id, :pass, :pass_window, :step_path, :state, :verdict, :summary, :reason, :execution_id, :reviewer_settings, :checkout,
-	:head_sha, :pins, :submission_digest, :posting_started_at, :attempts, :attempt, :started_at, :ended_at`
+	:head_sha, :pins, :submission_digest, :posting_started_at, :attempts, :attempt, :started_at, :ended_at, :preset_digest, :baseline_pass`
 
 const reviewLoopFindingColumns = `loop_id, id, pass, pr, severity, critical, title, body, path, line, start_line, side,
 	comment_id, status, ruled_pass, ruling`
