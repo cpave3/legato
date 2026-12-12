@@ -55,6 +55,10 @@ func TestCoverageLineSaysOneLinePerPullRequestFromTheManifest(t *testing.T) {
 		{"nothing changed", ReviewPassManifest{Baseline: ReviewManifestBaseline{Pass: 3}, Files: []ReviewManifestFile{
 			{PR: 7, Path: "a.go", Class: ReviewFileClassReview},
 		}}, []ReviewBodyLine{{PR: 7, Text: "1 file in this pull request: none changed since pass 3."}}},
+		{"a pull request not compared", ReviewPassManifest{Baseline: ReviewManifestBaseline{Pass: 2, Uncompared: []int{13}}, Files: coverageFiles()}, []ReviewBodyLine{
+			{PR: 12, Text: "5 files in this pull request: 3 changed since pass 2, 2 read; 2 skimmed (generated, lockfile)."},
+			{PR: 13, Text: "2 files in this pull request, not compared with pass 2: all read."},
+		}},
 		{"no files listed", ReviewPassManifest{Baseline: ReviewManifestBaseline{Pass: 2}}, nil},
 	}
 	for _, c := range cases {

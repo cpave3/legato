@@ -201,7 +201,7 @@ A preset with the `coverage-line` module adds a line to each pull request's revi
 - **all read** (or a number **read**) counts the files the reviewer was told to read in full (class review) among those it counts.
 - **2 skimmed** counts the files the reviewer was told it may skim, such as lockfiles and generated files, with their tags. The reviewer still had them and could read them.
 
-The counts come from the pass's manifest, so the line needs File annotators (the `annotators` stage) in the same preset; without them it says nothing. A pass carried over a rebase has no line.
+The counts come from the files the pass's manifest lists. File annotators (the `annotators` stage) classify them; with none, the `scope-manifest` or `size-tier` Prompt sections still make the pass list them, every one to read, so nothing is counted as skimmed. With neither, the line is left out. When Legato could not compare a pull request with the earlier pass, its line says **not compared with pass 2** and counts all its files instead of a number changed. A pass carried over a rebase has no line.
 
 ### What a pass would be given
 

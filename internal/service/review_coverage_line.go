@@ -12,8 +12,10 @@ import (
 // the pass's manifest: how many files it has, how many changed since the
 // baseline pass and how many of those the reviewer was given to read in
 // full, and how many it was told it may skim, with their tags. It changes
-// no finding, and is deterministic. With no File annotators the manifest
-// lists no files, and it says nothing.
+// no finding, and is deterministic. It counts the files the manifest lists:
+// those File annotators classified, or that a Prompt section which reads
+// them (scope-manifest, size-tier) made the pass list, every one then to
+// review. With neither the manifest lists no files, and it says nothing.
 
 // coverageLine is the coverage-line module.
 type coverageLine struct{}
@@ -25,7 +27,8 @@ func (coverageLine) Process(_ context.Context, in ReviewFindingsInput) (ReviewFi
 	}
 	since := in.Manifest.Baseline.Pass
 	for _, pr := range manifestPRs(in.Manifest.Files) {
-		text := coverageText(filesOfPR(in.Manifest.Files, pr), since, in.Manifest.Widening.Full)
+		uncompared := slices.Contains(in.Manifest.Baseline.Uncompared, pr)
+		text := coverageText(filesOfPR(in.Manifest.Files, pr), since, in.Manifest.Widening.Full, uncompared)
 		out.BodyLines = append(out.BodyLines, ReviewBodyLine{PR: pr, Text: text})
 	}
 	return out, nil
@@ -79,14 +82,19 @@ func countCoverage(files []ReviewManifestFile) coverageCount {
 }
 
 // coverageText is one pull request's line: since its baseline pass when
-// it has one and was not widened, else of the whole change.
-func coverageText(files []ReviewManifestFile, since int, full bool) string {
+// it has one and was not widened, else of the whole change. A pull request
+// the Baseline could not compare with that pass (uncompared) has every file
+// counted as changed, so its line says so rather than naming a count.
+func coverageText(files []ReviewManifestFile, since int, full, uncompared bool) string {
 	c := countCoverage(files)
 	head := fmt.Sprintf("%d %s in this pull request", c.files, plural(c.files, "file", "files"))
 	var read string
 	switch {
 	case full:
 		head += ", reviewed in full"
+		read = readCount(c.files-c.skimmed, c.files)
+	case since > 0 && uncompared:
+		head += fmt.Sprintf(", not compared with pass %d", since)
 		read = readCount(c.files-c.skimmed, c.files)
 	case since > 0 && c.changed == 0:
 		read = fmt.Sprintf("none changed since pass %d", since)
