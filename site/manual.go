@@ -92,37 +92,12 @@ func Search(query string, limit int) []Hit {
 	var found []scored
 	for _, page := range Pages() {
 		text, _ := Read(page.Path)
-		lower := strings.ToLower(text)
-		if !containsAll(lower, words) {
+		if !containsAll(strings.ToLower(text), words) {
 			continue
 		}
-		var routeLines, phraseLines, allLines, someLines []string
-		for _, line := range strings.Split(text, "\n") {
-			l := strings.ToLower(line)
-			switch {
-			case len(subject) > 0 && strings.Contains(l, "/api/") && containsAll(l, subject):
-				routeLines = append(routeLines, strings.TrimSpace(line))
-			case strings.Contains(l, phrase):
-				phraseLines = append(phraseLines, strings.TrimSpace(line))
-			case containsAll(l, words):
-				allLines = append(allLines, strings.TrimSpace(line))
-			case containsAny(l, words):
-				someLines = append(someLines, strings.TrimSpace(line))
-			}
-		}
-		meta := 0
-		head := strings.ToLower(page.Title + " " + page.Description)
-		for _, w := range words {
-			if strings.Contains(head, w) {
-				meta++
-			}
-		}
-		score := 4*min(len(phraseLines), 5) + 2*min(len(phraseLines)+len(allLines), 5) + 3*meta + 6*min(len(routeLines), 3)
-		lines := append(append(append(routeLines, phraseLines...), allLines...), someLines...)
-		if len(lines) > 5 {
-			lines = lines[:5]
-		}
-		found = append(found, scored{Hit{Page: page, Lines: lines}, score})
+		m := matchLines(text, phrase, words, subject)
+		score := m.score() + 3*metaWords(page, words)
+		found = append(found, scored{Hit{Page: page, Lines: m.lines()}, score})
 	}
 	sort.SliceStable(found, func(i, j int) bool { return found[i].score > found[j].score })
 	var hits []Hit
@@ -133,6 +108,51 @@ func Search(query string, limit int) []Hit {
 		}
 	}
 	return hits
+}
+
+// pageMatch is a page's lines that matched, by how well.
+type pageMatch struct{ route, phrase, all, some []string }
+
+// matchLines sorts a page's lines by what they hold: a route row the query
+// asks for, the phrase, every word, or some.
+func matchLines(text, phrase string, words, subject []string) pageMatch {
+	var m pageMatch
+	for _, line := range strings.Split(text, "\n") {
+		l, trimmed := strings.ToLower(line), strings.TrimSpace(line)
+		switch {
+		case len(subject) > 0 && strings.Contains(l, "/api/") && containsAll(l, subject):
+			m.route = append(m.route, trimmed)
+		case strings.Contains(l, phrase):
+			m.phrase = append(m.phrase, trimmed)
+		case containsAll(l, words):
+			m.all = append(m.all, trimmed)
+		case containsAny(l, words):
+			m.some = append(m.some, trimmed)
+		}
+	}
+	return m
+}
+
+func (m pageMatch) score() int {
+	return 4*min(len(m.phrase), 5) + 2*min(len(m.phrase)+len(m.all), 5) + 6*min(len(m.route), 3)
+}
+
+// lines are up to five, best first.
+func (m pageMatch) lines() []string {
+	lines := append(append(append(m.route, m.phrase...), m.all...), m.some...)
+	return lines[:min(len(lines), 5)]
+}
+
+// metaWords counts the words in a page's title or description.
+func metaWords(page Page, words []string) int {
+	head := strings.ToLower(page.Title + " " + page.Description)
+	n := 0
+	for _, w := range words {
+		if strings.Contains(head, w) {
+			n++
+		}
+	}
+	return n
 }
 
 // routeWords ask for a route of the API.
