@@ -11,7 +11,10 @@
 //     sorted order, each group cut into batches of at most N;
 //   - Fingerprints gives each file a base-to-head diff changes a patch ID
 //     (git patch-id --stable of its patch, with its status, modes and
-//     paths), which a rebase that leaves the patch as it was keeps.
+//     paths), which a rebase that leaves the patch as it was keeps;
+//   - Lines, Overlap and IoU compare the line ranges of findings (lines
+//     shared, and intersection over union), as the finding_overlap eval
+//     check matches a review's findings to seeded ones.
 //
 // It runs no git of its own and reads only what it is given (bytes or an
 // fs.FS); Fingerprints runs git through the Git runner its caller gives.
