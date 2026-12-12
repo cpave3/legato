@@ -72,7 +72,9 @@ func buildEvalReview(loopID string, passes []store.ReviewLoopPass, findings []st
 			"findings": orNoItems(lists[0]), "blocking": orNoItems(lists[1]), "prompt_bytes": bytes}
 		out.passes[p.Pass] = pass
 		list = append(list, pass)
-		if toApproval == nil && p.Verdict == VerdictClean {
+		// Only a posted clean pass moves the loop to clean; one discarded
+		// or not yet posted is no approval.
+		if toApproval == nil && p.State == ReviewPassPosted && p.Verdict == VerdictClean {
 			toApproval = p.Pass
 		}
 	}

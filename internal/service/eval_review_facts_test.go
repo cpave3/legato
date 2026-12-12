@@ -192,3 +192,23 @@ func TestAFindingOverlapsMatchesAndMissesAreKeptAsTheScoresEvidence(t *testing.T
 		t.Fatalf("evidence = %s", score.EvidenceJSON)
 	}
 }
+
+// Only a posted clean pass approves, as only one moves the loop to clean:
+// a clean pass discarded when its head moved, or submitted and not yet
+// posted, is no approval.
+func TestOnlyAPostedCleanPassCountsAsTheApproval(t *testing.T) {
+	t.Parallel()
+	passes := []store.ReviewLoopPass{
+		{LoopID: "rl", Pass: 1, State: ReviewPassDiscarded, Verdict: VerdictClean},
+		{LoopID: "rl", Pass: 2, State: ReviewPassSubmitted, Verdict: VerdictClean},
+	}
+	root := buildEvalReview("rl", passes, nil).root
+	if root["approved"] != false || root["passes_to_approval"] != nil {
+		t.Fatalf("unposted clean passes: approved %v, passes_to_approval %v", root["approved"], root["passes_to_approval"])
+	}
+	passes = append(passes, store.ReviewLoopPass{LoopID: "rl", Pass: 3, State: ReviewPassPosted, Verdict: VerdictClean})
+	root = buildEvalReview("rl", passes, nil).root
+	if root["approved"] != true || root["passes_to_approval"] != 3 {
+		t.Fatalf("posted clean pass 3: approved %v, passes_to_approval %v", root["approved"], root["passes_to_approval"])
+	}
+}
