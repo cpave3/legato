@@ -75,6 +75,16 @@ func TestSkimmedFilesStayInTheGroupOfTheirDirectory(t *testing.T) {
 	}
 }
 
+// When every directory is skimmed, none is a part of its own: the pass is
+// one part.
+func TestDirectoryGroupsOfOnlySkimmedFilesIsTheWholePass(t *testing.T) {
+	t.Parallel()
+	got := directoryGroupsOf(t, []int{12, 13}, append(dirFiles(12, "api/go.lock", "web/pnpm.lock"), dirFiles(13, "vendor/x.lock")...), nil)
+	if len(got) != 1 || !reflect.DeepEqual(got[0].PRs, []int{12, 13}) {
+		t.Fatalf("only skimmed files: %+v", got)
+	}
+}
+
 func TestDirectoryGroupsOfOneDirectoryOrNoFilesIsTheWholePass(t *testing.T) {
 	t.Parallel()
 	if got := directoryGroupsOf(t, []int{12, 13}, nil, nil); len(got) != 1 || !reflect.DeepEqual(got[0].PRs, []int{12, 13}) {
@@ -116,6 +126,13 @@ func TestAPartResumesTheBaselinePartWithItsGroupKeyElseStartsFresh(t *testing.T)
 	want = []partCarry{{Slot: "reviewer-1", Key: []string{"api"}, From: 1}, {Slot: "reviewer-3", Key: []string{"cli"}}, {Slot: "reviewer-2", Key: []string{"web"}, From: 2}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("a new directory: %+v", got)
+	}
+	// web/ gone: cli/'s fresh part does not take web/'s slot, whose
+	// conversation stays web/'s for a later pass on the same baseline.
+	got = carryParts([]ReviewGroup{api, cli}, baseline)
+	want = []partCarry{{Slot: "reviewer-1", Key: []string{"api"}, From: 1}, {Slot: "reviewer-3", Key: []string{"cli"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("a directory gone: %+v", got)
 	}
 	// A group with no files has no key and never resumes; no baseline
 	// parts, every part is fresh in its own number's slot.

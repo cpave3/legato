@@ -581,6 +581,11 @@ type ReviewRunnerInput struct {
 	// baseline pass's part of the same group key, in that part's slot
 	// (LEG-1099).
 	Fresh bool
+	// ResumeExecution, when set, is the baseline part's execution: the
+	// part resumes the slot's conversation only when that execution saved
+	// it last, else starts fresh (another group's reviewer used the slot
+	// since; LEG-1099).
+	ResumeExecution string
 	// Usage is the span the reviewer's tokens are counted to.
 	Usage *store.UsageSpan
 	// Agents starts the reviewer.

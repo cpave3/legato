@@ -157,3 +157,70 @@ func (r reviewRun) passRow(t *testing.T, task string, n int) store.HandoffReview
 	}
 	return *pass
 }
+
+// partSlotOf is the slot of the part of pass n whose group key is key.
+func (r reviewRun) partSlotOf(t *testing.T, task string, n int, key string) string {
+	t.Helper()
+	for _, p := range manifestOf(t, r.passRow(t, task, n)).Parts {
+		if fmt.Sprint(p.Key) == key {
+			return p.Slot
+		}
+	}
+	t.Fatalf("pass %d has no part %s", n, key)
+	return ""
+}
+
+// A pass whose baseline is not the pass before it (here pass 2 was
+// discarded, so pass 1 stays the baseline) never resumes a conversation
+// that a part of another group left in the slot since: web/'s part
+// resumes its own pass-1 conversation, not the cli/ reviewer's.
+func TestAPartNeverResumesAnotherGroupsConversation(t *testing.T) {
+	t.Parallel()
+	r, task := newGroupedRun(t)
+	ctx := context.Background()
+	card := r.cardOf(t, task)
+	r.passOneEndsWithChanges(t, task, "sha22b", "cli/main.go")
+	cliSlot := r.partSlotOf(t, task, 2, "[cli]")
+	cli := r.partReviewer(t, task, cliSlot)
+	if _, err := r.worker.Store.RecordTaskNativeSession(ctx, card, cli.ID, cli.ExecutionID, "codex", "conversation-cli", r.lastSpawnIn(t, card, cliSlot).WorkDir, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	// #22 moves before pass 2 is posted: it is discarded and pinned again
+	// at the new head, with web/ back, against pass 1 still.
+	r.worker.Checkout.Stat("sha22c", "cli/main.go", 3, 1, false)
+	r.worker.Checkout.Stat("sha22c", "web/b.ts", 3, 1, false)
+	r.worker.ReviewGitHub.Push(22, "sha22c")
+	r.submitPart(t, task, r.partSlotOf(t, task, 2, "[api]"), service.ReviewSubmission{Summary: "Fine."})
+	ruling := service.SubmittedRuling{Finding: r.findings(t, task)[0].ID, Status: "resolved", Reason: "handled"}
+	r.submitPart(t, task, cliSlot, service.ReviewSubmission{Summary: "Fine.", Rulings: []service.SubmittedRuling{ruling}})
+	r.tick()
+	r.tick()
+	m := manifestOf(t, r.passRow(t, task, 2))
+	if len(m.Parts) != 3 {
+		t.Fatalf("pass 2 was not pinned again with web/: %+v", m.Parts)
+	}
+	webSlot := r.partSlotOf(t, task, 2, "[web]")
+	env := strings.Join(r.lastSpawnIn(t, card, webSlot).Env, "\n")
+	if strings.Contains(env, "conversation-cli") {
+		t.Fatalf("web/'s part resumed the cli/ reviewer's conversation; env %s", env)
+	}
+	if !strings.Contains(env, "LEGATO_RESUME_SESSION_ID=conversation-reviewer-2") {
+		t.Errorf("web/'s part did not resume its own pass-1 conversation; env %s", env)
+	}
+}
+
+// A resumed part whose reviewer dies is briefed again, fresh; its manifest
+// still says it resumed, with the new reviewer's execution.
+func TestARebriefKeepsTheRecordThatAPartResumed(t *testing.T) {
+	t.Parallel()
+	r, task := newGroupedRun(t)
+	r.passOneEndsWithChanges(t, task, "sha22b", "web/b.ts")
+	_ = r.worker.Tmux.Kill("legato-" + r.cardOf(t, task) + "_reviewer-1")
+	r.tick()
+	again := r.partReviewer(t, task, "reviewer-1")
+	p := manifestOf(t, r.passRow(t, task, 2)).Parts[0]
+	if p.Execution != again.ExecutionID || p.Resumes != 1 || !p.Resumed {
+		t.Fatalf("part 1 after its re-brief = %+v (reviewer %s)", p, again.ExecutionID)
+	}
+}

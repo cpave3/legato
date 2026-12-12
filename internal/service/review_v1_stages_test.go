@@ -193,6 +193,28 @@ func TestTheAgentRunnerResumesALaterPassesReviewer(t *testing.T) {
 	}
 }
 
+// A review part resumes only the conversation its baseline part left: when
+// the slot's newest saved conversation is another execution's (a later
+// pass's part of another group used the slot), it starts fresh on its full
+// brief (LEG-1099).
+func TestAPartResumesOnlyItsBaselinePartsConversation(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		saved  string
+		resume bool
+	}{{"ex-base", true}, {"ex-other", false}} {
+		var spawns []AgentSpawnOptions
+		agents := runnerAgents{saved: &TaskResumeSession{ID: "conv-1", ExecutionID: tc.saved}, spawns: &spawns}
+		in := runnerInput(2, agents)
+		in.Slot, in.ResumeExecution = "reviewer-2", "ex-base"
+		h, err := agentReviewerRunner{}.StartReviewer(context.Background(), in)
+		if err != nil || h.Resumed != tc.resume || len(spawns) != 1 || (spawns[0].ResumeSessionID == "conv-1") != tc.resume ||
+			(spawns[0].Assignment == "# Review pass\n") == tc.resume {
+			t.Fatalf("saved by %s: handle %+v, %v; spawned %+v", tc.saved, h, err, spawns)
+		}
+	}
+}
+
 func TestTheAgentRunnerBriefsAReviewerThatDiedAfresh(t *testing.T) {
 	t.Parallel()
 	var spawns []AgentSpawnOptions

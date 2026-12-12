@@ -14,7 +14,8 @@ import (
 // first-level directory through reviewscope, one review part per group,
 // at most max_groups of them (merged in their sorted order past it). A
 // directory whose files are all skimmed is no part of its own: it joins
-// the group before it (the first group when none is before it). A pull
+// the group before it (the first group when none is before it); when
+// every directory is skimmed, the pass is one part. A pull
 // request with no files is in the first group. Deterministic: no clock,
 // randomness or model. It is in no built-in preset.
 
@@ -112,7 +113,7 @@ func directoryBuckets(files []ReviewFile) []dirBucket {
 
 // foldSkimmedDirs joins each directory of skimmed files alone to the
 // group before it, or to the first after it when it leads. When every
-// directory is skimmed, none is folded.
+// directory is skimmed, they are all one group.
 func foldSkimmedDirs(buckets []dirBucket) []dirBucket {
 	var out, leading []dirBucket
 	for _, b := range buckets {
@@ -126,8 +127,8 @@ func foldSkimmedDirs(buckets []dirBucket) []dirBucket {
 			leading = nil
 		}
 	}
-	if len(out) == 0 {
-		return leading
+	if len(out) == 0 && len(leading) > 0 {
+		return []dirBucket{joinBuckets(leading)}
 	}
 	return out
 }
