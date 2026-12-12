@@ -3,6 +3,7 @@ package gitrepo
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
 )
 
@@ -24,6 +25,10 @@ func (e *MissingRefError) Error() string {
 // objects. The first ref the cache lacks is a *MissingRefError; nothing
 // is fetched for the refs after it.
 func (r Runner) FetchRefs(ctx context.Context, clone, cache string, refs []string) (map[string]string, error) {
+	cache, err := filepath.Abs(cache)
+	if err != nil {
+		return nil, err
+	}
 	commits := make(map[string]string, len(refs))
 	for _, ref := range refs {
 		if ref == "" || strings.HasPrefix(ref, "-") || strings.ContainsAny(ref, ": \t\n^~") {

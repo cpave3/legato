@@ -64,3 +64,16 @@ func TestFetchRefsRefusesARefThatIsAnOption(t *testing.T) {
 		t.Fatal("an option was taken as a ref")
 	}
 }
+
+// Not parallel: it changes the working directory.
+func TestFetchRefsTakesACacheRelativeToTheWorkingDirectory(t *testing.T) {
+	cache, clone := fixtureCache(t)
+	t.Chdir(filepath.Dir(cache))
+	got, err := Runner{}.FetchRefs(context.Background(), clone, filepath.Base(cache), []string{"review/head"})
+	if err != nil {
+		t.Fatalf("FetchRefs: %v", err)
+	}
+	if want := run(t, cache, "rev-parse", "refs/heads/review/head"); got["review/head"] != want {
+		t.Fatalf("review/head = %q, want %q", got["review/head"], want)
+	}
+}
