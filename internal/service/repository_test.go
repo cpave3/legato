@@ -508,3 +508,22 @@ func TestTheCacheSaysWhyARepositoryCannotBeCloned(t *testing.T) {
 		t.Fatalf("a listed repository: %q", problem)
 	}
 }
+
+func TestFetchRefBringsAFullRefARefreshLeavesOut(t *testing.T) {
+	t.Parallel()
+	gh := newRepoUpstream(t, "acme/widget")
+	f := newRepoFixture(t, fakeTokens{gh: gh}, gh)
+	ctx := context.Background()
+	head := gh.push(t, "acme/widget", "feature/x")
+	gitIn(t, "", "--git-dir", filepath.Join(gh.root, "acme/widget.git"), "update-ref", "refs/pull/7/head", head)
+	cache, err := f.svc.Refresh(ctx, "acme/widget")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.FetchRef(ctx, "acme/widget", "refs/pull/7/head"); err != nil {
+		t.Fatalf("FetchRef: %v", err)
+	}
+	if got := gitIn(t, "", "--git-dir", cache, "rev-parse", "refs/pull/7/head"); got != head {
+		t.Fatalf("the cache's refs/pull/7/head = %q, want %q", got, head)
+	}
+}

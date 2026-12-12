@@ -225,13 +225,23 @@ func (s *RepositoryService) readPush(ctx context.Context, repo, cache string, up
 // refs/pull/<number>/head, so a job clone can be made at it even when it is
 // a fork's.
 func (s *RepositoryService) PullHead(ctx context.Context, repo string, number int) error {
+	if err := s.FetchRef(ctx, repo, fmt.Sprintf("refs/pull/%d/head", number)); err != nil {
+		return fmt.Errorf("fetching the head of %s#%d: %w", repo, number, err)
+	}
+	return nil
+}
+
+// FetchRef fetches one full ref of the repository (refs/…, such as a pull
+// request's head) into its cache under the same name, which Refresh, with
+// only branches and tags, leaves out.
+func (s *RepositoryService) FetchRef(ctx context.Context, repo, ref string) error {
 	cache, err := s.Ensure(ctx, repo)
 	if err != nil {
 		return err
 	}
 	tokens := s.tokenSource()
 	if tokens == nil {
-		return fmt.Errorf("%s: Legato needs a GitHub credential to fetch pull requests", repo)
+		return fmt.Errorf("%s: Legato needs a GitHub credential to fetch %s", repo, ref)
 	}
 	token, _, err := tokens.GitReadToken(ctx, repo)
 	if err != nil {
@@ -240,10 +250,7 @@ func (s *RepositoryService) PullHead(ctx context.Context, repo string, number in
 	l := s.lock(repo)
 	l.Lock()
 	defer l.Unlock()
-	if err := s.opts.Git.FetchRef(ctx, cache, token, fmt.Sprintf("refs/pull/%d/head", number)); err != nil {
-		return fmt.Errorf("fetching the head of %s#%d: %w", repo, number, err)
-	}
-	return nil
+	return s.opts.Git.FetchRef(ctx, cache, token, ref)
 }
 
 // Refresh fetches the repository's cache now, making it when there is none.

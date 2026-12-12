@@ -295,6 +295,18 @@ cases:
 - `task` is the trial's task. It sits in the **Evals** workspace, which the board's All view hides as it hides **Workflows**, and it never shows in Attention. A case with no `task` gets one named after the eval and the case.
 - `knowledge` seeds pages into the trial's own knowledge base, never your vault. See [Evals and the knowledge base](/legato/using/knowledge/#evals-and-the-knowledge-base).
 - `reeve` holds scripted answers to the questions the trial's agent asks the Reeve: each answers the questions its `match` fits, and one may be the `default` for any other.
+- `pulls` and `pushes`, for a review eval with a `repo` fixture, are its pull requests and its author's pushes. Each pull request has a `number`, `title`, optional `body`, the `base_ref` and `head_ref` of the repository it merges, and optionally `comments` (`author`, `association`, `body`, `path`, `line`) and `checks` (`name`, `conclusion`). List them in stack order, bottom first. Each push, `{after_pass, pull, head_ref}`, moves that pull request's head to `head_ref` once that pass of the review has its verdict. Legato fetches every ref they name into the trial's clone; a ref it cannot find, even after one fetch, ends the trial unscored with `clone_failed`.
+
+```yaml
+    fixture:
+      repo: acme/widget
+      ref: main
+      pulls:
+        - { number: 7, title: Parse the config, base_ref: main, head_ref: eval/parse,
+            checks: [{ name: go, conclusion: failure }] }
+      pushes:
+        - { after_pass: 1, pull: 7, head_ref: eval/parse-fixed }
+```
 
 ### What a trial's agent may do
 
