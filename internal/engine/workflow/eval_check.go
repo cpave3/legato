@@ -148,17 +148,25 @@ func (e *Eval) variantProblems() []*PathError {
 			add(at+".name", "variant %q is named twice", v.Name)
 		}
 		names[v.Name] = true
+		// A review-loop variant's tier, model or account without its agent
+		// is the default reviewer tool's.
+		reviews := e.ReviewsLoop()
 		switch {
-		case v.Profile != "" && (v.Agent != "" || v.Tier != "" || v.Model != "" || v.Account != ""):
+		case v.Profile != "" && (v.Agent != "" || v.Tier != "" || v.Model != "" || v.Account != "" || v.ReviewPreset != ""):
 			add(at, "variant %q gives a profile or an agent, not both", v.Name)
-		case v.Tier != "" && v.Agent == "":
-			add(at+".tier", "variant %q gives a tier without its agent: a tier belongs to an agent tool", v.Name)
-		case v.Model != "" && v.Agent == "":
-			add(at+".model", "variant %q gives a model without its agent: a model belongs to an agent tool", v.Name)
+		case v.ReviewPreset != "" && !reviews:
+			add(at+".review_preset", "variant %q names a review preset: only an eval of %s runs one", v.Name, ReviewLoopWorkflowName)
+		case v.Profile != "" && reviews:
+			add(at+".profile", "variant %q gives a usage profile: the reviewer of %s takes its agent, tier, model and account, not a profile", v.Name, ReviewLoopWorkflowName)
 		case v.Model != "" && v.Tier != "":
 			add(at+".model", "variant %q gives a model and a tier: give one, as a tier chooses the model", v.Name)
 		case strings.ContainsFunc(v.Model, unicode.IsSpace):
 			add(at+".model", "variant %q: %q is not a model: a model is one word, such as manticore/sol", v.Name, v.Model)
+		case reviews:
+		case v.Tier != "" && v.Agent == "":
+			add(at+".tier", "variant %q gives a tier without its agent: a tier belongs to an agent tool", v.Name)
+		case v.Model != "" && v.Agent == "":
+			add(at+".model", "variant %q gives a model without its agent: a model belongs to an agent tool", v.Name)
 		case v.Account != "" && v.Agent == "":
 			add(at+".account", "variant %q gives an account without its agent", v.Name)
 		}
@@ -174,7 +182,8 @@ func (e *Eval) variantProblems() []*PathError {
 	if (e.Mode == EvalModeRotate || e.Mode == EvalModeShadow) && !other {
 		add("variants", "%s needs a variant besides the baseline to try", e.Mode)
 	}
-	if other && e.Subject.Step == "" && len(e.Steps) == 0 {
+	// A review-loop variant applies to the loop's open step, named or not.
+	if other && e.Subject.Step == "" && len(e.Steps) == 0 && !e.ReviewsLoop() {
 		add("variants", "variants need subject.step, or steps, to apply to")
 	}
 	return problems
