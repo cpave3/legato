@@ -23,16 +23,20 @@ var legatoV1Stages = map[ReviewStage][]string{
 // others are stubs (Impl nil) until their tickets add them (LEG-1067 to
 // LEG-1070).
 var legatoV1Impls = map[ReviewModuleRef]any{
-	{Stage: ReviewPromptSectionsStage, Name: "header"}:          v1PromptSection(v1Header),
-	{Stage: ReviewPromptSectionsStage, Name: "role"}:            v1PromptSection(v1Role),
-	{Stage: ReviewPromptSectionsStage, Name: "checkout"}:        v1PromptSection(v1Checkout),
-	{Stage: ReviewPromptSectionsStage, Name: "pull-requests"}:   v1PromptSection(v1PullRequests),
-	{Stage: ReviewPromptSectionsStage, Name: "task"}:            v1PromptSection(v1Task),
-	{Stage: ReviewPromptSectionsStage, Name: "since-last-pass"}: v1PromptSection(v1SinceLastPass),
-	{Stage: ReviewPromptSectionsStage, Name: "rebase"}:          v1PromptSection(v1Rebase),
-	{Stage: ReviewPromptSectionsStage, Name: "blocking-bar"}:    v1PromptSection(v1BlockingBar),
-	{Stage: ReviewPromptSectionsStage, Name: "what-to-do"}:      v1PromptSection(v1WhatToDo),
-	{Stage: ReviewPromptSectionsStage, Name: "unable"}:          v1PromptSection(v1UnableSection),
+	{Stage: ReviewPromptSectionsStage, Name: "header"}:           v1PromptSection(v1Header),
+	{Stage: ReviewPromptSectionsStage, Name: "role"}:             v1PromptSection(v1Role),
+	{Stage: ReviewPromptSectionsStage, Name: "checkout"}:         v1PromptSection(v1Checkout),
+	{Stage: ReviewPromptSectionsStage, Name: "pull-requests"}:    v1PromptSection(v1PullRequests),
+	{Stage: ReviewPromptSectionsStage, Name: "task"}:             v1PromptSection(v1Task),
+	{Stage: ReviewPromptSectionsStage, Name: "since-last-pass"}:  v1PromptSection(v1SinceLastPass),
+	{Stage: ReviewPromptSectionsStage, Name: "rebase"}:           v1PromptSection(v1Rebase),
+	{Stage: ReviewPromptSectionsStage, Name: "blocking-bar"}:     v1PromptSection(v1BlockingBar),
+	{Stage: ReviewPromptSectionsStage, Name: "what-to-do"}:       v1PromptSection(v1WhatToDo),
+	{Stage: ReviewPromptSectionsStage, Name: "unable"}:           v1PromptSection(v1UnableSection),
+	{Stage: ReviewSubmissionRulesStage, Name: "shape"}:           submissionShape{},
+	{Stage: ReviewSubmissionRulesStage, Name: "placement"}:       submissionPlacement{},
+	{Stage: ReviewSubmissionRulesStage, Name: "since-last-pass"}: submissionSinceLastPass{},
+	{Stage: ReviewSubmissionRulesStage, Name: "rulings"}:         submissionRulings{},
 }
 
 // BuiltinReviewModules is a registry of the built-in review modules: a new
