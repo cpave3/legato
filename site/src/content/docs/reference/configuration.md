@@ -957,6 +957,8 @@ With either, a pass lists its files even when the preset has no `annotators`; ev
 
 Legato also has a `baseline` module a preset can name in place of `last-posted-pass`: `fingerprints`. It compares the pass with the same earlier pass, but file by file: a file counts as changed since then when its patch against its base is new, differs, or is gone. A file whose patch is the same did not change, even when main moved under it after a rebase. The reviewer is given these files by name for each pull request, and may still read anything. A blocking finding anywhere in one of them counts as on what changed; in other files it must be on lines that changed, as with `legato-v1`. The pass's manifest lists the files with their reasons. A widened pass reviews everything, so it has no such list.
 
+Legato also has a `partition` module a preset can name in place of `one-reviewer`: `directory-groups`. It splits a pass among several reviewers by the top-level directories its files are in, at most `max_groups` of them (a whole number, default 4); past it, neighbouring directories in alphabetical order share a reviewer. A directory of only skimmed files shares the reviewer of the one before it. With one directory the pass has one reviewer, as before. Each reviewer is briefed on its own files and may still read any file; on a later pass, a reviewer whose directories are the same carries on its conversation. See [Review parts](/legato/using/review-passes/#review-parts).
+
 A preset can also name a `post_processors` module, `coverage-line`, which `legato-v1` does not have. It changes no finding: it adds one line to each pull request's review, above the footer, saying how many files it has, how many changed since the earlier pass and were read, and how many were skimmed, with their tags (see [The coverage line on a review](/legato/using/review-passes/#the-coverage-line-on-a-review)). It counts the files the pass lists: those the `annotators` stage classifies, or, with no annotator, those `scope-manifest` or `size-tier` make the pass list, every one then counted as read. With neither it adds no line.
 
 ```yaml
@@ -983,6 +985,10 @@ review_passes:
       stages:
         annotators: [skim-builtin, gitattributes, path-risk]
         post_processors: [coverage-line]
+    - name: grouped
+      extends: annotated
+      stages:
+        partition: {module: directory-groups, options: {max_groups: 3}}
 ```
 
 `scoped` is built in: `legato-v1` with every module above but `fingerprints`. It classifies the files with `skim-builtin`, `gitattributes`, `path-risk` and `size`, widens with `config-fingerprint` and `base-moved`, puts `scope-manifest` and `size-tier` after `pull-requests` in `legato-v1`'s prompt, and adds `coverage-line`. It hides nothing from the reviewer. To use it for every loop, set `review_passes.preset: scoped`; to try it on one loop, choose it in the loop's **preset** list. Its stages in full:

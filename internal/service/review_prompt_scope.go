@@ -71,8 +71,12 @@ type reviewFilesReader interface{ readsReviewFiles() }
 func (scopeManifestSection) readsReviewFiles() {}
 func (sizeTierSection) readsReviewFiles()      {}
 
-// presetReadsFiles says a Prompt section of preset reads the pass's files.
+// presetReadsFiles says a Prompt section of preset, or its Partition
+// (directory-groups, LEG-1099), reads the pass's files.
 func presetReadsFiles(preset ResolvedReviewPreset) bool {
+	if _, ok := preset.Module(ReviewPartitionStage).Impl.(reviewFilesReader); ok {
+		return true
+	}
 	return slices.ContainsFunc(preset.Modules(ReviewPromptSectionsStage), func(m ResolvedReviewModule) bool {
 		_, ok := m.Impl.(reviewFilesReader)
 		return ok

@@ -40,13 +40,21 @@ func reviewDeterminismFixture() reviewStageFixture {
 		Baseline:   reviewBaselineFixture(base),
 		Widening:   reviewWideningFixture(base),
 		Files:      reviewFilesFixture(base),
-		Partition:  ReviewPartitionInput{ReviewStageInput: withLayers(base, 12, 13)},
+		Partition:  reviewPartitionFixture(base),
 		Prompt:     reviewPromptFixture(base),
 		Runner:     ReviewRunnerInput{ReviewStageInput: base, Group: ReviewGroup{Name: "all"}, Brief: "# Review pass 2\n"},
 		Submission: submissionFixture(),
 		Findings:   reviewFindingsFixture(base),
 		Publish:    ReviewPublishInput{ReviewStageInput: base},
 	}
+}
+
+// reviewPartitionFixture is a pass of two layers whose files are in six
+// directories and the root, one of them only skimmed, past
+// directory-groups' default of four groups (LEG-1099).
+func reviewPartitionFixture(base ReviewStageInput) ReviewPartitionInput {
+	files := append(dirFiles(12, "web/a.ts", "api/a.go", "README.md", "cli/main.go", "vendor/x.lock"), dirFiles(13, "docs/x.md", "api/b.go", "site/i.md")...)
+	return ReviewPartitionInput{ReviewStageInput: withLayers(base, 12, 13), Files: files}
 }
 
 // reviewFindingsFixture is a later pass whose manifest lists files in two

@@ -163,7 +163,23 @@ func (s *ReviewPassService) partBrief(ctx context.Context, l ReviewLoop, st pass
 	}
 	in.Group, in.Files = groups[i], st.Plan.Files
 	in.Earlier = partEarlier(in.Earlier, groups, i)
-	return joinReviewPromptSections(ctx, st.Preset, in)
+	brief, err := joinReviewPromptSections(ctx, st.Preset, in)
+	if err != nil {
+		return reviewBrief{}, err
+	}
+	return withPartScope(brief, groups, i), nil
+}
+
+// reviewPartSection is the manifest's name for the section every part's
+// brief ends with (partScopeSection), which no module writes.
+const reviewPartSection = "review-part"
+
+// withPartScope is a part's brief with its part's scope at the end.
+func withPartScope(b reviewBrief, groups []ReviewGroup, i int) reviewBrief {
+	text := partScopeSection(groups, i)
+	b.Text += text
+	b.Sections = append(b.Sections, ReviewManifestSection{Module: reviewPartSection, Bytes: len(text), SHA256: sha256Hex(text)})
+	return b
 }
 
 // joinPartPrompts is the record of a pass's parts' prompts, which the pass
@@ -186,7 +202,7 @@ func withPrompts(m ReviewPassManifest, st passStart, p passPrompts) ReviewPassMa
 	m.Prompt = manifestPrompt(p.Brief)
 	m.Parts = nil
 	for i, brief := range p.Parts {
-		m.Parts = append(m.Parts, ReviewManifestPart{Part: i + 1, Slot: reviewPartSlot(i+1, len(p.Parts)),
+		m.Parts = append(m.Parts, ReviewManifestPart{Part: i + 1, Slot: st.Carry[i].Slot, Key: st.Carry[i].Key, Resumes: st.Carry[i].From,
 			ReviewManifestGroup: manifestGroup(groups[i]), Prompt: manifestPrompt(brief),
 			SizeTier: partSizeTier(st.Preset, st.Plan.Files, groups[i])})
 	}
@@ -214,7 +230,7 @@ func (s *ReviewPassService) startParts(ctx context.Context, l ReviewLoop, loop *
 	if err != nil {
 		return s.unable(ctx, l, loop, st.Record, "Legato could not write the reviewers' briefs: "+err.Error())
 	}
-	parts, err := newReviewParts(st.Plan.Groups, prompts, s.now())
+	parts, err := newReviewParts(st.Plan.Groups, st.Carry, prompts, s.now())
 	if err == nil {
 		err = s.db.SetReviewPassParts(ctx, l.TaskID, st.Pass, parts)
 	}
@@ -227,7 +243,11 @@ func (s *ReviewPassService) startParts(ctx context.Context, l ReviewLoop, loop *
 	run := partsRun{l: l, pass: st.Pass, dir: st.Record.Checkout, settings: st.Settings, preset: st.Preset, layers: st.Layers,
 		card: s.reviewerTask(ctx, l.TaskID), usage: s.passUsage(ctx, loop.LoopID, st.Pass)}
 	for i := range parts {
-		if err := s.startPart(ctx, run, &parts[i], st.Plan.Groups[i], false); err != nil {
+		how := partFresh
+		if st.Carry[i].From > 0 {
+			how = partResume
+		}
+		if err := s.startPart(ctx, run, &parts[i], st.Plan.Groups[i], how); err != nil {
 			return s.unable(ctx, l, loop, st.Record, fmt.Sprintf("the reviewer of part %d could not start: %v", i+1, err))
 		}
 	}
@@ -235,27 +255,40 @@ func (s *ReviewPassService) startParts(ctx context.Context, l ReviewLoop, loop *
 }
 
 // newReviewParts are a pass's parts as they start: one per group, each
-// with its slot and prompt.
-func newReviewParts(groups []ReviewGroup, prompts passPrompts, now string) ([]store.ReviewPassPart, error) {
+// with its slot (carry's) and prompt.
+func newReviewParts(groups []ReviewGroup, carry []partCarry, prompts passPrompts, now string) ([]store.ReviewPassPart, error) {
 	parts := make([]store.ReviewPassPart, len(groups))
 	for i, g := range groups {
 		raw, err := json.Marshal(g)
 		if err != nil {
 			return nil, err
 		}
-		parts[i] = store.ReviewPassPart{Part: i + 1, Slot: reviewPartSlot(i+1, len(groups)), Group: string(raw), State: ReviewPassReviewing,
+		parts[i] = store.ReviewPassPart{Part: i + 1, Slot: carry[i].Slot, Group: string(raw), State: ReviewPassReviewing,
 			StartedAt: now, Prompt: prompts.Parts[i].Text}
 	}
 	return parts, nil
 }
 
-// startPart starts (or, again, starts once more) one part's reviewer on
-// its recorded prompt, fresh: a part's conversation is not carried from
-// one pass to the next. It records the reviewer's execution with the part
-// and in the pass's manifest.
-func (s *ReviewPassService) startPart(ctx context.Context, run partsRun, part *store.ReviewPassPart, g ReviewGroup, again bool) error {
+// partStart is how a part's reviewer starts.
+type partStart int
+
+const (
+	// partFresh starts it fresh on its brief.
+	partFresh partStart = iota
+	// partResume resumes the conversation its slot saved, which the
+	// baseline pass's part of the same group key left (LEG-1099); fresh
+	// when there is none.
+	partResume
+	// partAgain briefs it once more, fresh, after its reviewer died.
+	partAgain
+)
+
+// startPart starts one part's reviewer on its recorded prompt, as how
+// says. It records the reviewer's execution with the part, and it and
+// whether it resumed in the pass's manifest.
+func (s *ReviewPassService) startPart(ctx context.Context, run partsRun, part *store.ReviewPassPart, g ReviewGroup, how partStart) error {
 	in := ReviewRunnerInput{ReviewStageInput: s.stageInput(run.l, run.pass, groupLayers(run.layers, g), run.settings, run.dir), Group: g,
-		Brief: part.Prompt, Card: run.card, Slot: part.Slot, Fresh: true, Again: again, Usage: run.usage, Agents: s.opts.Agents}
+		Brief: part.Prompt, Card: run.card, Slot: part.Slot, Fresh: how == partFresh, Again: how == partAgain, Usage: run.usage, Agents: s.opts.Agents}
 	handle, err := runReviewer(ctx, run.preset, in)
 	if err != nil {
 		return err
@@ -266,18 +299,18 @@ func (s *ReviewPassService) startPart(ctx context.Context, run partsRun, part *s
 	}
 	publishMilestone(s.opts.Bus, events.WorkMilestonePayload{TaskID: run.card, Slot: part.Slot,
 		Stage: store.WorkStageReviewing, Reason: fmt.Sprintf("pass %d, part %d", run.pass, part.Part), Back: true})
-	s.notePartExecution(ctx, run.l.TaskID, run.pass, *part)
+	s.notePartExecution(ctx, run.l.TaskID, run.pass, *part, handle.Resumed)
 	return nil
 }
 
 // notePartExecution records a part's latest reviewer in its pass's
 // manifest.
-func (s *ReviewPassService) notePartExecution(ctx context.Context, taskID string, pass int, part store.ReviewPassPart) {
+func (s *ReviewPassService) notePartExecution(ctx context.Context, taskID string, pass int, part store.ReviewPassPart, resumed bool) {
 	rec, err := s.db.GetHandoffReviewPass(ctx, taskID, pass)
 	if err == nil {
 		err = s.addToManifest(ctx, *rec, func(m *ReviewPassManifest) {
 			if i := part.Part - 1; i >= 0 && i < len(m.Parts) {
-				m.Parts[i].Execution = part.ExecutionID
+				m.Parts[i].Execution, m.Parts[i].Resumed = part.ExecutionID, resumed
 			}
 		})
 	}
@@ -483,7 +516,7 @@ func (s *ReviewPassService) partDied(ctx context.Context, l ReviewLoop, loop *st
 	log.Printf("review passes: %s: the reviewer of part %d of pass %d exited without submitting; running the part once more", l.TaskID, part.Part, pass.Pass)
 	run, err := s.partsRunOf(ctx, l, loop, pass)
 	if err == nil {
-		err = s.startPart(ctx, run, part, g, true)
+		err = s.startPart(ctx, run, part, g, partAgain)
 	}
 	if err != nil {
 		return s.unable(ctx, l, loop, pass, fmt.Sprintf("the reviewer of part %d could not start again: %v", part.Part, err))
@@ -571,4 +604,70 @@ func (s *ReviewPassService) partReviewerRuns(ctx context.Context, card string, p
 		return false
 	}
 	return p.ExecutionID == "" || session.ExecutionID == p.ExecutionID
+}
+
+// partCarry is how a part of a pass of several starts (LEG-1099): in Slot,
+// resuming the conversation of part From of the baseline pass (0: fresh),
+// whose group had the same Key.
+type partCarry struct {
+	Slot string
+	Key  []string
+	From int
+}
+
+// baselinePart is a part of the baseline pass, with its group.
+type baselinePart struct {
+	Part  int
+	Slot  string
+	Group ReviewGroup
+}
+
+// carryParts decides how each of groups' parts starts: a part whose group
+// key is a baseline part's resumes it, in its slot; the others start fresh
+// in the lowest-numbered reviewer slots no resumed part holds. A group with
+// no key (it names no files) never resumes.
+func carryParts(groups []ReviewGroup, baseline []baselinePart) []partCarry {
+	out := make([]partCarry, len(groups))
+	held := map[string]bool{}
+	for i, g := range groups {
+		out[i].Key = reviewGroupKey(g)
+		j := slices.IndexFunc(baseline, func(b baselinePart) bool {
+			return len(out[i].Key) > 0 && !held[b.Slot] && slices.Equal(reviewGroupKey(b.Group), out[i].Key)
+		})
+		if j >= 0 {
+			out[i].Slot, out[i].From = baseline[j].Slot, baseline[j].Part
+			held[baseline[j].Slot] = true
+		}
+	}
+	n := 1
+	for i := range out {
+		if out[i].Slot != "" {
+			continue
+		}
+		for held[reviewPartSlot(n, len(groups))] {
+			n++
+		}
+		out[i].Slot = reviewPartSlot(n, len(groups))
+		held[out[i].Slot] = true
+	}
+	return out
+}
+
+// decideCarry is carryParts for a pass of several parts, against its
+// baseline pass's parts; none for a pass of one part.
+func (s *ReviewPassService) decideCarry(ctx context.Context, taskID string, baselinePass int, groups []ReviewGroup) ([]partCarry, error) {
+	if len(groups) <= 1 {
+		return nil, nil
+	}
+	var baseline []baselinePart
+	if baselinePass > 0 {
+		parts, bgroups, err := s.passParts(ctx, taskID, baselinePass)
+		if err != nil {
+			return nil, err
+		}
+		for i, p := range parts {
+			baseline = append(baseline, baselinePart{Part: p.Part, Slot: p.Slot, Group: bgroups[i]})
+		}
+	}
+	return carryParts(groups, baseline), nil
 }

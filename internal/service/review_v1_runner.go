@@ -12,7 +12,9 @@ import (
 // reviewer is an agent in the reviewer slot of the loop's card, resumed in
 // the conversation the slot saved from pass 2 on, else started fresh; a
 // reviewer that died is briefed once more, fresh. A review part's reviewer
-// runs in its own slot and starts fresh (Slot, Fresh: LEG-1098). It returns a handle: the
+// runs in its own slot (LEG-1098), resumed in the conversation that slot
+// saved when it carries over the baseline pass's part of the same group
+// key, else fresh (Fresh: LEG-1099). It returns a handle: the
 // submission still arrives through submit_review, and the loop watches the
 // reviewer (watchReviewer).
 type agentReviewerRunner struct{}
@@ -50,14 +52,14 @@ func reviewerSpawnOptions(in ReviewRunnerInput) AgentSpawnOptions {
 }
 
 // resumeReviewer starts a later pass's reviewer on card, in the
-// conversation the card's reviewer slot saved, so it remembers what it read
-// and decided. False when there is none or it would not resume: a fresh
+// conversation the card's reviewer slot (opts.Slot) saved, so it
+// remembers what it read and decided. False when there is none or it would not resume: a fresh
 // reviewer starts instead.
 func resumeReviewer(ctx context.Context, agents ReviewerAgents, card string, pass int, settings ReviewPassSettings, opts AgentSpawnOptions) bool {
 	if pass < 2 {
 		return false
 	}
-	saved, err := agents.GetTaskResumeSessionInSlot(ctx, card, SlotReviewer, settings.Agent)
+	saved, err := agents.GetTaskResumeSessionInSlot(ctx, card, opts.Slot, settings.Agent)
 	if err != nil || saved == nil || saved.ID == "" {
 		return false
 	}

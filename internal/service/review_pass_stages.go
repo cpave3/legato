@@ -185,6 +185,7 @@ func partitionPass(ctx context.Context, preset ResolvedReviewPreset, in ReviewPa
 	if err != nil {
 		return nil, err
 	}
+	in.Options = preset.Module(ReviewPartitionStage).Options
 	partition, err := module.Partition(ctx, in)
 	if err != nil {
 		return nil, err
