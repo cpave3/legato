@@ -746,7 +746,8 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 			return s.stuck(ctx, l, loop, "Legato could not pin the head of #"+fmt.Sprint(pr.Number)+": "+err.Error())
 		}
 		pinned = append(pinned, store.HandoffReviewPR{TaskID: l.TaskID, Pass: pass, Repo: l.Repo, Number: pr.Number, Branch: pr.Branch,
-			Base: pr.Base, Title: pr.Title, Body: pr.Body, URL: pr.URL, HeadSHA: pr.HeadSHA, Author: pr.Author, LocalBranch: pr.LocalBranch, HeadRepo: pr.HeadRepo})
+			Base: pr.Base, Title: pr.Title, Body: pr.Body, URL: pr.URL, HeadSHA: pr.HeadSHA, BaseSHA: s.pinBase(ctx, l, dir, pr),
+			Author: pr.Author, LocalBranch: pr.LocalBranch, HeadRepo: pr.HeadRepo})
 	}
 	// Widening, File annotators and Partition, after Baseline (LEG-1067
 	// decides the baseline). legato-v1 widens and annotates nothing, and
@@ -770,6 +771,7 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 		return s.passRefused(ctx, l, loop, pass, err)
 	}
 	s.setWaiting(l.TaskID, "")
+	s.recordFingerprints(ctx, l, dir, pass, pinned)
 	// A new pass: its reviewer has not died yet.
 	// codeeval-ignore lost-errors/log-and-continue: the pass has started; a death count not reset only brings the stuck limit nearer, and the next pass resets it
 	if _, err := s.db.UpdateHostedReviewLoop(ctx, l.TaskID, func(t *store.ReviewLoopTx) error {

@@ -284,14 +284,18 @@ type ReviewLoopPR struct {
 // ReviewLoopPin is one pull request of a pass, pinned at its head, and the
 // review the pass posted on it.
 type ReviewLoopPin struct {
-	Number      int    `json:"number"`
-	Repo        string `json:"repo,omitempty"`
-	Branch      string `json:"branch,omitempty"`
-	Base        string `json:"base,omitempty"`
-	Title       string `json:"title,omitempty"`
-	Body        string `json:"body,omitempty"`
-	URL         string `json:"url,omitempty"`
-	HeadSHA     string `json:"head_sha"`
+	Number  int    `json:"number"`
+	Repo    string `json:"repo,omitempty"`
+	Branch  string `json:"branch,omitempty"`
+	Base    string `json:"base,omitempty"`
+	Title   string `json:"title,omitempty"`
+	Body    string `json:"body,omitempty"`
+	URL     string `json:"url,omitempty"`
+	HeadSHA string `json:"head_sha"`
+	// BaseSHA is the merge-base of Base and HeadSHA in the author's
+	// checkout when the pass pinned it: the commit its fingerprints
+	// (review_pass_fingerprints) were taken from. "" when not read.
+	BaseSHA     string `json:"base_sha,omitempty"`
 	Author      string `json:"author,omitempty"`
 	LocalBranch string `json:"local_branch,omitempty"`
 	HeadRepo    string `json:"head_repo,omitempty"`
