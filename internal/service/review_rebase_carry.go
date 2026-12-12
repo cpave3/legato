@@ -176,6 +176,7 @@ func (s *ReviewPassService) carry(ctx context.Context, l ReviewLoop, loop *store
 		return s.passRefused(ctx, l, loop, pass, err)
 	}
 	s.setWaiting(l.TaskID, "")
+	s.recordFingerprints(ctx, l, dir, pass, pinned)
 	s.giveBackReentry(ctx, l, rec)
 	log.Printf("review passes: %s: pass %d carries pass %d's approval over a rebase only: %s", l.TaskID, pass, approved.Pass, strings.Join(moves, "; "))
 	s.changed(l.TaskID)
@@ -193,7 +194,8 @@ func (s *ReviewPassService) carriedPins(ctx context.Context, l ReviewLoop, dir s
 			return nil, nil, fmt.Errorf("Legato could not pin the head of #%d: %w", pr.Number, err)
 		}
 		row := store.HandoffReviewPR{TaskID: l.TaskID, Pass: pass, Repo: l.Repo, Number: pr.Number, Branch: pr.Branch,
-			Base: pr.Base, Title: pr.Title, Body: pr.Body, URL: pr.URL, HeadSHA: pr.HeadSHA, Author: pr.Author, LocalBranch: pr.LocalBranch, HeadRepo: pr.HeadRepo}
+			Base: pr.Base, Title: pr.Title, Body: pr.Body, URL: pr.URL, HeadSHA: pr.HeadSHA, BaseSHA: s.pinBase(ctx, l, dir, pr),
+			Author: pr.Author, LocalBranch: pr.LocalBranch, HeadRepo: pr.HeadRepo}
 		if old := layers[pr.Number].CleanHead; old != pr.HeadSHA {
 			moves = append(moves, fmt.Sprintf("#%d from %s to %s", pr.Number, old, pr.HeadSHA))
 		}

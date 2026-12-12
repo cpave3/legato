@@ -105,16 +105,19 @@ type HandoffReviewPass struct {
 // HandoffReviewPR is a pull request of a pass, pinned at its head (one of
 // the pass's pins).
 type HandoffReviewPR struct {
-	TaskID    string `db:"task_id"`
-	Pass      int    `db:"pass"`
-	Repo      string `db:"repo"`
-	Number    int    `db:"number"`
-	Branch    string `db:"branch"`
-	Base      string `db:"base"`
-	Title     string `db:"title"`
-	Body      string `db:"body"`
-	URL       string `db:"url"`
-	HeadSHA   string `db:"head_sha"`
+	TaskID  string `db:"task_id"`
+	Pass    int    `db:"pass"`
+	Repo    string `db:"repo"`
+	Number  int    `db:"number"`
+	Branch  string `db:"branch"`
+	Base    string `db:"base"`
+	Title   string `db:"title"`
+	Body    string `db:"body"`
+	URL     string `db:"url"`
+	HeadSHA string `db:"head_sha"`
+	// BaseSHA is the merge-base of Base and HeadSHA when pinned (the
+	// pin's base_sha); "" when not read.
+	BaseSHA   string `db:"base_sha"`
 	ReviewID  int64  `db:"review_id"`
 	ReviewURL string `db:"review_url"`
 	// Author is the pull request's author on GitHub (the author App).
@@ -686,7 +689,7 @@ func pinsOf(prs []HandoffReviewPR) ReviewLoopPins {
 	pins := ReviewLoopPins{}
 	for _, pr := range prs {
 		pins = append(pins, ReviewLoopPin{Number: pr.Number, Repo: pr.Repo, Branch: pr.Branch, Base: pr.Base, Title: pr.Title,
-			Body: pr.Body, URL: pr.URL, HeadSHA: pr.HeadSHA, Author: pr.Author, LocalBranch: pr.LocalBranch, HeadRepo: pr.HeadRepo,
+			Body: pr.Body, URL: pr.URL, HeadSHA: pr.HeadSHA, BaseSHA: pr.BaseSHA, Author: pr.Author, LocalBranch: pr.LocalBranch, HeadRepo: pr.HeadRepo,
 			ReviewID: pr.ReviewID, ReviewURL: pr.ReviewURL, Event: pr.Event})
 	}
 	return pins
@@ -727,6 +730,9 @@ func insertReviewLoopPass(ctx context.Context, tx *sqlx.Tx, l *ReviewLoop, p Han
 	case err == nil && earlier.State == ReviewLoopPassDiscarded:
 		p.Attempt = earlier.Attempt + 1
 		if _, err := tx.ExecContext(ctx, `DELETE FROM review_loop_passes WHERE loop_id = ? AND pass = ?`, l.ID, p.Pass); err != nil {
+			return err
+		}
+		if err := deletePassFingerprints(ctx, tx, l.ID, p.Pass); err != nil {
 			return err
 		}
 	case err == nil:
@@ -1086,7 +1092,7 @@ func (s *Store) ListHandoffReviewPRs(ctx context.Context, taskID string, pass in
 			repo = l.Repo
 		}
 		out = append(out, HandoffReviewPR{TaskID: l.HostTask, Pass: p.Pass, Repo: repo, Number: pin.Number, Branch: pin.Branch,
-			Base: pin.Base, Title: pin.Title, Body: pin.Body, URL: pin.URL, HeadSHA: pin.HeadSHA, ReviewID: pin.ReviewID,
+			Base: pin.Base, Title: pin.Title, Body: pin.Body, URL: pin.URL, HeadSHA: pin.HeadSHA, BaseSHA: pin.BaseSHA, ReviewID: pin.ReviewID,
 			ReviewURL: pin.ReviewURL, Author: pin.Author, Event: pin.Event, LocalBranch: pin.LocalBranch, HeadRepo: pin.HeadRepo})
 	}
 	return out, nil
