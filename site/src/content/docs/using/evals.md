@@ -182,7 +182,7 @@ For an eval whose subject opens a review loop (`review-loop`), a `check` scorer 
 | `review.approved` | whether a pass was posted clean (a clean pass dropped before it was posted, because its pull request moved, does not count) |
 | `review.passes_to_approval` | the number of the first pass posted clean; empty when none was, so a bound on it fails |
 | `review.passes` | each pass, with its `pass`, `verdict`, `findings`, `blocking` findings and `prompt_bytes` (the size of its reviewer's prompt) |
-| `review.findings` | every finding the passes gave, each with `pass`, `pr`, `path`, `start` and `end` lines, `severity`, `blocking` and `title` |
+| `review.findings` | every finding the passes posted (not a repeated nit), each with `pass`, `pr`, `path`, `start` and `end` lines, `severity`, `blocking` and `title` |
 | `review.blocking` | the blocking findings |
 | `review.prompt_bytes` | every pass's prompt size added up |
 | `review.pass` | at the pass step only: that step's pass |

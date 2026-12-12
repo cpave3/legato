@@ -188,6 +188,12 @@ Legato has two built-in presets. `legato-v1`, the default, is the review pass as
 
 In the web UI, the dialog that starts `review-loop`, from the workflow's page or from a card's **Review passes** item, offers the presets a loop can use in a **preset** list. The default is chosen, shown as `<name> (default)`. A preset that cannot be used is left out of the list; Settings › Review passes › Presets shows why. When the default itself cannot be used, the list says so and asks you to choose one. Presets are added and edited there, as YAML (see [Review presets](/legato/reference/configuration/#review-presets)).
 
+### Repeated nits
+
+A preset with the `repeat-nit` module keeps a pass from posting a nit that an earlier finding of the same loop already covers: a nit on the same pull request and file whose lines overlap an earlier nit, or an earlier blocking finding a later pass resolved, by at least `min_iou` (intersection over union of the two line ranges; 0.5 unless the preset sets it, as in `{module: repeat-nit, options: {min_iou: 0.7}}`). For example, after pass 1 posted a nit on lines 12–20, a nit on lines 10–20 in pass 2 is left out, and one on lines 30–40 is posted. A blocking finding is always posted, whatever it overlaps.
+
+A nit left out this way is a repeated nit. It is not deleted: the pass keeps it, and the loop's run page lists it under the pass with the finding it repeats (**Repeats pass 1: Name the retry**). It is never posted to GitHub and never sent to the author. With `coverage-line` after it in the preset, the review's coverage line counts them. `legato-v1` has no such module.
+
 ### What each pass was given
 
 A loop's run page names its review preset, with the start of its digest, and lists its passes. Each pass shows the digest of the preset it ran under and, under a preset with the `size-tier` prompt section, how large the change was (**Large change**). The digest changes between passes only when a Legato upgrade raised the version of one of the preset's modules; the pass then says so, naming each module that changed (**Preset changed since its baseline pass: last-posted-pass v1 → v2**). **What this pass was given** opens the pass's manifest (what each review stage decided: the baseline (with the files that changed since it, under the `fingerprints` baseline), widening, the files and their groups, each prompt section's size, and any submission the rules refused or findings dropped) and the full prompt its reviewer got. A pass that ran before Legato kept these says it was not recorded. The same is `GET /api/review-loops/<loop>/passes/<n>`.
@@ -202,6 +208,7 @@ A preset with the `coverage-line` module adds a line to each pull request's revi
 - **6 changed since pass 2** counts the files that changed since the pass this one was compared with. A first pass, or a pass widened to the whole change, has no such count: it says how many of all the files were read, and a widened pass says **reviewed in full**. **None changed since pass 2** means no file did.
 - **all read** (or a number **read**) counts the files the reviewer was told to read in full (class review) among those it counts.
 - **2 skimmed** counts the files the reviewer was told it may skim, such as lockfiles and generated files, with their tags. The reviewer still had them and could read them.
+- **1 repeated nit left out** counts the nits the `repeat-nit` module kept out of the review (see below). A pull request with repeated nits but no files listed gets a line with only that count.
 
 The counts come from the files the pass's manifest lists. File annotators (the `annotators` stage) classify them; with none, the `scope-manifest` or `size-tier` Prompt sections still make the pass list them, every one to read, so nothing is counted as skimmed. With neither, the line is left out. When Legato could not compare a pull request with the earlier pass, its line says **not compared with pass 2** and counts all its files instead of a number changed. A pass carried over a rebase has no line.
 

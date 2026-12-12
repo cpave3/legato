@@ -961,6 +961,8 @@ Legato also has a `partition` module a preset can name in place of `one-reviewer
 
 A preset can also name a `post_processors` module, `coverage-line`, which `legato-v1` does not have. It changes no finding: it adds one line to each pull request's review, above the footer, saying how many files it has, how many changed since the earlier pass and were read, and how many were skimmed, with their tags (see [The coverage line on a review](/legato/using/review-passes/#the-coverage-line-on-a-review)). It counts the files the pass lists: those the `annotators` stage classifies, or, with no annotator, those `scope-manifest` or `size-tier` make the pass list, every one then counted as read. With neither it adds no line.
 
+Another `post_processors` module, `repeat-nit`, leaves out a nit that an earlier finding of the loop covers: one on the same pull request and file whose lines overlap an earlier nit, or a resolved blocking finding, by at least `min_iou` (a number above 0 and at most 1, default 0.5). It never leaves out a blocking finding. The pass keeps the nit as a repeated nit and the run page lists it, but it is not posted (see [Repeated nits](/legato/using/review-passes/#repeated-nits)). Put `coverage-line` after it to count them.
+
 ```yaml
 review_passes:
   presets:
@@ -989,9 +991,13 @@ review_passes:
       extends: annotated
       stages:
         partition: {module: directory-groups, options: {max_groups: 3}}
+    - name: quiet
+      extends: covered
+      stages:
+        post_processors: [{module: repeat-nit, options: {min_iou: 0.7}}, coverage-line]
 ```
 
-`scoped` is built in: `legato-v1` with every module above but `fingerprints`. It classifies the files with `skim-builtin`, `gitattributes`, `path-risk` and `size`, widens with `config-fingerprint` and `base-moved`, puts `scope-manifest` and `size-tier` after `pull-requests` in `legato-v1`'s prompt, and adds `coverage-line`. It hides nothing from the reviewer. To use it for every loop, set `review_passes.preset: scoped`; to try it on one loop, choose it in the loop's **preset** list. Its stages in full:
+`scoped` is built in: `legato-v1` with every module above but `fingerprints`, `directory-groups` and `repeat-nit`. It classifies the files with `skim-builtin`, `gitattributes`, `path-risk` and `size`, widens with `config-fingerprint` and `base-moved`, puts `scope-manifest` and `size-tier` after `pull-requests` in `legato-v1`'s prompt, and adds `coverage-line`. It hides nothing from the reviewer. To use it for every loop, set `review_passes.preset: scoped`; to try it on one loop, choose it in the loop's **preset** list. Its stages in full:
 
 ```yaml
 extends: legato-v1

@@ -213,7 +213,7 @@ LEG-1089, decided in LEG-1059 (spec LEG-1055 phase 3). What a scorer reads of a 
 | `review.approved` | whether a pass was posted `clean` (state `posted`, as only that moves the loop to clean; a clean pass `discarded` or not yet posted is none) |
 | `review.passes_to_approval` | the first posted clean pass's number; null when none, so a bound on it fails |
 | `review.passes` | each pass: `{pass, state, verdict, findings, blocking, prompt_bytes}` |
-| `review.findings` | every finding submitted: `{pass, pr, path, start, end, severity, blocking, title}`; `start` and `end` are its lines (`reviewscope.Lines(start_line, line)`), 0 and 0 with no place |
+| `review.findings` | every finding posted (a repeated nit, which the pass kept but never posted, is not one; LEG-1101): `{pass, pr, path, start, end, severity, blocking, title}`; `start` and `end` are its lines (`reviewscope.Lines(start_line, line)`), 0 and 0 with no place |
 | `review.blocking` | the blocking ones of them |
 | `review.prompt_bytes` | every pass's prompt size added up |
 | `review.pass` | at a `github.pr.review.pass` step only (a load check): that step's pass, an item of `review.passes`. The step's outputs name it (`pass`, with `state: posted`); a pass step that reported none of its own (the loop ended) reads it `not_applicable (no_pass)` |
