@@ -167,6 +167,30 @@ func TestAPartsReviewerKilledTwiceMakesThePassUnable(t *testing.T) {
 	}
 }
 
+// A session in a part's slot that is not the part's reviewer (another
+// execution) does not keep the part alive, as it does not in
+// partsRunning: the pass stops waiting on it. The slot is taken, so the
+// part cannot run again and the pass is unable, naming the part.
+func TestAnotherExecutionInAPartsSlotIsNotItsReviewer(t *testing.T) {
+	t.Parallel()
+	r, task := newPartsRun(t)
+	ctx := context.Background()
+	parts, err := r.worker.Store.ReviewPassParts(ctx, task, 1)
+	if err != nil || len(parts) != 2 {
+		t.Fatalf("parts = %+v, %v", parts, err)
+	}
+	// As a part whose reviewer ended and whose slot another agent took.
+	parts[0].ExecutionID = "ex-gone"
+	if err := r.worker.Store.UpdateReviewPassPart(ctx, task, 1, parts[0]); err != nil {
+		t.Fatal(err)
+	}
+	r.tick()
+	loop := r.loopPhase(t, task)
+	if loop.Phase != service.ReviewPhaseStuck || !strings.Contains(loop.Reason, "part 1 could not start again") {
+		t.Fatalf("loop = %s %q", loop.Phase, loop.Reason)
+	}
+}
+
 // failOnce is a Finding post-processor that fails its first run: the
 // merge of a pass's parts that cannot be accepted, as a busy database
 // would leave it.

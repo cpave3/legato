@@ -459,7 +459,7 @@ func (s *ReviewPassService) watchParts(ctx context.Context, l ReviewLoop, loop *
 		if limit := s.config().PassTimeout; limit > 0 && s.partPastTime(parts[i], limit) {
 			return s.unable(ctx, l, loop, pass, fmt.Sprintf("the reviewer of part %d ran past %s", i+1, limit))
 		}
-		if session, err := s.opts.Agents.GetAgentSessionInSlot(ctx, card, parts[i].Slot); err != nil || session == nil {
+		if !s.partReviewerRuns(ctx, card, parts[i]) {
 			return s.partDied(ctx, l, loop, pass, &parts[i], groups[i])
 		}
 	}
@@ -555,10 +555,20 @@ func (s *ReviewPassService) partsRunning(ctx context.Context, l ReviewLoop, pass
 		if p.State != ReviewPassReviewing {
 			continue
 		}
-		if session, err := s.opts.Agents.GetAgentSessionInSlot(ctx, card, p.Slot); err == nil && session != nil &&
-			(p.ExecutionID == "" || session.ExecutionID == p.ExecutionID) {
+		if s.partReviewerRuns(ctx, card, p) {
 			return true, true
 		}
 	}
 	return false, true
+}
+
+// partReviewerRuns says whether a part's reviewer still runs: its slot on
+// card has an agent, and it is the part's execution (or the part names
+// none yet), as reviewerRuns says of one reviewer.
+func (s *ReviewPassService) partReviewerRuns(ctx context.Context, card string, p store.ReviewPassPart) bool {
+	session, err := s.opts.Agents.GetAgentSessionInSlot(ctx, card, p.Slot)
+	if err != nil || session == nil {
+		return false
+	}
+	return p.ExecutionID == "" || session.ExecutionID == p.ExecutionID
 }
