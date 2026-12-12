@@ -10,10 +10,12 @@ import { pull } from "../../lib/__tests__/fixtures/pullStatuses"
 // The run page's review loop and its steward (spec LEG-559 stories 11–13,
 // 20, 23; AC 20, 34, 36, 39; LEG-594).
 
-const { fetchRun, anotherPass, stepAction, stopAgent, fetchGiven } = vi.hoisted(() => ({ fetchRun: vi.fn(), anotherPass: vi.fn(), stepAction: vi.fn(), stopAgent: vi.fn(), fetchGiven: vi.fn() }))
+const { fetchRun, anotherPass, stepAction, stopAgent, fetchGiven, fetchScope } = vi.hoisted(() => ({ fetchRun: vi.fn(), anotherPass: vi.fn(), stepAction: vi.fn(), stopAgent: vi.fn(), fetchGiven: vi.fn(), fetchScope: vi.fn() }))
 
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
 vi.mock("../../hooks/useNow", () => ({ useNow: () => Date.parse("2026-11-26T10:00:00Z") }))
+vi.mock("../../lib/reviewScope", async importOriginal => ({ ...(await importOriginal<typeof import("../../lib/reviewScope")>()), fetchReviewScope: fetchScope }))
+vi.mock("../../lib/reviewPresets", async importOriginal => ({ ...(await importOriginal<typeof import("../../lib/reviewPresets")>()), listReviewPresets: () => Promise.resolve({ default: "legato-v1", presets: [{ name: "legato-v1", source: "builtin", valid: true, yaml: "" }, { name: "ocr-style", source: "builtin", valid: true, yaml: "" }] }) }))
 vi.mock("../../lib/workflow", async importOriginal => ({ ...(await importOriginal<typeof import("../../lib/workflow")>()), fetchWorkflowRun: fetchRun, anotherReviewPass: anotherPass, workflowStepAction: stepAction, stopTaskAgent: stopAgent, fetchReviewPassGiven: fetchGiven }))
 
 const run = { id: "wr-1", workflow_name: "review-loop", workflow_title: "Review loop on acme/widget", definition_source: "builtin:review-loop", definition_digest: "d", inputs_json: '{"repo":"acme/widget"}', created_at: "2026-11-26T09:00:00Z", started_at: "2026-11-26T09:00:00Z" }
@@ -114,6 +116,24 @@ describe("WorkflowRunPage review loop", () => {
     expect((await within(passes[1]).findByText("Review pass 2.")).textContent).toBe("Review pass 2.")
     expect(within(passes[1]).getByRole("region", { name: "Pass 2 manifest" }).textContent).toContain('"shape"')
     expect(fetchGiven.mock.calls.filter(call => call[2] === 1)).toHaveLength(1)
+  })
+
+  it("previews the loop's next pass, under its preset or another, and none once the loop ended", async () => {
+    fetchScope.mockImplementation((_: string, target: { loopId: string }, preset: string) => Promise.resolve({ repo: "acme/widget", loop_id: target.loopId, pass: 3, prs: [{ number: 22, branch: "b", base: "main", head_sha: "abc", title: "Farewell" }],
+      preset: preset || "legato-v1", preset_digest: "sha256:0123456789abcdef", manifest: { baseline: { pass: 2, module: "last-posted-pass" }, partition: [{ group: "all", prs: [22], paths: [] }] }, prompt: `# Review pass 3 of acme/widget (${preset || "own"})` }))
+    show(watching)
+    const button = within(now()).getByRole("button", { name: "Preview the next pass" })
+    expect(fetchScope).not.toHaveBeenCalled()
+    fireEvent.click(button)
+    expect((await within(now()).findByRole("region", { name: "Prompt" })).textContent).toContain("# Review pass 3 of acme/widget (own)")
+    expect(within(within(now()).getByRole("list", { name: "What the review stages decided" })).getAllByRole("listitem").map(li => li.textContent)).toEqual(["Baseline: pass 2 (last-posted-pass)", "Group all: #22"])
+    expect(fetchScope).toHaveBeenCalledWith("", { kind: "loop", loopId: "rl-0123456789ab" }, "")
+    await within(now()).findByRole("option", { name: "ocr-style" })
+    fireEvent.change(within(now()).getByLabelText("Preset"), { target: { value: "ocr-style" } })
+    expect((await within(now()).findByText(/\(ocr-style\)/)).textContent).toContain("# Review pass 3")
+    cleanup()
+    show({ ...watching, outcome: "merged" })
+    expect(within(now()).queryByRole("button", { name: "Preview the next pass" })).toBeNull()
   })
 
   it("notes on a layer the checks its base fails too", () => {

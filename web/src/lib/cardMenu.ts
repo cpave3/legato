@@ -45,6 +45,9 @@ export interface ReviewMenuItem {
   scope?: "stack" | "pr"
   agentAuthor?: boolean
   loop?: FoundReviewLoop
+  // preview opens the scope preview of the review this item's start
+  // would run (LEG-1078) instead of starting it.
+  preview?: boolean
 }
 
 const mode = (agent: boolean) => agent ? "agent" : "person"
@@ -56,11 +59,20 @@ const mode = (agent: boolean) => agent ? "agent" : "person"
 // scope, are each reviewed alone (scope pr), after the whole stack (started
 // on the bottom one, an agent's only when every layer is) while no loop
 // holds a layer of it.
-export function reviewMenuItems(reviewPasses: PRMetaView[], reviewLoops: Record<string, ReviewLoopLookup> | null | undefined, reviewStack: boolean): ReviewMenuItem[] {
+// With preview, each start is followed by a Preview review item that
+// previews it: a loop's own next pass is previewed on its run page.
+export function reviewMenuItems(reviewPasses: PRMetaView[], reviewLoops: Record<string, ReviewLoopLookup> | null | undefined, reviewStack: boolean, preview = false): ReviewMenuItem[] {
   const looked = reviewPasses.flatMap(pr => { const found = reviewLoops?.[reviewLoopKey(pr)]; return found ? [{ pr, ...found }] : [] })
   const several = reviewStack && looked.length > 1 && looked.every(item => item.pr.repo === looked[0].pr.repo)
   const stack = several && !looked.some(item => item.loop) ? [stackItem(looked)] : []
-  return [...stack, ...looked.map(item => prItem(item, several))]
+  const items = [...stack, ...looked.map(item => prItem(item, several))]
+  if (!preview) return items
+  return items.flatMap(item => item.loop ? [item] : [item, previewItem(item)])
+}
+
+function previewItem(item: ReviewMenuItem): ReviewMenuItem {
+  const what = item.scope === "stack" ? item.label.split(" · ")[1] : `#${item.pr.pr_number}`
+  return { key: `${item.key}-preview`, label: `Preview review · ${what}`, pr: item.pr, scope: item.scope, preview: true }
 }
 
 function stackItem(looked: ({ pr: PRMetaView } & ReviewLoopLookup)[]): ReviewMenuItem {
@@ -79,8 +91,10 @@ function prItem(item: { pr: PRMetaView } & ReviewLoopLookup, several: boolean): 
 // runReviewItem does what a review item says: opens its loop, or starts
 // review passes with only the arguments its scope needs (a stack's carries
 // its mode, a lone pull request's nothing more).
-export function runReviewItem(item: ReviewMenuItem, start: (pr: PRMetaView, scope?: "stack" | "pr", agentAuthor?: boolean) => void, openLoop?: (loop: FoundReviewLoop) => void) {
-  if (item.loop) openLoop?.(item.loop)
+export function runReviewItem(item: ReviewMenuItem, start: (pr: PRMetaView, scope?: "stack" | "pr", agentAuthor?: boolean) => void, openLoop?: (loop: FoundReviewLoop) => void,
+  preview?: (pr: PRMetaView, scope?: "stack" | "pr") => void) {
+  if (item.preview) preview?.(item.pr, item.scope)
+  else if (item.loop) openLoop?.(item.loop)
   else if (item.scope === "stack") start(item.pr, item.scope, item.agentAuthor)
   else if (item.scope) start(item.pr, item.scope)
   else start(item.pr)

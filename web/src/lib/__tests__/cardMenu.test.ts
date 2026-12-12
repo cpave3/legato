@@ -51,6 +51,24 @@ describe("reviewMenuItems", () => {
   })
 })
 
+describe("reviewMenuItems with preview", () => {
+  const lookups = (entries: [number, boolean, FoundReviewLoop?][], repo = "acme/widget") =>
+    Object.fromEntries(entries.map(([n, agent, held]) => [`${repo}#${n}`, { loop: held ?? null, agent_author: agent }]))
+  it("follows each start with its preview, and a held loop with none", () => {
+    const items = reviewMenuItems([pr(1), pr(2)], lookups([[1, true], [2, true]]), true, true)
+    expect(items.map(i => [i.label, i.scope, Boolean(i.preview)])).toEqual([
+      ["Review passes · stack #1–#2 · agent", "stack", false],
+      ["Preview review · stack #1–#2", "stack", true],
+      ["Review passes · #1 · agent", "pr", false],
+      ["Preview review · #1", "pr", true],
+      ["Review passes · #2 · agent", "pr", false],
+      ["Preview review · #2", "pr", true],
+    ])
+    const held = reviewMenuItems([pr(1)], lookups([[1, true, loop]]), true, true)
+    expect(held.map(i => i.label)).toEqual(["Open review loop · #1"])
+  })
+})
+
 describe("runReviewItem", () => {
   const item = (more: Partial<ReviewMenuItem>): ReviewMenuItem => ({ key: "k", label: "l", pr: pr(1), ...more })
   it("opens a held loop instead of starting anything", () => {
@@ -65,5 +83,11 @@ describe("runReviewItem", () => {
     runReviewItem(item({ scope: "pr" }), start)
     runReviewItem(item({}), start)
     expect(start.mock.calls).toEqual([[pr(1), "stack", true], [pr(1), "pr"], [pr(1)]])
+  })
+  it("previews instead of starting", () => {
+    const start = vi.fn(), preview = vi.fn()
+    runReviewItem(item({ scope: "pr", preview: true }), start, undefined, preview)
+    expect(preview).toHaveBeenCalledWith(pr(1), "pr")
+    expect(start).not.toHaveBeenCalled()
   })
 })
