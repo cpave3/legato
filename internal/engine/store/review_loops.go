@@ -369,6 +369,9 @@ type ReviewLoopPass struct {
 	// from before, and Prompt until it is written.
 	Manifest *string `db:"manifest"`
 	Prompt   *string `db:"prompt"`
+	// ConfigFingerprint is the pass's configuration fingerprint (JSON,
+	// LEG-1082). NULL on a pass from before.
+	ConfigFingerprint *string `db:"config_fingerprint"`
 }
 
 // ReviewLoopFinding is one finding of a pass, with a later pass's ruling.
@@ -1479,10 +1482,10 @@ const reviewLoopPRValues = `:loop_id, :number, :position, :branch, :base, :title
 	:author, :author_association, :author_task, :pinned_head, :clean_head, :review_id, :review_url, :claimed_at, :local_branch`
 
 const reviewLoopPassColumns = `loop_id, pass, pass_window, step_path, state, verdict, summary, reason, execution_id, reviewer_settings, checkout,
-	head_sha, pins, submission_digest, posting_started_at, attempts, attempt, started_at, ended_at, preset_digest, baseline_pass, manifest, prompt`
+	head_sha, pins, submission_digest, posting_started_at, attempts, attempt, started_at, ended_at, preset_digest, baseline_pass, manifest, prompt, config_fingerprint`
 
 const reviewLoopPassValues = `:loop_id, :pass, :pass_window, :step_path, :state, :verdict, :summary, :reason, :execution_id, :reviewer_settings, :checkout,
-	:head_sha, :pins, :submission_digest, :posting_started_at, :attempts, :attempt, :started_at, :ended_at, :preset_digest, :baseline_pass, :manifest, :prompt`
+	:head_sha, :pins, :submission_digest, :posting_started_at, :attempts, :attempt, :started_at, :ended_at, :preset_digest, :baseline_pass, :manifest, :prompt, :config_fingerprint`
 
 const reviewLoopFindingColumns = `loop_id, id, pass, pr, severity, critical, title, body, path, line, start_line, side,
 	comment_id, status, ruled_pass, ruling`

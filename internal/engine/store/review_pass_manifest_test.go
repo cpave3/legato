@@ -72,3 +72,33 @@ func deref(s *string) string {
 	}
 	return *s
 }
+
+// LEG-1082: each pass records its configuration fingerprint when it
+// starts, kept by every later write of the pass; NULL on a pass from
+// before.
+func TestAPassKeepsItsConfigFingerprint(t *testing.T) {
+	t.Parallel()
+	s := twoReviewLoops(t)
+	ctx := context.Background()
+	fingerprint := `{"preset_digest":"sha256:aa","agent":"claude-code","skill":"review","skill_hash":"sha256:bb"}`
+	if err := s.InsertHandoffReviewPass(ctx, HandoffReviewPass{TaskID: "widget-card", Pass: 1, State: ReviewLoopPassReviewing,
+		ConfigFingerprint: &fingerprint, StartedAt: loopAt}, nil); err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.GetHandoffReviewPass(ctx, "widget-card", 1)
+	if err != nil || p.ConfigFingerprint == nil || *p.ConfigFingerprint != fingerprint {
+		t.Fatalf("pass = %+v, %v", p, err)
+	}
+	p.State = ReviewLoopPassSubmitted
+	if err := s.UpdateHandoffReviewPass(ctx, *p); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ = s.GetHandoffReviewPass(ctx, "widget-card", 1); p.ConfigFingerprint == nil || *p.ConfigFingerprint != fingerprint {
+		t.Fatalf("an ordinary write lost the fingerprint: %v", p.ConfigFingerprint)
+	}
+	if err := s.InsertHandoffReviewPass(ctx, HandoffReviewPass{TaskID: "widget-card", Pass: 2, State: ReviewLoopPassReviewing, StartedAt: loopAt}, nil); err == nil {
+		if p, _ := s.GetHandoffReviewPass(ctx, "widget-card", 2); p != nil && p.ConfigFingerprint != nil {
+			t.Fatalf("a pass with none recorded %q", *p.ConfigFingerprint)
+		}
+	}
+}
