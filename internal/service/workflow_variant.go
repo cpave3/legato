@@ -29,19 +29,29 @@ type RunVariant struct {
 }
 
 // RunVariantFor is the variant of an eval as a run binds it: applied to
-// its subject step and the steps it lists.
+// its subject step and the steps it lists. An eval of review-loop's
+// variant applies to the loop's open step too, which reads its review
+// preset and reviewer (LEG-1086).
 func RunVariantFor(e *workflowengine.Eval, v workflowengine.Variant) RunVariant {
 	bound := RunVariant{Eval: e.Name, Variant: v}
-	if e.Subject.Step != "" {
-		bound.Steps = append(bound.Steps, e.Subject.Step)
-	}
-	for _, step := range e.Steps {
-		if step != e.Subject.Step {
+	add := func(step string) {
+		if step != "" && !slices.Contains(bound.Steps, step) {
 			bound.Steps = append(bound.Steps, step)
 		}
 	}
+	add(e.Subject.Step)
+	for _, step := range e.Steps {
+		add(step)
+	}
+	if e.ReviewsLoop() {
+		add(reviewLoopOpenStep)
+	}
 	return bound
 }
+
+// reviewLoopOpenStep is the built-in review-loop's step that opens its
+// loop.
+const reviewLoopOpenStep = "open"
 
 // AppliesTo says whether the variant changes the step at path (a run's
 // step path, whose loop passes are numbers) with that ID.
