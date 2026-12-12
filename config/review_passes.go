@@ -41,6 +41,12 @@ type ReviewPassesConfig struct {
 	// reviewer App once it is written; one comment per pull request,
 	// updated by a later brief.
 	BriefPost bool `yaml:"brief_post"`
+	// Preset is the review preset a loop opens with when it names none;
+	// DefaultReviewPreset when empty.
+	Preset string `yaml:"preset"`
+	// Presets are the operator's review presets, beside the built-in ones
+	// and those saved in Settings (review_presets.go).
+	Presets []ReviewPreset `yaml:"presets"`
 }
 
 // ReviewerAgentConfig is the reviewer's agent tool, its model or tier, and
@@ -56,7 +62,7 @@ type ReviewerAgentConfig struct {
 func defaultReviewPasses() ReviewPassesConfig {
 	return ReviewPassesConfig{
 		MaxPasses: 3, PassTimeout: "45m", MaxConcurrent: 2, MaxReentries: 5, ReviewColumn: "Review",
-		PollInterval: "60s", QuietTime: "2m",
+		PollInterval: "60s", QuietTime: "2m", Preset: DefaultReviewPreset,
 	}
 }
 
@@ -81,6 +87,9 @@ func ValidateReviewPasses(cfg *Config) error {
 		return nil
 	}
 	rp := &cfg.ReviewPasses
+	if err := validateReviewPresets(rp); err != nil {
+		return err
+	}
 	rp.Reviewer.Agent = strings.TrimSpace(rp.Reviewer.Agent)
 	rp.Reviewer.Account = strings.TrimSpace(rp.Reviewer.Account)
 	if err := cfg.ValidateClaudeSelection(rp.Reviewer.Agent, rp.Reviewer.Account); err != nil {

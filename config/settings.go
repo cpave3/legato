@@ -304,6 +304,7 @@ var registry = []Setting{
 	{Key: "review_passes.brief", Title: "Review brief", Help: "After a review loop approves, a briefer lists only what needs you, and the loop waits until you work through it; workflows may turn it on or off per loop.", Kind: KindBool, Class: ClassChange, Mode: ModeRestart},
 	{Key: "review_passes.brief_post", Title: "Post the review brief", Help: "Post each review brief to its pull requests as the reviewer App once it is written; a later brief updates the same comment.", Kind: KindBool, Class: ClassRisky, Mode: ModeRestart},
 	{Key: "review_passes.required_checks", Title: "Checks to wait for", Help: "Checks that must pass even when the base branch fails them too. Every check counts without this; empty, the branch protection's required checks.", Kind: KindStrings, Class: ClassChange, Mode: ModeRestart},
+	{Key: "review_passes.preset", Title: "Default review preset", Help: "The review preset a review loop opens with when it names none: legato-v1, another built-in preset, or one of the review presets.", Kind: KindString, Class: ClassChange, Mode: ModeLive},
 
 	// The Reeve: read when a session starts.
 	{Key: "reeve.name", Title: "Name", Help: "What Legato calls the Reeve on this instance, everywhere it shows and in its own prompt.", DefaultLabel: "the Reeve", Kind: KindString, Class: ClassChange, Mode: ModeLive, Check: func(v any) error { return CheckReeveName(v.(string)) }},
