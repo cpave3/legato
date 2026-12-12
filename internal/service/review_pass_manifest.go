@@ -196,6 +196,7 @@ func (s *ReviewPassService) startManifest(ctx context.Context, preset ResolvedRe
 	}
 	m.Partition = append(m.Partition, group)
 	if plan.Baseline.Pass > 0 {
+		// codeeval-ignore lost-errors/log-and-continue: preset_changed only explains a digest change; a baseline pass it cannot read leaves it out, and the pass goes on
 		if base, err := s.db.GetHandoffReviewPass(ctx, taskID, plan.Baseline.Pass); err == nil {
 			digest, prior := passManifestDigest(*base)
 			m.PresetChanged = presetChange(m, digest, prior)
@@ -210,6 +211,7 @@ func (s *ReviewPassService) startManifest(ctx context.Context, preset ResolvedRe
 func passManifestDigest(p store.HandoffReviewPass) (string, *ReviewPassManifest) {
 	if p.Manifest != nil {
 		var m ReviewPassManifest
+		// codeeval-ignore lost-errors/fallback: a manifest that does not decode falls back to the digest recorded on the pass row
 		if json.Unmarshal([]byte(*p.Manifest), &m) == nil && m.Digest != "" {
 			return m.Digest, &m
 		}

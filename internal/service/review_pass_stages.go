@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"log"
 
 	"github.com/cpave3/legato/internal/engine/store"
 )
@@ -207,8 +208,10 @@ func (s *ReviewPassService) postProcessFindings(ctx context.Context, l ReviewLoo
 	if err != nil || len(dropped) == 0 {
 		return out, err
 	}
-	if err := s.addToManifest(ctx, *pass, func(m *ReviewPassManifest) { m.Dropped = append(m.Dropped, dropped...) }); err != nil {
-		return nil, err
+	err = s.addToManifest(ctx, *pass, func(m *ReviewPassManifest) { m.Dropped = append(m.Dropped, dropped...) })
+	// codeeval-ignore lost-errors/log-and-continue: the findings are what the review needs; the manifest only records what was dropped, and a write it missed loses only that record, as noteRefusal's does
+	if err != nil {
+		log.Printf("review passes: %s: recording pass %d's dropped findings in its manifest: %v", pass.TaskID, pass.Pass, err)
 	}
 	return out, nil
 }
