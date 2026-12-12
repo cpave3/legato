@@ -19,9 +19,10 @@ import (
 // review pass Legato has always run.
 const DefaultReviewPreset = "legato-v1"
 
-// builtinReviewPresets are the names of the presets built into Legato. No
-// preset in config.yaml or saved in Settings may take one. Add a built-in
-// preset's name here when it is added.
+// builtinReviewPresets are the names reserved for the presets built into
+// Legato: legato-v1, the one there is, and the scoped presets to come (not
+// presets yet; the service's builtinReviewPresets lists those there are).
+// No preset in config.yaml or saved in Settings may take one.
 var builtinReviewPresets = []string{DefaultReviewPreset, "scoped", "scoped+fingerprints", "scoped+groups", "scoped+nits"}
 
 // BuiltinReviewPresetNames lists the reserved names of the built-in presets.
@@ -191,7 +192,7 @@ func checkReviewPresetName(path string, p *ReviewPreset, index map[string]int) e
 		return fmt.Errorf("%s.name is required", path)
 	}
 	if slices.ContainsFunc(builtinReviewPresets, func(b string) bool { return strings.EqualFold(b, p.Name) }) {
-		return fmt.Errorf("%s.name %q is a built-in preset; choose another name", path, p.Name)
+		return fmt.Errorf("%s.name %q is reserved for a built-in preset; choose another name", path, p.Name)
 	}
 	if _, seen := index[strings.ToLower(p.Name)]; seen {
 		return fmt.Errorf("%s.name %q is given twice", path, p.Name)

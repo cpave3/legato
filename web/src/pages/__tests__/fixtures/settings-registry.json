@@ -2273,8 +2273,8 @@
       "title": "Default review preset",
       "section": "review-passes",
       "group": "Presets",
-      "help": "The review preset a review loop opens with when it names none: legato-v1, another built-in preset, or one of the review presets.",
-      "description": "The review preset a review loop opens with when it names none: legato-v1, another built-in preset, or one of the review presets.",
+      "help": "The review preset a review loop opens with when it names none: legato-v1 or one of the review presets.",
+      "description": "The review preset a review loop opens with when it names none: legato-v1 or one of the review presets.",
       "kind": "string",
       "class": "change",
       "mode": "live"
