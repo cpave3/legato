@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
@@ -66,7 +68,7 @@ func TestAFixturePullsHeadMovesOnlyAfterAPostedPassWithBlockingFindings(t *testi
 			t.Fatalf("posted %v: head %s, want %s", c.posted, got, c.want)
 		}
 	}
-	if !x.pushLeft(1) || x.pushLeft(3) {
+	if !x.pushLeft(1, []int{7}) || x.pushLeft(3, []int{7}) {
 		t.Fatal("pushLeft")
 	}
 }
@@ -189,5 +191,163 @@ func TestACapturedReviewsFindingsAreReadAtTheStepsEffects(t *testing.T) {
 	findings, _ := payload["findings"].([]any)
 	if len(findings) != 2 || findings[0].(map[string]any)["path"] != "a.go" || findings[0].(map[string]any)["title"] != "A bug" {
 		t.Fatalf("payload = %v", payload)
+	}
+}
+
+// fixtureGit resolves every ref to "c-"+ref, after waiting on block for a
+// world it names.
+type fixtureGit struct {
+	ReviewFixtureGit
+	block map[string]chan struct{}
+}
+
+func (g fixtureGit) ResolveFixtureRef(ctx context.Context, dir, ref string) (string, error) {
+	if ch, ok := g.block[dir]; ok {
+		select {
+		case <-ch:
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
+	return "c-" + ref, nil
+}
+
+// pureReviewTrialIn is pureReviewTrial with its trial ID and world.
+func pureReviewTrialIn(t *testing.T, db *store.Store, trialID, runID, world string) {
+	t.Helper()
+	e := workflowengine.Eval{Name: "review", Cases: []workflowengine.EvalCase{{Name: "one", Fixture: workflowengine.Fixture{Repo: "acme/widget", Ref: "main",
+		Pulls: []workflowengine.FixturePull{{Number: 7, BaseRef: "main", HeadRef: "pr-7"}}}}}}
+	data, err := json.Marshal(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.InsertEvalTrial(context.Background(), store.EvalTrial{ID: trialID, EvalName: "review-" + trialID, EvalJSON: string(data), Mode: store.TrialPure,
+		Status: store.EvalTrialPending, CaseName: "one", Repeat: 1, WorldDir: world, RunID: &runID}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAFixtureIsReadOnlyUnderItsTrialRepositorysExactName(t *testing.T) {
+	t.Parallel()
+	db := storetest.New(t)
+	pureReviewTrialIn(t, db, "et-1", "wr-1", t.TempDir())
+	f := newReviewFixtures(db, fixtureGit{})
+	ctx := context.Background()
+	if _, err := f.of(ctx, "eval.wr-1/other"); err == nil {
+		t.Fatal("a trial's fixture read under another repository's name")
+	}
+	got, err := f.of(ctx, "eval.wr-1/widget")
+	if err != nil || got.commits["pr-7"] != "c-pr-7" {
+		t.Fatalf("fixture %+v, %v", got, err)
+	}
+	// Cached now: a wrong name is still refused.
+	if _, err := f.of(ctx, "eval.wr-1/other"); err == nil {
+		t.Fatal("a cached fixture read under another repository's name")
+	}
+}
+
+func TestAFixtureIsForgottenWhenItsRunEnds(t *testing.T) {
+	t.Parallel()
+	db := storetest.New(t)
+	pureReviewTrialIn(t, db, "et-1", "wr-1", t.TempDir())
+	f := newReviewFixtures(db, fixtureGit{})
+	ctx := context.Background()
+	if _, err := f.of(ctx, "eval.wr-1/widget"); err != nil {
+		t.Fatal(err)
+	}
+	f.forget("wr-1")
+	f.mu.Lock()
+	n := len(f.got)
+	f.mu.Unlock()
+	if n != 0 {
+		t.Fatalf("%d fixtures kept after their run ended", n)
+	}
+}
+
+func TestOneTrialsFixtureReadDoesNotWaitOnAnothers(t *testing.T) {
+	t.Parallel()
+	db := storetest.New(t)
+	slow, fast := t.TempDir(), t.TempDir()
+	pureReviewTrialIn(t, db, "et-1", "wr-1", slow)
+	pureReviewTrialIn(t, db, "et-2", "wr-2", fast)
+	block := make(chan struct{})
+	defer close(block)
+	f := newReviewFixtures(db, fixtureGit{block: map[string]chan struct{}{slow: block}})
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	go func() { _, _ = f.of(ctx, "eval.wr-1/widget") }()
+	// Let the slow read start and hold whatever it holds.
+	time.Sleep(50 * time.Millisecond)
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.of(ctx, "eval.wr-2/widget")
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the fast trial's fixture read waited on the slow one's")
+	}
+}
+
+func TestAPushForAPullTheLoopDoesNotReviewLeavesNothingToDo(t *testing.T) {
+	t.Parallel()
+	x := &trialFixture{fixture: workflowengine.Fixture{Pushes: []workflowengine.FixturePush{{AfterPass: 1, Pull: 8, HeadRef: "fix"}}}}
+	if x.pushLeft(1, []int{7}) {
+		t.Fatal("a push for #8 counted for a loop on #7")
+	}
+	if !x.pushLeft(1, []int{7, 8}) {
+		t.Fatal("a push for #8 not counted for a loop on #7 and #8")
+	}
+}
+
+// trialOpenCaller is a run caller with no reviewer App (no GitHub), on an
+// engine with review passes on, reading fixtures with git.
+func trialOpenCaller(db *store.Store, git ReviewFixtureGit) *ReviewRunCaller {
+	engine := NewReviewPassService(db, ReviewPassOptions{FixtureGit: git, Config: func() ReviewPassConfig { return ReviewPassConfig{Enabled: true} }})
+	return NewReviewRunCaller(engine, ReviewRunOptions{Clones: ReviewRunRepositories{}})
+}
+
+func TestAPureTrialsLoopOpensWithNoReviewerApp(t *testing.T) {
+	t.Parallel()
+	db := storetest.New(t)
+	pureReviewTrialIn(t, db, "et-1", "wr-1", t.TempDir())
+	c := trialOpenCaller(db, fixtureGit{})
+	ctx := context.Background()
+	step := ResolvedWorkflowStep{RunID: "wr-1", TaskID: "task-1", Type: ReviewOpenStepType}
+	// #9 is not in the fixture: the open gets as far as reading it.
+	_, err := c.open(ctx, step, reviewOpenInput{Repo: "eval.wr-1/widget", PRs: []int{9}})
+	var refused *WorkflowStepError
+	if err == nil || errors.As(err, &refused) || !strings.Contains(err.Error(), "no pull request #9") {
+		t.Fatalf("a trial's open with no reviewer App: %v", err)
+	}
+	// A real repository still needs the App.
+	if _, err := c.open(ctx, ResolvedWorkflowStep{RunID: "wr-2", TaskID: "task-2", Type: ReviewOpenStepType},
+		reviewOpenInput{Repo: "acme/widget", PRs: []int{9}}); !errors.As(err, &refused) || refused.Code != ReviewRefusalPassesOff {
+		t.Fatalf("a real repository with no reviewer App: %v", err)
+	}
+}
+
+// unreadableGit finds no fixture ref.
+type unreadableGit struct{ ReviewFixtureGit }
+
+func (unreadableGit) ResolveFixtureRef(context.Context, string, string) (string, error) {
+	return "", errors.New("the trial's clone has no pr-7")
+}
+
+func TestAnUnreadableFixtureIsRefusedAsTheFixturesNotTheApps(t *testing.T) {
+	t.Parallel()
+	db := storetest.New(t)
+	pureReviewTrialIn(t, db, "et-1", "wr-1", t.TempDir())
+	c := trialOpenCaller(db, unreadableGit{})
+	_, err := c.open(context.Background(), ResolvedWorkflowStep{RunID: "wr-1", TaskID: "task-1", Type: ReviewOpenStepType},
+		reviewOpenInput{Repo: "eval.wr-1/widget", PRs: []int{7}})
+	var refused *WorkflowStepError
+	if !errors.As(err, &refused) || refused.Code != ReviewRefusalFixtureUnreadable || strings.Contains(err.Error(), "App") ||
+		!strings.Contains(err.Error(), "no pr-7") {
+		t.Fatalf("open: %v", err)
 	}
 }

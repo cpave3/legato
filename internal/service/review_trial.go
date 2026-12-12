@@ -123,8 +123,9 @@ type trialFixture struct {
 	commits     map[string]string
 }
 
-// reviewFixtures reads trials' fixtures, keeping each run's once read:
-// a fixture never changes while its trial runs.
+// reviewFixtures reads trials' fixtures, keeping each run's once read: a
+// fixture never changes while its trial runs. A run's is forgotten when the
+// run ends (ReviewRunCaller.RunEnded); a later read reads it again.
 type reviewFixtures struct {
 	db  *store.Store
 	git ReviewFixtureGit
@@ -139,17 +140,49 @@ func newReviewFixtures(db *store.Store, git ReviewFixtureGit) *reviewFixtures {
 	return &reviewFixtures{db: db, git: git, got: map[string]*trialFixture{}}
 }
 
-// of is the fixture of a trial repository's run.
+// of is the fixture of a trial repository's run. The repository must be
+// exactly the one its run names its fixture's with (TrialReviewRepo): no
+// other name reads a trial's fixture. The refs are resolved outside the
+// lock, so one trial's read never waits on another's git.
 func (f *reviewFixtures) of(ctx context.Context, repo string) (*trialFixture, error) {
 	runID, ok := TrialReviewRun(repo)
 	if !ok {
 		return nil, fmt.Errorf("%s is no trial's repository", repo)
 	}
 	f.mu.Lock()
-	defer f.mu.Unlock()
-	if got, ok := f.got[runID]; ok {
-		return got, nil
+	got, ok := f.got[runID]
+	f.mu.Unlock()
+	if !ok {
+		read, err := f.read(ctx, runID)
+		if err != nil {
+			return nil, err
+		}
+		f.mu.Lock()
+		if got, ok = f.got[runID]; !ok {
+			got = read
+			f.got[runID] = got
+		}
+		f.mu.Unlock()
 	}
+	if want := TrialReviewRepo(runID, got.fixture.Repo); repo != want {
+		return nil, fmt.Errorf("%w: %s is not run %s's; its fixture is reviewed only as %s", errNotTrialRepoName, repo, runID, want)
+	}
+	return got, nil
+}
+
+// errNotTrialRepoName is a trial repository under a name other than the
+// one its run reviews its fixture as.
+var errNotTrialRepoName = errors.New("not the trial's repository")
+
+// forget drops a run's fixture: its trial has ended.
+func (f *reviewFixtures) forget(runID string) {
+	f.mu.Lock()
+	delete(f.got, runID)
+	f.mu.Unlock()
+}
+
+// read reads a run's fixture from its trial and its world's clone.
+func (f *reviewFixtures) read(ctx context.Context, runID string) (*trialFixture, error) {
 	trial, err := trialOfRun(ctx, f.db, runID)
 	if err != nil {
 		return nil, fmt.Errorf("the trial of run %s: %w", runID, err)
@@ -165,10 +198,10 @@ func (f *reviewFixtures) of(ctx context.Context, repo string) (*trialFixture, er
 	if !ok {
 		return nil, fmt.Errorf("trial %s's eval has no case %s", trial.ID, trial.CaseName)
 	}
-	if len(c.Fixture.Pulls) == 0 || trial.WorldDir == "" {
+	if len(c.Fixture.Pulls) == 0 || trial.WorldDir == "" || c.Fixture.Repo == "" {
 		return nil, fmt.Errorf("trial %s's fixture has no pull requests in a repository", trial.ID)
 	}
-	got := &trialFixture{runID: runID, repo: repo, trial: trial, fixture: c.Fixture, dir: trial.WorldDir, commits: map[string]string{}}
+	got := &trialFixture{runID: runID, repo: TrialReviewRepo(runID, c.Fixture.Repo), trial: trial, fixture: c.Fixture, dir: trial.WorldDir, commits: map[string]string{}}
 	for _, ref := range c.Fixture.Refs() {
 		commit, err := f.git.ResolveFixtureRef(ctx, trial.WorldDir, ref)
 		if err != nil {
@@ -176,7 +209,6 @@ func (f *reviewFixtures) of(ctx context.Context, repo string) (*trialFixture, er
 		}
 		got.commits[ref] = commit
 	}
-	f.got[runID] = got
 	return got, nil
 }
 
@@ -245,9 +277,13 @@ func (x *trialFixture) head(p workflowengine.FixturePull, posted map[int]string)
 	return head
 }
 
-// pushLeft says a scripted push follows pass: the author has more to do.
-func (x *trialFixture) pushLeft(pass int) bool {
-	return slices.ContainsFunc(x.fixture.Pushes, func(p workflowengine.FixturePush) bool { return p.AfterPass == pass })
+// pushLeft says a scripted push for one of pulls, the loop's pull
+// requests, follows pass: the author has more to do. A push for a pull
+// request the loop does not review moves nothing it reads.
+func (x *trialFixture) pushLeft(pass int, pulls []int) bool {
+	return slices.ContainsFunc(x.fixture.Pushes, func(p workflowengine.FixturePush) bool {
+		return p.AfterPass == pass && slices.Contains(pulls, p.Pull)
+	})
 }
 
 // fixtureReviewGitHub is a trial's GitHub: its fixture's pull requests,
@@ -652,7 +688,7 @@ func (c *ReviewRunCaller) trialAuthorDone(ctx context.Context, l ReviewLoop, run
 		return false
 	}
 	if pass, err := c.engine.db.GetHandoffReviewPass(ctx, l.TaskID, loop.Pass); err == nil && pass != nil &&
-		pass.State == ReviewPassPosted && pass.Verdict == VerdictChanges && !fixture.pushLeft(loop.Pass) {
+		pass.State == ReviewPassPosted && pass.Verdict == VerdictChanges && !fixture.pushLeft(loop.Pass, run.numbers()) {
 		c.finish(ctx, l.TaskID, ReviewOutcomeStuck)
 		return false
 	}

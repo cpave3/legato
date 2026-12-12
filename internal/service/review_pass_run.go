@@ -447,8 +447,9 @@ func closesLoop(end WorkflowRunEnd) bool {
 // clone goes. A failed run's loop is kept. Closing a closed loop changes
 // nothing, so hearing of an end twice is harmless. It takes no lock of the
 // engine's: it is told inside a tick too, when the tick's step completes a
-// run.
+// run. Any end forgets a pure trial run's fixture (review_trial.go).
 func (c *ReviewRunCaller) RunEnded(ctx context.Context, end WorkflowRunEnd) {
+	c.engine.fixtures.forget(end.RunID)
 	if !closesLoop(end) {
 		return
 	}
@@ -664,6 +665,28 @@ func (c *ReviewRunCaller) openInline(ctx context.Context, step ResolvedWorkflowS
 	return err
 }
 
+// trialRepoOpen refuses a loop on a trial repository (TrialReviewRepo)
+// unless the run opening it is that pure trial's own and the repository is
+// exactly the one it names its fixture's with: any other run would review
+// the trial's fixture with a reviewer marked as the trial's, and write its
+// captured effects onto the trial's run.
+func (c *ReviewRunCaller) trialRepoOpen(ctx context.Context, step ResolvedWorkflowStep, repo string) error {
+	runID, _ := TrialReviewRun(repo)
+	if runID != step.RunID {
+		return reviewRefused(ReviewRefusalTrialRepo, "%s is the repository of run %s's pure trial: only that run reviews its fixture", repo, runID)
+	}
+	if trial, err := trialOfRun(ctx, c.engine.db, runID); err != nil || trial.Mode != store.TrialPure {
+		return reviewRefused(ReviewRefusalTrialRepo, "%s names a trial repository, and run %s is no pure trial", repo, runID)
+	}
+	switch _, err := c.engine.fixtures.of(ctx, repo); {
+	case errors.Is(err, errNotTrialRepoName):
+		return reviewRefused(ReviewRefusalTrialRepo, "%v", err)
+	case err != nil:
+		return reviewRefused(ReviewRefusalFixtureUnreadable, "the trial's review fixture cannot be read: %v", err)
+	}
+	return nil
+}
+
 // open checks the run can review the pull requests, makes the job clone at
 // their heads, and begins the loop: pass 1 starts on the tick. It returns
 // what it warns of. A refusal carries its code. GitHub work, so only the
@@ -674,7 +697,14 @@ func (c *ReviewRunCaller) open(ctx context.Context, step ResolvedWorkflowStep, i
 	if !cfg.Enabled {
 		return nil, reviewRefused(ReviewRefusalPassesOff, "review passes are off on this Legato: turn on review_passes, with a reviewer App credential, to run a review loop")
 	}
-	if c.opts.GitHub == nil || c.opts.Clones == nil {
+	_, trial := TrialReviewRun(repo)
+	if trial {
+		if err := c.trialRepoOpen(ctx, step, repo); err != nil {
+			return nil, err
+		}
+	}
+	// A pure trial's loop never calls GitHub, so it needs no reviewer App.
+	if (c.opts.GitHub == nil && !trial) || c.opts.Clones == nil {
 		return nil, reviewRefused(ReviewRefusalPassesOff, "review loops are not wired on this Legato")
 	}
 	in.applyVariant(step.Variant)
@@ -689,6 +719,9 @@ func (c *ReviewRunCaller) open(ctx context.Context, step ResolvedWorkflowStep, i
 		return nil, err
 	}
 	if err := c.github(ctx, repo).Installed(ctx, repo); err != nil {
+		if trial {
+			return nil, reviewRefused(ReviewRefusalFixtureUnreadable, "the trial's review fixture cannot be read: %v", err)
+		}
 		return nil, &WorkflowStepError{Code: ReviewRefusalAppMissing, Err: ErrReviewAppMissing, Message: fmt.Sprintf("%v: Legato's reviewer App cannot read %s (%v). Either the App is not installed on the account, %s is not among the repositories the installation selects, or there is no such repository. Install the App on %s, or run the find-only review-pr workflow instead", ErrReviewAppMissing, repo, err, repo, repo)}
 	}
 	var prs []ReviewGitHubPR
@@ -864,7 +897,7 @@ func (c *ReviewRunCaller) adopt(ctx context.Context, step ResolvedWorkflowStep, 
 	if !c.engine.config().Enabled {
 		return errors.New("review passes are off on this Legato: turn on review_passes, with a reviewer App credential, to run a review loop")
 	}
-	if c.opts.GitHub == nil || c.opts.Clones == nil {
+	if _, trial := TrialReviewRun(run.Repo); (c.opts.GitHub == nil && !trial) || c.opts.Clones == nil {
 		return errors.New("review loops are not wired on this Legato")
 	}
 	for _, number := range run.numbers() {

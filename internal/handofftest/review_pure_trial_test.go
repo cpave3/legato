@@ -186,3 +186,38 @@ func TestAPureTrialOfReviewLoopReviewsItsFixtureCapturingEveryReviewAndCallingNo
 		t.Fatalf("posted %+v", posted)
 	}
 }
+
+func TestOnlyATrialsOwnRunOpensALoopOnItsTrialRepository(t *testing.T) {
+	t.Parallel()
+	r := newReviewRun(t, ReviewPassOptions{})
+	r.worker.Checkout.File("a.go", 11)
+	r.worker.Checkout.File("b.go", 11)
+	calls := r.worker.ReviewGitHub.SeamCalls()
+	trial, _ := startPureReview(t, r, pureWorld(t))
+	trialRepo := service.TrialReviewRepo(trial.Run.ID, "acme/widget")
+
+	// A run that is no trial names the trial's repository, or another name
+	// under the trial's run: refused, and it reads nothing of the trial's.
+	// #9 is no pull the trial's own loop holds.
+	for _, repo := range []string{trialRepo, "eval." + trial.Run.ID + "/other"} {
+		intruder := r.startLoop(t, map[string]string{"repo": repo, "pr_number": "9"})
+		r.tick()
+		got := r.show(t, intruder.Run.ID)
+		if open := stepOf(t, got, "open"); open.ErrorCode != service.ReviewRefusalTrialRepo {
+			t.Fatalf("%s: run %q, open %q (%s): %s", repo, got.Run.Status, open.Status, open.ErrorCode, open.Error)
+		}
+		if rec, err := r.worker.Store.CurrentReviewLoop(context.Background(), intruder.Run.TaskID); err != nil || rec != nil {
+			t.Fatalf("%s: the intruder opened %+v (%v)", repo, rec, err)
+		}
+	}
+
+	// The trial's own run opens its loop on it.
+	r.tick()
+	rec, err := r.worker.Store.CurrentReviewLoop(context.Background(), trial.Run.TaskID)
+	if err != nil || rec == nil || rec.Repo != trialRepo {
+		t.Fatalf("the trial's loop %+v (%v); run %+v", rec, err, r.show(t, trial.Run.ID).Run)
+	}
+	if n := r.worker.ReviewGitHub.SeamCalls() - calls; n != 0 {
+		t.Fatalf("GitHub called %d times", n)
+	}
+}

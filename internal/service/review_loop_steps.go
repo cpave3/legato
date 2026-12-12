@@ -67,6 +67,13 @@ const (
 	ReviewRefusalUnknownPreset = "unknown_preset"
 	// ReviewRefusalInvalidPreset: that review preset cannot be used.
 	ReviewRefusalInvalidPreset = "invalid_preset"
+	// ReviewRefusalTrialRepo: a trial repository (eval.<run>/<name>) named
+	// by a run other than that pure trial's own, or under another name
+	// than its fixture's (LEG-1088).
+	ReviewRefusalTrialRepo = "trial_repo_refused"
+	// ReviewRefusalFixtureUnreadable: a pure trial's review fixture cannot
+	// be read (LEG-1088).
+	ReviewRefusalFixtureUnreadable = "fixture_unreadable"
 )
 
 // ReviewOutcomeEnded is a loop the operator ended while its steward
