@@ -37,6 +37,8 @@ var legatoV1Impls = map[ReviewModuleRef]any{
 	{Stage: ReviewSubmissionRulesStage, Name: "placement"}:       submissionPlacement{},
 	{Stage: ReviewSubmissionRulesStage, Name: "since-last-pass"}: submissionSinceLastPass{},
 	{Stage: ReviewSubmissionRulesStage, Name: "rulings"}:         submissionRulings{},
+	{Stage: ReviewPartitionStage, Name: "one-reviewer"}:          oneReviewerPartition{},
+	{Stage: ReviewPublisherStage, Name: "github"}:                githubReviewPublisher{},
 }
 
 // BuiltinReviewModules is a registry of the built-in review modules: a new
