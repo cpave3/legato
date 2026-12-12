@@ -145,7 +145,9 @@ type EvalCase struct {
 
 // Fixture is the world a case starts in: a repository at a ref, or a
 // folder of files (relative to the eval file) committed once in scratch,
-// plus seeded Legato state.
+// plus seeded Legato state. A review eval's repository fixture also names
+// its pull requests, in stack order, and the author's scripted pushes
+// (LEG-1087).
 type Fixture struct {
 	Repo      string        `yaml:"repo,omitempty" json:"repo,omitempty"`
 	Ref       string        `yaml:"ref,omitempty" json:"ref,omitempty"`
@@ -153,6 +155,69 @@ type Fixture struct {
 	Task      *FixtureTask  `yaml:"task,omitempty" json:"task,omitempty"`
 	Knowledge []FixturePage `yaml:"knowledge,omitempty" json:"knowledge,omitempty"`
 	Reeve     []ReeveAnswer `yaml:"reeve,omitempty" json:"reeve,omitempty"`
+	Pulls     []FixturePull `yaml:"pulls,omitempty" json:"pulls,omitempty"`
+	Pushes    []FixturePush `yaml:"pushes,omitempty" json:"pushes,omitempty"`
+}
+
+// Refs are the refs of the repository the fixture's pulls and pushes name,
+// each once, in the order they are first named: each pull's base and head,
+// then each push's head. The trial's clone must have every one.
+func (f Fixture) Refs() []string {
+	var refs []string
+	seen := map[string]bool{}
+	add := func(ref string) {
+		if ref != "" && !seen[ref] {
+			seen[ref] = true
+			refs = append(refs, ref)
+		}
+	}
+	for _, pull := range f.Pulls {
+		add(pull.BaseRef)
+		add(pull.HeadRef)
+	}
+	for _, push := range f.Pushes {
+		add(push.HeadRef)
+	}
+	return refs
+}
+
+// FixturePull is a pull request of a review fixture: its number, title
+// and body, the refs of the fixture's repository it merges (head into
+// base), and the comments and checks it has when the trial starts.
+type FixturePull struct {
+	Number   int              `yaml:"number" json:"number"`
+	Title    string           `yaml:"title" json:"title"`
+	Body     string           `yaml:"body,omitempty" json:"body,omitempty"`
+	BaseRef  string           `yaml:"base_ref" json:"base_ref"`
+	HeadRef  string           `yaml:"head_ref" json:"head_ref"`
+	Comments []FixtureComment `yaml:"comments,omitempty" json:"comments,omitempty"`
+	Checks   []FixtureCheck   `yaml:"checks,omitempty" json:"checks,omitempty"`
+}
+
+// FixtureComment is a comment on a fixture pull request: its author and
+// their association with the repository (as GitHub gives it, such as
+// MEMBER), its text, and for a comment on the diff its path and line.
+type FixtureComment struct {
+	Author      string `yaml:"author,omitempty" json:"author,omitempty"`
+	Association string `yaml:"association,omitempty" json:"association,omitempty"`
+	Body        string `yaml:"body" json:"body"`
+	Path        string `yaml:"path,omitempty" json:"path,omitempty"`
+	Line        int    `yaml:"line,omitempty" json:"line,omitempty"`
+}
+
+// FixtureCheck is a check run on a fixture pull request and its
+// conclusion (as GitHub gives it, such as success or failure).
+type FixtureCheck struct {
+	Name       string `yaml:"name" json:"name"`
+	Conclusion string `yaml:"conclusion,omitempty" json:"conclusion,omitempty"`
+}
+
+// FixturePush is the scripted author's push: once the review's pass
+// AfterPass has its verdict, pull Pull's head moves to HeadRef.
+type FixturePush struct {
+	AfterPass int    `yaml:"after_pass" json:"after_pass"`
+	Pull      int    `yaml:"pull" json:"pull"`
+	HeadRef   string `yaml:"head_ref" json:"head_ref"`
 }
 
 // FixtureTask seeds the trial's task.

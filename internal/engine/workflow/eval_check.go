@@ -240,8 +240,67 @@ func (e *Eval) caseProblems() []*PathError {
 		if defaults > 1 {
 			add(at+".fixture.reeve", "at most one Reeve answer is the default")
 		}
+		problems = append(problems, reviewFixtureProblems(at+".fixture", f)...)
 	}
 	return problems
+}
+
+// reviewFixtureProblems checks a review fixture's pulls and pushes: only a
+// repo fixture has them, a number names one pull, and a push moves a pull
+// the fixture has.
+func reviewFixtureProblems(at string, f Fixture) []*PathError {
+	var problems fixtureProblems
+	if f.Repo == "" {
+		if len(f.Pulls) > 0 {
+			problems.add(at+".pulls", "pull requests need a repo fixture: a files fixture has none")
+		}
+		if len(f.Pushes) > 0 {
+			problems.add(at+".pushes", "pushes need a repo fixture: a files fixture has none")
+		}
+		return problems
+	}
+	numbers := map[int]bool{}
+	for i, pull := range f.Pulls {
+		problems.pull(fmt.Sprintf("%s.pulls[%d]", at, i), pull, numbers)
+	}
+	for i, push := range f.Pushes {
+		problems.push(fmt.Sprintf("%s.pushes[%d]", at, i), push, numbers)
+	}
+	return problems
+}
+
+// fixtureProblems gathers what is wrong with a review fixture, in order.
+type fixtureProblems []*PathError
+
+func (p *fixtureProblems) add(path string, format string, args ...any) {
+	*p = append(*p, within(path, fmt.Errorf(format, args...)))
+}
+
+// pull checks one pull request and records its number in numbers.
+func (p *fixtureProblems) pull(where string, pull FixturePull, numbers map[int]bool) {
+	switch {
+	case pull.Number < 1:
+		p.add(where+".number", "a pull request needs its number, 1 or more")
+	case numbers[pull.Number]:
+		p.add(where+".number", "pull request %d is named twice", pull.Number)
+	}
+	numbers[pull.Number] = true
+	if pull.BaseRef == "" || pull.HeadRef == "" {
+		p.add(where, "a pull request needs its base_ref and head_ref")
+	}
+}
+
+// push checks one scripted push against the pull requests' numbers.
+func (p *fixtureProblems) push(where string, push FixturePush, numbers map[int]bool) {
+	if push.AfterPass < 1 {
+		p.add(where+".after_pass", "a push comes after a pass: after_pass is at least 1")
+	}
+	if !numbers[push.Pull] {
+		p.add(where+".pull", "pull request %d is not in pulls", push.Pull)
+	}
+	if push.HeadRef == "" {
+		p.add(where+".head_ref", "a push needs the head_ref the pull request moves to")
+	}
 }
 
 func (e *Eval) referenceProblems(name string) []*PathError {
