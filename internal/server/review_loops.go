@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/cpave3/legato/internal/service"
 )
@@ -74,5 +75,47 @@ func (s *Server) reviewLoopsHandler() http.HandlerFunc {
 		}
 		agent := s.reviewAuthors != nil && s.reviewAuthors.AgentAuthor(r.Context(), repo, pr)
 		s.writeJSON(w, http.StatusOK, map[string]any{"loop": nil, "agent_author": agent})
+	}
+}
+
+// ReviewPassReader reads what a loop's pass was given: its manifest and prompt
+// (service.ReviewLoopLookup.PassGiven).
+type ReviewPassReader interface {
+	PassGiven(ctx context.Context, loopID string, pass int) (*service.ReviewPassGiven, error)
+}
+
+// SetReviewPassReader serves GET /api/review-loops/{loop}/passes/{n}.
+func (s *Server) SetReviewPassReader(passes ReviewPassReader) { s.reviewPassReader = passes }
+
+// reviewPassHandler serves GET /api/review-loops/{loop}/passes/{n}: the
+// pass with its manifest and the prompt its reviewer was given (LEG-1076).
+// A pass that is not a positive number is a 400; a loop or pass that is not
+// there, or a server without review passes, a 404.
+func (s *Server) reviewPassHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			s.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		loop := strings.TrimSpace(r.PathValue("loop"))
+		pass, err := strconv.Atoi(r.PathValue("n"))
+		if err != nil || pass <= 0 || loop == "" {
+			s.writeError(w, http.StatusBadRequest, "a pass is named by its loop and a pass number from 1")
+			return
+		}
+		if s.reviewPassReader == nil {
+			s.writeError(w, http.StatusNotFound, "review passes are off on this Legato")
+			return
+		}
+		given, err := s.reviewPassReader.PassGiven(r.Context(), loop, pass)
+		switch {
+		case errors.Is(err, service.ErrReviewPassNotFound):
+			s.writeError(w, http.StatusNotFound, err.Error())
+			return
+		case err != nil:
+			s.writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		s.writeJSON(w, http.StatusOK, given)
 	}
 }

@@ -734,7 +734,9 @@ func runServeCmd(args []string) int {
 	srv.SetCloneHookService(cloneHooksFor(cfg, db))
 	srv.SetTaskStackService(wireTaskStacks(db, bus, repos))
 	srv.SetRelatedAgentsService(service.NewRelatedAgentsService(db))
-	srv.SetReviewLoops(service.NewReviewLoopLookup(db))
+	reviewLoopLookup := service.NewReviewLoopLookup(db)
+	srv.SetReviewLoops(reviewLoopLookup)
+	srv.SetReviewPassReader(reviewLoopLookup)
 	srv.SetPages(pagesFor(db, syncSvc))
 	repos.SetCacheListener(srv.BroadcastRepositoryCache)
 	if built, workflowErr := buildWorkflowService(db, cfg, workflowRuntimeOptions{Bus: bus, Board: boardSvc, Sync: syncSvc, Agents: agentSvc, WorkDir: wd, Repos: repos, Presets: repoPresets, Knowledge: knowledgeFor(cfg, db)}); workflowErr == nil {
@@ -1310,7 +1312,9 @@ func runTUI() int {
 			webSrv.SetCloneHookService(cloneHooksFor(cfg, db))
 			webSrv.SetTaskStackService(taskStacks)
 			webSrv.SetRelatedAgentsService(service.NewRelatedAgentsService(db))
-			webSrv.SetReviewLoops(service.NewReviewLoopLookup(db))
+			reviewLoopLookup := service.NewReviewLoopLookup(db)
+			webSrv.SetReviewLoops(reviewLoopLookup)
+			webSrv.SetReviewPassReader(reviewLoopLookup)
 			webSrv.SetPages(pagesFor(db, syncSvc))
 			webSrv.SetReviewAuthors(tuiReviewAuthors)
 			if graph := agentGraphFor(db, agentSvc, tuiWorkflowSvc); graph != nil {
