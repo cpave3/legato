@@ -74,6 +74,35 @@ func TestTheRepositorysReviewEvalValidates(t *testing.T) {
 	}
 }
 
+// AC (as far as it runs without a model): legato eval run makes a cell of
+// each case under each preset, so the scorecard has a row for both.
+func TestRunningTheRepositorysReviewEvalMakesACellOfEachCaseUnderBothPresets(t *testing.T) {
+	reviewPresetsProject(t)
+	out := captureStdout(t, func() int { return runCLI([]string{"eval", "run", "review-presets", "--json"}) })
+	var got struct {
+		Data struct {
+			Runs []struct {
+				Cells []struct {
+					Case    string `json:"case"`
+					Variant string `json:"variant"`
+					Status  string `json:"status"`
+				} `json:"cells"`
+			} `json:"runs"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil || len(got.Data.Runs) != 1 {
+		t.Fatalf("run = %s (%v)", out, err)
+	}
+	var cells []string
+	for _, c := range got.Data.Runs[0].Cells {
+		cells = append(cells, c.Case+" "+c.Variant+" "+c.Status)
+	}
+	want := "workflow-agents legato-v1 pending,workflow-agents scoped pending,weakened-test legato-v1 pending,weakened-test scoped pending"
+	if strings.Join(cells, ",") != want {
+		t.Fatalf("cells = %v, want %s", cells, want)
+	}
+}
+
 // reviewPresetsEval is the eval file as the engine reads it.
 func reviewPresetsEval(t *testing.T) *workflowengine.Eval {
 	t.Helper()
