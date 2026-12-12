@@ -37,12 +37,18 @@ type FileFingerprint struct {
 
 // fingerprintVersion is folded into every PatchID: a change to how IDs are
 // made gives every file a new one.
-const fingerprintVersion = "legato-fingerprint/1"
+// Version 2 pins the diff options (LEG-1097).
+const fingerprintVersion = "legato-fingerprint/2"
 
 // diffArgs are the options both diffs share, so their files come in the
 // same order: renames found, nothing the repository's configuration adds.
+// The context, algorithm, indent heuristic and inter-hunk context are
+// pinned too: diff.context, diff.algorithm, diff.indentHeuristic and
+// diff.interHunkContext, in the clone's or the operator's configuration,
+// would otherwise change the patch, and with it every ID, between passes.
 var diffArgs = []string{"-c", "core.quotePath=false", "diff", "-M", "--no-color", "--no-ext-diff", "--no-textconv",
-	"--src-prefix=a/", "--dst-prefix=b/", "--full-index", "--no-abbrev"}
+	"--src-prefix=a/", "--dst-prefix=b/", "--full-index", "--no-abbrev",
+	"-U3", "--diff-algorithm=myers", "--no-indent-heuristic", "--inter-hunk-context=0"}
 
 // Fingerprints are the files a head changes from base, each with its
 // PatchID, sorted by Path. The same base and head always give the same
