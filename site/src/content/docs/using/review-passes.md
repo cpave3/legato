@@ -180,6 +180,8 @@ A loop takes its settings from this Legato's `review_passes`: the reviewer, its 
 
 `review-loop`'s `preset` input names the [review preset](/legato/reference/configuration/#review-presets) the loop runs; empty uses `review_passes.preset`. The loop keeps the preset as it was when it opened: editing or deleting the preset afterwards, or changing the default, changes only loops that open later. A preset that is not there, or cannot be used, is refused when the loop is picked up, with the reason: the run fails at its open step with `unknown_preset` or `invalid_preset`. That holds for the default too, so fix a broken `review_passes.preset` in Settings › Review passes before starting a loop that names none.
 
+In the web UI, the dialog that starts `review-loop`, from the workflow's page or from a card's **Review passes** item, offers the presets a loop can use in a **preset** list. The default is chosen, shown as `<name> (default)`. A preset that cannot be used is left out of the list; Settings › Review passes › Presets shows why. Presets are added and edited there, as YAML (see [Review presets](/legato/reference/configuration/#review-presets)).
+
 ### How the author moves the loop on
 
 After a pass with findings, the run waits for the branch's owner, with no time limit. The next pass starts when:

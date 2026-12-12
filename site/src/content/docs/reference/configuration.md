@@ -907,6 +907,8 @@ review_passes:
 
 A review preset names the review modules a review pass runs, stage by stage. Legato has one built-in preset, `legato-v1`, and you can add your own in `config.yaml` or in Settings › Review passes › Presets.
 
+Settings › Review passes › Presets lists every preset: where it comes from (Built in, config.yaml or Set here), its digest, and, for one that cannot be used, Invalid with the reason. The default is marked. A preset you add there is written as YAML, as one entry of `review_passes.presets` without its name: `description`, `extends` and `stages`. It is checked when you save it, and a refusal shows the reason and keeps your text. Built-in presets and those in `config.yaml` are read-only: **Show YAML** shows their stages. There is no form for the stages.
+
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `review_passes.preset` | string | `legato-v1` | The preset a review loop opens with when it names none (`review-loop`'s `preset` input). Empty means `legato-v1`. Applies to loops that open after the change; an open loop keeps the preset it opened with. Settings refuse a value that names a preset that is not there or cannot be used, and refuse to delete or break the saved preset it names or extends. When `config.yaml` gives such a value, Legato does not start; when the database holds one (saved by an older Legato), Legato logs it and starts. |
