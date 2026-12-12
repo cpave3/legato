@@ -261,6 +261,8 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/review-engine` | read | Say whether a Legato on this data folder runs the review engine, and why not |  |
 | `GET` | `/api/review-loops` | read | Find the review loop that holds a pull request (?repo=owner/name&pr=N), whichever caller opened it: {loop: {...}}, or {loop: null, agent_author} (true only when Legato's author App opened it) |  |
 | `GET` | `/api/review-loops/{loop}/passes/{n}` | read | Read what a review loop's pass was given: its review preset's digest, its manifest (what its review stages decided) and the full prompt its reviewer got |  |
+| `GET` | `/api/review-loops/{loop}/scope` | read | Preview a review loop's next pass from the deterministic review stages only (?preset= another preset): its pull requests, manifest and full prompt; starts no reviewer and records nothing |  |
+| `GET` | `/api/review-scope` | read | Preview a first review pass of a pull request (?repo=owner/name&pr=N, scope=stack\|pr, preset=): reviewed from a throwaway clone removed before the answer; starts no reviewer and records nothing |  |
 | `GET` | `/api/review/queue` | read | List the reviews |  |
 | `POST` | `/api/review/tours/bulk-delete` | risky | Delete several reviews |  |
 | `GET` | `/api/review/tours/{tour_id}` | read | Read a review |  |
