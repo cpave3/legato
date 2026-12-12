@@ -1,0 +1,53 @@
+package service
+
+import "fmt"
+
+// ReviewPresetLegatoV1 is the built-in review preset: today's review pass.
+// Loops and passes from before review presets read as it.
+const ReviewPresetLegatoV1 = "legato-v1"
+
+// legatoV1Stages are legato-v1's modules by review stage, in order. Every
+// one is at version 1, and deterministic but the runner and the publisher.
+var legatoV1Stages = map[ReviewStage][]string{
+	ReviewSkipStage:      {"rebase-carry"},
+	ReviewBaselineStage:  {"last-posted-pass"},
+	ReviewPartitionStage: {"one-reviewer"},
+	ReviewPromptSectionsStage: {"header", "role", "checkout", "pull-requests", "task", "since-last-pass", "rebase",
+		"blocking-bar", "what-to-do", "unable"},
+	ReviewerRunnerStage:        {"agent"},
+	ReviewSubmissionRulesStage: {"shape", "placement", "since-last-pass", "rulings"},
+	ReviewPublisherStage:       {"github"},
+}
+
+// legatoV1Impls are the legato-v1 modules that exist, by reference; the
+// others are stubs (Impl nil) until their tickets add them (LEG-1067 to
+// LEG-1070).
+var legatoV1Impls = map[ReviewModuleRef]any{}
+
+// BuiltinReviewModules is a registry of the built-in review modules: a new
+// one each call, so a caller may add to it.
+func BuiltinReviewModules() *ReviewModuleRegistry {
+	r := NewReviewModuleRegistry()
+	for _, stage := range ReviewStages {
+		for _, name := range legatoV1Stages[stage] {
+			m := ReviewModule{Stage: stage, Name: name, Version: 1,
+				Deterministic: stage != ReviewerRunnerStage && stage != ReviewPublisherStage}
+			m.Impl = legatoV1Impls[m.Ref()]
+			if err := r.Register(m); err != nil {
+				panic(fmt.Sprintf("built-in review module: %v", err)) // a programming error, held by its tests
+			}
+		}
+	}
+	return r
+}
+
+// LegatoV1ReviewPreset is the built-in legato-v1 review preset.
+func LegatoV1ReviewPreset() ReviewPreset {
+	p := ReviewPreset{Name: ReviewPresetLegatoV1, Version: 1, Stages: map[ReviewStage][]ReviewModuleChoice{}}
+	for stage, names := range legatoV1Stages {
+		for _, name := range names {
+			p.Stages[stage] = append(p.Stages[stage], ReviewModuleChoice{Module: name})
+		}
+	}
+	return p
+}

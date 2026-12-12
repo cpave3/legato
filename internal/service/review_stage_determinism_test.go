@@ -1,0 +1,183 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+)
+
+// reviewStageFixture is one input for every review stage, which the
+// determinism harness gives each module of that stage.
+type reviewStageFixture struct {
+	Skip       ReviewSkipInput
+	Baseline   ReviewBaselineInput
+	Widening   ReviewWideningInput
+	Files      ReviewFileInput
+	Partition  ReviewPartitionInput
+	Prompt     ReviewPromptInput
+	Runner     ReviewRunnerInput
+	Submission ReviewSubmissionInput
+	Findings   ReviewFindingsInput
+	Publish    ReviewPublishInput
+}
+
+// reviewDeterminismFixture is the fixture the built-in modules are held to.
+// Modules that read more (the checkout, the task) fill it in as they come
+// (LEG-1067 to LEG-1070).
+func reviewDeterminismFixture() reviewStageFixture {
+	base := ReviewStageInput{
+		Loop:     ReviewLoop{TaskID: "loop-1", Repo: "acme/widgets", AuthorTaskID: "author-1"},
+		Pass:     2,
+		Settings: ReviewPassSettings{Agent: "claude-code"},
+		Dir:      "/nowhere",
+	}
+	return reviewStageFixture{
+		Skip:       ReviewSkipInput{ReviewStageInput: base},
+		Baseline:   ReviewBaselineInput{ReviewStageInput: base},
+		Widening:   ReviewWideningInput{ReviewStageInput: base, Baseline: ReviewBaseline{Pass: 1}},
+		Files:      ReviewFileInput{ReviewStageInput: base, Baseline: ReviewBaseline{Pass: 1}},
+		Partition:  ReviewPartitionInput{ReviewStageInput: base},
+		Prompt:     ReviewPromptInput{ReviewStageInput: base, Group: ReviewGroup{Name: "all"}, Baseline: ReviewBaseline{Pass: 1}},
+		Runner:     ReviewRunnerInput{ReviewStageInput: base, Group: ReviewGroup{Name: "all"}, Brief: "# Review pass 2\n"},
+		Submission: ReviewSubmissionInput{ReviewStageInput: base, Baseline: ReviewBaseline{Pass: 1}},
+		Findings:   ReviewFindingsInput{ReviewStageInput: base},
+		Publish:    ReviewPublishInput{ReviewStageInput: base},
+	}
+}
+
+// reviewStageRuns calls a module's method for its review stage, on that
+// stage's fixture. It dispatches on the module's review stage, not its Go
+// type, since one type may serve two stages (since-last-pass does).
+var reviewStageRuns = map[ReviewStage]func(context.Context, any, reviewStageFixture) (any, error){
+	ReviewSkipStage: func(ctx context.Context, impl any, f reviewStageFixture) (any, error) {
+		return impl.(ReviewSkipper).Skip(ctx, f.Skip)
+	},
+	ReviewBaselineStage: func(ctx context.Context, impl any, f reviewStageFixture) (any, error) {
+		return impl.(ReviewBaseliner).Baseline(ctx, f.Baseline)
+	},
+	ReviewWideningStage: func(ctx context.Context, impl any, f reviewStageFixture) (any, error) {
+		return impl.(ReviewWidener).Widen(ctx, f.Widening)
+	},
+	ReviewFileAnnotatorsStage: func(ctx context.Context, impl any, f reviewStageFixture) (any, error) {
+		return impl.(ReviewFileAnnotator).Annotate(ctx, f.Files)
+	},
+	ReviewPartitionStage: func(ctx context.Context, impl any, f reviewStageFixture) (any, error) {
+		return impl.(ReviewPartitioner).Partition(ctx, f.Partition)
+	},
+	ReviewPromptSectionsStage: func(ctx context.Context, impl any, f reviewStageFixture) (any, error) {
+		return impl.(ReviewPromptSection).Section(ctx, f.Prompt)
+	},
+	ReviewerRunnerStage: func(ctx context.Context, impl any, f reviewStageFixture) (any, error) {
+		return impl.(ReviewerRunner).StartReviewer(ctx, f.Runner)
+	},
+	ReviewSubmissionRulesStage: func(ctx context.Context, impl any, f reviewStageFixture) (any, error) {
+		return impl.(ReviewSubmissionRule).Problems(ctx, f.Submission)
+	},
+	ReviewFindingPostProcessorsStage: func(ctx context.Context, impl any, f reviewStageFixture) (any, error) {
+		return impl.(ReviewFindingPostProcessor).Process(ctx, f.Findings)
+	},
+	ReviewPublisherStage: func(ctx context.Context, impl any, f reviewStageFixture) (any, error) {
+		return impl.(ReviewPublisherModule).Publish(ctx, f.Publish)
+	},
+}
+
+// runReviewModuleOnce runs a module on its review stage's fixture and gives
+// its output, error included, as bytes. The registry has already checked
+// that the module serves its stage.
+func runReviewModuleOnce(ctx context.Context, m ReviewModule, f reviewStageFixture) ([]byte, error) {
+	run, ok := reviewStageRuns[m.Stage]
+	if !ok {
+		return nil, fmt.Errorf("%s: no review stage %q", m.Ref(), m.Stage)
+	}
+	out, err := run(ctx, m.Impl, f)
+	b, merr := json.Marshal(struct {
+		Out any    `json:"out"`
+		Err string `json:"err,omitempty"`
+	}{out, errText(err)})
+	return b, merr
+}
+
+func errText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
+// reviewReporter is the part of *testing.T the harness reports through.
+type reviewReporter interface {
+	Helper()
+	Errorf(format string, args ...any)
+}
+
+// checkReviewModulesDeterministic runs every module declared deterministic
+// twice on one fixture and reports any whose two outputs differ by a byte.
+// A stub (no Impl) is skipped. It gives the modules it ran.
+func checkReviewModulesDeterministic(t reviewReporter, modules []ReviewModule, f reviewStageFixture) []ReviewModuleRef {
+	t.Helper()
+	ctx := context.Background()
+	var ran []ReviewModuleRef
+	for _, m := range modules {
+		if !m.Deterministic || m.Impl == nil {
+			continue
+		}
+		first, err := runReviewModuleOnce(ctx, m, f)
+		if err != nil {
+			t.Errorf("%s: %v", m.Ref(), err)
+			continue
+		}
+		second, err := runReviewModuleOnce(ctx, m, f)
+		if err != nil {
+			t.Errorf("%s: %v", m.Ref(), err)
+			continue
+		}
+		if string(first) != string(second) {
+			t.Errorf("%s is declared deterministic but gave\n%s\nthen\n%s", m.Ref(), first, second)
+		}
+		ran = append(ran, m.Ref())
+	}
+	return ran
+}
+
+func TestEveryDeterministicBuiltInReviewModuleGivesTheSameOutputTwice(t *testing.T) {
+	t.Parallel()
+	checkReviewModulesDeterministic(t, BuiltinReviewModules().Modules(), reviewDeterminismFixture())
+}
+
+// countingSection is a Prompt section that says how often it ran: not
+// deterministic, whatever it declares.
+type countingSection struct{ n *int }
+
+func (c countingSection) Section(context.Context, ReviewPromptInput) (string, error) {
+	*c.n++
+	return fmt.Sprintf("run %d\n", *c.n), nil
+}
+
+// recordingReporter keeps what the harness reported.
+type recordingReporter struct{ errors []string }
+
+func (r *recordingReporter) Helper() {}
+func (r *recordingReporter) Errorf(format string, args ...any) {
+	r.errors = append(r.errors, fmt.Sprintf(format, args...))
+}
+
+func TestTheDeterminismHarnessCatchesAModuleThatGivesTwoOutputs(t *testing.T) {
+	t.Parallel()
+	n := 0
+	modules := []ReviewModule{
+		{Stage: ReviewPromptSectionsStage, Name: "counting", Version: 1, Deterministic: true, Impl: countingSection{&n}},
+		{Stage: ReviewBaselineStage, Name: "fixed", Version: 1, Deterministic: true, Impl: fixedReviewBaseline{}},
+		{Stage: ReviewPromptSectionsStage, Name: "undeclared", Version: 1, Impl: countingSection{&n}},
+		{Stage: ReviewPromptSectionsStage, Name: "stub", Version: 1, Deterministic: true},
+	}
+	var r recordingReporter
+	ran := checkReviewModulesDeterministic(&r, modules, reviewDeterminismFixture())
+	if len(r.errors) != 1 || !strings.Contains(r.errors[0], "prompt-sections/counting") {
+		t.Fatalf("reported %q", r.errors)
+	}
+	if len(ran) != 2 || ran[1].Name != "fixed" {
+		t.Fatalf("ran %v", ran)
+	}
+}
