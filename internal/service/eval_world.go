@@ -45,6 +45,9 @@ const evalWorkspaceColor = "#a855f7"
 type EvalFixtureRepos interface {
 	JobClone(ctx context.Context, req JobCloneRequest) (store.JobClone, error)
 	Refresh(ctx context.Context, repo string) (string, error)
+	// FetchRef fetches one full ref (refs/…) into the cache, which
+	// Refresh leaves out unless it is a branch or a tag.
+	FetchRef(ctx context.Context, repo, ref string) error
 	CachePath(repo string) string
 	RemoveJobClone(ctx context.Context, id int64) error
 }
@@ -290,7 +293,8 @@ func (w *EvalWorlds) cloneRepo(ctx context.Context, req EvalWorldRequest, world 
 
 // fetchRefs gives the clone every ref a review fixture's pulls and pushes
 // name, from the repository cache. A ref the cache lacks fetches the
-// cache once and tries again; a second failure is clone_failed.
+// cache once (its branches and tags, and each full ref named, such as
+// refs/pull/7/head) and tries again; a second failure is clone_failed.
 func (w *EvalWorlds) fetchRefs(ctx context.Context, req EvalWorldRequest, world *EvalWorld) error {
 	refs := req.Case.Fixture.Refs()
 	if len(refs) == 0 {
@@ -303,7 +307,7 @@ func (w *EvalWorlds) fetchRefs(ctx context.Context, req EvalWorldRequest, world 
 	commits, err := w.opts.Git.FetchRefs(ctx, world.Dir, cache, refs)
 	var missing *gitrepo.MissingRefError
 	if errors.As(err, &missing) {
-		if _, fetchErr := w.opts.Repos.Refresh(ctx, world.Repo); fetchErr != nil {
+		if fetchErr := w.fetchCache(ctx, world.Repo, refs); fetchErr != nil {
 			return &WorkflowStepError{Code: WorkflowStepCloneFailed, Err: fmt.Errorf("%w (and fetching %s: %v)", err, world.Repo, fetchErr)}
 		}
 		commits, err = w.opts.Git.FetchRefs(ctx, world.Dir, cache, refs)
@@ -313,6 +317,30 @@ func (w *EvalWorlds) fetchRefs(ctx context.Context, req EvalWorldRequest, world 
 	}
 	world.Refs = commits
 	return nil
+}
+
+// fetchCache fetches the repository's cache for refs it lacked: its
+// branches and tags, then each full ref outside them by name, since a
+// cache fetch leaves out refs/pull/* and the like.
+func (w *EvalWorlds) fetchCache(ctx context.Context, repo string, refs []string) error {
+	if _, err := w.opts.Repos.Refresh(ctx, repo); err != nil {
+		return err
+	}
+	for _, ref := range refs {
+		if !fetchedByName(ref) {
+			continue
+		}
+		if err := w.opts.Repos.FetchRef(ctx, repo, ref); err != nil {
+			return fmt.Errorf("%s: %w", ref, err)
+		}
+	}
+	return nil
+}
+
+// fetchedByName is a full ref that a cache fetch, of branches and tags
+// only, does not bring.
+func fetchedByName(ref string) bool {
+	return strings.HasPrefix(ref, "refs/") && !strings.HasPrefix(ref, "refs/heads/") && !strings.HasPrefix(ref, "refs/tags/")
 }
 
 // commitFiles copies a files fixture into the trial's scratch folder and

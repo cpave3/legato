@@ -23,16 +23,20 @@ import (
 // fetchFinds is set (and calls onRefresh). A clone it makes is a folder and
 // a job_clones row; with cache set, a real job clone of that bare clone.
 type fakeFixtureRepos struct {
-	db         *store.Store
-	dataDir    string
-	cache      string
-	onRefresh  func()
-	mu         sync.Mutex
-	missing    bool
-	fetchFinds bool
-	clones     []JobCloneRequest
-	fetches    int
-	removed    []int64
+	db        *store.Store
+	dataDir   string
+	cache     string
+	onRefresh func()
+	// onFetchRef, when set, is what fetching one full ref into the cache
+	// does; fetchedRefs records each such fetch.
+	onFetchRef  func(ref string)
+	fetchedRefs []string
+	mu          sync.Mutex
+	missing     bool
+	fetchFinds  bool
+	clones      []JobCloneRequest
+	fetches     int
+	removed     []int64
 }
 
 func (f *fakeFixtureRepos) JobClone(ctx context.Context, req JobCloneRequest) (store.JobClone, error) {
@@ -72,6 +76,16 @@ func (f *fakeFixtureRepos) Refresh(context.Context, string) (string, error) {
 		f.missing = false
 	}
 	return "", nil
+}
+
+func (f *fakeFixtureRepos) FetchRef(_ context.Context, _ string, ref string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.fetchedRefs = append(f.fetchedRefs, ref)
+	if f.onFetchRef != nil {
+		f.onFetchRef(ref)
+	}
+	return nil
 }
 
 func (f *fakeFixtureRepos) CachePath(string) string { return f.cache }

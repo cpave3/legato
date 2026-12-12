@@ -91,3 +91,25 @@ func TestAReviewFixturesRefTheCacheLacksIsFetchedOnceThenCloneFailed(t *testing.
 		t.Fatalf("the clone stays: %+v", clones)
 	}
 }
+
+func TestAReviewFixturesPullRefsTheCacheLacksAreEachFetchedIntoIt(t *testing.T) {
+	t.Parallel()
+	f := newEvalWorldFixture(t)
+	work := reviewCache(t, f)
+	// A cache fetch brings branches and tags, never refs/pull/*: each is
+	// fetched by name.
+	f.repos.onFetchRef = func(ref string) { gitIn(t, work, "push", "-q", "cache", "review/head:"+ref) }
+	c := reviewCase("refs/pull/8/head")
+	c.Fixture.Pulls[0].HeadRef = "refs/pull/7/head"
+	world, err := f.worlds.Make(context.Background(), f.request(c))
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := gitOut(t, work, "rev-parse", "review/head")
+	if world.Refs["refs/pull/7/head"] != head || world.Refs["refs/pull/8/head"] != head {
+		t.Fatalf("refs = %v, want both pull refs at %s", world.Refs, head)
+	}
+	if len(f.repos.fetchedRefs) != 2 {
+		t.Fatalf("fetched %v, want refs/pull/7/head and refs/pull/8/head", f.repos.fetchedRefs)
+	}
+}
