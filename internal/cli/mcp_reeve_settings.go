@@ -191,7 +191,7 @@ func (m *mcpTools) settingsChange(ctx context.Context, in reeveSettingsInput, ac
 		fmt.Fprintf(&b, "Before: %s\nAfter: %s\n", compactJSON(plan.Before), compactJSON(plan.After))
 	}
 	b.WriteString("\n" + res.Text)
-	return mcpserver.Result{Text: b.String(), Data: map[string]any{"plan": plan, "change_set": res.Data}}, nil
+	return mcpserver.Result{Text: b.String(), Data: map[string]any{"plan": plan.Shown(), "change_set": res.Data}}, nil
 }
 
 func (m *mcpTools) settingsExplain(ctx context.Context, in reeveSettingsInput) (mcpserver.Result, error) {

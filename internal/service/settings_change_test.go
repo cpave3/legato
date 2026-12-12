@@ -120,3 +120,49 @@ func TestPlanChangeSetsAFieldInsideAnEntry(t *testing.T) {
 		t.Fatalf("diff:\n%s", plan.Diff)
 	}
 }
+
+// Removing a pinned entry from config.yaml keeps it in the database (a
+// move), so the plan then deletes that copy; an ordered list's entry is
+// not kept, so there is nothing to delete and the plan does not try.
+func TestPlanChangeDeletesAPinnedEntryOnlyWhereTheEditKeepsIt(t *testing.T) {
+	t.Parallel()
+	s := newLookupFixture(t, "usage:\n  profiles:\n    - name: Pinned\n      agent: codex\nreeve:\n  rules:\n    - pattern: z.file\n      level: approve\n")
+	ctx := context.Background()
+	moved, err := s.PlanChange(ctx, "usage.profiles/Pinned", nil, SettingActionDelete)
+	if err != nil || len(moved.Calls) != 3 || moved.Calls[1].Method != "DELETE" {
+		t.Fatalf("pinned profile: %+v, %v", moved.Calls, err)
+	}
+	ordered, err := s.PlanChange(ctx, "reeve.rules/z.file", nil, SettingActionDelete)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range ordered.Calls {
+		if c.Kind == CallAPI {
+			t.Fatalf("an ordered list's pinned entry plans a delete that would answer 404: %+v", ordered.Calls)
+		}
+	}
+	if len(ordered.Calls) != 2 || !ordered.Calls[0].Edits[0].Remove {
+		t.Fatalf("ordered: %+v", ordered.Calls)
+	}
+}
+
+func TestPlanChangeRefusesTheHiddenPlaceholder(t *testing.T) {
+	t.Parallel()
+	s := newLookupFixture(t, "")
+	ctx := context.Background()
+	if _, err := s.PlanChange(ctx, "usage.profiles/Economy", json.RawMessage(`{"agent":"codex","token":"(hidden)"}`), SettingActionSet); err == nil {
+		t.Fatal("a value holding (hidden) was planned")
+	}
+	if namesSecret("https://user:tok@example.com") || !namesSecret("legato://x") || !namesSecret(HiddenValue) || namesSecret("(something)") {
+		t.Fatal("namesSecret")
+	}
+}
+
+func TestAShownPlanHidesSecretsInItsCalls(t *testing.T) {
+	t.Parallel()
+	plan := SettingChange{Calls: []ChangeCall{{Kind: CallAPI, Body: json.RawMessage(`{"value":{"api_key":"raw-key","name":"x"}}`)}}}
+	shown := plan.Shown()
+	if strings.Contains(string(shown.Calls[0].Body), "raw-key") || !strings.Contains(string(plan.Calls[0].Body), "raw-key") {
+		t.Fatalf("shown %s, plan %s", shown.Calls[0].Body, plan.Calls[0].Body)
+	}
+}

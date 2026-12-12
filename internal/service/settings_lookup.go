@@ -213,7 +213,14 @@ func RedactSecrets(v any) any {
 
 // namesSecret reports whether s names a secret rather than holding one.
 func namesSecret(s string) bool {
-	return strings.Contains(s, "://") || strings.HasPrefix(s, "env:") || strings.HasPrefix(s, "file:") || strings.HasPrefix(s, "(")
+	switch {
+	case s == HiddenValue, s == "(set in config.yaml)":
+		return true
+	case strings.Contains(s, "://"):
+		// A store's reference, but not an address with a password in it.
+		return !strings.Contains(s, "@")
+	}
+	return strings.HasPrefix(s, "env:") || strings.HasPrefix(s, "file:")
 }
 
 // redactSettingValue hides a secret setting's value unless it is a name.

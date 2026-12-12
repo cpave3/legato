@@ -32,6 +32,10 @@ type SettingsExplainerOptions struct {
 	// Started is the configuration this process started with, which the
 	// review engine and the agent service hold until a restart.
 	Started func() *config.Config
+	// Live says Started is the configuration as it is now, not what a
+	// running Legato started with (legato config explain): no setting then
+	// waits for a restart in the explanation.
+	Live bool
 	// Selection is the usage profile chosen for a repository ("" for
 	// none), under the live usage settings.
 	Selection func(ctx context.Context, repo string) (UsageSelection, error)
@@ -110,7 +114,11 @@ func (e *SettingsExplainer) explainReviewer(ctx context.Context, out SettingExpl
 		if handoff, loopRepo, err = e.loop(ctx, out.Loop); err != nil {
 			return SettingExplanation{}, err
 		}
-		out.Repo = firstNonEmpty(out.Repo, loopRepo)
+		// The engine takes the profile of the loop's own repository.
+		if out.Repo != "" && loopRepo != "" && !strings.EqualFold(out.Repo, loopRepo) {
+			return SettingExplanation{}, fmt.Errorf("loop %s is on %s, not %s: leave repo out", out.Loop, loopRepo, out.Repo)
+		}
+		out.Repo = firstNonEmpty(loopRepo, out.Repo)
 	}
 	sel, err := e.selection(ctx, &out)
 	if err != nil {
@@ -165,10 +173,11 @@ func (e *SettingsExplainer) loop(ctx context.Context, id string) (*store.Handoff
 	if err != nil {
 		return nil, "", err
 	}
-	repo := ""
-	if l, err := e.opts.Store.GetReviewLoop(ctx, h.LoopID); err == nil && l != nil {
-		repo, _ = config.NormalizeRepository(l.Repo)
+	l, err := e.opts.Store.GetReviewLoop(ctx, h.LoopID)
+	if err != nil {
+		return nil, "", fmt.Errorf("reading loop %s: %w", h.LoopID, err)
 	}
+	repo, _ := config.NormalizeRepository(l.Repo)
 	return h, repo, nil
 }
 
@@ -179,12 +188,15 @@ func (e *SettingsExplainer) passNote(ctx context.Context, h *store.HandoffReview
 		return []string{"The loop has run no pass yet."}
 	}
 	pass, err := e.opts.Store.GetHandoffReviewPass(ctx, h.TaskID, h.Pass)
-	if err != nil || pass == nil || pass.ReviewerSettings == "" {
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return []string{fmt.Sprintf("Pass %d's reviewer could not be read: %v.", h.Pass, err)}
+	}
+	if pass == nil || pass.ReviewerSettings == "" {
 		return []string{fmt.Sprintf("Pass %d kept no snapshot of its reviewer.", h.Pass)}
 	}
 	snapshot, err := passSettings(*pass, ReviewPassSettings{})
 	if err != nil {
-		return nil
+		return []string{fmt.Sprintf("Pass %d's reviewer could not be read: %v.", h.Pass, err)}
 	}
 	for i := range cands {
 		if cands[i].Layer == ReviewerLayerPass {
@@ -198,12 +210,12 @@ func (e *SettingsExplainer) passNote(ctx context.Context, h *store.HandoffReview
 // pending notes the settings among prefixes changed since this process
 // started: they apply at the next restart, not in this explanation.
 func (e *SettingsExplainer) pending(ctx context.Context, prefixes ...string) []string {
-	if e.opts.Settings == nil {
+	if e.opts.Settings == nil || e.opts.Live {
 		return nil
 	}
 	values, err := e.opts.Settings.List(ctx)
 	if err != nil {
-		return nil
+		return []string{"Whether a setting waits for a restart could not be read: " + err.Error()}
 	}
 	var out []string
 	for _, v := range values {
