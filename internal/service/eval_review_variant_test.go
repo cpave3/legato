@@ -24,14 +24,14 @@ scorers:
 `
 
 // reviewVariantConfig is a Legato whose reviewer is codex, with a tier
-// careful, and whose review presets are scoped (extending legato-v1) and
+// careful, and whose review presets are firm (extending legato-v1) and
 // broken (a module there is none of).
 func reviewVariantConfig() *config.Config {
 	cfg := variantConfig()
 	cfg.Adapters["codex"] = config.AdapterConfig{Tiers: map[string]config.TierConfig{"careful": {}}}
 	cfg.ReviewPasses.Reviewer = config.ReviewerAgentConfig{Agent: "codex"}
 	cfg.ReviewPasses.Presets = []config.ReviewPreset{
-		{Name: "scoped", Extends: "legato-v1"},
+		{Name: "firm", Extends: "legato-v1"},
 		{Name: "broken", Extends: "legato-v1", Stages: map[string]config.ReviewStage{"publisher": {{Module: "carrier-pigeon"}}}},
 	}
 	return cfg
@@ -55,10 +55,10 @@ func checkReviewVariant(t *testing.T, variant string) workflowengine.LoadedEval 
 func TestAReviewLoopVariantWithAKnownPresetAndTheReviewersTierIsValid(t *testing.T) {
 	t.Parallel()
 	for _, variant := range []string{
-		"{ name: v, review_preset: scoped }",
+		"{ name: v, review_preset: firm }",
 		"{ name: v, review_preset: legato-v1, tier: careful }",
-		"{ name: v, review_preset: scoped, agent: some-tool, tier: deep }",
-		"{ name: v, review_preset: scoped, agent: claude-code, account: work }",
+		"{ name: v, review_preset: firm, agent: some-tool, tier: deep }",
+		"{ name: v, review_preset: firm, agent: claude-code, account: work }",
 		"{ name: v, model: manticore/sol }",
 	} {
 		if loaded := checkReviewVariant(t, variant); !loaded.Valid {
@@ -70,10 +70,10 @@ func TestAReviewLoopVariantWithAKnownPresetAndTheReviewersTierIsValid(t *testing
 func TestAReviewLoopVariantWithAnUnknownOrUnusablePresetOrAReviewerTierNotConfiguredFailsValidation(t *testing.T) {
 	t.Parallel()
 	for variant, want := range map[string]struct{ path, message string }{
-		"{ name: v, review_preset: scopd }":                 {"variants[1].review_preset", `"scopd"`},
-		"{ name: v, review_preset: broken }":                {"variants[1].review_preset", "carrier-pigeon"},
-		"{ name: v, review_preset: scoped, tier: shallow }": {"variants[1].tier", `tier "shallow" is not configured for codex`},
-		"{ name: v, agent: some-tool, tier: careful }":      {"variants[1].tier", `tier "careful" is not configured for some-tool`},
+		"{ name: v, review_preset: scopd }":               {"variants[1].review_preset", `"scopd"`},
+		"{ name: v, review_preset: broken }":              {"variants[1].review_preset", "carrier-pigeon"},
+		"{ name: v, review_preset: firm, tier: shallow }": {"variants[1].tier", `tier "shallow" is not configured for codex`},
+		"{ name: v, agent: some-tool, tier: careful }":    {"variants[1].tier", `tier "careful" is not configured for some-tool`},
 	} {
 		loaded := checkReviewVariant(t, variant)
 		if loaded.Valid || !slices.ContainsFunc(loaded.Errors(), func(d workflowengine.Diagnostic) bool {
@@ -87,12 +87,12 @@ func TestAReviewLoopVariantWithAnUnknownOrUnusablePresetOrAReviewerTierNotConfig
 func TestAReviewLoopVariantAppliesToTheLoopsOpenStep(t *testing.T) {
 	t.Parallel()
 	e := &workflowengine.Eval{Name: "review-presets", Subject: workflowengine.EvalSubject{Workflow: workflowengine.ReviewLoopWorkflowName}}
-	bound := service.RunVariantFor(e, workflowengine.Variant{Name: "scoped", ReviewPreset: "scoped"})
+	bound := service.RunVariantFor(e, workflowengine.Variant{Name: "firm", ReviewPreset: "firm"})
 	if !bound.AppliesTo("open", "open") || bound.AppliesTo("review/1/pass", "pass") {
 		t.Fatalf("bound = %+v", bound)
 	}
 	e.Subject.Step = "review"
-	if bound := service.RunVariantFor(e, workflowengine.Variant{Name: "scoped", ReviewPreset: "scoped"}); !bound.AppliesTo("open", "open") {
+	if bound := service.RunVariantFor(e, workflowengine.Variant{Name: "firm", ReviewPreset: "firm"}); !bound.AppliesTo("open", "open") {
 		t.Fatalf("with subject.step review, bound = %+v", bound)
 	}
 }
