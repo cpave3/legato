@@ -262,6 +262,38 @@ func TestTheManifestRecordsTheSizeTier(t *testing.T) {
 	}
 }
 
+// The manifest's tier is the one the reviewer is told: of its group's
+// files, not of every file the pass listed.
+func TestTheManifestsSizeTierIsOfTheGroupsFiles(t *testing.T) {
+	t.Parallel()
+	in := largeScope()
+	plan := reviewPassPlan{Files: in.Files, Group: in.Group}
+	want := manifestSizeTier(sectionsPreset(t), groupFiles(in))
+	if got := planSizeTier(sectionsPreset(t), plan); got == nil || want == nil || *got != *want {
+		t.Fatalf("whole group: size tier = %+v, want %+v", got, want)
+	}
+	plan.Group = ReviewGroup{Name: "one", PRs: []int{in.Files[0].PR}, Files: []string{in.Files[0].Path}}
+	if got := planSizeTier(sectionsPreset(t), plan); got == nil || got.Files+got.Skimmed != 1 {
+		t.Fatalf("a group of one file: size tier = %+v", got)
+	}
+}
+
+// A path is a code span it cannot end early, whatever backticks it holds.
+func TestAScopePathIsACodeSpanItCannotEnd(t *testing.T) {
+	t.Parallel()
+	cases := []struct{ path, want string }{
+		{"a/b.go", "`a/b.go`"},
+		{"a`b.go", "``a`b.go``"},
+		{"``x", "``` ``x ```"},
+		{"tab\tx", "`tab?x`"},
+	}
+	for _, c := range cases {
+		if got := scopeCode(c.path); got != c.want {
+			t.Errorf("scopeCode(%q) = %q, want %q", c.path, got, c.want)
+		}
+	}
+}
+
 func TestTheRunPageShowsEachPassesSizeTier(t *testing.T) {
 	t.Parallel()
 	m := newPassManifest(sectionsPreset(t))

@@ -212,7 +212,7 @@ func (s *ReviewPassService) startManifest(ctx context.Context, preset ResolvedRe
 	m.Widening.Full = plan.Widening.Full
 	m.Widening.Reasons = append(m.Widening.Reasons, plan.WideningReasons...)
 	m.Files = append(m.Files, manifestFiles(plan.Files)...)
-	m.SizeTier = manifestSizeTier(preset, plan.Files)
+	m.SizeTier = planSizeTier(preset, plan)
 	group := ReviewManifestGroup{Group: plan.Group.Name, PRs: plan.Group.PRs, Paths: plan.Group.Files}
 	if group.PRs == nil {
 		group.PRs = []int{}

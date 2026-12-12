@@ -54,7 +54,7 @@ var builtinScopeSections = []ReviewModule{
 	}}},
 }
 
-// scopeSectionModules are builtinScopeSections with what every one what every one of builtinScopeSections
+// scopeSectionModules are builtinScopeSections, each marked as what it
 // is: a deterministic Prompt section at version 1.
 func scopeSectionModules() []ReviewModule {
 	out := slices.Clone(builtinScopeSections)
@@ -133,6 +133,27 @@ func scopePath(p string) string {
 		}
 		return r
 	}, p)
+}
+
+// scopeCode is p as a Markdown code span that p cannot end early: fenced
+// with one backtick more than its longest run of them, and padded with a
+// space when it starts or ends with one.
+func scopeCode(p string) string {
+	p = scopePath(p)
+	longest, run := 0, 0
+	for _, r := range p {
+		if r != '`' {
+			run = 0
+			continue
+		}
+		run++
+		longest = max(longest, run)
+	}
+	fence := strings.Repeat("`", longest+1)
+	if strings.HasPrefix(p, "`") || strings.HasSuffix(p, "`") {
+		p = " " + p + " "
+	}
+	return fence + p + fence
 }
 
 // countOf is n of a thing, its plural with an s.
@@ -221,7 +242,7 @@ func scopeFileLine(f ReviewFile, since int) string {
 	if since > 0 {
 		facts = append(facts, changedWords(f.ChangedSinceBaseline, since))
 	}
-	line := fmt.Sprintf("- `%s` (%s)", scopePath(f.Path), strings.Join(facts, ", "))
+	line := fmt.Sprintf("- %s (%s)", scopeCode(f.Path), strings.Join(facts, ", "))
 	if len(f.Tags) > 0 {
 		line += "; tags `" + strings.Join(f.Tags, "`, `") + "`"
 	}
@@ -277,7 +298,7 @@ func dirName(dir string) string {
 	if dir == "" {
 		return "the root"
 	}
-	return "`" + scopePath(dir) + "/`"
+	return scopeCode(dir + "/")
 }
 
 // ---- size-tier ----
@@ -333,6 +354,12 @@ func manifestSizeTier(preset ResolvedReviewPreset, files []ReviewFile) *ReviewMa
 	return nil
 }
 
+// planSizeTier is the size tier a pass's manifest records: the one the
+// size-tier section tells the reviewer, of its group's files.
+func planSizeTier(preset ResolvedReviewPreset, plan reviewPassPlan) *ReviewManifestSizeTier {
+	return manifestSizeTier(preset, groupFiles(ReviewPromptInput{Files: plan.Files, Group: plan.Group}))
+}
+
 var sizeTierWords = map[string]string{
 	ReviewSizeNormal: "This change is normal in size",
 	ReviewSizeLarge:  "This change is large",
@@ -378,7 +405,7 @@ func sizeGroupLines(files []ReviewFile, pr, limit int) []string {
 	for _, batch := range reviewscope.GroupByDirectory(paths, limit) {
 		line := fmt.Sprintf("#%d %s", pr, dirName(batch.Dir))
 		if batch.Parts > 1 {
-			line += fmt.Sprintf(" (part %d of %d, `%s` to `%s`)", batch.Part, batch.Parts, scopePath(batch.Paths[0]), scopePath(batch.Paths[len(batch.Paths)-1]))
+			line += fmt.Sprintf(" (part %d of %d, %s to %s)", batch.Part, batch.Parts, scopeCode(batch.Paths[0]), scopeCode(batch.Paths[len(batch.Paths)-1]))
 		}
 		out = append(out, line+": "+countOf(len(batch.Paths), "file")+"\n")
 	}
