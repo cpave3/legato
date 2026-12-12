@@ -381,6 +381,7 @@ func (s *ReviewPassService) approveSettled(ctx context.Context, l ReviewLoop, lo
 	if err != nil {
 		return err
 	}
+	var publisher *passPublisher
 	for _, pr := range prs {
 		if pr.Event != ReviewComment || !prClean(loop.Pass, pr.Number, findings, items, true) {
 			continue
@@ -391,15 +392,29 @@ func (s *ReviewPassService) approveSettled(ctx context.Context, l ReviewLoop, lo
 		if ok, err := s.mayWrite(ctx, l, 0); !ok {
 			return err
 		}
-		posted, err := s.opts.GitHub.PostReview(ctx, ReviewPost{Repo: pr.Repo, Number: pr.Number, CommitID: pr.HeadSHA, Event: ReviewApprove,
-			Summary: "Its failing checks are settled.", Footer: reviewFooter(settings, loop.Pass),
-			Marker: laterReviewMarker(*pass, pr.Number, LaterApprove)})
-		if err != nil {
-			return fmt.Errorf("approving %s#%d once its checks settled, trying again: %w", pr.Repo, pr.Number, err)
+		if publisher == nil {
+			p, err := s.publisher(ctx, l, pass, prs, settings)
+			if err != nil {
+				return err
+			}
+			publisher = &p
 		}
-		if err := s.db.SetHandoffReviewPRPosted(ctx, l.TaskID, loop.Pass, pr.Number, posted.ID, posted.URL, ReviewApprove); err != nil {
+		if err := s.approveOnceSettled(ctx, l, loop, pass, pr, settings, *publisher); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// approveOnceSettled posts one pull request's later APPROVE through the
+// pass's Publisher, as post writes the pass's own reviews.
+func (s *ReviewPassService) approveOnceSettled(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, pass *store.HandoffReviewPass,
+	pr store.HandoffReviewPR, settings ReviewPassSettings, publisher passPublisher) error {
+	posted, err := publisher.publish(ctx, ReviewPost{Repo: pr.Repo, Number: pr.Number, CommitID: pr.HeadSHA, Event: ReviewApprove,
+		Summary: "Its failing checks are settled.", Footer: reviewFooter(settings, loop.Pass),
+		Marker: laterReviewMarker(*pass, pr.Number, LaterApprove)})
+	if err != nil {
+		return fmt.Errorf("approving %s#%d once its checks settled, trying again: %w", pr.Repo, pr.Number, err)
+	}
+	return s.db.SetHandoffReviewPRPosted(ctx, l.TaskID, loop.Pass, pr.Number, posted.ID, posted.URL, ReviewApprove)
 }

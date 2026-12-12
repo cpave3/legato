@@ -524,8 +524,10 @@ func runReviewFindingPostProcessors(ctx context.Context, modules []ReviewFinding
 // ---- Publisher (single) ----
 
 // ReviewPublishInput is what the Publisher is given: one pull request's
-// review, and GitHub as the reviewer App. The verdict, the X2 guard,
-// markers, retries and bookkeeping are the loop's.
+// review, and GitHub as the reviewer App. Every review the loop posts goes
+// through it: a pass's own reviews, and the later APPROVE once a clean
+// pass's failing checks settle. The verdict, the X2 guard, markers,
+// retries and bookkeeping are the loop's.
 type ReviewPublishInput struct {
 	ReviewStageInput
 	Post   ReviewPost
