@@ -305,8 +305,6 @@ func ObserveRunVariant(ctx context.Context, db *store.Store, runID string) (Obse
 	return out, nil
 }
 
-// lists says whether any of a run's step paths is one the variant lists,
-// whatever the variant (the baseline's steps are observed too).
 // pathSet is a set of step paths.
 type pathSet map[string]bool
 
@@ -330,6 +328,8 @@ func reviewPassPaths(view *store.WorkflowRunView, bound *RunVariant) pathSet {
 	return out
 }
 
+// lists says whether any of a run's step paths is one the variant lists,
+// whatever the variant (the baseline's steps are observed too).
 func (v *RunVariant) lists(paths []string) bool {
 	for _, path := range paths {
 		_, id := workflowengine.SplitStepPath(path)

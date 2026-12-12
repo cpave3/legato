@@ -209,7 +209,7 @@ func TestTheRepositorysReviewEvalFixturesResolve(t *testing.T) {
 			}
 		}
 		for _, p := range c.Fixture.Pushes {
-			pull := c.Fixture.Pulls[len(c.Fixture.Pulls)-1]
+			pull := pullNumbered(t, c.Fixture.Pulls, p.Pull)
 			for _, path := range strings.Fields(fixtureGit(t, "diff", "--name-only", pull.BaseRef, p.HeadRef)) {
 				changed[c.Name+" "+path] = true
 			}
@@ -231,4 +231,16 @@ func TestTheRepositorysReviewEvalFixturesResolve(t *testing.T) {
 	if len(lines) < 129 || !strings.HasPrefix(lines[122], "func recordsIdentity(") || lines[128] != "}" {
 		t.Fatalf("bridge_host.go's lines 123 to 129 are not recordsIdentity")
 	}
+}
+
+// pullNumbered is the fixture's pull request a push names.
+func pullNumbered(t *testing.T, pulls []workflowengine.FixturePull, number int) workflowengine.FixturePull {
+	t.Helper()
+	for _, pull := range pulls {
+		if pull.Number == number {
+			return pull
+		}
+	}
+	t.Fatalf("a push names pull request %d, which the fixture lacks", number)
+	return workflowengine.FixturePull{}
 }
