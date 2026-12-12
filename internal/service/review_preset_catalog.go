@@ -66,7 +66,9 @@ func reviewStageForKey(key string) ReviewStage {
 }
 
 // builtinReviewPresets are the review presets built into Legato.
-func builtinReviewPresets() []ReviewPreset { return []ReviewPreset{LegatoV1ReviewPreset()} }
+func builtinReviewPresets() []ReviewPreset {
+	return []ReviewPreset{LegatoV1ReviewPreset(), ScopedReviewPreset()}
+}
 
 // ReviewPresetEntry is one preset of the catalog: where it comes from, and
 // whether it can be used. Digest and Preset are set only when it is Valid;
@@ -95,7 +97,9 @@ func ReviewPresetsOf(cfg *config.Config, reg *ReviewModuleRegistry) []ReviewPres
 	b := newReviewPresetBuilder(cfg)
 	var out []ReviewPresetEntry
 	for _, p := range b.builtins {
-		out = append(out, checkedReviewPreset(ReviewPresetEntry{Name: p.Name, Source: ReviewPresetBuiltin}, p, nil, reg))
+		about := builtinPresetAbout[p.Name]
+		e := ReviewPresetEntry{Name: p.Name, Description: about.description, Extends: about.extends, Source: ReviewPresetBuiltin}
+		out = append(out, checkedReviewPreset(e, p, nil, reg))
 	}
 	for _, c := range cfg.ReviewPasses.Presets {
 		e := ReviewPresetEntry{Name: c.Name, Description: c.Description, Extends: c.Extends, Source: ReviewPresetSaved}

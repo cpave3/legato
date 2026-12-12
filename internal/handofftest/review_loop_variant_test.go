@@ -41,22 +41,22 @@ func (r reviewRun) startTrial(t *testing.T, v workflowengine.Variant, inputs map
 
 func TestATrialOfAReviewPresetVariantOpensItsLoopWithThePresetAndItsReviewerOnTheTier(t *testing.T) {
 	t.Parallel()
-	presets := newPresetConfig(config.ReviewPreset{Name: "scoped", Extends: "legato-v1"})
-	want := wantResolved(t, presets, "scoped")
+	presets := newPresetConfig(config.ReviewPreset{Name: "firm", Extends: "legato-v1"})
+	want := wantResolved(t, presets, "firm")
 	r := newReviewRun(t, ReviewPassOptions{Presets: presets.resolve})
 	// The step names claude-code; the variant's reviewer wins, on the
 	// default reviewer tool (codex) at its tier careful.
-	view, trial := r.startTrial(t, workflowengine.Variant{Name: "scoped-careful", ReviewPreset: "scoped", Tier: "careful"},
+	view, trial := r.startTrial(t, workflowengine.Variant{Name: "firm-careful", ReviewPreset: "firm", Tier: "careful"},
 		map[string]string{"repo": "acme/widget", "pr_number": "12", "reviewer": "claude-code"})
 	if view.Run.Status != "running" {
 		t.Fatalf("run %s: %s", view.Run.Status, view.Run.Error)
 	}
-	if got := frozenOf(t, r, view); got.Name != "scoped" || got.Digest != want.Digest() {
-		t.Fatalf("froze %+v, want scoped at %s", got, want.Digest())
+	if got := frozenOf(t, r, view); got.Name != "firm" || got.Digest != want.Digest() {
+		t.Fatalf("froze %+v, want firm at %s", got, want.Digest())
 	}
 	rec, err := r.worker.Store.GetEvalTrial(context.Background(), trial)
-	if err != nil || rec.ReviewPreset != "scoped" || rec.ReviewPresetDigest != want.Digest() {
-		t.Fatalf("trial = %+v, %v; want scoped at %s", rec, err, want.Digest())
+	if err != nil || rec.ReviewPreset != "firm" || rec.ReviewPresetDigest != want.Digest() {
+		t.Fatalf("trial = %+v, %v; want firm at %s", rec, err, want.Digest())
 	}
 
 	r.tick()

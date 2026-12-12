@@ -46,7 +46,7 @@ func TestTheListingHoldsTheDefaultAndEachPresetAsYAML(t *testing.T) {
 	for _, p := range l.Presets {
 		names = append(names, p.Name)
 	}
-	if !slices.Equal(names, []string{"legato-v1", "strict", "mine"}) {
+	if !slices.Equal(names, []string{"legato-v1", "scoped", "strict", "mine"}) {
 		t.Fatalf("presets = %v", names)
 	}
 	builtin := listedPreset(t, l, "legato-v1")
@@ -96,7 +96,7 @@ func TestSavingAReviewPresetAsYAML(t *testing.T) {
 	if err := catalog.SaveYAML(ctx, "legato-v1", "extends: strict\n", "test"); !errors.Is(err, ErrReviewPresetInvalid) || !strings.Contains(err.Error(), "reserved") {
 		t.Fatalf("a built-in preset saved over: err = %v", err)
 	}
-	if l, _ := catalog.Listing(ctx); len(l.Presets) != 3 {
+	if l, _ := catalog.Listing(ctx); len(l.Presets) != 4 {
 		t.Fatalf("a refused preset was kept: %+v", l.Presets)
 	}
 }
