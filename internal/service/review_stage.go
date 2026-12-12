@@ -97,10 +97,11 @@ type ReviewStageInput struct {
 	// Pass is the pass's number.
 	Pass int
 	// Layers are the loop's pull requests with the heads the pass pins,
-	// bottom of the stack first. Before the pass starts (Skip) their
-	// heads are those read now, which the pass would pin.
+	// bottom of the stack first. Before the pass starts (Skip) there are
+	// none: the Skip input's PRs are the pull requests as read now.
 	Layers []store.HandoffReviewPR
-	// Settings are the pass's reviewer settings.
+	// Settings are the pass's reviewer settings; none before the pass
+	// starts (Skip), when they are not chosen yet.
 	Settings ReviewPassSettings
 	// Checkout reads the author's checkout, in the folder Dir.
 	Checkout ReviewCheckout
@@ -114,7 +115,33 @@ type ReviewStageInput struct {
 type ReviewSkipInput struct {
 	ReviewStageInput
 	PRs []ReviewGitHubPR
+	// Approved are the loop's layers by number when it is approved at its
+	// last pass, each with the head the approval was confirmed at
+	// (CleanHead); nil when it is not.
+	Approved map[int]store.ReviewLoopPR
+	// GitHub reads a pull request as GitHub has it now.
+	GitHub ReviewPullReader
 }
+
+// ReviewPullReader reads one pull request from GitHub, with its state
+// (open, closed or merged).
+type ReviewPullReader interface {
+	PullRequest(ctx context.Context, repo string, number int) (ReviewGitHubPR, string, error)
+}
+
+// ReviewSkipUnreadError is a Skip module that could not decide because
+// GitHub did not answer for a pull request: the loop waits for the next
+// tick, and neither skips nor starts the pass.
+type ReviewSkipUnreadError struct {
+	PR  int
+	Err error
+}
+
+func (e *ReviewSkipUnreadError) Error() string {
+	return fmt.Sprintf("GitHub did not answer for #%d: %v", e.PR, e.Err)
+}
+
+func (e *ReviewSkipUnreadError) Unwrap() error { return e.Err }
 
 // ReviewSkipDecision is whether a pass is skipped, and why. Only decides:
 // the review pass does what a skip means (a carry pins the heads, records
@@ -360,6 +387,22 @@ type ReviewRunnerInput struct {
 	ReviewStageInput
 	Group ReviewGroup
 	Brief string
+	// Card is the task whose reviewer slot the reviewer runs in.
+	Card string
+	// Again says the pass's reviewer exited without submitting: it is
+	// briefed once more, at the same pins, and not resumed.
+	Again bool
+	// Usage is the span the reviewer's tokens are counted to.
+	Usage *store.UsageSpan
+	// Agents starts the reviewer.
+	Agents ReviewerAgents
+}
+
+// ReviewerAgents is what a Reviewer runner asks of the agent service.
+type ReviewerAgents interface {
+	SpawnAgent(ctx context.Context, taskID string, width, height int, opts ...AgentSpawnOptions) error
+	GetAgentSessionInSlot(ctx context.Context, taskID, slot string) (*store.AgentSession, error)
+	GetTaskResumeSessionInSlot(ctx context.Context, taskID, slot, agentKind string) (*TaskResumeSession, error)
 }
 
 // ReviewerHandle is the reviewer a runner started, resumed or re-briefed.

@@ -68,8 +68,7 @@ func joinReviewPromptSections(ctx context.Context, preset ResolvedReviewPreset, 
 }
 
 // promptInput gathers what the Prompt sections read: the task (and a
-// run's card), whether a managed skill is named, the baseline (the last
-// posted pass) and what earlier passes left.
+// run's card), whether a managed skill is named, the pass's recorded baseline and what earlier passes left.
 func (s *ReviewPassService) promptInput(ctx context.Context, l ReviewLoop, pass int, prs []store.HandoffReviewPR, settings ReviewPassSettings, rebases map[int]RebaseComparison) (ReviewPromptInput, error) {
 	task, err := s.db.GetTask(ctx, l.TaskID)
 	if err != nil {
@@ -83,9 +82,9 @@ func (s *ReviewPassService) promptInput(ctx context.Context, l ReviewLoop, pass 
 			settings.SkillManaged = slices.Contains(advert.ManagedSkills, settings.Skill)
 		}
 	}
-	// A later pass reviews what changed since the last posted pass; with
-	// none posted (the reviewer was unable), it reviews in full.
-	since, err := s.lastPostedPass(ctx, l.TaskID, pass)
+	// A later pass reviews what changed since its baseline, recorded when
+	// it started (legato-v1: the last posted pass); with none, in full.
+	since, err := s.passBaseline(ctx, l.TaskID, pass)
 	if err != nil {
 		return ReviewPromptInput{}, err
 	}

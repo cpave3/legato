@@ -8,7 +8,9 @@ import (
 )
 
 // The review stages a pass calls through its loop's frozen preset
-// (LEG-1070): Widening, File annotators and Partition when it starts,
+// (LEG-1070, LEG-1067): Skip before it starts (review_rebase_carry.go),
+// Baseline, Widening, File annotators and Partition when it starts, the
+// Reviewer runner (review_v1_runner.go),
 // Finding post-processors when a submission is accepted, the Publisher
 // when it posts. Each is a small helper the pass calls in one line.
 
@@ -102,16 +104,9 @@ func stageModule[T any](p ResolvedReviewPreset, stage ReviewStage) (T, error) {
 	return impl, nil
 }
 
-// planPass runs the review stages a pass starts with, after Baseline:
-// Widening, File annotators, then Partition, which must give one group.
-func (s *ReviewPassService) planPass(ctx context.Context, in ReviewStageInput, baseline ReviewBaseline) (reviewPassPlan, error) {
-	preset, err := s.passPreset(ctx, in.Loop.TaskID)
-	if err != nil {
-		return reviewPassPlan{}, err
-	}
-	return planReviewPass(ctx, preset, in, baseline)
-}
-
+// planReviewPass runs the review stages a pass starts with, after
+// Baseline: Widening, File annotators, then Partition, which must give one
+// group.
 func planReviewPass(ctx context.Context, preset ResolvedReviewPreset, in ReviewStageInput, baseline ReviewBaseline) (reviewPassPlan, error) {
 	plan := reviewPassPlan{Baseline: baseline}
 	var err error
