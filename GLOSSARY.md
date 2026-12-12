@@ -242,8 +242,12 @@ _Avoid_: ledger row, review state
 Whoever fixes and answers a review loop's findings: the branch's owner, or a board task's agent when asked.
 _Avoid_: developer, PR owner
 
+**Review part**:
+One reviewer's share of a **Review pass**, covering one group of its files. A pass has one review part unless its Partition makes more; their submissions are merged into the pass's one review per pull request.
+_Avoid_: shard, chunk, batch, sub-pass
+
 **Review pass**:
-One review of a review loop's pull requests by the reviewer, at heads pinned when it starts, ending in a GitHub review per pull request. The first reviews them in full; a later one reviews what changed since its baseline pass, unless it is widened, and rules on the earlier blocking findings.
+One review of a review loop's pull requests by its reviewers (one per **Review part**), at heads pinned when it starts, ending in a GitHub review per pull request. The first reviews them in full; a later one reviews what changed since its baseline pass, unless it is widened, and rules on the earlier blocking findings.
 _Avoid_: review round, review cycle, auto-review, automated review, review tour
 
 **Reviewer**:
