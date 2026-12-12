@@ -287,6 +287,7 @@ func reviewRunOpen(taskID string, run reviewRun, settings ReviewPassSettings, pr
 		// later step's loop on this task never finds this one's reviews
 		// on GitHub for its own (LEG-605 review).
 		CloneID: run.CloneID, CloneDir: run.Dir}}
+	freezeReviewPreset(&open.Loop)
 	if settings.ReviewerOverride != nil {
 		data, _ := json.Marshal(settings.ReviewerOverride)
 		open.Loop.ReviewerOverride = string(data)

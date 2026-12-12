@@ -121,9 +121,11 @@ func (s *ReviewPassService) refusal(ctx context.Context, err error) error {
 // (a task that tracks it on one of its branches), else the loop's author
 // task; it is never an input. A refusal is a *ReviewLoopActiveError or an
 // *AuthorLoopActiveError naming the other loop; a run with another open
-// loop is refused naming it too. Open does no GitHub or agent work: the
-// caller discovers the stack first, and the holder's tick reviews.
+// loop is refused naming it too. A loop whose opener names no review preset
+// freezes legato-v1. Open does no GitHub or agent work: the caller discovers
+// the stack first, and the holder's tick reviews.
 func (s *ReviewPassService) Open(ctx context.Context, open store.ReviewLoopOpen) (*store.ReviewLoop, bool, error) {
+	freezeReviewPreset(&open.Loop)
 	if open.Loop.AgentAuthor {
 		open.PRs = slices.Clone(open.PRs)
 		for i := range open.PRs {
