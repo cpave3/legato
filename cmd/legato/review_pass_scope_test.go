@@ -27,6 +27,9 @@ func (f *fakeScopePreviewer) PreviewLoop(_ context.Context, loopID, preset strin
 
 func (f *fakeScopePreviewer) PreviewPR(_ context.Context, repo string, number int, scope, preset string) (*service.ReviewScopePreview, error) {
 	f.asked = append(f.asked, fmt.Sprintf("pr %s %d %s %s", repo, number, scope, preset))
+	if repo == "acme/busy" {
+		return nil, service.ErrReviewPreviewBusy
+	}
 	return &service.ReviewScopePreview{Repo: repo, Pass: 1, Preset: preset, Prompt: "# Review pass 1 of " + repo + "\n"}, nil
 }
 
@@ -70,6 +73,7 @@ func TestReviewPassScopeRefusals(t *testing.T) {
 		{[]string{"review-pass", "scope", "--json"}, "missing_argument"},
 		{[]string{"review-pass", "scope", "rl-1a2b", "--scope", "pr", "--json"}, "invalid_argument"},
 		{[]string{"review-pass", "scope", "rl-gone", "--json"}, "loop_not_found"},
+		{[]string{"review-pass", "scope", "acme/busy#12", "--json"}, "preview_busy"},
 	} {
 		out, code := runCLICaptured(t, c.args...)
 		if code == 0 || !strings.Contains(out, `"code":"`+c.code+`"`) {
@@ -80,5 +84,32 @@ func TestReviewPassScopeRefusals(t *testing.T) {
 	t.Setenv("LEGATO_EXECUTION_ID", "ex-1")
 	if out, code := runCLICaptured(t, "review-pass", "scope", "rl-1a2b", "--json"); code != exitForbidden || !strings.Contains(out, "scope_in_session") {
 		t.Fatalf("in a session: exit %d, out %s", code, out)
+	}
+}
+
+// f-8da71da3: the repository cache's locks are a process's own, so the
+// command does not clone into it beside a running Legato: the pull
+// request form is refused, and the operator is pointed at the running
+// Legato's preview. A loop's preview reads a cache that exists.
+func TestReviewPassScopeOfAPullRequestIsRefusedWhileALegatoRuns(t *testing.T) {
+	cfg, _ := reviewPassStore(t)
+	outsideASession(t)
+	fake := previewWith(t)
+	release := holdLegatoProcess(config.ResolveDataDir(cfg))
+	defer release()
+
+	out, code := runCLICaptured(t, "review-pass", "scope", "acme/widget#12", "--json")
+	if code != exitEnvironment || !strings.Contains(out, `"code":"legato_running"`) || !strings.Contains(out, "/api/review-scope") {
+		t.Fatalf("pr beside a running Legato: exit %d, out %s", code, out)
+	}
+	if _, code := runCLICaptured(t, "review-pass", "scope", "rl-1a2b", "--json"); code != 0 {
+		t.Fatalf("loop beside a running Legato: exit %d", code)
+	}
+	if strings.Join(fake.asked, "|") != "loop rl-1a2b " {
+		t.Fatalf("asked %q; the pull request was previewed", fake.asked)
+	}
+	release()
+	if _, code := runCLICaptured(t, "review-pass", "scope", "acme/widget#12", "--json"); code != 0 {
+		t.Fatalf("pr with no Legato running: exit %d", code)
 	}
 }

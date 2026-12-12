@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/sandbox"
@@ -89,6 +92,10 @@ func runReviewPassScopeContract(args []string) int {
 		return code
 	}
 	defer db.Close()
+	if pr != nil && legatoRunningOn(config.ResolveDataDir(cfg)) {
+		return renderCommandError(command, &commandError{Code: "legato_running", Exit: exitEnvironment,
+			Message: "a Legato is running on this data folder, and a preview of a pull request copies and fetches into the repository cache it uses: preview it there instead, with Preview scope in the web UI's card menu or GET /api/review-scope?repo=" + pr[1] + "&pr=" + pr[2]}, jsonMode)
+	}
 	previewer, err := newReviewScopePreviewer(cfg, db)
 	if err != nil {
 		return renderCommandError(command, &commandError{Code: "preview_unavailable", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
@@ -107,12 +114,33 @@ func runReviewPassScopeContract(args []string) int {
 	return writeCommandSuccess(command, preview, reviewScopeText(preview), jsonMode)
 }
 
+// legatoRunningOn says whether a TUI or legato serve runs on the data
+// folder dir: each holds processes.lock shared while it runs, so an
+// exclusive probe is refused. The repository cache has no lock between
+// processes (its locks are each process's own mutexes), so the command
+// does not clone or fetch into it beside one (f-8da71da3). The probe lets
+// go at once; a Legato starting meanwhile retries its shared hold.
+func legatoRunningOn(dir string) bool {
+	file, err := os.OpenFile(filepath.Join(dir, processLockFile), os.O_RDWR, 0o600)
+	if err != nil {
+		return false // never held on this folder
+	}
+	defer file.Close()
+	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		return true
+	}
+	_ = syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
+	return false
+}
+
 // reviewScopeError is a preview's refusal as the command's error.
 func reviewScopeError(err error, loop bool) *commandError {
 	var refused *service.WorkflowStepError
 	switch {
 	case errors.As(err, &refused) && refused.Code != "":
 		return &commandError{Code: refused.Code, Message: err.Error(), Exit: exitUsage}
+	case errors.Is(err, service.ErrReviewPreviewBusy):
+		return &commandError{Code: "preview_busy", Message: err.Error(), Exit: exitEnvironment}
 	case errors.Is(err, service.ErrReviewPreviewUnavailable):
 		return &commandError{Code: "preview_unavailable", Message: err.Error(), Exit: exitEnvironment}
 	case loop:
