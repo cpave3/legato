@@ -71,6 +71,11 @@ type ScoreInput struct {
 	ToolCalls []string
 	// Dir is the eval file's folder, where a schema is.
 	Dir string
+	// LineIoU is the overlap of two findings' line ranges (each a start
+	// and an end, lines counted from 1; a start of 0 is the end's line),
+	// intersection over union: 0 when they share no line. The service
+	// gives reviewscope's; a finding_overlap without it is an error.
+	LineIoU func(aStart, aEnd, bStart, bEnd int) float64
 }
 
 // ScoreOutcome is a scorer's result: its status, and when scored its value
@@ -83,6 +88,9 @@ type ScoreOutcome struct {
 	Reason string
 	// Read are the paths it read, whose coverage the score keeps.
 	Read []string
+	// Evidence is what the check found, kept with the score's evidence:
+	// a finding_overlap's matches and misses.
+	Evidence map[string]any
 }
 
 // unknownError is a path whose value is not known.
@@ -119,7 +127,7 @@ func ScoreScorer(s Scorer, in ScoreInput) ScoreOutcome {
 	default:
 		return ScoreOutcome{Status: ScoreUnknown, Reason: s.Kind + " is not scored from a run's facts"}
 	}
-	out := ScoreOutcome{Read: reader.read}
+	out := ScoreOutcome{Read: reader.read, Evidence: reader.evidence}
 	var unknown *unknownError
 	var unreadable *unreadableError
 	var bad *badPathError
@@ -177,6 +185,8 @@ type scoreReader struct {
 	read []string
 	// lowerBound is why the value scored is only a lower bound, when it is.
 	lowerBound string
+	// evidence is what a check found, for the score's evidence.
+	evidence map[string]any
 }
 
 // value is what a path reads: an unknownError when it is not known, or
@@ -248,6 +258,8 @@ func (r *scoreReader) check(s Scorer) (bool, float64, string, error) {
 		return r.order(*c.Order)
 	case "overlap":
 		return r.overlap(*c.Overlap)
+	case "finding_overlap":
+		return r.findingOverlap(*c.FindingOverlap)
 	}
 	held, err := c.Condition.evaluate(func(field string) (any, bool, error) { return r.value(field) })
 	if err != nil {

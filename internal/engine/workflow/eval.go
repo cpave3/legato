@@ -400,12 +400,14 @@ type ScorerCheck struct {
 	Count   *CountCheck   `yaml:"count,omitempty" json:"count,omitempty"`
 	Order   *OrderCheck   `yaml:"order,omitempty" json:"order,omitempty"`
 	Overlap *OverlapCheck `yaml:"overlap,omitempty" json:"overlap,omitempty"`
+	// FindingOverlap is a review's recall of seeded findings (LEG-1089).
+	FindingOverlap *FindingOverlapCheck `yaml:"finding_overlap,omitempty" json:"finding_overlap,omitempty"`
 	// Condition is a plain condition over paths, as a workflow's if:.
 	Condition `yaml:",inline"`
 }
 
-// Form names which check it is: schema, count, order, overlap or
-// condition, or "" when it gives none or several.
+// Form names which check it is: schema, count, order, overlap,
+// finding_overlap or condition, or "" when it gives none or several.
 func (c ScorerCheck) Form() string {
 	var forms []string
 	if c.Schema != "" {
@@ -419,6 +421,9 @@ func (c ScorerCheck) Form() string {
 	}
 	if c.Overlap != nil {
 		forms = append(forms, "overlap")
+	}
+	if c.FindingOverlap != nil {
+		forms = append(forms, "finding_overlap")
 	}
 	if c.conditionSet() {
 		forms = append(forms, "condition")
@@ -460,6 +465,33 @@ type OverlapCheck struct {
 	Of           string     `yaml:"of" json:"of"`
 	Key          string     `yaml:"key,omitempty" json:"key,omitempty"`
 	Where        *Condition `yaml:"where,omitempty" json:"where,omitempty"`
+}
+
+// FindingOverlapCheck scores a ratio, recall: the share of the items of a
+// seeded-findings reference ([{path, start, end, blocking}]) that a finding
+// at Of matches. A finding matches an item when it is in the same path and
+// its lines overlap the item's, with at least MinIoU of their union when
+// MinIoU is given; an item marked blocking is matched only by a finding
+// marked blocking. A finding may match several items.
+type FindingOverlapCheck struct {
+	Reference string `yaml:"reference" json:"reference"`
+	// Of is where the findings are: review.findings when empty. Each has
+	// path, and start and end, or line and perhaps start_line (a captured
+	// review's).
+	Of     string  `yaml:"of,omitempty" json:"of,omitempty"`
+	MinIoU float64 `yaml:"min_iou,omitempty" json:"min_iou,omitempty"`
+}
+
+// DefaultFindingsPath is where a finding_overlap reads the findings when
+// it names no of: every finding the review loop's passes submitted.
+const DefaultFindingsPath = "review.findings"
+
+// Findings is the path of the findings it matches.
+func (c FindingOverlapCheck) Findings() string {
+	if c.Of == "" {
+		return DefaultFindingsPath
+	}
+	return c.Of
 }
 
 // JudgeSpec pins a model scorer's judge: an agent tool and tier (never a

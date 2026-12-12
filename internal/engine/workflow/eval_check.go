@@ -450,20 +450,22 @@ func foreignFieldProblems(at string, s Scorer) []*PathError {
 
 // checkFormTypes are the types a check or trace scorer of each form scores.
 var checkFormTypes = map[string][]string{
-	"schema":    {ScorePass},
-	"count":     {ScorePass, ScoreAmount},
-	"order":     {ScorePass},
-	"overlap":   {ScoreRatio},
-	"condition": {ScorePass},
+	"schema":          {ScorePass},
+	"count":           {ScorePass, ScoreAmount},
+	"order":           {ScorePass},
+	"overlap":         {ScoreRatio},
+	"finding_overlap": {ScoreRatio},
+	"condition":       {ScorePass},
 }
 
 // checkFormProblems checks each form of check.
 var checkFormProblems = map[string]func(e *Eval, at string, s Scorer) []*PathError{
-	"schema":    schemaCheckProblems,
-	"count":     countCheckProblems,
-	"order":     orderCheckProblems,
-	"overlap":   (*Eval).overlapCheckProblems,
-	"condition": conditionCheckProblems,
+	"schema":          schemaCheckProblems,
+	"count":           countCheckProblems,
+	"order":           orderCheckProblems,
+	"overlap":         (*Eval).overlapCheckProblems,
+	"finding_overlap": (*Eval).findingOverlapCheckProblems,
+	"condition":       conditionCheckProblems,
 }
 
 func (e *Eval) checkScorerProblems(at string, s Scorer) []*PathError {
@@ -472,7 +474,7 @@ func (e *Eval) checkScorerProblems(at string, s Scorer) []*PathError {
 	}
 	form := s.Check.Form()
 	if form == "" {
-		return scorerFail(at+".check", "scorer %q: a check is one of schema, count, order, overlap or a condition", s.Name)
+		return scorerFail(at+".check", "scorer %q: a check is one of schema, count, order, overlap, finding_overlap or a condition", s.Name)
 	}
 	if s.Check.Of != "" && form != "schema" {
 		return scorerFail(at+".check.of", "scorer %q: of goes inside its check", s.Name)
@@ -916,6 +918,9 @@ func scorerPaths(s Scorer) []scorerPath {
 	if c.Overlap != nil && c.Overlap.Of != "" {
 		out = append(out, scorerPath{"check.overlap.of", c.Overlap.Of})
 	}
+	if c.FindingOverlap != nil {
+		out = append(out, scorerPath{"check.finding_overlap.of", c.FindingOverlap.Findings()})
+	}
 	if c.conditionSet() {
 		c.Condition.eachField(func(field string) { out = append(out, scorerPath{"check", field}) })
 	}
@@ -1005,8 +1010,13 @@ func (e *Eval) pathProblem(text, kind string, subject *Definition, at *Step) err
 		if _, ok := e.References[parts[1]]; !ok {
 			return fmt.Errorf("reference %q is not declared under references", parts[1])
 		}
+	case "review":
+		if err := need(2); err != nil {
+			return err
+		}
+		return reviewPathProblem(parts[1], subject, at)
 	default:
-		return fmt.Errorf("a scorer reads inputs, outputs, steps.<id>, trace or reference, not %q", text)
+		return fmt.Errorf("a scorer reads inputs, outputs, steps.<id>, trace, reference or review, not %q", text)
 	}
 	return nil
 }
