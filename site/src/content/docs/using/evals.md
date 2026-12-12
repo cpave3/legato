@@ -219,7 +219,7 @@ scorers:
   - { name: precision, kind: human, at: run, type: ratio, findings: review, threshold: { gte: 0.7 } }
 ```
 
-The run's page lists the findings under the scorer, each with its pull request, file and line, and how many of them you have marked. A scorer `at: run` takes every finding of the run; one `at: { step: pass }` takes each pass's own. It stays pending until every finding in its scope is marked, and a scope with no findings is unknown, never 0. Change a mark and the score changes with it, the earlier score kept. A finding the trial captured again differently is unmarked again. Only you mark findings, as with your own score. A model judge may take this over later.
+The run's page lists the findings under the scorer, each with its pull request, file and line, and how many of them you have marked. A scorer `at: run` takes every finding of the run; one `at: { step: pass }` takes each pass's own. It stays pending until every finding in its scope is marked, and a scope with no findings is unknown, never 0. Change a mark and the score changes with it, the earlier score kept. A finding the trial captured again differently is unmarked again, and the score goes back to pending until you mark it, the earlier score kept. Edit the scorer's `threshold` and the score is worked out again with it. Only you mark findings, as with your own score. A model judge may take this over later.
 
 Only you set a human score, from the web UI with its own token. The Reeve and agents can read scores but are refused if they try to set one, and a human score never puts anything in Attention.
 

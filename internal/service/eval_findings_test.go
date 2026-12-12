@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/store"
@@ -162,4 +163,80 @@ func scorecardCell(t *testing.T, row ScorecardRow, scorer string) ScorecardCell 
 	}
 	t.Fatalf("no cell for %s in %+v", scorer, row.Cells)
 	return ScorecardCell{}
+}
+
+// markAll marks every finding of the precision scorer's scope, in order.
+func markAll(t *testing.T, f *scoringFixture, runID string, marks ...string) {
+	t.Helper()
+	for i, finding := range precisionView(t, f, runID, "precision").Findings {
+		if _, err := f.scoring.MarkFinding(context.Background(), FindingMark{RunID: runID, StepPath: finding.StepPath, Effect: finding.Effect,
+			Index: finding.Index, Digest: finding.Digest, Mark: marks[i]}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestAPrecisionScoreIsSupersededWhenItsFindingsAreCapturedAgain(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f, view := precisionFixture(t)
+	markAll(t, f, view.Run.ID, store.FindingReal, store.FindingReal, store.FindingFalse, store.FindingReal)
+	if scored := precisionView(t, f, view.Run.ID, "precision"); scored.Status != workflowengine.ScoreScored {
+		t.Fatalf("before the recapture: %+v", scored)
+	}
+
+	captureReview(t, f.db, view.Run.ID, "check", 2, "m2", "a different nit")
+	f.scoring.Sweep(ctx)
+	waiting := precisionView(t, f, view.Run.ID, "precision")
+	if waiting.Status != workflowengine.ScorePending || waiting.Reason != "awaiting_human" || waiting.Value != nil {
+		t.Fatalf("after the recapture: %+v; want pending again", waiting)
+	}
+	if len(waiting.History) != 1 || waiting.History[0].Value == nil || *waiting.History[0].Value != 0.75 {
+		t.Fatalf("history = %+v; want the earlier 0.75 kept", waiting.History)
+	}
+
+	recaptured := waiting.Findings[3]
+	if _, err := f.scoring.MarkFinding(ctx, FindingMark{RunID: view.Run.ID, StepPath: recaptured.StepPath, Effect: recaptured.Effect,
+		Index: recaptured.Index, Digest: recaptured.Digest, Mark: store.FindingFalse}); err != nil {
+		t.Fatal(err)
+	}
+	if again := precisionView(t, f, view.Run.ID, "precision"); again.Value == nil || *again.Value != 0.5 {
+		t.Fatalf("after marking the new finding: %+v; want 0.5", again)
+	}
+}
+
+func TestMarkingSupersedesAPrecisionScoreWhoseScopeIsNoLongerMarked(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f, view := precisionFixture(t)
+	markAll(t, f, view.Run.ID, store.FindingReal, store.FindingReal, store.FindingFalse, store.FindingReal)
+	captureReview(t, f.db, view.Run.ID, "check", 2, "m2", "a different nit")
+
+	// No sweep between: the next mark finds the scope no longer marked.
+	first := precisionView(t, f, view.Run.ID, "precision").Findings[0]
+	if _, err := f.scoring.MarkFinding(ctx, FindingMark{RunID: view.Run.ID, StepPath: first.StepPath, Effect: first.Effect,
+		Index: first.Index, Digest: first.Digest, Mark: store.FindingReal}); err != nil {
+		t.Fatal(err)
+	}
+	if waiting := precisionView(t, f, view.Run.ID, "precision"); waiting.Status != workflowengine.ScorePending || waiting.Value != nil {
+		t.Fatalf("after a mark with a finding unmarked: %+v; want pending", waiting)
+	}
+}
+
+func TestAChangedPrecisionThresholdScoresTheSameValueAgain(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f, view := precisionFixture(t)
+	markAll(t, f, view.Run.ID, store.FindingReal, store.FindingReal, store.FindingFalse, store.FindingReal)
+	before := precisionView(t, f, view.Run.ID, "precision")
+	if before.Pass == nil || !*before.Pass {
+		t.Fatalf("before = %+v; want a pass at gte 0.5", before)
+	}
+
+	f.writeEval(t, strings.Replace(precisionEval, "threshold: { gte: 0.5 }", "threshold: { gte: 0.8 }", 1))
+	f.scoring.Sweep(ctx)
+	after := precisionView(t, f, view.Run.ID, "precision")
+	if after.Value == nil || *after.Value != 0.75 || after.Pass == nil || *after.Pass || after.Stale || after.By != store.ScoredByHuman {
+		t.Fatalf("after the threshold changed: %+v; want 0.75 failing at gte 0.8", after)
+	}
 }

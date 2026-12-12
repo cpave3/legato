@@ -273,6 +273,9 @@ func (s *EvalScoring) sweepEval(ctx context.Context, loaded workflowengine.Loade
 			}
 		}
 		s.again(ctx, written, loaded, scorer, digest)
+		if scorer.MarksFindings() {
+			s.recheckPrecision(ctx, written, loaded, scorer)
+		}
 	}
 }
 

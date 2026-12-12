@@ -7,6 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/cpave3/legato/internal/engine/store"
@@ -209,7 +212,9 @@ func (s *EvalScoring) MarkFinding(ctx context.Context, m FindingMark) (*ReviewFi
 		return nil, err
 	}
 	finding.Mark = m.Mark
-	return &finding, s.scorePrecision(ctx, view, scorers)
+	written := &scoresWritten{}
+	defer func() { s.Changed(written.payload()) }()
+	return &finding, s.scorePrecision(ctx, view, scorers, written)
 }
 
 // checkMark finds the finding a mark names and the precision scorers of
@@ -267,10 +272,13 @@ func (s *EvalScoring) precisionScorers(ctx context.Context, run store.WorkflowRu
 	return out
 }
 
-// scorePrecision writes, for each precision scorer's target whose findings
-// are all marked, real ÷ marked as the operator's score, unless its current
-// score already holds that value; then tells of what it wrote.
-func (s *EvalScoring) scorePrecision(ctx context.Context, view *store.WorkflowRunView, scorers []evalScorer) error {
+// scorePrecision brings each precision scorer's targets in line with the
+// marks: where every finding is marked, real ÷ marked as the operator's
+// score, unless its current score already holds that value at the scorer's
+// digest; where any is not (findings captured again since they were
+// marked), the operator's score superseded so the scorer waits again. What
+// it writes is noted in written.
+func (s *EvalScoring) scorePrecision(ctx context.Context, view *store.WorkflowRunView, scorers []evalScorer, written *scoresWritten) error {
 	findings, err := readRunFindings(ctx, s.db, view.Run.ID)
 	if err != nil {
 		return err
@@ -279,20 +287,68 @@ func (s *EvalScoring) scorePrecision(ctx context.Context, view *store.WorkflowRu
 	if err != nil {
 		return err
 	}
-	written := &scoresWritten{}
-	defer func() { s.Changed(written.payload()) }()
 	for _, es := range scorers {
 		for _, target := range scoreTargets(view, es.scorer) {
-			value, ok := precisionOf(findingsAt(findings, target.path))
-			if !ok || holdsValue(current, es, target.path, value) {
-				continue
-			}
-			if err := s.writePrecision(ctx, view, es, target, value, findingsAt(findings, target.path), written); err != nil {
+			if err := s.precisionAt(ctx, view, es, target, findingsAt(findings, target.path), current, written); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+// precisionAt brings one target of a precision scorer in line with the
+// marks of its findings.
+func (s *EvalScoring) precisionAt(ctx context.Context, view *store.WorkflowRunView, es evalScorer, target scoreTarget, scope []ReviewFinding, current []store.EvalScore, written *scoresWritten) error {
+	value, ok := precisionOf(scope)
+	if !ok {
+		return s.unscorePrecision(ctx, view, es, target, written)
+	}
+	if holdsValue(current, es, target.path, value) {
+		return nil
+	}
+	return s.writePrecision(ctx, view, es, target, value, scope, written)
+}
+
+// unscorePrecision supersedes the operator's precision score of a target
+// whose findings are no longer all marked, then scores the run as the sweep
+// does, so the scorer reads pending (or unknown, with no findings) again.
+// With no such score it writes nothing.
+func (s *EvalScoring) unscorePrecision(ctx context.Context, view *store.WorkflowRunView, es evalScorer, target scoreTarget, written *scoresWritten) error {
+	superseded, err := s.db.SupersedeHumanEvalScore(ctx, view.Run.ID, target.path, es.eval.Name, es.scorer.Name)
+	if err != nil || !superseded {
+		return err
+	}
+	written.add(view.Run.ID, es.eval.Name)
+	return s.scoreRun(ctx, written, es.eval, es.scorer, view.Run.ID)
+}
+
+// recheckPrecision brings the operator's current scores of a precision
+// scorer in line with the marks, at each sweep: findings captured again
+// since they were marked, or a scorer edited (a changed threshold), which
+// the sweep's runs to score never reach since the operator's score stands
+// at any digest.
+func (s *EvalScoring) recheckPrecision(ctx context.Context, written *scoresWritten, loaded workflowengine.LoadedEval, scorer workflowengine.Scorer) {
+	scores, err := s.db.ListEvalScores(ctx, store.EvalScoreFilter{EvalName: loaded.Name, ScorerName: scorer.Name})
+	if err != nil {
+		log.Printf("evals: the scores of %s/%s: %v", loaded.Name, scorer.Name, err)
+		return
+	}
+	runs := map[string]bool{}
+	for _, score := range scores {
+		if score.By == store.ScoredByHuman {
+			runs[score.RunID] = true
+		}
+	}
+	for _, runID := range slices.Sorted(maps.Keys(runs)) {
+		view, err := s.db.GetWorkflowRun(ctx, runID)
+		if err == nil {
+			err = s.scorePrecision(ctx, view, []evalScorer{{loaded, scorer}}, written)
+		}
+		if err != nil {
+			log.Printf("evals: checking the precision of run %s with %s/%s: %v", runID, loaded.Name, scorer.Name, err)
+		}
+	}
 }
 
 // precisionOf is real ÷ marked when every finding is marked; false while
@@ -306,11 +362,13 @@ func precisionOf(findings []ReviewFinding) (float64, bool) {
 }
 
 // holdsValue says the operator's current score of the scorer at the step
-// path already holds value.
+// path already holds value at the scorer's digest: a scorer edited since
+// (its threshold, say) scores again.
 func holdsValue(scores []store.EvalScore, es evalScorer, stepPath string, value float64) bool {
+	digest := es.eval.ScorerDigests[es.scorer.Name]
 	for _, score := range scores {
 		if score.By == store.ScoredByHuman && score.EvalName == es.eval.Name && score.ScorerName == es.scorer.Name &&
-			score.StepPath == stepPath && score.Value != nil && *score.Value == value {
+			score.StepPath == stepPath && score.ScorerDigest == digest && score.Value != nil && *score.Value == value {
 			return true
 		}
 	}
