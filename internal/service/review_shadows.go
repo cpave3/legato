@@ -104,17 +104,18 @@ type ReviewShadowOptions struct {
 type ReviewShadows struct {
 	db   *store.Store
 	opts ReviewShadowOptions
-	// made is when this process made them: a shadow pass starting since is
-	// this process's own, which Sweep leaves alone.
-	made time.Time
 	// mu makes a shadow pass's place and its row one step at a time, so
 	// two loops' passes never both take the last place.
 	mu sync.Mutex
+	// first is when this process wrote its first shadow pass (zero until
+	// then): a pass starting since may be its own, which Sweep leaves
+	// alone. Guarded by mu.
+	first time.Time
 }
 
 // NewReviewShadows makes the shadow reviews of a database.
 func NewReviewShadows(db *store.Store, opts ReviewShadowOptions) *ReviewShadows {
-	return &ReviewShadows{db: db, opts: opts, made: time.Now()}
+	return &ReviewShadows{db: db, opts: opts}
 }
 
 // PassStarted starts the shadow passes of a real pass that started: one
@@ -218,14 +219,21 @@ func (r *ReviewShadows) prepareSafely(ctx context.Context, trial store.EvalTrial
 }
 
 // Sweep fails, as interrupted, the shadow passes no process carries on any
-// more: those an earlier process left starting (made before this
-// ReviewShadows, so never one of its own goroutines'), and those reviewing
+// more: those another process left starting (written before this
+// ReviewShadows wrote its first, or before the sweep when it has written
+// none, so never one of its own goroutines'), and those reviewing
 // whose reviewer is gone. Call it in the process that owns shadow passes
 // (the review engine's holder) when it takes them over; until then each
 // such pass held an evals.max_concurrent place and made its variant's later
 // passes busy.
 func (r *ReviewShadows) Sweep(ctx context.Context) error {
-	n, err := r.db.FailInterruptedReviewShadowPasses(ctx, ReviewShadowFailedInterrupted, r.made)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	before := r.first
+	if before.IsZero() {
+		before = time.Now()
+	}
+	n, err := r.db.FailInterruptedReviewShadowPasses(ctx, ReviewShadowFailedInterrupted, before)
 	if n > 0 {
 		log.Printf("evals: %d interrupted shadow passes failed", n)
 	}
@@ -266,6 +274,9 @@ func (r *ReviewShadows) admit(ctx context.Context, candidate EvalTrialCandidate,
 		VariantName: candidate.Trial.VariantName, State: store.ReviewShadowStarting, BaselinePass: start.Baseline, Pins: string(pins)}
 	if reason := r.skip(ctx, candidate, start.Pass); reason != "" {
 		row.State, row.Reason = store.ReviewShadowSkipped, reason
+	}
+	if r.first.IsZero() {
+		r.first = time.Now()
 	}
 	err = r.db.InsertReviewShadowPass(ctx, row)
 	if errors.Is(err, store.ErrReviewShadowPassExists) {

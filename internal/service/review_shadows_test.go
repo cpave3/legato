@@ -349,12 +349,15 @@ func shadowText(s *string) string {
 
 // A shadow pass an earlier process left starting (it stopped while the
 // pass was decided) is failed as interrupted when this process takes over
-// the shadow passes: it no longer holds an evals.max_concurrent place, nor
+// the shadow passes, even one built before the pass was left: it no longer holds an evals.max_concurrent place, nor
 // makes the variant's next pass busy.
 func TestAShadowPassLeftStartingByAnEarlierProcessIsSwept(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f := newReviewShadowFixture(t)
+	// The next process is built, standing by, before the holder leaves its
+	// pass starting: it sweeps when it takes the engine over, not when built.
+	next := NewReviewShadows(f.db, f.shadows.opts)
 	f.shadows.PassStarted(ctx, f.start(1, 0, "h1"))
 	left := f.pass(t, "scoped", 1)
 	if err := f.db.SetReviewShadowPassState(ctx, left.ID, store.ReviewShadowStarting, ""); err != nil {
@@ -371,8 +374,6 @@ func TestAShadowPassLeftStartingByAnEarlierProcessIsSwept(t *testing.T) {
 		t.Fatalf("swept its own: %+v", p)
 	}
 	// The next process takes over.
-	next := NewReviewShadows(f.db, f.shadows.opts)
-	next.made = time.Now().Add(time.Second)
 	f.shadows = next
 	if err := f.shadows.Sweep(ctx); err != nil {
 		t.Fatal(err)
