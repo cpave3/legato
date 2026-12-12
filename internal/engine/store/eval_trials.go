@@ -197,6 +197,15 @@ func (s *Store) SetEvalTrialReviewPreset(ctx context.Context, runID, name, diges
 	return err
 }
 
+// SetEvalTrialReviewPresetOf records the review preset, by name and
+// digest, on a trial by its ID: a shadow review's, which has no run
+// (LEG-1091).
+func (s *Store) SetEvalTrialReviewPresetOf(ctx context.Context, id, name, digest string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE eval_trials SET review_preset = ?, review_preset_digest = ?, updated_ms = ?
+		WHERE id = ?`, name, digest, time.Now().UnixMilli(), id)
+	return err
+}
+
 // EvalTrialOfRun is the trial whose run it is; ErrNotFound for none.
 func (s *Store) EvalTrialOfRun(ctx context.Context, runID string) (EvalTrial, error) {
 	var trial EvalTrial
