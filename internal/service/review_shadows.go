@@ -262,8 +262,10 @@ func (r *ReviewShadows) Sweep(ctx context.Context) error {
 // (its execution missing or no longer running), as reviewer_exited, so
 // none holds an evals.max_concurrent place or makes its variant's later
 // passes busy for good; the variant then reviews its next pass in full. A
-// shadow reviewer that submits has its pass captured or failed first. Call
-// it on the review engine's tick, where shadow passes start.
+// shadow reviewer that submits has its pass captured or failed first. Then
+// it scores the shadow reviews of closed loops whose passes settled
+// (Score, LEG-1093). Call it on the review engine's tick, where shadow
+// passes start.
 func (r *ReviewShadows) Watch(ctx context.Context) error {
 	// No pass is made before the zero time: only those reviewing are failed.
 	n, err := r.db.FailInterruptedReviewShadowPasses(ctx, ReviewShadowFailedReviewerExited, time.Time{})

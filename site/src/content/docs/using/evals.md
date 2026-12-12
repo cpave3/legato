@@ -298,6 +298,15 @@ Each shadow pass has a reviewer of its own: an agent that runs on the loop's car
 
 A shadow pass that Legato stopped in the middle of (a restart, a shutdown) fails with `interrupted` when Legato starts again, so it does not keep its `evals.max_concurrent` place.
 
+**Scoring a shadow review.** When the real loop closes (approved, ended or stuck), each of its shadow reviews is scored from what happened in the loop, once its shadow passes have finished (or an hour after the close, without the findings of a pass still running). Each finding a shadow pass made gets the first of these that holds:
+
+- `confirmed_by_reviewer`: the real reviewer raised a finding on overlapping lines in that pass or a later one;
+- `fixed_by_author`: the author's next push changed those lines;
+- `raised_by_person`: a counted comment from a person (not a bot) is on those lines;
+- `unconfirmed`: none of these.
+
+Each finding the real reviewer posted is `matched` when the shadow made a finding on overlapping lines in that pass or an earlier one, else `missed`. Lines overlap when they are in the same pull request and file and share at least one line. The eval's scorecard shows the counts for each variant, how many of the shadow's findings were confirmed in any way, and how many of the real findings it matched, with each finding's label and what gave it.
+
 ## Rotating variants
 
 A live eval with `mode: rotate` gives each real run of its workflow one of its variants, whether you start the run or a trigger does. The run's effects are real: it is your run, under that variant. The run takes the variant with the fewest rotate trials so far, the baseline included (ties go in the order you listed them), so the variants stay even; two runs started at once never take the same turn by mistake. Only runs started directly are rotated, not runs another workflow calls.
