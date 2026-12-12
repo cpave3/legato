@@ -47,8 +47,9 @@ func TestAShadowReviewersSlotIsNoReviewerSlot(t *testing.T) {
 	if got := ReviewShadowSlot("presets", "annotated"); !strings.HasPrefix(got, "review-shadow-annotated-") {
 		t.Errorf("slot = %q, want it to name the variant", got)
 	}
-	if got, slot := ReviewShadowPartSlot("presets", "annotated", 2), ReviewShadowSlot("presets", "annotated"); got != slot+"-2" {
-		t.Errorf("part slot = %q, want %q", got, slot+"-2")
+	// A part's slot has the variant's hash, then the part's number.
+	if got, slot := ReviewShadowPartSlot("presets", "annotated", 2), ReviewShadowSlot("presets", "annotated"); !strings.HasSuffix(got, slot[len(slot)-9:]+"-2") {
+		t.Errorf("part slot = %q, want %q's hash and -2", got, slot)
 	}
 	for _, slot := range []string{SlotReviewer, "reviewer-2", "", store.SlotMain, "review-shadow-"} {
 		if IsShadowReviewerSlot(slot) {

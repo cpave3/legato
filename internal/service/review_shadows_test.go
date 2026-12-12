@@ -136,7 +136,7 @@ func TestEachRealPassGetsOneShadowPassAtTheSamePins(t *testing.T) {
 		shadowText(p1.Manifest) != `{"preset":"legato-v1"}` || p1.ReviewerSettings != `{"agent":"codex"}` || p1.BaselinePass != 0 {
 		t.Fatalf("shadow pass 1 = %+v", p1)
 	}
-	if len(f.asks) != 1 || !reflect.DeepEqual(f.asks[0], ReviewShadowAsk{Preset: "scoped", Variant: "scoped"}) {
+	if len(f.asks) != 1 || !reflect.DeepEqual(f.asks[0], ReviewShadowAsk{Preset: "scoped", Eval: "presets", Variant: "scoped"}) {
 		t.Fatalf("asked %+v", f.asks)
 	}
 	if len(f.reviewer.runs) != 1 || f.reviewer.runs[0].Prompt != "Review #7 at h1." || f.reviewer.runs[0].TaskID != "task-wr-1" {
