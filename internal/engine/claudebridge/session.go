@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/cpave3/legato/internal/leaf/subagentview"
 )
 
 // modEvent is one engine event as the Claude Code mod forwards it. Fields a
@@ -177,25 +179,7 @@ type toolCall struct {
 	startedAt int64
 	endedAt   int64
 	// subagent is the subagent this call spawned, if it spawned one.
-	subagent *subagentRecord
-}
-
-// subagentEventLimit bounds the events kept for each subagent: enough for a
-// tile to show what it has been doing, small enough for every snapshot.
-const subagentEventLimit = 200
-
-// subagentRecord is what a subagent did, kept so a panel that loads later
-// sees it as one that watched it live did.
-type subagentRecord struct {
-	id        string
-	purpose   string
-	status    string
-	reason    string
-	startedAt int64
-	endedAt   int64
-	// events are the subagent's own native events, as sent wrapped in
-	// subagent_event, newest last.
-	events []nativeEvent
+	subagent *subagentview.View
 }
 
 // permission is a tool call waiting on a person's decision.
@@ -405,17 +389,7 @@ func (s *session) apply(event modEvent, now time.Time) []nativeEvent {
 			if record == nil {
 				return nil
 			}
-			reason := runFinishReason(event.Reason)
-			record.reason = reason
-			record.status = "error"
-			switch reason {
-			case "stop":
-				record.status = "finished"
-			case "interrupted":
-				record.status = "interrupted"
-			}
-			record.endedAt = now.UnixMilli()
-			return []nativeEvent{{"type": "subagent_finished", "subagentId": event.AgentID, "reason": reason, "endedAt": record.endedAt}}
+			return []nativeEvent{record.Finish(runFinishReason(event.Reason), now.UnixMilli())}
 		}
 		s.busy = false
 		s.openStreams = nil
@@ -517,15 +491,12 @@ func (s *session) applyAgentSpawn(event modEvent, now time.Time) []nativeEvent {
 		return nil
 	}
 	s.subagents[event.AgentID] = event.ToolUseID
-	tool.subagent = &subagentRecord{id: event.AgentID, purpose: event.Description, status: "running", startedAt: now.UnixMilli()}
-	return []nativeEvent{{
-		"type": "subagent_spawned", "parentCallId": event.ToolUseID,
-		"subagentId": event.AgentID, "purpose": event.Description, "startedAt": tool.subagent.startedAt,
-	}}
+	tool.subagent = subagentview.New(event.AgentID, event.Description, now.UnixMilli())
+	return []nativeEvent{tool.subagent.Spawned(event.ToolUseID)}
 }
 
 // subagent is the record of a subagent this session spawned, or nil.
-func (s *session) subagent(agentID string) *subagentRecord {
+func (s *session) subagent(agentID string) *subagentview.View {
 	tool := s.tools[s.subagents[agentID]]
 	if tool == nil {
 		return nil
@@ -540,13 +511,7 @@ func (s *session) applySubagentRow(event modEvent) []nativeEvent {
 	if record == nil {
 		return nil
 	}
-	wrap := func(inner nativeEvent) nativeEvent {
-		record.events = append(record.events, inner)
-		if over := len(record.events) - subagentEventLimit; over > 0 {
-			record.events = append([]nativeEvent(nil), record.events[over:]...)
-		}
-		return nativeEvent{"type": "subagent_event", "subagentId": event.AgentID, "event": inner}
-	}
+	wrap := func(inner nativeEvent) nativeEvent { return record.Add(inner) }
 	var out []nativeEvent
 	for _, block := range event.Message.Content {
 		switch block.Type {
@@ -577,16 +542,6 @@ func (s *session) applySubagentRow(event modEvent) []nativeEvent {
 		}
 	}
 	return out
-}
-
-func (r *subagentRecord) snapshot() *snapshotSubagent {
-	if r == nil {
-		return nil
-	}
-	return &snapshotSubagent{
-		SubagentID: r.id, Purpose: r.purpose, Status: r.status, Reason: r.reason,
-		StartedAt: r.startedAt, EndedAt: r.endedAt, Events: append([]nativeEvent{}, r.events...),
-	}
 }
 
 // effectiveModel is the model the session's requests go to.
@@ -889,7 +844,7 @@ func (s *session) applyToolResults(event modEvent, now time.Time) []nativeEvent 
 		// result for the call being decided means the person answered there.
 		out = append(out, s.expirePermissionsFor(call.key)...)
 		call.result = nativeToolResult(call.name, block.resultText(), block.IsError)
-		stillRunning := call.args["background"] == true || (call.subagent != nil && call.subagent.status == "running")
+		stillRunning := call.args["background"] == true || (call.subagent != nil && call.subagent.Running())
 		if call.name == nativeSpawnAgent && !block.IsError && stillRunning {
 			// The call returned when the subagent was launched; it has not
 			// stopped. Newer engines launch agents asynchronously without an
@@ -967,25 +922,13 @@ type snapshotToolCall struct {
 	CallID string `json:"callId"`
 	Name   string `json:"name"`
 	// RawName is the name Claude Code gave the tool (Name is the panel's).
-	RawName   string            `json:"rawName,omitempty"`
-	Args      map[string]any    `json:"args"`
-	Result    map[string]any    `json:"result,omitempty"`
-	StartedAt int64             `json:"startedAt,omitempty"`
-	EndedAt   int64             `json:"endedAt,omitempty"`
-	Display   snapshotDisplay   `json:"display"`
-	Subagent  *snapshotSubagent `json:"subagent,omitempty"`
-}
-
-// snapshotSubagent is a subagent as a snapshot carries it: its events are
-// the ones subagent_event carried, for the panel to replay.
-type snapshotSubagent struct {
-	SubagentID string        `json:"subagentId"`
-	Purpose    string        `json:"purpose"`
-	Status     string        `json:"status"`
-	Reason     string        `json:"reason,omitempty"`
-	StartedAt  int64         `json:"startedAt,omitempty"`
-	EndedAt    int64         `json:"endedAt,omitempty"`
-	Events     []nativeEvent `json:"events"`
+	RawName   string             `json:"rawName,omitempty"`
+	Args      map[string]any     `json:"args"`
+	Result    map[string]any     `json:"result,omitempty"`
+	StartedAt int64              `json:"startedAt,omitempty"`
+	EndedAt   int64              `json:"endedAt,omitempty"`
+	Display   snapshotDisplay    `json:"display"`
+	Subagent  *subagentview.View `json:"subagent,omitempty"`
 }
 
 type snapshotDisplay struct {
@@ -1102,7 +1045,7 @@ func (s *session) snapshot(taskID string) sessionSnapshot {
 			toolCalls = append(toolCalls, snapshotToolCall{
 				CallID: entry.tool.callID, Name: entry.tool.name, RawName: entry.tool.rawName, Args: entry.tool.args,
 				Result: entry.tool.result, StartedAt: entry.tool.startedAt, EndedAt: entry.tool.endedAt,
-				Display: snapshotDisplay{Summary: entry.tool.summary}, Subagent: entry.tool.subagent.snapshot(),
+				Display: snapshotDisplay{Summary: entry.tool.summary}, Subagent: entry.tool.subagent.Snapshot(),
 			})
 		}
 	}
