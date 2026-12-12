@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/cpave3/legato/internal/engine/store"
@@ -35,6 +36,18 @@ const reviewShadowSlotMax = 32
 // the eval's and the variant's names. Two evals with a variant of one name
 // therefore never share a slot, nor do two variants whose safe names agree.
 func ReviewShadowSlot(eval, variant string) string {
+	return reviewShadowSlot(eval, variant, "")
+}
+
+// ReviewShadowPartSlot is the slot of part n of an eval's variant's shadow
+// pass of several parts (LEG-1100): review-shadow-<variant>-<hash>-<n>, the
+// variant's name made safe and hashed as ReviewShadowSlot does.
+func ReviewShadowPartSlot(eval, variant string, n int) string {
+	return reviewShadowSlot(eval, variant, "-"+strconv.Itoa(n))
+}
+
+// reviewShadowSlot is review-shadow-<variant>-<hash><suffix>.
+func reviewShadowSlot(eval, variant, suffix string) string {
 	sum := sha256.Sum256([]byte(eval + "\x00" + variant))
 	hash := hex.EncodeToString(sum[:])[:8]
 	safe := strings.Trim(strings.Map(func(r rune) rune {
@@ -43,14 +56,14 @@ func ReviewShadowSlot(eval, variant string) string {
 		}
 		return '-'
 	}, strings.ToLower(variant)), "-")
-	room := reviewShadowSlotMax - len(ReviewShadowSlotPrefix) - len(hash) - 1
+	room := reviewShadowSlotMax - len(ReviewShadowSlotPrefix) - len(hash) - 1 - len(suffix)
 	if len(safe) > room {
 		safe = strings.TrimRight(safe[:room], "-")
 	}
 	if safe == "" {
-		return ReviewShadowSlotPrefix + hash
+		return ReviewShadowSlotPrefix + hash + suffix
 	}
-	return ReviewShadowSlotPrefix + safe + "-" + hash
+	return ReviewShadowSlotPrefix + safe + "-" + hash + suffix
 }
 
 // IsShadowReviewerSlot says a slot is a shadow reviewer's.
@@ -82,7 +95,10 @@ type agentShadowReviewer struct {
 // stopped first: only one shadow pass of a variant reviews at a time
 // (ReviewShadowSkipBusy), so it is one whose pass already ended.
 func (r agentShadowReviewer) StartShadowPass(ctx context.Context, run ShadowPassRun) (string, error) {
-	slot := ReviewShadowSlot(run.Trial.EvalName, run.Pass.VariantName)
+	slot := run.Slot
+	if slot == "" {
+		slot = ReviewShadowSlot(run.Trial.EvalName, run.Pass.VariantName)
+	}
 	if session, err := r.agents.GetAgentSessionInSlot(ctx, run.Card, slot); err == nil && session != nil {
 		if err := r.agents.KillAgentInSlot(ctx, run.Card, slot); err != nil {
 			return "", fmt.Errorf("stopping the shadow reviewer left in %s: %w", slot, err)
@@ -116,13 +132,21 @@ func shadowReviewerOptions(run ShadowPassRun, slot string) AgentSpawnOptions {
 
 // resume starts a later shadow pass's reviewer in the conversation its
 // slot saved, as resumeReviewer does the real one's. False when the pass
-// reviews in full (its first, or after a skip), there is no conversation,
-// or it would not resume: a fresh reviewer starts instead.
+// reviews in full (its first, or after a skip), a part carries over no
+// baseline part (Fresh), there is no conversation, or it would not
+// resume: a fresh reviewer starts instead.
 func (r agentShadowReviewer) resume(ctx context.Context, run ShadowPassRun, opts AgentSpawnOptions) bool {
-	if run.Pass.BaselinePass == 0 {
+	if run.Pass.BaselinePass == 0 || run.Fresh {
 		return false
 	}
-	return resumeReviewer(ctx, r.agents, run.Card, run.Pass.Pass, run.Settings, opts, "")
+	return resumeReviewer(ctx, r.agents, run.Card, run.Pass.Pass, run.Settings, opts, run.ResumeExecution)
+}
+
+// StopShadowReviewer stops the shadow reviewer in a slot of card
+// (shadowReviewerStopper): a part's, when another part of its shadow pass
+// could not start.
+func (r agentShadowReviewer) StopShadowReviewer(ctx context.Context, card, slot string) error {
+	return r.agents.KillAgentInSlot(ctx, card, slot)
 }
 
 // withoutShadowReviewers leaves the shadow reviewers out of a list of

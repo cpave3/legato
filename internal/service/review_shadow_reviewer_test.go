@@ -34,10 +34,21 @@ func TestAShadowReviewersSlotIsNoReviewerSlot(t *testing.T) {
 			if again := ReviewShadowSlot(eval, variant); again != slot {
 				t.Errorf("eval %q variant %q: slot %q, then %q", eval, variant, slot, again)
 			}
+			// Each review part's slot (LEG-1100) is a shadow reviewer's too.
+			for _, n := range []int{1, 12} {
+				part := ReviewShadowPartSlot(eval, variant, n)
+				if !IsShadowReviewerSlot(part) || IsReviewerSlot(part) || !slotName.MatchString(part) || slots[part] {
+					t.Errorf("eval %q variant %q part %d: slot %q", eval, variant, n, part)
+				}
+				slots[part] = true
+			}
 		}
 	}
 	if got := ReviewShadowSlot("presets", "annotated"); !strings.HasPrefix(got, "review-shadow-annotated-") {
 		t.Errorf("slot = %q, want it to name the variant", got)
+	}
+	if got, slot := ReviewShadowPartSlot("presets", "annotated", 2), ReviewShadowSlot("presets", "annotated"); got != slot+"-2" {
+		t.Errorf("part slot = %q, want %q", got, slot+"-2")
 	}
 	for _, slot := range []string{SlotReviewer, "reviewer-2", "", store.SlotMain, "review-shadow-"} {
 		if IsShadowReviewerSlot(slot) {

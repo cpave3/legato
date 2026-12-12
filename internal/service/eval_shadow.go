@@ -58,6 +58,10 @@ type EvalTrialCandidate struct {
 	Eval    workflowengine.LoadedEval
 	Primary store.WorkflowRun
 	Trial   store.EvalTrial
+	// Parts is how many trials it starts at once: a shadow pass of several
+	// review parts counts each (LEG-1100); 0 is one. Held is how many of
+	// them the eval's counts already hold (the shadow pass's own row).
+	Parts, Held int
 }
 
 // EvalTrialCheck is a pre-start check of a shadow trial: it returns the

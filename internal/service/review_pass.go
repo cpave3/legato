@@ -259,6 +259,10 @@ type ReviewPassService struct {
 	// apart (review_brief_step.go), so a briefer that submitted and ended
 	// is never taken for one that died.
 	briefMu sync.Mutex
+	// shadowMu takes one shadow part's submission at a time (LEG-1100), so
+	// the last of a shadow pass's parts merges them all; the real loop's
+	// lock is never taken for a shadow.
+	shadowMu sync.Mutex
 
 	// waitMu guards lastErr: the last GitHub error each loop logged. In
 	// memory: a restart learns it again on the next tick.

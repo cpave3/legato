@@ -635,11 +635,12 @@ type baselinePart struct {
 
 // carryParts decides how each of groups' parts starts: a part whose group
 // key is a baseline part's resumes it, in its slot; the others start fresh
-// in the lowest-numbered reviewer slots no resumable baseline part used,
+// in the lowest-numbered slots (slotOf: a real pass's reviewer-<n>, a
+// shadow pass's review-shadow-<variant>-<hash>-<n>) no resumable baseline part used,
 // so the conversation a baseline part left stays its own for a later pass
 // whose baseline is the same. A group with no key (it names no files)
 // never resumes, so its slot is not kept.
-func carryParts(groups []ReviewGroup, baseline []baselinePart) []partCarry {
+func carryParts(groups []ReviewGroup, baseline []baselinePart, slotOf func(n int) string) []partCarry {
 	out := make([]partCarry, len(groups))
 	held := map[string]bool{}
 	for _, b := range baseline {
@@ -661,10 +662,10 @@ func carryParts(groups []ReviewGroup, baseline []baselinePart) []partCarry {
 		if out[i].Slot != "" {
 			continue
 		}
-		for held[reviewPartSlot(n, len(groups))] {
+		for held[slotOf(n)] {
 			n++
 		}
-		out[i].Slot = reviewPartSlot(n, len(groups))
+		out[i].Slot = slotOf(n)
 		held[out[i].Slot] = true
 	}
 	return out
@@ -686,5 +687,5 @@ func (s *ReviewPassService) decideCarry(ctx context.Context, taskID string, base
 			baseline = append(baseline, baselinePart{Part: p.Part, Slot: p.Slot, Group: bgroups[i], Execution: p.ExecutionID})
 		}
 	}
-	return carryParts(groups, baseline), nil
+	return carryParts(groups, baseline, func(n int) string { return reviewPartSlot(n, len(groups)) }), nil
 }

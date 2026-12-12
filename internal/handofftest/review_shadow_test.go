@@ -3,6 +3,7 @@ package handofftest
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"sync"
 	"testing"
@@ -43,6 +44,9 @@ func (s *startedShadows) StartShadowPass(_ context.Context, run service.ShadowPa
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.runs = append(s.runs, run)
+	if run.Part > 0 {
+		return fmt.Sprintf("ex-shadow-%s-%d", run.Pass.ID, run.Part), nil
+	}
 	return "ex-shadow-" + run.Pass.ID, nil
 }
 
@@ -66,7 +70,16 @@ func newShadowedWith(t *testing.T, max int, live func(service.AgentService) serv
 	spec := service.LegatoV1ReviewPreset()
 	spec.Name = "annotated"
 	spec.Stages[service.ReviewFileAnnotatorsStage] = []service.ReviewModuleChoice{{Module: "size"}}
-	annotated, err := service.BuiltinReviewModules().Resolve(spec)
+	return newShadowedUnder(t, max, live, spec, nil)
+}
+
+// newShadowedUnder is newShadowedWith whose one shadow variant, named as
+// the preset spec, reviews under it; setup, when set, runs on the worker
+// before the handoff's loop can start.
+func newShadowedUnder(t *testing.T, max int, live func(service.AgentService) service.ShadowReviewer, spec service.ReviewPreset,
+	setup func(r reviewed)) *shadowed {
+	t.Helper()
+	variant, err := service.BuiltinReviewModules().Resolve(spec)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,8 +90,8 @@ func newShadowedWith(t *testing.T, max int, live func(service.AgentService) serv
 	later := &shadowsLater{}
 	r := newReviewed(t, ReviewPassOptions{
 		Presets: func(_ context.Context, name string) (service.ResolvedReviewPreset, error) {
-			if name == "annotated" {
-				return annotated, nil
+			if name == variant.Name {
+				return variant, nil
 			}
 			return v1, nil
 		},
@@ -88,11 +101,14 @@ func newShadowedWith(t *testing.T, max int, live func(service.AgentService) serv
 			return o
 		},
 	})
+	if setup != nil {
+		setup(r)
+	}
 	s := &shadowed{reviewed: r, reviewer: &startedShadows{}, max: max}
 	eval := workflowengine.LoadedEval{Name: "presets", Valid: true, Digest: "sha256:e", Eval: &workflowengine.Eval{Name: "presets",
 		Kind: workflowengine.EvalLive, Mode: workflowengine.EvalModeShadow,
 		Subject:  workflowengine.EvalSubject{Workflow: workflowengine.ReviewLoopWorkflowName},
-		Variants: []workflowengine.Variant{{Name: "baseline"}, {Name: "annotated", ReviewPreset: "annotated"}}}}
+		Variants: []workflowengine.Variant{{Name: "baseline"}, {Name: variant.Name, ReviewPreset: variant.Name}}}}
 	later.mu.Lock()
 	later.shadows = service.NewReviewShadows(r.worker.Store, service.ReviewShadowOptions{
 		Evals:         func(context.Context) []workflowengine.LoadedEval { return []workflowengine.LoadedEval{eval} },

@@ -482,3 +482,25 @@ func TestMeterCeilingAtOrAboveAUsageRuleWarnsOnLoad(t *testing.T) {
 		}
 	}
 }
+
+// A shadow pass of several review parts starts as many trials at once
+// (LEG-1100): trials_per_day must have room for every part, less those
+// the eval's count holds already (the shadow pass's own row).
+func TestTrialsPerDayMustHaveRoomForEveryPart(t *testing.T) {
+	t.Parallel()
+	e := budgetEval(t, "{ trials_per_day: 3 }")
+	budgets, _, _ := newDirectBudgets(t, EvalBudgetOptions{})
+	ctx := context.Background()
+	for _, c := range []struct {
+		trials, held int
+		spent        bool
+	}{{0, 0, false}, {3, 0, false}, {4, 0, true}, {4, 1, false}, {5, 1, true}} {
+		reason, err := budgets.Check(ctx, EvalBudgetAsk{Eval: e, Spend: EvalSpendTrial, Trials: c.trials, Held: c.held})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if spent := strings.HasPrefix(reason, EvalBudgetSpent+": trials_per_day"); spent != c.spent {
+			t.Errorf("%d trials, %d held: reason %q, want spent %v", c.trials, c.held, reason, c.spent)
+		}
+	}
+}
