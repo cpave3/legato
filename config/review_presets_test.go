@@ -116,6 +116,22 @@ func TestReviewPresetShapesAreRefusedWithTheirKey(t *testing.T) {
 			"presets: [{name: a, stages: {rules: [{options: {x: 1}}]}}]",
 			`review_passes.presets[0].stages.rules[0].module is required`,
 		},
+		"null module": {
+			"presets: [{name: a, stages: {rules: [null]}}]",
+			`review_passes.presets[0].stages.rules[0].module is required`,
+		},
+		"null module field": {
+			"presets: [{name: a, stages: {rules: [{module: ~}]}}]",
+			`review_passes.presets[0].stages.rules[0]: module must be a name`,
+		},
+		"number as a module": {
+			"presets: [{name: a, stages: {rules: [123]}}]",
+			`review_passes.presets[0].stages.rules[0]: want a module name or {module, options}`,
+		},
+		"number as a module field": {
+			"presets: [{name: a, stages: {rules: [{module: 123}]}}]",
+			`review_passes.presets[0].stages.rules[0]: module must be a name`,
+		},
 		"module with an unknown field": {
 			"presets: [{name: a, stages: {rules: [{module: x, option: {x: 1}}]}}]",
 			`review_passes.presets[0].stages.rules`,

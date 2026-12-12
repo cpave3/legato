@@ -928,7 +928,7 @@ review_passes:
         rules: [shape, placement, since-last-pass, rulings]
 ```
 
-A preset saved in Settings may not take the name of one in `config.yaml`. When `config.yaml` loads, Legato checks only a preset's shape: its name, its stage keys and its `extends`. Whether each module exists and takes its options is checked when presets load and when you save one.
+A preset saved in Settings may not take the name of one in `config.yaml`. When `config.yaml` loads, Legato checks only a preset's shape: its name, its stage keys and its `extends`. Whether each module exists and takes its options is not checked yet: that comes with the review preset catalog.
 
 ### Named Claude usage accounts
 

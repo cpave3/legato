@@ -87,9 +87,6 @@ type ReviewModuleRef struct {
 func (r *ReviewModuleRef) UnmarshalYAML(node *yaml.Node) error {
 	*r = ReviewModuleRef{}
 	switch node.Kind {
-	case yaml.ScalarNode:
-		r.Module = node.Value
-		return nil
 	case yaml.MappingNode:
 		for i := 0; i+1 < len(node.Content) && r.shapeErr == ""; i += 2 {
 			if err := r.field(node.Content[i].Value, node.Content[i+1]); err != nil {
@@ -98,9 +95,19 @@ func (r *ReviewModuleRef) UnmarshalYAML(node *yaml.Node) error {
 		}
 		return nil
 	default:
-		r.shapeErr = "want a module name or {module, options}"
+		if !isYAMLString(node) {
+			r.shapeErr = "want a module name or {module, options}"
+			return nil
+		}
+		r.Module = node.Value
 		return nil
 	}
+}
+
+// isYAMLString says whether node is a string, not null, a number or another
+// scalar.
+func isYAMLString(node *yaml.Node) bool {
+	return node.Kind == yaml.ScalarNode && node.ShortTag() == "!!str"
 }
 
 // field reads one field of {module, options}, noting a wrong shape in
@@ -108,7 +115,7 @@ func (r *ReviewModuleRef) UnmarshalYAML(node *yaml.Node) error {
 func (r *ReviewModuleRef) field(key string, value *yaml.Node) error {
 	switch key {
 	case "module":
-		if value.Kind != yaml.ScalarNode {
+		if !isYAMLString(value) {
 			r.shapeErr = "module must be a name"
 			return nil
 		}
