@@ -693,7 +693,8 @@ const (
 	ReviewPresetUnmetRequires ReviewPresetRefusal = "unmet_requires"
 	// ReviewPresetConflict: two of its modules conflict.
 	ReviewPresetConflict ReviewPresetRefusal = "conflict"
-	// ReviewPresetOptions: options a module does not take.
+	// ReviewPresetOptions: an option a module does not take (an unknown
+	// option: every module's schema is empty for now).
 	ReviewPresetOptions ReviewPresetRefusal = "options"
 )
 
@@ -708,6 +709,8 @@ type ReviewPresetError struct {
 	Other  ReviewModuleRef
 	// Count is how many modules a single review stage was given.
 	Count int
+	// Option is the unknown option, for ReviewPresetOptions.
+	Option string
 }
 
 func (e *ReviewPresetError) Error() string {
@@ -724,7 +727,7 @@ func (e *ReviewPresetError) Error() string {
 	case ReviewPresetConflict:
 		return prefix + fmt.Sprintf("module %s/%s conflicts with %s", e.Stage, e.Module, e.Other)
 	case ReviewPresetOptions:
-		return prefix + fmt.Sprintf("module %s/%s takes no options", e.Stage, e.Module)
+		return prefix + fmt.Sprintf("module %s/%s: unknown option %q", e.Stage, e.Module, e.Option)
 	}
 	return prefix + string(e.Reason)
 }
@@ -815,7 +818,9 @@ func (r *ReviewModuleRegistry) resolveStage(stage ReviewStage, choices []ReviewM
 			return nil, &ReviewPresetError{Reason: ReviewPresetUnknownModule, Stage: stage, Module: c.Module}
 		}
 		if len(c.Options) > 0 {
-			return nil, &ReviewPresetError{Reason: ReviewPresetOptions, Stage: stage, Module: c.Module}
+			// No module takes an option yet (ReviewOptionsSchema is empty).
+			return nil, &ReviewPresetError{Reason: ReviewPresetOptions, Stage: stage, Module: c.Module,
+				Option: slices.Sorted(maps.Keys(c.Options))[0]}
 		}
 		resolved = append(resolved, ResolvedReviewModule{ReviewModule: m, Options: map[string]any{}})
 		held[m.Ref()] = true

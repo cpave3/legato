@@ -94,11 +94,11 @@ func TestReviewPresetShapesAreRefusedWithTheirKey(t *testing.T) {
 		},
 		"reserved legato-v1": {
 			"presets: [{name: legato-v1}]",
-			`review_passes.presets[0].name "legato-v1" is a built-in preset`,
+			`review_passes.presets[0].name "legato-v1" is reserved for a built-in preset`,
 		},
 		"reserved in another case": {
 			"presets: [{name: Scoped+Nits}]",
-			`review_passes.presets[0].name "Scoped+Nits" is a built-in preset`,
+			`review_passes.presets[0].name "Scoped+Nits" is reserved for a built-in preset`,
 		},
 		"repeated name": {
 			"presets: [{name: a}, {name: A}]",

@@ -549,6 +549,10 @@ func runServeCmd(args []string) int {
 		return 1
 	}
 	defer db.Close()
+	if err := checkReviewPresetAtStart(cfg, log.Printf); err != nil {
+		fmt.Fprintf(os.Stderr, "config: %v\n", err)
+		return 1
+	}
 	// While serve runs, an upgrade waits for it to exit (upgrade_restart.go).
 	defer holdLegatoProcess(config.ResolveDataDir(cfg))()
 	// A first start with no terminal to run the wizard in, such as a
@@ -972,6 +976,10 @@ func runTUI() int {
 		}
 	}
 
+	if err := checkReviewPresetAtStart(cfg, log.Printf); err != nil {
+		fmt.Fprintf(os.Stderr, "config: %v\n", err)
+		return 1
+	}
 	workspaceDefaults, err := service.SeedAndResolveWorkspaceDefaults(context.Background(), db, cfg)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "workspaces: %v\n", err)
