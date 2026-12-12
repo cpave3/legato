@@ -224,7 +224,7 @@ func (s *ReviewPassService) stopShadowReviewer(sp shadowSubmit) {
 	if s.opts.Agents == nil || sp.card == "" {
 		return
 	}
-	card, slot := sp.card, ReviewShadowSlot(sp.row.VariantName)
+	card, slot := sp.card, ReviewShadowSlot(sp.trial.EvalName, sp.row.VariantName)
 	s.opts.Run(func() {
 		// A reviewer left running is stopped before its slot's next shadow
 		// pass starts (StartShadowPass), so a failed stop is only logged.

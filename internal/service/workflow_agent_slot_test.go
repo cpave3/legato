@@ -251,7 +251,7 @@ func TestTheEngineChecksSlotsByTheAgentServicesRules(t *testing.T) {
 	if !slices.Contains(workflowengine.ReservedSlots, SlotReviewer) {
 		t.Fatalf("reserved = %v", workflowengine.ReservedSlots)
 	}
-	for _, slot := range []string{reviewPartSlot(1, 2), reviewPartSlot(12, 12), ReviewShadowSlot("annotated"), ReviewShadowSlot("A.long_variant-name-past-the-limit")} {
+	for _, slot := range []string{reviewPartSlot(1, 2), reviewPartSlot(12, 12), ReviewShadowSlot("presets", "annotated"), ReviewShadowSlot("presets", "A.long_variant-name-past-the-limit")} {
 		if !workflowengine.ReservedSlot(slot) {
 			t.Errorf("a reviewer's slot %q is not reserved", slot)
 		}

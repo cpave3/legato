@@ -22,7 +22,7 @@ func newLiveShadowed(t *testing.T) *shadowed {
 	})
 }
 
-var shadowSlot = service.ReviewShadowSlot("annotated")
+var shadowSlot = service.ReviewShadowSlot("presets", "annotated")
 
 // shadowReviewer is the running shadow reviewer of the variant annotated.
 func (s *shadowed) shadowReviewer(t *testing.T) *store.AgentSession {

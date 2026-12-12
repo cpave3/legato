@@ -48,7 +48,7 @@ func TestAShadowReviewerIsOfferedSubmitReview(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
-	slot := service.ReviewShadowSlot("annotated")
+	slot := service.ReviewShadowSlot("presets", "annotated")
 	id, err := s.InsertAgentSessionReturningID(ctx, store.AgentSession{TaskID: "task1", Slot: slot, TmuxSession: service.AgentTmuxSession("task1", slot), Status: "running"})
 	if err != nil {
 		t.Fatal(err)

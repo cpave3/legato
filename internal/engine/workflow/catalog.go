@@ -421,9 +421,9 @@ func gateOptionsValid(value any) bool {
 // SlotNamePattern is what a named agent slot of a card must match, and
 // ReservedSlots and ReservedSlotPrefixes the named slots agent.run may not
 // take: the review loop's, its reviewer's and each review part's
-// (reviewer-<n>, LEG-1098), and each shadow reviewer's (review-shadow-<variant>,
-// LEG-1092). The agent service keeps the same rules; a test there keeps
-// them equal.
+// (reviewer-<n>, LEG-1098), and each shadow reviewer's
+// (review-shadow-<variant>-<hash>, LEG-1092). The agent service keeps the
+// same rules; a test there keeps them equal.
 const SlotNamePattern = `^[a-z][a-z0-9-]{0,31}$`
 
 var (

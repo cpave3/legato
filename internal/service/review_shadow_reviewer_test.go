@@ -10,33 +10,60 @@ import (
 	"github.com/cpave3/legato/internal/engine/store"
 )
 
-// The shadow reviewer (LEG-1092): each variant's reviewer runs in its own
-// slot, review-shadow-<variant>, on the loop's card, marked shadow, on a
-// read-only throwaway checkout at the real pass's pins.
+// The shadow reviewer (LEG-1092): each eval's variant's reviewer runs in its
+// own slot, review-shadow-<variant>-<hash>, on the loop's card, marked shadow,
+// on a read-only throwaway checkout at the real pass's pins.
 
-// A shadow reviewer's slot is a valid named slot, one per variant, and is
-// never taken for a real pass's reviewer slot (reviewer, reviewer-<n>).
+// A shadow reviewer's slot is a valid named slot, one per eval and
+// variant, and is never taken for a real pass's reviewer slot (reviewer,
+// reviewer-<n>).
 func TestAShadowReviewersSlotIsNoReviewerSlot(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("annotated-scope.", 4)
 	slots := map[string]bool{}
-	for _, variant := range []string{"annotated", "a.b_c", long, long + "x", "Scoped"} {
-		slot := ReviewShadowSlot(variant)
-		if !IsShadowReviewerSlot(slot) || IsReviewerSlot(slot) || !slotName.MatchString(slot) || slot == store.SlotMain {
-			t.Errorf("variant %q: slot %q (shadow %v, reviewer %v)", variant, slot, IsShadowReviewerSlot(slot), IsReviewerSlot(slot))
+	for _, eval := range []string{"presets", "review-presets", long} {
+		for _, variant := range []string{"annotated", "a.b_c", long, long + "x", "Scoped"} {
+			slot := ReviewShadowSlot(eval, variant)
+			if !IsShadowReviewerSlot(slot) || IsReviewerSlot(slot) || !slotName.MatchString(slot) || slot == store.SlotMain {
+				t.Errorf("eval %q variant %q: slot %q (shadow %v, reviewer %v)", eval, variant, slot, IsShadowReviewerSlot(slot), IsReviewerSlot(slot))
+			}
+			if slots[slot] {
+				t.Errorf("eval %q variant %q shares slot %q", eval, variant, slot)
+			}
+			slots[slot] = true
+			if again := ReviewShadowSlot(eval, variant); again != slot {
+				t.Errorf("eval %q variant %q: slot %q, then %q", eval, variant, slot, again)
+			}
 		}
-		if slots[slot] {
-			t.Errorf("variant %q shares slot %q", variant, slot)
-		}
-		slots[slot] = true
 	}
-	if got := ReviewShadowSlot("annotated"); got != "review-shadow-annotated" {
-		t.Errorf("slot = %q", got)
+	if got := ReviewShadowSlot("presets", "annotated"); !strings.HasPrefix(got, "review-shadow-annotated-") {
+		t.Errorf("slot = %q, want it to name the variant", got)
 	}
 	for _, slot := range []string{SlotReviewer, "reviewer-2", "", store.SlotMain, "review-shadow-"} {
 		if IsShadowReviewerSlot(slot) {
 			t.Errorf("%q is taken for a shadow reviewer's slot", slot)
 		}
+	}
+}
+
+// Two evals' variants of one name run in two slots of the card: one's
+// shadow reviewer never stops or resumes the other's.
+func TestTwoEvalsVariantsOfOneNameStartInTheirOwnSlots(t *testing.T) {
+	t.Parallel()
+	agents := &fakeShadowAgents{}
+	reviewer := NewShadowReviewer(agents)
+	first, second := shadowPassRun(1, 0), shadowPassRun(1, 0)
+	second.Trial.EvalName = "other-presets"
+	for _, run := range []ShadowPassRun{first, second} {
+		if _, err := reviewer.StartShadowPass(context.Background(), run); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(agents.killed) != 0 {
+		t.Errorf("starting the second eval's reviewer stopped %v", agents.killed)
+	}
+	if len(agents.running) != 2 {
+		t.Errorf("running = %v, want both evals' reviewers", agents.running)
 	}
 }
 
@@ -70,7 +97,7 @@ func (f *fakeShadowAgents) GetAgentSessionInSlot(_ context.Context, taskID, slot
 
 func (f *fakeShadowAgents) GetTaskResumeSessionInSlot(_ context.Context, _, slot, _ string) (*TaskResumeSession, error) {
 	f.asked++
-	if f.saved == nil || slot != ReviewShadowSlot("annotated") {
+	if f.saved == nil || slot != ReviewShadowSlot("presets", "annotated") {
 		return nil, store.ErrNotFound
 	}
 	return f.saved, nil
@@ -84,6 +111,7 @@ func (f *fakeShadowAgents) KillAgentInSlot(_ context.Context, _, slot string) er
 
 func shadowPassRun(pass, baseline int) ShadowPassRun {
 	return ShadowPassRun{Pass: store.ReviewShadowPass{ID: "rsp-1", Pass: pass, BaselinePass: baseline, VariantName: "annotated"},
+		Trial:  store.EvalTrial{ID: "trial-1", EvalName: "presets", VariantName: "annotated"},
 		TaskID: "host-1", Card: "card-1", Repo: "acme/widget", Dir: "/clones/widget",
 		Settings: ReviewPassSettings{Agent: "claude-code", Model: "opus"}, Prompt: "Review #7."}
 }
@@ -98,7 +126,7 @@ func TestAShadowReviewerStartsMarkedShadowInItsVariantsSlot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	slot := ReviewShadowSlot("annotated")
+	slot := ReviewShadowSlot("presets", "annotated")
 	if execution != "ex-"+slot || len(agents.options) != 1 || agents.spawns[0] != "card-1" {
 		t.Fatalf("execution %q, spawns %v", execution, agents.spawns)
 	}
@@ -143,7 +171,7 @@ func TestAShadowReviewerResumesOnlyAfterAPassItReviewed(t *testing.T) {
 // submission) is stopped before the next starts: the slot holds one.
 func TestAShadowReviewerLeftInItsSlotIsStoppedFirst(t *testing.T) {
 	t.Parallel()
-	slot := ReviewShadowSlot("annotated")
+	slot := ReviewShadowSlot("presets", "annotated")
 	agents := &fakeShadowAgents{running: map[string]bool{slot: true}}
 	if _, err := NewShadowReviewer(agents).StartShadowPass(context.Background(), shadowPassRun(1, 0)); err != nil {
 		t.Fatal(err)
@@ -179,7 +207,7 @@ func TestOnlyAShadowReviewerResumesAsAShadow(t *testing.T) {
 		opts.Slot, opts.SessionPolicy, opts.ResumeSessionID = slot, "resume", "conversation"
 		return (&agentSpawn{a: a, opt: opts}).checkTrial()
 	}
-	if err := resumed(ReviewShadowSlot("annotated")); err != nil {
+	if err := resumed(ReviewShadowSlot("presets", "annotated")); err != nil {
 		t.Fatalf("a shadow reviewer's resume: %v", err)
 	}
 	for _, slot := range []string{"", SlotReviewer, "triage"} {
@@ -199,7 +227,7 @@ func TestAShadowReviewerIsNoThreadOfTheCard(t *testing.T) {
 	e.task(t, "card", "")
 	for _, a := range []struct{ slot, execution, mark string }{
 		{SlotReviewer, "ex-real", ""},
-		{ReviewShadowSlot("annotated"), "ex-shadow", store.ExecutionEvalShadow},
+		{ReviewShadowSlot("presets", "annotated"), "ex-shadow", store.ExecutionEvalShadow},
 	} {
 		id, err := e.db.InsertAgentSessionReturningID(ctx, store.AgentSession{TaskID: "card", Slot: a.slot, TmuxSession: AgentTmuxSession("card", a.slot), Status: "running"})
 		if err != nil {

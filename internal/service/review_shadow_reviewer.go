@@ -12,10 +12,10 @@ import (
 )
 
 // The shadow reviewer (LEG-1092, spec LEG-1055 phase 3, decided in
-// LEG-1059): a shadow pass's reviewer is an agent in its variant's slot,
-// review-shadow-<variant>, on the loop's card, its execution marked shadow
-// (so it is an eval's, shown in no list of the operator's), on a read-only
-// throwaway checkout at the real pass's pins. It submits through
+// LEG-1059): a shadow pass's reviewer is an agent in its eval's variant's
+// slot, review-shadow-<variant>-<hash> (ReviewShadowSlot), on the loop's
+// card, its execution marked shadow (so it is an eval's, shown in no list of
+// the operator's), on a read-only throwaway checkout at the real pass's pins. It submits through
 // submit_review, which goes to its shadow pass by its execution
 // (review_shadow_submit.go), never to the real pass. Pass N+1 resumes the
 // conversation of pass N when that shadow pass captured its review; after a
@@ -29,26 +29,26 @@ const ReviewShadowSlotPrefix = "review-shadow-"
 // reviewShadowSlotMax is the longest slot name a slot may have (slotName).
 const reviewShadowSlotMax = 32
 
-// ReviewShadowSlot is a variant's shadow reviewer's slot:
-// review-shadow-<variant>, or, for a variant whose name a slot cannot carry
-// as it is (too long, or with '.', '_' or capitals), its first letters made
-// safe and a hash of the whole name, so two variants never share one.
-func ReviewShadowSlot(variant string) string {
-	slot := ReviewShadowSlotPrefix + variant
-	if slotName.MatchString(slot) {
-		return slot
-	}
-	sum := sha256.Sum256([]byte(variant))
+// ReviewShadowSlot is the slot of one eval's variant's shadow reviewer:
+// review-shadow-<variant>-<hash>, the variant's name made safe for a slot
+// (lower case, letters and digits, cut short) and 8 hex of the SHA-256 of
+// the eval's and the variant's names. Two evals with a variant of one name
+// therefore never share a slot, nor do two variants whose safe names agree.
+func ReviewShadowSlot(eval, variant string) string {
+	sum := sha256.Sum256([]byte(eval + "\x00" + variant))
 	hash := hex.EncodeToString(sum[:])[:8]
-	safe := strings.Map(func(r rune) rune {
+	safe := strings.Trim(strings.Map(func(r rune) rune {
 		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
 			return r
 		}
 		return '-'
-	}, strings.ToLower(variant))
+	}, strings.ToLower(variant)), "-")
 	room := reviewShadowSlotMax - len(ReviewShadowSlotPrefix) - len(hash) - 1
 	if len(safe) > room {
-		safe = safe[:room]
+		safe = strings.TrimRight(safe[:room], "-")
+	}
+	if safe == "" {
+		return ReviewShadowSlotPrefix + hash
 	}
 	return ReviewShadowSlotPrefix + safe + "-" + hash
 }
@@ -82,7 +82,7 @@ type agentShadowReviewer struct {
 // stopped first: only one shadow pass of a variant reviews at a time
 // (ReviewShadowSkipBusy), so it is one whose pass already ended.
 func (r agentShadowReviewer) StartShadowPass(ctx context.Context, run ShadowPassRun) (string, error) {
-	slot := ReviewShadowSlot(run.Pass.VariantName)
+	slot := ReviewShadowSlot(run.Trial.EvalName, run.Pass.VariantName)
 	if session, err := r.agents.GetAgentSessionInSlot(ctx, run.Card, slot); err == nil && session != nil {
 		if err := r.agents.KillAgentInSlot(ctx, run.Card, slot); err != nil {
 			return "", fmt.Errorf("stopping the shadow reviewer left in %s: %w", slot, err)
