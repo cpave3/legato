@@ -54,67 +54,95 @@ func (e *SettingsExplainer) Explain(ctx context.Context, key, repo, loop string)
 	if which == "" {
 		return SettingExplanation{}, fmt.Errorf("%s does not combine with other settings; explain takes %s", key, strings.Join(ExplainableKeys, " or "))
 	}
-	if repo != "" {
-		normalized, ok := config.NormalizeRepository(repo)
-		if !ok {
-			return SettingExplanation{}, fmt.Errorf("repo %q: give owner/name", repo)
-		}
-		repo = normalized
+	repo, err := normalizedRepo(repo)
+	if err != nil {
+		return SettingExplanation{}, err
 	}
 	out := SettingExplanation{Key: which, Repo: repo, Loop: loop}
-	started := config.Defaults()
+	if which == "agents.default_tool" {
+		return e.explainNewWork(ctx, out)
+	}
+	return e.explainReviewer(ctx, out)
+}
+
+func normalizedRepo(repo string) (string, error) {
+	if repo == "" {
+		return "", nil
+	}
+	normalized, ok := config.NormalizeRepository(repo)
+	if !ok {
+		return "", fmt.Errorf("repo %q: give owner/name", repo)
+	}
+	return normalized, nil
+}
+
+// started is the configuration this process started with.
+func (e *SettingsExplainer) started() *config.Config {
 	if e.opts.Started != nil {
 		if cfg := e.opts.Started(); cfg != nil {
-			started = cfg
+			return cfg
 		}
 	}
-	var handoff *store.HandoffReview
-	if which == "review_passes.reviewer" && loop != "" {
-		var loopRepo string
-		var err error
-		handoff, loopRepo, err = e.loop(ctx, loop)
-		if err != nil {
-			return SettingExplanation{}, err
-		}
-		if repo == "" {
-			out.Repo, repo = loopRepo, loopRepo
-		}
-	}
-	var sel *UsageSelection
-	if e.opts.Selection != nil {
-		s, err := e.opts.Selection(ctx, repo)
-		if err != nil {
-			return SettingExplanation{}, err
-		}
-		if s.Profile.Name != "" || s.Profile.Agent != "" || s.Profile.Reviewer != nil {
-			sel = &s
-		}
-	}
-	if repo == "" {
+	return config.Defaults()
+}
+
+// selection is the usage profile chosen for out's repository, nil for
+// none, noting when no repository was given.
+func (e *SettingsExplainer) selection(ctx context.Context, out *SettingExplanation) (*UsageSelection, error) {
+	if out.Repo == "" {
 		out.Notes = append(out.Notes, "No repository given: the usage profile is the one for work in no repository. Give repo=owner/name for a repository's.")
 	}
-	switch which {
-	case "review_passes.reviewer":
-		r := started.ReviewPasses.Reviewer
-		in := ReviewerInputs{Config: ReviewPassSettings{Agent: r.Agent, Model: r.Model, Tier: r.Tier, Account: r.Account}, Profile: sel}
-		if handoff != nil {
-			settings := loopSettings(handoff, in.Config)
-			in.Loop = &settings
+	if e.opts.Selection == nil {
+		return nil, nil
+	}
+	s, err := e.opts.Selection(ctx, out.Repo)
+	if err != nil || (s.Profile.Name == "" && s.Profile.Agent == "" && s.Profile.Reviewer == nil) {
+		return nil, err
+	}
+	return &s, nil
+}
+
+func (e *SettingsExplainer) explainReviewer(ctx context.Context, out SettingExplanation) (SettingExplanation, error) {
+	var handoff *store.HandoffReview
+	if out.Loop != "" {
+		var loopRepo string
+		var err error
+		if handoff, loopRepo, err = e.loop(ctx, out.Loop); err != nil {
+			return SettingExplanation{}, err
 		}
+		out.Repo = firstNonEmpty(out.Repo, loopRepo)
+	}
+	sel, err := e.selection(ctx, &out)
+	if err != nil {
+		return SettingExplanation{}, err
+	}
+	r := e.started().ReviewPasses.Reviewer
+	in := ReviewerInputs{Config: ReviewPassSettings{Agent: r.Agent, Model: r.Model, Tier: r.Tier, Account: r.Account}, Profile: sel}
+	if handoff == nil {
 		x := ExplainReviewer(in)
 		out.Effective, out.Candidates = x.Effective, x.Candidates
-		if handoff != nil {
-			out.Notes = append(out.Notes, e.passNote(ctx, handoff, out.Candidates)...)
-		} else {
-			out.Notes = append(out.Notes, "This is the reviewer a new loop's next pass gets; give loop=<id> for an open loop's.")
-		}
-		out.Notes = append(out.Notes, e.pending(ctx, "review_passes.reviewer.")...)
-	case "agents.default_tool":
-		x := ExplainNewWork(NewWorkInputs{Profile: sel, DefaultTool: started.Agents.DefaultTool, WorkerAgent: started.Swarm.Worker.Agent})
+		out.Notes = append(out.Notes, "This is the reviewer a new loop's next pass gets; give loop=<id> for an open loop's.")
+	} else {
+		settings := loopSettings(handoff, in.Config)
+		in.Loop = &settings
+		x := ExplainReviewer(in)
 		out.Effective, out.Candidates = x.Effective, x.Candidates
-		out.Notes = append(out.Notes, "This is for new work that names no agent tool; a swarm's roles and the Reeve choose their own.")
-		out.Notes = append(out.Notes, e.pending(ctx, "agents.default_tool", "swarm.worker.agent")...)
+		out.Notes = append(out.Notes, e.passNote(ctx, handoff, out.Candidates)...)
 	}
+	out.Notes = append(out.Notes, e.pending(ctx, "review_passes.reviewer.")...)
+	return out, nil
+}
+
+func (e *SettingsExplainer) explainNewWork(ctx context.Context, out SettingExplanation) (SettingExplanation, error) {
+	sel, err := e.selection(ctx, &out)
+	if err != nil {
+		return SettingExplanation{}, err
+	}
+	started := e.started()
+	x := ExplainNewWork(NewWorkInputs{Profile: sel, DefaultTool: started.Agents.DefaultTool, WorkerAgent: started.Swarm.Worker.Agent})
+	out.Effective, out.Candidates = x.Effective, x.Candidates
+	out.Notes = append(out.Notes, "This is for new work that names no agent tool; a swarm's roles and the Reeve choose their own.")
+	out.Notes = append(out.Notes, e.pending(ctx, "agents.default_tool", "swarm.worker.agent")...)
 	return out, nil
 }
 

@@ -416,35 +416,10 @@ func scoreHit(h SettingHit, query string, tokens []string, ref configReference) 
 		return scoreExactRef, "ref"
 	}
 	segments := searchTokens(h.Ref)
-	refLower := strings.ToLower(h.Ref)
-	title, help := strings.ToLower(h.Title), strings.ToLower(h.Help)
-	value := ""
-	if h.Kind == SettingKindField || h.Kind == SettingKindEntry || h.Kind == SettingKindSetting {
-		if raw, err := json.Marshal(h.Value); err == nil {
-			value = strings.ToLower(string(raw))
-		}
-	}
-	reference := strings.ToLower(strings.Join(ref.lines[h.Ref], "\n"))
+	fields := hitFields(h, ref)
 	total, best, bestScore := 0, "", 0
 	for _, t := range tokens {
-		score, what := 0, ""
-		for _, seg := range segments {
-			switch {
-			case seg == t && scoreSegment > score:
-				score, what = scoreSegment, "key"
-			case strings.HasPrefix(seg, t) && scorePrefix > score:
-				score, what = scorePrefix, "key"
-			}
-		}
-		for _, c := range []struct {
-			hay   string
-			score int
-			what  string
-		}{{refLower, scoreSubstring, "key"}, {title, scoreTitle, "title"}, {help, scoreHelp, "help"}, {value, scoreValue, "value"}, {reference, scoreReference, "reference"}} {
-			if c.score > score && strings.Contains(c.hay, t) {
-				score, what = c.score, c.what
-			}
-		}
+		score, what := scoreToken(t, segments, fields)
 		if score == 0 {
 			return 0, ""
 		}
@@ -454,6 +429,50 @@ func scoreHit(h SettingHit, query string, tokens []string, ref configReference) 
 		}
 	}
 	return total, best
+}
+
+// hitField is a text of a hit a word may be found in, with its weight.
+type hitField struct {
+	hay   string
+	score int
+	what  string
+}
+
+// hitFields are a hit's texts, lower-cased, best first.
+func hitFields(h SettingHit, ref configReference) []hitField {
+	value := ""
+	if h.Kind == SettingKindField || h.Kind == SettingKindEntry || h.Kind == SettingKindSetting {
+		raw, _ := json.Marshal(h.Value)
+		value = strings.ToLower(string(raw))
+	}
+	return []hitField{
+		{strings.ToLower(h.Ref), scoreSubstring, "key"}, {strings.ToLower(h.Title), scoreTitle, "title"},
+		{strings.ToLower(h.Help), scoreHelp, "help"}, {value, scoreValue, "value"},
+		{strings.ToLower(strings.Join(ref.lines[h.Ref], "\n")), scoreReference, "reference"},
+	}
+}
+
+// scoreToken is the best one word scores: a word of the key, its start,
+// then the first text that holds it.
+func scoreToken(t string, segments []string, fields []hitField) (int, string) {
+	score := 0
+	for _, seg := range segments {
+		if seg == t {
+			return scoreSegment, "key"
+		}
+		if strings.HasPrefix(seg, t) {
+			score = scorePrefix
+		}
+	}
+	if score > 0 {
+		return score, "key"
+	}
+	for _, f := range fields {
+		if strings.Contains(f.hay, t) {
+			return f.score, f.what
+		}
+	}
+	return 0, ""
 }
 
 // kindOrder breaks a tie: settings before lists, lists before entries,
@@ -521,60 +540,91 @@ type settingRef struct {
 // longest name that ref starts with is taken.
 func (s *SettingsService) parseRef(ctx context.Context, ref string) (settingRef, *SettingList, error) {
 	ref = strings.TrimSpace(ref)
-	if _, ok := config.LookupSetting(ref); ok {
-		return settingRef{Kind: SettingKindSetting, Key: ref}, nil, nil
+	if r, ok, err := plainRef(ref); ok || err != nil {
+		return r, nil, err
 	}
-	if slices.Contains(config.FileOnlySettings(), ref) {
-		return settingRef{Kind: SettingKindFileOnly, Key: ref}, nil, nil
-	}
-	if slices.Contains(tabledListKeys(), ref) {
-		return settingRef{}, nil, fmt.Errorf("%s is kept in a table of its own: change it on its Settings page or its own route", ref)
-	}
-	if strings.HasPrefix(ref, "explain:") {
-		return settingRef{}, nil, fmt.Errorf("%s is not a setting: explain %s", ref, strings.TrimPrefix(ref, "explain:"))
-	}
-	var list *config.EntryList
-	for _, l := range config.EntryListDefs() {
-		if ref == l.Key || strings.HasPrefix(ref, l.Key+"/") {
-			if list == nil || len(l.Key) > len(list.Key) {
-				l := l
-				list = &l
-			}
-		}
-	}
-	if list == nil {
+	list, ok := entryListOf(ref)
+	if !ok {
 		return settingRef{}, nil, fmt.Errorf("%s: %w", ref, config.ErrUnknownSetting)
 	}
-	lists, err := s.Lists(ctx)
+	entries, err := s.listNamed(ctx, list.Key)
 	if err != nil {
 		return settingRef{}, nil, err
 	}
-	var entries *SettingList
-	for i := range lists {
-		if lists[i].Key == list.Key {
-			entries = &lists[i]
+	if ref == list.Key {
+		return settingRef{Kind: SettingKindList, Key: list.Key, List: list}, entries, nil
+	}
+	return entryRef(list, strings.TrimPrefix(ref, list.Key+"/"), entries), entries, nil
+}
+
+// plainRef is a ref that names no list: a setting, a file-only setting, or
+// one this tool refuses with why.
+func plainRef(ref string) (settingRef, bool, error) {
+	switch {
+	case isRegistered(ref):
+		return settingRef{Kind: SettingKindSetting, Key: ref}, true, nil
+	case slices.Contains(config.FileOnlySettings(), ref):
+		return settingRef{Kind: SettingKindFileOnly, Key: ref}, true, nil
+	case slices.Contains(tabledListKeys(), ref):
+		return settingRef{}, false, fmt.Errorf("%s is kept in a table of its own: change it on its Settings page or its own route", ref)
+	case strings.HasPrefix(ref, "explain:"):
+		return settingRef{}, false, fmt.Errorf("%s is not a setting: explain %s", ref, strings.TrimPrefix(ref, "explain:"))
+	}
+	return settingRef{}, false, nil
+}
+
+func isRegistered(key string) bool {
+	_, ok := config.LookupSetting(key)
+	return ok
+}
+
+// entryListOf is the list ref is or is inside: the longest list key it
+// starts with.
+func entryListOf(ref string) (config.EntryList, bool) {
+	var found config.EntryList
+	for _, l := range config.EntryListDefs() {
+		if (ref == l.Key || strings.HasPrefix(ref, l.Key+"/")) && len(l.Key) > len(found.Key) {
+			found = l
 		}
 	}
-	if ref == list.Key {
-		return settingRef{Kind: SettingKindList, Key: list.Key, List: *list}, entries, nil
+	return found, found.Key != ""
+}
+
+// listNamed is one list with its entries.
+func (s *SettingsService) listNamed(ctx context.Context, key string) (*SettingList, error) {
+	lists, err := s.Lists(ctx)
+	if err != nil {
+		return nil, err
 	}
-	rest := strings.TrimPrefix(ref, list.Key+"/")
-	out := settingRef{Kind: SettingKindEntry, Key: list.Key, List: *list, Entry: rest}
+	for i := range lists {
+		if lists[i].Key == key {
+			return &lists[i], nil
+		}
+	}
+	return nil, nil
+}
+
+// entryRef splits what follows a list's key: an entry's name, or the
+// longest entry name followed by .field.
+func entryRef(list config.EntryList, rest string, entries *SettingList) settingRef {
+	out := settingRef{Kind: SettingKindEntry, Key: list.Key, List: list, Entry: rest}
+	if entries == nil {
+		return out
+	}
 	best := ""
-	if entries != nil {
-		for _, e := range entries.Entries {
-			switch {
-			case strings.EqualFold(e.Name, rest):
-				return settingRef{Kind: SettingKindEntry, Key: list.Key, List: *list, Entry: e.Name}, entries, nil
-			case len(rest) > len(e.Name) && strings.EqualFold(rest[:len(e.Name)], e.Name) && rest[len(e.Name)] == '.' && len(e.Name) > len(best):
-				best = e.Name
-			}
+	for _, e := range entries.Entries {
+		if strings.EqualFold(e.Name, rest) {
+			out.Entry = e.Name
+			return out
+		}
+		if len(e.Name) > len(best) && strings.HasPrefix(strings.ToLower(rest), strings.ToLower(e.Name)+".") {
+			best = e.Name
 		}
 	}
 	if best != "" {
 		out.Kind, out.Entry, out.Field = SettingKindField, best, rest[len(best)+1:]
 	}
-	return out, entries, nil
+	return out
 }
 
 // Describe is one reference in full: a setting's key, a list's key, a
@@ -584,23 +634,14 @@ func (s *SettingsService) Describe(ctx context.Context, ref string) (SettingDeta
 	if err != nil {
 		return SettingDetail{}, err
 	}
-	refs := s.configReference()
 	cfg, err := s.load()
 	if err != nil {
 		return SettingDetail{}, err
 	}
+	refs := s.configReference()
 	switch r.Kind {
 	case SettingKindSetting:
-		v, err := s.Get(ctx, r.Key)
-		if err != nil {
-			return SettingDetail{}, err
-		}
-		d := SettingDetail{SettingHit: settingHit(v, cfg, refs), ValueKind: string(v.Kind), Enum: v.Enum,
-			Default: redactSettingValue(v.Setting, v.Default), Explain: explainKeyFor(r.Key)}
-		if v.HasStartedValue() {
-			d.StartedValue = redactSettingValue(v.Setting, v.StartedValue)
-		}
-		return d, nil
+		return s.describeSetting(ctx, r.Key, cfg, refs)
 	case SettingKindFileOnly:
 		values, err := s.FileOnlyValues(ctx)
 		if err != nil {
@@ -614,28 +655,51 @@ func (s *SettingsService) Describe(ctx context.Context, ref string) (SettingDeta
 		}
 		return d, nil
 	}
-	var entry *SettingEntryValue
-	if entries != nil {
-		for i := range entries.Entries {
-			if strings.EqualFold(entries.Entries[i].Name, r.Entry) {
-				entry = &entries.Entries[i]
-			}
-		}
+	return describeEntry(r, entries, cfg, refs)
+}
+
+func (s *SettingsService) describeSetting(ctx context.Context, key string, cfg *config.Config, refs configReference) (SettingDetail, error) {
+	v, err := s.Get(ctx, key)
+	if err != nil {
+		return SettingDetail{}, err
 	}
+	d := SettingDetail{SettingHit: settingHit(v, cfg, refs), ValueKind: string(v.Kind), Enum: v.Enum,
+		Default: redactSettingValue(v.Setting, v.Default), Explain: explainKeyFor(key)}
+	if v.HasStartedValue() {
+		d.StartedValue = redactSettingValue(v.Setting, v.StartedValue)
+	}
+	return d, nil
+}
+
+// describeEntry is an entry in full, or a field inside it.
+func describeEntry(r settingRef, entries *SettingList, cfg *config.Config, refs configReference) (SettingDetail, error) {
+	entry := findEntry(entries, r.Entry)
 	if entry == nil {
 		return SettingDetail{}, fmt.Errorf("%s has no entry %q: %w", r.Key, r.Entry, config.ErrUnknownSetting)
 	}
 	hit := entryHit(*entries, *entry, cfg, refs)
 	d := SettingDetail{SettingHit: hit, Fields: config.EntryFields(r.Key), Explain: explainKeyFor(r.Key + "/" + r.Field)}
-	if r.Kind == SettingKindField {
-		v, ok := fieldValue(hit.Value, r.Field)
-		d.Ref, d.Kind, d.Title, d.Value = hit.Ref+"."+r.Field, SettingKindField, hit.Title+": "+r.Field, v
-		if !ok {
-			d.Value = nil
-			d.Help = "Not set in this entry."
-		}
+	if r.Kind != SettingKindField {
+		return d, nil
+	}
+	v, ok := fieldValue(hit.Value, r.Field)
+	d.Ref, d.Kind, d.Title, d.Value = hit.Ref+"."+r.Field, SettingKindField, hit.Title+": "+r.Field, v
+	if !ok {
+		d.Help = "Not set in this entry."
 	}
 	return d, nil
+}
+
+func findEntry(entries *SettingList, name string) *SettingEntryValue {
+	if entries == nil {
+		return nil
+	}
+	for i := range entries.Entries {
+		if strings.EqualFold(entries.Entries[i].Name, name) {
+			return &entries.Entries[i]
+		}
+	}
+	return nil
 }
 
 // fieldValue reads a dotted field from a JSON-shaped value.
