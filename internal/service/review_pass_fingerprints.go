@@ -42,7 +42,8 @@ func (s *ReviewPassService) pinBase(ctx context.Context, l ReviewLoop, dir strin
 }
 
 // recordFingerprints reads and records the fingerprints of a pass already
-// written (a carried pass's): pinFingerprints then storeFingerprints.
+// written (a carried pass's, or one whose Baseline module reads none):
+// pinFingerprints then storeFingerprints.
 func (s *ReviewPassService) recordFingerprints(ctx context.Context, l ReviewLoop, dir string, pass int, pinned []store.HandoffReviewPR) {
 	if rows, ok := s.pinFingerprints(ctx, l, dir, pass, pinned); ok {
 		s.storeFingerprints(ctx, l, pass, rows)
@@ -50,8 +51,9 @@ func (s *ReviewPassService) recordFingerprints(ctx context.Context, l ReviewLoop
 }
 
 // pinFingerprints are the patch ID of every file each pinned pull request
-// changes from its base SHA, which the pass records and the Baseline stage
-// is given (LEG-1097); false when the checkout reads none. A failure is
+// changes from its base SHA, which the pass records and, when its Baseline
+// module is a ReviewFingerprintReader, gives Baseline before the pass is
+// written (LEG-1097); false when the checkout reads none. A failure is
 // logged and the pass goes on: a pull request that could not be read is
 // left out rather than failing the others.
 func (s *ReviewPassService) pinFingerprints(ctx context.Context, l ReviewLoop, dir string, pass int, pinned []store.HandoffReviewPR) ([]store.ReviewPassFingerprint, bool) {

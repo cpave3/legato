@@ -190,7 +190,8 @@ type ReviewBaselineInput struct {
 	Passes []store.HandoffReviewPass
 	// Fingerprints are this pass's files by patch ID, each pull request's
 	// against its base SHA, as the pass records them (LEG-1096); none of
-	// a pull request the checkout could not read.
+	// a pull request the checkout could not read, and none at all unless
+	// the module is a ReviewFingerprintReader.
 	Fingerprints []store.ReviewPassFingerprint
 	// Recorded reads what an earlier pass recorded; nil reads nothing.
 	Recorded ReviewPassRecords
@@ -257,6 +258,22 @@ func (b ReviewBaseline) changedFile(pr int, path string) bool {
 // ReviewBaseliner is the Baseline module.
 type ReviewBaseliner interface {
 	Baseline(ctx context.Context, in ReviewBaselineInput) (ReviewBaseline, error)
+}
+
+// ReviewFingerprintReader is a Baseline module that compares this pass's
+// fingerprints (ReviewBaselineInput.Fingerprints): a pass under it reads
+// them before its row is written, to give them to Baseline. A pass under
+// any other reads them only once its row is written, so a start refused
+// runs no git for them, and its Baseline is given none.
+type ReviewFingerprintReader interface {
+	ReadsFingerprints()
+}
+
+// baselineReadsFingerprints says whether a preset's Baseline module is a
+// ReviewFingerprintReader.
+func baselineReadsFingerprints(preset ResolvedReviewPreset) bool {
+	_, ok := preset.Module(ReviewBaselineStage).Impl.(ReviewFingerprintReader)
+	return ok
 }
 
 // ---- Widening (list) ----

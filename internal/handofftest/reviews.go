@@ -878,6 +878,16 @@ type FakeCheckout struct {
 	unreadable map[string]bool
 	// fingerprints are patch IDs Fingerprint set, head -> path -> ID.
 	fingerprints map[string]map[string]string
+	// onFingerprints, when set, is called as Fingerprints is, with the
+	// head, outside the lock.
+	onFingerprints func(head string)
+}
+
+// OnFingerprints calls fn whenever a pass reads head's fingerprints.
+func (f *FakeCheckout) OnFingerprints(fn func(head string)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.onFingerprints = fn
 }
 
 // RebaseOnly records that the push from old to now only rebased: every
@@ -1032,6 +1042,12 @@ func (f *FakeCheckout) Fingerprint(head, path, id string) {
 // Fingerprints are the files Change or Fingerprint recorded at head,
 // sorted, each with the ID Fingerprint gave it, else "<head>:<path>".
 func (f *FakeCheckout) Fingerprints(_ context.Context, _, _, head string) ([]reviewscope.FileFingerprint, error) {
+	f.mu.Lock()
+	on := f.onFingerprints
+	f.mu.Unlock()
+	if on != nil {
+		on(head)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	ids := map[string]string{}

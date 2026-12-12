@@ -18,6 +18,10 @@ import (
 // from one that only moved the base. No built-in preset holds it yet.
 type fingerprintsBaseline struct{}
 
+// ReadsFingerprints makes it a ReviewFingerprintReader: the pass reads
+// its fingerprints before Baseline.
+func (fingerprintsBaseline) ReadsFingerprints() {}
+
 func (fingerprintsBaseline) Baseline(ctx context.Context, in ReviewBaselineInput) (ReviewBaseline, error) {
 	out := ReviewBaseline{Pass: lastPostedBefore(in.Passes, in.Pass)}
 	if out.Pass == 0 || in.Recorded == nil {
