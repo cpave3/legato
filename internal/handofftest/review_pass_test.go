@@ -36,6 +36,13 @@ func newReviewedWith(t *testing.T, opts ReviewPassOptions, gh *FakeGitHub) revie
 // name, GitHub repositories and review passes are the harness's).
 func newReviewedOn(t *testing.T, wopts WorkerOptions, gh *FakeGitHub) reviewed {
 	t.Helper()
+	return newReviewedHandoff(t, wopts, gh, nil)
+}
+
+// newReviewedHandoff is newReviewedOn with the main's review override on
+// the Hand off call (none when nil).
+func newReviewedHandoff(t *testing.T, wopts WorkerOptions, gh *FakeGitHub, review *service.ReviewPassOverride) reviewed {
+	t.Helper()
 	ctx := context.Background()
 	wopts.Name, wopts.GitHubRepositories = "vm-1", []string{"acme/*"}
 	worker := StartWorker(t, wopts)
@@ -46,7 +53,7 @@ func newReviewedOn(t *testing.T, wopts WorkerOptions, gh *FakeGitHub) reviewed {
 	paired := Pair(t, main, worker)
 	taskID, _ := localTask(t, main, "Fix the flaky login test", "", "")
 	away, err := main.Handoffs.HandOff(ctx, service.TaskHandoffRequest{TaskID: taskID, Worker: paired.InstanceID,
-		Purpose: service.HandoffMakeChange, Repo: "acme/widget", AgentKind: "claude-code"})
+		Purpose: service.HandoffMakeChange, Repo: "acme/widget", AgentKind: "claude-code", Review: review})
 	if err != nil {
 		t.Fatal(err)
 	}

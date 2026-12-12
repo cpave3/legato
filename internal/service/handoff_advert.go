@@ -23,6 +23,10 @@ const (
 	// HandoffFeatureReviewOverride: a handoff may override the worker's
 	// review passes (review).
 	HandoffFeatureReviewOverride = "review_override"
+	// HandoffFeatureReviewPreset: a handoff's review override may name one
+	// of the worker's review presets (review.preset), and its advert lists
+	// them.
+	HandoffFeatureReviewPreset = "review_preset"
 	// HandoffFeatureReturn: Return, Recall and Archive bring a task back.
 	HandoffFeatureReturn = "return"
 	// HandoffFeatureDrop: Drop, Leave and Take back.
@@ -45,7 +49,7 @@ const (
 func HandoffFeatures() []string {
 	return []string{
 		HandoffFeatureAccount, HandoffFeatureBase, HandoffFeatureCapabilities, HandoffFeatureDrop, HandoffFeatureEvents, HandoffFeatureManagedHooks, HandoffFeaturePushedBranch,
-		HandoffFeatureReturn, HandoffFeatureReviewOverride, HandoffFeatureTicket, HandoffFeatureWorkflow,
+		HandoffFeatureReturn, HandoffFeatureReviewOverride, HandoffFeatureReviewPreset, HandoffFeatureTicket, HandoffFeatureWorkflow,
 	}
 }
 

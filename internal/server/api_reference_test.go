@@ -25,7 +25,7 @@ func TestTheAPIReferenceAnswersTheEverydayQuestions(t *testing.T) {
 		"| `POST` | `/api/approvals/{id}/decision` | never | Decide an approval request |",
 		"| Hand a task to a worker, with its review passes | `POST /api/tasks/<id>/handoff` | `{\"worker\": \"<instance_id>\"",
 		"| Read what a worker's review passes can do | `GET /api/settings/workers/<instance_id>/review-passes` |",
-		"\"review\": {\"enabled\": true, \"agent\": \"codex\", \"model\": \"…\", \"tier\": \"…\", \"skill\": \"…\", \"max_passes\": 3}",
+		"\"review\": {\"enabled\": true, \"agent\": \"codex\", \"model\": \"…\", \"tier\": \"…\", \"skill\": \"…\", \"max_passes\": 3, \"preset\": \"…\"}",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the API page lacks %q", want)
