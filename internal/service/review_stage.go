@@ -21,9 +21,8 @@ import (
 // review module is one way of doing a stage's part; a review preset is a
 // named, versioned choice of a module and its options for every stage.
 //
-// Nothing in the review loop uses these yet: later tickets move today's
-// review pass behind them as the legato-v1 modules (review_v1_*.go), and
-// freeze a loop's preset when it opens.
+// The review pass runs through them: today's behaviour is the legato-v1
+// modules (review_v1_*.go), and a loop freezes its preset when it opens.
 //
 // What a loop reviews is not a review stage: the loop's caller and its
 // scope input decide it, and a preset never overrides it.
