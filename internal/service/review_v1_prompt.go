@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/cpave3/legato/internal/engine/store"
 )
 
 // legato-v1's Prompt sections (LEG-1068): today's reviewer brief, one
@@ -127,6 +129,12 @@ func changedSinceBrief(b *strings.Builder, in ReviewPromptInput) {
 		return
 	}
 	since := in.Baseline.Pass
+	if !slices.ContainsFunc(in.Layers, func(pr store.HandoffReviewPR) bool {
+		return slices.ContainsFunc(in.Baseline.Changed, func(c ReviewChangedFiles) bool { return c.PR == pr.Number })
+	}) {
+		fmt.Fprintf(b, "\n### Files changed since pass %d\n\nLegato could not compare the files of any pull request with pass %d's: one pass or the other recorded no fingerprints of them. Use the diff since the heads above.\n", since, since)
+		return
+	}
 	fmt.Fprintf(b, "\n### Files changed since pass %d\n\nLegato compared each file's patch against its base with pass %d's. These changed: `new` when the pull request did not change the file then, `changed` when its patch differs, `gone` when it no longer changes it. A file not listed has the patch it had at pass %d; only its base may have moved. You may still read anything, and a blocking finding anywhere in a listed file is on what changed.\n\n", since, since, since)
 	for _, pr := range in.Layers {
 		i := slices.IndexFunc(in.Baseline.Changed, func(c ReviewChangedFiles) bool { return c.PR == pr.Number })

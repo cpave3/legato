@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // fakePassRecords are what earlier passes recorded: their pull requests
@@ -65,7 +67,7 @@ func TestFingerprintsCountsAFileChangedWhenItsPatchIsNewDiffersOrHasGone(t *test
 		// A pull request pass 2 did not pin is new in full.
 		{PR: 8, Files: []ReviewChangedFile{{Path: "x.go", Reason: ReviewChangedNew}}},
 		// #9: pass 2 recorded none of it, so nothing is known.
-	}}
+	}, Uncompared: []int{9}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("baseline = %+v\nwant       %+v", got, want)
 	}
@@ -167,5 +169,65 @@ func TestAPassReviewsSinceItsManifestsChangedSetUnlessWidened(t *testing.T) {
 		Widening: ReviewManifestWidening{Full: true, Reasons: []ReviewManifestReason{{Module: "base-moved", Reason: "r"}}}})
 	if since, w := reviewedSince(pass, nil); !reflect.DeepEqual(since, ReviewBaseline{}) || !w.Full {
 		t.Fatalf("widened: since = %+v, %+v", since, w)
+	}
+}
+
+// When no layer can be compared (a baseline pass from before LEG-1096
+// recorded none), the module still gives a changed set, empty, and names
+// every layer it could not compare: the prompt says so, and the manifest
+// is told apart from legato-v1's.
+func TestFingerprintsNamesEveryLayerItCouldNotCompare(t *testing.T) {
+	t.Parallel()
+	in := fingerprintsBaselineFixture()
+	in.Recorded = fakePassRecords{prs: map[int][]store.HandoffReviewPR{2: {{Number: 7}, {Number: 8}, {Number: 9}}}}
+	got, err := fingerprintsBaseline{}.Baseline(context.Background(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Changed == nil || len(got.Changed) != 0 || !reflect.DeepEqual(got.Uncompared, []int{7, 8, 9}) {
+		t.Fatalf("baseline = %+v; want an empty changed set and #7, #8, #9 not compared", got)
+	}
+	m := NewReviewPassService(storetest.New(t), ReviewPassOptions{}).startManifest(context.Background(), legatoV1Resolved(), "loop-1", passSkip{}, reviewPassPlan{Baseline: got})
+	b, err := json.Marshal(m.Baseline)
+	if err != nil || !strings.Contains(string(b), `"uncompared":[7,8,9]`) {
+		t.Fatalf("manifest baseline = %s, %v", b, err)
+	}
+	pass := store.HandoffReviewPass{Pass: 3, BaselinePass: &got.Pass, Manifest: ptr(func() string { s, _ := json.Marshal(m); return string(s) }())}
+	since, _ := reviewedSince(pass, nil)
+	if since.Changed == nil || !reflect.DeepEqual(since.Uncompared, []int{7, 8, 9}) {
+		t.Fatalf("read back = %+v", since)
+	}
+	prompt := reviewPromptFixture(ReviewStageInput{Loop: ReviewLoop{TaskID: "loop-1"}, Pass: 3})
+	prompt.Baseline = since
+	if s := v1SinceLastPass(prompt); !strings.Contains(s, "Legato could not compare the files of any pull request with pass 2's") {
+		t.Errorf("prompt does not say nothing was compared:\n%s", s)
+	}
+}
+
+// A layer whose diff is empty was compared, with no file: its fingerprints
+// say so, and against a baseline pass that changed files they are gone.
+func TestALayerWithAnEmptyDiffIsComparedWithNoFiles(t *testing.T) {
+	t.Parallel()
+	pr := store.HandoffReviewPR{Number: 7, BaseSHA: "b", HeadSHA: "h"}
+	empty := fingerprintRows(pr, nil)
+	in := ReviewBaselineInput{
+		ReviewStageInput: ReviewStageInput{Loop: ReviewLoop{TaskID: "loop-1"}, Pass: 3, Layers: []store.HandoffReviewPR{{Number: 7}, {Number: 8}}},
+		Passes:           []store.HandoffReviewPass{{Pass: 2, State: ReviewPassPosted}},
+		Fingerprints:     append(slices.Clone(empty), fingerprintRows(store.HandoffReviewPR{Number: 8}, nil)...),
+		Recorded: fakePassRecords{
+			prs:          map[int][]store.HandoffReviewPR{2: {{Number: 7}, {Number: 8}}},
+			fingerprints: map[int][]store.ReviewPassFingerprint{2: append([]store.ReviewPassFingerprint{fp(7, "a.go", "x")}, fingerprintRows(store.HandoffReviewPR{Number: 8}, nil)...)},
+		},
+	}
+	got, err := fingerprintsBaseline{}.Baseline(context.Background(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := ReviewBaseline{Pass: 2, Changed: []ReviewChangedFiles{
+		{PR: 7, Files: []ReviewChangedFile{{Path: "a.go", Reason: ReviewChangedGone}}},
+		{PR: 8, Files: []ReviewChangedFile{}},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("baseline = %+v\nwant       %+v", got, want)
 	}
 }

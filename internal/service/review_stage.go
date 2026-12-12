@@ -212,9 +212,14 @@ type ReviewBaseline struct {
 	// Changed are the files that changed since that pass by fingerprint,
 	// by pull request (the fingerprints module, LEG-1097): the pass's
 	// prompt lists them, and a blocking finding anywhere in one is on what
-	// changed. A pull request not listed was not compared. Nil when the
-	// Baseline module compares no fingerprints (legato-v1's).
+	// changed. A pull request not listed was not compared; empty, not nil,
+	// when none was. Nil when the Baseline module compares no fingerprints
+	// (legato-v1's).
 	Changed []ReviewChangedFiles `json:"changed,omitempty"`
+	// Uncompared are the pull requests the module could not compare, in
+	// layer order: this pass, or the baseline pass that pinned it,
+	// recorded no fingerprints of it.
+	Uncompared []int `json:"uncompared,omitempty"`
 }
 
 // ReviewChangedFiles are one pull request's files that changed since the

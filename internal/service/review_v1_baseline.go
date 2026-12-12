@@ -68,7 +68,11 @@ func reviewedSince(pass store.HandoffReviewPass, passes []store.HandoffReviewPas
 	}
 	since := ReviewBaseline{Pass: recordedBaseline(pass, passes)}
 	if m != nil && m.Baseline.Pass == since.Pass {
-		since.Changed = m.Baseline.Changed
+		since.Changed, since.Uncompared = m.Baseline.Changed, m.Baseline.Uncompared
+		if since.Changed == nil && len(since.Uncompared) > 0 {
+			// It compared none: an empty set, so the prompt says so.
+			since.Changed = []ReviewChangedFiles{}
+		}
 	}
 	return since, ReviewWidening{}
 }

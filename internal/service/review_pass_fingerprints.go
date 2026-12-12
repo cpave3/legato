@@ -85,7 +85,14 @@ func (s *ReviewPassService) storeFingerprints(ctx context.Context, l ReviewLoop,
 	}
 }
 
+// fingerprintRows are a pull request's fingerprints as the pass records
+// them. A pull request read with no changed file (an empty diff) is one
+// row with no path, so a later pass tells it from one never read: it was
+// compared, with no file.
 func fingerprintRows(pr store.HandoffReviewPR, files []reviewscope.FileFingerprint) []store.ReviewPassFingerprint {
+	if len(files) == 0 {
+		return []store.ReviewPassFingerprint{{PR: pr.Number, BaseSHA: pr.BaseSHA, HeadSHA: pr.HeadSHA}}
+	}
 	rows := make([]store.ReviewPassFingerprint, 0, len(files))
 	for _, f := range files {
 		rows = append(rows, store.ReviewPassFingerprint{PR: pr.Number, BaseSHA: pr.BaseSHA, HeadSHA: pr.HeadSHA,
