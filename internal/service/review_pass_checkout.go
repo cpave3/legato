@@ -149,35 +149,35 @@ func (c GitReviewCheckout) Lines(ctx context.Context, dir, sha, path string) (in
 }
 
 // Numstat reads git diff --numstat between the commits (renames as a
-// deletion and an addition), and which files the diff deletes.
+// deletion and an addition), and which files the diff adds and deletes.
 func (c GitReviewCheckout) Numstat(ctx context.Context, dir, from, to string) ([]FileStat, error) {
 	out, err := c.git(ctx, dir, "-c", "core.quotePath=false", "diff", "--no-renames", "--numstat", "--no-color", "--no-ext-diff", from, to)
 	if err != nil {
 		return nil, err
 	}
-	removed, err := c.git(ctx, dir, "-c", "core.quotePath=false", "diff", "--no-renames", "--name-only", "--diff-filter=D", "--no-color", "--no-ext-diff", from, to)
+	statuses, err := c.git(ctx, dir, "-c", "core.quotePath=false", "diff", "--no-renames", "--name-status", "--diff-filter=AD", "--no-color", "--no-ext-diff", from, to)
 	if err != nil {
 		return nil, err
 	}
-	gone := map[string]bool{}
-	for _, path := range strings.Split(removed, "\n") {
-		if path = strings.TrimSpace(path); path != "" {
-			gone[path] = true
+	status := map[string]string{}
+	for _, line := range strings.Split(statuses, "\n") {
+		if code, path, ok := strings.Cut(line, "\t"); ok && path != "" {
+			status[path] = strings.TrimSpace(code)
 		}
 	}
-	return parseNumstat(out, gone), nil
+	return parseNumstat(out, status), nil
 }
 
 // parseNumstat reads git diff --numstat's lines: added, deleted, path ("-"
-// for a binary file's counts).
-func parseNumstat(out string, removed map[string]bool) []FileStat {
+// for a binary file's counts); status is git's A or D by path.
+func parseNumstat(out string, status map[string]string) []FileStat {
 	var stats []FileStat
 	for _, line := range strings.Split(out, "\n") {
 		fields := strings.SplitN(line, "\t", 3)
 		if len(fields) != 3 {
 			continue
 		}
-		stat := FileStat{Path: fields[2], Removed: removed[fields[2]]}
+		stat := FileStat{Path: fields[2], Removed: status[fields[2]] == "D", Created: status[fields[2]] == "A"}
 		if fields[0] == "-" || fields[1] == "-" {
 			stat.Binary = true
 		} else {

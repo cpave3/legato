@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"sort"
 	"strings"
 
 	"github.com/cpave3/legato/internal/engine/store"
@@ -33,7 +32,8 @@ type ReviewPassManifest struct {
 	Skip          ReviewManifestSkip          `json:"skip"`
 	Baseline      ReviewManifestBaseline      `json:"baseline"`
 	Widening      ReviewManifestWidening      `json:"widening"`
-	// Files are the File annotators' tags by path (none with legato-v1).
+	// Files are every file of each layer's diff as the File annotators
+	// classified it (none with legato-v1, which has no annotators).
 	Files     []ReviewManifestFile  `json:"files"`
 	Partition []ReviewManifestGroup `json:"partition"`
 	Prompt    ReviewManifestPrompt  `json:"prompt"`
@@ -96,16 +96,22 @@ type ReviewManifestReason struct {
 	Reason string `json:"reason"`
 }
 
-// ReviewManifestFile is one file a File annotator tagged. Status, the
-// lines and the class come with the annotators of phase 2.
+// ReviewManifestFile is one file of a layer's diff (ReviewFile, which it
+// converts from: the two keep the same fields): its pull request, path,
+// status (added, modified, deleted), lines added and deleted, whether it
+// is binary and changed since the baseline pass, and its class (review
+// or skim), tags and reasons, each reason naming its module.
 type ReviewManifestFile struct {
-	Path    string   `json:"path"`
-	Status  string   `json:"status,omitempty"`
-	Added   int      `json:"added,omitempty"`
-	Deleted int      `json:"deleted,omitempty"`
-	Class   string   `json:"class,omitempty"`
-	Tags    []string `json:"tags"`
-	Reasons []string `json:"reasons,omitempty"`
+	PR                   int      `json:"pr"`
+	Path                 string   `json:"path"`
+	Status               string   `json:"status"`
+	Added                int      `json:"added"`
+	Deleted              int      `json:"deleted"`
+	Binary               bool     `json:"binary,omitempty"`
+	ChangedSinceBaseline bool     `json:"changed_since_baseline"`
+	Class                string   `json:"class"`
+	Tags                 []string `json:"tags"`
+	Reasons              []string `json:"reasons"`
 }
 
 // ReviewManifestGroup is one reviewer's share: its pull requests and
@@ -179,14 +185,7 @@ func (s *ReviewPassService) startManifest(ctx context.Context, preset ResolvedRe
 	m.Baseline = ReviewManifestBaseline{Pass: plan.Baseline.Pass, Module: preset.Module(ReviewBaselineStage).Name}
 	m.Widening.Full = plan.Widening.Full
 	m.Widening.Reasons = append(m.Widening.Reasons, plan.WideningReasons...)
-	paths := make([]string, 0, len(plan.Files))
-	for path := range plan.Files {
-		paths = append(paths, path)
-	}
-	sort.Strings(paths)
-	for _, path := range paths {
-		m.Files = append(m.Files, ReviewManifestFile{Path: path, Tags: plan.Files[path]})
-	}
+	m.Files = append(m.Files, manifestFiles(plan.Files)...)
 	group := ReviewManifestGroup{Group: plan.Group.Name, PRs: plan.Group.PRs, Paths: plan.Group.Files}
 	if group.PRs == nil {
 		group.PRs = []int{}

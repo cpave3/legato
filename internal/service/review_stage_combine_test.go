@@ -39,18 +39,6 @@ func TestAPassIsFullWhenAnyWideningModuleWidensIt(t *testing.T) {
 	}
 }
 
-func TestFileAnnotationsAreUnionedAndReviewBeatsSkim(t *testing.T) {
-	t.Parallel()
-	got := combineReviewFileAnnotations([]ReviewFileAnnotations{
-		{"a.go": {"skim", "generated"}, "b.go": {"skim"}},
-		{"a.go": {"review", "generated"}, "c.go": {"tests"}},
-	})
-	want := ReviewFileAnnotations{"a.go": {"generated", "review"}, "b.go": {"skim"}, "c.go": {"tests"}}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %v, want %v", got, want)
-	}
-}
-
 func TestPromptSectionsAreJoinedInOrder(t *testing.T) {
 	t.Parallel()
 	if got := combineReviewPromptSections([]string{"# Pass\n\n", "", "Role.\n"}); got != "# Pass\n\nRole.\n" {

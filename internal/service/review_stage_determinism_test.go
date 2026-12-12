@@ -39,7 +39,7 @@ func reviewDeterminismFixture() reviewStageFixture {
 		Skip:       reviewSkipFixture(base),
 		Baseline:   ReviewBaselineInput{ReviewStageInput: base, Passes: []store.HandoffReviewPass{{Pass: 1, State: ReviewPassPosted}, {Pass: 2, State: ReviewPassReviewing}}},
 		Widening:   ReviewWideningInput{ReviewStageInput: base, Baseline: ReviewBaseline{Pass: 1}},
-		Files:      ReviewFileInput{ReviewStageInput: base, Baseline: ReviewBaseline{Pass: 1}},
+		Files:      reviewFilesFixture(base),
 		Partition:  ReviewPartitionInput{ReviewStageInput: withLayers(base, 12, 13)},
 		Prompt:     reviewPromptFixture(base),
 		Runner:     ReviewRunnerInput{ReviewStageInput: base, Group: ReviewGroup{Name: "all"}, Brief: "# Review pass 2\n"},
@@ -47,6 +47,22 @@ func reviewDeterminismFixture() reviewStageFixture {
 		Findings:   ReviewFindingsInput{ReviewStageInput: base},
 		Publish:    ReviewPublishInput{ReviewStageInput: base},
 	}
+}
+
+// reviewFilesFixture is a File annotators input with something for every
+// built-in annotator to say: a lockfile, a binary, a generated file by
+// .gitattributes, a migration, a large file and a plain one, in two
+// layers.
+func reviewFilesFixture(base ReviewStageInput) ReviewFileInput {
+	base.Checkout = attrCheckout{root: "gen/** linguist-generated\n*.bin -diff\n"}
+	return ReviewFileInput{ReviewStageInput: base, Baseline: ReviewBaseline{Pass: 1}, Files: []ReviewFile{
+		{PR: 12, Path: "go.sum", Status: ReviewFileModified, Added: 3, Deleted: 1},
+		{PR: 12, Path: "logo.png", Status: ReviewFileAdded, Binary: true},
+		{PR: 12, Path: "gen/api.go", Status: ReviewFileAdded, Added: 40},
+		{PR: 13, Path: "migrations/2_b.sql", Status: ReviewFileAdded, Added: 9, ChangedSinceBaseline: true},
+		{PR: 13, Path: "pkg/big.go", Status: ReviewFileModified, Added: 900, Deleted: 12, ChangedSinceBaseline: true},
+		{PR: 13, Path: "pkg/small.go", Status: ReviewFileDeleted, Deleted: 4},
+	}}
 }
 
 // reviewSkipFixture is an approved stack of two whose layers both moved:

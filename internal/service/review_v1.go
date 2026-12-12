@@ -44,18 +44,26 @@ var legatoV1Impls = map[ReviewModuleRef]any{
 }
 
 // BuiltinReviewModules is a registry of the built-in review modules: a new
-// one each call, so a caller may add to it.
+// one each call, so a caller may add to it. It holds legato-v1's modules,
+// then the File annotators no built-in preset holds yet (LEG-1081).
 func BuiltinReviewModules() *ReviewModuleRegistry {
 	r := NewReviewModuleRegistry()
+	register := func(m ReviewModule) {
+		if err := r.Register(m); err != nil {
+			panic(fmt.Sprintf("built-in review module: %v", err)) // a programming error, held by its tests
+		}
+	}
 	for _, stage := range ReviewStages {
 		for _, name := range legatoV1Stages[stage] {
 			m := ReviewModule{Stage: stage, Name: name, Version: 1,
 				Deterministic: stage != ReviewerRunnerStage && stage != ReviewPublisherStage}
 			m.Impl = legatoV1Impls[m.Ref()]
-			if err := r.Register(m); err != nil {
-				panic(fmt.Sprintf("built-in review module: %v", err)) // a programming error, held by its tests
-			}
+			register(m)
 		}
+	}
+	for _, m := range builtinFileAnnotators {
+		m.Stage, m.Version, m.Deterministic = ReviewFileAnnotatorsStage, 1, true
+		register(m)
 	}
 	return r
 }

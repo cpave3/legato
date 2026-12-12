@@ -47,11 +47,11 @@ var twoLayers = []store.HandoffReviewPR{{Number: 12, HeadSHA: "aaa"}, {Number: 1
 func TestLegatoV1PlansAPassAsOneReviewerOfEveryLayerAndDecidesNothingElse(t *testing.T) {
 	t.Parallel()
 	in := ReviewStageInput{Loop: ReviewLoop{TaskID: "loop-1"}, Pass: 2, Layers: twoLayers}
-	plan, err := planReviewPass(context.Background(), legatoV1(t), in, ReviewBaseline{Pass: 1})
+	plan, err := planReviewPass(context.Background(), legatoV1(t), in, ReviewBaseline{Pass: 1}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := reviewPassPlan{Baseline: ReviewBaseline{Pass: 1}, Files: ReviewFileAnnotations{}, Group: ReviewGroup{Name: ReviewGroupAll, PRs: []int{12, 13}}}
+	want := reviewPassPlan{Baseline: ReviewBaseline{Pass: 1}, Group: ReviewGroup{Name: ReviewGroupAll, PRs: []int{12, 13}}}
 	if !reflect.DeepEqual(plan, want) {
 		t.Fatalf("plan = %+v, want %+v", plan, want)
 	}
@@ -63,7 +63,7 @@ func TestAPartitionOfTwoGroupsIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = planReviewPass(context.Background(), preset, ReviewStageInput{Layers: twoLayers}, ReviewBaseline{})
+	_, err = planReviewPass(context.Background(), preset, ReviewStageInput{Layers: twoLayers}, ReviewBaseline{}, nil)
 	var refused *ReviewPartitionError
 	if !errors.As(err, &refused) || refused.Groups != 2 || !strings.Contains(err.Error(), "exactly one reviewer") {
 		t.Fatalf("err = %v", err)
@@ -80,7 +80,7 @@ func TestAPresetRunsOnlyFromRegistriesThatHoldItsModules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := planReviewPass(context.Background(), preset, ReviewStageInput{}, ReviewBaseline{}); err == nil || !strings.Contains(err.Error(), "has no implementation") {
+	if _, err := planReviewPass(context.Background(), preset, ReviewStageInput{}, ReviewBaseline{}, nil); err == nil || !strings.Contains(err.Error(), "has no implementation") {
 		t.Fatalf("a stub ran: %v", err)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 
@@ -240,44 +241,130 @@ func combineReviewWidenings(widenings []ReviewWidening) ReviewWidening {
 
 // ---- File annotators (list) ----
 
-// The tags a pass's brief reads: review beats skim.
+// The classes a file is given: review (the default) or skim. Review beats
+// skim, and a test, a migration or a file path-risk tags is never skimmed.
 const (
-	ReviewFileTagReview = "review"
-	ReviewFileTagSkim   = "skim"
+	ReviewFileClassReview = "review"
+	ReviewFileClassSkim   = "skim"
 )
 
-// ReviewFileInput is what a File annotator is given: the baseline and
-// whether the pass is full.
+// The status of a file in a layer's diff.
+const (
+	ReviewFileAdded    = "added"
+	ReviewFileModified = "modified"
+	ReviewFileDeleted  = "deleted"
+)
+
+// ReviewFile is one file of one layer's diff against that layer's own
+// base, as the File annotators stage gives it: the numstat facts, whether
+// it changed since the baseline pass, and what the annotators made of it.
+// A file two layers change is in the list once for each.
+type ReviewFile struct {
+	PR      int    `json:"pr"`
+	Path    string `json:"path"`
+	Status  string `json:"status"`
+	Added   int    `json:"added"`
+	Deleted int    `json:"deleted"`
+	// Binary: git counts no lines of it (numstat's "-").
+	Binary bool `json:"binary,omitempty"`
+	// ChangedSinceBaseline: its content at the layer's head is not what it
+	// was at the baseline pass's head of that layer. Every file is, on a
+	// pass with no baseline or a layer the baseline did not pin.
+	ChangedSinceBaseline bool `json:"changed_since_baseline"`
+	// Class, Tags and Reasons are the annotators', combined: Class is
+	// review or skim, each reason names its module.
+	Class   string   `json:"class"`
+	Tags    []string `json:"tags"`
+	Reasons []string `json:"reasons"`
+}
+
+// ReviewFileInput is what a File annotator is given: the baseline, whether
+// the pass is full, the file list (with no class, tags or reasons yet) and
+// the module's own options.
 type ReviewFileInput struct {
 	ReviewStageInput
 	Baseline ReviewBaseline
 	Widening ReviewWidening
+	// BaselineLayers are the baseline pass's pull requests with the heads
+	// it pinned; none when there is no baseline.
+	BaselineLayers []store.HandoffReviewPR
+	// Files are every file of each layer's diff, layers in order, paths
+	// sorted within a layer.
+	Files []ReviewFile
+	// Options are the module's options as its preset resolved them
+	// (defaults filled in); a whole number may read back as a float64
+	// from a frozen preset (reviewOptionInt).
+	Options map[string]any
 }
 
-// ReviewFileAnnotations are tags by file path.
-type ReviewFileAnnotations map[string][]string
+// ReviewFileAnnotation is what one annotator says of one file: a class
+// ("" for none), tags and reasons. Annotators only classify: nothing is
+// hidden from the reviewer.
+type ReviewFileAnnotation struct {
+	PR      int      `json:"pr"`
+	Path    string   `json:"path"`
+	Class   string   `json:"class,omitempty"`
+	Tags    []string `json:"tags,omitempty"`
+	Reasons []string `json:"reasons,omitempty"`
+}
 
 // ReviewFileAnnotator is a File annotator module.
 type ReviewFileAnnotator interface {
-	Annotate(ctx context.Context, in ReviewFileInput) (ReviewFileAnnotations, error)
+	Annotate(ctx context.Context, in ReviewFileInput) ([]ReviewFileAnnotation, error)
 }
 
-// combineReviewFileAnnotations is the File annotators stage's rule: each
-// file's tags are unioned, sorted, and review beats skim (a file tagged
-// both is tagged review).
-func combineReviewFileAnnotations(annotations []ReviewFileAnnotations) ReviewFileAnnotations {
-	out := ReviewFileAnnotations{}
-	for _, a := range annotations {
-		for path, tags := range a {
-			out[path] = unionTags(out[path], tags)
+// combineReviewFiles is the File annotators stage's rule. Each file's tags
+// are unioned and sorted; its reasons are kept in module order, each
+// prefixed with its module's name (modules[i] is annotations[i]'s); its
+// class is review when any module says review, else skim when any says
+// skim, else review. A test or a migration is never skimmed, whatever a
+// module says: its class is review, with the reason why. An annotation of
+// a file not in the list is ignored.
+func combineReviewFiles(files []ReviewFile, modules []string, annotations [][]ReviewFileAnnotation) []ReviewFile {
+	type key struct {
+		pr   int
+		path string
+	}
+	out := make([]ReviewFile, len(files))
+	at := map[key]int{}
+	for i, f := range files {
+		f.Tags, f.Reasons, f.Class = []string{}, []string{}, ""
+		out[i] = f
+		at[key{f.PR, f.Path}] = i
+	}
+	skim := make([]bool, len(files))
+	for m, list := range annotations {
+		for _, a := range list {
+			i, ok := at[key{a.PR, a.Path}]
+			if !ok {
+				continue
+			}
+			f := &out[i]
+			f.Tags = unionTags(f.Tags, a.Tags)
+			for _, r := range a.Reasons {
+				f.Reasons = append(f.Reasons, modules[m]+": "+r)
+			}
+			switch a.Class {
+			case ReviewFileClassReview:
+				f.Class = ReviewFileClassReview
+			case ReviewFileClassSkim:
+				skim[i] = true
+			}
 		}
 	}
-	for path, tags := range out {
-		if slices.Contains(tags, ReviewFileTagReview) {
-			tags = slices.DeleteFunc(tags, func(t string) bool { return t == ReviewFileTagSkim })
+	for i := range out {
+		f := &out[i]
+		slices.Sort(f.Tags)
+		if f.Class == ReviewFileClassReview || !skim[i] {
+			f.Class = ReviewFileClassReview
+			continue
 		}
-		slices.Sort(tags)
-		out[path] = tags
+		if why := neverSkimmed(f.Path); why != "" {
+			f.Class = ReviewFileClassReview
+			f.Reasons = append(f.Reasons, "never skimmed: "+why)
+			continue
+		}
+		f.Class = ReviewFileClassSkim
 	}
 	return out
 }
@@ -294,11 +381,11 @@ func unionTags(have, tags []string) []string {
 
 // ---- Partition (single) ----
 
-// ReviewPartitionInput is what the Partition module is given: the files'
-// tags.
+// ReviewPartitionInput is what the Partition module is given: the files
+// as the File annotators left them (none when the preset has none).
 type ReviewPartitionInput struct {
 	ReviewStageInput
-	Files ReviewFileAnnotations
+	Files []ReviewFile
 }
 
 // ReviewGroup is one reviewer's share of a pass: pull requests, and the
@@ -329,7 +416,7 @@ type ReviewPromptInput struct {
 	Group    ReviewGroup
 	Baseline ReviewBaseline
 	Widening ReviewWidening
-	Files    ReviewFileAnnotations
+	Files    []ReviewFile
 	// Rebases are the Skip stage's comparisons, by pull request.
 	Rebases map[int]RebaseComparison
 	// Task is the loop's own task, nil when it is gone.
@@ -638,9 +725,83 @@ type ReviewModuleRef struct {
 
 func (r ReviewModuleRef) String() string { return string(r.Stage) + "/" + r.Name }
 
-// ReviewOptionsSchema is the options a module takes. Empty for now: no
-// module takes options, and a preset that gives some is refused.
-type ReviewOptionsSchema struct{}
+// ReviewOptionsSchema is the options a module takes; empty for one that
+// takes none, and a preset that gives it any is refused.
+type ReviewOptionsSchema struct {
+	Options []ReviewOption
+}
+
+// ReviewOptionKind is the kind of value an option takes.
+type ReviewOptionKind string
+
+// ReviewOptionWholeNumber is a whole number, at least the option's Min.
+const ReviewOptionWholeNumber ReviewOptionKind = "whole_number"
+
+// ReviewOption is one option a module takes: its name, kind, least value
+// and default, which a preset that does not give it resolves to.
+type ReviewOption struct {
+	Name        string
+	Kind        ReviewOptionKind
+	Min         int
+	Default     int
+	Description string
+}
+
+// resolve checks a preset's options for a module against the schema and
+// gives them with every default filled in, so the canonical form (and the
+// digest) name the values the module runs with. It refuses an option the
+// schema lacks (the first in sorted order) and a value of the wrong kind
+// or under its least; why is "" for an unknown option.
+func (s ReviewOptionsSchema) resolve(given map[string]any) (map[string]any, string, string) {
+	known := map[string]ReviewOption{}
+	for _, o := range s.Options {
+		known[o.Name] = o
+	}
+	for _, name := range slices.Sorted(maps.Keys(given)) {
+		o, ok := known[name]
+		if !ok {
+			return nil, name, ""
+		}
+		if n, ok := optionWholeNumber(given[name]); !ok || n < o.Min {
+			return nil, name, fmt.Sprintf("must be a whole number from %d", o.Min)
+		}
+	}
+	out := map[string]any{}
+	for _, o := range s.Options {
+		out[o.Name] = o.Default
+		if v, ok := given[o.Name]; ok {
+			out[o.Name], _ = optionWholeNumber(v)
+		}
+	}
+	return out, "", ""
+}
+
+// optionWholeNumber reads a whole number as YAML (int) or JSON (float64) gives
+// it.
+func optionWholeNumber(v any) (int, bool) {
+	switch n := v.(type) {
+	case int:
+		return n, true
+	case int64:
+		return int(n), true
+	case uint64:
+		return int(n), n <= math.MaxInt
+	case float64:
+		if n == math.Trunc(n) && math.Abs(n) <= 1<<53 {
+			return int(n), true
+		}
+	}
+	return 0, false
+}
+
+// reviewOptionInt is a module's whole-number option as resolved, or def
+// when it is not there (a stage run with no preset, as in a test).
+func reviewOptionInt(options map[string]any, name string, def int) int {
+	if n, ok := optionWholeNumber(options[name]); ok {
+		return n
+	}
+	return def
+}
 
 // ReviewModule is one review module as the registry keeps it.
 type ReviewModule struct {
@@ -746,8 +907,8 @@ const (
 	ReviewPresetUnmetRequires ReviewPresetRefusal = "unmet_requires"
 	// ReviewPresetConflict: two of its modules conflict.
 	ReviewPresetConflict ReviewPresetRefusal = "conflict"
-	// ReviewPresetOptions: an option a module does not take (an unknown
-	// option: every module's schema is empty for now).
+	// ReviewPresetOptions: an option a module does not take, or a value
+	// its schema refuses.
 	ReviewPresetOptions ReviewPresetRefusal = "options"
 )
 
@@ -762,8 +923,10 @@ type ReviewPresetError struct {
 	Other  ReviewModuleRef
 	// Count is how many modules a single review stage was given.
 	Count int
-	// Option is the unknown option, for ReviewPresetOptions.
+	// Option is the option refused, for ReviewPresetOptions, and Why what
+	// is wrong with its value ("" for an option the module does not take).
 	Option string
+	Why    string
 }
 
 func (e *ReviewPresetError) Error() string {
@@ -780,6 +943,9 @@ func (e *ReviewPresetError) Error() string {
 	case ReviewPresetConflict:
 		return prefix + fmt.Sprintf("module %s/%s conflicts with %s", e.Stage, e.Module, e.Other)
 	case ReviewPresetOptions:
+		if e.Why != "" {
+			return prefix + fmt.Sprintf("module %s/%s: option %q %s", e.Stage, e.Module, e.Option, e.Why)
+		}
 		return prefix + fmt.Sprintf("module %s/%s: unknown option %q", e.Stage, e.Module, e.Option)
 	}
 	return prefix + string(e.Reason)
@@ -816,8 +982,9 @@ func (p ResolvedReviewPreset) Modules(stage ReviewStage) []ResolvedReviewModule 
 // Resolve checks a preset against the registry. It is refused
 // (*ReviewPresetError) when it names a review stage there is not, a single
 // review stage does not have exactly one module, a module is unknown to its
-// review stage or given options, a module's requires is not met, or two of
-// its modules conflict; the first such found, review stages in order.
+// review stage or given options its schema refuses, a module's requires is
+// not met, or two of its modules conflict; the first such found, review
+// stages in order.
 func (r *ReviewModuleRegistry) Resolve(p ReviewPreset) (ResolvedReviewPreset, error) {
 	out := ResolvedReviewPreset{Name: p.Name, Version: p.Version, stages: map[ReviewStage][]ResolvedReviewModule{}}
 	err := firstUnknownStage(p)
@@ -870,12 +1037,11 @@ func (r *ReviewModuleRegistry) resolveStage(stage ReviewStage, choices []ReviewM
 		if !ok {
 			return nil, &ReviewPresetError{Reason: ReviewPresetUnknownModule, Stage: stage, Module: c.Module}
 		}
-		if len(c.Options) > 0 {
-			// No module takes an option yet (ReviewOptionsSchema is empty).
-			return nil, &ReviewPresetError{Reason: ReviewPresetOptions, Stage: stage, Module: c.Module,
-				Option: slices.Sorted(maps.Keys(c.Options))[0]}
+		options, bad, why := m.OptionsSchema.resolve(c.Options)
+		if bad != "" {
+			return nil, &ReviewPresetError{Reason: ReviewPresetOptions, Stage: stage, Module: c.Module, Option: bad, Why: why}
 		}
-		resolved = append(resolved, ResolvedReviewModule{ReviewModule: m, Options: map[string]any{}})
+		resolved = append(resolved, ResolvedReviewModule{ReviewModule: m, Options: options})
 		held[m.Ref()] = true
 	}
 	return resolved, nil
