@@ -44,14 +44,10 @@ func RunVariantFor(e *workflowengine.Eval, v workflowengine.Variant) RunVariant 
 		add(step)
 	}
 	if e.ReviewsLoop() {
-		add(reviewLoopOpenStep)
+		add(ReviewLoopOpenStepID)
 	}
 	return bound
 }
-
-// reviewLoopOpenStep is the built-in review-loop's step that opens its
-// loop.
-const reviewLoopOpenStep = "open"
 
 // AppliesTo says whether the variant changes the step at path (a run's
 // step path, whose loop passes are numbers) with that ID.

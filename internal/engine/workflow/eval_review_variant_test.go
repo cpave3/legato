@@ -67,17 +67,17 @@ func TestAReviewPresetBelongsToAReviewLoopVariantAndAProfileToNone(t *testing.T)
 		strings.Replace(liveEval, "{ name: chimera, profile: Fallback }", "{ name: scoped, agent: chimera, review_preset: scoped }", 1))
 	requireProblem(t, only(t, home.loadWithBuiltIns(t)), "variants[1].review_preset", "review-loop")
 
-	for variant, path := range map[string]string{
-		// A profile still excludes the rest.
-		"{ name: p, profile: Fallback, review_preset: scoped }": "variants[1]",
-		// The reviewer reads no usage profile.
-		"{ name: p, profile: Fallback }":                        "variants[1].profile",
-		"{ name: m, model: m, tier: fast }":                     "variants[1].model",
-		"{ name: baseline, review_preset: scoped }":             "variants[1].name",
-		"{ name: m, agent: codex, model: \"two words\" }":       "variants[1].model",
-		"{ name: m, review_preset: scoped, tier: f, model: m }": "variants[1].model",
+	for variant, want := range map[string]struct{ path, message string }{
+		// The reviewer reads no usage profile, whatever else the variant
+		// names.
+		"{ name: p, profile: Fallback }":                        {"variants[1].profile", "not a profile"},
+		"{ name: p, profile: Fallback, review_preset: scoped }": {"variants[1].profile", "not a profile"},
+		"{ name: m, model: m, tier: fast }":                     {"variants[1].model", ""},
+		"{ name: baseline, review_preset: scoped }":             {"variants[1].name", ""},
+		"{ name: m, agent: codex, model: \"two words\" }":       {"variants[1].model", ""},
+		"{ name: m, review_preset: scoped, tier: f, model: m }": {"variants[1].model", ""},
 	} {
 		writeEvalFile(t, filepath.Join(home.evals, "prod-errors.eval.yaml"), strings.Replace(reviewLoopEval, "VARIANT", variant, 1))
-		requireProblem(t, only(t, home.loadWithBuiltIns(t)), path, "")
+		requireProblem(t, only(t, home.loadWithBuiltIns(t)), want.path, want.message)
 	}
 }

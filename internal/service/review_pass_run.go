@@ -969,7 +969,7 @@ func (c *ReviewRunCaller) settings(cfg ReviewPassConfig, in reviewOpenInput) (Re
 		settings.ReviewerOverride = &ReviewPassOverride{}
 		return settings, nil
 	}
-	settings, err := c.engine.Override(o)
+	settings, err := c.engine.variantOverride(o)
 	if err != nil && (o.Agent != "" || o.Tier != "") {
 		message := err.Error()
 		if c.engine.opts.Advert != nil {
@@ -988,7 +988,7 @@ func (c *ReviewRunCaller) settings(cfg ReviewPassConfig, in reviewOpenInput) (Re
 	}
 	if in.Skill != "" {
 		o.Skill = in.Skill
-		if settings, err = c.engine.Override(o); err != nil {
+		if settings, err = c.engine.variantOverride(o); err != nil {
 			return ReviewPassSettings{}, reviewRefused(ReviewRefusalSkillNotAdvertised, "%v", err)
 		}
 	}

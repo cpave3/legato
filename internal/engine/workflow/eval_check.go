@@ -139,6 +139,7 @@ func (e *Eval) variantProblems() []*PathError {
 	}
 	names := map[string]bool{}
 	baseline, other := false, false
+	reviews := e.ReviewsLoop()
 	for i, v := range e.Variants {
 		at := fmt.Sprintf("variants[%d]", i)
 		switch {
@@ -149,15 +150,15 @@ func (e *Eval) variantProblems() []*PathError {
 		}
 		names[v.Name] = true
 		// A review-loop variant's tier, model or account without its agent
-		// is the default reviewer tool's.
-		reviews := e.ReviewsLoop()
+		// is the default reviewer tool's. Its reviewer reads no profile,
+		// whatever else the variant names.
 		switch {
+		case v.Profile != "" && reviews:
+			add(at+".profile", "variant %q gives a usage profile: the reviewer of %s takes its agent, tier, model and account, not a profile", v.Name, ReviewLoopWorkflowName)
 		case v.Profile != "" && (v.Agent != "" || v.Tier != "" || v.Model != "" || v.Account != "" || v.ReviewPreset != ""):
 			add(at, "variant %q gives a profile or an agent, not both", v.Name)
 		case v.ReviewPreset != "" && !reviews:
 			add(at+".review_preset", "variant %q names a review preset: only an eval of %s runs one", v.Name, ReviewLoopWorkflowName)
-		case v.Profile != "" && reviews:
-			add(at+".profile", "variant %q gives a usage profile: the reviewer of %s takes its agent, tier, model and account, not a profile", v.Name, ReviewLoopWorkflowName)
 		case v.Model != "" && v.Tier != "":
 			add(at+".model", "variant %q gives a model and a tier: give one, as a tier chooses the model", v.Name)
 		case strings.ContainsFunc(v.Model, unicode.IsSpace):
