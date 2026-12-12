@@ -270,6 +270,17 @@ func (c *ReviewPresetCatalog) Resolve(ctx context.Context, name string) (Resolve
 	return ResolveReviewPresetIn(cfg, c.modules(), name)
 }
 
+// Advert is the review presets a worker offers a main's handoff, and its
+// default (ReviewPresetAdvertOf), from the effective configuration.
+func (c *ReviewPresetCatalog) Advert(ctx context.Context) ([]ReviewPresetAdvert, string, error) {
+	cfg, err := c.settings.Effective(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	list, deflt := ReviewPresetAdvertOf(cfg, c.modules())
+	return list, deflt, nil
+}
+
 // Save keeps a preset in the database, as an entry of
 // review_passes.presets. It is refused, with why, when config.yaml gives a
 // preset of its name (config.ErrEntryPinned), when its shape is wrong, when

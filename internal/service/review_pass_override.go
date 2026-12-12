@@ -19,16 +19,21 @@ type ReviewPassOverride struct {
 	Tier      string `json:"tier,omitempty"`
 	Skill     string `json:"skill,omitempty"`
 	MaxPasses int    `json:"max_passes,omitempty"`
+	// Preset names one of the worker's review presets for the loop, with
+	// no digest pinned: the worker freezes its own definition when the
+	// loop opens. "" is the worker's review_passes.preset.
+	Preset string `json:"preset,omitempty"`
 }
 
 // OnlyOff says whether the override only turns review passes off.
 func (o ReviewPassOverride) OnlyOff() bool {
-	return o.Enabled != nil && !*o.Enabled && o.Agent == "" && o.Model == "" && o.Tier == "" && o.Skill == "" && o.MaxPasses == 0
+	return o.Enabled != nil && !*o.Enabled && o.Agent == "" && o.Model == "" && o.Tier == "" && o.Skill == "" && o.MaxPasses == 0 && o.Preset == ""
 }
 
 // Apply makes the settings of one handoff: the worker's defaults with the
 // override on them. An override naming a tool, tier or skill this worker
-// does not have is an error, as is a pass limit below one.
+// does not have is an error, as is a review preset it does not advertise
+// and a pass limit below one.
 func (a ReviewPassesAdvert) Apply(o ReviewPassOverride) (ReviewPassSettings, error) {
 	settings := a.Defaults
 	settings.ReviewerOverride = &ReviewPassOverride{Agent: o.Agent, Model: o.Model, Tier: o.Tier}
@@ -75,6 +80,13 @@ func (a ReviewPassesAdvert) Apply(o ReviewPassOverride) (ReviewPassSettings, err
 		}
 		settings.Skill = name
 		settings.SkillManaged = slices.Contains(a.ManagedSkills, name)
+	}
+	if o.Preset = strings.TrimSpace(o.Preset); o.Preset != "" {
+		i := slices.IndexFunc(a.Presets, func(p ReviewPresetAdvert) bool { return strings.EqualFold(p.Name, o.Preset) })
+		if i < 0 {
+			return ReviewPassSettings{}, fmt.Errorf("this worker has no review preset %q", o.Preset)
+		}
+		settings.Preset = a.Presets[i].Name
 	}
 	if o.MaxPasses < 0 {
 		return ReviewPassSettings{}, errors.New("max passes must be at least 1")

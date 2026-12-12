@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/cpave3/legato/config"
+	"github.com/cpave3/legato/internal/service"
 	"github.com/cpave3/legato/internal/storetest"
 )
 
@@ -43,5 +44,37 @@ func TestTheReviewPassAdvertOffersTheManagedSkillsThatAreOn(t *testing.T) {
 	advert := reviewPassesAdvert(cfg, db)()
 	if advert == nil || !slices.Contains(advert.Skills, "my-review") || !slices.Equal(advert.ManagedSkills, []string{"my-review"}) {
 		t.Fatalf("advert %+v; want my-review offered and managed, turned-off left out", advert)
+	}
+}
+
+// The advert offers the worker's review presets, read live (one saved in
+// Settings since start included), and its default (LEG-1077).
+func TestTheReviewPassAdvertOffersTheWorkersReviewPresets(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	t.Setenv("HOME", filepath.Join(root, "home"))
+	db, err := storetest.Open(t, filepath.Join(root, "legato.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	cfg := &config.Config{}
+	cfg.ReviewPasses.Enabled = true
+	cfg.ReviewPasses.Reviewer.Agent = "claude-code"
+	advert := reviewPassesAdvert(cfg, db)
+
+	if err := service.NewReviewPresetCatalog(settingsFor(db)).Save(ctx, config.ReviewPreset{Name: "strict", Extends: "legato-v1", Description: "Every finding blocks"}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	got := advert()
+	var names []string
+	for _, p := range got.Presets {
+		names = append(names, p.Name)
+		if p.Digest == "" {
+			t.Fatalf("%s advertised with no digest", p.Name)
+		}
+	}
+	if !slices.Equal(names, []string{"legato-v1", "strict"}) || got.DefaultPreset != "legato-v1" {
+		t.Fatalf("presets %v, default %q", names, got.DefaultPreset)
 	}
 }

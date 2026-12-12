@@ -232,10 +232,29 @@ function ReviewerFields({ advert, values, set }: { advert: ReviewPassesAdvert; v
           {advert.skills.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
       </label>
+      {advert.presets && advert.presets.length > 0 && <PresetField advert={advert} preset={values.preset} set={set} />}
       <label className="flex flex-col gap-1">
         <span className="text-xs text-lw-text-2">Passes at most</span>
         <input aria-label="Passes at most" type="number" min={1} value={values.maxPasses} onChange={(e) => set({ max_passes: Number(e.target.value) || undefined })} className={control} />
       </label>
     </div>
+  )
+}
+
+// PresetField picks one of the worker's review presets, its default first
+// chosen; picking the default again sends none, so the worker's own default
+// is what runs.
+function PresetField({ advert, preset, set }: { advert: ReviewPassesAdvert; preset: string; set: (change: ReviewOverride) => void }) {
+  const deflt = advert.default_preset ?? ""
+  const chosen = advert.presets?.find((p) => p.name === preset)
+  return (
+    <label className="col-span-2 flex flex-col gap-1">
+      <span className="text-xs text-lw-text-2">Preset</span>
+      <select aria-label="Review preset" value={preset} onChange={(e) => set({ preset: e.target.value && e.target.value !== deflt ? e.target.value : undefined })} className={control}>
+        {!deflt && <option value="">The worker&apos;s default</option>}
+        {(advert.presets ?? []).map((p) => <option key={p.name} value={p.name}>{p.name === deflt ? `${p.name} (default)` : p.name}</option>)}
+      </select>
+      {chosen?.description && <span className="text-xs text-lw-text-2">{chosen.description}</span>}
+    </label>
   )
 }

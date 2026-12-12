@@ -14,12 +14,14 @@ import (
 
 // reviewPassesAdvert is what this worker tells its paired mains of its
 // review passes (the capabilities advert; /api/meta gives it without the
-// skill names), nil while they are off. Skills are read at each ask,
+// skill names and review presets), nil while they are off. Skills are read at each ask,
 // so one installed since start is offered.
 func reviewPassesAdvert(cfg *config.Config, db *store.Store) func() *service.ReviewPassesAdvert {
 	var skills *service.SkillService
+	var presets *service.ReviewPresetCatalog
 	if db != nil {
 		skills = skillService(cfg, db)
+		presets = service.NewReviewPresetCatalog(settingsFor(db))
 	}
 	return func() *service.ReviewPassesAdvert {
 		rp := cfg.ReviewPasses
@@ -63,6 +65,16 @@ func reviewPassesAdvert(cfg *config.Config, db *store.Store) func() *service.Rev
 					}
 				}
 				sort.Strings(advert.Skills)
+			}
+		}
+		// The review presets a main may name, read live as the loops
+		// resolve them; without a database, those of the configuration.
+		advert.Presets, advert.DefaultPreset = service.ReviewPresetAdvertOf(cfg, service.BuiltinReviewModules())
+		if presets != nil {
+			if list, deflt, err := presets.Advert(context.Background()); err == nil {
+				advert.Presets, advert.DefaultPreset = list, deflt
+			} else {
+				log.Printf("review presets for the advert: %v", err)
 			}
 		}
 		return advert

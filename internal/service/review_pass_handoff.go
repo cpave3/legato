@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"strings"
 	"time"
@@ -118,13 +119,14 @@ func handoffLoop(h *store.Handoff, rec *store.ReviewLoop) ReviewLoop {
 }
 
 // openLoop opens the loop of a card's handoff when review passes are on for
-// it: its review-loop run (startRun). With them off it opens nothing; the
-// card's record that keeps them off is written with the settings.
-func (c *HandoffReviewCaller) openLoop(ctx context.Context, h *store.Handoff, enabled bool) error {
+// it: its review-loop run (startRun), with the review preset its main named
+// ("" for the worker's default). With them off it opens nothing; the card's
+// record that keeps them off is written with the settings.
+func (c *HandoffReviewCaller) openLoop(ctx context.Context, h *store.Handoff, enabled bool, preset string) error {
 	if !enabled || c.opts.Runs == nil {
 		return nil
 	}
-	return c.startRun(ctx, h)
+	return c.startRun(ctx, h, preset)
 }
 
 // startRun starts the handoff's review-loop run with its binding (spec
@@ -133,7 +135,9 @@ func (c *HandoffReviewCaller) openLoop(ctx context.Context, h *store.Handoff, en
 // handoff and the card's columns. Its ready input is the worker's rule for
 // the repository (ready_after_review on a draft rule, LEG-456). A handoff
 // that has a loop already (its run's, or one it owns, which adoptLoops
-// gives a run) starts none.
+// gives a run) starts none. The loop freezes the review preset named (""
+// for review_passes.preset), resolved by the open step's openPreset, and
+// the run's preset input names it.
 // handoffHasLoop says a card's current loop is one a handoff keeps: open,
 // or the handoff's own.
 func handoffHasLoop(l *store.ReviewLoop, h *store.Handoff) bool {
@@ -143,17 +147,25 @@ func handoffHasLoop(l *store.ReviewLoop, h *store.Handoff) bool {
 	return l.State == store.ReviewLoopOpenState || (l.HandoffID == h.HandoffID && l.MainInstanceID == h.MainInstanceID)
 }
 
-func (c *HandoffReviewCaller) startRun(ctx context.Context, h *store.Handoff) error {
+func (c *HandoffReviewCaller) startRun(ctx context.Context, h *store.Handoff, presetName string) error {
 	if l, err := c.db.CurrentReviewLoop(ctx, h.TaskID); err != nil {
 		return err
 	} else if handoffHasLoop(l, h) {
 		return nil
 	}
+	// The worker's own definition of the preset, as a run's open step
+	// resolves it (openPreset): one that is not there or cannot be used
+	// starts no run.
+	preset, err := c.openPreset(ctx, presetName)
+	if err != nil {
+		return err
+	}
 	columns := handoffColumnsJSON(c.config())
 	of := store.HandoffOfCard{MainInstanceID: h.MainInstanceID, HandoffID: h.HandoffID, Repo: h.Repo}
 	ready := c.ready(ctx, h)
-	_, err := c.opts.Runs.StartHandoffReviewLoop(ctx, c.runStart(ctx, h, func(ctx context.Context, runID string) error {
+	_, err = c.opts.Runs.StartHandoffReviewLoop(ctx, c.runStart(ctx, h, presetName, func(ctx context.Context, runID string) error {
 		open := store.HandoffRunReviewLoopOpen(h.TaskID, of, runID, ReviewLoopOpenStepID, columns)
+		open.Loop.FreezePreset(frozenReviewPreset(preset))
 		settings := c.config().Defaults
 		open.Loop.PassesOff, open.Loop.MaxPasses = !settings.Enabled, settings.MaxPasses
 		open.Loop.Reviewer, open.Loop.ReviewerModel, open.Loop.ReviewerTier = settings.Agent, settings.Model, settings.Tier
@@ -177,9 +189,10 @@ func (c *HandoffReviewCaller) ready(ctx context.Context, h *store.Handoff) bool 
 
 // runStart is the review-loop run of a handoff, with bind writing its
 // binding: what a new handoff's run (startRun) and an adopting one
-// (adoptLoop) both start. Its ready input is the worker's rule (ready).
-func (c *HandoffReviewCaller) runStart(ctx context.Context, h *store.Handoff, bind func(ctx context.Context, runID string) error) HandoffReviewLoopStart {
-	return HandoffReviewLoopStart{Repo: h.Repo, Card: h.TaskID, Ready: c.ready(ctx, h), Bind: bind}
+// (adoptLoop) both start. Its ready input is the worker's rule (ready),
+// its preset input the preset the loop freezes or froze.
+func (c *HandoffReviewCaller) runStart(ctx context.Context, h *store.Handoff, preset string, bind func(ctx context.Context, runID string) error) HandoffReviewLoopStart {
+	return HandoffReviewLoopStart{Repo: h.Repo, Card: h.TaskID, Ready: c.ready(ctx, h), Preset: preset, Bind: bind}
 }
 
 // adoptLoop gives a loop the handoff owns (opened before LEG-600) to a new
@@ -190,7 +203,12 @@ func (c *HandoffReviewCaller) runStart(ctx context.Context, h *store.Handoff, bi
 // pass step reads it when it is posted.
 func (c *HandoffReviewCaller) adoptLoop(ctx context.Context, h *store.Handoff, l *store.ReviewLoop) error {
 	columns := handoffColumnsJSON(c.config())
-	_, err := c.opts.Runs.StartHandoffReviewLoop(ctx, c.runStart(ctx, h, func(ctx context.Context, runID string) error {
+	// It keeps the preset it froze, which the run names.
+	preset := ""
+	if frozen, ok := l.FrozenPreset(); ok {
+		preset = frozen.Name
+	}
+	_, err := c.opts.Runs.StartHandoffReviewLoop(ctx, c.runStart(ctx, h, preset, func(ctx context.Context, runID string) error {
 		_, err := c.db.AdoptHandoffReviewLoop(ctx, l.ID, runID, ReviewLoopOpenStepID, columns)
 		return err
 	}))
@@ -204,14 +222,29 @@ func (c *HandoffReviewCaller) StartReview(ctx context.Context, taskID string) er
 	if err != nil || !c.applies(h) {
 		return err
 	}
-	return c.openLoop(ctx, h, true)
+	return c.openLoop(ctx, h, true, h.ReviewPreset)
+}
+
+// Override checks a main's override against this worker's review passes
+// (ReviewPassService.Override) and, when they run, that the review preset
+// it names, else review_passes.preset, can be frozen now: a handoff whose
+// loop could not open is refused when it is handed off, not after.
+func (c *HandoffReviewCaller) Override(o ReviewPassOverride) (ReviewPassSettings, error) {
+	settings, err := c.ReviewPassService.Override(o)
+	if err != nil || !settings.Enabled {
+		return settings, err
+	}
+	if _, err := c.openPreset(context.Background(), settings.Preset); err != nil {
+		return ReviewPassSettings{}, err
+	}
+	return settings, nil
 }
 
 // SetSettings opens the loop of a card's handoff (openLoop) and keeps its
 // review settings (a main's override, or the worker's defaults) on it.
 func (c *HandoffReviewCaller) SetSettings(ctx context.Context, taskID string, settings ReviewPassSettings) error {
 	if h, err := c.db.OpenHandoffForTask(ctx, taskID); err == nil {
-		if err := c.openLoop(ctx, h, settings.Enabled && c.config().Enabled && h.Purpose == HandoffMakeChange); err != nil {
+		if err := c.openLoop(ctx, h, settings.Enabled && c.config().Enabled && h.Purpose == HandoffMakeChange, settings.Preset); err != nil {
 			return err
 		}
 	}
@@ -242,8 +275,12 @@ func (c *HandoffReviewCaller) OpenWaiting(ctx context.Context) {
 		if err != nil || handoffHasLoop(l, h) {
 			continue
 		}
-		if err := c.openLoop(ctx, h, true); err != nil {
-			log.Printf("review passes: opening the loop of handoff %s: %v", h.HandoffID, err)
+		// Logged once until it changes: a default preset that cannot be
+		// used fails every tick until it is fixed.
+		// With the preset its main named, kept on the handoff: a loop that
+		// failed to open at accept opens with it now.
+		if err := c.openLoop(ctx, h, true, h.ReviewPreset); err != nil {
+			c.logStep(h.TaskID, fmt.Errorf("opening the loop of handoff %s: %w", h.HandoffID, err))
 		}
 	}
 }

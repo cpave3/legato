@@ -252,6 +252,28 @@ describe("HandOffModal", () => {
     expect(posts[0].body.review).toEqual({ skill: "code-review", max_passes: 5 })
   })
 
+  it("offers the worker's review presets with its default chosen, and sends one picked", async () => {
+    reviewPasses = {
+      defaults: { enabled: true, agent: "codex", max_passes: 3 },
+      adapters: [{ name: "codex" }],
+      skills: [],
+      presets: [{ name: "legato-v1", digest: "sha256:aaa" }, { name: "strict", digest: "sha256:bbb", description: "Every finding blocks" }],
+      default_preset: "legato-v1",
+    }
+    const { onHandedOff } = renderForm()
+    const section = await screen.findByRole("group", { name: "Review passes" })
+    const preset = within(section).getByRole("combobox", { name: "Review preset" }) as HTMLSelectElement
+    expect(preset.value).toBe("legato-v1")
+    expect(within(preset).getByRole("option", { name: "legato-v1 (default)" })).toBeTruthy()
+    fireEvent.change(preset, { target: { value: "strict" } })
+    expect(within(section).getByText("Every finding blocks")).toBeTruthy()
+    fireEvent.change(screen.getByRole("combobox", { name: "Repository" }), { target: { value: "acme/widget" } })
+    fireEvent.click(screen.getByRole("button", { name: "Hand off" }))
+
+    await waitFor(() => expect(onHandedOff).toHaveBeenCalledTimes(1))
+    expect(posts[0].body.review).toEqual({ preset: "strict" })
+  })
+
   it("hides the review passes of a worker that has none", async () => {
     renderForm()
     const worker = await screen.findByRole("combobox", { name: "Worker" }) as HTMLSelectElement
