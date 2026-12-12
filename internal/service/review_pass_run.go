@@ -1936,6 +1936,12 @@ type ReviewRunDetails struct {
 	// newest first (review_reconcile.go).
 	AuthorAway *ReviewAuthorAway     `json:"author_away,omitempty"`
 	Fixes      []store.ReviewLoopFix `json:"fixes,omitempty"`
+	// Preset and PresetDigest are the review preset the loop froze, and
+	// Passes its passes, first first, each with its digest and whether it
+	// has a manifest and prompt to open (LEG-1076).
+	Preset       string         `json:"preset,omitempty"`
+	PresetDigest string         `json:"preset_digest,omitempty"`
+	Passes       []ShippingPass `json:"passes,omitempty"`
 }
 
 // ReviewAuthorAway is since when a loop waits for its author to come back,
