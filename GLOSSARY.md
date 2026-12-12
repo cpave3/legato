@@ -478,7 +478,7 @@ The world a case starts in: a repository at a ref (cloned through the repository
 _Avoid_: seed, setup, environment
 
 **Variant**:
-One choice of agent tool and tier (and account), or of usage profile, that a subject runs under. The baseline variant changes nothing. Bound to a run, it applies when the steps it lists start their agents, ahead of the step, its macro and the usage profile.
+One choice of agent tool and tier (and account), or of usage profile, or a **Review preset** with the reviewer's agent tool, tier and account, that a subject runs under. The baseline variant changes nothing. Bound to a run, it applies when the steps it lists start their agents, ahead of the step, its macro and the usage profile.
 _Avoid_: arm, config, model
 
 **Trial**:
