@@ -2,8 +2,10 @@ package handofftest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/store"
@@ -161,6 +163,107 @@ func TestAPartsReviewerKilledTwiceMakesThePassUnable(t *testing.T) {
 	}
 	if _, err := r.worker.Store.GetAgentSessionInSlot(context.Background(), card, "reviewer-2"); err == nil {
 		t.Fatal("part 2's reviewer still runs")
+	}
+}
+
+// failOnce is a Finding post-processor that fails its first run: the
+// merge of a pass's parts that cannot be accepted, as a busy database
+// would leave it.
+type failOnce struct{ ran atomic.Int32 }
+
+func (f *failOnce) Process(_ context.Context, in service.ReviewFindingsInput) (service.ReviewFindingsOutput, error) {
+	if f.ran.Add(1) == 1 {
+		return service.ReviewFindingsOutput{}, errors.New("the database is busy")
+	}
+	return service.ReviewFindingsOutput{Findings: in.Findings}, nil
+}
+
+// newFailingMergeRun is newPartsRun whose first merge of the parts fails.
+func newFailingMergeRun(t *testing.T) (reviewRun, string) {
+	t.Helper()
+	modules := service.NewReviewModuleRegistry()
+	for _, m := range service.BuiltinReviewModules().Modules() {
+		if m.Stage == service.ReviewPartitionStage {
+			m.Impl = groupPerPR{}
+		}
+		if err := modules.Register(m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := modules.Register(service.ReviewModule{Stage: service.ReviewFindingPostProcessorsStage, Name: "fail-once", Version: 1, Impl: &failOnce{}}); err != nil {
+		t.Fatal(err)
+	}
+	spec := service.LegatoV1ReviewPreset()
+	spec.Name = "fails-once"
+	spec.Stages[service.ReviewFindingPostProcessorsStage] = []service.ReviewModuleChoice{{Module: "fail-once"}}
+	preset, err := modules.Resolve(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newReviewRun(t, ReviewPassOptions{
+		Runtime: func(o service.ReviewPassOptions) service.ReviewPassOptions {
+			o.Config, o.Advert = ReviewPassOptions{}.config, ReviewPassOptions{}.advert
+			o.ReviewModules = modules
+			return o
+		},
+		Presets: func(context.Context, string) (service.ResolvedReviewPreset, error) { return preset, nil },
+	})
+	r.worker.ReviewGitHub.OpenStackedPR(21, "stack/one", "main", "sha21")
+	r.worker.ReviewGitHub.OpenStackedPR(22, "stack/two", "stack/one", "sha22")
+	view := r.startLoop(t, map[string]string{"repo": "acme/widget", "pr_number": "22"})
+	r.tick()
+	return r, view.Run.TaskID
+}
+
+// A merge of the parts that fails leaves the last part's reviewer able to
+// submit again, as one reviewer's failed submission does.
+func TestTheLastPartSubmitsAgainWhenTheMergeFails(t *testing.T) {
+	t.Parallel()
+	r, task := newFailingMergeRun(t)
+	ctx := context.Background()
+	r.submitPart(t, task, "reviewer-1", service.ReviewSubmission{Summary: "The bottom is fine."})
+	two := r.partReviewer(t, task, "reviewer-2")
+	if _, err := r.worker.Reviews.Submit(ctx, r.cardOf(t, task), two.ExecutionID, service.ReviewSubmission{Summary: "The top is fine."}); err == nil {
+		t.Fatal("the merge did not fail")
+	}
+	parts, err := r.worker.Store.ReviewPassParts(ctx, task, 1)
+	if err != nil || parts[1].State != service.ReviewPassReviewing {
+		t.Fatalf("after a failed merge, parts = %+v, %v", parts, err)
+	}
+	result := r.submitPart(t, task, "reviewer-2", service.ReviewSubmission{Summary: "The top is fine."})
+	if result.Verdict != service.VerdictClean {
+		t.Fatalf("again: %+v", result)
+	}
+	r.tick()
+	if got := fmt.Sprint(postedEvents(r.worker.ReviewGitHub.Posted())); got != "[#21 APPROVE #22 APPROVE]" {
+		t.Fatalf("posted %s", got)
+	}
+}
+
+// A pass whose parts have all submitted but whose merge was never
+// accepted is merged by the next tick, not left reviewing.
+func TestAPassWhosePartsAllSubmittedIsMergedByTheNextTick(t *testing.T) {
+	t.Parallel()
+	r, task := newPartsRun(t)
+	ctx := context.Background()
+	r.submitPart(t, task, "reviewer-1", service.ReviewSubmission{Summary: "The bottom is fine."})
+	parts, err := r.worker.Store.ReviewPassParts(ctx, task, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// As a merge that failed after the last part's row was saved left it.
+	parts[1].State, parts[1].Submission = service.ReviewPassSubmitted, `{"summary":"The top is fine."}`
+	if err := r.worker.Store.UpdateReviewPassPart(ctx, task, 1, parts[1]); err != nil {
+		t.Fatal(err)
+	}
+	r.tick()
+	r.tick()
+	if got := fmt.Sprint(postedEvents(r.worker.ReviewGitHub.Posted())); got != "[#21 APPROVE #22 APPROVE]" {
+		t.Fatalf("posted %s", got)
+	}
+	pass, err := r.worker.Store.GetHandoffReviewPass(ctx, task, 1)
+	if err != nil || pass.State == service.ReviewPassReviewing {
+		t.Fatalf("pass = %+v, %v", pass, err)
 	}
 }
 

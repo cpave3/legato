@@ -370,7 +370,9 @@ func (s *ReviewPassService) checkPart(ctx context.Context, l ReviewLoop, pass *s
 }
 
 // partSubmitted keeps part i's accepted submission; once every part has
-// one, the merged submission is the pass's.
+// one, the merged submission is the pass's. The last part's row is saved
+// only once the merge is accepted, so a merge that fails leaves the part
+// reviewing and its reviewer free to submit again, as one reviewer is.
 func (s *ReviewPassService) partSubmitted(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, pass *store.HandoffReviewPass, prs []store.HandoffReviewPR,
 	parts []store.ReviewPassPart, groups []ReviewGroup, i int, sub ReviewSubmission) (ReviewSubmitResult, error) {
 	raw, err := json.Marshal(sub)
@@ -378,20 +380,45 @@ func (s *ReviewPassService) partSubmitted(ctx context.Context, l ReviewLoop, loo
 		return ReviewSubmitResult{}, err
 	}
 	parts[i].State, parts[i].Submission = ReviewPassSubmitted, string(raw)
-	if err := s.db.UpdateReviewPassPart(ctx, l.TaskID, pass.Pass, parts[i]); err != nil {
-		return ReviewSubmitResult{}, err
-	}
 	subs, done, err := partSubmissions(parts)
 	if err != nil {
 		return ReviewSubmitResult{}, err
 	}
-	if !done {
-		publishMilestone(s.opts.Bus, events.WorkMilestonePayload{TaskID: s.reviewerTask(ctx, l.TaskID), Slot: parts[i].Slot,
-			Stage: store.WorkStageFinished, Reason: fmt.Sprintf("pass %d part %d submitted", pass.Pass, i+1)})
-		s.changed(l.TaskID)
-		return ReviewSubmitResult{Message: "Accepted: your part of the review is in. Legato posts the review once every part has submitted. You are done; end your turn."}, nil
+	if done {
+		result, err := s.accept(ctx, l, loop, pass, prs, mergeReviewParts(groups, subs), parts[i].Slot)
+		if err == nil {
+			s.keepPart(ctx, l.TaskID, pass.Pass, parts[i])
+		}
+		return result, err
 	}
-	return s.accept(ctx, l, loop, pass, prs, mergeReviewParts(groups, subs), parts[i].Slot)
+	if err := s.db.UpdateReviewPassPart(ctx, l.TaskID, pass.Pass, parts[i]); err != nil {
+		return ReviewSubmitResult{}, err
+	}
+	publishMilestone(s.opts.Bus, events.WorkMilestonePayload{TaskID: s.reviewerTask(ctx, l.TaskID), Slot: parts[i].Slot,
+		Stage: store.WorkStageFinished, Reason: fmt.Sprintf("pass %d part %d submitted", pass.Pass, i+1)})
+	s.changed(l.TaskID)
+	return ReviewSubmitResult{Message: "Accepted: your part of the review is in. Legato posts the review once every part has submitted. You are done; end your turn."}, nil
+}
+
+// keepPart saves the last part's submission once the pass has its result.
+func (s *ReviewPassService) keepPart(ctx context.Context, taskID string, pass int, part store.ReviewPassPart) {
+	// codeeval-ignore lost-errors/log-and-continue: the pass row already holds the merged result, which is what posting and routing read; the part's row only records it
+	if err := s.db.UpdateReviewPassPart(ctx, taskID, pass, part); err != nil {
+		log.Printf("review passes: %s: recording pass %d part %d's submission: %v", taskID, pass, part.Part, err)
+	}
+}
+
+// mergeParts accepts the merge of a pass whose parts have all submitted
+// but whose merge was never accepted (a pass left so before the last
+// part's row waited for it): watchParts tries it again.
+func (s *ReviewPassService) mergeParts(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, pass store.HandoffReviewPass,
+	parts []store.ReviewPassPart, groups []ReviewGroup, subs []ReviewSubmission) error {
+	prs, err := s.db.ListHandoffReviewPRs(ctx, l.TaskID, pass.Pass)
+	if err != nil {
+		return err
+	}
+	_, err = s.accept(ctx, l, loop, &pass, prs, mergeReviewParts(groups, subs), parts[len(parts)-1].Slot)
+	return err
 }
 
 // partSubmissions are the parts' submissions, and whether every part has
@@ -409,13 +436,20 @@ func partSubmissions(parts []store.ReviewPassPart) ([]ReviewSubmission, bool, er
 	return subs, true, nil
 }
 
-// watchParts is watchReviewer for a pass of several parts: a part's
-// reviewer past its time makes the pass unable; one that ended without
-// submitting is run again alone (partDied).
+// watchParts is watchReviewer for a pass of several parts: a pass whose
+// parts have all submitted is merged (mergeParts); a part's reviewer past
+// its time makes the pass unable; one that ended without submitting is run
+// again alone (partDied).
 func (s *ReviewPassService) watchParts(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, pass store.HandoffReviewPass) error {
 	parts, groups, err := s.passParts(ctx, l.TaskID, pass.Pass)
 	if err != nil {
 		return err
+	}
+	if subs, done, err := partSubmissions(parts); err != nil || done {
+		if err != nil {
+			return err
+		}
+		return s.mergeParts(ctx, l, loop, pass, parts, groups, subs)
 	}
 	card := s.reviewerTask(ctx, l.TaskID)
 	for i := range parts {
