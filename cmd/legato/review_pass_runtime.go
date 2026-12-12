@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/cpave3/legato/config"
@@ -114,12 +115,13 @@ func startReviewEngine(deps integrationDeps) *reviewEngine {
 	if !ok {
 		return engine
 	}
+	shadows := reviewShadowsFor(deps.cfg, deps.db)
 	opts := workerReviewPassOptions(deps.cfg, deps.db, service.ReviewPassOptions{
 		Agents: agents, Bus: deps.bus,
 		GitHub:   learningPublisher(deps.db, service.NewReviewPublisher(deps.approvals.channels, deps.cfg.ReviewPasses.GitHubCredential)),
 		Checkout: service.GitReviewCheckout{Store: deps.db},
 		Run:      func(f func()) { go f() },
-		Shadows:  reviewShadowsFor(deps.cfg, deps.db),
+		Shadows:  shadows,
 	})
 	if prober, ok := deps.agents.(service.CheckoutOverlayProber); ok {
 		opts.Overlay = prober.CheckoutOverlayAvailable
@@ -141,9 +143,14 @@ func startReviewEngine(deps integrationDeps) *reviewEngine {
 	ctx, cancel := context.WithCancel(context.Background())
 	owner := deps.approvals.brokerOwner
 	lock := &reviewEngineLock{dir: config.ResolveDataDir(deps.cfg)}
+	var swept sync.Once
 	tick := func(ctx context.Context) {
 		if owner == nil || owner() {
-			lock.hold()
+			if lock.hold() {
+				// Shadow passes start only where the engine runs: those
+				// an earlier holder left are failed before any of ours.
+				swept.Do(func() { sweepReviewShadows(ctx, shadows) })
+			}
 			reviews.Tick(ctx)
 		}
 	}

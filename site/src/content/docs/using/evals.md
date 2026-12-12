@@ -296,6 +296,8 @@ A shadow pass is skipped, with its reason, for the same reasons a shadow run is 
 
 The shadow reviewer itself is not built yet: for now each shadow pass records its preset's plan and prompt, and then fails with `no_reviewer`.
 
+A shadow pass that Legato stopped in the middle of (a restart, a shutdown) fails with `interrupted` when Legato starts again, so it does not keep its `evals.max_concurrent` place.
+
 ## Rotating variants
 
 A live eval with `mode: rotate` gives each real run of its workflow one of its variants, whether you start the run or a trigger does. The run's effects are real: it is your run, under that variant. The run takes the variant with the fewest rotate trials so far, the baseline included (ties go in the order you listed them), so the variants stay even; two runs started at once never take the same turn by mistake. Only runs started directly are rotated, not runs another workflow calls.

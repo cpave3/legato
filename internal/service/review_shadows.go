@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"sync"
+	"time"
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/store"
@@ -44,6 +45,15 @@ const (
 	ReviewShadowFailedNoReviewer = "no_reviewer"
 	// ReviewShadowFailedStart: the shadow reviewer could not start.
 	ReviewShadowFailedStart = "start_failed"
+	// ReviewShadowFailedRecord: what the shadow pass's start decided could
+	// not be recorded.
+	ReviewShadowFailedRecord = "record_failed"
+	// ReviewShadowFailedPanic: deciding the shadow pass panicked (a
+	// variant's preset module runs only here).
+	ReviewShadowFailedPanic = "panicked"
+	// ReviewShadowFailedInterrupted: the process deciding or reviewing the
+	// shadow pass ended first; Sweep found it.
+	ReviewShadowFailedInterrupted = "interrupted"
 )
 
 // ShadowReviewer starts a shadow pass's reviewer (LEG-1092): in its own
@@ -94,6 +104,9 @@ type ReviewShadowOptions struct {
 type ReviewShadows struct {
 	db   *store.Store
 	opts ReviewShadowOptions
+	// made is when this process made them: a shadow pass starting since is
+	// this process's own, which Sweep leaves alone.
+	made time.Time
 	// mu makes a shadow pass's place and its row one step at a time, so
 	// two loops' passes never both take the last place.
 	mu sync.Mutex
@@ -101,7 +114,7 @@ type ReviewShadows struct {
 
 // NewReviewShadows makes the shadow reviews of a database.
 func NewReviewShadows(db *store.Store, opts ReviewShadowOptions) *ReviewShadows {
-	return &ReviewShadows{db: db, opts: opts}
+	return &ReviewShadows{db: db, opts: opts, made: time.Now()}
 }
 
 // PassStarted starts the shadow passes of a real pass that started: one
@@ -119,6 +132,12 @@ func (r *ReviewShadows) PassStarted(ctx context.Context, start ReviewShadowStart
 }
 
 func (r *ReviewShadows) ride(ctx context.Context, start ReviewShadowStart) {
+	defer func() {
+		// Nothing a shadow does may stop the process the real loop runs in.
+		if p := recover(); p != nil {
+			log.Printf("evals: shadow passes of pass %d of loop %s panicked: %v", start.Pass, start.LoopID, p)
+		}
+	}()
 	primary, ok := r.primary(ctx, start.LoopID)
 	if !ok {
 		return
@@ -183,7 +202,34 @@ func (r *ReviewShadows) shadowPass(ctx context.Context, loaded workflowengine.Lo
 	if err != nil || !started {
 		return err
 	}
+	return r.prepareSafely(ctx, trial, row, v, start)
+}
+
+// prepareSafely is prepare, with a panic (in a variant's preset module, say)
+// failing the shadow pass instead of the process.
+func (r *ReviewShadows) prepareSafely(ctx context.Context, trial store.EvalTrial, row store.ReviewShadowPass, v workflowengine.Variant,
+	start ReviewShadowStart) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = r.fail(ctx, row, store.ReviewShadowFailed, ReviewShadowFailedPanic, fmt.Errorf("%v", p))
+		}
+	}()
 	return r.prepare(ctx, trial, row, v, start)
+}
+
+// Sweep fails, as interrupted, the shadow passes no process carries on any
+// more: those an earlier process left starting (made before this
+// ReviewShadows, so never one of its own goroutines'), and those reviewing
+// whose reviewer is gone. Call it in the process that owns shadow passes
+// (the review engine's holder) when it takes them over; until then each
+// such pass held an evals.max_concurrent place and made its variant's later
+// passes busy.
+func (r *ReviewShadows) Sweep(ctx context.Context) error {
+	n, err := r.db.FailInterruptedReviewShadowPasses(ctx, ReviewShadowFailedInterrupted, r.made)
+	if n > 0 {
+		log.Printf("evals: %d interrupted shadow passes failed", n)
+	}
+	return err
 }
 
 // trial is the variant's shadow review of the loop, made on its first pass.
@@ -327,7 +373,7 @@ func (r *ReviewShadows) prepare(ctx context.Context, trial store.EvalTrial, row 
 		return r.fail(ctx, row, store.ReviewShadowSkipped, ReviewShadowSkipPresetChanged, err)
 	}
 	if err := r.db.SetReviewShadowPassPlan(ctx, row.ID, row.BaselinePass, plan.SettingsJSON, plan.ManifestJSON, plan.Prompt); err != nil {
-		return err
+		return errors.Join(err, r.fail(ctx, row, store.ReviewShadowFailed, ReviewShadowFailedRecord, err))
 	}
 	return r.startReviewer(ctx, trial, row, plan, start)
 }
@@ -383,14 +429,17 @@ func (r *ReviewShadows) startReviewer(ctx context.Context, trial store.EvalTrial
 	}
 	decided, err := r.db.GetReviewShadowPass(ctx, row.ID)
 	if err != nil {
-		return err
+		return errors.Join(err, r.fail(ctx, row, store.ReviewShadowFailed, ReviewShadowFailedRecord, err))
 	}
 	execution, err := r.opts.Reviewer.StartShadowPass(ctx, ShadowPassRun{Pass: decided, Trial: trial, TaskID: start.TaskID, Repo: start.Repo,
 		Pins: start.Pins, Settings: plan.Settings, Prompt: plan.Prompt})
 	if err != nil {
 		return r.fail(ctx, row, store.ReviewShadowFailed, ReviewShadowFailedStart, err)
 	}
-	return r.db.StartReviewShadowPass(ctx, row.ID, execution)
+	if err := r.db.StartReviewShadowPass(ctx, row.ID, execution); err != nil {
+		return errors.Join(err, r.fail(ctx, row, store.ReviewShadowFailed, ReviewShadowFailedRecord, err))
+	}
+	return nil
 }
 
 // fail ends a shadow pass in state with "<code>: <cause>"; it returns

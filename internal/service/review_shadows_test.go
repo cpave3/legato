@@ -346,3 +346,63 @@ func shadowText(s *string) string {
 	}
 	return *s
 }
+
+// A shadow pass an earlier process left starting (it stopped while the
+// pass was decided) is failed as interrupted when this process takes over
+// the shadow passes: it no longer holds an evals.max_concurrent place, nor
+// makes the variant's next pass busy.
+func TestAShadowPassLeftStartingByAnEarlierProcessIsSwept(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newReviewShadowFixture(t)
+	f.shadows.PassStarted(ctx, f.start(1, 0, "h1"))
+	left := f.pass(t, "scoped", 1)
+	if err := f.db.SetReviewShadowPassState(ctx, left.ID, store.ReviewShadowStarting, ""); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := f.db.ActiveEvalTrials(ctx); err != nil || n != 1 {
+		t.Fatalf("active before = %d, %v", n, err)
+	}
+	// This process's own starting pass is never swept.
+	if err := f.shadows.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if p := f.pass(t, "scoped", 1); p.State != store.ReviewShadowStarting {
+		t.Fatalf("swept its own: %+v", p)
+	}
+	// The next process takes over.
+	next := NewReviewShadows(f.db, f.shadows.opts)
+	next.made = time.Now().Add(time.Second)
+	f.shadows = next
+	if err := f.shadows.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if p := f.pass(t, "scoped", 1); p.State != store.ReviewShadowFailed || p.Reason != ReviewShadowFailedInterrupted {
+		t.Fatalf("left starting: %+v", p)
+	}
+	if n, err := f.db.ActiveEvalTrials(ctx); err != nil || n != 0 {
+		t.Fatalf("active after = %d, %v", n, err)
+	}
+	f.shadows.PassStarted(ctx, f.start(2, 0, "h2"))
+	if p := f.pass(t, "scoped", 2); strings.HasPrefix(p.Reason, ReviewShadowSkipBusy) {
+		t.Fatalf("pass 2 still busy: %+v", p)
+	}
+}
+
+// A variant's preset modules run only in its shadow pass: one that panics
+// fails that pass, and the real pass, and the process, go on.
+func TestAPanickingShadowModuleFailsItsPassWithoutCrashing(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newReviewShadowFixture(t)
+	start := f.start(1, 0, "h1")
+	start.decide = func(context.Context, ReviewShadowAsk) (ReviewShadowPlan, error) { panic("module blew up") }
+	f.shadows.PassStarted(ctx, start)
+	p := f.pass(t, "scoped", 1)
+	if p.State != store.ReviewShadowFailed || !strings.HasPrefix(p.Reason, ReviewShadowFailedPanic+": ") || !strings.Contains(p.Reason, "module blew up") {
+		t.Fatalf("panicked: %+v", p)
+	}
+	if n, err := f.db.ActiveEvalTrials(ctx); err != nil || n != 0 {
+		t.Fatalf("active = %d, %v", n, err)
+	}
+}

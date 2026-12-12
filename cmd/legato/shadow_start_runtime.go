@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"log"
 	"time"
 
 	"github.com/cpave3/legato/config"
@@ -99,4 +100,18 @@ func reviewShadowsFor(cfg *config.Config, db *store.Store) service.ReviewPassSha
 		// The real pass never waits for its shadows.
 		Run: func(f func()) { go f() },
 	})
+}
+
+// sweepReviewShadows fails the shadow passes an earlier holder of the review
+// engine left starting or reviewing with no reviewer (LEG-1091). It runs once,
+// when this process first holds the engine and before it starts a pass, so
+// none of the passes it fails is this process's own.
+func sweepReviewShadows(ctx context.Context, shadows service.ReviewPassShadows) {
+	sweeper, ok := shadows.(interface{ Sweep(context.Context) error })
+	if !ok {
+		return
+	}
+	if err := sweeper.Sweep(ctx); err != nil {
+		log.Printf("evals: sweeping interrupted shadow passes: %v", err)
+	}
 }

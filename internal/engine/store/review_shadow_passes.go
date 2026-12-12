@@ -132,6 +132,22 @@ func (s *Store) SetReviewShadowPassState(ctx context.Context, id, state, reason 
 	return err
 }
 
+// FailInterruptedReviewShadowPasses fails, for reason, every shadow pass
+// no process carries on any more: one still starting that was made before
+// the caller's process began (only the goroutine that admitted it decides
+// it, and that process ended), and one reviewing whose reviewer's
+// execution is missing or ended. It returns how many it failed.
+func (s *Store) FailInterruptedReviewShadowPasses(ctx context.Context, reason string, before time.Time) (int64, error) {
+	result, err := s.db.ExecContext(ctx, `UPDATE review_shadow_passes SET state = 'failed', reason = ?, updated_ms = ?
+		WHERE (state = 'starting' AND created_ms < ?) OR (state = 'reviewing' AND NOT EXISTS (
+			SELECT 1 FROM executions e WHERE e.id = review_shadow_passes.execution_id AND e.status = 'running'))`,
+		reason, time.Now().UnixMilli(), before.UnixMilli())
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 // StartReviewShadowPass records a shadow pass's reviewer, by its
 // execution, and makes it reviewing.
 func (s *Store) StartReviewShadowPass(ctx context.Context, id, executionID string) error {

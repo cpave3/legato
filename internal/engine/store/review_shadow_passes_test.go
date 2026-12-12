@@ -107,3 +107,59 @@ func TestShadowPassesInFlightHoldPlacesAndCountAsTrials(t *testing.T) {
 		t.Fatalf("another eval's = %d, %v", n, err)
 	}
 }
+
+// A shadow pass an earlier process left starting (made before the sweep's
+// time), or reviewing with no reviewer still running, is failed by the
+// sweep and holds no place; one starting since, one whose reviewer runs,
+// and one that ended, are left alone.
+func TestSweepFailsShadowPassesLeftByAnEarlierProcess(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	reviewShadowTrial(t, s, "et-1", "presets", "rl-1", "scoped")
+	now := time.Now().UTC()
+	for _, e := range []Execution{
+		{ID: "ex-live", Kind: ExecutionInteractive, Status: ExecutionRunning, StartedAt: now},
+		{ID: "ex-done", Kind: ExecutionInteractive, Status: ExecutionSucceeded, StartedAt: now, EndedAt: &now},
+	} {
+		if err := s.CreateExecution(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows := []ReviewShadowPass{
+		{ID: "rsp-starting", State: ReviewShadowStarting},
+		{ID: "rsp-no-reviewer", State: ReviewShadowReviewing},
+		{ID: "rsp-ended", State: ReviewShadowReviewing, ExecutionID: "ex-done"},
+		{ID: "rsp-gone", State: ReviewShadowReviewing, ExecutionID: "ex-missing"},
+		{ID: "rsp-live", State: ReviewShadowReviewing, ExecutionID: "ex-live"},
+		{ID: "rsp-captured", State: ReviewShadowCaptured},
+		{ID: "rsp-ours", State: ReviewShadowStarting, CreatedMs: now.Add(time.Minute).UnixMilli()},
+	}
+	for i, p := range rows {
+		p.TrialID, p.LoopID, p.Pass, p.VariantName = "et-1", "rl-1", i+1, "scoped"
+		if p.CreatedMs == 0 {
+			p.CreatedMs = now.Add(-time.Minute).UnixMilli()
+		}
+		if err := s.InsertReviewShadowPass(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n, err := s.FailInterruptedReviewShadowPasses(ctx, "interrupted", now)
+	if err != nil || n != 4 {
+		t.Fatalf("swept = %d, %v; want 4", n, err)
+	}
+	want := map[string]string{"rsp-starting": ReviewShadowFailed, "rsp-no-reviewer": ReviewShadowFailed, "rsp-ended": ReviewShadowFailed,
+		"rsp-gone": ReviewShadowFailed, "rsp-live": ReviewShadowReviewing, "rsp-captured": ReviewShadowCaptured, "rsp-ours": ReviewShadowStarting}
+	for id, state := range want {
+		p, err := s.GetReviewShadowPass(ctx, id)
+		if err != nil || p.State != state {
+			t.Fatalf("%s = %+v, %v; want %s", id, p, err, state)
+		}
+		if state == ReviewShadowFailed && p.Reason != "interrupted" {
+			t.Fatalf("%s reason = %q", id, p.Reason)
+		}
+	}
+	if n, err := s.ActiveEvalTrials(ctx); err != nil || n != 2 {
+		t.Fatalf("active = %d, %v; want the live reviewer's and the one starting since", n, err)
+	}
+}
