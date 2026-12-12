@@ -32,6 +32,8 @@ var (
 	ErrReviewPresetNotFound = errors.New("no such review preset")
 	// ErrReviewPresetInvalid: the review preset is there but cannot be used.
 	ErrReviewPresetInvalid = errors.New("invalid review preset")
+	// ErrReviewPresetExists: a preset being added has a saved one's name.
+	ErrReviewPresetExists = errors.New("a saved review preset already has this name")
 )
 
 // reviewPresetList is the review_passes.presets entry list.

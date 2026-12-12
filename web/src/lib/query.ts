@@ -9,6 +9,7 @@ export const queryKeys = {
   settings: (baseUrl: string) => [baseUrl, "settings"] as const,
   configSettings: (baseUrl: string) => [baseUrl, "config-settings"] as const,
   configLists: (baseUrl: string) => [baseUrl, "config-lists"] as const,
+  reviewPresets: (baseUrl: string) => [baseUrl, "review-presets"] as const,
   macros: (baseUrl: string) => [baseUrl, "macros"] as const,
   adapters: (baseUrl: string) => [baseUrl, "adapters"] as const,
   reeve: (baseUrl: string) => [baseUrl, "reeve"] as const,
