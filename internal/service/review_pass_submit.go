@@ -135,8 +135,9 @@ func (s *ReviewPassService) Submit(ctx context.Context, taskID, executionID stri
 func (s *ReviewPassService) accept(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, pass *store.HandoffReviewPass, prs []store.HandoffReviewPR,
 	sub ReviewSubmission, slot string) (ReviewSubmitResult, error) {
 	taskID := l.TaskID
+	var repeated []ReviewRepeatedFinding
 	var err error
-	if sub.Findings, err = s.postProcessFindings(ctx, l, loop, pass, prs, sub.Findings); err != nil {
+	if sub.Findings, repeated, err = s.postProcessFindings(ctx, l, loop, pass, prs, sub.Findings); err != nil {
 		return ReviewSubmitResult{}, err
 	}
 	moved, err := s.headsMoved(ctx, pass, prs)
@@ -159,20 +160,14 @@ func (s *ReviewPassService) accept(ctx context.Context, l ReviewLoop, loop *stor
 		if f.Severity == SeverityBlocking {
 			verdict = VerdictChanges
 		}
-		body := strings.TrimSpace(f.Body)
-		if scenario := strings.TrimSpace(f.FailureScenario); scenario != "" {
-			body += "\n\n**Failure scenario:** " + scenario
-		}
-		if critical := strings.TrimSpace(f.Critical); critical != "" && f.Severity == SeverityBlocking {
-			body += "\n\n**Critical:** " + critical
-		}
-		finding := store.HandoffReviewFinding{ID: findingID(), TaskID: taskID, Pass: pass.Pass, PR: f.PR, Severity: f.Severity,
-			Title: strings.TrimSpace(f.Title), Body: body, Status: "open"}
-		if f.Place != nil {
-			finding.Path, finding.Line, finding.StartLine, finding.Side = f.Place.Path, f.Place.Line, f.Place.StartLine, sideOf(f.Place)
-		}
+		finding := storedFinding(taskID, pass.Pass, f)
 		findings = append(findings, finding)
 		ids = append(ids, finding.ID)
+	}
+	for _, r := range repeated {
+		finding := storedFinding(taskID, pass.Pass, r.Finding)
+		finding.Status, finding.Repeats = store.ReviewFindingRepeated, r.Repeats
+		findings = append(findings, finding)
 	}
 	var rulings []store.HandoffReviewRuling
 	for _, r := range sub.Rulings {
@@ -198,6 +193,24 @@ func (s *ReviewPassService) accept(ctx context.Context, l ReviewLoop, loop *stor
 	})
 	return ReviewSubmitResult{Verdict: verdict, Findings: ids,
 		Message: fmt.Sprintf("Accepted: the verdict is %s. Legato posts the review to GitHub now. You are done; end your turn.", verdict)}, nil
+}
+
+// storedFinding is a submitted finding as the loop keeps it, open, with
+// its failure scenario and why it is critical in its body.
+func storedFinding(taskID string, pass int, f SubmittedFinding) store.HandoffReviewFinding {
+	body := strings.TrimSpace(f.Body)
+	if scenario := strings.TrimSpace(f.FailureScenario); scenario != "" {
+		body += "\n\n**Failure scenario:** " + scenario
+	}
+	if critical := strings.TrimSpace(f.Critical); critical != "" && f.Severity == SeverityBlocking {
+		body += "\n\n**Critical:** " + critical
+	}
+	finding := store.HandoffReviewFinding{ID: findingID(), TaskID: taskID, Pass: pass, PR: f.PR, Severity: f.Severity,
+		Title: strings.TrimSpace(f.Title), Body: body, Status: "open"}
+	if f.Place != nil {
+		finding.Path, finding.Line, finding.StartLine, finding.Side = f.Place.Path, f.Place.Line, f.Place.StartLine, sideOf(f.Place)
+	}
+	return finding
 }
 
 // openBlocking are the blocking findings of earlier passes still open: each

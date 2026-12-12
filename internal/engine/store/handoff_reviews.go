@@ -160,6 +160,8 @@ type HandoffReviewFinding struct {
 	Status    string `db:"status"`
 	RuledPass int    `db:"ruled_pass"`
 	Ruling    string `db:"ruling"`
+	// Repeats is the earlier finding a repeated nit repeats (LEG-1101).
+	Repeats string `db:"repeats"`
 }
 
 // HandoffReviewItem is one thing the author of a reviewed loop must handle
@@ -1143,7 +1145,7 @@ func (s *Store) SetHandoffReviewPRPosted(ctx context.Context, taskID string, pas
 func findingOf(l *ReviewLoop, f ReviewLoopFinding) HandoffReviewFinding {
 	return HandoffReviewFinding{ID: f.ID, TaskID: l.HostTask, Pass: f.Pass, PR: f.PR, Severity: f.Severity, Title: f.Title, Body: f.Body,
 		Path: f.Path, Line: f.Line, StartLine: f.StartLine, Side: f.Side, CommentID: f.CommentID, Status: f.Status,
-		RuledPass: f.RuledPass, Ruling: f.Ruling}
+		RuledPass: f.RuledPass, Ruling: f.Ruling, Repeats: f.Repeats}
 }
 
 // ReplaceHandoffReviewFindings sets a pass's findings, dropping any recorded for
@@ -1161,7 +1163,7 @@ func replaceReviewLoopFindings(ctx context.Context, tx *sqlx.Tx, loopID string, 
 	for _, f := range findings {
 		record := ReviewLoopFinding{LoopID: loopID, ID: f.ID, Pass: f.Pass, PR: f.PR, Severity: f.Severity, Title: f.Title, Body: f.Body,
 			Path: f.Path, Line: f.Line, StartLine: f.StartLine, Side: f.Side, CommentID: f.CommentID, Status: f.Status,
-			RuledPass: f.RuledPass, Ruling: f.Ruling}
+			RuledPass: f.RuledPass, Ruling: f.Ruling, Repeats: f.Repeats}
 		if record.Status == "" {
 			record.Status = "open"
 		}

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -15,23 +16,45 @@ import (
 // no finding, and is deterministic. It counts the files the manifest lists:
 // those File annotators classified, or that a Prompt section which reads
 // them (scope-manifest, size-tier) made the pass list, every one then to
-// review. With neither the manifest lists no files, and it says nothing.
+// review. With neither the manifest lists no files, and it says nothing
+// of them. It also counts the repeated nits the modules before it left
+// out (repeat-nit, LEG-1101), so it goes after them in a preset.
 
 // coverageLine is the coverage-line module.
 type coverageLine struct{}
 
 func (coverageLine) Process(_ context.Context, in ReviewFindingsInput) (ReviewFindingsOutput, error) {
 	out := ReviewFindingsOutput{Findings: in.Findings}
-	if in.Manifest == nil {
-		return out, nil
+	repeated := map[int]int{}
+	for _, r := range in.Repeated {
+		repeated[r.Finding.PR]++
 	}
-	since := in.Manifest.Baseline.Pass
-	for _, pr := range manifestPRs(in.Manifest.Files) {
-		uncompared := slices.Contains(in.Manifest.Baseline.Uncompared, pr)
-		text := coverageText(filesOfPR(in.Manifest.Files, pr), since, in.Manifest.Widening.Full, uncompared)
-		out.BodyLines = append(out.BodyLines, ReviewBodyLine{PR: pr, Text: text})
+	if in.Manifest != nil {
+		since := in.Manifest.Baseline.Pass
+		for _, pr := range manifestPRs(in.Manifest.Files) {
+			uncompared := slices.Contains(in.Manifest.Baseline.Uncompared, pr)
+			text := coverageText(filesOfPR(in.Manifest.Files, pr), since, in.Manifest.Widening.Full, uncompared)
+			out.BodyLines = append(out.BodyLines, ReviewBodyLine{PR: pr, Text: withRepeated(text, repeated[pr])})
+			delete(repeated, pr)
+		}
+	}
+	for _, pr := range slices.Sorted(maps.Keys(repeated)) {
+		out.BodyLines = append(out.BodyLines, ReviewBodyLine{PR: pr, Text: repeatedText(repeated[pr]) + "."})
 	}
 	return out, nil
+}
+
+// withRepeated adds to a pull request's line how many repeated nits were
+// left out of it, if any.
+func withRepeated(line string, n int) string {
+	if n == 0 {
+		return line
+	}
+	return strings.TrimSuffix(line, ".") + "; " + repeatedText(n) + "."
+}
+
+func repeatedText(n int) string {
+	return fmt.Sprintf("%d repeated %s left out", n, plural(n, "nit", "nits"))
 }
 
 // manifestPRs are the pull requests of a manifest's files, in the order

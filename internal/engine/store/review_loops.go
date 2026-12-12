@@ -392,7 +392,17 @@ type ReviewLoopFinding struct {
 	Status    string `db:"status"`
 	RuledPass int    `db:"ruled_pass"`
 	Ruling    string `db:"ruling"`
+	// Repeats is the ID of the earlier finding of the loop a repeated nit
+	// (Status ReviewFindingRepeated) repeats; "" for any other (LEG-1101).
+	Repeats string `db:"repeats"`
 }
+
+// ReviewFindingRepeated is the status of a repeated nit: a nit the
+// repeat-nit Finding post-processor left out of its pass's review because
+// an earlier finding of the loop covers the same lines. It is kept on the
+// pass and never posted, and ListReviewLoopFindings leaves it out, so no
+// reader of a loop's findings takes it for one that was posted (LEG-1101).
+const ReviewFindingRepeated = "repeated"
 
 // ReviewLoopItem is one thing the author must handle (a finding, a counted
 // comment, a failing check, mergeability, a merged layer), and its answer.
@@ -1290,10 +1300,21 @@ func (s *Store) ListReviewLoopPasses(ctx context.Context, loopID string) ([]Revi
 	return out, err
 }
 
-// ListReviewLoopFindings returns a loop's findings, oldest pass first.
+// ListReviewLoopFindings returns a loop's findings, oldest pass first:
+// those its passes posted, never a repeated nit (ListReviewLoopRepeatedNits).
 func (s *Store) ListReviewLoopFindings(ctx context.Context, loopID string) ([]ReviewLoopFinding, error) {
 	var out []ReviewLoopFinding
-	err := s.db.SelectContext(ctx, &out, `SELECT * FROM review_loop_findings WHERE loop_id = ? ORDER BY pass, rowid`, loopID)
+	err := s.db.SelectContext(ctx, &out, `SELECT * FROM review_loop_findings WHERE loop_id = ? AND status != ?
+		ORDER BY pass, rowid`, loopID, ReviewFindingRepeated)
+	return out, err
+}
+
+// ListReviewLoopRepeatedNits returns a loop's repeated nits, oldest pass
+// first (LEG-1101).
+func (s *Store) ListReviewLoopRepeatedNits(ctx context.Context, loopID string) ([]ReviewLoopFinding, error) {
+	var out []ReviewLoopFinding
+	err := s.db.SelectContext(ctx, &out, `SELECT * FROM review_loop_findings WHERE loop_id = ? AND status = ?
+		ORDER BY pass, rowid`, loopID, ReviewFindingRepeated)
 	return out, err
 }
 
@@ -1495,10 +1516,10 @@ const reviewLoopPassValues = `:loop_id, :pass, :pass_window, :step_path, :state,
 	:head_sha, :pins, :submission_digest, :posting_started_at, :attempts, :attempt, :started_at, :ended_at, :preset_digest, :baseline_pass, :manifest, :prompt, :config_fingerprint`
 
 const reviewLoopFindingColumns = `loop_id, id, pass, pr, severity, critical, title, body, path, line, start_line, side,
-	comment_id, status, ruled_pass, ruling`
+	comment_id, status, ruled_pass, ruling, repeats`
 
 const reviewLoopFindingValues = `:loop_id, :id, :pass, :pr, :severity, :critical, :title, :body, :path, :line, :start_line, :side,
-	:comment_id, :status, :ruled_pass, :ruling`
+	:comment_id, :status, :ruled_pass, :ruling, :repeats`
 
 const reviewLoopItemColumns = `loop_id, id, kind, pass, repo, pr, path, line, url, version, outdated, author, title, body,
 	thread_comment_id, source_id, answer, answer_note, answered_at, answer_marker, posted, closed, delivered, created_at`

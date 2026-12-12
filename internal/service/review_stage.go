@@ -743,6 +743,36 @@ type ReviewFindingsInput struct {
 	// Manifest is the pass's manifest as recorded when it started (its
 	// files, baseline and widening); nil for a pass from before manifests.
 	Manifest *ReviewPassManifest
+	// Earlier are the findings the loop's earlier passes posted, oldest
+	// pass first, with their status (LEG-1101).
+	Earlier []ReviewEarlierFinding
+	// Repeated are the findings the modules before this one left out as
+	// repeated nits.
+	Repeated []ReviewRepeatedFinding
+	// Options are the module's options as its preset resolved them.
+	Options map[string]any
+}
+
+// ReviewEarlierFinding is a finding an earlier pass of the loop posted,
+// with where it is and whether a later pass resolved it.
+type ReviewEarlierFinding struct {
+	ID        string
+	Pass      int
+	PR        int
+	Severity  string
+	Status    string
+	Path      string
+	StartLine int
+	Line      int
+	Side      string
+}
+
+// ReviewRepeatedFinding is a nit a Finding post-processor left out as a
+// repeat of an earlier finding of the loop (Repeats, its ID): kept on the
+// pass in status repeated, never posted (LEG-1101).
+type ReviewRepeatedFinding struct {
+	Finding SubmittedFinding `json:"finding"`
+	Repeats string           `json:"repeats"`
 }
 
 // ReviewBodyLine is a line a Finding post-processor adds to one pull
@@ -757,6 +787,9 @@ type ReviewBodyLine struct {
 type ReviewFindingsOutput struct {
 	Findings  []SubmittedFinding `json:"findings"`
 	BodyLines []ReviewBodyLine   `json:"body_lines,omitempty"`
+	// Repeated are the findings this module left out as repeated nits;
+	// each is gone from Findings.
+	Repeated []ReviewRepeatedFinding `json:"repeated,omitempty"`
 }
 
 // ReviewFindingPostProcessor is a Finding post-processors module: the
@@ -767,14 +800,19 @@ type ReviewFindingPostProcessor interface {
 
 // runReviewFindingPostProcessors is the Finding post-processors stage's
 // rule: each module runs in order on the findings the one before it gave
-// back, and the body lines are every module's, in module order; the first
-// error stops it. seen, when not nil, is told what each module (by index)
-// was given and gave back.
-func runReviewFindingPostProcessors(ctx context.Context, modules []ReviewFindingPostProcessor, in ReviewFindingsInput, seen func(i int, before []SubmittedFinding, after ReviewFindingsOutput)) (ReviewFindingsOutput, error) {
+// back, with its own options (options[i], when given), and the body lines
+// and repeated nits are every module's, in module order; the first error
+// stops it. seen, when not nil, is told what each module (by index) was
+// given and gave back.
+func runReviewFindingPostProcessors(ctx context.Context, modules []ReviewFindingPostProcessor, options []map[string]any, in ReviewFindingsInput,
+	seen func(i int, before []SubmittedFinding, after ReviewFindingsOutput)) (ReviewFindingsOutput, error) {
 	all := ReviewFindingsOutput{Findings: in.Findings}
 	for i, m := range modules {
 		next := in
-		next.Findings = all.Findings
+		next.Findings, next.Repeated, next.Options = all.Findings, all.Repeated, nil
+		if i < len(options) {
+			next.Options = options[i]
+		}
 		out, err := m.Process(ctx, next)
 		if err != nil {
 			return ReviewFindingsOutput{}, err
@@ -784,6 +822,7 @@ func runReviewFindingPostProcessors(ctx context.Context, modules []ReviewFinding
 		}
 		all.Findings = out.Findings
 		all.BodyLines = append(all.BodyLines, out.BodyLines...)
+		all.Repeated = append(all.Repeated, out.Repeated...)
 	}
 	return all, nil
 }
@@ -867,40 +906,61 @@ type ReviewOptionKind string
 // ReviewOptionWholeNumber is a whole number, at least the option's Min.
 const ReviewOptionWholeNumber ReviewOptionKind = "whole_number"
 
+// ReviewOptionFraction is a number above 0 and at most 1, such as
+// repeat-nit's min_iou (LEG-1101); its Min is not read.
+const ReviewOptionFraction ReviewOptionKind = "fraction"
+
 // ReviewOption is one option a module takes: its name, kind, least value
-// and default, which a preset that does not give it resolves to.
+// and default (an int for a whole number, a float64 for a fraction),
+// which a preset that does not give it resolves to.
 type ReviewOption struct {
 	Name        string
 	Kind        ReviewOptionKind
 	Min         int
-	Default     int
+	Default     any
 	Description string
+}
+
+// read is a value a preset gives the option as the option's kind, or why
+// it is not one.
+func (o ReviewOption) read(v any) (any, string) {
+	if o.Kind == ReviewOptionFraction {
+		if f, ok := optionFraction(v); ok && f > 0 && f <= 1 {
+			return f, ""
+		}
+		return nil, "must be a number above 0 and at most 1"
+	}
+	if n, ok := optionWholeNumber(v); ok && n >= o.Min {
+		return n, ""
+	}
+	return nil, fmt.Sprintf("must be a whole number from %d", o.Min)
 }
 
 // resolve checks a preset's options for a module against the schema and
 // gives them with every default filled in, so the canonical form (and the
 // digest) name the values the module runs with. It refuses an option the
 // schema lacks (the first in sorted order) and a value of the wrong kind
-// or under its least; why is "" for an unknown option.
+// or out of its range; why is "" for an unknown option.
 func (s ReviewOptionsSchema) resolve(given map[string]any) (map[string]any, string, string) {
 	known := map[string]ReviewOption{}
 	for _, o := range s.Options {
 		known[o.Name] = o
 	}
+	out := map[string]any{}
 	for _, name := range slices.Sorted(maps.Keys(given)) {
 		o, ok := known[name]
 		if !ok {
 			return nil, name, ""
 		}
-		if n, ok := optionWholeNumber(given[name]); !ok || n < o.Min {
-			return nil, name, fmt.Sprintf("must be a whole number from %d", o.Min)
+		v, why := o.read(given[name])
+		if why != "" {
+			return nil, name, why
 		}
+		out[name] = v
 	}
-	out := map[string]any{}
 	for _, o := range s.Options {
-		out[o.Name] = o.Default
-		if v, ok := given[o.Name]; ok {
-			out[o.Name], _ = optionWholeNumber(v)
+		if _, ok := out[o.Name]; !ok {
+			out[o.Name] = o.Default
 		}
 	}
 	return out, "", ""
@@ -922,6 +982,31 @@ func optionWholeNumber(v any) (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+// optionFraction reads a number as YAML (int or float64) or JSON (float64)
+// gives it.
+func optionFraction(v any) (float64, bool) {
+	switch n := v.(type) {
+	case int:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	case uint64:
+		return float64(n), true
+	case float64:
+		return n, !math.IsNaN(n)
+	}
+	return 0, false
+}
+
+// reviewOptionFraction is a module's fraction option as resolved, or def
+// when it is not there (a stage run with no preset, as in a test).
+func reviewOptionFraction(options map[string]any, name string, def float64) float64 {
+	if f, ok := optionFraction(options[name]); ok {
+		return f
+	}
+	return def
 }
 
 // reviewOptionInt is a module's whole-number option as resolved, or def

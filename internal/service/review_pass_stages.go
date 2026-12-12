@@ -243,32 +243,36 @@ func groupProblem(g ReviewGroup, layers []store.HandoffReviewPR, names map[strin
 // postProcessFindings runs an accepted submission's findings through the
 // Finding post-processors, before the verdict is decided, and adds to the
 // pass's manifest the findings each left out and the body lines each
-// added, which the posts read back. With none (as legato-v1 has) the
-// findings are given back as they are.
-func (s *ReviewPassService) postProcessFindings(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, pass *store.HandoffReviewPass, prs []store.HandoffReviewPR, findings []SubmittedFinding) ([]SubmittedFinding, error) {
+// added, which the posts read back. It gives back the findings to post and
+// the repeated nits, kept on the pass but never posted (LEG-1101). With no
+// module (as legato-v1 has) the findings are given back as they are.
+func (s *ReviewPassService) postProcessFindings(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, pass *store.HandoffReviewPass, prs []store.HandoffReviewPR,
+	findings []SubmittedFinding) ([]SubmittedFinding, []ReviewRepeatedFinding, error) {
 	preset, err := s.passPreset(ctx, l.TaskID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	modules, err := stageModules[ReviewFindingPostProcessor](preset, ReviewFindingPostProcessorsStage)
 	if err != nil || len(modules) == 0 {
-		return findings, err
+		return findings, nil, err
 	}
-	settings, err := passSettings(*pass, loopSettings(loop, s.config().Defaults))
+	in, err := s.findingsInput(ctx, l, loop, pass, prs, findings)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	_, manifest := passManifestDigest(*pass)
-	in := ReviewFindingsInput{ReviewStageInput: s.stageInput(l, pass.Pass, prs, settings, pass.Checkout), Findings: findings, Manifest: manifest}
 	names := preset.Modules(ReviewFindingPostProcessorsStage)
+	options := make([]map[string]any, len(names))
+	for i, m := range names {
+		options[i] = m.Options
+	}
 	var dropped []ReviewManifestDrop
 	var lines []ReviewManifestBodyLine
-	out, err := runReviewFindingPostProcessors(ctx, modules, in, func(i int, before []SubmittedFinding, after ReviewFindingsOutput) {
+	out, err := runReviewFindingPostProcessors(ctx, modules, options, in, func(i int, before []SubmittedFinding, after ReviewFindingsOutput) {
 		dropped = append(dropped, droppedFindings(names[i].Name, before, after.Findings)...)
 		lines = append(lines, manifestBodyLines(names[i].Name, after.BodyLines)...)
 	})
 	if err != nil || (len(dropped) == 0 && len(lines) == 0) {
-		return out.Findings, err
+		return out.Findings, out.Repeated, err
 	}
 	err = s.addToManifest(ctx, *pass, func(m *ReviewPassManifest) {
 		m.Dropped = append(m.Dropped, dropped...)
@@ -278,7 +282,38 @@ func (s *ReviewPassService) postProcessFindings(ctx context.Context, l ReviewLoo
 	if err != nil {
 		log.Printf("review passes: %s: recording pass %d's post-processors in its manifest: %v", pass.TaskID, pass.Pass, err)
 	}
-	return out.Findings, nil
+	return out.Findings, out.Repeated, nil
+}
+
+// findingsInput is what the pass's Finding post-processors are given: its
+// findings, its manifest, and the findings the loop's earlier passes
+// posted.
+func (s *ReviewPassService) findingsInput(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, pass *store.HandoffReviewPass, prs []store.HandoffReviewPR,
+	findings []SubmittedFinding) (ReviewFindingsInput, error) {
+	settings, err := passSettings(*pass, loopSettings(loop, s.config().Defaults))
+	if err != nil {
+		return ReviewFindingsInput{}, err
+	}
+	all, err := s.db.ListHandoffReviewFindings(ctx, l.TaskID)
+	if err != nil {
+		return ReviewFindingsInput{}, err
+	}
+	_, manifest := passManifestDigest(*pass)
+	return ReviewFindingsInput{ReviewStageInput: s.stageInput(l, pass.Pass, prs, settings, pass.Checkout), Findings: findings, Manifest: manifest,
+		Earlier: priorPassFindings(all, pass.Pass)}, nil
+}
+
+// priorPassFindings are the findings of the passes before pass, as a Finding
+// post-processor reads them.
+func priorPassFindings(all []store.HandoffReviewFinding, pass int) []ReviewEarlierFinding {
+	var out []ReviewEarlierFinding
+	for _, f := range all {
+		if f.Pass < pass {
+			out = append(out, ReviewEarlierFinding{ID: f.ID, Pass: f.Pass, PR: f.PR, Severity: f.Severity, Status: f.Status,
+				Path: f.Path, StartLine: f.StartLine, Line: f.Line, Side: f.Side})
+		}
+	}
+	return out
 }
 
 // passPublisher is the Publisher of one pass's posts, bound to the pass.
