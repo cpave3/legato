@@ -102,7 +102,20 @@ func (r *testRepo) seed() string {
 	r.write("old.txt", "kept as it was\n", 0o644)
 	r.write("gone.txt", "gone soon\n", 0o644)
 	r.write("blob.bin", "\x00\x01\x02\x03", 0o644)
+	r.write("link.txt", "a file until it is a link\n", 0o644)
 	return r.commit("base")
+}
+
+// symlink replaces path with a symbolic link to target.
+func (r *testRepo) symlink(target, path string) {
+	r.t.Helper()
+	full := filepath.Join(r.git.dir, path)
+	if err := os.Remove(full); err != nil && !os.IsNotExist(err) {
+		r.t.Fatal(err)
+	}
+	if err := os.Symlink(target, full); err != nil {
+		r.t.Fatal(err)
+	}
 }
 
 // branch makes a branch at base with change applied, and gives its head.
@@ -123,6 +136,8 @@ func TestFingerprintsGiveEachKindOfChangeItsOwnID(t *testing.T) {
 		r.run("mv", "old.txt", "new.txt")
 		r.run("rm", "-q", "gone.txt")
 		r.write("blob.bin", "\x00\x01\x02\x04", 0o644)
+		r.symlink("edit.txt", "link.txt")
+		r.write("tab\tname.txt", "a name git quotes\n", 0o644)
 	})
 	got := r.fingerprints(base, head)
 
@@ -135,6 +150,8 @@ func TestFingerprintsGiveEachKindOfChangeItsOwnID(t *testing.T) {
 		{"new.txt", "old.txt", "R", false},
 		{"gone.txt", "", "D", false},
 		{"blob.bin", "", "M", true},
+		{"link.txt", "", "T", false},
+		{"tab\tname.txt", "", "A", false},
 	}
 	if len(got) != len(tests) {
 		t.Fatalf("got %d files, want %d: %v", len(got), len(tests), got)
@@ -180,6 +197,12 @@ func TestFingerprintsCoverModesPathsAndBinaryContent(t *testing.T) {
 		{"other binary content", "blob.bin",
 			func(r *testRepo) { r.write("blob.bin", "\x00\x09", 0o644) },
 			func(r *testRepo) { r.write("blob.bin", "\x00\x08", 0o644) }, false},
+		{"the same type change", "link.txt",
+			func(r *testRepo) { r.symlink("edit.txt", "link.txt") },
+			func(r *testRepo) { r.symlink("edit.txt", "link.txt") }, true},
+		{"a type change to another target", "link.txt",
+			func(r *testRepo) { r.symlink("edit.txt", "link.txt") },
+			func(r *testRepo) { r.symlink("run.sh", "link.txt") }, false},
 		{"the same binary content", "blob.bin",
 			func(r *testRepo) { r.write("blob.bin", "\x00\x09", 0o644) },
 			func(r *testRepo) { r.write("blob.bin", "\x00\x09", 0o644) }, true},

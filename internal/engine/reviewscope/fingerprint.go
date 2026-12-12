@@ -60,9 +60,9 @@ func Fingerprints(ctx context.Context, git Git, base, head string) ([]FileFinger
 	if err != nil {
 		return nil, err
 	}
-	sections := splitPatch(patch)
-	if len(sections) != len(files) {
-		return nil, fmt.Errorf("git diff gave %d patches for %d files", len(sections), len(files))
+	sections, err := patchesByFile(files, splitPatch(patch))
+	if err != nil {
+		return nil, err
 	}
 	ids, err := patchIDs(ctx, git, sections)
 	if err != nil {
@@ -121,7 +121,8 @@ func parseRawDiff(raw []byte) ([]rawFile, error) {
 	return files, nil
 }
 
-// splitPatch cuts a patch at each "diff --git" line: one section per file.
+// splitPatch cuts a patch at each "diff --git" line: one section per file,
+// two for a type change.
 // No line of a file's patch starts so: its lines start with a space, + or -.
 func splitPatch(patch []byte) [][]byte {
 	var sections [][]byte
@@ -134,6 +135,71 @@ func splitPatch(patch []byte) [][]byte {
 		}
 	}
 	return sections
+}
+
+// patchesByFile gives each raw entry its patch: every section whose
+// "diff --git" line names the entry's paths, in the patch's order. A type
+// change (T) is one raw entry but two sections, a deletion and a creation,
+// both under the same line, so it takes both.
+func patchesByFile(files []rawFile, sections [][]byte) ([][]byte, error) {
+	byHeader := map[string][]byte{}
+	for _, s := range sections {
+		header, _, _ := bytes.Cut(s, []byte("\n"))
+		byHeader[string(header)] = append(byHeader[string(header)], s...)
+	}
+	out := make([][]byte, len(files))
+	for i, f := range files {
+		header := f.patchHeader()
+		patch, ok := byHeader[header]
+		if !ok {
+			return nil, fmt.Errorf("git diff gave no patch for %s", f.Path)
+		}
+		out[i] = patch
+		delete(byHeader, header)
+	}
+	if len(byHeader) > 0 {
+		return nil, fmt.Errorf("git diff gave %d patches that no file of --raw names", len(byHeader))
+	}
+	return out, nil
+}
+
+// patchHeader is the "diff --git" line git writes for the entry.
+func (f rawFile) patchHeader() string {
+	old := f.OldPath
+	if old == "" {
+		old = f.Path
+	}
+	return "diff --git " + quotePath("a/"+old) + " " + quotePath("b/"+f.Path)
+}
+
+// cEscapes are the bytes git writes as a C escape in a quoted path.
+var cEscapes = map[byte]string{'\a': `\a`, '\b': `\b`, '\t': `\t`, '\n': `\n`, '\v': `\v`, '\f': `\f`,
+	'\r': `\r`, '"': `\"`, '\\': `\\`}
+
+// quotePath quotes a path as git does with core.quotePath=false: in double
+// quotes when it holds a control character, a quote or a backslash, those
+// escaped; bytes from 0x80 as they are.
+func quotePath(path string) string {
+	if !strings.ContainsFunc(path, func(r rune) bool { return r < 0x20 || r == 0x7f || r == '"' || r == '\\' }) {
+		return path
+	}
+	var b strings.Builder
+	b.WriteByte('"')
+	for i := 0; i < len(path); i++ {
+		b.WriteString(quoteByte(path[i]))
+	}
+	b.WriteByte('"')
+	return b.String()
+}
+
+func quoteByte(c byte) string {
+	if e, ok := cEscapes[c]; ok {
+		return e
+	}
+	if c < 0x20 || c == 0x7f {
+		return fmt.Sprintf(`\%03o`, c)
+	}
+	return string([]byte{c})
 }
 
 func isBinaryPatch(section []byte) bool {
