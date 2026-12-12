@@ -224,9 +224,10 @@ func (s *RepositoryService) readPush(ctx context.Context, repo, cache string, up
 // ScratchClone makes a throwaway clone of repo at the cache's default
 // branch, in a new folder under <data_dir>/scratch-clones, borrowing the cache's objects (a
 // pull request's head fetched with PullHead can be checked out in it).
-// It is no job clone: nothing records it, no sweep knows it, and its
-// pushes go nowhere. remove deletes the folder; the caller calls it when
-// done (the review scope preview, LEG-1078).
+// It is no job clone: nothing records it and its pushes go nowhere.
+// remove deletes the folder; the caller calls it when done (the review
+// scope preview, LEG-1078). One a process left when it died is removed by
+// SweepJobClones once older than scratchCloneMaxAge.
 func (s *RepositoryService) ScratchClone(ctx context.Context, repo string) (dir string, remove func(), err error) {
 	cache, err := s.Ensure(ctx, repo)
 	if err != nil {
@@ -252,6 +253,28 @@ func (s *RepositoryService) ScratchClone(ctx context.Context, repo string) (dir 
 		return "", nil, fmt.Errorf("checking out %s: %w", repo, err)
 	}
 	return dest, remove, nil
+}
+
+// scratchCloneMaxAge is how old a scratch clone's folder must be before
+// the sweep removes it: far longer than a preview takes, so only a clone
+// a process left when it died mid-preview is that old (f-90eb92f1).
+const scratchCloneMaxAge = time.Hour
+
+// sweepScratchClones removes the clone-* folders under
+// <data_dir>/scratch-clones older than scratchCloneMaxAge.
+func (s *RepositoryService) sweepScratchClones(now time.Time) {
+	root := filepath.Join(s.opts.DataDir, "scratch-clones")
+	stale, _ := filepath.Glob(filepath.Join(root, "clone-*"))
+	for _, dir := range stale {
+		info, err := os.Lstat(dir)
+		if err != nil || !info.IsDir() || now.Sub(info.ModTime()) < scratchCloneMaxAge {
+			continue
+		}
+		// codeeval-ignore lost-errors/log-and-continue: the folder stays, and the next sweep tries again
+		if err := os.RemoveAll(dir); err != nil {
+			log.Printf("repositories: removing the scratch clone %s: %v", dir, err)
+		}
+	}
 }
 
 // PullHead fetches a pull request's head into the repository's cache, as
@@ -684,8 +707,10 @@ const jobCloneGrace = 10 * time.Minute
 // agent has worked in for
 // KeepIdle and whose branches hold nothing unpushed. A clone with unpushed commits is
 // kept for KeepFor, with a note on its task, and then removed. The cache
-// is fetched first, so commits pushed since are known to be pushed.
+// is fetched first, so commits pushed since are known to be pushed. It
+// also removes scratch clones a dead preview left (sweepScratchClones).
 func (s *RepositoryService) SweepJobClones(ctx context.Context) error {
+	s.sweepScratchClones(s.opts.Now())
 	clones, err := s.opts.Store.ListLiveJobClones(ctx)
 	if err != nil {
 		return err

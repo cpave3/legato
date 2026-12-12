@@ -117,9 +117,13 @@ func runReviewPassScopeContract(args []string) int {
 // legatoRunningOn says whether a TUI or legato serve runs on the data
 // folder dir: each holds processes.lock shared while it runs, so an
 // exclusive probe is refused. The repository cache has no lock between
-// processes (its locks are each process's own mutexes), so the command
-// does not clone or fetch into it beside one (f-8da71da3). The probe lets
-// go at once; a Legato starting meanwhile retries its shared hold.
+// processes (its locks are each process's own mutexes), so the pull
+// request form, which clones and fetches into it, is refused beside one
+// (f-8da71da3). The loop form is not: open loops exist only while a
+// Legato runs, and its preview fetches the loop's heads into the cache as
+// that Legato's engine would at the pass (PreviewCheckout, f-3bb07123).
+// The probe lets go at once; a Legato starting meanwhile retries its
+// shared hold.
 func legatoRunningOn(dir string) bool {
 	file, err := os.OpenFile(filepath.Join(dir, processLockFile), os.O_RDWR, 0o600)
 	if err != nil {

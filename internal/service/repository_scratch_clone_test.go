@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // LEG-1078: the scope preview of a first pass reviews from a throwaway
@@ -51,5 +52,39 @@ func TestAScratchCloneHasAPullRequestsHeadIsNotRecordedAndIsRemoved(t *testing.T
 	remove()
 	if _, err := os.Stat(filepath.Dir(dir)); !os.IsNotExist(err) {
 		t.Fatalf("the scratch clone's folder is left: %v", err)
+	}
+}
+
+// f-90eb92f1: a scratch clone left by a process that died mid-preview is
+// removed by the sweep once it is older than any preview takes; a newer
+// one, which a preview may still be using, and other folders are kept.
+func TestSweepRemovesScratchClonesLeftByADeadPreview(t *testing.T) {
+	t.Parallel()
+	gh := newRepoUpstream(t, "acme/widget")
+	f := newRepoFixture(t, fakeTokens{gh: gh, proxy: true}, gh)
+	root := filepath.Join(f.data, "scratch-clones")
+	folder := func(name string, age time.Duration) string {
+		dir := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Join(dir, "widget"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		at := f.now.Add(-age)
+		if err := os.Chtimes(dir, at, at); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	stale := folder("clone-1", scratchCloneMaxAge+time.Minute)
+	fresh := folder("clone-2", scratchCloneMaxAge-time.Minute)
+	other := folder("keep-me", 48*time.Hour)
+
+	if err := f.svc.SweepJobClones(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if exists(stale) {
+		t.Fatal("a scratch clone older than any preview is still there")
+	}
+	if !exists(fresh) || !exists(other) {
+		t.Fatal("the sweep removed a fresh scratch clone or a folder that is not one")
 	}
 }
