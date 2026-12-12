@@ -172,7 +172,7 @@ func runConfigChange(command, verb string, args []string) int {
 		text.WriteString(plan.Diff)
 	}
 	fmt.Fprintf(&text, "Change set %s waits for your approval in the approval tray (approval %s, needs %s).\n", out.ID, out.ApprovalID, out.Level)
-	return writeCommandSuccess(command, map[string]any{"plan": plan, "change_set": out}, text.String(), jsonMode)
+	return writeCommandSuccess(command, map[string]any{"plan": plan.Shown(), "change_set": out}, text.String(), jsonMode)
 }
 
 // cliValue reads a value typed on the command line as JSON, else as a
@@ -204,7 +204,7 @@ func runConfigExplainCmd(args []string) int {
 		return code
 	}
 	defer db.Close()
-	x, err := settingsExplainer(cfg, db).Explain(context.Background(), parsed.Positionals[0], parsed.Values["repo"], parsed.Values["loop"])
+	x, err := settingsExplainer(cfg, db, true).Explain(context.Background(), parsed.Positionals[0], parsed.Values["repo"], parsed.Values["loop"])
 	if err != nil {
 		return renderCommandError(command, commandDomainError(err), jsonMode)
 	}

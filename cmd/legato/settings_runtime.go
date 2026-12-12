@@ -98,9 +98,9 @@ func configReferencePage() string {
 // settingsExplainer explains the settings that combine, with the
 // configuration this process started with (cfg), which its review engine
 // and agent service hold, and the live usage profile for a repository.
-func settingsExplainer(cfg *config.Config, db *store.Store) *service.SettingsExplainer {
+func settingsExplainer(cfg *config.Config, db *store.Store, live bool) *service.SettingsExplainer {
 	return service.NewSettingsExplainer(service.SettingsExplainerOptions{
-		Store: db, Settings: settingsFor(db),
+		Store: db, Settings: settingsFor(db), Live: live,
 		Started: func() *config.Config { return cfg },
 		Selection: func(ctx context.Context, repo string) (service.UsageSelection, error) {
 			return usageSelection(ctx, db, repo)

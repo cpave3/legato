@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/leaf/linediff"
+	"gopkg.in/yaml.v3"
 )
 
 // The actions PlanChange plans.
@@ -65,7 +67,7 @@ func (s *SettingsService) PlanChange(ctx context.Context, ref string, value json
 		return SettingChange{}, err
 	}
 	detail, err := s.Describe(ctx, ref)
-	if err != nil && r.Kind != SettingKindEntry {
+	if err != nil && !(r.Kind == SettingKindEntry && errors.Is(err, config.ErrUnknownSetting)) {
 		return SettingChange{}, err
 	}
 	plan, err := s.planFor(ctx, cfg, r, value, action, detail)
@@ -169,9 +171,15 @@ func (s *SettingsService) planEntry(ctx context.Context, cfg *config.Config, r s
 			return SettingChange{}, fmt.Errorf("%s has no entry %q", r.Key, r.Entry)
 		}
 		if cfg.PinnedEntry(r.Key, r.Entry) {
-			plan.ConfigEdit, plan.Why = true, pinnedWhy+": removed from the file, then deleted"
-			plan.Calls = []ChangeCall{{Kind: CallConfigEdit, Edits: []ConfigEdit{{Key: entryConfigKey(r.List, r.Entry), Remove: true}}},
-				{Kind: CallAPI, Method: http.MethodDelete, Path: entryPath(r.Key, r.Entry)}, {Kind: CallRestart, Optional: true}}
+			plan.ConfigEdit, plan.Why = true, pinnedWhy+": removed from the file"
+			plan.Calls = []ChangeCall{{Kind: CallConfigEdit, Edits: []ConfigEdit{{Key: entryConfigKey(r.List, r.Entry), Remove: true}}}}
+			if removalKeepsEntry(r.List) {
+				// The edit keeps the file's entry in the database (a move);
+				// the delete then removes that copy.
+				plan.Why += ", then deleted from the database it is moved to"
+				plan.Calls = append(plan.Calls, ChangeCall{Kind: CallAPI, Method: http.MethodDelete, Path: entryPath(r.Key, r.Entry)})
+			}
+			plan.Calls = append(plan.Calls, ChangeCall{Kind: CallRestart, Optional: true})
 			return plan, nil
 		}
 		plan.Calls = []ChangeCall{{Kind: CallAPI, Method: http.MethodDelete, Path: entryPath(r.Key, r.Entry)}}
@@ -180,8 +188,38 @@ func (s *SettingsService) planEntry(ctx context.Context, cfg *config.Config, r s
 	return s.planEntryValue(ctx, cfg, r, value, plan)
 }
 
+// removalKeepsEntry says whether removing one of list's entries from
+// config.yaml keeps it in the database, as the config edit does
+// (pinsLeaving): never for an ordered list, nor for a list the file gives
+// with an environment variable. Only then is there a row to delete after.
+func removalKeepsEntry(l config.EntryList) bool {
+	if l.Ordered {
+		return false
+	}
+	data, err := os.ReadFile(config.ResolveConfigPath())
+	// codeeval-ignore lost-errors/error-to-success: with no file to read there is nothing that reads an environment variable; the edit itself reads the file and fails on its own
+	if err != nil {
+		return true
+	}
+	var doc yaml.Node
+	_ = yaml.Unmarshal(data, &doc)
+	return !readsEnv(lookupNode(&doc, l.Key))
+}
+
+// refusePlaceholder refuses a value that still holds the placeholder a
+// hidden secret is shown as: saving it would replace the secret.
+func refusePlaceholder(value json.RawMessage) error {
+	if strings.Contains(string(value), `"`+HiddenValue+`"`) || strings.Contains(string(value), `"(set in config.yaml)"`) {
+		return fmt.Errorf("the value holds %s, which stands for a secret that is not shown: give the secret's reference (legato://…) instead", HiddenValue)
+	}
+	return nil
+}
+
 // planEntryValue plans an entry's whole new value.
 func (s *SettingsService) planEntryValue(ctx context.Context, cfg *config.Config, r settingRef, value json.RawMessage, plan SettingChange) (SettingChange, error) {
+	if err := refusePlaceholder(value); err != nil {
+		return SettingChange{}, err
+	}
 	var decoded any
 	if err := json.Unmarshal(value, &decoded); err != nil {
 		return SettingChange{}, fmt.Errorf("%s/%s: invalid JSON: %w", r.Key, r.Entry, err)
@@ -207,6 +245,9 @@ func (s *SettingsService) planEntryValue(ctx context.Context, cfg *config.Config
 // before and after show the whole entry, for the approver to see.
 func (s *SettingsService) planField(ctx context.Context, cfg *config.Config, r settingRef, value json.RawMessage, action string, detail SettingDetail) (SettingChange, error) {
 	plan := SettingChange{Class: string(r.List.Class)}
+	if err := refusePlaceholder(value); err != nil {
+		return SettingChange{}, err
+	}
 	if cfg.PinnedEntry(r.Key, r.Entry) {
 		key := entryConfigKey(r.List, r.Entry) + "." + r.Field
 		plan.ConfigEdit, plan.Why, plan.Before = true, pinnedWhy, detail.Value
@@ -297,4 +338,19 @@ func valueDiff(ref string, before, after any) string {
 // ProposeImport does: it does not wait for the decision.
 func (c *ChangeSetService) ProposeSettingChange(ctx context.Context, reason string, plan SettingChange) (ChangeSetOutcome, error) {
 	return c.propose(ctx, "", reason, plan.Calls, time.Millisecond, false)
+}
+
+// Shown is the plan as it may be shown: each call's body with its secrets
+// hidden. A field's call carries its whole entry, other fields included.
+func (c SettingChange) Shown() SettingChange {
+	calls := make([]ChangeCall, len(c.Calls))
+	for i, call := range c.Calls {
+		var body any
+		if json.Unmarshal(call.Body, &body) == nil {
+			call.Body, _ = json.Marshal(RedactSecrets(body))
+		}
+		calls[i] = call
+	}
+	c.Calls = calls
+	return c
 }
