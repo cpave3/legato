@@ -40,7 +40,7 @@ func reviewDeterminismFixture() reviewStageFixture {
 		Baseline:   ReviewBaselineInput{ReviewStageInput: base},
 		Widening:   ReviewWideningInput{ReviewStageInput: base, Baseline: ReviewBaseline{Pass: 1}},
 		Files:      ReviewFileInput{ReviewStageInput: base, Baseline: ReviewBaseline{Pass: 1}},
-		Partition:  ReviewPartitionInput{ReviewStageInput: base},
+		Partition:  ReviewPartitionInput{ReviewStageInput: withLayers(base, 12, 13)},
 		Prompt:     reviewPromptFixture(base),
 		Runner:     ReviewRunnerInput{ReviewStageInput: base, Group: ReviewGroup{Name: "all"}, Brief: "# Review pass 2\n"},
 		Submission: submissionFixture(),
@@ -212,4 +212,12 @@ func TestTheDeterminismHarnessCatchesAModuleThatGivesTwoOutputs(t *testing.T) {
 	if len(ran) != 2 || ran[1].Name != "fixed" {
 		t.Fatalf("ran %v", ran)
 	}
+}
+
+// withLayers is the stage input with pull requests of those numbers.
+func withLayers(in ReviewStageInput, numbers ...int) ReviewStageInput {
+	for _, n := range numbers {
+		in.Layers = append(in.Layers, store.HandoffReviewPR{Number: n, HeadSHA: fmt.Sprintf("sha%d", n)})
+	}
+	return in
 }

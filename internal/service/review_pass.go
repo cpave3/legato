@@ -223,6 +223,9 @@ type ReviewPassOptions struct {
 	// which a main's override is checked against; nil refuses every
 	// override.
 	Advert func() *ReviewPassesAdvert
+	// ReviewModules are the review modules a loop's frozen preset runs
+	// from (review_pass_stages.go); BuiltinReviewModules when nil.
+	ReviewModules *ReviewModuleRegistry
 }
 
 // ReviewPassService is the review-pass engine. For each review loop its
@@ -744,6 +747,13 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 		}
 		pinned = append(pinned, store.HandoffReviewPR{TaskID: l.TaskID, Pass: pass, Repo: l.Repo, Number: pr.Number, Branch: pr.Branch,
 			Base: pr.Base, Title: pr.Title, Body: pr.Body, URL: pr.URL, HeadSHA: pr.HeadSHA, Author: pr.Author, LocalBranch: pr.LocalBranch, HeadRepo: pr.HeadRepo})
+	}
+	// Widening, File annotators and Partition, after Baseline (LEG-1067
+	// decides the baseline). legato-v1 widens and annotates nothing, and
+	// its one group is the whole pass, so nothing reads the plan yet: the
+	// first modules that annotate (LEG-1081) hand it to the Prompt sections.
+	if _, err := s.planPass(ctx, s.stageInput(l, pass, pinned, settings, dir), ReviewBaseline{}); err != nil {
+		return s.stuck(ctx, l, loop, "Legato could not start the review pass: "+err.Error())
 	}
 	before := *loop
 	loop.Pass, loop.Phase, loop.QueuedAt, loop.Reason = pass, ReviewPhaseReviewing, "", ""
