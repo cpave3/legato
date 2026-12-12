@@ -28,6 +28,7 @@ func fixtureCache(t *testing.T) (string, string) {
 }
 
 func TestFetchRefsGivesTheCloneEveryRefTheCacheHas(t *testing.T) {
+	t.Parallel()
 	cache, clone := fixtureCache(t)
 	main := run(t, cache, "rev-parse", "refs/heads/main")
 	head := run(t, cache, "rev-parse", "refs/heads/review/head")
@@ -50,6 +51,7 @@ func TestFetchRefsGivesTheCloneEveryRefTheCacheHas(t *testing.T) {
 }
 
 func TestFetchRefsNamesARefTheCacheLacks(t *testing.T) {
+	t.Parallel()
 	cache, clone := fixtureCache(t)
 	_, err := Runner{}.FetchRefs(context.Background(), clone, cache, []string{"main", "no/such"})
 	var missing *MissingRefError
@@ -59,6 +61,7 @@ func TestFetchRefsNamesARefTheCacheLacks(t *testing.T) {
 }
 
 func TestFetchRefsRefusesARefThatIsAnOption(t *testing.T) {
+	t.Parallel()
 	cache, clone := fixtureCache(t)
 	if _, err := (Runner{}).FetchRefs(context.Background(), clone, cache, []string{"--upload-pack=touch /tmp/x"}); err == nil {
 		t.Fatal("an option was taken as a ref")
