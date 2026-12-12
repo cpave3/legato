@@ -450,7 +450,7 @@ func (r *TraceReader) usage(ctx context.Context, out *AttemptTrace, execution *s
 	}
 	reason := ""
 	if facts.usageFloorMS > 0 && w.from < facts.usageFloorMS {
-		rollups, err := r.db.UsageRollupsOfAttempt(ctx, attempt.ID)
+		rollups, err := r.db.UsageRollupsOfAttempt(ctx, attempt.ID, execution.ID)
 		if err != nil {
 			return err
 		}

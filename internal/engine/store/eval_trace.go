@@ -88,14 +88,16 @@ func (s *Store) UsageOfExecutionIn(ctx context.Context, executionID string, from
 	return rows, err
 }
 
-// UsageRollupsOfAttempt is the daily rollups of the spans of a step attempt
-// (usage past the event retention), by model.
-func (s *Store) UsageRollupsOfAttempt(ctx context.Context, attemptID string) ([]ModelUsage, error) {
+// UsageRollupsOfAttempt is the daily rollups of an execution's spans of a
+// step attempt (usage past the event retention), by model. An attempt whose
+// reviewer was briefed again has spans of several executions; each reads
+// only its own.
+func (s *Store) UsageRollupsOfAttempt(ctx context.Context, attemptID, executionID string) ([]ModelUsage, error) {
 	var rows []ModelUsage
 	err := s.db.SelectContext(ctx, &rows, `SELECT r.model, SUM(r.requests) AS requests, SUM(r.unpriced) AS unpriced,
 			SUM(r.input_tokens) AS input_tokens, SUM(r.output_tokens) AS output_tokens, SUM(r.cache_read_tokens) AS cache_read_tokens,
 			SUM(r.cache_write_tokens) AS cache_write_tokens, SUM(r.cost_microusd) AS cost_microusd
-		FROM usage_rollups r JOIN usage_spans sp ON sp.id = r.span_id WHERE sp.attempt_id = ? GROUP BY r.model ORDER BY r.model`, attemptID)
+		FROM usage_rollups r JOIN usage_spans sp ON sp.id = r.span_id WHERE sp.attempt_id = ? AND sp.execution_id = ? GROUP BY r.model ORDER BY r.model`, attemptID, executionID)
 	return rows, err
 }
 

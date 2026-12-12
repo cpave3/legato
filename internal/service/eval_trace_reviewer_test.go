@@ -83,3 +83,37 @@ func TestAThresholdOnTheReviewersTokensPassesOrFails(t *testing.T) {
 		}
 	}
 }
+
+// Past the event retention, a pass whose reviewer was briefed again counts
+// each reviewer's rollups once, not every reviewer's rollups per reviewer.
+func TestAgedOutUsageOfReviewersBriefedAgainIsCountedOnce(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newTraceFixture(t, "waiting")
+	started, ok := parseStoreTime(f.attempt(0).StartedAt)
+	if !ok {
+		t.Fatalf("attempt started %q", f.attempt(0).StartedAt)
+	}
+	for i, id := range []string{"ex-rev-1", "ex-rev-2"} {
+		exec := f.execution(t, store.Execution{ID: id, Role: "reviewer"}, started.Add(-time.Minute), nil, nil)
+		if err := f.db.AddUsageSpan(ctx, store.UsageSpan{ExecutionID: exec, StartedAt: started, Role: store.UsageRoleReviewer, LoopID: "rl-1", Pass: 1,
+			AttemptID: f.attempt(0).ID}); err != nil {
+			t.Fatal(err)
+		}
+		at := started.Add(time.Duration(i+1) * time.Second)
+		if err := f.db.RecordUsageEvents(ctx, []store.UsageEvent{traceUsage(exec, "r-"+id, "model-a", at, int64(100*(i+1)), 0, ptr(int64(1)))}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.complete(t, 0)
+	if err := f.db.PruneUsage(ctx, time.Now().Add(48*time.Hour), time.Now().AddDate(-1, 0, 0)); err != nil {
+		t.Fatal(err)
+	}
+	got := f.trace(t).Steps[0].Attempts[0]
+	if got.Tokens.Value == nil || got.Tokens.Coverage.State != CoveragePartial {
+		t.Fatalf("tokens = %+v; want partial, from the rollups", got.Tokens)
+	}
+	if got.Tokens.Value.Total != 300 {
+		t.Fatalf("tokens = %d; want each reviewer's once (100 + 200)", got.Tokens.Value.Total)
+	}
+}
