@@ -17,11 +17,11 @@ const listing = {
 
 const json = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }))
 
-function serve(put: (path: string, body: { yaml: string }) => Promise<Response>) {
+function serve(put: (path: string, body: { yaml: string }, headers: Headers) => Promise<Response>) {
   apiFetch.mockImplementation((_: string, path: string, init?: RequestInit) => {
     const method = init?.method ?? "GET"
     if (method === "GET" && path === "/api/settings/review-presets") return json(listing)
-    if (method === "PUT") return put(path, JSON.parse(String(init?.body)))
+    if (method === "PUT") return put(path, JSON.parse(String(init?.body)), new Headers(init?.headers))
     if (method === "DELETE") return json({ status: "ok" })
     return json({ error: "unexpected" }, 500)
   })
@@ -74,12 +74,39 @@ describe("ReviewPresetsSettings", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "New preset as YAML" }), { target: { value: "extends: legato-v1\nstages:\n  publisher: []\n" } })
     fireEvent.click(screen.getByRole("button", { name: "Save" }))
     expect((await screen.findByRole("alert")).textContent).toContain("publisher takes exactly one module")
-    expect(put).toHaveBeenCalledWith("/api/settings/review-presets/fast", { yaml: "extends: legato-v1\nstages:\n  publisher: []\n" })
+    expect(put).toHaveBeenCalledWith("/api/settings/review-presets/fast", { yaml: "extends: legato-v1\nstages:\n  publisher: []\n" }, expect.anything())
     // The text stays to be fixed.
     fireEvent.change(screen.getByRole("textbox", { name: "New preset as YAML" }), { target: { value: "extends: legato-v1\n" } })
     fireEvent.click(screen.getByRole("button", { name: "Save" }))
     await waitFor(() => expect(screen.queryByRole("textbox", { name: "New preset as YAML" })).toBeNull())
     expect(screen.getByRole("status").textContent).toContain("Saved fast")
+  })
+
+  it("adds only a new preset: a saved one of the name is refused with why, and left as it is", async () => {
+    const put = vi.fn((_path: string, _body: { yaml: string }, headers: Headers) => headers.get("If-None-Match") === "*"
+      ? json({ error: `review preset "mine": a saved review preset already has this name; edit it, or choose another name` }, 409)
+      : json({ name: "mine", source: "saved", valid: true, yaml: "" }))
+    serve(put)
+    render(<ReviewPresetsSettings baseUrl="" />)
+    await row("mine")
+    fireEvent.click(screen.getByRole("button", { name: "Add a review preset" }))
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "mine" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    expect((await screen.findByRole("alert")).textContent).toContain("a saved review preset already has this name")
+    expect(put).toHaveBeenCalledTimes(1)
+    expect(put.mock.calls[0][2].get("If-None-Match")).toBe("*")
+    expect(screen.getByRole("textbox", { name: "New preset as YAML" })).toBeTruthy()
+  })
+
+  it("edits a saved preset in place, not as a new one", async () => {
+    const put = vi.fn((_path: string, body: { yaml: string }, _headers: Headers) => json({ name: "mine", source: "saved", valid: true, yaml: body.yaml }))
+    serve(put)
+    render(<ReviewPresetsSettings baseUrl="" />)
+    const mine = await row("mine")
+    fireEvent.click(within(mine).getByRole("button", { name: "Edit mine" }))
+    fireEvent.click(within(mine).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1))
+    expect(put.mock.calls[0][2].get("If-None-Match")).toBeNull()
   })
 
   it("removes a saved preset once confirmed", async () => {

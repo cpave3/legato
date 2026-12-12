@@ -62,20 +62,47 @@ func (c *ReviewPresetCatalog) Listing(ctx context.Context) (ReviewPresetListing,
 // reviewPresetFields are the fields a preset's YAML may give.
 var reviewPresetFields = []string{"name", "description", "extends", "stages"}
 
-// SaveYAML keeps the named preset, written as YAML, in the database. Its
-// YAML may give the name, which must then be the same. It is refused, with
-// why, as Save refuses one, and when the text is not a preset's YAML.
+// SaveYAML keeps the named preset, written as YAML, in the database,
+// replacing a saved one of that name. Its YAML may give the name, which
+// must then be the same. It is refused, with why, as Save refuses one, and
+// when the text is not a preset's YAML: a preset that cannot be used is
+// ErrReviewPresetInvalid, one config.yaml gives config.ErrEntryPinned.
 func (c *ReviewPresetCatalog) SaveYAML(ctx context.Context, name, text, by string) error {
+	return c.saveYAML(ctx, name, text, by, false)
+}
+
+// CreateYAML is SaveYAML for a new preset: a saved preset of that name,
+// whatever its case, is ErrReviewPresetExists and is left as it is.
+func (c *ReviewPresetCatalog) CreateYAML(ctx context.Context, name, text, by string) error {
+	return c.saveYAML(ctx, name, text, by, true)
+}
+
+func (c *ReviewPresetCatalog) saveYAML(ctx context.Context, name, text, by string, create bool) error {
 	name = strings.TrimSpace(name)
 	fields, err := readReviewPresetYAML(name, text)
 	if err != nil {
-		return err
+		return &reviewPresetInvalidError{reason: err.Error()}
 	}
 	raw, err := json.Marshal(fields)
 	if err != nil {
-		return fmt.Errorf("review preset %q: %w", name, err)
+		return &reviewPresetInvalidError{reason: fmt.Sprintf("review preset %q: %v", name, err)}
 	}
-	return c.settings.SetEntry(ctx, reviewPresetList, name, raw, by)
+	if create {
+		entries, err := c.settings.db.SettingEntries(ctx)
+		if err != nil {
+			return err
+		}
+		for saved := range entries[reviewPresetList] {
+			if strings.EqualFold(saved, name) {
+				return fmt.Errorf("review preset %q: %w; edit it, or choose another name", saved, ErrReviewPresetExists)
+			}
+		}
+	}
+	err = c.settings.SetEntry(ctx, reviewPresetList, name, raw, by)
+	if errors.Is(err, ErrEntryInvalid) && !errors.Is(err, ErrReviewPresetInvalid) {
+		return &reviewPresetInvalidError{reason: err.Error()}
+	}
+	return err
 }
 
 // readReviewPresetYAML reads a preset's YAML into its fields, the name
