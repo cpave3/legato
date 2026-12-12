@@ -17,8 +17,8 @@ type ReviewPassOverride struct {
 	Agent   string `json:"agent,omitempty"`
 	Model   string `json:"model,omitempty"`
 	Tier    string `json:"tier,omitempty"`
-	// Account is the reviewer's account: an eval variant's (LEG-1086); a
-	// main's override names none.
+	// Account is the reviewer's account: an eval variant's (LEG-1086).
+	// A main's override names none; ReviewPassService.Override refuses it.
 	Account   string `json:"account,omitempty"`
 	Skill     string `json:"skill,omitempty"`
 	MaxPasses int    `json:"max_passes,omitempty"`
@@ -104,8 +104,19 @@ func (a ReviewPassesAdvert) Apply(o ReviewPassOverride) (ReviewPassSettings, err
 }
 
 // Override checks a main's override against this worker's review passes
-// and returns the handoff's settings.
+// and returns the handoff's settings. A main names no reviewer account:
+// the worker's accounts are its own, and only an eval variant's reviewer
+// (variantOverride) names one.
 func (s *ReviewPassService) Override(o ReviewPassOverride) (ReviewPassSettings, error) {
+	if o.Account != "" {
+		return ReviewPassSettings{}, fmt.Errorf("a main's review override may not name the reviewer's account (%q): the worker chooses its own accounts", o.Account)
+	}
+	return s.variantOverride(o)
+}
+
+// variantOverride is Override that lets the reviewer's account through:
+// for a review run's settings, where an eval variant may name one.
+func (s *ReviewPassService) variantOverride(o ReviewPassOverride) (ReviewPassSettings, error) {
 	if s.opts.Advert == nil {
 		return ReviewPassSettings{}, errors.New("this worker does not say what its review passes can do")
 	}
