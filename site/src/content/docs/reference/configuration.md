@@ -907,7 +907,7 @@ review_passes:
 
 A review preset names the review modules a review pass runs, stage by stage. Legato has two built-in presets: `legato-v1`, the default, and `scoped` (below). You can add your own in `config.yaml` or in Settings › Review passes › Presets.
 
-Settings › Review passes › Presets lists every preset: where it comes from (Built in, config.yaml or Set here), its digest, and, for one that cannot be used, Invalid with the reason. The default is marked. A preset you add there is written as YAML, as one entry of `review_passes.presets` without its name: `description`, `extends` and `stages`. It is checked when you save it, and a refusal shows the reason and keeps your text. Built-in presets and those in `config.yaml` are read-only: **Show YAML** shows their stages. There is no form for the stages.
+Settings › Review passes › Presets lists every preset: where it comes from (Built in, config.yaml or Set here), its digest, and, for one that cannot be used, Invalid with the reason. The default is marked. A preset you add there is written as YAML, as one entry of `review_passes.presets` without its name: `description`, `extends` and `stages`. It is checked when you save it, and a refusal shows the reason and keeps your text. Built-in presets and those in `config.yaml` are read-only: **Show YAML** shows their stages, and for a built-in preset that extends another, such as `scoped`, its `extends` and the stages it replaces, so a copy of it still follows the preset it extends. There is no form for the stages.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |

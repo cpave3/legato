@@ -138,3 +138,41 @@ func TestDeletingASavedReviewPreset(t *testing.T) {
 		t.Fatalf("config.yaml's preset deleted: err = %v", err)
 	}
 }
+
+// A built-in preset that extends another lists its YAML as config.yaml
+// would give it: extends, and only the stages it replaces. Saved as a
+// preset of its own, that YAML is the same preset, and still follows the
+// one it extends.
+func TestABuiltinPresetThatExtendsAnotherListsOnlyTheStagesItReplaces(t *testing.T) {
+	t.Parallel()
+	catalog := yamlCatalog(t, "")
+	ctx := context.Background()
+	l, err := catalog.Listing(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v1 := listedPreset(t, l, "legato-v1"); strings.Contains(v1.YAML, "extends") {
+		t.Fatalf("legato-v1 extends nothing:\n%s", v1.YAML)
+	}
+	scoped := listedPreset(t, l, "scoped")
+	if !strings.HasPrefix(scoped.YAML, "extends: legato-v1\nstages:\n") {
+		t.Fatalf("scoped YAML does not extend legato-v1:\n%s", scoped.YAML)
+	}
+	for _, kept := range []string{"publisher:", "runner:", "rules:", "baseline:", "partition:", "skip:"} {
+		if strings.Contains(scoped.YAML, kept) {
+			t.Fatalf("scoped YAML gives legato-v1's %s stage:\n%s", kept, scoped.YAML)
+		}
+	}
+	if err := catalog.SaveYAML(ctx, "copy", scoped.YAML, "test"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := catalog.Resolve(ctx, "copy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, stage := range ReviewStages {
+		if g, w := moduleNames(got.Modules(stage)), moduleNames(scoped.Preset.Modules(stage)); !slices.Equal(g, w) {
+			t.Errorf("copy of scoped, stage %s = %v, want %v", stage, g, w)
+		}
+	}
+}
