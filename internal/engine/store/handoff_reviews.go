@@ -745,6 +745,9 @@ func insertReviewLoopPass(ctx context.Context, tx *sqlx.Tx, l *ReviewLoop, p Han
 		if err := deletePassFingerprints(ctx, tx, l.ID, p.Pass); err != nil {
 			return err
 		}
+		if err := deletePassParts(ctx, tx, l.ID, p.Pass); err != nil {
+			return err
+		}
 	case err == nil:
 		return fmt.Errorf("%w: pass %d of %s is %s", ErrConflict, p.Pass, l.HostTask, earlier.State)
 	case !errors.Is(err, sql.ErrNoRows):

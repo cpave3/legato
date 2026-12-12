@@ -637,7 +637,8 @@ func (s *Store) ReviewLoopHostOfReviewer(ctx context.Context, card, executionID 
 	err := s.db.GetContext(ctx, &host, `SELECT l.host_task FROM review_loops l
 		WHERE l.state = 'open' AND `+reviewerTaskSQL+` = ?
 		ORDER BY EXISTS (SELECT 1 FROM review_loop_passes p WHERE p.loop_id = l.id AND p.execution_id = ? AND p.execution_id != '') DESC,
-			l.host_task = ? DESC, l.created_at DESC, l.rowid DESC LIMIT 1`, card, executionID, card)
+			EXISTS (SELECT 1 FROM review_pass_parts r WHERE r.loop_id = l.id AND r.execution_id = ? AND r.execution_id != '') DESC,
+			l.host_task = ? DESC, l.created_at DESC, l.rowid DESC LIMIT 1`, card, executionID, executionID, card)
 	if errors.Is(err, sql.ErrNoRows) {
 		return card, nil
 	}
