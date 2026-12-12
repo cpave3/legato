@@ -120,6 +120,7 @@ func NewEvalScoring(db *store.Store, opts EvalScoringOptions) *EvalScoring {
 	s.kinds[workflowengine.ScorerKindCheck] = scoreFromFacts
 	s.kinds[workflowengine.ScorerKindTrace] = scoreFromFacts
 	s.kinds[workflowengine.ScorerKindThreshold] = scoreThreshold
+	s.kinds[workflowengine.ScorerKindHuman] = s.scoreHuman
 	return s
 }
 

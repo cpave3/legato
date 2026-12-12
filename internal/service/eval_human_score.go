@@ -88,9 +88,28 @@ func (s *EvalScoring) SetHumanScore(ctx context.Context, h HumanScore) (*store.E
 	if !ok {
 		return nil, refuseHuman("scorer %s scores %s, not step %q of this run", h.Scorer, scorer.At, h.StepPath)
 	}
-	observed, err := ObserveRunVariant(ctx, s.db, view.Run.ID)
+	score, err := s.humanScoreOf(ctx, view, loaded, *scorer, target)
 	if err != nil {
 		return nil, err
+	}
+	humanOutcome(&score, *scorer, h.Label)
+	written, err := s.db.SetHumanEvalScore(ctx, score)
+	if err != nil {
+		return nil, err
+	}
+	w := &scoresWritten{}
+	w.add(written.RunID, written.EvalName)
+	s.Changed(w.payload())
+	return written, nil
+}
+
+// humanScoreOf is the operator's score of the scorer's target, scored,
+// with the run's observed variant and its evidence; the caller puts the
+// outcome on it.
+func (s *EvalScoring) humanScoreOf(ctx context.Context, view *store.WorkflowRunView, loaded workflowengine.LoadedEval, scorer workflowengine.Scorer, target scoreTarget) (store.EvalScore, error) {
+	observed, err := ObserveRunVariant(ctx, s.db, view.Run.ID)
+	if err != nil {
+		return store.EvalScore{}, err
 	}
 	score := store.EvalScore{RunID: view.Run.ID, StepPath: target.path, ScorerName: scorer.Name, ScorerDigest: loaded.ScorerDigests[scorer.Name],
 		ScorerKind: scorer.Kind, EvalName: loaded.Name, EvalDigest: loaded.Digest, SubjectDigest: view.Run.DefinitionDigest,
@@ -101,15 +120,7 @@ func (s *EvalScoring) SetHumanScore(ctx context.Context, h HumanScore) (*store.E
 		evidence["attempt"] = target.attempt.ID
 	}
 	score.EvidenceJSON = mustJSON(evidence)
-	humanOutcome(&score, *scorer, h.Label)
-	written, err := s.db.SetHumanEvalScore(ctx, score)
-	if err != nil {
-		return nil, err
-	}
-	w := &scoresWritten{}
-	w.add(written.RunID, written.EvalName)
-	s.Changed(w.payload())
-	return written, nil
+	return score, nil
 }
 
 // humanOutcome puts a choice on a score: a label with its pass (through

@@ -32,15 +32,22 @@ type EvalScoreView struct {
 	Choice  string            `json:"choice,omitempty"`
 	Stale   bool              `json:"stale,omitempty"`
 	History []HumanScoreEntry `json:"history,omitempty"`
+	// MarksFindings says the scorer is a precision scorer the evals declare
+	// now (LEG-1090): the operator marks Findings, the review findings in
+	// its scope, real or false, instead of choosing.
+	MarksFindings bool            `json:"marks_findings,omitempty"`
+	Findings      []ReviewFinding `json:"findings,omitempty"`
 }
 
 // HumanScoreEntry is one earlier human score, superseded.
 type HumanScoreEntry struct {
-	Choice       string `json:"choice"`
-	Label        string `json:"label,omitempty"`
-	Pass         *bool  `json:"pass"`
-	ScoredMs     int64  `json:"scored_ms"`
-	SupersededMs int64  `json:"superseded_at_ms"`
+	Choice string `json:"choice"`
+	Label  string `json:"label,omitempty"`
+	Pass   *bool  `json:"pass"`
+	// Value is a precision score's (a ratio), nil for a choice.
+	Value        *float64 `json:"value,omitempty"`
+	ScoredMs     int64    `json:"scored_ms"`
+	SupersededMs int64    `json:"superseded_at_ms"`
 }
 
 // RunScores are a run's live scores, by step path, attempt and scorer.
@@ -86,6 +93,7 @@ func (r *EvalScoreReader) RunScores(ctx context.Context, runID string) (*RunScor
 	}
 	declared := r.humanScorers(ctx)
 	out := &RunScores{RunID: runID, Scores: make([]EvalScoreView, 0, len(scores))}
+	var findings []ReviewFinding // read once, for the first precision scorer
 	for _, score := range scores {
 		view := EvalScoreView{EvalScore: score, Evidence: map[string]any{}, Coverage: map[string]Coverage{}, ObservedVariant: json.RawMessage("{}")}
 		// codeeval-ignore lost-errors/ignored-error: the columns are written by mustJSON; one that does not parse is served empty, as no evidence or coverage, never a failed read of the run's other scores
@@ -96,6 +104,9 @@ func (r *EvalScoreReader) RunScores(ctx context.Context, runID string) (*RunScor
 		}
 		if score.ScorerKind == workflowengine.ScorerKindHuman {
 			humanView(&view, declared, history)
+			if err := r.addFindings(ctx, &view, declared, &findings); err != nil {
+				return nil, err
+			}
 		}
 		out.Scores = append(out.Scores, view)
 	}
@@ -154,7 +165,7 @@ func humanView(view *EvalScoreView, declared map[[2]string]workflowengine.Scorer
 	}
 	if view.Status == workflowengine.ScoreScored {
 		view.Choice = humanChoice(view.EvalScore)
-		view.Stale = !ok || !slices.Contains(view.Choices, view.Choice)
+		view.Stale = !ok || (!scorer.MarksFindings() && !slices.Contains(view.Choices, view.Choice))
 	}
 	key := humanKeyOf(view.EvalScore)
 	for _, earlier := range history {
@@ -162,6 +173,9 @@ func humanView(view *EvalScoreView, declared map[[2]string]workflowengine.Scorer
 			continue
 		}
 		entry := HumanScoreEntry{Choice: humanChoice(earlier), Label: earlier.Label, Pass: earlier.Pass, SupersededMs: *earlier.SupersededMs}
+		if earlier.Type == workflowengine.ScoreRatio {
+			entry.Value = earlier.Value
+		}
 		if earlier.ScoredMs != nil {
 			entry.ScoredMs = *earlier.ScoredMs
 		}
@@ -178,4 +192,27 @@ func humanChoice(score store.EvalScore) string {
 		return HumanFail
 	}
 	return score.Label
+}
+
+// addFindings adds a precision scorer's findings to its score: those in its
+// scope, each with the operator's mark. *read holds the run's findings,
+// read on the first call.
+func (r *EvalScoreReader) addFindings(ctx context.Context, view *EvalScoreView, declared map[[2]string]workflowengine.Scorer, read *[]ReviewFinding) error {
+	scorer, ok := declared[[2]string{view.EvalName, view.ScorerName}]
+	if !ok || !scorer.MarksFindings() {
+		return nil
+	}
+	if *read == nil {
+		findings, err := readRunFindings(ctx, r.db, view.RunID)
+		if err != nil {
+			return err
+		}
+		if findings == nil {
+			findings = []ReviewFinding{}
+		}
+		*read = findings
+	}
+	view.MarksFindings = true
+	view.Findings = findingsAt(*read, view.StepPath)
+	return nil
 }

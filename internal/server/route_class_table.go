@@ -351,6 +351,7 @@ var routeClassTable = []routeClassEntry{
 	{"GET", "/api/workflow-runs", ClassRead, "List the workflow runs: filtered by status, workflow_name, input.<name> and limit, and by trials (all, exclude or only the runs an eval started)"},
 	{"GET", "/api/workflow-runs/{run_id}", ClassRead, "Read a workflow run, with the workflow graph of its own copy"},
 	{"PUT", "/api/workflow-runs/{run_id}/scores/human", ClassNever, "Set the operator's human score of a workflow run or step: {eval, scorer, step_path?, label}; the earlier one is kept, superseded. Only the operator's web token sets one"},
+	{"PUT", "/api/workflow-runs/{run_id}/scores/findings", ClassNever, "Mark one captured review finding of a workflow run real or false: {step_path, effect, index, digest?, mark}; a precision scorer scores real ÷ marked once every finding in its scope is marked. The earlier mark is kept, superseded. Only the operator's web token marks one"},
 	{"GET", "/api/workflow-runs/{run_id}/scores", ClassRead, "Read a workflow run's eval scores: each with its status, value or label, pass, reason, evidence, coverage and observed variant"},
 	{"GET", "/api/workflow-runs/{run_id}/trace", ClassRead, "Read a workflow run's trace: each step attempt's time, tokens, tool calls and other signals, each with its coverage"},
 	{"POST", "/api/workflow-runs/{run_id}/cancel", ClassRisky, "Cancel a workflow run"},
