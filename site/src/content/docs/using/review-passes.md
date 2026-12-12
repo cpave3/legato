@@ -93,6 +93,10 @@ Choose a reviewer on another model from your authors: a second look by the same 
 
 The worker tells your main instance that it runs review passes. When you hand a task off, the Hand off form has a **Review passes** section, starting at the worker's own settings: turn them off for this task, or choose another reviewer, tier or model, skill, or number of passes. The Reeve, or any client of the API, can make the same choices with the `review` field of `POST /api/tasks/<id>/handoff` (see [API](/legato/reference/api/#handing-a-task-to-a-worker)). A worker on v0.16.0 refuses any such change, from the form or the API, with "this worker does not say what its review passes can do": update it.
 
+### Review presets on a handoff
+
+The **Review passes** section also offers the worker's [review presets](/legato/reference/configuration/#review-presets), with the worker's default chosen. Only the worker's presets count: the list shows the ones the worker can use, and a preset of the same name on your main is never sent. You pick a preset by name. The worker uses its own definition of it as it is when the task's review starts, so a preset changed on the worker since you opened the form is accepted. A name the worker does not have is refused before it takes the task: "this worker has no review preset strict". With none chosen, the worker uses its own default (`review_passes.preset`). A worker too old to take a preset refuses with "too old for review_preset". The task's panel on your main then shows **Review preset**: the preset's name and the start of its digest, as the worker froze it, so you can tell whether two tasks ran the same definition.
+
 ## What your board shows
 
 While the task is away, its row in the Away lane shows the review in place of the agent:
