@@ -487,6 +487,9 @@ func (s *SettingsService) Check(ctx context.Context, key string, raw json.RawMes
 	if err := overlayAll(cfg, values, entries); err != nil {
 		return nil, err
 	}
+	if err := checkEditedReviewPresets(cfg, key, ""); err != nil {
+		return nil, err
+	}
 	return canonical, nil
 }
 
@@ -732,6 +735,9 @@ func (s *SettingsService) CheckEntry(ctx context.Context, list, name string, raw
 	if err := overlayAll(cfg, values, entries); err != nil {
 		return nil, err
 	}
+	if err := checkEditedReviewPresets(cfg, list, name); err != nil {
+		return nil, err
+	}
 	return raw, nil
 }
 
@@ -749,6 +755,9 @@ func (s *SettingsService) RenameEntry(ctx context.Context, list, from, to, by st
 		return fmt.Errorf("%s %q: %w", list, from, config.ErrEntryPinned)
 	}
 	if err := s.checkUsageEntryRemoval(ctx, list, from, strings.TrimSpace(to)); err != nil {
+		return err
+	}
+	if err := s.checkReviewPresetRemoval(ctx, list, from, strings.TrimSpace(to)); err != nil {
 		return err
 	}
 	if err := s.db.RenameSettingEntry(ctx, list, from, strings.TrimSpace(to), by); err != nil {
@@ -774,6 +783,9 @@ func (s *SettingsService) DeleteEntry(ctx context.Context, list, name string) er
 		return fmt.Errorf("%s %q: %w", list, name, config.ErrEntryPinned)
 	}
 	if err := s.checkUsageEntryRemoval(ctx, list, name, ""); err != nil {
+		return err
+	}
+	if err := s.checkReviewPresetRemoval(ctx, list, name, ""); err != nil {
 		return err
 	}
 	if err := s.db.DeleteSettingEntry(ctx, list, name); err != nil {
@@ -848,17 +860,24 @@ func (s *SettingsService) checkUsageEntryRemoval(ctx context.Context, list, name
 			return fmt.Errorf("usage profile %q is active or pinned; switch away before removing or renaming it", name)
 		}
 	}
+	_, err := s.effectiveWithoutEntry(ctx, list, name, rename)
+	return err
+}
+
+// effectiveWithoutEntry is the effective configuration with list's database
+// entry name removed, or renamed to rename when it is not empty.
+func (s *SettingsService) effectiveWithoutEntry(ctx context.Context, list, name, rename string) (*config.Config, error) {
 	cfg, err := s.load()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	values, err := s.db.SettingValues(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	entries, err := s.db.SettingEntries(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for key, raw := range entries[list] {
 		if strings.EqualFold(key, name) {
@@ -869,5 +888,5 @@ func (s *SettingsService) checkUsageEntryRemoval(ctx context.Context, list, name
 			break
 		}
 	}
-	return overlayAll(cfg, values, entries)
+	return cfg, overlayAll(cfg, values, entries)
 }

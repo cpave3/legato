@@ -549,7 +549,7 @@ func runServeCmd(args []string) int {
 		return 1
 	}
 	defer db.Close()
-	if err := checkReviewPresetAtStart(cfg); err != nil {
+	if err := checkReviewPresetAtStart(cfg, log.Printf); err != nil {
 		fmt.Fprintf(os.Stderr, "config: %v\n", err)
 		return 1
 	}
@@ -976,7 +976,7 @@ func runTUI() int {
 		}
 	}
 
-	if err := checkReviewPresetAtStart(cfg); err != nil {
+	if err := checkReviewPresetAtStart(cfg, log.Printf); err != nil {
 		fmt.Fprintf(os.Stderr, "config: %v\n", err)
 		return 1
 	}

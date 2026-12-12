@@ -270,42 +270,15 @@ func (c *ReviewPresetCatalog) Resolve(ctx context.Context, name string) (Resolve
 
 // Save keeps a preset in the database, as an entry of
 // review_passes.presets. It is refused, with why, when config.yaml gives a
-// preset of its name (config.ErrEntryPinned), when its shape is wrong, and
-// when it could not be used.
+// preset of its name (config.ErrEntryPinned), when its shape is wrong, when
+// it could not be used, and when the default review preset could not be
+// used with it (SettingsService.CheckEntry, checkEditedReviewPresets).
 func (c *ReviewPresetCatalog) Save(ctx context.Context, p config.ReviewPreset, by string) error {
-	name := strings.TrimSpace(p.Name)
 	raw, err := json.Marshal(storedReviewPreset{Description: p.Description, Extends: p.Extends, Stages: p.Stages})
 	if err != nil {
 		return err
 	}
-	if _, err := c.settings.CheckEntry(ctx, reviewPresetList, name, raw); err != nil {
-		return err
-	}
-	if err := c.check(ctx, name, p); err != nil {
-		return err
-	}
-	return c.settings.SetEntry(ctx, reviewPresetList, name, raw, by)
-}
-
-// check refuses p when the catalog, with p in place of any saved preset of
-// its name, could not use it.
-func (c *ReviewPresetCatalog) check(ctx context.Context, name string, p config.ReviewPreset) error {
-	cfg, err := c.settings.Effective(ctx)
-	if err != nil {
-		return err
-	}
-	p.Name = name
-	presets := []config.ReviewPreset{}
-	for _, have := range cfg.ReviewPasses.Presets {
-		if !strings.EqualFold(have.Name, name) {
-			presets = append(presets, have)
-		}
-	}
-	cfg.ReviewPasses.Presets = append(presets, p)
-	if e, ok := findReviewPreset(ReviewPresetsOf(cfg, c.modules()), name); ok && !e.Valid {
-		return &reviewPresetInvalidError{reason: e.Reason}
-	}
-	return nil
+	return c.settings.SetEntry(ctx, reviewPresetList, strings.TrimSpace(p.Name), raw, by)
 }
 
 // storedReviewPreset is a preset as the database keeps it: config.yaml's
