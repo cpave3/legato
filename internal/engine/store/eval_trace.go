@@ -178,3 +178,22 @@ func (s *Store) countIn(ctx context.Context, query string, args ...any) (int64, 
 	err := s.db.GetContext(ctx, &n, query, args...)
 	return n, err
 }
+
+// AttemptReviewer is a review pass's reviewer counted to a step attempt
+// (LEG-1089): its execution, and when its first usage span of the attempt
+// began.
+type AttemptReviewer struct {
+	ExecutionID string `db:"execution_id"`
+	StartedMS   int64  `db:"started_ms"`
+}
+
+// ReviewersOfAttempt are the executions whose reviewer usage spans (role
+// reviewer) a run's step attempt holds, the first begun first: a pass
+// step's reviewer, which the review engine starts and the step does not.
+func (s *Store) ReviewersOfAttempt(ctx context.Context, runID, attemptID string) ([]AttemptReviewer, error) {
+	var out []AttemptReviewer
+	err := s.db.SelectContext(ctx, &out, `SELECT execution_id, MIN(started_ms) AS started_ms FROM usage_spans
+		WHERE run_id = ? AND attempt_id = ? AND role = ? AND execution_id <> ''
+		GROUP BY execution_id ORDER BY started_ms, execution_id`, runID, attemptID, UsageRoleReviewer)
+	return out, err
+}
