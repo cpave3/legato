@@ -140,102 +140,117 @@ func profileAccount(choice ReviewerChoice, profile *UsageSelection) (ReviewerCho
 //
 // It is pure: the caller reads the inputs.
 func ExplainReviewer(in ReviewerInputs) ReviewerExplanation {
-	cfg := choiceOf(in.Config)
-	cands := []ExplainCandidate{
-		{Layer: ReviewerLayerPass, Title: "The pass's own snapshot", Value: "(none)"},
-		{Layer: ReviewerLayerLoop, Title: "A legacy loop's frozen reviewer", Value: "(none)"},
-		{Layer: ReviewerLayerOverride, Title: "The loop's override (a workflow step's reviewer, or a main's Hand off)", Value: "(none)"},
-		{Layer: ReviewerLayerProfile, Title: "The usage profile's reviewer", Value: "(none)"},
-		{Layer: ReviewerLayerConfig, Title: "review_passes.reviewer", Value: cfg.String()},
-		{Layer: ReviewerLayerDefault, Title: "No reviewer", Value: "(none)", Note: "passes need review_passes.reviewer.agent or a usage profile's reviewer"},
-	}
-	at := func(layer string) *ExplainCandidate {
-		for i := range cands {
-			if cands[i].Layer == layer {
-				return &cands[i]
-			}
-		}
-		return nil
-	}
-	if in.Profile != nil {
-		p := at(ReviewerLayerProfile)
-		if r := in.Profile.Profile.Reviewer; r != nil {
-			p.Value = choiceOf(ApplyProfileReviewer(ReviewPassSettings{}, *r)).String()
-		}
-		p.Note = profileNote(in.Profile)
-	} else {
-		at(ReviewerLayerProfile).Note = "no usage profile is chosen for this repository"
-	}
-	skipBelow := func(from, why string) {
-		seen := false
-		for i := range cands {
-			if cands[i].Layer == from {
-				seen = true
-				continue
-			}
-			if seen {
-				cands[i].Note = joinNote(cands[i].Note, why)
-			}
-		}
-	}
+	cands := newReviewerCandidates(in)
 	if in.Pass != nil {
-		p := at(ReviewerLayerPass)
-		p.Value, p.Applied, p.Won = choiceOf(*in.Pass).String(), true, true
-		skipBelow(ReviewerLayerPass, "not consulted: the pass keeps its snapshot")
+		cands.win(ReviewerLayerPass, choiceOf(*in.Pass).String(), "not consulted: the pass keeps its snapshot")
 		return ReviewerExplanation{Effective: choiceOf(*in.Pass), Candidates: cands}
 	}
-	at(ReviewerLayerPass).Note = "the loop has no pass yet"
+	cands.at(ReviewerLayerPass).Note = "the loop has no pass yet"
 	loop := ReviewPassSettings{ReviewerOverride: &ReviewPassOverride{}}
 	if in.Loop != nil {
 		loop = *in.Loop
 	}
 	if loop.ReviewerOverride == nil {
-		l := at(ReviewerLayerLoop)
-		l.Value, l.Applied, l.Won = choiceOf(loop).String(), true, true
-		l.Note = "a loop opened before overrides keeps the reviewer config gave it then"
-		skipBelow(ReviewerLayerLoop, "not consulted: the loop froze its reviewer")
+		cands.win(ReviewerLayerLoop, choiceOf(loop).String(), "not consulted: the loop froze its reviewer")
+		cands.at(ReviewerLayerLoop).Note = "a loop opened before overrides keeps the reviewer config gave it then"
 		choice, _ := profileAccount(choiceOf(loop), in.Profile)
 		return ReviewerExplanation{Effective: choice, Candidates: cands}
 	}
-	at(ReviewerLayerLoop).Note = "the loop resolves its reviewer at each pass"
+	cands.at(ReviewerLayerLoop).Note = "the loop resolves its reviewer at each pass"
+	return explainResolved(in, loop, cands)
+}
+
+// explainResolved is a loop that resolves its reviewer at each pass: its
+// override over the profile's reviewer over config's.
+func explainResolved(in ReviewerInputs, loop ReviewPassSettings, cands explainCandidates) ReviewerExplanation {
 	defaults := in.Config
 	profileApplied := in.Profile != nil && in.Profile.Profile.Reviewer != nil
 	if profileApplied {
 		defaults = ApplyProfileReviewer(defaults, *in.Profile.Profile.Reviewer)
 	}
-	resolved := reviewerOver(loop, defaults)
 	o := loop.ReviewerOverride
-	ov := at(ReviewerLayerOverride)
+	overrideAgent := o.Agent != "" && o.Agent != defaults.Agent
+	ov := cands.at(ReviewerLayerOverride)
 	if (*o != ReviewPassOverride{}) {
 		ov.Value = ReviewerChoice{Agent: o.Agent, Model: o.Model, Tier: o.Tier}.String()
 	}
-	overrideAgent := o.Agent != "" && o.Agent != defaults.Agent
 	ov.Applied = overrideAgent || o.Model != "" || o.Tier != ""
-	switch {
-	case overrideAgent:
-		ov.Won = true
-		skipBelow(ReviewerLayerOverride, "its agent is replaced by the override's")
-	case profileApplied:
-		pr := at(ReviewerLayerProfile)
-		pr.Applied, pr.Won = true, true
-		c := at(ReviewerLayerConfig)
-		c.Note = joinNote(c.Note, "replaced: the profile's reviewer takes its agent, tier and account, and clears its model")
-	case in.Config.Agent != "":
-		c := at(ReviewerLayerConfig)
-		c.Applied, c.Won = true, true
-	default:
-		at(ReviewerLayerDefault).Applied, at(ReviewerLayerDefault).Won = true, true
-	}
+	cands.markAgentWinner(overrideAgent, profileApplied, in.Config.Agent != "")
 	if ov.Applied && !ov.Won {
 		ov.Note = joinNote(ov.Note, "its model or tier is put on the winner's agent")
 	}
-	choice, fromProfile := profileAccount(choiceOf(resolved), in.Profile)
+	choice, fromProfile := profileAccount(choiceOf(reviewerOver(loop, defaults)), in.Profile)
 	if fromProfile {
-		pr := at(ReviewerLayerProfile)
+		pr := cands.at(ReviewerLayerProfile)
 		pr.Applied = true
 		pr.Note = joinNote(pr.Note, "a Claude Code reviewer with no account takes the profile's account "+choice.Account)
 	}
 	return ReviewerExplanation{Effective: choice, Candidates: cands}
+}
+
+// explainCandidates are the layers in the order they are taken.
+type explainCandidates []ExplainCandidate
+
+func newReviewerCandidates(in ReviewerInputs) explainCandidates {
+	cands := explainCandidates{
+		{Layer: ReviewerLayerPass, Title: "The pass's own snapshot", Value: "(none)"},
+		{Layer: ReviewerLayerLoop, Title: "A legacy loop's frozen reviewer", Value: "(none)"},
+		{Layer: ReviewerLayerOverride, Title: "The loop's override (a workflow step's reviewer, or a main's Hand off)", Value: "(none)"},
+		{Layer: ReviewerLayerProfile, Title: "The usage profile's reviewer", Value: "(none)", Note: "no usage profile is chosen for this repository"},
+		{Layer: ReviewerLayerConfig, Title: "review_passes.reviewer", Value: choiceOf(in.Config).String()},
+		{Layer: ReviewerLayerDefault, Title: "No reviewer", Value: "(none)", Note: "passes need review_passes.reviewer.agent or a usage profile's reviewer"},
+	}
+	if in.Profile == nil {
+		return cands
+	}
+	p := cands.at(ReviewerLayerProfile)
+	if r := in.Profile.Profile.Reviewer; r != nil {
+		p.Value = choiceOf(ApplyProfileReviewer(ReviewPassSettings{}, *r)).String()
+	}
+	p.Note = profileNote(in.Profile)
+	return cands
+}
+
+func (c explainCandidates) at(layer string) *ExplainCandidate {
+	for i := range c {
+		if c[i].Layer == layer {
+			return &c[i]
+		}
+	}
+	return nil
+}
+
+// win marks layer the winner with value, and notes why on every layer
+// below it.
+func (c explainCandidates) win(layer, value, below string) {
+	seen := false
+	for i := range c {
+		switch {
+		case c[i].Layer == layer:
+			c[i].Value, c[i].Applied, c[i].Won, seen = value, true, true, true
+		case seen:
+			c[i].Note = joinNote(c[i].Note, below)
+		}
+	}
+}
+
+// markAgentWinner marks the layer that gives a resolving loop's agent.
+func (c explainCandidates) markAgentWinner(override, profile, config bool) {
+	switch {
+	case override:
+		c.win(ReviewerLayerOverride, c.at(ReviewerLayerOverride).Value, "its agent is replaced by the override's")
+	case profile:
+		pr := c.at(ReviewerLayerProfile)
+		pr.Applied, pr.Won = true, true
+		cfg := c.at(ReviewerLayerConfig)
+		cfg.Note = joinNote(cfg.Note, "replaced: the profile's reviewer takes its agent, tier and account, and clears its model")
+	case config:
+		cfg := c.at(ReviewerLayerConfig)
+		cfg.Applied, cfg.Won = true, true
+	default:
+		d := c.at(ReviewerLayerDefault)
+		d.Applied, d.Won = true, true
+	}
 }
 
 func profileNote(sel *UsageSelection) string {
