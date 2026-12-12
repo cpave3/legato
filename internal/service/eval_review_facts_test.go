@@ -212,3 +212,32 @@ func TestOnlyAPostedCleanPassCountsAsTheApproval(t *testing.T) {
 		t.Fatalf("posted clean pass 3: approved %v, passes_to_approval %v", root["approved"], root["passes_to_approval"])
 	}
 }
+
+// A pure trial's run is scored with its case, so a finding_overlap
+// counts the seeds of that case (LEG-1095); any other run has none.
+func TestAPureTrialsRunIsScoredWithItsCase(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := &linkFixture{t: t, db: storetest.New(t)}
+	f.task("card")
+	f.run("wr-pure", "card", "")
+	f.run("wr-live", "card", "")
+	if err := f.db.InsertEvalTrial(ctx, store.EvalTrial{ID: "et-1", EvalName: "e", EvalJSON: "{}", Mode: store.TrialPure,
+		Status: store.EvalTrialPending, CaseName: "stack", Repeat: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.SetEvalTrialRun(ctx, "et-1", "wr-pure"); err != nil {
+		t.Fatal(err)
+	}
+	for run, want := range map[string]string{"wr-pure": "stack", "wr-live": ""} {
+		got, err := trialCaseOf(ctx, f.db, run)
+		if err != nil || got != want {
+			t.Fatalf("%s's case = %q, %v; want %q", run, got, err, want)
+		}
+	}
+	facts := capturedTrialFacts()
+	facts.trialCase = "stack"
+	if in := facts.input(facts.view, scoreTarget{}); in.Case != "stack" {
+		t.Fatalf("input case = %q", in.Case)
+	}
+}

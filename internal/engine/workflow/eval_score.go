@@ -76,6 +76,10 @@ type ScoreInput struct {
 	// intersection over union: 0 when they share no line. The service
 	// gives reviewscope's; a finding_overlap without it is an error.
 	LineIoU func(aStart, aEnd, bStart, bEnd int) float64
+	// Case is the case of the pure trial the run is, "" for any other
+	// run. A finding_overlap counts a seeded finding that names a case
+	// only on a trial of that case (LEG-1095).
+	Case string
 }
 
 // ScoreOutcome is a scorer's result: its status, and when scored its value

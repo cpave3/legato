@@ -40,34 +40,54 @@ func (r *scoreReader) findingOverlap(c FindingOverlapCheck) (bool, float64, stri
 	if len(seeds) == 0 {
 		return false, 0, "", &unknownError{path: at, reason: "it has no seeded findings to find"}
 	}
+	counted := seedsOfCase(seeds, r.in.Case)
+	if len(counted) == 0 {
+		return false, 0, "", &unknownError{path: at, reason: fmt.Sprintf("it has no seeded findings for case %q", r.in.Case)}
+	}
 	findings := make([]lineSpan, len(given))
 	for i, item := range given {
 		findings[i], _ = findingSpan(item)
 	}
-	matches, misses, err := r.matchSeeds(at, seeds, findings, c.MinIoU)
+	matches, misses, err := r.matchSeeds(at, seeds, counted, findings, c.MinIoU)
 	if err != nil {
 		return false, 0, "", err
 	}
 	r.evidence = map[string]any{"matches": orEmpty(matches), "misses": orEmpty(misses)}
-	recall := float64(len(matches)) / float64(len(seeds))
-	return false, recall, fmt.Sprintf("%d of %d seeded findings of reference %s found in %s (recall %.0f%%)", len(matches), len(seeds), c.Reference, c.Findings(), recall*100), nil
+	recall := float64(len(matches)) / float64(len(counted))
+	return false, recall, fmt.Sprintf("%d of %d seeded findings of reference %s found in %s (recall %.0f%%)", len(matches), len(counted), c.Reference, c.Findings(), recall*100), nil
 }
 
-// matchSeeds matches the seeded findings to the findings one to one:
-// the places found, each with its finding and IoU, and those missed, in
-// the reference's order.
-func (r *scoreReader) matchSeeds(at string, seeds []any, findings []lineSpan, minIoU float64) (matches, misses []any, err error) {
-	spans := make([]lineSpan, len(seeds))
+// seedsOfCase are the indexes of the seeded findings a trial of the case
+// counts: those that name no case, and those that name it (LEG-1095). A
+// run of no case counts only those of no case.
+func seedsOfCase(seeds []any, trialCase string) []int {
+	var out []int
 	for i, item := range seeds {
-		seed, ok := seedSpan(item)
+		fields, _ := item.(map[string]any)
+		named, _ := fields["case"].(string)
+		if named == "" || named == trialCase {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// matchSeeds matches the counted seeded findings (indexes into seeds) to
+// the findings one to one: the places found, each with its finding and
+// IoU, and those missed, in the reference's order, each named by its
+// index in the reference.
+func (r *scoreReader) matchSeeds(at string, seeds []any, counted []int, findings []lineSpan, minIoU float64) (matches, misses []any, err error) {
+	spans := make([]lineSpan, len(counted))
+	for i, index := range counted {
+		seed, ok := seedSpan(seeds[index])
 		if !ok {
-			return nil, nil, &badPathError{fmt.Sprintf("%s[%d] is not a seeded finding: it needs path, start and end", at, i)}
+			return nil, nil, &badPathError{fmt.Sprintf("%s[%d] is not a seeded finding: it needs path, start and end", at, index)}
 		}
 		spans[i] = seed
 	}
 	assigned := assignFindings(r.candidates(spans, findings, minIoU), len(spans))
 	for i, seed := range spans {
-		place := map[string]any{"reference": i, "path": seed.path, "start": seed.start, "end": seed.end}
+		place := map[string]any{"reference": counted[i], "path": seed.path, "start": seed.start, "end": seed.end}
 		if pair, ok := assigned[i]; ok {
 			place["finding"], place["iou"] = pair.finding, pair.iou
 			matches = append(matches, place)
