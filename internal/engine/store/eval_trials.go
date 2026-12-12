@@ -67,11 +67,17 @@ type EvalTrial struct {
 	// WaitingSinceMs is when a budget first held the pending trial
 	// (HoldEvalTrial); nil when none has.
 	WaitingSinceMs *int64 `db:"waiting_since_ms" json:"waiting_since_ms,omitempty"`
+	// ReviewPreset and ReviewPresetDigest are the review preset the
+	// trial's review loop opened with (SetEvalTrialReviewPreset, LEG-1086);
+	// "" when its run opened none.
+	ReviewPreset       string `db:"review_preset" json:"review_preset,omitempty"`
+	ReviewPresetDigest string `db:"review_preset_digest" json:"review_preset_digest,omitempty"`
 }
 
 const evalTrialColumns = `id, eval_name, eval_json, eval_digest, mode, variant_name, variant_json, primary_run_id,
 	inputs_json, due_at, run_id, status, reason, created_ms, updated_ms,
-	case_name, repeat_n, definition_json, world_dir, world_task_id, waiting_since_ms`
+	case_name, repeat_n, definition_json, world_dir, world_task_id, waiting_since_ms,
+	review_preset, review_preset_digest`
 
 // InsertEvalTrial records a trial; ErrEvalTrialExists when its eval already
 // has a shadow trial of the same primary run.
@@ -87,7 +93,8 @@ func (s *Store) InsertEvalTrial(ctx context.Context, trial EvalTrial) error {
 	result, err := s.db.NamedExecContext(ctx, `INSERT INTO eval_trials (`+evalTrialColumns+`)
 		VALUES (:id, :eval_name, :eval_json, :eval_digest, :mode, :variant_name, :variant_json, :primary_run_id,
 			:inputs_json, :due_at, :run_id, :status, :reason, :created_ms, :updated_ms,
-			:case_name, :repeat_n, :definition_json, :world_dir, :world_task_id, :waiting_since_ms)
+			:case_name, :repeat_n, :definition_json, :world_dir, :world_task_id, :waiting_since_ms,
+			:review_preset, :review_preset_digest)
 		ON CONFLICT DO NOTHING`, trial)
 	if err != nil {
 		return err
@@ -168,6 +175,15 @@ func (s *Store) HoldEvalTrial(ctx context.Context, id, reason string, at time.Ti
 func (s *Store) SetEvalTrialStatus(ctx context.Context, id, status, reason string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE eval_trials SET status = ?, reason = ?, updated_ms = ? WHERE id = ?`,
 		status, reason, time.Now().UnixMilli(), id)
+	return err
+}
+
+// SetEvalTrialReviewPreset records the review preset, by name and digest,
+// that the run's review loop opened with on the trial whose run it is. A
+// run that is no trial's changes nothing.
+func (s *Store) SetEvalTrialReviewPreset(ctx context.Context, runID, name, digest string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE eval_trials SET review_preset = ?, review_preset_digest = ?, updated_ms = ?
+		WHERE run_id = ?`, name, digest, time.Now().UnixMilli(), runID)
 	return err
 }
 
@@ -306,7 +322,8 @@ func (s *Store) PickRotateEvalTrial(ctx context.Context, evalName, runID string,
 		if _, err := tx.NamedExecContext(ctx, `INSERT INTO eval_trials (`+evalTrialColumns+`)
 			VALUES (:id, :eval_name, :eval_json, :eval_digest, :mode, :variant_name, :variant_json, :primary_run_id,
 				:inputs_json, :due_at, :run_id, :status, :reason, :created_ms, :updated_ms,
-			:case_name, :repeat_n, :definition_json, :world_dir, :world_task_id, :waiting_since_ms)`, trial); err != nil {
+			:case_name, :repeat_n, :definition_json, :world_dir, :world_task_id, :waiting_since_ms,
+			:review_preset, :review_preset_digest)`, trial); err != nil {
 			return RotateEvalChoice{}, err
 		}
 	}
