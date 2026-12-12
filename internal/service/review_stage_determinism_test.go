@@ -47,35 +47,51 @@ func reviewDeterminismFixture() reviewStageFixture {
 	}
 }
 
+// reviewStageRuns calls a module's method for its review stage, on that
+// stage's fixture. It dispatches on the module's review stage, not its Go
+// type, since one type may serve two stages (since-last-pass does).
+var reviewStageRuns = map[ReviewStage]func(context.Context, any, reviewStageFixture) (any, error){
+	ReviewSkipStage: func(ctx context.Context, impl any, f reviewStageFixture) (any, error) {
+		return impl.(ReviewSkipper).Skip(ctx, f.Skip)
+	},
+	ReviewBaselineStage: func(ctx context.Context, impl any, f reviewStageFixture) (any, error) {
+		return impl.(ReviewBaseliner).Baseline(ctx, f.Baseline)
+	},
+	ReviewWideningStage: func(ctx context.Context, impl any, f reviewStageFixture) (any, error) {
+		return impl.(ReviewWidener).Widen(ctx, f.Widening)
+	},
+	ReviewFileAnnotatorsStage: func(ctx context.Context, impl any, f reviewStageFixture) (any, error) {
+		return impl.(ReviewFileAnnotator).Annotate(ctx, f.Files)
+	},
+	ReviewPartitionStage: func(ctx context.Context, impl any, f reviewStageFixture) (any, error) {
+		return impl.(ReviewPartitioner).Partition(ctx, f.Partition)
+	},
+	ReviewPromptSectionsStage: func(ctx context.Context, impl any, f reviewStageFixture) (any, error) {
+		return impl.(ReviewPromptSection).Section(ctx, f.Prompt)
+	},
+	ReviewerRunnerStage: func(ctx context.Context, impl any, f reviewStageFixture) (any, error) {
+		return impl.(ReviewerRunner).StartReviewer(ctx, f.Runner)
+	},
+	ReviewSubmissionRulesStage: func(ctx context.Context, impl any, f reviewStageFixture) (any, error) {
+		return impl.(ReviewSubmissionRule).Problems(ctx, f.Submission)
+	},
+	ReviewFindingPostProcessorsStage: func(ctx context.Context, impl any, f reviewStageFixture) (any, error) {
+		return impl.(ReviewFindingPostProcessor).Process(ctx, f.Findings)
+	},
+	ReviewPublisherStage: func(ctx context.Context, impl any, f reviewStageFixture) (any, error) {
+		return impl.(ReviewPublisherModule).Publish(ctx, f.Publish)
+	},
+}
+
 // runReviewModuleOnce runs a module on its review stage's fixture and gives
-// its output, error included, as bytes.
+// its output, error included, as bytes. The registry has already checked
+// that the module serves its stage.
 func runReviewModuleOnce(ctx context.Context, m ReviewModule, f reviewStageFixture) ([]byte, error) {
-	var out any
-	var err error
-	switch impl := m.Impl.(type) {
-	case ReviewSkipper:
-		out, err = impl.Skip(ctx, f.Skip)
-	case ReviewBaseliner:
-		out, err = impl.Baseline(ctx, f.Baseline)
-	case ReviewWidener:
-		out, err = impl.Widen(ctx, f.Widening)
-	case ReviewFileAnnotator:
-		out, err = impl.Annotate(ctx, f.Files)
-	case ReviewPartitioner:
-		out, err = impl.Partition(ctx, f.Partition)
-	case ReviewPromptSection:
-		out, err = impl.Section(ctx, f.Prompt)
-	case ReviewerRunner:
-		out, err = impl.StartReviewer(ctx, f.Runner)
-	case ReviewSubmissionRule:
-		out, err = impl.Problems(ctx, f.Submission)
-	case ReviewFindingPostProcessor:
-		out, err = impl.Process(ctx, f.Findings)
-	case ReviewPublisherModule:
-		out, err = impl.Publish(ctx, f.Publish)
-	default:
-		return nil, fmt.Errorf("%T is no review module", m.Impl)
+	run, ok := reviewStageRuns[m.Stage]
+	if !ok {
+		return nil, fmt.Errorf("%s: no review stage %q", m.Ref(), m.Stage)
 	}
+	out, err := run(ctx, m.Impl, f)
 	b, merr := json.Marshal(struct {
 		Out any    `json:"out"`
 		Err string `json:"err,omitempty"`
