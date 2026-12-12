@@ -44,6 +44,7 @@ type Server struct {
 	restart               func()
 	routes                []string // every pattern the mux was given
 	settingsRegistry      SettingsRegistry
+	settingsExplainer     SettingsExplainer
 	reeve                 ReeveSessions
 	reeveWatches          ReeveWatches
 	sessionHistory        SessionHistory
@@ -300,6 +301,10 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/config/settings", s.configSettingsHandler())
 	mux.HandleFunc("/api/config/settings/{key}", s.configSettingHandler())
 	mux.HandleFunc("/api/config/lists", s.configListsHandler())
+	mux.HandleFunc("/api/config/search", s.configSearchHandler())
+	mux.HandleFunc("/api/config/describe", s.configDescribeHandler())
+	mux.HandleFunc("/api/config/check", s.configCheckHandler())
+	mux.HandleFunc("/api/config/explain", s.configExplainHandler())
 	mux.HandleFunc("/api/config/move", s.configMoveHandler())
 	mux.HandleFunc("/api/config/export", s.configExportHandler())
 	mux.HandleFunc("/api/config/import", s.configImportHandler())

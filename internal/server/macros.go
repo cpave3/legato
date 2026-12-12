@@ -83,11 +83,17 @@ type macroWriter interface {
 }
 
 func (s *Server) macroWriter(w http.ResponseWriter) (macroWriter, bool) {
-	writer, ok := s.macroSvc.(macroWriter)
+	return serviceAs[macroWriter](s, w, s.macroSvc, "macros cannot be changed here")
+}
+
+// serviceAs is svc as the interface T a route needs, or answers 503 with
+// missing when it is not.
+func serviceAs[T any](s *Server, w http.ResponseWriter, svc any, missing string) (T, bool) {
+	v, ok := svc.(T)
 	if !ok {
-		s.writeError(w, http.StatusServiceUnavailable, "macros cannot be changed here")
+		s.writeError(w, http.StatusServiceUnavailable, missing)
 	}
-	return writer, ok
+	return v, ok
 }
 
 // macroWritten answers a change to a macro, and tells every client.

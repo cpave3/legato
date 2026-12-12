@@ -1469,3 +1469,13 @@ const reviewLoopItemColumns = `loop_id, id, kind, pass, repo, pr, path, line, ur
 
 const reviewLoopItemValues = `:loop_id, :id, :kind, :pass, :repo, :pr, :path, :line, :url, :version, :outdated, :author, :title, :body,
 	:thread_comment_id, :source_id, :answer, :answer_note, :answered_at, :answer_marker, :posted, :closed, :delivered, :created_at`
+
+// HandoffReviewByLoop returns a loop by its ID as the review engine reads
+// it, ErrNotFound when there is none.
+func (s *Store) HandoffReviewByLoop(ctx context.Context, id string) (*HandoffReview, error) {
+	l, err := getReviewLoop(ctx, s.db, id)
+	if err != nil {
+		return nil, err
+	}
+	return handoffReviewOf(l), nil
+}

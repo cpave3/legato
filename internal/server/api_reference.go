@@ -3,6 +3,8 @@ package server
 import (
 	"fmt"
 	"strings"
+
+	"github.com/cpave3/legato/config"
 )
 
 // The manual's API page (site/src/content/docs/reference/api.md) is written
@@ -50,7 +52,10 @@ var everydayCalls = []everydayCall{
 	{"List what needs attention", "GET", "/api/attention", "", ""},
 	{"List what the Attention rail shows, by its settings", "GET", "/api/attention", "?view=rail", ""},
 	{"Dismiss an attention item, as you saw it (`source_revision` from the list)", "POST", "/api/attention/{id}/dismiss", "", `{"expected_revision": "<source_revision>"}`},
+	{"Find a setting, list or entry by name, with its value and where it comes from", "GET", "/api/config/search", "?q=reviewer", ""},
 	{"Change a setting", "PUT", "/api/config/settings/{key}", "", `{"value": …}`},
+	{"Change an entry of a settings list, such as a usage profile", "PUT", "/api/config/lists/{list}/{name}", "", `{"value": {…}}`},
+	{"See which reviewer or agent wins for a repository, and why", "GET", "/api/config/explain", "?key=review_passes.reviewer&repo=owner/name", ""},
 	{"List the workers this Legato hands tasks to", "GET", "/api/settings/workers", "", ""},
 	{"Read what a worker's review passes can do", "GET", "/api/settings/workers/{instance_id}/review-passes", "", ""},
 	{"Hand a task to a worker, with its review passes", "POST", "/api/tasks/{id}/handoff", "", handOffBody},
@@ -94,6 +99,7 @@ var routeBodies = map[string]string{
 	"PUT /api/settings/skills/{name}":              `{"enabled": false}`,
 	"PUT /api/settings/managed-hooks/{name}":       `{"enabled": false}`,
 	"PUT /api/config/lists/{list}/{name}":          `{"value": {…}}`,
+	"POST /api/config/check":                       `{"ref": "usage.profiles/Economy.reviewer", "value": {…}, "action": "set"}`,
 	"POST /api/reeve/message":                      `{"text": "…"}`,
 	"POST /api/tasks/{id}/handoff":                 handOffBody,
 	"POST /api/scope/batches":                      `{"origin": "http://localhost:5173", "pins": [{"comment": "…", "page": {"url": "http://localhost:5173/…"}, "target": {"selectors": ["…"]}, "screenshot": "data:image/jpeg;base64,…"}]}`,
@@ -194,6 +200,17 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 		}
 	}
 	b.WriteString("\nThe settings routes (`/api/config/settings/{key}`, `/api/config/lists/{list}/{name}`) take each setting's class from the [configuration reference](/legato/reference/configuration/): the class above is the least a change needs.\n")
+	b.WriteString(`
+## Settings lists
+
+Each list of named entries kept beside config.yaml, and the route that saves one of its entries (` + "`DELETE`" + ` on the same route removes it). The Reeve's ` + "`settings`" + ` tool finds and changes them by name.
+
+| List | Key | Class | Save an entry |
+| --- | --- | --- | --- |
+`)
+	for _, l := range config.EntryListDefs() {
+		fmt.Fprintf(&b, "| %s | `%s` | %s | `PUT /api/config/lists/%s/<name>` |\n", cell(l.Title), l.Key, l.Class, l.Key)
+	}
 	return b.String()
 }
 

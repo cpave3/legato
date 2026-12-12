@@ -48,17 +48,7 @@ func (s *ReviewPassService) resolveReviewerSettings(ctx context.Context, setting
 			return ReviewPassSettings{}, err
 		}
 	}
-	settings.Agent, settings.Model, settings.Tier, settings.Account = defaults.Agent, defaults.Model, defaults.Tier, defaults.Account
-	o := settings.ReviewerOverride
-	if o.Agent != "" && o.Agent != settings.Agent {
-		settings.Agent, settings.Model, settings.Tier, settings.Account = o.Agent, "", "", ""
-	}
-	if o.Model != "" {
-		settings.Model, settings.Tier = o.Model, ""
-	}
-	if o.Tier != "" {
-		settings.Tier, settings.Model = o.Tier, ""
-	}
+	settings = reviewerOver(settings, defaults)
 	return s.freezePassAccount(ctx, settings, repo)
 }
 
