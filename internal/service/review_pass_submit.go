@@ -114,7 +114,11 @@ func (s *ReviewPassService) Submit(ctx context.Context, taskID, executionID stri
 	if err != nil {
 		return ReviewSubmitResult{}, err
 	}
-	if problems := s.validate(ctx, pass, prs, earlier, sub); len(problems) > 0 {
+	problems, err := s.validate(ctx, l, pass, prs, earlier, sub)
+	if err != nil {
+		return ReviewSubmitResult{}, err
+	}
+	if len(problems) > 0 {
 		return ReviewSubmitResult{}, &ReviewSubmissionError{Problems: problems}
 	}
 	moved, err := s.headsMoved(ctx, pass, prs)
@@ -194,146 +198,40 @@ func (s *ReviewPassService) openBlocking(ctx context.Context, taskID string, pas
 	return out, nil
 }
 
-// validate lists what is wrong with a submission.
-func (s *ReviewPassService) validate(ctx context.Context, pass *store.HandoffReviewPass, prs []store.HandoffReviewPR, earlier []store.HandoffReviewFinding, sub ReviewSubmission) []string {
-	var problems []string
-	if strings.TrimSpace(sub.Summary) == "" {
-		problems = append(problems, "summary is empty")
+// validate lists what is wrong with a submission: the problems of the
+// loop's frozen preset's Submission rules, combined.
+func (s *ReviewPassService) validate(ctx context.Context, l ReviewLoop, pass *store.HandoffReviewPass, prs []store.HandoffReviewPR, earlier []store.HandoffReviewFinding, sub ReviewSubmission) ([]string, error) {
+	preset, err := s.loopPreset(ctx, pass.TaskID)
+	if err != nil {
+		return nil, err
 	}
-	heads := map[int]string{}
-	for _, pr := range prs {
-		heads[pr.Number] = pr.HeadSHA
+	rules, err := reviewSubmissionRulesOf(preset)
+	if err != nil {
+		return nil, err
 	}
-	nowhere := map[int]bool{} // findings whose place is no place at the head
-	for i, f := range sub.Findings {
-		label := fmt.Sprintf("findings[%d]", i)
-		head, ok := heads[f.PR]
-		if !ok {
-			problems = append(problems, fmt.Sprintf("%s: pr %d is not a pull request of this review", label, f.PR))
-			continue
-		}
-		if f.Severity != SeverityBlocking && f.Severity != SeverityNit {
-			problems = append(problems, fmt.Sprintf("%s: severity is blocking or nit, not %q", label, f.Severity))
-		}
-		if strings.TrimSpace(f.Title) == "" || strings.TrimSpace(f.Body) == "" {
-			problems = append(problems, label+": title and body are required")
-		}
-		if f.Severity == SeverityBlocking && strings.TrimSpace(f.FailureScenario) == "" {
-			problems = append(problems, label+": a blocking finding needs a failure_scenario: what happens, and what goes wrong. Without one, make it a nit")
-		}
-		if p := f.Place; p != nil {
-			if p.Side != "" && p.Side != "RIGHT" && p.Side != "LEFT" {
-				problems = append(problems, fmt.Sprintf("%s: side is RIGHT or LEFT, not %q", label, p.Side))
-				nowhere[i] = true
-				continue
-			}
-			if p.Path == "" || p.Line <= 0 || (p.StartLine > 0 && p.StartLine > p.Line) {
-				problems = append(problems, label+": a place needs a path and a line (and a start_line no later than line)")
-				nowhere[i] = true
-				continue
-			}
-			if p.Side == "LEFT" {
-				continue // a deleted line: the base has it, not the head
-			}
-			lines, exists, err := s.opts.Checkout.Lines(ctx, pass.Checkout, head, p.Path)
-			switch {
-			case err != nil:
-				problems = append(problems, fmt.Sprintf("%s: reading %s: %v", label, p.Path, err))
-				nowhere[i] = true
-			case !exists:
-				problems = append(problems, fmt.Sprintf("%s: %s does not exist at %s, the head of #%d", label, p.Path, short(head), f.PR))
-				nowhere[i] = true
-			case p.Line > lines:
-				problems = append(problems, fmt.Sprintf("%s: %s has %d lines at %s, not %d", label, p.Path, lines, short(head), p.Line))
-				nowhere[i] = true
-			}
-		}
+	baseline, layers := s.submissionBaseline(ctx, pass)
+	// The rules read no reviewer settings, so they are not given them.
+	in := ReviewSubmissionInput{
+		ReviewStageInput: ReviewStageInput{Loop: l, Pass: pass.Pass, Layers: prs, Checkout: s.opts.Checkout, Dir: pass.Checkout},
+		Record:           *pass, Earlier: earlier, Baseline: baseline, BaselineLayers: layers, Diffs: s.opts.GitHub, Submission: sub,
 	}
-	problems = append(problems, s.outsideChanges(ctx, pass, prs, sub, nowhere)...)
-	need := map[string]bool{}
-	for _, f := range earlier {
-		need[f.ID] = true
-	}
-	for i, r := range sub.Rulings {
-		if !need[r.Finding] {
-			problems = append(problems, fmt.Sprintf("rulings[%d]: %q is not an open blocking finding of an earlier pass", i, r.Finding))
-			continue
-		}
-		if r.Status != "resolved" && r.Status != "open" {
-			problems = append(problems, fmt.Sprintf("rulings[%d]: status is resolved or open, not %q", i, r.Status))
-		}
-		if strings.TrimSpace(r.Reason) == "" {
-			switch r.Status {
-			case "open":
-				problems = append(problems, fmt.Sprintf("rulings[%d]: an open ruling needs a reason: say why %s is not fixed", i, r.Finding))
-			case "resolved":
-				problems = append(problems, fmt.Sprintf("rulings[%d]: a resolved ruling needs a reason: say how %s was fixed, or why you accept the author's answer", i, r.Finding))
-			}
-		}
-		delete(need, r.Finding)
-	}
-	for _, f := range earlier {
-		if need[f.ID] {
-			problems = append(problems, fmt.Sprintf("no ruling on %s (%q): rule on every earlier blocking finding", f.ID, f.Title))
-		}
-	}
-	return problems
+	return runReviewSubmissionRules(ctx, rules, in)
 }
 
-// outsideChanges lists a later pass's new blocking findings that are not
-// critical and not on lines both changed since the last posted pass and in
-// the pull request's own diff at its head (D3): after a rebase, what
-// changed since includes the base's lines, which are not the pull
-// request's. A pull request the last posted pass did not review is new in
-// full: its own diff alone. A pass with no posted pass before it reviews
-// in full. What cannot be read (a diff, GitHub) holds no finding to it. A
-// finding in nowhere, whose place is already refused, is not checked.
-func (s *ReviewPassService) outsideChanges(ctx context.Context, pass *store.HandoffReviewPass, prs []store.HandoffReviewPR, sub ReviewSubmission, nowhere map[int]bool) []string {
+// submissionBaseline is what a later pass's submission is checked since:
+// the last posted pass with the heads it pinned (LEG-1067 makes it the
+// pass's recorded baseline). None when there is none, or it cannot be
+// read: what cannot be read holds no finding to it.
+func (s *ReviewPassService) submissionBaseline(ctx context.Context, pass *store.HandoffReviewPass) (ReviewBaseline, []store.HandoffReviewPR) {
 	since, err := s.lastPostedPass(ctx, pass.TaskID, pass.Pass)
 	if err != nil || since == 0 {
-		return nil
+		return ReviewBaseline{}, nil
 	}
-	previous, err := s.db.ListHandoffReviewPRs(ctx, pass.TaskID, since)
+	layers, err := s.db.ListHandoffReviewPRs(ctx, pass.TaskID, since)
 	if err != nil {
-		return nil
+		return ReviewBaseline{}, nil
 	}
-	before, layers := map[int]string{}, map[int]store.HandoffReviewPR{}
-	for _, pr := range previous {
-		before[pr.Number] = pr.HeadSHA
-	}
-	for _, pr := range prs {
-		layers[pr.Number] = pr
-	}
-	type held struct{ changed, own map[string][][2]int }
-	read := map[int]*held{}
-	var problems []string
-	for i, f := range sub.Findings {
-		if _, ok := layers[f.PR]; !ok || nowhere[i] || f.Severity != SeverityBlocking || strings.TrimSpace(f.Critical) != "" {
-			continue
-		}
-		h := read[f.PR]
-		if h == nil {
-			h = &held{}
-			layer := layers[f.PR]
-			if from, reviewed := before[f.PR]; reviewed {
-				if h.changed, err = s.opts.Checkout.Changed(ctx, pass.Checkout, from, layer.HeadSHA); err != nil {
-					log.Printf("review passes: what changed in #%d since pass %d: %v", f.PR, since, err)
-					h.changed = nil // unknown: the finding is not held to it
-				}
-			}
-			if h.own, err = s.opts.GitHub.PullDiff(ctx, layer.Repo, f.PR); err != nil {
-				log.Printf("review passes: the diff of #%d: %v", f.PR, err)
-				h.own = nil
-			}
-			read[f.PR] = h
-		}
-		if h.changed == nil && h.own == nil || onHeldLines(f.Place, h.changed, h.own) {
-			continue
-		}
-		problems = append(problems, fmt.Sprintf("findings[%d]: pass %d reviews what changed since pass %d in the pull request's own diff, and this blocking finding is not on those lines "+
-			"(after a rebase, lines that came from the base are not the pull request's). Make it a nit (a follow-up), or give critical: why it cannot wait for another change", i, pass.Pass, since))
-	}
-	return problems
+	return ReviewBaseline{Pass: since}, layers
 }
 
 // lastPostedPass is the last pass before pass whose review was posted; 0

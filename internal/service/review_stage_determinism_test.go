@@ -43,7 +43,7 @@ func reviewDeterminismFixture() reviewStageFixture {
 		Partition:  ReviewPartitionInput{ReviewStageInput: base},
 		Prompt:     reviewPromptFixture(base),
 		Runner:     ReviewRunnerInput{ReviewStageInput: base, Group: ReviewGroup{Name: "all"}, Brief: "# Review pass 2\n"},
-		Submission: ReviewSubmissionInput{ReviewStageInput: base, Baseline: ReviewBaseline{Pass: 1}},
+		Submission: submissionFixture(),
 		Findings:   ReviewFindingsInput{ReviewStageInput: base},
 		Publish:    ReviewPublishInput{ReviewStageInput: base},
 	}
@@ -105,7 +105,7 @@ var reviewStageRuns = map[ReviewStage]func(context.Context, any, reviewStageFixt
 		return impl.(ReviewerRunner).StartReviewer(ctx, f.Runner)
 	},
 	ReviewSubmissionRulesStage: func(ctx context.Context, impl any, f reviewStageFixture) (any, error) {
-		return impl.(ReviewSubmissionRule).Problems(ctx, f.Submission)
+		return impl.(ReviewSubmissionRule).Check(ctx, f.Submission)
 	},
 	ReviewFindingPostProcessorsStage: func(ctx context.Context, impl any, f reviewStageFixture) (any, error) {
 		return impl.(ReviewFindingPostProcessor).Process(ctx, f.Findings)

@@ -75,3 +75,25 @@ func TestGoldenRefusalOfASubmissionThatBreaksEveryCheck(t *testing.T) {
 	}
 	assertGolden(t, "refusal-every-check", scrub(err.Error(), names)+"\n")
 }
+
+// The refusal's order today (LEG-1069): per finding, its shape problems
+// then its placement problems; a finding on a pull request not in the
+// review gets that one problem and no other.
+func TestGoldenRefusalInterleavesEachFindingsShapeAndPlacement(t *testing.T) {
+	t.Parallel()
+	r := newReviewed(t, ReviewPassOptions{})
+	r.finish(t)
+	_, err := r.submit(t, service.ReviewSubmission{Summary: "",
+		Findings: []service.SubmittedFinding{
+			{PR: 7, Severity: "major", Title: " ", Body: "x", Place: &service.ReviewPlace{Path: "login.go", Line: 3, Side: "UP"}},
+			{PR: 99, Severity: "major", Title: " ", Body: "x", Place: &service.ReviewPlace{Path: "login.go", Line: 3, Side: "UP"}},
+			{PR: 7, Severity: "blocking", Title: "No scenario", Body: "x", Place: &service.ReviewPlace{Path: "login.go", Line: 400}},
+			{PR: 7, Severity: "nit", Title: "", Body: "x", Place: &service.ReviewPlace{Path: "missing.go", Line: 3}},
+		},
+	})
+	var refused *service.ReviewSubmissionError
+	if !errors.As(err, &refused) {
+		t.Fatalf("err = %v; want a refusal", err)
+	}
+	assertGolden(t, "refusal-interleaved", scrub(err.Error(), r.names())+"\n")
+}

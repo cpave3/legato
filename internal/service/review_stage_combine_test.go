@@ -60,9 +60,31 @@ func TestPromptSectionsAreJoinedInOrder(t *testing.T) {
 
 func TestEverySubmissionRulesProblemsAreKeptInOrder(t *testing.T) {
 	t.Parallel()
-	got := combineReviewSubmissionProblems([][]string{{"summary is empty"}, nil, {"a", "b"}})
+	got := combineReviewSubmissionProblems([]ReviewSubmissionReport{
+		{Problems: []ReviewSubmissionProblem{{Finding: NoFinding, Text: "summary is empty"}}}, {},
+		{Problems: []ReviewSubmissionProblem{{Finding: 1, Text: "a"}, {Finding: 0, Text: "b"}}}})
 	if !reflect.DeepEqual(got, []string{"summary is empty", "a", "b"}) {
 		t.Fatalf("got %v", got)
+	}
+}
+
+// Adjacent rules that report by finding are merged: submission-level
+// problems first, then each finding's in rule order; the rules around
+// them keep their place.
+func TestAdjacentPerFindingRulesAreMergedByFinding(t *testing.T) {
+	t.Parallel()
+	p := func(finding int, text string) ReviewSubmissionProblem {
+		return ReviewSubmissionProblem{Finding: finding, Text: text}
+	}
+	got := combineReviewSubmissionProblems([]ReviewSubmissionReport{
+		{PerFinding: true, Problems: []ReviewSubmissionProblem{p(NoFinding, "summary"), p(0, "shape 0a"), p(0, "shape 0b"), p(2, "shape 2")}},
+		{PerFinding: true, Problems: []ReviewSubmissionProblem{p(0, "place 0"), p(1, "place 1"), p(2, "place 2")}},
+		{Problems: []ReviewSubmissionProblem{p(2, "since 2"), p(0, "since 0")}},
+		{PerFinding: true, Problems: []ReviewSubmissionProblem{p(NoFinding, "ruling")}},
+	})
+	want := []string{"summary", "shape 0a", "shape 0b", "place 0", "place 1", "shape 2", "place 2", "since 2", "since 0", "ruling"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %q\nwant %q", got, want)
 	}
 }
 
