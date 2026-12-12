@@ -909,10 +909,10 @@ A review preset names the review modules a review pass runs, stage by stage. Leg
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `review_passes.preset` | string | `legato-v1` | The preset a review loop opens with when it names none. Empty means `legato-v1`. Applies to loops that open after the change. |
+| `review_passes.preset` | string | `legato-v1` | The preset a review loop opens with when it names none. Empty means `legato-v1`. Applies to loops that open after the change. Legato does not start when it names a preset that is not there or cannot be used. |
 | `review_passes.presets[].name` | string | required | The preset's name. It may not be a built-in preset's name: `legato-v1`, `scoped`, `scoped+fingerprints`, `scoped+groups` or `scoped+nits`. Names ignore case, and each is given once. |
 | `review_passes.presets[].description` | string | none | One line that says what the preset is for. |
-| `review_passes.presets[].extends` | string | none | Another preset, built in or your own. The preset starts from that one; a stage it gives replaces that whole stage. A preset may not extend itself, directly or through others. |
+| `review_passes.presets[].extends` | string | none | Another preset, built in or your own. The preset starts from that one; a stage it gives replaces that whole stage. A preset may not extend itself, directly or through others. A preset that extends one there is not cannot be used. |
 | `review_passes.presets[].stages` | map | none | The modules of each stage it gives. The keys are `skip`, `baseline`, `widening`, `annotators`, `partition`, `prompt`, `runner`, `rules`, `post_processors` and `publisher`; any other key is refused. A stage is one module or a list of them. |
 | `review_passes.presets[].stages.<stage>[].module` | string | required | A module, written as its name alone or as `{module, options}`. |
 | `review_passes.presets[].stages.<stage>[].options` | map | none | The module's options. |
@@ -928,7 +928,7 @@ review_passes:
         rules: [shape, placement, since-last-pass, rulings]
 ```
 
-A preset saved in Settings may not take the name of one in `config.yaml`. When `config.yaml` loads, Legato checks only a preset's shape: its name, its stage keys and its `extends`. Whether each module exists and takes its options is not checked yet: that comes with the review preset catalog.
+A preset saved in Settings may not take the name of one in `config.yaml`. When `config.yaml` loads, Legato checks a preset's shape: its name, its stage keys and its `extends`. Legato then checks each preset against the review modules it has. A preset is invalid when a stage that takes one module has none or several, when it names a module or an option that is not there, when a module it holds needs another it does not hold, when two of its modules conflict, or when it extends a preset that is not there. An invalid preset in `config.yaml` stays in the list with the reason, and a loop cannot use it. A preset you save in Settings is refused with the reason.
 
 ### Named Claude usage accounts
 
