@@ -241,11 +241,7 @@ func combineReviewFileAnnotations(annotations []ReviewFileAnnotations) ReviewFil
 	out := ReviewFileAnnotations{}
 	for _, a := range annotations {
 		for path, tags := range a {
-			for _, tag := range tags {
-				if !slices.Contains(out[path], tag) {
-					out[path] = append(out[path], tag)
-				}
-			}
+			out[path] = unionTags(out[path], tags)
 		}
 	}
 	for path, tags := range out {
@@ -256,6 +252,16 @@ func combineReviewFileAnnotations(annotations []ReviewFileAnnotations) ReviewFil
 		out[path] = tags
 	}
 	return out
+}
+
+// unionTags adds to have each tag it does not hold yet.
+func unionTags(have, tags []string) []string {
+	for _, tag := range tags {
+		if !slices.Contains(have, tag) {
+			have = append(have, tag)
+		}
+	}
+	return have
 }
 
 // ---- Partition (single) ----
@@ -378,6 +384,23 @@ type ReviewFindingsInput struct {
 // findings it gives back go to the next module, in order.
 type ReviewFindingPostProcessor interface {
 	Process(ctx context.Context, in ReviewFindingsInput) ([]SubmittedFinding, error)
+}
+
+// runReviewFindingPostProcessors is the Finding post-processors stage's
+// rule: each module runs in order on the findings the one before it gave
+// back; the first error stops it.
+func runReviewFindingPostProcessors(ctx context.Context, modules []ReviewFindingPostProcessor, in ReviewFindingsInput) ([]SubmittedFinding, error) {
+	findings := in.Findings
+	for _, m := range modules {
+		next := in
+		next.Findings = findings
+		out, err := m.Process(ctx, next)
+		if err != nil {
+			return nil, err
+		}
+		findings = out
+	}
+	return findings, nil
 }
 
 // ---- Publisher (single) ----
