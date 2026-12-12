@@ -564,4 +564,4 @@ legato eval validate review-presets
 legato eval run review-presets
 ```
 
-Legato clones `cpave3/legato` into its repository cache to make each trial's fixture; nothing is written to GitHub. When the trials end, mark each trial's findings on its run page for `precision`, then read the eval's page. The scorecard groups trials by the agent each was seen to run, and a variant that names only a review preset names no agent, so today it lists these trials under **Not counted** ("no agent was observed"): read each trial's scores on its run page.
+Legato clones `cpave3/legato` into its repository cache to make each trial's fixture; nothing is written to GitHub. When the trials end, mark each trial's findings on its run page for `precision`, then read the eval's page. The scorecard has a row for each preset, labelled with the reviewer each trial ran and `preset legato-v1` or `preset scoped`, so the two compare side by side. A variant that names a review preset is the reviewer of each review pass: its tool, tier and model are what those reviewers ran.

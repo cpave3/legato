@@ -75,6 +75,9 @@ type ScorecardVariant struct {
 	Model   string `json:"model,omitempty"`
 	Account string `json:"account,omitempty"`
 	Profile string `json:"profile,omitempty"`
+	// ReviewPreset is the review preset the run's variant named, which a
+	// review-loop eval's rows are split by (LEG-1095).
+	ReviewPreset string `json:"review_preset,omitempty"`
 	// Observed is false when no agent of the run was seen.
 	Observed bool   `json:"observed"`
 	Label    string `json:"label"`
@@ -401,7 +404,7 @@ func (c *EvalScorecards) runs(ctx context.Context, name string, since *time.Time
 		run.observed = observedOf(run.scores)
 		// codeeval-ignore lost-errors/ignored-error: a bound variant that does not parse is read as none, so the run counts under what was observed; the run's own page shows the column as it is
 		bound, _ := parseRunVariant(s.VariantJSON)
-		run.variant = scorecardVariantOf(run.observed, bound != nil && bound.Variant.Profile != "")
+		run.variant = withReviewPreset(scorecardVariantOf(run.observed, bound != nil && bound.Variant.Profile != ""), bound)
 		run.assigned = s.TrialVariant
 		if bound != nil && bound.Variant.Name != "" {
 			run.assigned = bound.Variant.Name
@@ -499,6 +502,18 @@ func scorecardVariantOf(o ObservedVariant, withProfile bool) ScorecardVariant {
 		parts = append(parts, "profile "+v.Profile)
 	}
 	v.Label = strings.Join(parts, " · ")
+	return v
+}
+
+// withReviewPreset adds the review preset a run's variant named to its
+// observed variant, so each preset of a review-loop eval is a row of its
+// own though its reviewers run the same tool (LEG-1095).
+func withReviewPreset(v ScorecardVariant, bound *RunVariant) ScorecardVariant {
+	if bound == nil || bound.Variant.ReviewPreset == "" || !v.Observed {
+		return v
+	}
+	v.ReviewPreset = bound.Variant.ReviewPreset
+	v.Label += " · preset " + v.ReviewPreset
 	return v
 }
 
