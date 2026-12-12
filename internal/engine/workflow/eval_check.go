@@ -276,15 +276,20 @@ func (p *fixtureProblems) add(path string, format string, args ...any) {
 	*p = append(*p, within(path, fmt.Errorf(format, args...)))
 }
 
-// pull checks one pull request and records its number in numbers.
+// pull checks one pull request and records its number, when it has
+// one, in numbers.
 func (p *fixtureProblems) pull(where string, pull FixturePull, numbers map[int]bool) {
 	switch {
 	case pull.Number < 1:
 		p.add(where+".number", "a pull request needs its number, 1 or more")
 	case numbers[pull.Number]:
 		p.add(where+".number", "pull request %d is named twice", pull.Number)
+	default:
+		numbers[pull.Number] = true
 	}
-	numbers[pull.Number] = true
+	if pull.Title == "" {
+		p.add(where, "a pull request needs its title")
+	}
 	if pull.BaseRef == "" || pull.HeadRef == "" {
 		p.add(where, "a pull request needs its base_ref and head_ref")
 	}

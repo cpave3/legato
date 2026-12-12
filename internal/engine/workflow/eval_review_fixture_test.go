@@ -92,6 +92,13 @@ func TestAReviewFixtureIsARepositorysWithDistinctPullsThatPushesName(t *testing.
 		"no head": {`      repo: acme/widget
       ref: main
       pulls: [{ number: 7, title: T, base_ref: main }]`, "cases[0].fixture.pulls[0]", "base_ref and head_ref"},
+		"push to a pull with no number": {`      repo: acme/widget
+      ref: main
+      pulls: [{ number: 0, title: T, base_ref: main, head_ref: a }]
+      pushes: [{ after_pass: 1, pull: 0, head_ref: b }]`, "cases[0].fixture.pushes[0].pull", "not in pulls"},
+		"no title": {`      repo: acme/widget
+      ref: main
+      pulls: [{ number: 7, base_ref: main, head_ref: a }]`, "cases[0].fixture.pulls[0]", "title"},
 		"push before a pass": {`      repo: acme/widget
       ref: main
       pulls: [{ number: 7, title: T, base_ref: main, head_ref: a }]
