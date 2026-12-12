@@ -127,7 +127,8 @@ type ShippingLoop struct {
 	Reviewer       string                `json:"reviewer,omitempty"`
 	ReviewerModel  string                `json:"reviewer_model,omitempty"`
 	// Preset and PresetDigest are the review preset the loop froze when it
-	// opened (legato-v1 for a loop from before review presets; LEG-1076).
+	// opened (legato-v1 with no digest for a loop from before review presets;
+	// LEG-1076).
 	Preset       string `json:"preset"`
 	PresetDigest string `json:"preset_digest"`
 	// Actions are what the waiting step takes now, by the step action route:

@@ -34,12 +34,14 @@ type ReviewPassGiven struct {
 }
 
 // loopPreset is the review preset a loop froze, by name and digest: a loop
-// from before review presets reads as legato-v1 with its current digest.
+// from before review presets reads as legato-v1 with no digest, since it
+// froze none and may never have run under today's (a digest is never
+// invented, as its passes show none).
 func loopPreset(rec *store.ReviewLoop) (string, string) {
 	if p, ok := rec.FrozenPreset(); ok {
 		return p.Name, p.Digest
 	}
-	return ReviewPresetLegatoV1, legatoV1Resolved().Digest()
+	return ReviewPresetLegatoV1, ""
 }
 
 // passDigest is the digest a pass ran under as recorded, with its manifest

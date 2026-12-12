@@ -69,14 +69,19 @@ func TestAPassWithoutAManifestIsMarkedByItsDigestAlone(t *testing.T) {
 	}
 }
 
-// A loop from before review presets reads as legato-v1.
-func TestALoopFromBeforePresetsShowsLegatoV1(t *testing.T) {
+// A loop from before review presets reads as legato-v1, with no digest: it
+// may never have run under today's, and a digest is never invented.
+func TestALoopFromBeforePresetsShowsLegatoV1WithNoDigest(t *testing.T) {
 	t.Parallel()
 	f, loop := passGivenFixture(t)
 	f.exec(`UPDATE review_loops SET preset = NULL, preset_digest = NULL, preset_resolved = NULL WHERE id = ?`, loop)
 	got := f.shipping()[loop]
-	if got.Preset != ReviewPresetLegatoV1 || got.PresetDigest != legatoV1Resolved().Digest() {
-		t.Errorf("preset %q %q", got.Preset, got.PresetDigest)
+	if got.Preset != ReviewPresetLegatoV1 || got.PresetDigest != "" {
+		t.Errorf("shipping: preset %q %q", got.Preset, got.PresetDigest)
+	}
+	d, ok := f.caller.details(context.Background(), "own-wr-1").(ReviewRunDetails)
+	if !ok || d.Preset != ReviewPresetLegatoV1 || d.PresetDigest != "" {
+		t.Errorf("run page: preset %q %q", d.Preset, d.PresetDigest)
 	}
 }
 
