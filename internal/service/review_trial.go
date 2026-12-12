@@ -79,8 +79,8 @@ type ReviewFixtureGit interface {
 	ResolveFixtureRef(ctx context.Context, dir, ref string) (string, error)
 	// Changed is the line ranges of to that changed from from.
 	Changed(ctx context.Context, dir, from, to string) (map[string][][2]int, error)
-	// CloneShared makes a clone of src at dest that borrows its objects.
-	CloneShared(ctx context.Context, src, dest string) error
+	// CloneLocal makes a clone of src at dest with objects of its own.
+	CloneLocal(ctx context.Context, src, dest string) error
 }
 
 // ResolveFixtureRef reads where a fixture's ref is in a world's clone: a
@@ -102,13 +102,16 @@ func (c GitReviewCheckout) ResolveFixtureRef(ctx context.Context, dir, ref strin
 	return "", fmt.Errorf("the trial's clone has no %s", ref)
 }
 
-// CloneShared clones src to dest, borrowing src's objects, with nothing
-// checked out: a reviewer's clone of a trial's world.
-func (c GitReviewCheckout) CloneShared(ctx context.Context, src, dest string) error {
+// CloneLocal clones src to dest with nothing checked out: a reviewer's
+// clone of a trial's world. Its objects are its own (hard links where the
+// file system allows), never borrowed from src, which its sandbox does not
+// show; what src borrows (a job clone's repository cache, which the sandbox
+// shows read-only) it borrows too.
+func (c GitReviewCheckout) CloneLocal(ctx context.Context, src, dest string) error {
 	if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
 		return err
 	}
-	_, err := c.git(ctx, filepath.Dir(dest), "clone", "--quiet", "--shared", "--no-checkout", "--", src, dest)
+	_, err := c.git(ctx, filepath.Dir(dest), "clone", "--quiet", "--local", "--no-checkout", "--", src, dest)
 	return err
 }
 
@@ -601,9 +604,9 @@ func identityName(who GitHubIdentity) string {
 }
 
 // trialReviewClones are a pure trial's review clones: the reviewer's is a
-// clone of the trial's world, which borrows its objects (every ref of the
-// fixture is there), under the trial's scratch folder, which the world's
-// teardown removes; resetting it is the run's own Reset, a local git.
+// local clone of the trial's world (every ref of the fixture is there),
+// beside the world's scratch folder, which the loop's end and the world's
+// teardown remove; resetting it is the run's own Reset, a local git.
 // Nothing is fetched.
 type trialReviewClones struct {
 	fixture *trialFixture
@@ -614,10 +617,16 @@ type trialReviewClones struct {
 }
 
 // trialReviewDir is where a trial's reviewer clone for an attempt is made:
-// <eval-scratch>/<trial>/review-<attempt>.
+// <eval-scratch>/<trial>-review-<attempt>, a folder of eval-scratch itself,
+// which is what the sandbox admits as a working directory there
+// (workflowScratchDir).
 func trialReviewDir(scratch, trial, attempt string) string {
-	return filepath.Join(scratch, trial, "review-"+attempt)
+	return filepath.Join(scratch, trial+trialReviewInfix+attempt)
 }
+
+// trialReviewInfix joins a trial's ID and an attempt's in the name of its
+// reviewer's clone.
+const trialReviewInfix = "-review-"
 
 func (t trialReviewClones) PullHead(context.Context, string, int) error { return t.err }
 
@@ -635,7 +644,7 @@ func (t trialReviewClones) JobClone(ctx context.Context, req JobCloneRequest) (s
 	if err := os.RemoveAll(dest); err != nil {
 		return store.JobClone{}, err
 	}
-	if err := t.git.CloneShared(ctx, t.fixture.dir, dest); err != nil {
+	if err := t.git.CloneLocal(ctx, t.fixture.dir, dest); err != nil {
 		return store.JobClone{}, fmt.Errorf("cloning the trial's world for its reviewer: %w", err)
 	}
 	branch := req.FreshBranch
