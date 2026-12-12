@@ -23,6 +23,7 @@ var unkindedStarts = map[string]string{
 	"internal/service/workflow_agent.go:SpawnWorkflowAgent":               "the runner passes on the options of its caller, the workflow executors",
 	"internal/service/agent_interrupted_workflow.go:continueWorkflowStep": "passes on the options of a reload or of an interrupted agent's resume",
 	"internal/service/agent_restart.go:startReloaded":                     "passes on the options of the reload, which name its start kind",
+	"internal/service/review_v1_runner.go:StartReviewer":                  "passes on reviewerSpawnOptions, which name StartReview",
 }
 
 // Every start of an agent says what starts it, so none is counted as
