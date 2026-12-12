@@ -189,6 +189,8 @@ For an eval whose subject opens a review loop (`review-loop`), a `check` scorer 
 
 A `finding_overlap` check scores how many seeded findings the review found. Its reference is a JSON list of the bugs you put in the fixture, each `{ "path": "auth/token.go", "start": 40, "end": 44, "blocking": true }`. A seeded finding counts as found when a finding is in the same file and its lines overlap; with `min_iou`, the lines they share must be at least that share of the lines either covers. Paths are compared after cleaning, so `./auth/token.go` and `auth/token.go` are the same file. Each finding finds at most one seeded finding, the closest overlaps paired first, so one finding that covers a whole file does not find every seeded finding in it. A seeded finding marked `blocking` is found only by a blocking finding. The score is the share found, and its evidence lists each seeded finding found (with the finding that found it) and each one missed. It reads `review.findings` unless `of` names other findings, such as a captured review's `steps.pass.effects[0].payload.findings`.
 
+An eval with several cases keeps every case's seeded findings in one reference: give each one the `case` whose pull requests hold it, as in `{ "case": "stack", "path": "auth/token.go", "start": 40, "end": 44 }`. A trial counts only the seeded findings of its own case and those that name no case, so a case's recall is not lowered by another case's bugs. A trial with no seeded finding left to count scores `unknown`, never 0.
+
 ```yaml
 references: { seeded: { file: seeded.json } }
 scorers:
@@ -545,3 +547,21 @@ The other three follow the same pattern; open their files for the whole of each:
 - **`clean-ui-gate`** asks for a Save button on a small page and scores the change with the clean-ui skill's slop scan (`skill_check`). It needs the clean-ui skill in your skills folder, switched on; without it the score is unknown. The scan reads each changed file whole, so a fixture's own slop counts against the agent: keep fixtures clean.
 
 Add a variant to any of them (`{ name: <name>, agent: <tool> }`, with a `model` or `tier` if you want one, or `{ name: <name>, profile: <profile> }`) to compare it with the baseline, and run them all with `legato eval run --tag agents`.
+
+### Comparing review presets
+
+Legato's own repository keeps one eval in its project folder, [`.legato/evals/review-presets.eval.yaml`](https://github.com/cpave3/legato/tree/main/.legato/evals). It is a pure eval of `review-loop` that compares the two built-in [review presets](/legato/using/review-passes/#tuning-one-loop), `legato-v1` and `scoped`, on pull requests Legato's repository really had:
+
+- **`workflow-agents`** is a stack of three pull requests made from the commits of one past pull request, then the author's second push after pass 1. The first holds a real bug, listed as a seeded finding: a hand-written copy of a store rule that a later change found still disagreed with it. The third changes two files generated from the workflow schema, and the push changes `web/pnpm-lock.yaml`, a lockfile.
+- **`weakened-test`** is one past pull request that weakened a test to stop it flaking; the seeded finding is the weakened test.
+
+Its scorers are the review scorers: `recall` (`finding_overlap` over the seeded findings in `references/review-presets-seeded.json`), `precision` (you mark each finding real or false), `blocking-per-pass`, `passes-to-approval`, `reviewer-tokens` and `prompt-size`. One run is 4 trials (2 cases × 2 presets), at most 3 passes each, and its budget lets one run start a day.
+
+To run it, start Legato from a checkout of Legato's repository (the project folder is the one Legato is started in), with review passes on, and run:
+
+```sh
+legato eval validate review-presets
+legato eval run review-presets
+```
+
+Legato clones `cpave3/legato` into its repository cache to make each trial's fixture; nothing is written to GitHub. When the trials end, mark each trial's findings on its run page for `precision`, then read the eval's page. The scorecard groups trials by the agent each was seen to run, and a variant that names only a review preset names no agent, so today it lists these trials under **Not counted** ("no agent was observed"): read each trial's scores on its run page.
