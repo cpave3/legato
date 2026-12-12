@@ -60,6 +60,13 @@ func TestARebaseOnlyPushKeepsTheApprovalWithNoPass(t *testing.T) {
 		!strings.Contains(pass.Summary, "Rebase only") || !strings.Contains(pass.Summary, "range-diff empty") {
 		t.Fatalf("pass 2 %+v, %v; want it recorded as a rebase only, with no reviewer", pass, err)
 	}
+	// It carries the approved pass's configuration fingerprint too, so a
+	// later pass whose baseline it is is not widened for want of one
+	// (LEG-1082).
+	if approved, _ := r.worker.Store.GetHandoffReviewPass(ctx, task, 1); approved == nil || approved.ConfigFingerprint == nil ||
+		pass.ConfigFingerprint == nil || *pass.ConfigFingerprint != *approved.ConfigFingerprint {
+		t.Fatalf("pass 2's fingerprint %v; want pass 1's", pass.ConfigFingerprint)
+	}
 	// GitHub's approval stands: nothing more is posted.
 	if posted := r.worker.ReviewGitHub.Posted(); len(posted) != 1 {
 		t.Fatalf("posted %+v; want only pass 1's approval", posted)
