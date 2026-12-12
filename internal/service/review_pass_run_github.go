@@ -74,6 +74,9 @@ func (p *ReviewPublisher) PullRequest(ctx context.Context, repo string, number i
 // side (CredentialChannels.MarkReadyAsAuthor); false when it was not a
 // draft.
 func (p *ReviewPublisher) MarkReady(ctx context.Context, repo string, number int) (bool, error) {
+	if err := trialRepoRefused(repo); err != nil {
+		return false, err
+	}
 	return p.channels.MarkReadyAsAuthor(ctx, repo, number)
 }
 
@@ -81,6 +84,9 @@ func (p *ReviewPublisher) MarkReady(ctx context.Context, repo string, number int
 // side (CredentialChannels.ConvertToDraftAsAuthor); false when it was a
 // draft already.
 func (p *ReviewPublisher) MarkDraft(ctx context.Context, repo string, number int) (bool, error) {
+	if err := trialRepoRefused(repo); err != nil {
+		return false, err
+	}
 	return p.channels.ConvertToDraftAsAuthor(ctx, repo, number)
 }
 

@@ -42,6 +42,10 @@ type ShadowDeclaration struct {
 	Foreign    ShadowMode
 	// Reason says why a refused step is refused.
 	Reason string
+	// Pure, when set, is the step's mode in a pure trial instead of Mode:
+	// the review loop steps run for real on a pure trial's fixture
+	// (LEG-1088), and stay refused in a shadow.
+	Pure ShadowMode
 }
 
 // shadowDeclarations is where every executor declares its shadow mode, by
@@ -91,11 +95,11 @@ var shadowDeclarations = map[string]ShadowDeclaration{
 	"learning.proposals.submit":           {Mode: ShadowRefuse, Reason: "Learn takes no proposals from a trial"},
 	"github.pr.prepare":                   {Mode: ShadowRefuse, Reason: "it would make a worktree and link the task to a pull request"},
 	ReviewPassesStepType:                  {Mode: ShadowRefuse, Reason: "it would review a pull request on GitHub"},
-	ReviewOpenStepType:                    {Mode: ShadowRefuse, Reason: "it would open a review loop"},
-	ReviewPassStepType:                    {Mode: ShadowRefuse, Reason: "it would post a review pass"},
-	ReviewWaitStepType:                    {Mode: ShadowRefuse, Reason: "it would wait on a review loop"},
-	ReviewCloseStepType:                   {Mode: ShadowRefuse, Reason: "it would close a review loop"},
-	ReviewReadyStepType:                   {Mode: ShadowRefuse, Reason: "it would mark a pull request ready"},
+	ReviewOpenStepType:                    {Mode: ShadowRefuse, Pure: ShadowReal, Reason: "it would open a review loop"},
+	ReviewPassStepType:                    {Mode: ShadowRefuse, Pure: ShadowReal, Reason: "it would post a review pass"},
+	ReviewWaitStepType:                    {Mode: ShadowRefuse, Pure: ShadowReal, Reason: "it would wait on a review loop"},
+	ReviewCloseStepType:                   {Mode: ShadowRefuse, Pure: ShadowReal, Reason: "it would close a review loop"},
+	ReviewReadyStepType:                   {Mode: ShadowRefuse, Pure: ShadowReal, Reason: "it would mark a pull request ready"},
 	ReviewBriefStepType:                   {Mode: ShadowRefuse, Reason: "it would brief a review"},
 	workflowengine.RefineOpenStepType:     {Mode: ShadowRefuse, Reason: "refine is not run in a trial"},
 	workflowengine.RefineDraftStepType:    {Mode: ShadowRefuse, Reason: "refine is not run in a trial"},
@@ -171,6 +175,12 @@ func (s *WorkflowService) startStep(ctx context.Context, run store.WorkflowRun, 
 		return WorkflowExecutionResult{}, err
 	}
 	mode := declaration.Mode
+	if run.TrialMode == store.TrialPure && declaration.Pure != "" {
+		mode = declaration.Pure
+	}
+	if err := s.placeReviewInTrialWorld(ctx, run, &step); err != nil {
+		return WorkflowExecutionResult{}, err
+	}
 	for _, field := range declaration.CardFields {
 		owned, err := s.trialOwns(ctx, run, step.With[field])
 		if err != nil {

@@ -284,13 +284,14 @@ func (c *ReviewRunCaller) layerStats(ctx context.Context, rec *store.ReviewLoop,
 		}
 		failure = err.Error()
 	}
-	if c.engine.opts.GitHub == nil {
+	gh := c.engine.github(ctx, rec.Repo)
+	if gh == nil {
 		if failure == "" {
 			failure = "no base to diff against"
 		}
 		return nil, failure
 	}
-	diff, err := c.engine.opts.GitHub.PullDiff(ctx, rec.Repo, l.Number)
+	diff, err := gh.PullDiff(ctx, rec.Repo, l.Number)
 	if err != nil || diff == nil {
 		if err == nil {
 			err = errors.New("GitHub gave no diff")

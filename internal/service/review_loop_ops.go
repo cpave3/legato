@@ -259,7 +259,7 @@ func (s *ReviewPassService) confirm(ctx context.Context, loopID string) (ReviewC
 		if repo == "" {
 			repo = rec.Repo
 		}
-		pr, state, err := s.opts.GitHub.PullRequest(ctx, repo, pin.Number)
+		pr, state, err := s.github(ctx, repo).PullRequest(ctx, repo, pin.Number)
 		if err != nil {
 			if !loop.ConfirmClean {
 				loop.ConfirmClean = true
@@ -346,7 +346,7 @@ func (s *ReviewPassService) unreviewedLayer(ctx context.Context, rec *store.Revi
 		if pinned[layer.Number] || layer.PinnedHead != "" || layer.CleanHead != "" {
 			continue
 		}
-		_, state, err := s.opts.GitHub.PullRequest(ctx, rec.Repo, layer.Number)
+		_, state, err := s.github(ctx, rec.Repo).PullRequest(ctx, rec.Repo, layer.Number)
 		if err != nil {
 			return false, fmt.Errorf("reading #%d: %w", layer.Number, err)
 		}

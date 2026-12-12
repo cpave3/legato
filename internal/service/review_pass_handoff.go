@@ -421,7 +421,7 @@ func (c *HandoffReviewCaller) stack(ctx context.Context, l ReviewLoop) (string, 
 	if h, err := c.db.OpenHandoffForTask(ctx, l.TaskID); err == nil && h.Branch != "" {
 		seeds = append(seeds, h.Branch)
 	}
-	stack, err := FindReviewStack(ctx, c.ReviewPassService.opts.GitHub, l.Repo, seeds, branches)
+	stack, err := FindReviewStack(ctx, c.ReviewPassService.github(ctx, l.Repo), l.Repo, seeds, branches)
 	if err == nil && len(stack.PRs) > 0 {
 		// The card tracks the stack, so its summary row reports every
 		// branch and the main finds every PR (pushedBranches).

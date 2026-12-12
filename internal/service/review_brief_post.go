@@ -37,10 +37,6 @@ func briefPostMarker(loopID string, pr int) CommentMarker {
 // updates the comments an earlier post made, and returns what each pull
 // request holds now.
 func (s *ReviewPassService) PostBrief(ctx context.Context, briefID string) ([]store.ReviewBriefPost, error) {
-	poster, ok := s.opts.GitHub.(ReviewBriefGitHub)
-	if s.opts.GitHub == nil || !ok {
-		return nil, fmt.Errorf("%w: this Legato has no reviewer App to post with", ErrBriefPostUnavailable)
-	}
 	brief, err := s.db.GetReviewBrief(ctx, briefID)
 	if err != nil {
 		return nil, err
@@ -58,6 +54,11 @@ func (s *ReviewPassService) PostBrief(ctx context.Context, briefID string) ([]st
 	rec, err := s.db.GetReviewLoop(ctx, brief.LoopID)
 	if err != nil {
 		return nil, err
+	}
+	gh := s.github(ctx, rec.Repo)
+	poster, ok := gh.(ReviewBriefGitHub)
+	if gh == nil || !ok {
+		return nil, fmt.Errorf("%w: this Legato has no reviewer App to post with", ErrBriefPostUnavailable)
 	}
 	layers, err := s.db.ListReviewLoopPRs(ctx, rec.ID)
 	if err != nil {
@@ -120,7 +121,7 @@ func (s *ReviewPassService) postBriefComment(ctx context.Context, poster ReviewB
 			return post, err
 		}
 	}
-	id, err := s.opts.GitHub.PostIssueComment(ctx, AsReviewer, rec.Repo, pr, body, marker)
+	id, err := s.github(ctx, rec.Repo).PostIssueComment(ctx, AsReviewer, rec.Repo, pr, body, marker)
 	if err != nil {
 		return post, err
 	}

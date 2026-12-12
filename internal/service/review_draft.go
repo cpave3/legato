@@ -79,12 +79,13 @@ func (s *ReviewPassService) draftLayers(ctx context.Context, rec *store.ReviewLo
 // draftLayer turns one open layer into a draft unless GitHub has it as one
 // already, recording what became of it.
 func (s *ReviewPassService) draftLayer(ctx context.Context, rec *store.ReviewLoop, layer store.ReviewLoopPR, why string) {
-	drafts, ok := s.opts.GitHub.(ReviewDraftGitHub)
+	gh := s.github(ctx, rec.Repo)
+	drafts, ok := gh.(ReviewDraftGitHub)
 	if !ok {
 		s.draftProblem(rec, layer, "this Legato cannot turn pull requests into drafts")
 		return
 	}
-	pr, state, err := s.opts.GitHub.PullRequest(ctx, rec.Repo, layer.Number)
+	pr, state, err := gh.PullRequest(ctx, rec.Repo, layer.Number)
 	if err != nil {
 		log.Printf("review passes: %s: reading #%d to keep it a draft (%s): %v", rec.ID, layer.Number, why, err)
 		return
@@ -131,7 +132,7 @@ func (s *ReviewPassService) restoreReady(ctx context.Context, l ReviewLoop, loop
 	if ready == nil {
 		return
 	}
-	open, err := s.approvedOpenLayers(ctx, rec, s.opts.GitHub)
+	open, err := s.approvedOpenLayers(ctx, rec, s.github(ctx, rec.Repo))
 	if err != nil || s.db.CheckHandoffReviewWrite(ctx, l.TaskID, 0, l.Owner) != nil {
 		return // not approved at the heads now, or no longer the owner's
 	}
@@ -169,7 +170,7 @@ func (s *ReviewPassService) readyAgain(ctx context.Context, l ReviewLoop, loop *
 	if err != nil || !keepsDraft(rec) || !rec.Steward || loop.Phase != ReviewPhaseClean || !approvedAtConfirm(rec) {
 		return nil, nil, nil
 	}
-	ready, ok := s.opts.GitHub.(ReviewReadyGitHub)
+	ready, ok := s.github(ctx, rec.Repo).(ReviewReadyGitHub)
 	if !ok {
 		return nil, nil, nil
 	}

@@ -200,6 +200,9 @@ func (p *ReviewPublisher) baseHistory(ctx context.Context, call *githubCall, rep
 // with a token of their own (administration read); none when the branch is
 // not protected or the App may not read it.
 func (p *ReviewPublisher) requiredChecks(ctx context.Context, repo, base string) ([]string, error) {
+	if err := trialRepoRefused(repo); err != nil {
+		return nil, err
+	}
 	found, ok := p.channels.broker.lookup(ctx, p.reviewer)
 	if !ok || found.jwt == nil || found.upstream == nil {
 		return nil, fmt.Errorf("no reviewer GitHub credential named %q", p.reviewer)

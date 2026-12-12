@@ -36,9 +36,15 @@ func (agentReviewerRunner) StartReviewer(ctx context.Context, in ReviewRunnerInp
 // author's checkout, read-only and thrown away.
 func reviewerSpawnOptions(in ReviewRunnerInput) AgentSpawnOptions {
 	settings := in.Settings
-	return AgentSpawnOptions{Start: StartReview, AgentKind: settings.Agent, Model: settings.Model, Tier: settings.Tier, Account: settings.Account,
+	opts := AgentSpawnOptions{Start: StartReview, AgentKind: settings.Agent, Model: settings.Model, Tier: settings.Tier, Account: settings.Account,
 		AccountIdentity: settings.accountIdentity, Slot: SlotReviewer, WorkingDir: in.Dir, Assignment: in.Brief, Unattended: true,
 		ReadOnlyCheckout: true, ThrowawayCheckout: true, ExecutionKind: store.ExecutionInteractive, Usage: in.Usage}
+	if _, trial := TrialReviewRun(in.Loop.Repo); trial {
+		// A pure trial's reviewer is the trial's agent (LEG-1088): marked,
+		// so it is contained as every trial agent is.
+		opts.EvalMark = store.ExecutionEvalTrial
+	}
+	return opts
 }
 
 // resumeReviewer starts a later pass's reviewer on card, in the

@@ -81,7 +81,7 @@ func (s *ReviewPassService) readChecks(ctx context.Context, l ReviewLoop, loop *
 	var changed []store.HandoffReviewItem
 	for _, pr := range prs {
 		var names []string
-		checks, err := s.opts.GitHub.Checks(ctx, l.Repo, pr.Base, pr.HeadSHA, s.config().RequiredChecks)
+		checks, err := s.github(ctx, l.Repo).Checks(ctx, l.Repo, pr.Base, pr.HeadSHA, s.config().RequiredChecks)
 		if err != nil {
 			var limit *GitHubRateLimit
 			if errors.As(err, &limit) {
@@ -125,7 +125,7 @@ func (s *ReviewPassService) readChecks(ctx context.Context, l ReviewLoop, loop *
 // surface (LEG-725), as often as its checks are read. A loop with a steward
 // has its watch's reads.
 func (s *ReviewPassService) readLayerStatuses(ctx context.Context, l ReviewLoop, prs []store.HandoffReviewPR) {
-	github, ok := s.opts.GitHub.(ReviewWatchGitHub)
+	github, ok := s.github(ctx, l.Repo).(ReviewWatchGitHub)
 	if !ok || github == nil || len(prs) == 0 {
 		return
 	}

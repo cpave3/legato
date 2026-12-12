@@ -234,6 +234,10 @@ type ReviewPassOptions struct {
 	// configuration fingerprint (ReviewSkillHash): "" for a skill not on
 	// this machine. Nil records no hash.
 	SkillHash func(ctx context.Context, settings ReviewPassSettings) (string, error)
+
+	// FixtureGit is the git a pure trial's review fixture is read with in
+	// its world (review_trial.go); GitReviewCheckout when nil.
+	FixtureGit ReviewFixtureGit
 }
 
 // ReviewPassService is the review-pass engine. For each review loop its
@@ -279,6 +283,9 @@ type ReviewPassService struct {
 	started      time.Time
 	reconciledAt time.Time
 	resumedAt    map[string]time.Time
+
+	// fixtures are pure trials' review fixtures, read once each.
+	fixtures *reviewFixtures
 }
 
 // What a ready loop waits on before its next pass starts (ReviewLoopBlock's
@@ -364,7 +371,18 @@ func NewReviewPassService(db *store.Store, opts ReviewPassOptions) *ReviewPassSe
 		// legato-v1 too.
 		db.SetReviewLoopPreset(frozenReviewPreset(legatoV1Resolved()))
 	}
-	return &ReviewPassService{db: db, opts: opts, watchSchedule: NewReviewWatchSchedule(opts.WatchCadence)}
+	return &ReviewPassService{db: db, opts: opts, watchSchedule: NewReviewWatchSchedule(opts.WatchCadence),
+		fixtures: newReviewFixtures(db, opts.FixtureGit)}
+}
+
+// github is GitHub for a loop's repository: the reviewer App's
+// (ReviewPassOptions.GitHub), or for a pure trial's repository its
+// fixture's stand-ins, which never call GitHub (review_trial.go).
+func (s *ReviewPassService) github(ctx context.Context, repo string) ReviewGitHub {
+	if _, ok := TrialReviewRun(repo); ok {
+		return trialReviewGitHub(ctx, s.db, s.fixtures, repo)
+	}
+	return s.opts.GitHub
 }
 
 func (s *ReviewPassService) config() ReviewPassConfig {

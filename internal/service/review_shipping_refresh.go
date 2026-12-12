@@ -124,8 +124,8 @@ func (c *ReviewRunCaller) readShippingPRs(ctx context.Context) ([]ShippingRefres
 	var hosts []string
 	var read []events.PRRef
 	for _, loop := range active {
-		if refused[loop.Repo] {
-			continue
+		if _, trial := TrialReviewRun(loop.Repo); refused[loop.Repo] || trial {
+			continue // a pure trial's has nothing on GitHub to read
 		}
 		numbers := make([]int, 0, len(loop.Layers))
 		for _, layer := range loop.Layers {

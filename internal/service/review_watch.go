@@ -280,6 +280,9 @@ func (s *ReviewPassService) watchLoops(ctx context.Context) {
 		if !l.Steward && !s.gateWaits(ctx, &l) {
 			continue
 		}
+		if _, trial := TrialReviewRun(l.Repo); trial {
+			continue // a pure trial's: no steward, nothing on GitHub to watch
+		}
 		keep[l.ID] = true
 		made, _ := time.Parse(time.RFC3339, l.CreatedAt)
 		if !s.watchSchedule.Due(l.ID, made, s.opts.Now()) {

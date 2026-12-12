@@ -361,7 +361,7 @@ func (s *ReviewPassService) checkDetails(ctx context.Context, repo, head string,
 		c.Summary = before.Body // read when it first failed here
 		return c
 	}
-	details, ok := s.opts.GitHub.(ReviewCheckDetailsGitHub)
+	details, ok := s.github(ctx, repo).(ReviewCheckDetailsGitHub)
 	if !ok || c.RunID == 0 {
 		return c
 	}

@@ -844,8 +844,8 @@ func (c *ReviewRunCaller) closeOutputs(ctx context.Context, rec *store.ReviewLoo
 	prs := []map[string]any{}
 	for _, layer := range layers {
 		state, draft := layer.State, layer.Draft
-		if c.opts.GitHub != nil {
-			if pr, read, err := c.opts.GitHub.PullRequest(ctx, rec.Repo, layer.Number); err == nil {
+		if gh := c.github(ctx, rec.Repo); gh != nil {
+			if pr, read, err := gh.PullRequest(ctx, rec.Repo, layer.Number); err == nil {
 				state, draft = read, pr.Draft
 			}
 		}
@@ -1110,6 +1110,11 @@ func (c *ReviewRunCaller) settleObservers(ctx context.Context, kind string) {
 // observe is an observer step's outputs once its loop got where it waits
 // for, nil while it has not.
 func (c *ReviewRunCaller) observe(ctx context.Context, kind string, step ResolvedWorkflowStep, rec *store.ReviewLoop) (map[string]any, error) {
+	if ended, err := c.endStuckTrial(ctx, rec); err != nil {
+		return nil, err
+	} else if ended != nil {
+		rec = ended
+	}
 	switch kind {
 	case ReviewPassStepType:
 		return c.observePass(ctx, step, rec)
@@ -1399,11 +1404,12 @@ func (c *ReviewRunCaller) markStackReady(ctx context.Context, rec *store.ReviewL
 	if err := c.briefNotWorked(ctx, rec); err != nil {
 		return nil, err
 	}
-	ready, ok := c.opts.GitHub.(ReviewReadyGitHub)
+	gh := c.github(ctx, rec.Repo)
+	ready, ok := gh.(ReviewReadyGitHub)
 	if !ok {
 		return nil, reviewRefused(ReviewRefusalReadyFailed, "this Legato cannot mark pull requests ready")
 	}
-	open, err := c.engine.approvedOpenLayers(ctx, rec, c.opts.GitHub)
+	open, err := c.engine.approvedOpenLayers(ctx, rec, gh)
 	if err != nil {
 		return nil, err
 	}
