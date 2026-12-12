@@ -59,6 +59,9 @@ func (s *ReviewPassService) resolveReviewerSettings(ctx context.Context, setting
 	if o.Tier != "" {
 		settings.Tier, settings.Model = o.Tier, ""
 	}
+	if o.Account != "" {
+		settings.Account = o.Account
+	}
 	return s.freezePassAccount(ctx, settings, repo)
 }
 

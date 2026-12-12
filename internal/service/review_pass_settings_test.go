@@ -119,3 +119,23 @@ func TestReviewerToolOverrideDoesNotCarryAClaudeAccountToAnotherTool(t *testing.
 		t.Fatalf("Claude account carried into %s: %q", settings.Agent, settings.Account)
 	}
 }
+
+// A main's override never names the reviewer's account: only an eval
+// variant does, through the review run's settings (LEG-1086).
+func TestAMainsOverrideMayNotNameAnAccountButAnEvalVariantMay(t *testing.T) {
+	t.Parallel()
+	advert := &ReviewPassesAdvert{
+		Defaults: ReviewPassSettings{Enabled: true, Agent: "claude-code", MaxPasses: 3},
+		Adapters: []ReviewAdapter{{Name: "claude-code"}},
+	}
+	engine := &ReviewPassService{opts: ReviewPassOptions{Advert: func() *ReviewPassesAdvert { return advert }}}
+	if _, err := engine.Override(ReviewPassOverride{Account: "work"}); err == nil || !strings.Contains(err.Error(), "account") {
+		t.Fatalf("a main's override with an account: err = %v, want a refusal naming the account", err)
+	}
+
+	caller := &ReviewRunCaller{engine: engine}
+	settings, err := caller.settings(ReviewPassConfig{Defaults: advert.Defaults}, reviewOpenInput{ReviewerVariant: &ReviewPassOverride{Account: "work"}})
+	if err != nil || settings.Account != "work" {
+		t.Fatalf("variant settings = %+v, %v; want account work", settings, err)
+	}
+}

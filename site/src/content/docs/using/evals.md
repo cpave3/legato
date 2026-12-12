@@ -74,6 +74,18 @@ variants:
 The scorecard groups runs by the tool, tier and model they were seen to run, so the model a tool chose is recorded and shown without naming it.
 
 A variant's agent must be a tool Legato can start, its tier (when it names one) one of `adapters.<agent>.tiers`, its profile one of your usage profiles and its account one that tool can use: `legato eval validate` says which is not. When an eval runs its subject under a variant, the steps the variant applies to start their agents with it, ahead of what the step, its macro and the active usage profile would choose. A step that reuses a card's agent (`on:` with `reuse: true`) keeps the variant: if the agent it reuses was started under the variant and has since ended, the step starts it again with the variant. A run in which a step the variant does not cover started an agent of its own is **mixed**: its scores are shown but not counted, since another choice did part of the work. The baseline is never mixed. A profile variant uses that profile even when another is active. The workflow itself is not changed, so its version stays the same.
+
+To compare [review presets](/legato/using/review-passes/), make the eval's subject the built-in `review-loop`. Its variants then name a `review_preset`, the preset the loop opens with, and their `agent`, `tier` or `model` and `account` choose the reviewer, in place of your review settings and the workflow's `reviewer` input. A tier, model or account without an agent is the default reviewer tool's. The eval needs no `step`:
+
+```yaml
+subject: { workflow: review-loop }
+mode: rotate
+variants:
+  - { name: baseline }
+  - { name: scoped-fast, review_preset: scoped, tier: fast }
+```
+
+`legato eval validate` refuses a `review_preset` on any other subject, a preset Legato does not have or cannot use (with why), and a usage profile on a `review-loop` variant. Each trial records the preset its loop opened with, and its version, so editing the preset later does not change what the trial measured. Shadow and pure trials do not run review loops yet; a rotate trial does.
 - `mode`: a live eval's `rotate` or `shadow`. Rotate needs a baseline among the variants, and a workflow can have only one rotate eval.
 - `cases`, `repeats` and `schedule`: a pure eval's. Each case has a `name`, `inputs` and a `fixture`. The schedule uses the [workflow schedule](/legato/using/workflows/) grammar and skips missed times unless it says `catch_up: once`.
 - `scorers`: the rules that score a run. Each has a `name`, a `kind`, `at: run` or `at: { step: <id> }`, and a `type`: `pass`, `ratio` (0 to 1), `label` (one of its `labels`; `pass_labels` are the ones that pass) or `amount` (with a `unit`: `s`, `tokens`, `count` or `usd`). The kinds are `check` (over the outputs and inputs), `trace` (over what the agent did), `threshold` (over a cost), `skill_check` (a managed skill's check script), `model` (a judge agent with your rubric) and `human` (your own score).
