@@ -1,0 +1,9 @@
+compared:
+- old head sha21, new head sha21-b, base main-2, old base ""
+- old head sha22, new head sha22-b, base sha21-b, old base "sha21"
+- old head sha23, new head sha23-b, base sha22-b, old base "sha22"
+agents started: 1
+loop: pass 2, phase reviewing
+pass 2: state reviewing, verdict "", reviewer ran true
+summary: 
+posted:
