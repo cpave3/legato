@@ -103,6 +103,15 @@ func (a *EvalAvailability) Variant(ctx context.Context, v workflowengine.Variant
 		}
 		tool, tier, account = profile.Agent, profile.Tier, profile.Account
 	}
+	if tool == "" && v.Profile == "" {
+		// A review-loop variant runs the default reviewer's tool, at its
+		// tier or with its account when it names one (LEG-1086); with no
+		// default reviewer the loop picks its tool as before.
+		tool = cfg.ReviewPasses.Reviewer.Agent
+		if tool == "" {
+			return "", nil
+		}
+	}
 	if a.opts.Tools != nil && !slices.Contains(a.opts.Tools(), tool) {
 		return skip(EvalSkipNotConfigured, "%q is not an agent tool Legato can start", tool), nil
 	}

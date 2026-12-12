@@ -13,10 +13,13 @@ import (
 // ReviewPassOverride is what a main's Hand off dialog changes of a worker's
 // review settings for one handoff; a field left empty keeps the worker's.
 type ReviewPassOverride struct {
-	Enabled   *bool  `json:"enabled,omitempty"`
-	Agent     string `json:"agent,omitempty"`
-	Model     string `json:"model,omitempty"`
-	Tier      string `json:"tier,omitempty"`
+	Enabled *bool  `json:"enabled,omitempty"`
+	Agent   string `json:"agent,omitempty"`
+	Model   string `json:"model,omitempty"`
+	Tier    string `json:"tier,omitempty"`
+	// Account is the reviewer's account: an eval variant's (LEG-1086); a
+	// main's override names none.
+	Account   string `json:"account,omitempty"`
 	Skill     string `json:"skill,omitempty"`
 	MaxPasses int    `json:"max_passes,omitempty"`
 	// Preset names one of the worker's review presets for the loop, with
@@ -27,7 +30,7 @@ type ReviewPassOverride struct {
 
 // OnlyOff says whether the override only turns review passes off.
 func (o ReviewPassOverride) OnlyOff() bool {
-	return o.Enabled != nil && !*o.Enabled && o.Agent == "" && o.Model == "" && o.Tier == "" && o.Skill == "" && o.MaxPasses == 0 && o.Preset == ""
+	return o.Enabled != nil && !*o.Enabled && o.Agent == "" && o.Model == "" && o.Tier == "" && o.Account == "" && o.Skill == "" && o.MaxPasses == 0 && o.Preset == ""
 }
 
 // Apply makes the settings of one handoff: the worker's defaults with the
@@ -36,7 +39,7 @@ func (o ReviewPassOverride) OnlyOff() bool {
 // and a pass limit below one.
 func (a ReviewPassesAdvert) Apply(o ReviewPassOverride) (ReviewPassSettings, error) {
 	settings := a.Defaults
-	settings.ReviewerOverride = &ReviewPassOverride{Agent: o.Agent, Model: o.Model, Tier: o.Tier}
+	settings.ReviewerOverride = &ReviewPassOverride{Agent: o.Agent, Model: o.Model, Tier: o.Tier, Account: o.Account}
 	if o.Enabled != nil {
 		settings.Enabled = *o.Enabled
 	}
@@ -54,6 +57,9 @@ func (a ReviewPassesAdvert) Apply(o ReviewPassOverride) (ReviewPassSettings, err
 	}
 	if adapter == nil {
 		return ReviewPassSettings{}, fmt.Errorf("this worker has no reviewer tool %q", settings.Agent)
+	}
+	if o.Account != "" {
+		settings.Account = o.Account
 	}
 	if o.Model != "" {
 		settings.Model, settings.Tier = o.Model, ""

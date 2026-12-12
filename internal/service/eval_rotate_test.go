@@ -366,3 +366,40 @@ func TestTheAvailabilityPreflightSaysWhyAVariantCannotRun(t *testing.T) {
 		t.Fatal("an unreadable configuration let the variant through")
 	}
 }
+
+// A review-loop variant that names no tool runs the default reviewer's
+// (LEG-1086): a preset alone has nothing more to check, and a tier is the
+// reviewer tool's.
+func TestTheAvailabilityPreflightChecksAReviewVariantAgainstTheDefaultReviewer(t *testing.T) {
+	t.Parallel()
+	doctor := &fakeToolDoctor{}
+	doctor.set("claude-code", DoctorCheck{ID: "claude-code", Result: DoctorOK})
+	withReviewer := func(agent string) func() (*config.Config, error) {
+		return func() (*config.Config, error) {
+			cfg, _ := rotateConfig()
+			cfg.ReviewPasses.Reviewer.Agent = agent
+			return cfg, nil
+		}
+	}
+	a := NewEvalAvailability(EvalAvailabilityOptions{Config: withReviewer("claude-code"), Tools: rotateTools, Doctor: doctor})
+	for _, tc := range []struct {
+		variant workflowengine.Variant
+		want    string
+	}{
+		{workflowengine.Variant{Name: "scoped", ReviewPreset: "scoped"}, ""},
+		{workflowengine.Variant{Name: "scoped-big", ReviewPreset: "scoped", Tier: "big"}, ""},
+		{workflowengine.Variant{Name: "scoped-huge", ReviewPreset: "scoped", Tier: "huge"}, EvalSkipUnknownTier},
+	} {
+		got, err := a.Variant(context.Background(), tc.variant)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.variant.Name, err)
+		}
+		if code, _, _ := strings.Cut(got, ":"); code != tc.want {
+			t.Errorf("%s: %q, want %q", tc.variant.Name, got, tc.want)
+		}
+	}
+	none := NewEvalAvailability(EvalAvailabilityOptions{Config: withReviewer(""), Tools: rotateTools, Doctor: doctor})
+	if got, err := none.Variant(context.Background(), workflowengine.Variant{Name: "scoped", ReviewPreset: "scoped"}); err != nil || got != "" {
+		t.Fatalf("a preset with no default reviewer: %q, %v", got, err)
+	}
+}

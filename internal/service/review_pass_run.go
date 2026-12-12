@@ -524,8 +524,17 @@ func (c *ReviewRunCaller) waitingStep(ctx context.Context, attempt store.Workflo
 				return ResolvedWorkflowStep{}, fmt.Errorf("reading the step's inputs: %w", err)
 			}
 		}
-		return ResolvedWorkflowStep{RunID: attempt.RunID, AttemptID: attempt.ID, TaskID: attempt.TaskID, RelatedTaskID: view.Run.RelatedTaskID,
-			StepID: attempt.Path, Title: s.Title, Type: s.ExecutorType, With: with}, nil
+		step := ResolvedWorkflowStep{RunID: attempt.RunID, AttemptID: attempt.ID, TaskID: attempt.TaskID, RelatedTaskID: view.Run.RelatedTaskID,
+			StepID: attempt.Path, Title: s.Title, Type: s.ExecutorType, With: with}
+		// An eval's variant the step opens its loop under (LEG-1086).
+		variant, err := parseRunVariant(view.Run.VariantJSON)
+		if err != nil {
+			return ResolvedWorkflowStep{}, err
+		}
+		if variant.Governs(attempt.Path, s.StepID) {
+			step.Variant = variant
+		}
+		return step, nil
 	}
 	return ResolvedWorkflowStep{}, fmt.Errorf("run %s has no step %s", attempt.RunID, attempt.Path)
 }
@@ -642,6 +651,7 @@ func (c *ReviewRunCaller) open(ctx context.Context, step ResolvedWorkflowStep, i
 	if c.opts.GitHub == nil || c.opts.Clones == nil {
 		return nil, reviewRefused(ReviewRefusalPassesOff, "review loops are not wired on this Legato")
 	}
+	in.applyVariant(step.Variant)
 	settings, err := c.settings(cfg, in)
 	if err != nil {
 		return nil, err
@@ -771,6 +781,11 @@ func (c *ReviewRunCaller) open(ctx context.Context, step ResolvedWorkflowStep, i
 	if err != nil {
 		c.removeClone(ctx, &run)
 		return nil, err
+	}
+	// An eval's trial records the preset its loop runs (LEG-1086). The
+	// loop holds it too, so a failed write is only logged.
+	if err := c.engine.db.SetEvalTrialReviewPreset(ctx, step.RunID, preset.Name, preset.Digest()); err != nil {
+		log.Printf("review passes: recording run %s's review preset on its trial: %v", step.RunID, err)
 	}
 	return c.sameToolWarning(ctx, author, settings), nil
 }
@@ -945,13 +960,17 @@ func (c *ReviewRunCaller) settings(cfg ReviewPassConfig, in reviewOpenInput) (Re
 	if in.Reviewer != "" {
 		o.Agent, o.Tier, _ = strings.Cut(in.Reviewer, ":")
 	}
-	if o.MaxPasses == 0 && o.Agent == "" && in.Skill == "" {
+	if v := in.ReviewerVariant; v != nil {
+		// An eval's variant sets the reviewer, over the step's.
+		o.Agent, o.Tier, o.Model, o.Account = v.Agent, v.Tier, v.Model, v.Account
+	}
+	if o.MaxPasses == 0 && o.Agent == "" && o.Tier == "" && o.Model == "" && o.Account == "" && in.Skill == "" {
 		settings := cfg.Defaults
 		settings.ReviewerOverride = &ReviewPassOverride{}
 		return settings, nil
 	}
 	settings, err := c.engine.Override(o)
-	if err != nil && o.Agent != "" {
+	if err != nil && (o.Agent != "" || o.Tier != "") {
 		message := err.Error()
 		if c.engine.opts.Advert != nil {
 			if advert := c.engine.opts.Advert(); advert != nil {
