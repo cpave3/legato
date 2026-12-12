@@ -155,4 +155,55 @@ describe("RunWorkflowDialog", () => {
     await waitFor(() => expect(screen.getByText(/invalid count/)).toBeTruthy())
     expect(screen.getByRole("dialog")).toBeTruthy()
   })
+
+  describe("review-loop's preset", () => {
+    const reviewLoop: WorkflowDefinition = {
+      schema_version: 2, name: "review-loop", title: "Review loop", source: "builtin",
+      inputs: { repo: { type: "string", required: true }, pr_number: { type: "integer" }, preset: { type: "string", default: "" } },
+      steps: [],
+    }
+    const listing = {
+      default: "legato-v1",
+      presets: [
+        { name: "legato-v1", source: "builtin", valid: true, digest: "sha256:aa", yaml: "" },
+        { name: "strict", source: "config", valid: true, digest: "sha256:bb", yaml: "" },
+        { name: "broken", source: "saved", valid: false, reason: "extends nowhere", yaml: "" },
+      ],
+    }
+    const serve = (presets: () => Promise<unknown>) => mockFetch.mockImplementation((url: string) =>
+      String(url).includes("/api/settings/review-presets") ? presets() : Promise.resolve({ ok: true, json: async () => ({ run: { id: "wr-1" } }) }))
+    const open = () => render(<MemoryRouter><RunWorkflowDialog definition={reviewLoop} repositories={[]} initialValues={{ repo: "o/r", pr_number: "7" }} readOnlyInputs={["repo", "pr_number"]} onClose={() => {}} /></MemoryRouter>)
+    const started = () => mockFetch.mock.calls.find(([url]) => String(url).includes("/run"))
+
+    it("offers the usable presets with the default selected, and starts with the one chosen", async () => {
+      serve(async () => ({ ok: true, json: async () => listing }))
+      open()
+      const picker = await screen.findByRole("combobox", { name: "preset" }) as HTMLSelectElement
+      expect(Array.from(picker.options).map(o => o.textContent)).toEqual(["legato-v1 (default)", "strict"])
+      expect(picker.value).toBe("")
+      fireEvent.change(picker, { target: { value: "strict" } })
+      fireEvent.click(screen.getByRole("button", { name: "Start" }))
+      await waitFor(() => expect(started()).toBeTruthy())
+      expect(JSON.parse(started()![1].body).inputs.preset).toBe("strict")
+    })
+
+    it("starts with the default when none is chosen", async () => {
+      serve(async () => ({ ok: true, json: async () => listing }))
+      open()
+      await screen.findByRole("combobox", { name: "preset" })
+      fireEvent.click(screen.getByRole("button", { name: "Start" }))
+      await waitFor(() => expect(started()).toBeTruthy())
+      expect(JSON.parse(started()![1].body).inputs.preset ?? "").toBe("")
+    })
+
+    it("says why the presets could not be listed, and takes a typed name", async () => {
+      serve(async () => ({ ok: false, status: 503, statusText: "", json: async () => ({ error: "review presets are not available here" }) }))
+      open()
+      expect(await screen.findByText(/Could not list the review presets: review presets are not available here/)).toBeTruthy()
+      fireEvent.change(screen.getByRole("textbox", { name: "preset" }), { target: { value: "mine" } })
+      fireEvent.click(screen.getByRole("button", { name: "Start" }))
+      await waitFor(() => expect(started()).toBeTruthy())
+      expect(JSON.parse(started()![1].body).inputs.preset).toBe("mine")
+    })
+  })
 })

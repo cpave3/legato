@@ -432,6 +432,9 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/settings/plugins` | read | List Legato's plugins |  |
 | `PUT` | `/api/settings/plugins/{name}` | change | Turn a plugin on or off |  |
 | `PUT` | `/api/settings/managed-hooks/{name}` | change | Turn a managed hook on or off for agents started from now on | `{"enabled": false}` |
+| `GET` | `/api/settings/review-presets` | read | List the review presets (built in, from config.yaml, saved) with the default, each with its source, digest, whether it can be used and its YAML |  |
+| `PUT` | `/api/settings/review-presets/{name}` | change | Save a review preset written as YAML, refused with why when it could not be used | `{"yaml": "extends: legato-v1\nstages:\n  rules: [shape, placement]\n"}` |
+| `DELETE` | `/api/settings/review-presets/{name}` | change | Delete a saved review preset |  |
 | `PUT` | `/api/settings/updates` | risky | Set how Legato updates itself |  |
 | `GET` | `/api/doctor` | read | Read the checks of what Legato needs from this machine |  |
 | `POST` | `/api/doctor/check` | read | Run the checks of what Legato needs from this machine again |  |
