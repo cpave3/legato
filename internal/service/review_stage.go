@@ -476,6 +476,13 @@ type ReviewSubmissionRule interface {
 // findings the rules before it marked unplaced, and combines their
 // problems; the first error stops it.
 func runReviewSubmissionRules(ctx context.Context, rules []ReviewSubmissionRule, in ReviewSubmissionInput) ([]string, error) {
+	problems, _, err := checkReviewSubmission(ctx, rules, in)
+	return problems, err
+}
+
+// checkReviewSubmission is runReviewSubmissionRules with each rule's
+// report, in order.
+func checkReviewSubmission(ctx context.Context, rules []ReviewSubmissionRule, in ReviewSubmissionInput) ([]string, []ReviewSubmissionReport, error) {
 	unplaced := maps.Clone(in.Unplaced)
 	if unplaced == nil {
 		unplaced = map[int]bool{}
@@ -486,14 +493,14 @@ func runReviewSubmissionRules(ctx context.Context, rules []ReviewSubmissionRule,
 		next.Unplaced = maps.Clone(unplaced)
 		report, err := rule.Check(ctx, next)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		reports = append(reports, report)
 		for _, i := range report.Unplaced {
 			unplaced[i] = true
 		}
 	}
-	return combineReviewSubmissionProblems(reports), nil
+	return combineReviewSubmissionProblems(reports), reports, nil
 }
 
 // combineReviewSubmissionProblems is the Submission rules stage's rule:
@@ -548,15 +555,19 @@ type ReviewFindingPostProcessor interface {
 
 // runReviewFindingPostProcessors is the Finding post-processors stage's
 // rule: each module runs in order on the findings the one before it gave
-// back; the first error stops it.
-func runReviewFindingPostProcessors(ctx context.Context, modules []ReviewFindingPostProcessor, in ReviewFindingsInput) ([]SubmittedFinding, error) {
+// back; the first error stops it. seen, when not nil, is told what each
+// module (by index) was given and gave back.
+func runReviewFindingPostProcessors(ctx context.Context, modules []ReviewFindingPostProcessor, in ReviewFindingsInput, seen func(i int, before, after []SubmittedFinding)) ([]SubmittedFinding, error) {
 	findings := in.Findings
-	for _, m := range modules {
+	for i, m := range modules {
 		next := in
 		next.Findings = findings
 		out, err := m.Process(ctx, next)
 		if err != nil {
 			return nil, err
+		}
+		if seen != nil {
+			seen(i, findings, out)
 		}
 		findings = out
 	}

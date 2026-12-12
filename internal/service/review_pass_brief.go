@@ -36,35 +36,39 @@ func reviewRunCard(ctx context.Context, db *store.Store, taskID string) (*store.
 // a push since the approval did (rebases, LEG-1039). It wraps the
 // configured skill and ends by asking for submit_review. It gathers the
 // input and joins the Prompt sections of the loop's frozen preset
-// (legato-v1's are review_v1_prompt.go).
-func (s *ReviewPassService) brief(ctx context.Context, l ReviewLoop, pass int, prs []store.HandoffReviewPR, settings ReviewPassSettings, rebases map[int]RebaseComparison) (string, error) {
+// (legato-v1's are review_v1_prompt.go), with each section's size and
+// hash for the pass's manifest.
+func (s *ReviewPassService) brief(ctx context.Context, l ReviewLoop, pass int, prs []store.HandoffReviewPR, settings ReviewPassSettings, rebases map[int]RebaseComparison) (reviewBrief, error) {
 	in, err := s.promptInput(ctx, l, pass, prs, settings, rebases)
 	if err != nil {
-		return "", err
+		return reviewBrief{}, err
 	}
 	preset, err := s.loopPreset(ctx, l.TaskID)
 	if err != nil {
-		return "", err
+		return reviewBrief{}, err
 	}
 	return joinReviewPromptSections(ctx, preset, in)
 }
 
 // joinReviewPromptSections writes each of the preset's Prompt sections and
 // joins them by the stage's rule.
-func joinReviewPromptSections(ctx context.Context, preset ResolvedReviewPreset, in ReviewPromptInput) (string, error) {
+func joinReviewPromptSections(ctx context.Context, preset ResolvedReviewPreset, in ReviewPromptInput) (reviewBrief, error) {
 	var sections []string
+	var b reviewBrief
 	for _, m := range preset.Modules(ReviewPromptSectionsStage) {
 		section, ok := m.Impl.(ReviewPromptSection)
 		if !ok {
-			return "", fmt.Errorf("review preset %s: prompt section %s has no implementation", preset.Name, m.Name)
+			return reviewBrief{}, fmt.Errorf("review preset %s: prompt section %s has no implementation", preset.Name, m.Name)
 		}
 		text, err := section.Section(ctx, in)
 		if err != nil {
-			return "", fmt.Errorf("prompt section %s: %w", m.Name, err)
+			return reviewBrief{}, fmt.Errorf("prompt section %s: %w", m.Name, err)
 		}
 		sections = append(sections, text)
+		b.Sections = append(b.Sections, ReviewManifestSection{Module: m.Name, Bytes: len(text), SHA256: sha256Hex(text)})
 	}
-	return combineReviewPromptSections(sections), nil
+	b.Text = combineReviewPromptSections(sections)
+	return b, nil
 }
 
 // promptInput gathers what the Prompt sections read: the task (and a

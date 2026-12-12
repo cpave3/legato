@@ -31,7 +31,7 @@ func TestTheReviewerBriefNamesAManagedDefaultSkillAsItsToolKnowsIt(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(brief, "with the legato-skills:my-review skill") {
-		t.Fatalf("the brief:\n%s", brief)
+	if !strings.Contains(brief.Text, "with the legato-skills:my-review skill") {
+		t.Fatalf("the brief:\n%s", brief.Text)
 	}
 }

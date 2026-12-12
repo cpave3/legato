@@ -114,11 +114,12 @@ func (s *ReviewPassService) Submit(ctx context.Context, taskID, executionID stri
 	if err != nil {
 		return ReviewSubmitResult{}, err
 	}
-	problems, err := s.validate(ctx, l, pass, prs, earlier, sub)
+	problems, byRule, err := s.validate(ctx, l, pass, prs, earlier, sub)
 	if err != nil {
 		return ReviewSubmitResult{}, err
 	}
 	if len(problems) > 0 {
+		s.noteRefusal(ctx, *pass, byRule)
 		return ReviewSubmitResult{}, &ReviewSubmissionError{Problems: problems}
 	}
 	if sub.Findings, err = s.postProcessFindings(ctx, l, loop, pass, prs, sub.Findings); err != nil {
@@ -202,15 +203,16 @@ func (s *ReviewPassService) openBlocking(ctx context.Context, taskID string, pas
 }
 
 // validate lists what is wrong with a submission: the problems of the
-// loop's frozen preset's Submission rules, combined.
-func (s *ReviewPassService) validate(ctx context.Context, l ReviewLoop, pass *store.HandoffReviewPass, prs []store.HandoffReviewPR, earlier []store.HandoffReviewFinding, sub ReviewSubmission) ([]string, error) {
+// loop's frozen preset's Submission rules, combined, and those of each
+// rule that found any, for the pass's manifest.
+func (s *ReviewPassService) validate(ctx context.Context, l ReviewLoop, pass *store.HandoffReviewPass, prs []store.HandoffReviewPR, earlier []store.HandoffReviewFinding, sub ReviewSubmission) ([]string, []ReviewManifestRule, error) {
 	preset, err := s.loopPreset(ctx, pass.TaskID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	rules, err := reviewSubmissionRulesOf(preset)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	baseline, layers := s.submissionBaseline(ctx, pass)
 	// The rules read no reviewer settings, so they are not given them.
@@ -218,7 +220,23 @@ func (s *ReviewPassService) validate(ctx context.Context, l ReviewLoop, pass *st
 		ReviewStageInput: ReviewStageInput{Loop: l, Pass: pass.Pass, Layers: prs, Checkout: s.opts.Checkout, Dir: pass.Checkout},
 		Record:           *pass, Earlier: earlier, Baseline: baseline, BaselineLayers: layers, Diffs: s.opts.GitHub, Submission: sub,
 	}
-	return runReviewSubmissionRules(ctx, rules, in)
+	problems, reports, err := checkReviewSubmission(ctx, rules, in)
+	if err != nil {
+		return nil, nil, err
+	}
+	names := preset.Modules(ReviewSubmissionRulesStage)
+	var byRule []ReviewManifestRule
+	for i, report := range reports {
+		if len(report.Problems) == 0 {
+			continue
+		}
+		rule := ReviewManifestRule{Module: names[i].Name}
+		for _, p := range report.Problems {
+			rule.Problems = append(rule.Problems, p.Text)
+		}
+		byRule = append(byRule, rule)
+	}
+	return problems, byRule, nil
 }
 
 // submissionBaseline is what a later pass's submission is checked since:
