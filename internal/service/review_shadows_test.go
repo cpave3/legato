@@ -128,8 +128,8 @@ func TestEachRealPassGetsOneShadowPassAtTheSamePins(t *testing.T) {
 	f.shadows.PassStarted(ctx, first)
 
 	p1 := f.pass(t, "scoped", 1)
-	var pins []store.HandoffReviewPR
-	if err := json.Unmarshal([]byte(p1.Pins), &pins); err != nil || !reflect.DeepEqual(pins, first.Pins) {
+	var pins []ReviewShadowPin
+	if err := json.Unmarshal([]byte(p1.Pins), &pins); err != nil || !reflect.DeepEqual(pins, []ReviewShadowPin{{Number: 7, HeadSHA: "h1", BaseSHA: "b0"}}) {
 		t.Fatalf("pins %s, %v; want the real pass's %+v", p1.Pins, err, first.Pins)
 	}
 	if p1.State != store.ReviewShadowReviewing || p1.ExecutionID != "ex-"+p1.ID || shadowText(p1.Prompt) != "Review #7 at h1." ||
@@ -153,7 +153,7 @@ func TestEachRealPassGetsOneShadowPassAtTheSamePins(t *testing.T) {
 	f.shadows.PassStarted(ctx, second)
 	f.shadows.PassStarted(ctx, second) // told twice: one shadow pass
 	p2 := f.pass(t, "scoped", 2)
-	if p2.BaselinePass != 1 || p2.State != store.ReviewShadowReviewing || !strings.Contains(p2.Pins, `"h2"`) {
+	if p2.BaselinePass != 1 || p2.State != store.ReviewShadowReviewing || !strings.Contains(p2.Pins, `"head_sha":"h2"`) {
 		t.Fatalf("shadow pass 2 = %+v", p2)
 	}
 	if len(f.asks) != 2 || f.asks[1].Baseline != 1 {

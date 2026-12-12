@@ -59,8 +59,10 @@ type ShadowPassRun struct {
 	// after which its reviewer starts fresh), manifest and prompt.
 	Pass  store.ReviewShadowPass
 	Trial store.EvalTrial
-	// TaskID hosts the real loop, and Repo is its repository.
+	// TaskID hosts the real loop, and Repo is its repository; Pins are the
+	// real pass's pinned pull requests.
 	TaskID, Repo string
+	Pins         []store.HandoffReviewPR
 	Settings     ReviewPassSettings
 	Prompt       string
 }
@@ -210,7 +212,7 @@ func (r *ReviewShadows) trial(ctx context.Context, loaded workflowengine.LoadedE
 func (r *ReviewShadows) admit(ctx context.Context, candidate EvalTrialCandidate, start ReviewShadowStart) (store.ReviewShadowPass, bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	pins, err := json.Marshal(start.Pins)
+	pins, err := json.Marshal(shadowPins(start.Pins))
 	if err != nil {
 		return store.ReviewShadowPass{}, false, err
 	}
@@ -224,6 +226,24 @@ func (r *ReviewShadows) admit(ctx context.Context, candidate EvalTrialCandidate,
 		return row, false, nil
 	}
 	return row, err == nil && row.State == store.ReviewShadowStarting, err
+}
+
+// ReviewShadowPin is one pull request a shadow pass reviews, at its real
+// pass's pin (store.ReviewShadowPass.Pins).
+type ReviewShadowPin struct {
+	Number  int    `json:"number"`
+	Branch  string `json:"branch,omitempty"`
+	Base    string `json:"base,omitempty"`
+	HeadSHA string `json:"head_sha"`
+	BaseSHA string `json:"base_sha,omitempty"`
+}
+
+func shadowPins(layers []store.HandoffReviewPR) []ReviewShadowPin {
+	out := make([]ReviewShadowPin, 0, len(layers))
+	for _, l := range layers {
+		out = append(out, ReviewShadowPin{Number: l.Number, Branch: l.Branch, Base: l.Base, HeadSHA: l.HeadSHA, BaseSHA: l.BaseSHA})
+	}
+	return out
 }
 
 // skip is the reason a shadow pass may not start, "" when it may: the
@@ -366,7 +386,7 @@ func (r *ReviewShadows) startReviewer(ctx context.Context, trial store.EvalTrial
 		return err
 	}
 	execution, err := r.opts.Reviewer.StartShadowPass(ctx, ShadowPassRun{Pass: decided, Trial: trial, TaskID: start.TaskID, Repo: start.Repo,
-		Settings: plan.Settings, Prompt: plan.Prompt})
+		Pins: start.Pins, Settings: plan.Settings, Prompt: plan.Prompt})
 	if err != nil {
 		return r.fail(ctx, row, store.ReviewShadowFailed, ReviewShadowFailedStart, err)
 	}

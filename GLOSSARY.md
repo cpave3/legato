@@ -486,7 +486,7 @@ One choice of agent tool and tier (and account), or of usage profile, or a **Rev
 _Avoid_: arm, config, model
 
 **Trial**:
-One workflow run that an eval scores: one the eval started, or a real run of a live eval's workflow that ended after the eval's scorer was loaded (an earlier run only when re-scored).
+One workflow run, or one shadow review of a real loop, that an eval scores: a run the eval started, or a real run of a live eval's workflow that ended after the eval's scorer was loaded (an earlier run only when re-scored).
 _Avoid_: eval run, repeat, pass, round
 
 **Rotate**:
@@ -494,8 +494,16 @@ A live eval's mode that gives each real run of its workflow one variant, whose e
 _Avoid_: A/B test, round robin
 
 **Shadow run**:
-An extra run of a variant that an eval starts just after a real run (its primary), on the same definition, inputs and schedule time, whose side effects are captured, not sent. At most one per eval and primary; each is a trial.
+An extra run of a variant that an eval starts just after a real run (its primary), on the same definition, inputs and schedule time, whose side effects are captured, not sent. At most one per eval and primary; each is a trial. A review loop's eval has shadow reviews instead.
 _Avoid_: dry run, replay, held run
+
+**Shadow review**:
+A variant's review of a real **Review loop**: one **Shadow pass** for each of its passes. It is a trial.
+_Avoid_: shadow run, side review
+
+**Shadow pass**:
+A **Review pass** under a variant's preset, at a real pass's pins, whose review is captured, not posted.
+_Avoid_: dry pass, ghost pass
 
 **Captured effect**:
 A side effect a shadow or pure trial would have made, recorded and shown instead of sent: a step effect in state `captured`, with its payload and provider.

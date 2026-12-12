@@ -119,6 +119,7 @@ func startReviewEngine(deps integrationDeps) *reviewEngine {
 		GitHub:   learningPublisher(deps.db, service.NewReviewPublisher(deps.approvals.channels, deps.cfg.ReviewPasses.GitHubCredential)),
 		Checkout: service.GitReviewCheckout{Store: deps.db},
 		Run:      func(f func()) { go f() },
+		Shadows:  reviewShadowsFor(deps.cfg, deps.db),
 	})
 	if prober, ok := deps.agents.(service.CheckoutOverlayProber); ok {
 		opts.Overlay = prober.CheckoutOverlayAvailable

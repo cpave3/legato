@@ -26,14 +26,8 @@ func (rt *approvalRuntime) startShadows(cfg *config.Config, db *store.Store, wor
 		Evals:   evals.List,
 		Enabled: func() bool { return service.ShadowStartEnabled },
 		// The sandbox this process spawns in is built when it starts.
-		SandboxOn: func(context.Context) bool { return cfg.Agents.Sandbox.Enabled },
-		MaxConcurrent: func(ctx context.Context) int {
-			effective, err := settingsFor(db).Effective(ctx)
-			if err != nil {
-				return cfg.Evals.MaxConcurrentTrials()
-			}
-			return effective.Evals.MaxConcurrentTrials()
-		},
+		SandboxOn:     func(context.Context) bool { return cfg.Agents.Sandbox.Enabled },
+		MaxConcurrent: evalsMaxConcurrent(cfg, db),
 		// The budget and the meter ceiling (LEG-920): a shadow over either
 		// is skipped at once. Then the availability preflight (LEG-925),
 		// which runs the doctor, so it goes after the cheap checks.
@@ -72,4 +66,37 @@ func (rt *approvalRuntime) startShadows(cfg *config.Config, db *store.Store, wor
 		}
 	}()
 	return cancel
+}
+
+// evalsMaxConcurrent reads evals.max_concurrent from the effective
+// configuration on each call, the file's when that cannot be read.
+func evalsMaxConcurrent(cfg *config.Config, db *store.Store) func(ctx context.Context) int {
+	return func(ctx context.Context) int {
+		effective, err := settingsFor(db).Effective(ctx)
+		if err != nil {
+			return cfg.Evals.MaxConcurrentTrials()
+		}
+		return effective.Evals.MaxConcurrentTrials()
+	}
+}
+
+// reviewShadowsFor is the shadow reviews that ride along with each real
+// review pass (LEG-1091), in the process whose engine starts passes; none
+// while service.ShadowStartEnabled is off. A shadow pass is skipped as a
+// shadow run is: the sandbox, evals.max_concurrent, the budget and the
+// meter ceiling, then the availability preflight. It has no shadow
+// reviewer until LEG-1092: each shadow pass is decided and recorded, then
+// fails no_reviewer.
+func reviewShadowsFor(cfg *config.Config, db *store.Store) service.ReviewPassShadows {
+	if !service.ShadowStartEnabled || db == nil {
+		return nil
+	}
+	return service.NewReviewShadows(db, service.ReviewShadowOptions{
+		Evals:         evalServiceFor(cfg, db).List,
+		SandboxOn:     func(context.Context) bool { return cfg.Agents.Sandbox.Enabled },
+		MaxConcurrent: evalsMaxConcurrent(cfg, db),
+		PreStart:      []service.EvalTrialCheck{evalBudgetsFor(cfg, db).ShadowCheck(), evalAvailabilityFor(cfg, db).Check()},
+		// The real pass never waits for its shadows.
+		Run: func(f func()) { go f() },
+	})
 }
