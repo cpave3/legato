@@ -121,6 +121,13 @@ func reviewPromptFixture(base ReviewStageInput) ReviewPromptInput {
 		Card:    &store.Task{ID: "card-1", Title: "Widgets", DescriptionMD: "Make widgets."},
 		Run:     "wr-1",
 		Subject: "a pull request on GitHub",
+		// For the scope-manifest and size-tier sections (LEG-1083): a
+		// skimmed lockfile, a large file and one unchanged since pass 1.
+		Files: []ReviewFile{
+			{PR: 7, Path: "go.sum", Status: ReviewFileModified, Added: 3, Deleted: 1, ChangedSinceBaseline: true, Class: ReviewFileClassSkim, Tags: []string{"lockfile"}, Reasons: []string{"skim-builtin: lockfile (go.sum)"}},
+			{PR: 7, Path: "pkg/big.go", Status: ReviewFileModified, Added: 900, Deleted: 12, ChangedSinceBaseline: true, Class: ReviewFileClassReview, Tags: []string{"large"}, Reasons: []string{}},
+			{PR: 8, Path: "pkg/small.go", Status: ReviewFileDeleted, Deleted: 4, Class: ReviewFileClassReview, Tags: []string{}, Reasons: []string{}},
+		},
 		Earlier: ReviewEarlier{
 			Heads:    []store.HandoffReviewPR{{Number: 7, HeadSHA: "a0"}, {Number: 8, HeadSHA: "b0"}},
 			Comments: []store.HandoffReviewItem{{PR: 7, Title: "Typo", Body: "In the README.", Answer: "fixed", AnswerNote: "done"}},

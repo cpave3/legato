@@ -153,10 +153,11 @@ func widenPass(ctx context.Context, preset ResolvedReviewPreset, in ReviewWideni
 
 // annotatePass lists the pass's files and runs the File annotators on
 // them, each with its own options, then combines what they say. A preset
-// with none lists no files.
+// with none lists no files, unless a Prompt section reads them
+// (presetReadsFiles): then every file is classed review.
 func annotatePass(ctx context.Context, preset ResolvedReviewPreset, in ReviewFileInput) ([]ReviewFile, error) {
 	modules, err := stageModules[ReviewFileAnnotator](preset, ReviewFileAnnotatorsStage)
-	if err != nil || len(modules) == 0 {
+	if err != nil || (len(modules) == 0 && !presetReadsFiles(preset)) {
 		return nil, err
 	}
 	if in.Files, err = listReviewFiles(ctx, in); err != nil {

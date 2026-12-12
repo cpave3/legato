@@ -34,9 +34,12 @@ type ReviewPassManifest struct {
 	Widening      ReviewManifestWidening      `json:"widening"`
 	// Files are every file of each layer's diff as the File annotators
 	// classified it (none with legato-v1, which has no annotators).
-	Files     []ReviewManifestFile  `json:"files"`
-	Partition []ReviewManifestGroup `json:"partition"`
-	Prompt    ReviewManifestPrompt  `json:"prompt"`
+	Files []ReviewManifestFile `json:"files"`
+	// SizeTier is the change's size as the size-tier Prompt section put it
+	// (LEG-1083); absent when the preset has no size-tier section.
+	SizeTier  *ReviewManifestSizeTier `json:"size_tier,omitempty"`
+	Partition []ReviewManifestGroup   `json:"partition"`
+	Prompt    ReviewManifestPrompt    `json:"prompt"`
 	// Rules are the problems of each refused submission, by module.
 	Rules []ReviewManifestRule `json:"rules"`
 	// Dropped are the findings the Finding post-processors left out.
@@ -126,6 +129,16 @@ type ReviewManifestFile struct {
 	Reasons              []string `json:"reasons"`
 }
 
+// ReviewManifestSizeTier is a change's size tier (normal, large, huge),
+// from the lines (added and deleted) and files to review, with the files
+// to skim, which it leaves out.
+type ReviewManifestSizeTier struct {
+	Tier    string `json:"tier"`
+	Lines   int    `json:"lines"`
+	Files   int    `json:"files"`
+	Skimmed int    `json:"skimmed"`
+}
+
 // ReviewManifestGroup is one reviewer's share: its pull requests and
 // files (none: every file of them).
 type ReviewManifestGroup struct {
@@ -199,6 +212,7 @@ func (s *ReviewPassService) startManifest(ctx context.Context, preset ResolvedRe
 	m.Widening.Full = plan.Widening.Full
 	m.Widening.Reasons = append(m.Widening.Reasons, plan.WideningReasons...)
 	m.Files = append(m.Files, manifestFiles(plan.Files)...)
+	m.SizeTier = manifestSizeTier(preset, plan.Files)
 	group := ReviewManifestGroup{Group: plan.Group.Name, PRs: plan.Group.PRs, Paths: plan.Group.Files}
 	if group.PRs == nil {
 		group.PRs = []int{}

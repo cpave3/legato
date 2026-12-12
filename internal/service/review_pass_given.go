@@ -76,6 +76,9 @@ func givenPasses(rows []ShippingPass, passes []store.ReviewLoopPass) {
 		rows[i].Digest, rows[i].Given = digest, p.Manifest != nil
 		if m != nil {
 			rows[i].PresetChanged = m.PresetChanged
+			if m.SizeTier != nil {
+				rows[i].SizeTier = m.SizeTier.Tier
+			}
 			continue
 		}
 		if p.BaselinePass == nil || *p.BaselinePass == 0 || digest == "" {

@@ -1,0 +1,31 @@
+=== scope-manifest
+## Scope
+
+Legato listed the files each pull request changes against its own base: those to review first, then those it marked to skim, each with the tags and reasons it gave. You may open any file, listed or not. A file to skim is one you may choose not to read closely, such as a lockfile or a generated or vendored file; it is not hidden from you, and a problem you find in it is still a finding.
+
+### #12
+
+To review:
+
+- `docs/f000.go` (modified, +700/-0)
+- `docs/f001.go` (modified, +700/-0)
+- `docs/f002.go` (modified, +700/-0)
+- `docs/f003.go` (modified, +700/-0)
+- `docs/f004.go` (modified, +700/-0)
+- `docs/f005.go` (modified, +700/-0)
+- `main.go` (modified, +10/-0)
+
+To skim:
+
+- `pnpm-lock.yaml` (modified, +5000/-4000); tags `lockfile`
+
+=== size-tier
+## Size
+
+This change is huge: 4210 lines changed (added and deleted) in 7 files, leaving out 1 file to skim. Work through it one directory group at a time, in turn, in this order, and finish each before you start the next. The files to skim are in no group.
+
+1. #12 the root: 1 file
+2. #12 `docs/`: 6 files
+
+It is too large to review well in one pass. If you cannot review all of it with care, call `submit_review` with `unable` and say it is too large: report unable rather than skim it to finish.
+

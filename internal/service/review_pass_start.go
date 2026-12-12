@@ -123,5 +123,6 @@ func (s *ReviewPassService) startBrief(ctx context.Context, l ReviewLoop, st pas
 	if err != nil {
 		return reviewBrief{}, err
 	}
+	in.Group, in.Files = st.Plan.Group, st.Plan.Files
 	return joinReviewPromptSections(ctx, st.Preset, in)
 }

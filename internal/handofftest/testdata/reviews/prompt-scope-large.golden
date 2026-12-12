@@ -1,0 +1,83 @@
+=== scope-manifest
+## Scope
+
+Legato listed the files each pull request changes against its own base: those to review first, then those it marked to skim, each with the tags and reasons it gave. You may open any file, listed or not. A file to skim is one you may choose not to read closely, such as a lockfile or a generated or vendored file; it is not hidden from you, and a problem you find in it is still a finding.
+
+### #12
+
+To review:
+
+- `cmd/f000.go` (modified, +20/-0)
+- `cmd/f003.go` (modified, +20/-0)
+- `cmd/f006.go` (modified, +20/-0)
+- `cmd/f009.go` (modified, +20/-0)
+- `cmd/f012.go` (modified, +20/-0)
+- `cmd/f015.go` (modified, +20/-0)
+- `cmd/f018.go` (modified, +20/-0)
+- `cmd/f021.go` (modified, +20/-0)
+- `cmd/f024.go` (modified, +20/-0)
+- `cmd/f027.go` (modified, +20/-0)
+- `cmd/f030.go` (modified, +20/-0)
+- `cmd/f033.go` (modified, +20/-0)
+- `cmd/f036.go` (modified, +20/-0)
+- `cmd/f039.go` (modified, +20/-0)
+- `cmd/f042.go` (modified, +20/-0)
+- `cmd/f045.go` (modified, +20/-0)
+- `cmd/f048.go` (modified, +20/-0)
+- `cmd/f051.go` (modified, +20/-0)
+- `cmd/f054.go` (modified, +20/-0)
+- `cmd/f057.go` (modified, +20/-0)
+- `internal/f001.go` (modified, +20/-0)
+- `internal/f004.go` (modified, +20/-0)
+- `internal/f007.go` (modified, +20/-0)
+- `internal/f010.go` (modified, +20/-0)
+- `internal/f013.go` (modified, +20/-0)
+- `internal/f016.go` (modified, +20/-0)
+- `internal/f019.go` (modified, +20/-0)
+- `internal/f022.go` (modified, +20/-0)
+- `internal/f025.go` (modified, +20/-0)
+- `internal/f028.go` (modified, +20/-0)
+- `internal/f031.go` (modified, +20/-0)
+- `internal/f034.go` (modified, +20/-0)
+- `internal/f037.go` (modified, +20/-0)
+- `internal/f040.go` (modified, +20/-0)
+- `internal/f043.go` (modified, +20/-0)
+- `internal/f046.go` (modified, +20/-0)
+- `internal/f049.go` (modified, +20/-0)
+- `internal/f052.go` (modified, +20/-0)
+- `internal/f055.go` (modified, +20/-0)
+- `internal/f058.go` (modified, +20/-0)
+- `web/f002.go` (modified, +20/-0)
+- `web/f005.go` (modified, +20/-0)
+- `web/f008.go` (modified, +20/-0)
+- `web/f011.go` (modified, +20/-0)
+- `web/f014.go` (modified, +20/-0)
+- `web/f017.go` (modified, +20/-0)
+- `web/f020.go` (modified, +20/-0)
+- `web/f023.go` (modified, +20/-0)
+- `web/f026.go` (modified, +20/-0)
+- `web/f029.go` (modified, +20/-0)
+- `web/f032.go` (modified, +20/-0)
+- `web/f035.go` (modified, +20/-0)
+- `web/f038.go` (modified, +20/-0)
+- `web/f041.go` (modified, +20/-0)
+- `web/f044.go` (modified, +20/-0)
+- `web/f047.go` (modified, +20/-0)
+- `web/f050.go` (modified, +20/-0)
+- `web/f053.go` (modified, +20/-0)
+- `web/f056.go` (modified, +20/-0)
+- `web/f059.go` (modified, +20/-0)
+
+To skim:
+
+- `pnpm-lock.yaml` (modified, +5000/-4000); tags `lockfile`
+
+=== size-tier
+## Size
+
+This change is large: 1200 lines changed (added and deleted) in 60 files, leaving out 1 file to skim. Work through it one directory group at a time, in turn, in this order, and finish each before you start the next. The files to skim are in no group.
+
+1. #12 `cmd/`: 20 files
+2. #12 `internal/`: 20 files
+3. #12 `web/`: 20 files
+

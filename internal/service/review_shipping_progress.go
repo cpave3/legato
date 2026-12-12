@@ -37,6 +37,9 @@ type ShippingPass struct {
 	Digest        string                      `json:"digest,omitempty"`
 	PresetChanged *ReviewManifestPresetChange `json:"preset_changed,omitempty"`
 	Given         bool                        `json:"given,omitempty"`
+	// SizeTier is the change's size tier its manifest records (normal,
+	// large, huge), "" when its preset has no size-tier section (LEG-1083).
+	SizeTier string `json:"size_tier,omitempty"`
 }
 
 // ShippingBrief is a loop's newest brief while things of it wait for the
