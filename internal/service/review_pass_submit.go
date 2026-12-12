@@ -598,7 +598,7 @@ func (s *ReviewPassService) layerPost(ctx context.Context, l ReviewLoop, loop *s
 		footer = carriedFooter(pass.Pass)
 	}
 	layer := layerPost{pr: pr, post: ReviewPost{Repo: pr.Repo, Number: pr.Number, CommitID: pr.HeadSHA, Event: event, Summary: summary,
-		Footer: footer, Marker: passReviewMarker(*pass, pr.Number)}}
+		BodyLines: passBodyLines(*pass, pr.Number), Footer: footer, Marker: passReviewMarker(*pass, pr.Number)}}
 	for _, f := range all {
 		switch {
 		case f.Pass == pass.Pass && f.PR == pr.Number:

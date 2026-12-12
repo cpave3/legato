@@ -44,6 +44,10 @@ type ReviewPassManifest struct {
 	Rules []ReviewManifestRule `json:"rules"`
 	// Dropped are the findings the Finding post-processors left out.
 	Dropped []ReviewManifestDrop `json:"dropped"`
+	// BodyLines are the lines the Finding post-processors added to the
+	// review bodies, by module and pull request, which the posts read back
+	// (LEG-1084); absent when they added none (legato-v1).
+	BodyLines []ReviewManifestBodyLine `json:"body_lines,omitempty"`
 	// Publisher is the Publisher that stood in for the preset's, and why:
 	// capture in a pure trial (LEG-1088); nil when the preset's ran.
 	Publisher *ReviewManifestReason `json:"publisher,omitempty"`
@@ -175,6 +179,43 @@ type ReviewManifestDrop struct {
 	Module  string `json:"module"`
 	Finding string `json:"finding"`
 	Reason  string `json:"reason"`
+}
+
+// ReviewManifestBodyLine is a line a Finding post-processor added to one
+// pull request's review body.
+type ReviewManifestBodyLine struct {
+	Module string `json:"module"`
+	PR     int    `json:"pr"`
+	Text   string `json:"text"`
+}
+
+// manifestBodyLines are a module's body lines as the manifest records
+// them, each on one line.
+func manifestBodyLines(module string, lines []ReviewBodyLine) []ReviewManifestBodyLine {
+	var out []ReviewManifestBodyLine
+	for _, l := range lines {
+		text := strings.Join(strings.Fields(l.Text), " ")
+		if text != "" {
+			out = append(out, ReviewManifestBodyLine{Module: module, PR: l.PR, Text: text})
+		}
+	}
+	return out
+}
+
+// passBodyLines are the body lines a pass's manifest holds for one pull
+// request, in order; none for a pass with no manifest.
+func passBodyLines(p store.HandoffReviewPass, pr int) []string {
+	_, m := passManifestDigest(p)
+	if m == nil {
+		return nil
+	}
+	var out []string
+	for _, l := range m.BodyLines {
+		if l.PR == pr {
+			out = append(out, l.Text)
+		}
+	}
+	return out
 }
 
 // newPassManifest is a manifest of a pass run under preset, its stages'

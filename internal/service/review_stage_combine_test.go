@@ -77,16 +77,16 @@ func TestAdjacentPerFindingRulesAreMergedByFinding(t *testing.T) {
 }
 
 // suffixFindings is a Finding post-processor that adds its mark to every
-// finding's title.
+// finding's title, and a body line with its mark for pull request 12.
 type suffixFindings string
 
-func (s suffixFindings) Process(_ context.Context, in ReviewFindingsInput) ([]SubmittedFinding, error) {
+func (s suffixFindings) Process(_ context.Context, in ReviewFindingsInput) (ReviewFindingsOutput, error) {
 	out := make([]SubmittedFinding, len(in.Findings))
 	for i, f := range in.Findings {
 		f.Title += string(s)
 		out[i] = f
 	}
-	return out, nil
+	return ReviewFindingsOutput{Findings: out, BodyLines: []ReviewBodyLine{{PR: 12, Text: "line " + string(s)}}}, nil
 }
 
 func TestFindingPostProcessorsRunInOrderEachOnTheLastOnesFindings(t *testing.T) {
@@ -96,7 +96,11 @@ func TestFindingPostProcessorsRunInOrderEachOnTheLastOnesFindings(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].Title != "t12" || in.Findings[0].Title != "t" {
+	if len(got.Findings) != 1 || got.Findings[0].Title != "t12" || in.Findings[0].Title != "t" {
 		t.Fatalf("got %+v, in %+v", got, in.Findings)
+	}
+	// Body lines are each module's, in module order (LEG-1084).
+	if want := []ReviewBodyLine{{PR: 12, Text: "line 1"}, {PR: 12, Text: "line 2"}}; !reflect.DeepEqual(got.BodyLines, want) {
+		t.Fatalf("body lines %+v, want %+v", got.BodyLines, want)
 	}
 }

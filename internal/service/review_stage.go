@@ -720,37 +720,56 @@ func mergeByFinding(reports []ReviewSubmissionReport) []string {
 // ---- Finding post-processors (list) ----
 
 // ReviewFindingsInput is what a Finding post-processor is given: the
-// findings as the module before it left them.
+// findings as the module before it left them, and the pass's manifest.
 type ReviewFindingsInput struct {
 	ReviewStageInput
 	Findings []SubmittedFinding
+	// Manifest is the pass's manifest as recorded when it started (its
+	// files, baseline and widening); nil for a pass from before manifests.
+	Manifest *ReviewPassManifest
+}
+
+// ReviewBodyLine is a line a Finding post-processor adds to one pull
+// request's review body (LEG-1084).
+type ReviewBodyLine struct {
+	PR   int    `json:"pr"`
+	Text string `json:"text"`
+}
+
+// ReviewFindingsOutput is what a Finding post-processor gives back: the
+// findings, for the next module, and lines for the review bodies.
+type ReviewFindingsOutput struct {
+	Findings  []SubmittedFinding `json:"findings"`
+	BodyLines []ReviewBodyLine   `json:"body_lines,omitempty"`
 }
 
 // ReviewFindingPostProcessor is a Finding post-processors module: the
 // findings it gives back go to the next module, in order.
 type ReviewFindingPostProcessor interface {
-	Process(ctx context.Context, in ReviewFindingsInput) ([]SubmittedFinding, error)
+	Process(ctx context.Context, in ReviewFindingsInput) (ReviewFindingsOutput, error)
 }
 
 // runReviewFindingPostProcessors is the Finding post-processors stage's
 // rule: each module runs in order on the findings the one before it gave
-// back; the first error stops it. seen, when not nil, is told what each
-// module (by index) was given and gave back.
-func runReviewFindingPostProcessors(ctx context.Context, modules []ReviewFindingPostProcessor, in ReviewFindingsInput, seen func(i int, before, after []SubmittedFinding)) ([]SubmittedFinding, error) {
-	findings := in.Findings
+// back, and the body lines are every module's, in module order; the first
+// error stops it. seen, when not nil, is told what each module (by index)
+// was given and gave back.
+func runReviewFindingPostProcessors(ctx context.Context, modules []ReviewFindingPostProcessor, in ReviewFindingsInput, seen func(i int, before []SubmittedFinding, after ReviewFindingsOutput)) (ReviewFindingsOutput, error) {
+	all := ReviewFindingsOutput{Findings: in.Findings}
 	for i, m := range modules {
 		next := in
-		next.Findings = findings
+		next.Findings = all.Findings
 		out, err := m.Process(ctx, next)
 		if err != nil {
-			return nil, err
+			return ReviewFindingsOutput{}, err
 		}
 		if seen != nil {
-			seen(i, findings, out)
+			seen(i, all.Findings, out)
 		}
-		findings = out
+		all.Findings = out.Findings
+		all.BodyLines = append(all.BodyLines, out.BodyLines...)
 	}
-	return findings, nil
+	return all, nil
 }
 
 // ---- Publisher (single) ----
