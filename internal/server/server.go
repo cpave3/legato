@@ -121,6 +121,7 @@ type Server struct {
 	repositoryGuidance    RepositoryGuidanceService
 	skills                SkillService
 	managedHooks          ManagedHookService
+	reviewPresets         ReviewPresets
 	plugins               PluginService
 	pluginMedia           *pluginMediaTokens
 	jobClones             JobCloneService
@@ -288,6 +289,8 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	s.routePlugins(mux)
 	mux.HandleFunc("GET /api/settings/managed-hooks", s.managedHooksHandler())
 	mux.HandleFunc("PUT /api/settings/managed-hooks/{name}", s.managedHookHandler())
+	mux.HandleFunc("GET /api/settings/review-presets", s.reviewPresetsHandler())
+	mux.HandleFunc("/api/settings/review-presets/{name}", s.reviewPresetHandler())
 	mux.HandleFunc("/api/settings/updates", s.updateModeHandler())
 	mux.HandleFunc("/api/updates", s.updatesHandler())
 	mux.HandleFunc("/api/usage", s.usageHandler())

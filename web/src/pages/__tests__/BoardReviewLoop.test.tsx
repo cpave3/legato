@@ -14,6 +14,7 @@ const reviewLoop = { schema_version: 2, name: "review-loop", title: "Review loop
   repo: { type: "string", required: true }, pr_number: { type: "integer", default: 0 }, prs: { type: "json" }, scope: { type: "string", default: "" },
   agent_author: { type: "boolean", default: false }, reviewer: { type: "string", default: "" }, skill: { type: "string", default: "" },
   max_passes: { type: "integer", default: 0 }, max_reentries: { type: "integer", default: 0 }, ready: { type: "boolean", default: false },
+  preset: { type: "string", default: "" },
 } }
 
 vi.stubGlobal("fetch", mockFetch)
@@ -47,6 +48,10 @@ describe("Board card menu and review-loop", () => {
       const url = String(input)
       if (url.endsWith("/api/review-engine")) return new Response(JSON.stringify({ running: true }))
       if (url.endsWith("/api/macros")) return new Response(JSON.stringify({ macros: [] }))
+      if (url.endsWith("/api/settings/review-presets")) return new Response(JSON.stringify({ default: "legato-v1", presets: [
+        { name: "legato-v1", source: "builtin", valid: true, digest: "sha256:aa", yaml: "" },
+        { name: "strict", source: "saved", valid: true, digest: "sha256:bb", yaml: "" },
+      ] }))
       if (url.includes("/api/review-loops?repo=acme%2Fapp&pr=12")) return new Response(JSON.stringify(lookup))
       if (url.includes("/api/review-loops?repo=acme%2Fapp&pr=13")) return new Response(JSON.stringify(lookup13))
       if (url.endsWith("/api/workflows/review-loop/runs") && init?.method === "POST") {
@@ -80,6 +85,20 @@ describe("Board card menu and review-loop", () => {
     expect(started).toHaveLength(1)
     expect(started[0].body).toEqual({ inputs: expect.objectContaining({ repo: "acme/app", pr_number: "12", agent_author: "true", ready: "true" }) })
     expect(JSON.stringify(started[0].body)).not.toMatch(/steward/)
+  })
+
+  // LEG-1079: the dialog offers the usable presets, the default chosen.
+  it("starts review passes with the preset chosen in the dialog", async () => {
+    lookup = { loop: null, agent_author: true }
+    openMenu()
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Review passes · #12 · agent" }))
+    const picker = await screen.findByRole("combobox", { name: "preset" }) as HTMLSelectElement
+    expect(picker.value).toBe("")
+    expect(picker.selectedOptions[0].textContent).toBe("legato-v1 (default)")
+    fireEvent.change(picker, { target: { value: "strict" } })
+    fireEvent.click(screen.getByRole("button", { name: "Start" }))
+    expect(await screen.findByText("/workflows/runs/wr-5")).toBeTruthy()
+    expect(started[0].body).toEqual({ inputs: expect.objectContaining({ repo: "acme/app", pr_number: "12", preset: "strict" }) })
   })
 
   it("says person for a pull request Legato's author App did not open, and starts it as one", async () => {

@@ -5,6 +5,8 @@ import { useServer } from "../hooks/useServer"
 import { startWorkflow, type WorkflowDefinition, type WorkflowInput, type WorkflowRepositoryPreset } from "../lib/workflow"
 import { afterStartPath, declaredValues, firstValues, missingInput, presetValues, refusalOf, REPOSITORY_KEYS, shownInputs, shownValue, type Inputs, type Refusal } from "../lib/workflowStart"
 import { WorkflowTaskInput } from "./WorkflowTaskInput"
+import { ReviewPresetPicker } from "./ReviewPresetPicker"
+import { isReviewPresetInput } from "../lib/reviewPresets"
 import { Button } from "./ui/Button"
 import { fieldFocus } from "./ui/fieldFocus"
 import { InlineNotice } from "./ui/InlineNotice"
@@ -14,7 +16,7 @@ import { cn } from "../lib/utils"
 const field = cn("mt-1 min-h-11 w-full rounded-md border border-lw-line-strong bg-lw-ground px-3 text-sm text-lw-text placeholder:text-lw-faint", fieldFocus)
 
 // raw is the input's value, if it has one; value what its field shows.
-type FieldProps = { name: string; input: WorkflowInput; raw: string | undefined; value: string; repositories: WorkflowRepositoryPreset[]; onChange: (value: string) => void }
+type FieldProps = { name: string; input: WorkflowInput; raw: string | undefined; value: string; repositories: WorkflowRepositoryPreset[]; onChange: (value: string) => void; reviewPreset?: boolean }
 
 // ChoiceOrTextField is a choice from an input's choices, or text (a
 // password for a secret, a number for an integer).
@@ -28,10 +30,11 @@ function ChoiceOrTextField({ name, input, raw, value, onChange }: FieldProps) {
 // InputField is one input's field, by its type: read-only when the page
 // fixes it.
 function InputField({ readOnly, ...props }: FieldProps & { readOnly: boolean }) {
-  const { name, input, raw, value, repositories, onChange } = props
+  const { name, input, raw, value, repositories, onChange, reviewPreset } = props
   if (readOnly) return <input aria-label={name} readOnly value={value} className={cn(field, "bg-lw-raised text-lw-text-2")} />
   if (input.type === "task") return <WorkflowTaskInput label={name} required={input.required} value={value} onChange={onChange} />
   if (input.type === "repository") return <RepositoryWorkflowInput label={name} required={input.required} repositories={repositories} value={raw ?? ""} onChange={onChange} />
+  if (reviewPreset) return <ReviewPresetPicker label={name} value={value} className={field} onChange={onChange} />
   return <ChoiceOrTextField {...props} />
 }
 
@@ -98,7 +101,7 @@ export function RunWorkflowDialog({ definition, repositories, initialValues = {}
       <DialogBody>
       {/* A preset fills the repository inputs. */}
       {repositories.length > 0 && repositoryKeys.length > 0 && <label className="mt-4 block text-sm"><span>Repository preset</span><select defaultValue="" onChange={event => { const preset = repositories.find(repository => repository.name === event.target.value); if (preset) setValues(current => ({ ...current, ...presetValues(preset, repositoryKeys) })) }} className={field}><option value="">Custom</option>{repositories.map(repository => <option key={repository.name} value={repository.name}>{repository.name}</option>)}</select></label>}
-      <div className="mt-4 space-y-4">{Object.entries(inputs).map(([key, input]) => <div key={key} className="block text-sm"><InputLabel name={key} input={input} /><InputField name={key} input={input} raw={values[key]} value={shownValue(values, key, input)} readOnly={readOnly.has(key)} repositories={repositories} onChange={value => setValue(key, value)} /></div>)}</div>
+      <div className="mt-4 space-y-4">{Object.entries(inputs).map(([key, input]) => <div key={key} className="block text-sm"><InputLabel name={key} input={input} /><InputField name={key} input={input} raw={values[key]} value={shownValue(values, key, input)} readOnly={readOnly.has(key)} repositories={repositories} reviewPreset={isReviewPresetInput(definition, key)} onChange={value => setValue(key, value)} /></div>)}</div>
       {error && <InlineNotice variant="error" className="mt-3">{error}</InlineNotice>}
       {error && errorLink && <Link to={errorLink.to} onClick={onClose} className="mt-2 inline-block text-sm text-lw-link underline">{errorLink.label}</Link>}
       </DialogBody><DialogFooter className="flex gap-2"><Button type="button" variant="outline" onClick={onClose} className="flex-1">Cancel</Button><Button type="submit" variant="primary" disabled={busy} className="flex-1">{busy ? "Starting…" : "Start"}</Button></DialogFooter>
