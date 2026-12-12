@@ -475,9 +475,9 @@ type ReviewModule struct {
 	Deterministic bool
 	// Requires are modules a preset holding this one must hold too, and
 	// Conflicts modules it must not.
-	Requires  []ReviewModuleRef
-	Conflicts []ReviewModuleRef
-	Options   ReviewOptionsSchema
+	Requires      []ReviewModuleRef
+	Conflicts     []ReviewModuleRef
+	OptionsSchema ReviewOptionsSchema
 	// Impl implements the review stage's interface (ReviewSkipper, ...);
 	// nil while the module is a stub.
 	Impl any
