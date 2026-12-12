@@ -318,7 +318,9 @@ func (s *agentSpawn) checkTrial() error {
 		return errors.New("a shadow's agent is started unattended: no one is asked anything for it")
 	case !opt.ReadOnlyCheckout || !opt.ThrowawayCheckout:
 		return errors.New("a shadow's agent works on a read-only, throwaway checkout: nothing it writes reaches the host")
-	case opt.SessionPolicy == "resume" || opt.ResumeSessionID != "":
+	case (opt.SessionPolicy == "resume" || opt.ResumeSessionID != "") && !IsShadowReviewerSlot(s.opt.Slot):
+		// A shadow reviewer resumes the conversation its own slot saved,
+		// which only shadow reviewers run in (LEG-1092).
 		return errors.New("a shadow's agent never resumes a conversation")
 	case s.isSwarm() || s.reeve:
 		return errors.New("a shadow's agent is neither a swarm's nor the Reeve")

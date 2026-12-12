@@ -74,6 +74,11 @@ func (e *ReviewSubmissionError) Error() string {
 // derives the verdict, and has the review posted. A submission from any
 // session but the pass's reviewer is refused.
 func (s *ReviewPassService) Submit(ctx context.Context, taskID, executionID string, sub ReviewSubmission) (ReviewSubmitResult, error) {
+	// A shadow reviewer's goes to its shadow pass, never to the real one
+	// (LEG-1092), and takes none of the real loop's lock.
+	if routed, result, err := s.routeShadowSubmission(ctx, executionID, sub); routed {
+		return result, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// The reviewer names the card it runs on: the loop's host task, or the
@@ -237,6 +242,13 @@ func (s *ReviewPassService) validate(ctx context.Context, l ReviewLoop, pass *st
 	if err != nil {
 		return nil, nil, err
 	}
+	return s.validateWith(ctx, preset, l, pass, prs, earlier, sub)
+}
+
+// validateWith is validate under a given preset: a shadow pass's
+// (LEG-1092), or the loop's.
+func (s *ReviewPassService) validateWith(ctx context.Context, preset ResolvedReviewPreset, l ReviewLoop, pass *store.HandoffReviewPass, prs []store.HandoffReviewPR,
+	earlier []store.HandoffReviewFinding, sub ReviewSubmission) ([]string, []ReviewManifestRule, error) {
 	rules, err := reviewSubmissionRulesOf(preset)
 	if err != nil {
 		return nil, nil, err

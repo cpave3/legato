@@ -251,6 +251,11 @@ func (m *mcpTools) all() []mcpserver.Tool {
 		if m.knowledgeOffered() {
 			tools = append(tools, m.knowledgeRead(), m.knowledgeSearch())
 		}
+		// A shadow pass's reviewer (LEG-1092) submits its review, which
+		// goes to its shadow pass, never to the real one.
+		if m.shadowReviewerSession() {
+			tools = append(tools, m.submitReview())
+		}
 		return tools
 	}
 	// A pure trial's agent (LEG-928) gets what works inside its trial.

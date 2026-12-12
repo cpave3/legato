@@ -691,6 +691,34 @@ func TestAgentState_OnErrorPersistsAndNotifiesOnce(t *testing.T) {
 	}
 }
 
+// An eval's agent on a real card (a shadow reviewer, LEG-1092) notifies
+// no one when it stops or errs: its execution is marked.
+func TestAgentState_AnEvalsAgentNotifiesNoOne(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	seedColumns(t, s)
+	seedTask(t, s, "abc123", "Doing")
+	ctx := context.Background()
+	if err := s.InsertAgentSession(ctx, store.AgentSession{TaskID: "abc123", TmuxSession: "legato-abc123", AgentKind: "chimera", Status: "running"}); err != nil {
+		t.Fatal(err)
+	}
+	executionID := linkTestExecution(t, s, "abc123")
+	if err := s.SetExecutionEvalMark(ctx, executionID, store.ExecutionEvalShadow); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateTaskNotifyEnabled(ctx, "abc123", true); err != nil {
+		t.Fatal(err)
+	}
+	notifier := &recordingNotifier{}
+	report := cli.AgentStateReport{TaskID: "abc123", ExecutionID: executionID, Activity: store.ActivityError, Event: "OnError"}
+	if err := cli.AgentState(s, report, notifier, notifier); err != nil {
+		t.Fatal(err)
+	}
+	if len(notifier.calls) != 0 {
+		t.Fatalf("an eval's agent notified %+v", notifier.calls)
+	}
+}
+
 func TestAgentState_UserInputRequiredMarksParentWaiting(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

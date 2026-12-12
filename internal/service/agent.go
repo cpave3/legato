@@ -1521,6 +1521,7 @@ func (a *agentService) ListAgents(ctx context.Context) ([]AgentSession, error) {
 	if err != nil {
 		return nil, err
 	}
+	sessions = withoutShadowReviewers(sessions)
 
 	// Query live pane commands; fall back to DB values on error.
 	liveCmds, _ := a.tmux.PaneCommands()

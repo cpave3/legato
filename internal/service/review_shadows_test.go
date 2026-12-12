@@ -407,3 +407,37 @@ func TestAPanickingShadowModuleFailsItsPassWithoutCrashing(t *testing.T) {
 		t.Fatalf("active = %d, %v", n, err)
 	}
 }
+
+// A shadow pass whose reviewer exited without submitting is failed by the
+// watch (LEG-1092), so it holds no place and its variant's next pass is not
+// busy; one whose reviewer runs, and one still starting, are left alone.
+func TestAShadowPassWhoseReviewerExitedIsFailedByTheWatch(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newReviewShadowFixture(t)
+	f.shadows.PassStarted(ctx, f.start(1, 0, "h1"))
+	p := f.pass(t, "scoped", 1)
+	now := time.Now().UTC()
+	if err := f.db.CreateExecution(ctx, store.Execution{ID: p.ExecutionID, Kind: store.ExecutionInteractive, Status: store.ExecutionRunning, StartedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.shadows.Watch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.pass(t, "scoped", 1); got.State != store.ReviewShadowReviewing {
+		t.Fatalf("a live reviewer's pass = %+v", got)
+	}
+	if err := f.db.TerminalizeExecution(ctx, p.ExecutionID, store.ExecutionLost); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.shadows.Watch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.pass(t, "scoped", 1); got.State != store.ReviewShadowFailed || got.Reason != ReviewShadowFailedReviewerExited {
+		t.Fatalf("an exited reviewer's pass = %+v", got)
+	}
+	f.shadows.PassStarted(ctx, f.start(2, 1, "h2"))
+	if got := f.pass(t, "scoped", 2); got.State != store.ReviewShadowReviewing || got.BaselinePass != 0 {
+		t.Fatalf("pass 2 = %+v; want it reviewing in full", got)
+	}
+}

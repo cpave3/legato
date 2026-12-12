@@ -115,7 +115,7 @@ func startReviewEngine(deps integrationDeps) *reviewEngine {
 	if !ok {
 		return engine
 	}
-	shadows := reviewShadowsFor(deps.cfg, deps.db)
+	shadows := reviewShadowsFor(deps.cfg, deps.db, agents)
 	opts := workerReviewPassOptions(deps.cfg, deps.db, service.ReviewPassOptions{
 		Agents: agents, Bus: deps.bus,
 		GitHub:   learningPublisher(deps.db, service.NewReviewPublisher(deps.approvals.channels, deps.cfg.ReviewPasses.GitHubCredential)),
@@ -150,6 +150,7 @@ func startReviewEngine(deps integrationDeps) *reviewEngine {
 				// Shadow passes start only where the engine runs: those
 				// an earlier holder left are failed before any of ours.
 				swept.Do(func() { sweepReviewShadows(ctx, shadows) })
+				watchReviewShadows(ctx, shadows)
 			}
 			reviews.Tick(ctx)
 		}
