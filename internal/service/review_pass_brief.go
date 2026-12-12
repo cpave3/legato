@@ -87,14 +87,16 @@ func (s *ReviewPassService) promptInput(ctx context.Context, l ReviewLoop, pass 
 		}
 	}
 	// A later pass reviews what changed since its baseline, recorded when
-	// it started (legato-v1: the last posted pass); with none, in full.
-	since, err := s.passBaseline(ctx, l.TaskID, pass)
+	// it started (legato-v1: the last posted pass); with none, or widened,
+	// in full.
+	since, widening, err := s.passBaseline(ctx, l.TaskID, pass)
 	if err != nil {
 		return ReviewPromptInput{}, err
 	}
 	in := ReviewPromptInput{
 		ReviewStageInput: ReviewStageInput{Loop: l, Pass: pass, Layers: prs, Settings: settings},
-		Baseline:         ReviewBaseline{Pass: since},
+		Baseline:         since,
+		Widening:         widening,
 		Rebases:          rebases,
 		Task:             task,
 		Overlay:          s.opts.Overlay != nil && s.opts.Overlay(),
@@ -105,22 +107,27 @@ func (s *ReviewPassService) promptInput(ctx context.Context, l ReviewLoop, pass 
 	if card, run := reviewRunCard(ctx, s.db, l.TaskID); card != nil {
 		in.Card, in.Run = card, run.RunID
 	}
-	if since > 0 {
-		in.Earlier, err = s.earlierPasses(ctx, l.TaskID, pass, since)
+	if since.Pass > 0 || widening.Full {
+		// A widened pass is reviewed in full, but its reviewer still rules
+		// on what earlier passes left open.
+		in.Earlier, err = s.earlierPasses(ctx, l.TaskID, pass, since.Pass)
 	}
 	return in, err
 }
 
-// earlierPasses is what earlier passes left for a pass with a baseline
-// (since): the heads it pinned, the open comments, and the blocking
-// findings still open with the author's answers.
+// earlierPasses is what earlier passes left for a later pass: the heads its
+// baseline (since) pinned, none with no baseline (a widened pass), the
+// open comments, and the blocking findings still open with the author's
+// answers.
 func (s *ReviewPassService) earlierPasses(ctx context.Context, taskID string, pass, since int) (ReviewEarlier, error) {
 	var e ReviewEarlier
-	heads, err := s.db.ListHandoffReviewPRs(ctx, taskID, since)
-	if err != nil {
-		return e, err
+	if since > 0 {
+		heads, err := s.db.ListHandoffReviewPRs(ctx, taskID, since)
+		if err != nil {
+			return e, err
+		}
+		e.Heads = heads
 	}
-	e.Heads = heads
 	// The comments are context: a brief without them is still a brief.
 	if items, err := s.db.ListHandoffReviewItems(ctx, taskID); err == nil {
 		for _, item := range items {

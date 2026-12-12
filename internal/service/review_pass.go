@@ -230,6 +230,10 @@ type ReviewPassOptions struct {
 	// is review_passes.preset (ReviewPresetCatalog.Resolve). Nil knows
 	// the built-in presets only.
 	Presets func(ctx context.Context, name string) (ResolvedReviewPreset, error)
+	// SkillHash hashes the files of a pass's reviewer skill, for its
+	// configuration fingerprint (ReviewSkillHash): "" for a skill not on
+	// this machine. Nil records no hash.
+	SkillHash func(ctx context.Context, settings ReviewPassSettings) (string, error)
 }
 
 // ReviewPassService is the review-pass engine. For each review loop its
@@ -769,15 +773,15 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 		return s.stuck(ctx, l, loop, "Legato could not start the review pass: "+err.Error())
 	}
 	record.BaselinePass = &baseline.Pass
-	// The file list marks what changed since the baseline pass's pins; a
-	// preset with no File annotators (legato-v1) lists no files.
-	var baselineLayers []store.HandoffReviewPR
-	if baseline.Pass > 0 && len(preset.Modules(ReviewFileAnnotatorsStage)) > 0 {
-		if baselineLayers, err = s.db.ListHandoffReviewPRs(ctx, l.TaskID, baseline.Pass); err != nil {
-			return s.stuck(ctx, l, loop, "Legato could not start the review pass: "+err.Error())
-		}
+	fingerprint := s.configFingerprint(ctx, preset, settings)
+	if record.ConfigFingerprint, err = encodeConfigFingerprint(fingerprint); err != nil {
+		return err
 	}
-	plan, err := planReviewPass(ctx, preset, in, baseline, baselineLayers)
+	widen, err := s.wideningInput(ctx, in, baseline, fingerprint)
+	if err != nil {
+		return s.stuck(ctx, l, loop, "Legato could not start the review pass: "+err.Error())
+	}
+	plan, err := planReviewPass(ctx, preset, widen)
 	if err != nil {
 		return s.stuck(ctx, l, loop, "Legato could not start the review pass: "+err.Error())
 	}

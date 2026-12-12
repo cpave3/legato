@@ -23,11 +23,18 @@ func v1Header(in ReviewPromptInput) string {
 }
 
 // v1Role says what the reviewer reviews: everything, or what changed
-// since the baseline; and that it only looks.
+// since the baseline; on a widened pass, everything and why; and that it
+// only looks.
 func v1Role(in ReviewPromptInput) string {
 	var b strings.Builder
 	b.WriteString("You are the reviewer of " + in.Subject + ". ")
-	if in.Baseline.Pass == 0 {
+	if widened(in) {
+		b.WriteString("This is a later pass, but Legato widened it to review in full: " + in.Widening.Reason + ". Review the whole stack, every pull request in full, each against its own base")
+		if len(in.Earlier.Open) > 0 {
+			b.WriteString(", and rule on the earlier blocking findings listed below")
+		}
+		b.WriteString(". ")
+	} else if in.Baseline.Pass == 0 {
 		b.WriteString("Review the whole stack, every pull request in full, each against its own base. ")
 	} else {
 		fmt.Fprintf(&b, "This is a later pass: review what changed since pass %d, and rule on the earlier blocking findings listed below. Earlier passes reviewed the rest; do not review it again. ", in.Baseline.Pass)
@@ -86,9 +93,16 @@ func v1Task(in ReviewPromptInput) string {
 
 // v1SinceLastPass gives, on a pass with a baseline, the heads the baseline
 // pinned for a diff since, the open comments as context, and the earlier
-// blocking findings to rule on.
+// blocking findings to rule on; on a widened pass, reviewed in full, the
+// comments and the findings only.
 func v1SinceLastPass(in ReviewPromptInput) string {
 	since := in.Baseline.Pass
+	if widened(in) {
+		var b strings.Builder
+		v1Comments(&b, in.Earlier)
+		v1OpenFindings(&b, in.Earlier)
+		return strings.TrimPrefix(b.String(), "\n")
+	}
 	if since == 0 {
 		return ""
 	}
@@ -135,10 +149,10 @@ func v1OpenFindings(b *strings.Builder, e ReviewEarlier) {
 	b.WriteString("\n")
 }
 
-// v1Rebase tells, on a pass with a baseline, what the push since the
-// approval did to each layer that moved (rebaseBrief).
+// v1Rebase tells, on a later pass (with a baseline, or widened), what the
+// push since the approval did to each layer that moved (rebaseBrief).
 func v1Rebase(in ReviewPromptInput) string {
-	if in.Baseline.Pass == 0 {
+	if in.Baseline.Pass == 0 && !widened(in) {
 		return ""
 	}
 	var b strings.Builder
@@ -152,6 +166,9 @@ const v1Place = "Give each the pull request's number, a one-line title, a body, 
 // v1WhatToDo gives the steps: review with the skill, turn problems into
 // findings, rule on earlier ones on a later pass, and call submit_review.
 func v1WhatToDo(in ReviewPromptInput) string {
+	if widened(in) {
+		return v1WidenedPassSteps(in.Settings, len(in.Earlier.Open) > 0)
+	}
 	if in.Baseline.Pass == 0 {
 		return v1FirstPassSteps(in.Settings)
 	}
@@ -179,9 +196,44 @@ func v1LaterPassSteps(settings ReviewPassSettings, since int) string {
 		fmt.Fprintf(&b, " If you use the %s skill, point it at that diff only.", reviewSkillName(settings))
 	}
 	b.WriteString("\n")
-	b.WriteString("2. Rule on every earlier blocking finding listed above, each with a reason: `resolved` when it was fixed (say how) or you accept the author's answer (say why), `open` when it was not (say why). Legato refuses a ruling with no reason. Accept an answer that a finding is below the bar, or is a follow-up outside this task, when that is so.\n")
+	b.WriteString("2. " + v1Rule + "\n")
 	fmt.Fprintf(&b, "3. Turn each new problem into a finding. A new `blocking` finding must meet the bar above and be on what changed since pass %d in the pull request's own diff: its place on a line that changed since then and that the pull request changes against its base. After a rebase, lines that came from the base changed too, but they are not the pull request's. A problem elsewhere is a `nit`, a follow-up for another change, unless it is critical: then give `critical` with why it cannot wait. Legato refuses a new blocking finding that is neither. "+v1Place+"\n", since)
 	b.WriteString("4. Call the `submit_review` tool from the legato MCP server with your summary, findings and rulings. If it lists problems, fix them and call it again.\n")
+	return b.String()
+}
+
+// v1Rule is how the reviewer rules on the earlier blocking findings.
+const v1Rule = "Rule on every earlier blocking finding listed above, each with a reason: `resolved` when it was fixed (say how) or you accept the author's answer (say why), `open` when it was not (say why). Legato refuses a ruling with no reason. Accept an answer that a finding is below the bar, or is a follow-up outside this task, when that is so."
+
+// widened says a later pass was widened to review in full (LEG-1082):
+// its effective baseline is none (reviewedSince). legato-v1 has no
+// Widening modules, so its passes never are.
+func widened(in ReviewPromptInput) bool { return in.Widening.Full && in.Baseline.Pass == 0 }
+
+// v1WidenedPassSteps are a widened pass's steps: a first pass's review in
+// full, with rulings on the earlier blocking findings still open.
+func v1WidenedPassSteps(settings ReviewPassSettings, open bool) string {
+	var b strings.Builder
+	b.WriteString("## What to do\n\n")
+	n := 1
+	step := func(text string) {
+		fmt.Fprintf(&b, "%d. %s\n", n, text)
+		n++
+	}
+	if settings.Skill != "" {
+		step(fmt.Sprintf("Review these pull requests in full with the %s skill.", reviewSkillName(settings)))
+	} else {
+		step("Review these pull requests in full.")
+	}
+	if open {
+		step(v1Rule)
+	}
+	step("Turn each problem into a finding: `blocking` when it meets the bar above, `nit` otherwise. " + v1Place)
+	if open {
+		step("Call the `submit_review` tool from the legato MCP server with your summary, findings and rulings. If it lists problems, fix them and call it again.")
+	} else {
+		step("Call the `submit_review` tool from the legato MCP server with your summary and findings. If it lists problems, fix them and call it again.")
+	}
 	return b.String()
 }
 
