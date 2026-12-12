@@ -97,6 +97,25 @@ describe("WorkflowRunPage review loop", () => {
     expect(fetchGiven).toHaveBeenCalledWith("", "rl-0123456789ab", 2)
   })
 
+  it("reads an unfinished pass's manifest again when it is opened again, and keeps a finished one's", async () => {
+    let refused = false
+    fetchGiven.mockImplementation((_: string, loop: string, pass: number) => Promise.resolve({ loop_id: loop, pass, state: pass === 1 ? "posted" : "reviewing", preset: "legato-v1", baseline_pass: 0,
+      manifest: { refused: pass === 2 && refused ? ["shape"] : [] }, prompt: pass === 2 && !refused ? null : `Review pass ${pass}.` }))
+    show({ ...watching, passes: [{ pass: 1, state: "posted", given: true }, { pass: 2, state: "reviewing", given: true }] })
+    const passes = within(within(now()).getByRole("list", { name: "Passes" })).getAllByRole("listitem")
+    const toggle = async (item: HTMLElement, pass: number) => { await click(within(item).getByRole("button", { name: `What this pass was given: pass ${pass}` })) }
+    for (const [i, item] of passes.entries()) {
+      await toggle(item, i + 1)
+      await within(item).findByRole("region", { name: `Pass ${i + 1} prompt` })
+    }
+    expect(within(passes[1]).getByRole("region", { name: "Pass 2 prompt" }).textContent).toContain("Not recorded yet")
+    refused = true
+    for (const [i, item] of passes.entries()) { await toggle(item, i + 1); await toggle(item, i + 1) }
+    expect((await within(passes[1]).findByText("Review pass 2.")).textContent).toBe("Review pass 2.")
+    expect(within(passes[1]).getByRole("region", { name: "Pass 2 manifest" }).textContent).toContain('"shape"')
+    expect(fetchGiven.mock.calls.filter(call => call[2] === 1)).toHaveLength(1)
+  })
+
   it("notes on a layer the checks its base fails too", () => {
     show({ ...watching, layers: [{ ...layers[1], status: pull("ready", { notes: ["Also failing on main: docs, e2e"] }) }] })
     const prs = within(within(now()).getByRole("list", { name: "Pull requests" })).getAllByRole("listitem")

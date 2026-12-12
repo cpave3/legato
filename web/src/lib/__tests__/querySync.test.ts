@@ -25,9 +25,18 @@ describe("invalidationsFor", () => {
       { queryKey: [base, "review-queue", false], exact: true },
       { queryKey: [base, "review-queue", true], exact: true },
       { queryKey: [base, "review-brief"], exact: false },
+      { queryKey: [base, "review-pass-given"], exact: false },
       { queryKey: [base, "plans"], exact: true },
       { queryKey: [base, "designs"], exact: true },
     ])
+  })
+
+  it("reads what a review pass was given again wherever a run's details are read again (LEG-1076)", () => {
+    const given = { queryKey: [base, "review-pass-given"], exact: false }
+    for (const message of [{ type: "workflow_changed", workflow_run_id: "wr-1", kind: "review_loop" }, { type: "attention_changed" }, { type: "pr_status_changed" }, { type: "work_items_changed" }] as WSMessage[]) {
+      expect(keysOf(message)).toContainEqual(given)
+    }
+    expect(keysOf({ type: "workflow_changed", kind: "definitions" })).not.toContainEqual(given)
   })
 
   it("refreshes every page that shows where a pull request stands when that changes", () => {
@@ -101,6 +110,7 @@ describe("invalidationsFor", () => {
       { queryKey: [base, "board"], exact: false },
       { queryKey: [base, "attention", "rail"], exact: true },
       { queryKey: [base, "workflow-run"], exact: false },
+      { queryKey: [base, "review-pass-given"], exact: false },
       { queryKey: [base, "navigation-summary"], exact: true },
       { queryKey: [base, "shipping"], exact: true },
     ])

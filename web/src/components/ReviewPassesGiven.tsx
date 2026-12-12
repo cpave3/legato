@@ -31,10 +31,16 @@ export function PresetLine({ preset, digest }: { preset?: string; digest?: strin
   return <p>Preset: <span className="text-lw-text">{preset}</span>{digest && <> <span className="font-lw-mono text-xs" title={digest}>{shortDigest(digest)}</span></>}</p>
 }
 
-// Given is a pass's manifest and prompt, read when opened.
+// The states after which a pass's manifest and prompt no longer change.
+const FINISHED_PASS = new Set(["posted", "discarded", "unable"])
+
+// Given is a pass's manifest and prompt, read when opened. A pass that has
+// not finished still gains refusals, dropped findings and its prompt, so
+// opening it again reads it again; a finished one is kept.
 function Given({ loopId, pass, id }: { loopId: string; pass: number; id: string }) {
   const { baseUrl } = useServer()
-  const { data, error, isPending } = useQuery({ queryKey: queryKeys.reviewPassGiven(baseUrl, loopId, pass), queryFn: () => fetchReviewPassGiven(baseUrl, loopId, pass) })
+  const { data, error, isPending } = useQuery({ queryKey: queryKeys.reviewPassGiven(baseUrl, loopId, pass), queryFn: () => fetchReviewPassGiven(baseUrl, loopId, pass),
+    staleTime: query => FINISHED_PASS.has(query.state.data?.state ?? "") ? Infinity : 0 })
   const block = "mt-1 max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-md border border-lw-line bg-lw-ground p-2 font-lw-mono text-xs text-lw-text"
   if (error) return <p id={id} role="alert" className="text-lw-error">Could not read pass {pass}: {error instanceof Error ? error.message : String(error)}</p>
   if (isPending || !data) return <p id={id} role="status">Reading pass {pass}…</p>

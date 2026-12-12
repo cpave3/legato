@@ -60,6 +60,7 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
       // A run's review loop waits on the operator or on its agent
       // author as the rail says (LEG-543): an open run reads it again.
       prefix([baseUrl, "workflow-run"])
+      prefix([baseUrl, "review-pass-given"])
       exact(queryKeys.navigationSummary(baseUrl))
       // A loop's author waiting on the operator is on the Shipping page.
       exact(queryKeys.shipping(baseUrl))
@@ -96,6 +97,9 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
         exact(queryKeys.reviewQueue(baseUrl, false))
         exact(queryKeys.reviewQueue(baseUrl, true))
         prefix([baseUrl, "review-brief"])
+        // What an open pass was given grows while it runs (refusals,
+        // dropped findings, its prompt), and the event names no loop.
+        prefix([baseUrl, "review-pass-given"])
         // A gate that waits, or no longer waits, on a plan or a design
         // moves it on the Plans or Designs page.
         exact(queryKeys.plans(baseUrl))
@@ -125,6 +129,7 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
       prefix([baseUrl, "task"])
       exact(queryKeys.shipping(baseUrl))
       prefix([baseUrl, "workflow-run"])
+      prefix([baseUrl, "review-pass-given"])
       exact(queryKeys.reviewQueue(baseUrl, false))
       exact(queryKeys.reviewQueue(baseUrl, true))
       prefix([baseUrl, "review-tour"])
@@ -167,6 +172,7 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
       prefix([baseUrl, "workflow-stats"])
       prefix([baseUrl, "workflow-runs-of"])
       prefix([baseUrl, "workflow-run"])
+      prefix([baseUrl, "review-pass-given"])
       exact(queryKeys.navigationSummary(baseUrl))
       break
     case "eval_scores_changed":
