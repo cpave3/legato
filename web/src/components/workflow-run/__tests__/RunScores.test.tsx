@@ -3,18 +3,18 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { createQueryClient } from "../../../lib/query"
 import { invalidationsFor } from "../../../lib/querySync"
-import type { EvalScore, RunScores } from "../../../lib/evalScores"
+import type { EvalScore, ReviewFinding, RunScores } from "../../../lib/evalScores"
 import { RunScoresCard } from "../RunScores"
 
 // LEG-915: the run page's Scores card, each score with its reason, coverage
 // and evidence, and the operator's human score as a segmented control of
 // the scorer's labels.
 
-const { fetchRunScores, setHumanScore } = vi.hoisted(() => ({ fetchRunScores: vi.fn(), setHumanScore: vi.fn() }))
-vi.mock("../../../lib/evalScores", async original => ({ ...(await original<object>()), fetchRunScores, setHumanScore }))
+const { fetchRunScores, setHumanScore, markFinding } = vi.hoisted(() => ({ fetchRunScores: vi.fn(), setHumanScore: vi.fn(), markFinding: vi.fn() }))
+vi.mock("../../../lib/evalScores", async original => ({ ...(await original<object>()), fetchRunScores, setHumanScore, markFinding }))
 vi.mock("../../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
 
-afterEach(() => { cleanup(); fetchRunScores.mockReset(); setHumanScore.mockReset() })
+afterEach(() => { cleanup(); fetchRunScores.mockReset(); setHumanScore.mockReset(); markFinding.mockReset() })
 
 const NOW = Date.parse("2026-12-07T12:00:00Z")
 
@@ -26,6 +26,13 @@ const score = (extra: Partial<EvalScore>): EvalScore => ({
 
 const operator = (extra: Partial<EvalScore> = {}) => score({ id: 9, scorer: "operator", kind: "human", type: "label", status: "pending", value: null, pass: null,
   reason: "awaiting_human", choices: ["good", "mixed", "bad"], ...extra })
+
+const finding = (index: number, title: string, mark?: "real" | "false"): ReviewFinding => ({
+  step_path: "review/0/pass", effect: "github.pr.review:1:m1", index, digest: `sha256:${index}`, pr: 1, title, path: "main.go", line: 10 + index, ...(mark ? { mark } : {}),
+})
+
+const precision = (extra: Partial<EvalScore> = {}) => score({ id: 20, scorer: "precision", kind: "human", type: "ratio", status: "pending", value: null, pass: null,
+  reason: "awaiting_human", marks_findings: true, findings: [finding(0, "nil map", "real"), finding(1, "race")], ...extra })
 
 const scores = (...list: EvalScore[]): RunScores => ({ run_id: "wr-1", scores: list })
 
@@ -118,5 +125,39 @@ describe("the Scores card", () => {
     const { container } = render(<QueryClientProvider client={createQueryClient()}><RunScoresCard runId="wr-1" now={NOW} /></QueryClientProvider>)
     await waitFor(() => expect(fetchRunScores).toHaveBeenCalled())
     expect(container.textContent).toBe("")
+  })
+
+  it("lists a precision scorer's captured findings for the operator to mark real or false", async () => {
+    fetchRunScores.mockResolvedValueOnce(scores(precision()))
+    const client = show()
+    const item = await screen.findByRole("listitem", { name: "precision" })
+    expect(item.textContent).toContain("1 of 2 findings marked")
+    expect(item.textContent).toContain("Waiting for your marks")
+    expect(item.textContent).toContain("main.go:11")
+    const marked = within(item).getByRole("group", { name: "Your mark for nil map" })
+    expect(within(marked).getAllByRole("button").map(b => [b.textContent, b.getAttribute("aria-pressed")])).toEqual([["Real", "true"], ["False", "false"]])
+
+    markFinding.mockResolvedValue({ ...finding(1, "race"), mark: "false" })
+    fireEvent.click(within(within(item).getByRole("group", { name: "Your mark for race" })).getByRole("button", { name: "False" }))
+    await waitFor(() => expect(markFinding).toHaveBeenCalledWith("", "wr-1", { step_path: "review/0/pass", effect: "github.pr.review:1:m1", index: 1, digest: "sha256:1", mark: "false" }))
+    await waitFor(() => expect(within(row("precision")).getByRole("group", { name: "Your mark for race" }).querySelector("[aria-pressed=true]")?.textContent).toBe("False"))
+
+    // Every finding marked: the scores event brings the precision.
+    fetchRunScores.mockResolvedValueOnce(scores(precision({ status: "scored", value: 0.5, pass: true, reason: "1 of 2 findings marked real", by: "human",
+      findings: [finding(0, "nil map", "real"), finding(1, "race", "false")], history: [{ choice: "", pass: true, value: 1, scored_ms: NOW - 60_000, superseded_at_ms: NOW - 30_000 }] })))
+    told(client)
+    await waitFor(() => expect(row("precision").textContent).toContain("50%"))
+    expect(row("precision").textContent).toContain("Pass")
+    expect(row("precision").textContent).toMatch(/Earlier.*100%/)
+    expect(row("precision").textContent).not.toContain("no longer declares")
+  })
+
+  it("says why a finding could not be marked, and when none was captured", async () => {
+    fetchRunScores.mockResolvedValue(scores(precision(), precision({ id: 21, scorer: "post-precision", status: "unknown", reason: "no_findings", findings: [] })))
+    markFinding.mockRejectedValue(new Error("finding 1 was captured again since it was read"))
+    show()
+    fireEvent.click(within(await screen.findByRole("group", { name: "Your mark for race" })).getByRole("button", { name: "Real" }))
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not mark the finding: finding 1 was captured again since it was read.")
+    expect(row("post-precision").textContent).toContain("No review findings were captured")
   })
 })

@@ -49,9 +49,32 @@ export type EvalScore = {
   choice?: string
   stale?: boolean
   history?: HumanScoreEntry[]
+  // A precision scorer (LEG-1090): a human ratio scorer the operator scores
+  // by marking each captured review finding in its scope real or false.
+  marks_findings?: boolean
+  findings?: ReviewFinding[]
 }
 
-export type HumanScoreEntry = { choice: string; label?: string; pass: boolean | null; scored_ms: number; superseded_at_ms: number }
+// value is a precision score's, a share; a choice has none.
+export type HumanScoreEntry = { choice: string; label?: string; pass: boolean | null; value?: number; scored_ms: number; superseded_at_ms: number }
+
+// ReviewFinding is one finding a trial's review captured, with the
+// operator's mark (none while unmarked). step_path, effect and index name
+// it; digest is the finding as captured.
+export type FindingMarkValue = "real" | "false"
+export type ReviewFinding = {
+  step_path: string
+  effect: string
+  index: number
+  digest: string
+  pr?: number
+  title: string
+  body?: string
+  path?: string
+  line?: number
+  start_line?: number
+  mark?: FindingMarkValue | string
+}
 
 export type RunScores = { run_id: string; scores: EvalScore[] }
 
@@ -67,3 +90,13 @@ export const setHumanScore = (baseUrl: string, runId: string, score: HumanScore)
   apiFetch(baseUrl, `/api/workflow-runs/${encodeURIComponent(runId)}/scores/human`, {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(score),
   }).then(response => okJSON<EvalScore>(response))
+
+// FindingMark is the operator's mark of one captured review finding (PUT
+// /api/workflow-runs/{run_id}/scores/findings; only the operator's web token
+// may set one). digest refuses a finding captured again since it was read.
+export type FindingMark = { step_path: string; effect: string; index: number; digest?: string; mark: FindingMarkValue }
+
+export const markFinding = (baseUrl: string, runId: string, mark: FindingMark) =>
+  apiFetch(baseUrl, `/api/workflow-runs/${encodeURIComponent(runId)}/scores/findings`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(mark),
+  }).then(response => okJSON<ReviewFinding>(response))

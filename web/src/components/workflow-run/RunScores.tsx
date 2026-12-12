@@ -16,6 +16,7 @@ import { cn } from "../../lib/utils"
 import { ago } from "../../lib/workflowView"
 import { Chip, type ChipTone } from "../ui/Chip"
 import { DockCard } from "../workflow-canvas/DockCard"
+import { FindingMarks } from "./FindingMarks"
 import { cardTitle } from "../workflow-canvas/canvasStyles"
 
 // reasonWords are the reasons a score gives in a code, in words.
@@ -25,6 +26,7 @@ const reasonWords: Record<string, string> = {
   awaiting_model: "Waiting for its judge",
   awaiting_skill_check: "Waiting for its check script",
   step_not_run: "The step did not run",
+  no_findings: "No review findings were captured",
   "set by the operator": "Set by you",
 }
 
@@ -64,7 +66,7 @@ const agoWords = (ms: number, now: number) => {
 function Earlier({ history, now }: { history: HumanScoreEntry[]; now: number }) {
   if (history.length === 0) return null
   return <p className="m-0 text-lw-text-2">
-    Earlier: {history.map((entry, i) => <span key={entry.superseded_at_ms + ":" + i}>{i > 0 && ", "}<span className="text-lw-text">{entry.choice}</span> <span title={new Date(entry.scored_ms).toLocaleString()}>{agoWords(entry.scored_ms, now)}</span></span>)}
+    Earlier: {history.map((entry, i) => <span key={entry.superseded_at_ms + ":" + i}>{i > 0 && ", "}<span className="text-lw-text">{entry.choice || (entry.value != null ? `${Math.round(entry.value * 100)}%` : "")}</span> <span title={new Date(entry.scored_ms).toLocaleString()}>{agoWords(entry.scored_ms, now)}</span></span>)}
   </p>
 }
 
@@ -89,11 +91,18 @@ function evidenceText(evidence: Record<string, unknown>): [string, string][] {
   return Object.entries(evidence).filter(([key, value]) => key !== "run" && value !== null && value !== "").map(([key, value]) => [key, String(value)])
 }
 
+// reasonText is a score's reason in words; a precision scorer waits for
+// marks, not a choice.
+function reasonText(score: EvalScore): string {
+  if (score.marks_findings && score.reason === "awaiting_human") return "Waiting for your marks"
+  return reasonWords[score.reason] ?? score.reason
+}
+
 function ScoreRow({ score, now, busy, error, onChoose }: { score: EvalScore; now: number; busy: boolean; error: string | null; onChoose: (label: string) => void }) {
   const human = score.kind === "human"
   const coverage = Object.entries(score.coverage ?? {})
   const evidence = evidenceText(score.evidence ?? {})
-  const reason = reasonWords[score.reason] ?? score.reason
+  const reason = reasonText(score)
   return <li aria-label={score.scorer} className="space-y-1.5 px-3 py-2.5 text-body-dense">
     <div className="flex flex-wrap items-center gap-2">
       <span className="font-medium text-lw-text">{score.scorer}</span>
@@ -108,7 +117,7 @@ function ScoreRow({ score, now, busy, error, onChoose }: { score: EvalScore; now
     {evidence.length > 0 && <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">
       {evidence.map(([key, value]) => <Pair key={key} label={`Evidence: ${key}`}>{key === "url" ? <a className="text-lw-link underline" href={value} target="_blank" rel="noreferrer">{value}</a> : <span className="font-lw-mono">{value}</span>}</Pair>)}
     </dl>}
-    {human && <HumanControl score={score} busy={busy} onChoose={onChoose} />}
+    {human && (score.marks_findings ? score.status !== "unknown" && <FindingMarks score={score} runId={score.run_id} /> : <HumanControl score={score} busy={busy} onChoose={onChoose} />)}
     {human && <Earlier history={score.history ?? []} now={now} />}
     {error && <p role="alert" className="m-0 text-lw-error">{error}</p>}
   </li>
