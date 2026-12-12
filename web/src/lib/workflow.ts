@@ -62,10 +62,23 @@ export type ReviewStewardView = { held:boolean; last_wake?:string; last_wake_at?
 export type ReviewAuthorAway = { since:string; why?:string }
 export type ReviewLoopFix = { at:string; text:string }
 export type ReviewLoopAction = "another_pass"|"message"|"end"|"stop_watching"|"watch_again"
+// A pass of a loop: the head it reviewed, its verdict and what it found.
+// head is the review checkout's (a stack's top), heads each pull request's
+// head the pass pinned, by number. digest is the review preset's digest it
+// ran under, preset_changed how that differs from its baseline pass's (the
+// module versions that changed, when its manifest names them), and given
+// that it has a manifest and prompt to open (LEG-1076).
+export type ReviewPresetChange = { from:string; modules?:{ stage:string; module:string; from:number; to:number }[] }
+export type ReviewRunPass = { pass: number; state: string; verdict?: string; head?: string; heads?: Record<string, string>; findings?: number; blocking?: number; started_at?: string; ended_at?: string; digest?: string; preset_changed?: ReviewPresetChange; given?: boolean }
+// What a pass was given (GET /api/review-loops/{loop}/passes/{n}): its
+// manifest, null on a pass from before manifests, and its reviewer's
+// prompt, null until written.
+export type ReviewPassGiven = { loop_id:string; pass:number; state:string; preset:string; digest?:string; baseline_pass:number; manifest:Record<string,unknown> | null; prompt:string | null }
+export const fetchReviewPassGiven=(baseUrl:string,loopId:string,pass:number)=>apiFetch(baseUrl,`/api/review-loops/${encodeURIComponent(loopId)}/passes/${pass}`).then(decode<ReviewPassGiven>)
 export type ReviewRunDetails = { phase:string; pass:number; summary:string; blocking_open:number; reason?:string; needs_you?:boolean; reviews:{pass:number;pr:number;url:string}[] | null
   loop_id?:string; outcome?:string; reviewer?:string; reviewer_model?:string; findings?:{total:number;blocking:number;nits:number;open:number}; layers?:ReviewRunLayer[]
   steward?:ReviewStewardView; approval_stands?:string; actions?:ReviewLoopAction[]; author_task?:string; author_left_running?:boolean
-  author_away?:ReviewAuthorAway; fixes?:ReviewLoopFix[] }
+  author_away?:ReviewAuthorAway; fixes?:ReviewLoopFix[]; preset?:string; preset_digest?:string; passes?:ReviewRunPass[] }
 // work is the run's work item, with the decisions of it that are this run's:
 // what says whether the run needs the operator (an older server sends none).
 // graph is the workflow graph of the run's own copy of its definition;

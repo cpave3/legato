@@ -10,11 +10,11 @@ import { pull } from "../../lib/__tests__/fixtures/pullStatuses"
 // The run page's review loop and its steward (spec LEG-559 stories 11–13,
 // 20, 23; AC 20, 34, 36, 39; LEG-594).
 
-const { fetchRun, anotherPass, stepAction, stopAgent } = vi.hoisted(() => ({ fetchRun: vi.fn(), anotherPass: vi.fn(), stepAction: vi.fn(), stopAgent: vi.fn() }))
+const { fetchRun, anotherPass, stepAction, stopAgent, fetchGiven } = vi.hoisted(() => ({ fetchRun: vi.fn(), anotherPass: vi.fn(), stepAction: vi.fn(), stopAgent: vi.fn(), fetchGiven: vi.fn() }))
 
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
 vi.mock("../../hooks/useNow", () => ({ useNow: () => Date.parse("2026-11-26T10:00:00Z") }))
-vi.mock("../../lib/workflow", async importOriginal => ({ ...(await importOriginal<typeof import("../../lib/workflow")>()), fetchWorkflowRun: fetchRun, anotherReviewPass: anotherPass, workflowStepAction: stepAction, stopTaskAgent: stopAgent }))
+vi.mock("../../lib/workflow", async importOriginal => ({ ...(await importOriginal<typeof import("../../lib/workflow")>()), fetchWorkflowRun: fetchRun, anotherReviewPass: anotherPass, workflowStepAction: stepAction, stopTaskAgent: stopAgent, fetchReviewPassGiven: fetchGiven }))
 
 const run = { id: "wr-1", workflow_name: "review-loop", workflow_title: "Review loop on acme/widget", definition_source: "builtin:review-loop", definition_digest: "d", inputs_json: '{"repo":"acme/widget"}', created_at: "2026-11-26T09:00:00Z", started_at: "2026-11-26T09:00:00Z" }
 const stepRun = (path: string, step_order: number, title: string, executor_type: string, status: string, extra = {}) => ({ run_id: "wr-1", step_id: path.split("/").pop()!, path, step_order, title, executor_type, definition_json: "{}", resolved_inputs_json: "{}", outputs_json: "{}", status, latest_attempt: status === "pending" ? 0 : 1, ...extra })
@@ -43,7 +43,7 @@ const now = () => screen.getByRole("region", { name: "Now" })
 const click = async (button: HTMLElement) => { await act(async () => { fireEvent.click(button) }) }
 
 describe("WorkflowRunPage review loop", () => {
-  beforeEach(() => { cleanup(); fetchRun.mockReset(); anotherPass.mockReset(); stepAction.mockReset(); stopAgent.mockReset(); stepAction.mockResolvedValue({}); stopAgent.mockResolvedValue({}) })
+  beforeEach(() => { cleanup(); fetchGiven.mockReset(); fetchRun.mockReset(); anotherPass.mockReset(); stepAction.mockReset(); stopAgent.mockReset(); stepAction.mockResolvedValue({}); stopAgent.mockResolvedValue({}) })
 
   it("shows the steward's layers, mergeability, last wake, re-entries, idle deadline and reviewer", () => {
     show(watching)
@@ -70,6 +70,31 @@ describe("WorkflowRunPage review loop", () => {
     expect(text).toContain("Waiting for the author to come back")
     expect(text).toContain("Away 5m: agent CE-7 has not bound its native endpoint")
     expect(within(within(now()).getByRole("list", { name: "What Legato put right" })).getAllByRole("listitem")[0].textContent).toBe("Resumed the author CE-7, which had been interrupted · 4m ago")
+  })
+
+  it("shows the preset and opens each pass's manifest and prompt, marking a digest that changed", async () => {
+    fetchGiven.mockImplementation((_: string, loop: string, pass: number) => Promise.resolve({ loop_id: loop, pass, state: "posted", preset: "careful", baseline_pass: pass - 1,
+      manifest: { preset: "careful", digest: `sha256:${pass}` }, prompt: `Review pass ${pass} of acme/widget.` }))
+    show({ ...watching, preset: "careful", preset_digest: "sha256:0123456789abcdef", passes: [
+      { pass: 1, state: "posted", digest: "sha256:aaaaaaaaaaaa1111", given: true },
+      { pass: 2, state: "posted", digest: "sha256:bbbbbbbbbbbb2222", given: true, preset_changed: { from: "sha256:aaaaaaaaaaaa1111", modules: [{ stage: "baseline", module: "last-posted-pass", from: 1, to: 2 }] } },
+    ] })
+    const panel = within(now())
+    expect(now().textContent).toContain("Preset: careful 0123456789ab")
+    const passes = within(panel.getByRole("list", { name: "Passes" })).getAllByRole("listitem")
+    expect(passes).toHaveLength(2)
+    expect(passes[0].textContent).not.toContain("Preset changed")
+    expect(passes[1].textContent).toContain("Preset changed since its baseline pass: last-posted-pass v1 → v2")
+
+    for (const [i, item] of passes.entries()) {
+      const button = within(item).getByRole("button", { name: `What this pass was given: pass ${i + 1}` })
+      expect(button.getAttribute("aria-expanded")).toBe("false")
+      fireEvent.click(button)
+      expect(button.getAttribute("aria-expanded")).toBe("true")
+      expect((await within(item).findByRole("region", { name: `Pass ${i + 1} prompt` })).textContent).toContain(`Review pass ${i + 1} of acme/widget.`)
+      expect(within(item).getByRole("region", { name: `Pass ${i + 1} manifest` }).textContent).toContain(`"digest": "sha256:${i + 1}"`)
+    }
+    expect(fetchGiven).toHaveBeenCalledWith("", "rl-0123456789ab", 2)
   })
 
   it("notes on a layer the checks its base fails too", () => {
