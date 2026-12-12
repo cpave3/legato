@@ -364,6 +364,11 @@ type ReviewLoopPass struct {
 	// NULL on a pass from before review presets (LEG-1066).
 	PresetDigest *string `db:"preset_digest"`
 	BaselinePass *int    `db:"baseline_pass"`
+	// Manifest is what the pass's review stages decided (JSON), and Prompt
+	// the full prompt its reviewer was given (LEG-1075). NULL on a pass
+	// from before, and Prompt until it is written.
+	Manifest *string `db:"manifest"`
+	Prompt   *string `db:"prompt"`
 }
 
 // ReviewLoopFinding is one finding of a pass, with a later pass's ruling.
@@ -1474,10 +1479,10 @@ const reviewLoopPRValues = `:loop_id, :number, :position, :branch, :base, :title
 	:author, :author_association, :author_task, :pinned_head, :clean_head, :review_id, :review_url, :claimed_at, :local_branch`
 
 const reviewLoopPassColumns = `loop_id, pass, pass_window, step_path, state, verdict, summary, reason, execution_id, reviewer_settings, checkout,
-	head_sha, pins, submission_digest, posting_started_at, attempts, attempt, started_at, ended_at, preset_digest, baseline_pass`
+	head_sha, pins, submission_digest, posting_started_at, attempts, attempt, started_at, ended_at, preset_digest, baseline_pass, manifest, prompt`
 
 const reviewLoopPassValues = `:loop_id, :pass, :pass_window, :step_path, :state, :verdict, :summary, :reason, :execution_id, :reviewer_settings, :checkout,
-	:head_sha, :pins, :submission_digest, :posting_started_at, :attempts, :attempt, :started_at, :ended_at, :preset_digest, :baseline_pass`
+	:head_sha, :pins, :submission_digest, :posting_started_at, :attempts, :attempt, :started_at, :ended_at, :preset_digest, :baseline_pass, :manifest, :prompt`
 
 const reviewLoopFindingColumns = `loop_id, id, pass, pr, severity, critical, title, body, path, line, start_line, side,
 	comment_id, status, ruled_pass, ruling`
