@@ -45,8 +45,9 @@ var legatoV1Impls = map[ReviewModuleRef]any{
 
 // BuiltinReviewModules is a registry of the built-in review modules:
 // legato-v1's, then those no built-in preset holds yet (the File annotators,
-// LEG-1081, the Widening modules of review_widening.go, LEG-1082, and the
-// capture Publisher of pure trials, LEG-1088). A new one each call, so a caller may add to it.
+// LEG-1081, the Widening modules of review_widening.go, LEG-1082, the
+// capture Publisher of pure trials, LEG-1088, and the fingerprints Baseline
+// module, LEG-1097). A new one each call, so a caller may add to it.
 func BuiltinReviewModules() *ReviewModuleRegistry {
 	r := NewReviewModuleRegistry()
 	register := func(m ReviewModule) {
@@ -70,6 +71,7 @@ func BuiltinReviewModules() *ReviewModuleRegistry {
 		register(m)
 	}
 	register(captureReviewPublisherModule()) // the pure trials' publisher (LEG-1088)
+	register(ReviewModule{Stage: ReviewBaselineStage, Name: "fingerprints", Version: 1, Deterministic: true, Impl: fingerprintsBaseline{}})
 	return r
 }
 

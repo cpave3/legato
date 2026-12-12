@@ -14,7 +14,8 @@ import (
 // records of each pull request it pins (LEG-1096): the base SHA, and each
 // file's patch ID from it to the pinned head. A checkout that is not one
 // pins no base SHA and records no fingerprints. Nothing reads either under
-// the legato-v1 preset.
+// the legato-v1 preset; the fingerprints Baseline module compares them
+// (LEG-1097).
 type ReviewFingerprinter interface {
 	// MergeBase is the merge-base of a pull request's base and its head:
 	// base is GitHub's tip of the base branch ("" when not read) and
@@ -40,14 +41,23 @@ func (s *ReviewPassService) pinBase(ctx context.Context, l ReviewLoop, dir strin
 	return sha
 }
 
-// recordFingerprints records the patch ID of every file each pinned pull
-// request changes from its base SHA, on the pass. A failure is logged and
-// the pass goes on: nothing under legato-v1 reads them, and a pull request
-// that could not be read is left out rather than failing the others.
+// recordFingerprints reads and records the fingerprints of a pass already
+// written (a carried pass's): pinFingerprints then storeFingerprints.
 func (s *ReviewPassService) recordFingerprints(ctx context.Context, l ReviewLoop, dir string, pass int, pinned []store.HandoffReviewPR) {
+	if rows, ok := s.pinFingerprints(ctx, l, dir, pass, pinned); ok {
+		s.storeFingerprints(ctx, l, pass, rows)
+	}
+}
+
+// pinFingerprints are the patch ID of every file each pinned pull request
+// changes from its base SHA, which the pass records and the Baseline stage
+// is given (LEG-1097); false when the checkout reads none. A failure is
+// logged and the pass goes on: a pull request that could not be read is
+// left out rather than failing the others.
+func (s *ReviewPassService) pinFingerprints(ctx context.Context, l ReviewLoop, dir string, pass int, pinned []store.HandoffReviewPR) ([]store.ReviewPassFingerprint, bool) {
 	fp, ok := s.opts.Checkout.(ReviewFingerprinter)
 	if !ok {
-		return
+		return nil, false
 	}
 	var rows []store.ReviewPassFingerprint
 	for _, pr := range pinned {
@@ -61,6 +71,13 @@ func (s *ReviewPassService) recordFingerprints(ctx context.Context, l ReviewLoop
 		}
 		rows = append(rows, fingerprintRows(pr, files)...)
 	}
+	return rows, true
+}
+
+// storeFingerprints records a written pass's fingerprints. A failure is
+// logged: the pass goes on, and a later fingerprints Baseline compares
+// nothing with it.
+func (s *ReviewPassService) storeFingerprints(ctx context.Context, l ReviewLoop, pass int, rows []store.ReviewPassFingerprint) {
 	if err := s.db.RecordReviewPassFingerprints(ctx, l.TaskID, pass, rows); err != nil {
 		log.Printf("review passes: %s: pass %d: the fingerprints were not recorded: %v", l.TaskID, pass, err)
 	}

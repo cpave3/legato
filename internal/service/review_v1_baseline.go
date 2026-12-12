@@ -40,7 +40,8 @@ func recordedBaseline(pass store.HandoffReviewPass, passes []store.HandoffReview
 }
 
 // decideBaseline runs the loop's Baseline module as a pass starts.
-func (s *ReviewPassService) decideBaseline(ctx context.Context, preset ResolvedReviewPreset, in ReviewStageInput) (ReviewBaseline, error) {
+// fingerprints are the ones this pass records.
+func (s *ReviewPassService) decideBaseline(ctx context.Context, preset ResolvedReviewPreset, in ReviewStageInput, fingerprints []store.ReviewPassFingerprint) (ReviewBaseline, error) {
 	module, err := stageModule[ReviewBaseliner](preset, ReviewBaselineStage)
 	if err != nil {
 		return ReviewBaseline{}, err
@@ -49,32 +50,48 @@ func (s *ReviewPassService) decideBaseline(ctx context.Context, preset ResolvedR
 	if err != nil {
 		return ReviewBaseline{}, err
 	}
-	return module.Baseline(ctx, ReviewBaselineInput{ReviewStageInput: in, Passes: passes})
+	return module.Baseline(ctx, ReviewBaselineInput{ReviewStageInput: in, Passes: passes, Fingerprints: fingerprints, Recorded: s.db})
 }
 
 // reviewedSince is the baseline a pass reviews the changes since, which
 // its prompt and its submission's D3 check read: the baseline recorded
 // when it started (recordedBaseline; passes are the loop's, read only for
-// a pass from before), unless a Widening module widened the pass, which
-// is then reviewed in full (no baseline) for the reasons its manifest
-// records. The one place a pass's effective baseline is decided.
+// a pass from before), with the changed set its manifest records (the
+// fingerprints module's, LEG-1097), unless a Widening module widened the
+// pass, which is then reviewed in full (no baseline, so no changed set)
+// for the reasons its manifest records. The one place a pass's effective
+// baseline is decided.
 func reviewedSince(pass store.HandoffReviewPass, passes []store.HandoffReviewPass) (ReviewBaseline, ReviewWidening) {
-	if w := passWidening(pass); w.Full {
+	m := passManifest(pass)
+	if w := manifestWidening(m); w.Full {
 		return ReviewBaseline{}, w
 	}
-	return ReviewBaseline{Pass: recordedBaseline(pass, passes)}, ReviewWidening{}
+	since := ReviewBaseline{Pass: recordedBaseline(pass, passes)}
+	if m != nil && m.Baseline.Pass == since.Pass {
+		since.Changed = m.Baseline.Changed
+	}
+	return since, ReviewWidening{}
 }
 
-// passWidening is the widening a pass's manifest records, its modules'
-// reasons joined as the Widening stage joins them; none for a pass with no
-// manifest or one that does not decode.
-func passWidening(pass store.HandoffReviewPass) ReviewWidening {
+// passManifest is a pass's manifest; nil for a pass with none or one that
+// does not decode.
+func passManifest(pass store.HandoffReviewPass) *ReviewPassManifest {
 	if pass.Manifest == nil {
-		return ReviewWidening{}
+		return nil
 	}
 	var m ReviewPassManifest
-	// codeeval-ignore lost-errors/fallback: a manifest that does not decode records no widening, and the pass reviews since its recorded baseline as legato-v1 does
-	if json.Unmarshal([]byte(*pass.Manifest), &m) != nil || !m.Widening.Full {
+	// codeeval-ignore lost-errors/fallback: a manifest that does not decode records no widening and no changed set, and the pass reviews since its recorded baseline as legato-v1 does
+	if json.Unmarshal([]byte(*pass.Manifest), &m) != nil {
+		return nil
+	}
+	return &m
+}
+
+// manifestWidening is the widening a pass's manifest records, its modules'
+// reasons joined as the Widening stage joins them; none for a pass with no
+// manifest.
+func manifestWidening(m *ReviewPassManifest) ReviewWidening {
+	if m == nil || !m.Widening.Full {
 		return ReviewWidening{}
 	}
 	widenings := make([]ReviewWidening, 0, len(m.Widening.Reasons))
