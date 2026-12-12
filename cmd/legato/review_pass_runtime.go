@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"os"
 	"time"
 
 	"github.com/cpave3/legato/config"
@@ -74,6 +75,13 @@ func workerReviewPassOptions(cfg *config.Config, db *store.Store, opts service.R
 	opts.ReviewerDefaults = func(ctx context.Context, repo string, defaults service.ReviewPassSettings) (service.ReviewPassSettings, error) {
 		return usageReviewerDefaults(ctx, db, repo, defaults)
 	}
+	// The reviewer skill's files, for each pass's configuration
+	// fingerprint: where the advert finds the skills.
+	home, err := os.UserHomeDir()
+	if err != nil {
+		log.Printf("review passes: no home folder for the reviewer skill's hash: %v", err)
+	}
+	opts.SkillHash = service.ReviewSkillHash(home, skillsDir(cfg))
 	return opts
 }
 
