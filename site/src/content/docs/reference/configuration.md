@@ -905,14 +905,14 @@ review_passes:
 
 #### Review presets
 
-A review preset names the review modules a review pass runs, stage by stage. Legato has two built-in presets: `legato-v1`, the default, and `scoped` (below). You can add your own in `config.yaml` or in Settings › Review passes › Presets.
+A review preset names the review modules a review pass runs, stage by stage. Legato has five built-in presets: `legato-v1`, the default, `scoped`, and `scoped+fingerprints`, `scoped+groups` and `scoped+nits` (below). You can add your own in `config.yaml` or in Settings › Review passes › Presets.
 
 Settings › Review passes › Presets lists every preset: where it comes from (Built in, config.yaml or Set here), its digest, and, for one that cannot be used, Invalid with the reason. The default is marked. A preset you add there is written as YAML, as one entry of `review_passes.presets` without its name: `description`, `extends` and `stages`. It is checked when you save it, and a refusal shows the reason and keeps your text. Built-in presets and those in `config.yaml` are read-only: **Show YAML** shows their stages, and for a built-in preset that extends another, such as `scoped`, its `extends` and the stages it replaces, so a copy of it still follows the preset it extends. There is no form for the stages.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `review_passes.preset` | string | `legato-v1` | The preset a review loop opens with when it names none (`review-loop`'s `preset` input). Empty means `legato-v1`. Applies to loops that open after the change; an open loop keeps the preset it opened with. Settings refuse a value that names a preset that is not there or cannot be used, and refuse to delete or break the saved preset it names or extends. When `config.yaml` gives such a value, Legato does not start; when the database holds one (saved by an older Legato), Legato logs it and starts. |
-| `review_passes.presets[].name` | string | required | The preset's name. It may not be `legato-v1` or `scoped`, nor `scoped+fingerprints`, `scoped+groups` or `scoped+nits`, which are kept for built-in presets to come and are not presets yet. Names ignore case, and each is given once. |
+| `review_passes.presets[].name` | string | required | The preset's name. It may not be the name of a built-in preset: `legato-v1`, `scoped`, `scoped+fingerprints`, `scoped+groups` or `scoped+nits`. Names ignore case, and each is given once. |
 | `review_passes.presets[].description` | string | none | One line that says what the preset is for. |
 | `review_passes.presets[].extends` | string | none | Another preset, built in or your own. The preset starts from that one; a stage it gives replaces that whole stage. A preset may not extend itself, directly or through others. A preset that extends one there is not cannot be used. |
 | `review_passes.presets[].stages` | map | none | The modules of each stage it gives. The keys are `skip`, `baseline`, `widening`, `annotators`, `partition`, `prompt`, `runner`, `rules`, `post_processors` and `publisher`; any other key is refused. A stage is one module or a list of them. |
@@ -1006,6 +1006,25 @@ stages:
   annotators: [skim-builtin, gitattributes, path-risk, size]
   prompt: [header, role, checkout, pull-requests, scope-manifest, size-tier, task, since-last-pass, rebase, blocking-bar, what-to-do, unable]
   post_processors: coverage-line
+```
+
+`scoped+fingerprints`, `scoped+groups` and `scoped+nits` are built in too, each `scoped` with one stage replaced, so an eval can measure that one change against `scoped`:
+
+```yaml
+# scoped+fingerprints
+extends: scoped
+stages:
+  baseline: fingerprints
+---
+# scoped+groups
+extends: scoped
+stages:
+  partition: directory-groups
+---
+# scoped+nits
+extends: scoped
+stages:
+  post_processors: [repeat-nit, coverage-line]
 ```
 
 A preset saved in Settings may not take the name of one in `config.yaml`. When `config.yaml` loads, Legato checks a preset's shape: its name, its stage keys and its `extends`. Legato then checks each preset against the review modules it has. A preset is invalid when a stage that takes one module has none or several, when it names a module or an option that is not there or gives an option a value it does not take, when a module it holds needs another it does not hold, when two of its modules conflict, or when it extends a preset that is not there. An invalid preset in `config.yaml` stays in the list with the reason, and a loop cannot use it. A preset you save in Settings is refused with the reason.
