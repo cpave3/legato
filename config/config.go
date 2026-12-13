@@ -97,6 +97,9 @@ type Config struct {
 
 	// pins are the dotted keys config.yaml gives a value (Pinned).
 	pins map[string]bool
+	// lines are the lines of config.yaml those keys, and its list
+	// entries, are on (FileLine, FileEntryLine).
+	lines map[string]int
 	// fileEntries are the names of each entry list's entries the file
 	// gives (PinnedEntry).
 	fileEntries map[string][]string
@@ -749,6 +752,7 @@ func LoadBytes(data []byte) (*Config, error) {
 		return nil, err
 	}
 	cfg.pins = pinnedKeys([]byte(expanded))
+	cfg.lines = fileLines([]byte(expanded))
 	recordFileEntries(cfg)
 	return cfg, nil
 }
