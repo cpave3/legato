@@ -174,6 +174,9 @@ type EvalScorecard struct {
 	Versions      []ScorecardVersion `json:"versions"`
 	NotCounted    []ScorecardRunNote `json:"not_counted"`
 	Options       ScorecardOptions   `json:"options"`
+	// ShadowReviews are the eval's scored shadow reviews of real review
+	// loops, by variant (LEG-1093; eval_scorecard_shadow.go).
+	ShadowReviews []ScorecardShadowReviews `json:"shadow_reviews"`
 	// Truncated: more runs matched than EvalScorecardMaxRuns.
 	Truncated bool `json:"truncated"`
 }
@@ -226,7 +229,12 @@ func (c *EvalScorecards) Scorecard(ctx context.Context, name string, filter Eval
 	if err != nil {
 		return nil, err
 	}
-	if !found && len(scores) == 0 {
+	shadows, anyShadow, err := c.shadowReviews(ctx, name, filter)
+	if err != nil {
+		return nil, err
+	}
+	card.ShadowReviews = shadows
+	if !found && len(scores) == 0 && !anyShadow {
 		return nil, fmt.Errorf("%w: %s", ErrEvalNotFound, name)
 	}
 	card.DefinitionMissing = !found

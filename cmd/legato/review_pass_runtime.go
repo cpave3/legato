@@ -115,7 +115,7 @@ func startReviewEngine(deps integrationDeps) *reviewEngine {
 	if !ok {
 		return engine
 	}
-	shadows := reviewShadowsFor(deps.cfg, deps.db, agents)
+	shadows := reviewShadowsFor(deps.cfg, deps.db, deps.bus, agents)
 	opts := workerReviewPassOptions(deps.cfg, deps.db, service.ReviewPassOptions{
 		Agents: agents, Bus: deps.bus,
 		GitHub:   learningPublisher(deps.db, service.NewReviewPublisher(deps.approvals.channels, deps.cfg.ReviewPasses.GitHubCredential)),
