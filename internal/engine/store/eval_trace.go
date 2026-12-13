@@ -199,3 +199,26 @@ func (s *Store) ReviewersOfAttempt(ctx context.Context, runID, attemptID string)
 		GROUP BY execution_id ORDER BY started_ms, execution_id`, runID, attemptID, UsageRoleReviewer)
 	return out, err
 }
+
+// TokensOfExecutionsIn are the tokens of the executions' usage events
+// inside [fromMS, toMS), and whether any event was there: a reviewer's
+// tokens for one review pass (LEG-1094). Usage past the event retention is
+// not counted.
+func (s *Store) TokensOfExecutionsIn(ctx context.Context, executionIDs []string, fromMS, toMS int64) (tokens int64, reported bool, err error) {
+	if len(executionIDs) == 0 {
+		return 0, false, nil
+	}
+	query, args, err := sqlx.In(`SELECT COUNT(*) AS n, COALESCE(SUM(input_tokens + output_tokens + cache_read_tokens + cache_write_tokens), 0) AS tokens
+		FROM usage_events WHERE execution_id IN (?) AND at_ms >= ? AND at_ms < ?`, executionIDs, fromMS, toMS)
+	if err != nil {
+		return 0, false, err
+	}
+	var row struct {
+		N      int64 `db:"n"`
+		Tokens int64 `db:"tokens"`
+	}
+	if err := s.db.GetContext(ctx, &row, s.db.Rebind(query), args...); err != nil {
+		return 0, false, err
+	}
+	return row.Tokens, row.N > 0, nil
+}

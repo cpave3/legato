@@ -202,4 +202,27 @@ describe("the eval page", () => {
     expect(screen.getByRole("table", { name: "Scorecard" })).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Re-score" })).toBeNull()
   })
+  // LEG-1094: an eval of review-loop in mode shadow has a row per preset
+  // variant, its rates with their counts, a thin row dimmed in words.
+  it("shows a row per preset variant of the shadow reviews, even with no counted runs", () => {
+    const counts = (over: Record<string, number>) => ({ confirmed_by_reviewer: 0, fixed_by_author: 0, raised_by_person: 0, unconfirmed: 0, matched: 0, missed: 0, ...over })
+    state.card = { ...card, rows: [], shadow_reviews: [
+      { variant: "scoped", preset: "scoped", reviews: 4, counts: counts({ confirmed_by_reviewer: 2, fixed_by_author: 1, unconfirmed: 1, matched: 3, missed: 1 }), confirmed: 0.75, recall: 0.75, thin: false, outcomes: [] },
+      { variant: "strict", reviews: 1, counts: counts({}), confirmed: null, recall: null, thin: true, outcomes: [] },
+    ] }
+    open()
+    expect(screen.queryByText("No counted runs match these filters.")).toBeNull()
+    const table = screen.getByRole("table", { name: "Shadow reviews" })
+    const scoped = within(table).getByRole("row", { name: /scoped/ })
+    expect(scoped.textContent).toContain("preset scoped")
+    expect(scoped.textContent).toContain("4 shadow reviews")
+    expect(within(scoped).getByTestId("shadow-confirmed").textContent).toBe("75%3 of 4 findings")
+    expect(within(scoped).getByTestId("shadow-recall").textContent).toBe("75%3 of 4 real findings")
+    expect(within(scoped).getByTestId("shadow-labels").textContent).toContain("2 confirmed by the reviewer")
+    const strict = within(table).getByRole("row", { name: /strict/ })
+    expect(strict.getAttribute("data-thin")).toBe("true")
+    expect(strict.textContent).toContain("1 shadow review, fewer than 3")
+    expect(within(strict).getByTestId("shadow-confirmed").textContent).toBe("Not applicable: no shadow findings")
+    expect(within(strict).getByTestId("shadow-recall").textContent).toBe("Not applicable: no real findings")
+  })
 })

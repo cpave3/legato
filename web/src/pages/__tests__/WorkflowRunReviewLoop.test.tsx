@@ -10,13 +10,13 @@ import { pull } from "../../lib/__tests__/fixtures/pullStatuses"
 // The run page's review loop and its steward (spec LEG-559 stories 11–13,
 // 20, 23; AC 20, 34, 36, 39; LEG-594).
 
-const { fetchRun, anotherPass, stepAction, stopAgent, fetchGiven, fetchScope } = vi.hoisted(() => ({ fetchRun: vi.fn(), anotherPass: vi.fn(), stepAction: vi.fn(), stopAgent: vi.fn(), fetchGiven: vi.fn(), fetchScope: vi.fn() }))
+const { fetchRun, anotherPass, stepAction, stopAgent, fetchGiven, fetchScope, fetchShadows } = vi.hoisted(() => ({ fetchRun: vi.fn(), anotherPass: vi.fn(), stepAction: vi.fn(), stopAgent: vi.fn(), fetchGiven: vi.fn(), fetchScope: vi.fn(), fetchShadows: vi.fn() }))
 
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
 vi.mock("../../hooks/useNow", () => ({ useNow: () => Date.parse("2026-11-26T10:00:00Z") }))
 vi.mock("../../lib/reviewScope", async importOriginal => ({ ...(await importOriginal<typeof import("../../lib/reviewScope")>()), fetchReviewScope: fetchScope }))
 vi.mock("../../lib/reviewPresets", async importOriginal => ({ ...(await importOriginal<typeof import("../../lib/reviewPresets")>()), listReviewPresets: () => Promise.resolve({ default: "legato-v1", presets: [{ name: "legato-v1", source: "builtin", valid: true, yaml: "" }, { name: "ocr-style", source: "builtin", valid: true, yaml: "" }] }) }))
-vi.mock("../../lib/workflow", async importOriginal => ({ ...(await importOriginal<typeof import("../../lib/workflow")>()), fetchWorkflowRun: fetchRun, anotherReviewPass: anotherPass, workflowStepAction: stepAction, stopTaskAgent: stopAgent, fetchReviewPassGiven: fetchGiven }))
+vi.mock("../../lib/workflow", async importOriginal => ({ ...(await importOriginal<typeof import("../../lib/workflow")>()), fetchWorkflowRun: fetchRun, anotherReviewPass: anotherPass, workflowStepAction: stepAction, stopTaskAgent: stopAgent, fetchReviewPassGiven: fetchGiven, fetchReviewShadows: fetchShadows }))
 
 const run = { id: "wr-1", workflow_name: "review-loop", workflow_title: "Review loop on acme/widget", definition_source: "builtin:review-loop", definition_digest: "d", inputs_json: '{"repo":"acme/widget"}', created_at: "2026-11-26T09:00:00Z", started_at: "2026-11-26T09:00:00Z" }
 const stepRun = (path: string, step_order: number, title: string, executor_type: string, status: string, extra = {}) => ({ run_id: "wr-1", step_id: path.split("/").pop()!, path, step_order, title, executor_type, definition_json: "{}", resolved_inputs_json: "{}", outputs_json: "{}", status, latest_attempt: status === "pending" ? 0 : 1, ...extra })
@@ -45,7 +45,7 @@ const now = () => screen.getByRole("region", { name: "Now" })
 const click = async (button: HTMLElement) => { await act(async () => { fireEvent.click(button) }) }
 
 describe("WorkflowRunPage review loop", () => {
-  beforeEach(() => { cleanup(); fetchGiven.mockReset(); fetchRun.mockReset(); anotherPass.mockReset(); stepAction.mockReset(); stopAgent.mockReset(); stepAction.mockResolvedValue({}); stopAgent.mockResolvedValue({}) })
+  beforeEach(() => { cleanup(); fetchGiven.mockReset(); fetchShadows.mockReset(); fetchRun.mockReset(); anotherPass.mockReset(); stepAction.mockReset(); stopAgent.mockReset(); stepAction.mockResolvedValue({}); stopAgent.mockResolvedValue({}) })
 
   it("shows the steward's layers, mergeability, last wake, re-entries, idle deadline and reviewer", () => {
     show(watching)
@@ -232,5 +232,58 @@ describe("WorkflowRunPage review loop", () => {
   it("says nothing of the author when it was not left running", () => {
     show({ phase: "clean", pass: 1, summary: "Approved", blocking_open: 0, reviews: [], loop_id: "rl-1", outcome: "approved", author_task: "board-1" }, "succeeded", "review/0/pass", "succeeded")
     expect(screen.queryByRole("region", { name: "Author agent" })).toBeNull()
+  })
+  // Acceptance (LEG-1094): a loop with one shadow variant over two passes
+  // shows both passes side by side, with matched findings aligned.
+  it("shows each pass's real review beside its shadow passes, matched findings in one row", async () => {
+    const finding = (title: string, path: string, end: number, severity = "nit", start = 0) => ({ pr: 7, path, start: start || end, end, severity, title })
+    const side = (extra: Record<string, unknown>) => ({ findings: 0, blocking: 0, tokens: null, wall_s: null, prompt_chars: null, ...extra })
+    fetchShadows.mockResolvedValue({ loop_id: "rl-0123456789ab", shadows: [{ eval: "presets", variant: "scoped", preset: "scoped" }], passes: [
+      { pass: 1, real: side({ state: "posted", verdict: "changes", findings: 2, blocking: 1, tokens: 1500, wall_s: 120, prompt_chars: 14 }),
+        shadows: [side({ state: "captured", verdict: "changes", findings: 2, blocking: 1, tokens: 700, wall_s: 240, prompt_chars: 22 })],
+        rows: [{ real: { id: "r1", ...finding("Unchecked error", "a.go", 12, "blocking", 10) }, shadows: [finding("Error dropped", "a.go", 11, "blocking")] },
+          { real: { id: "r2", ...finding("Name it", "b.go", 40) }, shadows: [null] },
+          { real: null, shadows: [finding("Stray import", "z.go", 1)] }] },
+      { pass: 2, real: side({ state: "posted", verdict: "clean", findings: 1 }),
+        shadows: [side({ state: "skipped", reason: "max_concurrent" })],
+        rows: [{ real: { id: "r3", ...finding("Comment", "c.go", 5) }, shadows: [null] }] },
+    ] })
+    show({ ...watching, shadow_reviews: 1 })
+    const section = await within(now()).findByRole("region", { name: "Shadow reviews" })
+    expect(fetchShadows).toHaveBeenCalledWith("", "rl-0123456789ab")
+    const one = await within(section).findByRole("table", { name: "Pass 1" })
+    const two = within(section).getByRole("table", { name: "Pass 2" })
+    const heads = within(one).getAllByRole("columnheader").map(th => th.textContent)
+    expect(heads[1]).toContain("Real review")
+    expect(heads[2]).toContain("scoped")
+    expect(heads[2]).toContain("presets")
+
+    const cells = (table: HTMLElement, label: string) => within(within(table).getByRole("row", { name: label })).getAllByRole("cell").map(td => td.textContent)
+    expect(cells(one, "Verdict")).toEqual(["Changes requested", "Changes requested"])
+    expect(cells(one, "Blocking")).toEqual(["1 of 2 findings", "1 of 2 findings"])
+    expect(cells(one, "Tokens")).toEqual(["1,500", "700"])
+    expect(cells(one, "Wall time")).toEqual(["2m", "4m"])
+    expect(cells(one, "Prompt")).toEqual(["14 characters", "22 characters"])
+
+    const findings = within(within(one).getByRole("rowgroup", { name: "Findings" })).getAllByRole("row")
+    expect(findings).toHaveLength(3)
+    const [matched, missed, extra] = findings.map(row => within(row).getAllByRole("cell"))
+    expect(matched[0].textContent).toContain("Unchecked error")
+    expect(matched[0].textContent).toContain("a.go:10–12")
+    expect(matched[1].textContent).toContain("Error dropped")
+    expect(matched[1].textContent).toContain("a.go:11")
+    expect(missed[0].textContent).toContain("Name it")
+    expect(missed[1].textContent).toContain("Nothing on these lines")
+    expect(extra[0].textContent).toContain("Nothing on these lines")
+    expect(extra[1].textContent).toContain("Stray import")
+
+    expect(cells(two, "Verdict")).toEqual(["Clean", "Skipped: max_concurrent"])
+    expect(cells(two, "Tokens")).toEqual(["Not captured", "Not applicable: skipped"])
+  })
+
+  it("asks for no shadow reviews when none ride the loop", () => {
+    show(watching)
+    expect(within(now()).queryByRole("region", { name: "Shadow reviews" })).toBeNull()
+    expect(fetchShadows).not.toHaveBeenCalled()
   })
 })
