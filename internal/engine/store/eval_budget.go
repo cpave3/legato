@@ -21,15 +21,19 @@ const UsageRoleScorer = "scorer"
 // to): those whose run was made then, and those queued then (pending with
 // no reason) whose run is about to be. A trial skipped, or pending on a
 // budget, spent nothing; nor did a rotate trial, whose run is a real run
-// (LEG-925).
+// (LEG-925). Each shadow pass of a shadow review made then and not skipped
+// counts as one (LEG-1091); the shadow review's own row, which has no run,
+// counts as none.
 func (s *Store) EvalTrialsStartedBetween(ctx context.Context, evalName string, from, to time.Time) (int, error) {
 	var n int
-	err := s.db.GetContext(ctx, &n, `SELECT COUNT(*) FROM eval_trials t
+	err := s.db.GetContext(ctx, &n, `SELECT (SELECT COUNT(*) FROM eval_trials t
 		LEFT JOIN workflow_runs r ON r.id = t.run_id
 		WHERE t.eval_name = ? AND t.mode <> 'rotate' AND (
 			(t.run_id IS NOT NULL AND r.id IS NOT NULL AND CAST(strftime('%s', r.created_at) AS INTEGER) * 1000 >= ? AND CAST(strftime('%s', r.created_at) AS INTEGER) * 1000 < ?)
-			OR (t.run_id IS NULL AND t.status = 'pending' AND t.reason = '' AND t.created_ms >= ? AND t.created_ms < ?))`,
-		evalName, from.UnixMilli(), to.UnixMilli(), from.UnixMilli(), to.UnixMilli())
+			OR (t.run_id IS NULL AND t.status = 'pending' AND t.reason = '' AND t.created_ms >= ? AND t.created_ms < ?)))
+		+ (SELECT COUNT(*) FROM review_shadow_passes p JOIN eval_trials t ON t.id = p.trial_id
+			WHERE t.eval_name = ? AND p.state <> 'skipped' AND p.created_ms >= ? AND p.created_ms < ?)`,
+		evalName, from.UnixMilli(), to.UnixMilli(), from.UnixMilli(), to.UnixMilli(), evalName, from.UnixMilli(), to.UnixMilli())
 	return n, err
 }
 

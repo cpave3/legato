@@ -85,7 +85,7 @@ variants:
   - { name: scoped-fast, review_preset: scoped, tier: fast }
 ```
 
-`legato eval validate` refuses a `review_preset` on any other subject, a preset Legato does not have or cannot use (with why), and a usage profile on a `review-loop` variant. Each trial records the preset its loop opened with, and its version, so editing the preset later does not change what the trial measured. A pure trial runs its review loop on its fixture's pull requests (see [Review loops in a pure trial](#review-loops-in-a-pure-trial)); a rotate trial runs it on yours; shadow trials do not run review loops yet.
+`legato eval validate` refuses a `review_preset` on any other subject, a preset Legato does not have or cannot use (with why), and a usage profile on a `review-loop` variant. Each trial records the preset its loop opened with, and its version, so editing the preset later does not change what the trial measured. A pure trial runs its review loop on its fixture's pull requests (see [Review loops in a pure trial](#review-loops-in-a-pure-trial)); a rotate trial runs it on yours; a shadow eval rides along with your loops as [shadow reviews](#shadow-reviews).
 - `mode`: a live eval's `rotate` or `shadow`. Rotate needs a baseline among the variants, and a workflow can have only one rotate eval.
 - `cases`, `repeats` and `schedule`: a pure eval's. Each case has a `name`, `inputs` and a `fixture`. The schedule uses the [workflow schedule](/legato/using/workflows/) grammar and skips missed times unless it says `catch_up: once`.
 - `scorers`: the rules that score a run. Each has a `name`, a `kind`, `at: run` or `at: { step: <id> }`, and a `type`: `pass`, `ratio` (0 to 1), `label` (one of its `labels`; `pass_labels` are the ones that pass) or `amount` (with a `unit`: `s`, `tokens`, `count` or `usd`). The kinds are `check` (over the outputs and inputs), `trace` (over what the agent did), `threshold` (over a cost), `skill_check` (a managed skill's check script), `model` (a judge agent with your rubric) and `human` (your own score, or review precision from the findings you mark).
@@ -287,6 +287,16 @@ A shadow is skipped, with its reason, when its eval's budget is spent (`budget`)
 **On the run pages.** A shadow's run page says at the top **Shadow of wr-… — nothing sent**, linking the real run, with the eval and variant. Each step it captured has a **Captured** badge, and the **Captured effects** card shows what it would have sent beside what the real run's same step sent: a Slack message as Slack would show it, its buttons drawn but disabled. A step whose agent was refused something lists it under **Refused without asking**. The real run's page lists its shadows, and why one was skipped.
 
 **Elsewhere.** The Runs tab leaves the runs an eval started out unless you turn on **Eval trials**. Agent lists in the web UI and the TUI tag an eval's agents **Eval**. Nothing offers a nudge on an eval's task, and the Reeve cannot nudge one either.
+
+### Shadow reviews
+
+A shadow eval of `review-loop` does not run the workflow again. Each variant other than the baseline rides along with each real review loop instead, as a **shadow review**: when a real review pass starts, the variant gets a **shadow pass** at the same pinned heads, reviewing since the same pass, under the variant's review preset and reviewer. The real loop never waits for its shadow passes and never sees them: a shadow pass tells the author nothing, posts nothing to GitHub, and does not change the loop's verdict.
+
+A shadow pass is skipped, with its reason, for the same reasons a shadow run is (`budget`, `meter_ceiling`, `usage_rule_latched`, `sandbox_off`, `max_concurrent`), and when the variant's shadow pass of the previous pass is still running (`busy`). Nothing is queued. A variant that skipped a pass reviews the next pass in full. Each shadow pass that is not skipped counts as one trial toward `trials_per_day`, and holds one of the `evals.max_concurrent` places while it runs.
+
+The shadow reviewer itself is not built yet: for now each shadow pass records its preset's plan and prompt, and then fails with `no_reviewer`.
+
+A shadow pass that Legato stopped in the middle of (a restart, a shutdown) fails with `interrupted` when Legato starts again, so it does not keep its `evals.max_concurrent` place.
 
 ## Rotating variants
 

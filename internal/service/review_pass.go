@@ -238,6 +238,10 @@ type ReviewPassOptions struct {
 	// FixtureGit is the git a pure trial's review fixture is read with in
 	// its world (review_trial.go); GitReviewCheckout when nil.
 	FixtureGit ReviewFixtureGit
+	// Shadows is told of each real pass that started, for the shadow
+	// passes that ride along with it (review_shadow_start.go, LEG-1091);
+	// nil rides none.
+	Shadows ReviewPassShadows
 }
 
 // ReviewPassService is the review-pass engine. For each review loop its
@@ -789,6 +793,7 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 	} else if st.Fingerprinted {
 		s.storeFingerprints(ctx, l, pass, st.Fingerprints)
 	}
+	s.shadowPass(ctx, l, *loop, st, skip)
 	// A new pass: its reviewer has not died yet.
 	// codeeval-ignore lost-errors/log-and-continue: the pass has started; a death count not reset only brings the stuck limit nearer, and the next pass resets it
 	if _, err := s.db.UpdateHostedReviewLoop(ctx, l.TaskID, func(t *store.ReviewLoopTx) error {

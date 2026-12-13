@@ -16,7 +16,17 @@ import (
 // author's fix to pass 2.
 func toPassTwo(t *testing.T, r reviewed) {
 	t.Helper()
+	toPassTwoAfter(t, r, nil)
+}
+
+// toPassTwoAfter is toPassTwo, calling afterStart (when set) once pass 1
+// has started.
+func toPassTwoAfter(t *testing.T, r reviewed, afterStart func()) {
+	t.Helper()
 	r.finish(t)
+	if afterStart != nil {
+		afterStart()
+	}
 	result, err := r.submit(t, service.ReviewSubmission{Summary: "A bug.", Findings: []service.SubmittedFinding{
 		{PR: 7, Severity: "blocking", Title: "Retries never stop", Body: "The loop has no bound.", FailureScenario: "A login while the server is down never returns.", Place: &service.ReviewPlace{Path: "login.go", Line: 20}},
 	}})

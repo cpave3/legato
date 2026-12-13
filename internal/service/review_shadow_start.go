@@ -1,0 +1,154 @@
+package service
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/cpave3/legato/internal/engine/store"
+)
+
+// Shadow passes (LEG-1091, decided in LEG-1059 and LEG-1062): a loop's
+// preset never changes while it is open, so other presets are compared as
+// shadow reviews riding the real loop. This file is the engine's side: the
+// one hook startPass calls once a real pass is written (shadowPass), and
+// the start of a shadow pass under a variant's preset and reviewer, at the
+// real pass's pins and baseline (decideShadowStart). ReviewShadows
+// (review_shadows.go) decides which shadow passes start.
+
+// ReviewPassShadows is told of each real pass that started, after its
+// heads are pinned and its record and manifest written
+// (ReviewPassOptions.Shadows; ReviewShadows is one). It must not make the
+// real pass wait, and nothing it does reaches the real loop.
+type ReviewPassShadows interface {
+	PassStarted(ctx context.Context, start ReviewShadowStart)
+}
+
+// ReviewShadowStart is a real pass that started, as its shadow passes
+// start from it.
+type ReviewShadowStart struct {
+	// LoopID is the real loop's record; TaskID the task that hosts it, and
+	// Repo its repository.
+	LoopID, TaskID, Repo string
+	// Pass is the real pass's number, and Baseline the pass it reviews the
+	// changes since (0 for a full review).
+	Pass, Baseline int
+	// Pins are the real pass's pinned pull requests.
+	Pins []store.HandoffReviewPR
+
+	decide func(ctx context.Context, ask ReviewShadowAsk) (ReviewShadowPlan, error)
+}
+
+// ReviewShadowAsk is a shadow pass to decide: a variant's preset and
+// reviewer, reviewing since Baseline.
+type ReviewShadowAsk struct {
+	// Preset names the variant's review preset; "" is the real loop's.
+	Preset string
+	// Reviewer is the variant's reviewer over the loop's; nil is the real
+	// pass's.
+	Reviewer *ReviewPassOverride
+	// Baseline is the pass it reviews since: the real pass's, or 0 for a
+	// full review.
+	Baseline int
+}
+
+// ReviewShadowPlan is what a shadow pass's start decided.
+type ReviewShadowPlan struct {
+	Preset   ResolvedReviewPreset
+	Settings ReviewPassSettings
+	// SettingsJSON is Settings as a pass records them.
+	SettingsJSON string
+	Manifest     ReviewPassManifest
+	// ManifestJSON is Manifest, its prompt's measure included, as a pass
+	// records it.
+	ManifestJSON string
+	Prompt       string
+}
+
+// Decide decides a shadow pass of the real pass. It writes nothing.
+func (st ReviewShadowStart) Decide(ctx context.Context, ask ReviewShadowAsk) (ReviewShadowPlan, error) {
+	if st.decide == nil {
+		return ReviewShadowPlan{}, fmt.Errorf("pass %d of loop %s cannot be shadowed", st.Pass, st.LoopID)
+	}
+	return st.decide(ctx, ask)
+}
+
+// shadowPass tells ReviewPassOptions.Shadows that a real pass started.
+func (s *ReviewPassService) shadowPass(ctx context.Context, l ReviewLoop, loop store.HandoffReview, st passStart, skip passSkip) {
+	if s.opts.Shadows == nil {
+		return
+	}
+	s.opts.Shadows.PassStarted(ctx, ReviewShadowStart{LoopID: loop.LoopID, TaskID: l.TaskID, Repo: l.Repo, Pass: st.Pass,
+		Baseline: st.Plan.Baseline.Pass, Pins: st.Layers,
+		decide: func(ctx context.Context, ask ReviewShadowAsk) (ReviewShadowPlan, error) {
+			return s.decideShadowStart(ctx, l, loop, st, skip, ask)
+		}})
+}
+
+// decideShadowStart decides a shadow pass of the real pass real decided:
+// its pins and layers, under the variant's preset and reviewer, reviewing
+// since the real pass's baseline or, when ask says so, in full. Its stages
+// after Baseline are decided as a real pass's are (decideStages), and its
+// prompt is written as a real pass's (startBrief). It writes nothing.
+func (s *ReviewPassService) decideShadowStart(ctx context.Context, l ReviewLoop, loop store.HandoffReview, real passStart, skip passSkip,
+	ask ReviewShadowAsk) (ReviewShadowPlan, error) {
+	st := real
+	var err error
+	if st.Preset, err = s.shadowPreset(ctx, real.Preset, ask.Preset); err != nil {
+		return ReviewShadowPlan{}, err
+	}
+	if st.Settings, err = s.shadowSettings(ctx, l, loop, real.Settings, ask.Reviewer); err != nil {
+		return ReviewShadowPlan{}, err
+	}
+	if st.Record.ReviewerSettings, err = encodePassSettings(st.Settings); err != nil {
+		return ReviewShadowPlan{}, err
+	}
+	st.Input = s.stageInput(l, st.Pass, st.Layers, st.Settings, real.Record.Checkout)
+	baseline := ReviewBaseline{Pass: ask.Baseline}
+	if ask.Baseline == real.Plan.Baseline.Pass {
+		baseline = real.Plan.Baseline
+	}
+	// The shadow pass starts because its real pass started: its own Skip
+	// stage does not run.
+	shadowSkip := passSkip{Decision: skip.Decision}
+	if st, err = s.decideStages(ctx, l, st, shadowSkip, baseline); err != nil {
+		return ReviewShadowPlan{}, err
+	}
+	brief, err := s.startBrief(ctx, l, st, skip.Decision.Rebases)
+	if err != nil {
+		return ReviewShadowPlan{}, err
+	}
+	st.Manifest.Prompt = manifestPrompt(brief)
+	manifest, err := encodeManifest(st.Manifest)
+	if err != nil {
+		return ReviewShadowPlan{}, err
+	}
+	return ReviewShadowPlan{Preset: st.Preset, Settings: st.Settings, SettingsJSON: st.Record.ReviewerSettings,
+		Manifest: st.Manifest, ManifestJSON: *manifest, Prompt: brief.Text}, nil
+}
+
+// shadowPreset is the review preset a shadow pass runs: the one name
+// resolves to, as a loop opening with it would freeze it, run from this
+// engine's modules; "" is the real loop's.
+func (s *ReviewPassService) shadowPreset(ctx context.Context, real ResolvedReviewPreset, name string) (ResolvedReviewPreset, error) {
+	if name == "" {
+		return real, nil
+	}
+	p, err := s.openPreset(ctx, name)
+	if err != nil || s.opts.ReviewModules == nil {
+		return p, err
+	}
+	return p.runFrom(s.opts.ReviewModules)
+}
+
+// shadowSettings are a shadow pass's reviewer: the variant's over the
+// loop's settings, resolved as a new pass's are; nil is the real pass's.
+func (s *ReviewPassService) shadowSettings(ctx context.Context, l ReviewLoop, loop store.HandoffReview, real ReviewPassSettings,
+	reviewer *ReviewPassOverride) (ReviewPassSettings, error) {
+	if reviewer == nil {
+		return real, nil
+	}
+	settings := loopSettings(&loop, s.config().Defaults)
+	o := *reviewer
+	settings.ReviewerOverride = &o
+	return s.resolveReviewerSettings(ctx, settings, l.Repo)
+}

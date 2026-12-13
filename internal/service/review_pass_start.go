@@ -94,6 +94,16 @@ func (s *ReviewPassService) decidePassStart(ctx context.Context, l ReviewLoop, l
 	if err != nil {
 		return passStart{}, startRefusal("Legato could not start the review pass: ", err)
 	}
+	return s.decideStages(ctx, l, st, skip, baseline)
+}
+
+// decideStages decides the stages a pass starts with after its Baseline,
+// reviewing since baseline: the configuration fingerprint, Widening, File
+// annotators and Partition, then the manifest, each set on st's record. A
+// real pass's Baseline is its preset's; a shadow pass's is its real pass's
+// (decideShadowStart, LEG-1091).
+func (s *ReviewPassService) decideStages(ctx context.Context, l ReviewLoop, st passStart, skip passSkip, baseline ReviewBaseline) (passStart, error) {
+	var err error
 	st.Record.BaselinePass = &baseline.Pass
 	fingerprint := s.configFingerprint(ctx, st.Preset, st.Settings)
 	if st.Record.ConfigFingerprint, err = encodeConfigFingerprint(fingerprint); err != nil {

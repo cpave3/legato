@@ -15,6 +15,13 @@ import (
 // trial modes too; a rotate trial is a real run.
 const EvalTrialRotate = "rotate"
 
+// EvalTrialReviewShadow is a shadow review (LEG-1091): a variant's review
+// of a real review loop, one shadow pass for each of its passes
+// (review_shadow_passes). It has no run: PrimaryRunID is the real loop's
+// run and ReviewLoopID the loop; it is applied once made, and its shadow
+// passes, not the trial, hold evals.max_concurrent places.
+const EvalTrialReviewShadow = "review_shadow"
+
 // A trial's states (EvalTrial.Status).
 const (
 	// EvalTrialPending: made, its run not started yet.
@@ -72,12 +79,15 @@ type EvalTrial struct {
 	// "" when its run opened none.
 	ReviewPreset       string `db:"review_preset" json:"review_preset,omitempty"`
 	ReviewPresetDigest string `db:"review_preset_digest" json:"review_preset_digest,omitempty"`
+	// ReviewLoopID is the real review loop a shadow review rides along
+	// with (mode EvalTrialReviewShadow, LEG-1091); "" otherwise.
+	ReviewLoopID string `db:"review_loop_id" json:"review_loop_id,omitempty"`
 }
 
 const evalTrialColumns = `id, eval_name, eval_json, eval_digest, mode, variant_name, variant_json, primary_run_id,
 	inputs_json, due_at, run_id, status, reason, created_ms, updated_ms,
 	case_name, repeat_n, definition_json, world_dir, world_task_id, waiting_since_ms,
-	review_preset, review_preset_digest`
+	review_preset, review_preset_digest, review_loop_id`
 
 // InsertEvalTrial records a trial; ErrEvalTrialExists when its eval already
 // has a shadow trial of the same primary run.
@@ -94,7 +104,7 @@ func (s *Store) InsertEvalTrial(ctx context.Context, trial EvalTrial) error {
 		VALUES (:id, :eval_name, :eval_json, :eval_digest, :mode, :variant_name, :variant_json, :primary_run_id,
 			:inputs_json, :due_at, :run_id, :status, :reason, :created_ms, :updated_ms,
 			:case_name, :repeat_n, :definition_json, :world_dir, :world_task_id, :waiting_since_ms,
-			:review_preset, :review_preset_digest)
+			:review_preset, :review_preset_digest, :review_loop_id)
 		ON CONFLICT DO NOTHING`, trial)
 	if err != nil {
 		return err
@@ -187,6 +197,15 @@ func (s *Store) SetEvalTrialReviewPreset(ctx context.Context, runID, name, diges
 	return err
 }
 
+// SetEvalTrialReviewPresetOf records the review preset, by name and
+// digest, on a trial by its ID: a shadow review's, which has no run
+// (LEG-1091).
+func (s *Store) SetEvalTrialReviewPresetOf(ctx context.Context, id, name, digest string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE eval_trials SET review_preset = ?, review_preset_digest = ?, updated_ms = ?
+		WHERE id = ?`, name, digest, time.Now().UnixMilli(), id)
+	return err
+}
+
 // EvalTrialOfRun is the trial whose run it is; ErrNotFound for none.
 func (s *Store) EvalTrialOfRun(ctx context.Context, runID string) (EvalTrial, error) {
 	var trial EvalTrial
@@ -212,11 +231,14 @@ const runEnded = `('succeeded', 'failed', 'cancelled', 'stopped')`
 // ActiveEvalTrials counts the trials that hold a place: queued (pending
 // with no reason; one pending on a budget waits outside, LEG-920), or whose
 // run has not ended. A rotate trial holds none: its run is a real run, which
-// the eval did not add (LEG-925).
+// the eval did not add (LEG-925). A shadow review holds none itself (it has
+// no run); each of its shadow passes starting or reviewing holds one
+// (LEG-1091).
 func (s *Store) ActiveEvalTrials(ctx context.Context) (int, error) {
 	var n int
-	err := s.db.GetContext(ctx, &n, `SELECT COUNT(*) FROM eval_trials t WHERE t.mode <> 'rotate' AND ((t.status = 'pending' AND t.reason = '')
-		OR (t.status IN ('applied', 'mixed') AND EXISTS (SELECT 1 FROM workflow_runs r WHERE r.id = t.run_id AND r.status NOT IN `+runEnded+`)))`)
+	err := s.db.GetContext(ctx, &n, `SELECT (SELECT COUNT(*) FROM eval_trials t WHERE t.mode <> 'rotate' AND ((t.status = 'pending' AND t.reason = '')
+		OR (t.status IN ('applied', 'mixed') AND EXISTS (SELECT 1 FROM workflow_runs r WHERE r.id = t.run_id AND r.status NOT IN `+runEnded+`))))
+		+ `+reviewShadowPassesHolding)
 	return n, err
 }
 
@@ -323,7 +345,7 @@ func (s *Store) PickRotateEvalTrial(ctx context.Context, evalName, runID string,
 			VALUES (:id, :eval_name, :eval_json, :eval_digest, :mode, :variant_name, :variant_json, :primary_run_id,
 				:inputs_json, :due_at, :run_id, :status, :reason, :created_ms, :updated_ms,
 			:case_name, :repeat_n, :definition_json, :world_dir, :world_task_id, :waiting_since_ms,
-			:review_preset, :review_preset_digest)`, trial); err != nil {
+			:review_preset, :review_preset_digest, :review_loop_id)`, trial); err != nil {
 			return RotateEvalChoice{}, err
 		}
 	}
