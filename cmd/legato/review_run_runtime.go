@@ -32,6 +32,9 @@ func attachReviewRuns(deps integrationDeps, reviews *service.ReviewPassService) 
 		Owners:     service.NewOwnerLookupService(deps.db, deps.agents, deps.cfg.Web.PublicURL),
 		SummaryDir: filepath.Join(workflowArtifactRoot(deps.cfg), "review-summaries"),
 		ReeveWakes: deps.cfg.Reeve.Watch.Wake,
+		// A pure trial's reviewer clone (LEG-1088), under its trial's
+		// scratch folder, which the world's teardown removes.
+		EvalScratch: filepath.Join(config.ResolveDataDir(deps.cfg), service.EvalScratchFolder),
 	})
 	caller.SetWorkflows(deps.workflows)
 	if deps.approvals != nil && deps.approvals.work != nil {

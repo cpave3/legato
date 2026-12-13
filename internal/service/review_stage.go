@@ -681,6 +681,9 @@ type ReviewPublishInput struct {
 	ReviewStageInput
 	Post   ReviewPost
 	GitHub ReviewPostWriter
+	// Capture records a review instead of posting it, for the capture
+	// Publisher (review_capture.go); nil for a loop with no run.
+	Capture ReviewCaptureSink
 }
 
 // ReviewPostWriter is the part of ReviewGitHub a Publisher writes through.

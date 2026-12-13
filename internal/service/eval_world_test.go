@@ -324,8 +324,23 @@ func TestTearingDownAWorldLeavesNothingButTheOperatorsVault(t *testing.T) {
 		store.PlanRevision{ID: "pr-1", PlanID: "pl-1", Revision: 1, Markdown: "# Fix it"}, nil); err != nil {
 		t.Fatal(err)
 	}
+	// Its reviewer made a clone beside the world (LEG-1088); another
+	// trial's stays.
+	scratch := filepath.Join(f.dataDir, EvalScratchFolder)
+	reviewer, other := trialReviewDir(scratch, "et-1", "wa-1"), trialReviewDir(scratch, "et-10", "wa-1")
+	for _, dir := range []string{reviewer, other} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := f.worlds.TearDown(ctx, "et-1"); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := os.Stat(reviewer); !os.IsNotExist(err) {
+		t.Fatalf("the reviewer's clone stays: %v", err)
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Fatalf("another trial's reviewer clone went: %v", err)
 	}
 	// Its plans are withdrawn, their rows kept for the trace.
 	if plan, err := f.db.GetPlan(ctx, "pl-1"); err != nil || plan.Status != store.PlanWithdrawn {

@@ -524,9 +524,9 @@ func (s *ReviewPassService) postAnswers(ctx context.Context, l ReviewLoop) {
 			return
 		}
 		if item.ThreadCommentID != 0 {
-			err = s.opts.GitHub.Reply(ctx, AsAuthor, item.Repo, item.PR, item.ThreadCommentID, body, marker)
+			err = s.github(ctx, item.Repo).Reply(ctx, AsAuthor, item.Repo, item.PR, item.ThreadCommentID, body, marker)
 		} else {
-			_, err = s.opts.GitHub.PostIssueComment(ctx, AsAuthor, item.Repo, item.PR, quoteItem(item)+body, marker)
+			_, err = s.github(ctx, item.Repo).PostIssueComment(ctx, AsAuthor, item.Repo, item.PR, quoteItem(item)+body, marker)
 		}
 		if err != nil {
 			log.Printf("review passes: posting the answer to %s: %v", item.ID, err)

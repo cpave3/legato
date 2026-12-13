@@ -230,9 +230,10 @@ func (s *ReviewPassService) postProcessFindings(ctx context.Context, l ReviewLoo
 
 // passPublisher is the Publisher of one pass's posts, bound to the pass.
 type passPublisher struct {
-	module ReviewPublisherModule
-	in     ReviewStageInput
-	github ReviewPostWriter
+	module  ReviewPublisherModule
+	in      ReviewStageInput
+	github  ReviewPostWriter
+	capture ReviewCaptureSink
 }
 
 // publisher is the pass's Publisher, from the loop's frozen preset.
@@ -245,13 +246,20 @@ func (s *ReviewPassService) publisher(ctx context.Context, l ReviewLoop, pass *s
 	if err != nil {
 		return passPublisher{}, err
 	}
-	return passPublisher{module: module, in: s.stageInput(l, pass.Pass, prs, settings, pass.Checkout), github: s.opts.GitHub}, nil
+	if _, trial := TrialReviewRun(l.Repo); trial {
+		// A pure trial's reviews are captured, never posted: the capture
+		// Publisher stands in for the preset's, which stays the preset the
+		// loop froze and the trial reports (LEG-1088).
+		module = captureReviewPublisher{}
+	}
+	return passPublisher{module: module, in: s.stageInput(l, pass.Pass, prs, settings, pass.Checkout), github: s.github(ctx, l.Repo),
+		capture: s.captureSink(ctx, l)}, nil
 }
 
 func (p passPublisher) publish(ctx context.Context, post ReviewPost) (PostedReview, error) {
-	return p.module.Publish(ctx, ReviewPublishInput{ReviewStageInput: p.in, Post: post, GitHub: p.github})
+	return p.module.Publish(ctx, ReviewPublishInput{ReviewStageInput: p.in, Post: post, GitHub: p.github, Capture: p.capture})
 }
 
 func (p passPublisher) find(ctx context.Context, post ReviewPost) (PostedReview, bool, error) {
-	return p.module.Find(ctx, ReviewPublishInput{ReviewStageInput: p.in, Post: post, GitHub: p.github})
+	return p.module.Find(ctx, ReviewPublishInput{ReviewStageInput: p.in, Post: post, GitHub: p.github, Capture: p.capture})
 }

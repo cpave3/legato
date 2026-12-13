@@ -68,7 +68,7 @@ func reviewScope(with map[string]any) (string, error) {
 func (c *ReviewRunCaller) openRunPRs(ctx context.Context, run *reviewRun) ([]ReviewGitHubPR, error) {
 	var out []ReviewGitHubPR
 	for _, p := range run.prs() {
-		pr, state, err := c.opts.GitHub.PullRequest(ctx, run.Repo, p.Number)
+		pr, state, err := c.github(ctx, run.Repo).PullRequest(ctx, run.Repo, p.Number)
 		if err != nil {
 			return nil, err
 		}
@@ -126,7 +126,7 @@ func (c *ReviewRunCaller) runStack(ctx context.Context, repo string, pr ReviewGi
 	if scope != ReviewScopeStack {
 		return []ReviewGitHubPR{pr}, nil
 	}
-	stack, err := FindReviewStack(ctx, c.engine.opts.GitHub, repo, []string{pr.Branch}, nil)
+	stack, err := FindReviewStack(ctx, c.engine.github(ctx, repo), repo, []string{pr.Branch}, nil)
 	if err != nil {
 		return nil, fmt.Errorf("finding the stack of #%d: %w", pr.Number, err)
 	}

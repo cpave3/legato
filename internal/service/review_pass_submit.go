@@ -218,7 +218,7 @@ func (s *ReviewPassService) validate(ctx context.Context, l ReviewLoop, pass *st
 	// The rules read no reviewer settings, so they are not given them.
 	in := ReviewSubmissionInput{
 		ReviewStageInput: ReviewStageInput{Loop: l, Pass: pass.Pass, Layers: prs, Checkout: s.opts.Checkout, Dir: pass.Checkout},
-		Record:           *pass, Earlier: earlier, Baseline: baseline, BaselineLayers: layers, Diffs: s.opts.GitHub, Submission: sub,
+		Record:           *pass, Earlier: earlier, Baseline: baseline, BaselineLayers: layers, Diffs: s.github(ctx, l.Repo), Submission: sub,
 	}
 	problems, reports, err := checkReviewSubmission(ctx, rules, in)
 	if err != nil {
@@ -309,7 +309,7 @@ func (s *ReviewPassService) headsMoved(ctx context.Context, pass *store.HandoffR
 	}
 	var why []string
 	for _, pr := range layers {
-		now, _, err := s.opts.GitHub.PullRequest(ctx, pr.Repo, pr.Number)
+		now, _, err := s.github(ctx, pr.Repo).PullRequest(ctx, pr.Repo, pr.Number)
 		if err != nil {
 			return "", fmt.Errorf("reading the head of #%d: %w", pr.Number, err)
 		}
@@ -637,7 +637,7 @@ func (s *ReviewPassService) posted(ctx context.Context, l ReviewLoop, pass *stor
 		if ok, err := s.mayWrite(ctx, l, pass.Pass); !ok {
 			return writeDropped(err)
 		}
-		if err := s.opts.GitHub.Reply(ctx, AsReviewer, pr.Repo, pr.Number, f.CommentID, rulingLine(f, pass.Pass), rulingMarker(*pass, f.ID)); err != nil {
+		if err := s.github(ctx, pr.Repo).Reply(ctx, AsReviewer, pr.Repo, pr.Number, f.CommentID, rulingLine(f, pass.Pass), rulingMarker(*pass, f.ID)); err != nil {
 			*failures = append(*failures, fmt.Sprintf("replying on %s: %v", f.ID, err))
 			continue
 		}
@@ -645,7 +645,7 @@ func (s *ReviewPassService) posted(ctx context.Context, l ReviewLoop, pass *stor
 			if ok, err := s.mayWrite(ctx, l, pass.Pass); !ok {
 				return writeDropped(err)
 			}
-			if err := s.opts.GitHub.ResolveThread(ctx, pr.Repo, pr.Number, f.CommentID); err != nil {
+			if err := s.github(ctx, pr.Repo).ResolveThread(ctx, pr.Repo, pr.Number, f.CommentID); err != nil {
 				*failures = append(*failures, fmt.Sprintf("resolving the thread of %s (left for a person): %v", f.ID, err))
 			}
 		}
@@ -703,7 +703,7 @@ func (s *ReviewPassService) outsideAuthor(ctx context.Context, l ReviewLoop, pr 
 	if l.AuthorTaskID != "" {
 		return false, nil
 	}
-	now, _, err := s.opts.GitHub.PullRequest(ctx, pr.Repo, pr.Number)
+	now, _, err := s.github(ctx, pr.Repo).PullRequest(ctx, pr.Repo, pr.Number)
 	if err != nil {
 		return false, fmt.Errorf("reading the author of #%d: %w", pr.Number, err)
 	}

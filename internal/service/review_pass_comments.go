@@ -114,7 +114,7 @@ func (s *ReviewPassService) pollComments(ctx context.Context, l ReviewLoop) {
 	failed := map[string]bool{} // repo#number of the pull requests not read
 	skipped, fresh := 0, 0
 	for _, pr := range prs {
-		poll, err := s.opts.GitHub.PollComments(ctx, pr.Repo, pr.Number, storePollPages{db: s.db, taskID: l.TaskID, pr: pr.Number})
+		poll, err := s.github(ctx, pr.Repo).PollComments(ctx, pr.Repo, pr.Number, storePollPages{db: s.db, taskID: l.TaskID, pr: pr.Number})
 		if err != nil {
 			var limit *GitHubRateLimit
 			if errors.As(err, &limit) {

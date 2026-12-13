@@ -35,7 +35,7 @@ func (s *ReviewPassService) carryRebase(ctx context.Context, l ReviewLoop, loop 
 	if err != nil {
 		return false, passSkip{}, err
 	}
-	in := ReviewSkipInput{ReviewStageInput: s.stageInput(l, loop.Pass+1, nil, ReviewPassSettings{}, dir), PRs: prs, GitHub: s.opts.GitHub}
+	in := ReviewSkipInput{ReviewStageInput: s.stageInput(l, loop.Pass+1, nil, ReviewPassSettings{}, dir), PRs: prs, GitHub: s.github(ctx, l.Repo)}
 	if ok {
 		in.Approved = approved.byNumber
 	}

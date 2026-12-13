@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -407,6 +408,7 @@ func (w *EvalWorlds) TearDown(ctx context.Context, trial string) error {
 	}
 	if w.opts.DataDir != "" {
 		errs = append(errs, os.RemoveAll(filepath.Join(w.opts.DataDir, EvalScratchFolder, trial)))
+		errs = append(errs, removeTrialReviewClones(filepath.Join(w.opts.DataDir, EvalScratchFolder), trial))
 	}
 	roots, err := w.opts.Store.KnowledgeRootsOfTrial(ctx, trial)
 	errs = append(errs, err)
@@ -422,5 +424,24 @@ func (w *EvalWorlds) TearDown(ctx context.Context, trial string) error {
 	}
 	// The script goes; the questions asked are kept.
 	errs = append(errs, w.opts.Store.RemoveEvalReeveScript(ctx, trial))
+	return errors.Join(errs...)
+}
+
+// removeTrialReviewClones removes the clones a trial's reviewers worked in
+// (trialReviewDir), which sit beside its scratch folder.
+func removeTrialReviewClones(scratch, trial string) error {
+	entries, err := os.ReadDir(scratch)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), trial+trialReviewInfix) {
+			errs = append(errs, os.RemoveAll(filepath.Join(scratch, e.Name())))
+		}
+	}
 	return errors.Join(errs...)
 }

@@ -142,6 +142,11 @@ type githubCall struct {
 // open makes a token for repo as who, for an operation, and returns the call
 // and the function that revokes the token.
 func (p *ReviewPublisher) open(ctx context.Context, who GitHubIdentity, repo string, write bool) (*githubCall, func(), error) {
+	// A pure trial's repository is never GitHub's: refused before any
+	// token or request (LEG-1088).
+	if err := trialRepoRefused(repo); err != nil {
+		return nil, nil, err
+	}
 	var bc brokerCredential
 	operation := opReviewRead
 	switch who {
@@ -180,6 +185,9 @@ func (p *ReviewPublisher) open(ctx context.Context, who GitHubIdentity, repo str
 // the publisher has posted anything as it, and is the agent's only when
 // Legato knows the App that opened it (spec LEG-559 D8).
 func (p *ReviewPublisher) LearnAuthorApp(ctx context.Context, repo string) error {
+	if err := trialRepoRefused(repo); err != nil {
+		return err
+	}
 	bc, err := p.channels.githubCredentialFor(repo)
 	if err != nil {
 		return err

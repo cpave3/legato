@@ -633,7 +633,7 @@ func (c *ReviewRunCaller) readyAgain(ctx context.Context, rec *store.ReviewLoop,
 // approvedAtHeads says every open layer is approved at its head; an approval
 // withheld or held is not.
 func (c *ReviewRunCaller) approvedAtHeads(ctx context.Context, rec *store.ReviewLoop) (bool, error) {
-	_, err := c.engine.approvedOpenLayers(ctx, rec, c.opts.GitHub)
+	_, err := c.engine.approvedOpenLayers(ctx, rec, c.github(ctx, rec.Repo))
 	var refused *WorkflowStepError
 	if errors.As(err, &refused) {
 		return false, nil
@@ -649,7 +649,7 @@ func (c *ReviewRunCaller) movedLayer(ctx context.Context, rec *store.ReviewLoop)
 		return "", err
 	}
 	for _, layer := range layers {
-		pr, state, err := c.opts.GitHub.PullRequest(ctx, rec.Repo, layer.Number)
+		pr, state, err := c.github(ctx, rec.Repo).PullRequest(ctx, rec.Repo, layer.Number)
 		if err != nil {
 			return "", fmt.Errorf("reading #%d: %w", layer.Number, err)
 		}

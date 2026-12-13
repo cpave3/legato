@@ -41,6 +41,9 @@ type ReviewPassManifest struct {
 	Rules []ReviewManifestRule `json:"rules"`
 	// Dropped are the findings the Finding post-processors left out.
 	Dropped []ReviewManifestDrop `json:"dropped"`
+	// Publisher is the Publisher that stood in for the preset's, and why:
+	// capture in a pure trial (LEG-1088); nil when the preset's ran.
+	Publisher *ReviewManifestReason `json:"publisher,omitempty"`
 }
 
 // ReviewManifestModule is one module of a preset at its version.
@@ -194,6 +197,11 @@ func (s *ReviewPassService) startManifest(ctx context.Context, preset ResolvedRe
 		group.Paths = []string{}
 	}
 	m.Partition = append(m.Partition, group)
+	if rec, err := s.db.CurrentReviewLoop(ctx, taskID); err == nil && rec != nil {
+		if _, trial := TrialReviewRun(rec.Repo); trial {
+			m.Publisher = &ReviewManifestReason{Module: ReviewPublisherCapture, Reason: "a pure trial's reviews are captured, never posted"}
+		}
+	}
 	if plan.Baseline.Pass > 0 {
 		// codeeval-ignore lost-errors/log-and-continue: preset_changed only explains a digest change; a baseline pass it cannot read leaves it out, and the pass goes on
 		if base, err := s.db.GetHandoffReviewPass(ctx, taskID, plan.Baseline.Pass); err == nil {
