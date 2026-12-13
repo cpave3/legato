@@ -126,6 +126,11 @@ type ShippingLoop struct {
 	Author         *ShippingAuthor       `json:"author,omitempty"`
 	Reviewer       string                `json:"reviewer,omitempty"`
 	ReviewerModel  string                `json:"reviewer_model,omitempty"`
+	// Preset and PresetDigest are the review preset the loop froze when it
+	// opened (legato-v1 with no digest for a loop from before review presets;
+	// LEG-1076).
+	Preset       string `json:"preset"`
+	PresetDigest string `json:"preset_digest"`
 	// Actions are what the waiting step takes now, by the step action route:
 	// another_pass, message, stop_watching, watch_again, end.
 	Actions []string `json:"actions,omitempty"`
@@ -413,6 +418,7 @@ func (c *ReviewRunCaller) shippingLoop(ctx context.Context, rec *store.ReviewLoo
 	if rec.ReviewerTier != "" {
 		loop.Reviewer += ":" + rec.ReviewerTier
 	}
+	loop.Preset, loop.PresetDigest = loopPreset(rec)
 	if loop.Open {
 		// The step its run waits at, whether or not the loop has actions
 		// now: an approved loop at its brief gate has none (LEG-787).

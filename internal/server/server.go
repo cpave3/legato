@@ -129,6 +129,7 @@ type Server struct {
 	taskStacks            TaskStackService
 	relatedAgents         RelatedAgentsService
 	reviewLoops           ReviewLoopLookup
+	reviewPassReader      ReviewPassReader
 	// pages answers the browser extension's sidebar (LEG-795).
 	pages         PageService
 	shipping      ShippingSource
@@ -335,6 +336,7 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/agents/{task_id}/dismiss", s.interruptedDismissHandler())
 	mux.HandleFunc("/api/review-engine", s.reviewEngineHandler())
 	mux.HandleFunc("/api/review-loops", s.reviewLoopsHandler())
+	mux.HandleFunc("/api/review-loops/{loop}/passes/{n}", s.reviewPassHandler())
 	mux.HandleFunc("/api/page", s.pageHandler())
 	mux.HandleFunc("/api/page-favorites", s.pageFavoritesHandler())
 	mux.HandleFunc("/api/page-favorites/{kind}", s.pageKindFavoritesHandler())

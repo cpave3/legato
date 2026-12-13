@@ -1,5 +1,5 @@
 import { apiFetch } from "./api"
-import type { ReviewAuthorAway, ReviewLoopAction, ReviewLoopFix, ReviewRunLayer, ReviewStewardView } from "./workflow"
+import type { ReviewAuthorAway, ReviewLoopAction, ReviewLoopFix, ReviewRunLayer, ReviewRunPass, ReviewStewardView } from "./workflow"
 import type { CardWork } from "./card-work-types"
 import type { UntiedThread } from "./workItems"
 import { ago } from "./workflowView"
@@ -51,6 +51,10 @@ export type ShippingLoop = {
   author?: { task: string; title?: string; state: string; reeve_since?: string; reeve_wait?: "waiting" | "unanswered" }
   reviewer?: string
   reviewer_model?: string
+  // The review preset the loop froze when it opened (LEG-1076); an older
+  // server sends none.
+  preset?: string
+  preset_digest?: string
   actions?: ReviewLoopAction[]
   open: boolean
   outcome?: string
@@ -73,10 +77,8 @@ export type ShippingLoop = {
 
 export type ShippingReplaced = { loop_id: string; run_id?: string; link: string; outcome?: string; summary: string; closed_at?: string; prs: number[] }
 
-// A pass of a loop: the head it reviewed, its verdict and what it found.
-// head is the review checkout's (a stack's top), heads each pull request's
-// head the pass pinned, by number.
-export type ShippingPass = { pass: number; state: string; verdict?: string; head?: string; heads?: Record<string, string>; findings?: number; blocking?: number; started_at?: string; ended_at?: string }
+// A pass of a loop, as the run page has it too (ReviewRunPass).
+export type ShippingPass = ReviewRunPass
 
 // A brief that waits for the operator: how many things, the first of them,
 // and where to work through it.

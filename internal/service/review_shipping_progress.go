@@ -29,6 +29,14 @@ type ShippingPass struct {
 	Blocking  int    `json:"blocking,omitempty"`
 	StartedAt string `json:"started_at,omitempty"`
 	EndedAt   string `json:"ended_at,omitempty"`
+	// Digest is the review preset's digest the pass ran under ("" when not
+	// recorded), PresetChanged how it differs from its baseline pass's (the
+	// module versions that changed, when its manifest names them), and
+	// Given that the pass has a manifest and prompt to open
+	// (GET /api/review-loops/{loop}/passes/{n}; LEG-1076).
+	Digest        string                      `json:"digest,omitempty"`
+	PresetChanged *ReviewManifestPresetChange `json:"preset_changed,omitempty"`
+	Given         bool                        `json:"given,omitempty"`
 }
 
 // ShippingBrief is a loop's newest brief while things of it wait for the
@@ -97,6 +105,7 @@ func shippingPasses(ctx context.Context, db *store.Store, loopID string) []Shipp
 		}
 		out = append(out, row)
 	}
+	givenPasses(out, passes)
 	return out
 }
 

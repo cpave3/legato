@@ -188,6 +188,7 @@ var routeClassTable = []routeClassEntry{
 	{"GET", "/api/page-favorites", ClassRead, "List every kind of page with its favourite workflows, in order"},
 	{"PUT", "/api/page-favorites/{kind}", ClassChange, "Set a kind of page's favourite workflows, in order"},
 	{"GET", "/api/review-loops", ClassRead, "Find the review loop that holds a pull request (?repo=owner/name&pr=N), whichever caller opened it: {loop: {...}}, or {loop: null, agent_author} (true only when Legato's author App opened it)"},
+	{"GET", "/api/review-loops/{loop}/passes/{n}", ClassRead, "Read what a review loop's pass was given: its review preset's digest, its manifest (what its review stages decided) and the full prompt its reviewer got"},
 	{"GET", "/api/shipping", ClassRead, "List every review loop Ship looks after, whichever caller opened it: the open loops, those approved and waiting for the merge, and those ended in the last 7 days, each with its phase, the state of its work item (or that it is tied to none), pull requests, CI, steward, author and actions"},
 	{"POST", "/api/shipping/refresh", ClassRead, "Read GitHub again now for every pull request the Shipping page lists as active, then list the loops as GET /api/shipping does, with when GitHub was read and what refused the read; at most one read every 10 seconds"},
 	{"GET", "/api/macros", ClassRead, "List the macros"},

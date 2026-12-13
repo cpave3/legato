@@ -67,6 +67,8 @@
         "open": 0
       },
       "reviewer": "codex",
+      "preset": "legato-v1",
+      "preset_digest": "sha256:d48d92a3662a5547c3b5c2ff57ad59092bd5e4586239d3363f827e20276f496f",
       "open": true,
       "updated_at": "2026-11-30T05:20:00Z"
     },
@@ -136,6 +138,8 @@
         "open": 0
       },
       "reviewer": "codex",
+      "preset": "legato-v1",
+      "preset_digest": "sha256:d48d92a3662a5547c3b5c2ff57ad59092bd5e4586239d3363f827e20276f496f",
       "open": true,
       "updated_at": "2026-11-30T05:20:00Z"
     },
@@ -202,6 +206,8 @@
         "open": 0
       },
       "reviewer": "codex",
+      "preset": "legato-v1",
+      "preset_digest": "sha256:d48d92a3662a5547c3b5c2ff57ad59092bd5e4586239d3363f827e20276f496f",
       "open": true,
       "updated_at": "2026-11-30T05:20:00Z"
     },
@@ -299,6 +305,8 @@
         "open": 0
       },
       "reviewer": "codex",
+      "preset": "legato-v1",
+      "preset_digest": "sha256:d48d92a3662a5547c3b5c2ff57ad59092bd5e4586239d3363f827e20276f496f",
       "open": true,
       "updated_at": "2026-11-30T05:20:00Z"
     },
@@ -362,6 +370,8 @@
         "open": 0
       },
       "reviewer": "codex",
+      "preset": "legato-v1",
+      "preset_digest": "sha256:d48d92a3662a5547c3b5c2ff57ad59092bd5e4586239d3363f827e20276f496f",
       "open": true,
       "updated_at": "2026-11-30T05:20:00Z"
     },
@@ -415,6 +425,8 @@
         "open": 0
       },
       "reviewer": "codex",
+      "preset": "legato-v1",
+      "preset_digest": "sha256:d48d92a3662a5547c3b5c2ff57ad59092bd5e4586239d3363f827e20276f496f",
       "open": true,
       "updated_at": "2026-11-30T05:20:00Z"
     }

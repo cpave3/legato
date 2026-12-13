@@ -186,6 +186,10 @@ A loop takes its settings from this Legato's `review_passes`: the reviewer, its 
 
 In the web UI, the dialog that starts `review-loop`, from the workflow's page or from a card's **Review passes** item, offers the presets a loop can use in a **preset** list. The default is chosen, shown as `<name> (default)`. A preset that cannot be used is left out of the list; Settings › Review passes › Presets shows why. When the default itself cannot be used, the list says so and asks you to choose one. Presets are added and edited there, as YAML (see [Review presets](/legato/reference/configuration/#review-presets)).
 
+### What each pass was given
+
+A loop's run page names its review preset, with the start of its digest, and lists its passes. Each pass shows the digest of the preset it ran under. The digest changes between passes only when a Legato upgrade raised the version of one of the preset's modules; the pass then says so, naming each module that changed (**Preset changed since its baseline pass: last-posted-pass v1 → v2**). **What this pass was given** opens the pass's manifest (what each review stage decided: the baseline, widening, the files and their groups, each prompt section's size, and any submission the rules refused or findings dropped) and the full prompt its reviewer got. A pass that ran before Legato kept these says it was not recorded. The same is `GET /api/review-loops/<loop>/passes/<n>`.
+
 ### How the author moves the loop on
 
 After a pass with findings, the run waits for the branch's owner, with no time limit. The next pass starts when:
@@ -298,7 +302,7 @@ When one card has several loops, each row shows the card's state and its own loo
 
 Each row also shows:
 
-- the task (its key opens its page on Mission Control, with the state Mission Control gives it), the repository and each pull request, linked to GitHub;
+- the task (its key opens its page on Mission Control, with the state Mission Control gives it), the repository and each pull request, linked to GitHub, and the loop's review preset, marked **(changed since an earlier pass)** when an upgrade changed it while the loop ran;
 - the loop's passes, a box each: how many findings a pass had, **✓** for an approval, the pass under way outlined, and the passes still allowed; with the pull request's head and whether it is a draft;
 - the steps left before ready (review, fixes, CI, out of draft, merge state, you), each done, under way, failing or to come;
 - **History**: each pass with the commit it reviewed and what it found, new commits between passes, and when Legato made it a draft. A pull request is approved once for each head, so a fix or a rebase after an approval brings a second approval, and Legato puts the pull request back in draft until then: History says why, so neither surprises you;
