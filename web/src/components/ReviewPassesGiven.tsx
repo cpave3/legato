@@ -2,7 +2,7 @@ import { useId, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useServer } from "../hooks/useServer"
 import { queryKeys } from "../lib/query"
-import { fetchReviewPassGiven, type ReviewPresetChange, type ReviewRunPass } from "../lib/workflow"
+import { fetchReviewPassGiven, type ReviewPresetChange, type ReviewRunPass, type ReviewSizeTier } from "../lib/workflow"
 import { DisclosureIcon } from "./ui/DisclosureIcon"
 
 // What each pass of a review loop was given (LEG-1076): the review preset
@@ -24,6 +24,10 @@ function presetChangeWords(change: ReviewPresetChange): string {
   const each = modules.map(m => m.from === 0 ? `${m.module} v${m.to} added` : m.to === 0 ? `${m.module} v${m.from} removed` : `${m.module} v${m.from} → v${m.to}`)
   return `Preset changed since its baseline pass: ${each.join(", ")}`
 }
+
+// SIZE_TIER_WORDS name a pass's size tier, as the size-tier Prompt section
+// put the change (LEG-1083).
+const SIZE_TIER_WORDS: Record<ReviewSizeTier, string> = { normal: "Normal-size change", large: "Large change", huge: "Huge change" }
 
 // PresetLine names the loop's review preset and its digest.
 export function PresetLine({ preset, digest }: { preset?: string; digest?: string }) {
@@ -63,6 +67,7 @@ function PassGiven({ loopId, pass }: { loopId: string; pass: ReviewRunPass }) {
     <p className="flex flex-wrap items-baseline gap-x-1.5">
       <span className="text-lw-text">Pass {pass.pass}</span>
       {pass.digest && <><span aria-hidden="true">·</span><span className="font-lw-mono text-xs" title={pass.digest}>{shortDigest(pass.digest)}</span></>}
+      {pass.size_tier && <><span aria-hidden="true">·</span><span>{SIZE_TIER_WORDS[pass.size_tier] ?? pass.size_tier}</span></>}
       {pass.preset_changed && <><span aria-hidden="true">·</span><span role="note" className="text-lw-needs">{presetChangeWords(pass.preset_changed)}</span></>}
     </p>
     {pass.given && <button type="button" aria-expanded={open} aria-controls={open ? id : undefined} aria-label={`What this pass was given: pass ${pass.pass}`} onClick={() => setOpen(was => !was)}

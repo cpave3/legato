@@ -195,6 +195,13 @@ func reviewScopeText(p *service.ReviewScopePreview) string {
 	if len(m.Files) > 0 {
 		fmt.Fprintf(&b, "Files: %d annotated\n", len(m.Files))
 	}
+	if t := m.SizeTier; t != nil {
+		skim := "files"
+		if t.Skimmed == 1 {
+			skim = "file"
+		}
+		fmt.Fprintf(&b, "Size: %s, %d changed lines in %d files, %d %s to skim left out\n", t.Tier, t.Lines, t.Files, t.Skimmed, skim)
+	}
 	for _, g := range m.Partition {
 		prs := make([]string, 0, len(g.PRs))
 		for _, n := range g.PRs {

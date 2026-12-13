@@ -68,9 +68,12 @@ export type ReviewLoopAction = "another_pass"|"message"|"end"|"stop_watching"|"w
 // head the pass pinned, by number. digest is the review preset's digest it
 // ran under, preset_changed how that differs from its baseline pass's (the
 // module versions that changed, when its manifest names them), and given
-// that it has a manifest and prompt to open (LEG-1076).
+// that it has a manifest and prompt to open (LEG-1076). size_tier is the
+// change's size tier its manifest records, absent without a size-tier
+// Prompt section (LEG-1083).
+export type ReviewSizeTier = "normal" | "large" | "huge"
 export type ReviewPresetChange = { from:string; modules?:{ stage:string; module:string; from:number; to:number }[] }
-export type ReviewRunPass = { pass: number; state: string; verdict?: string; head?: string; heads?: Record<string, string>; findings?: number; blocking?: number; started_at?: string; ended_at?: string; digest?: string; preset_changed?: ReviewPresetChange; given?: boolean }
+export type ReviewRunPass = { pass: number; state: string; verdict?: string; head?: string; heads?: Record<string, string>; findings?: number; blocking?: number; started_at?: string; ended_at?: string; digest?: string; preset_changed?: ReviewPresetChange; given?: boolean; size_tier?: ReviewSizeTier }
 // What a pass was given (GET /api/review-loops/{loop}/passes/{n}): its
 // manifest, null on a pass from before manifests, and its reviewer's
 // prompt, null until written.

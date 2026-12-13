@@ -59,7 +59,9 @@ func joinReviewPromptSections(ctx context.Context, preset ResolvedReviewPreset, 
 		if !ok {
 			return reviewBrief{}, fmt.Errorf("review preset %s: prompt section %s has no implementation", preset.Name, m.Name)
 		}
-		text, err := section.Section(ctx, in)
+		each := in
+		each.Options = m.Options
+		text, err := section.Section(ctx, each)
 		if err != nil {
 			return reviewBrief{}, fmt.Errorf("prompt section %s: %w", m.Name, err)
 		}

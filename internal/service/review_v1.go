@@ -67,6 +67,9 @@ func BuiltinReviewModules() *ReviewModuleRegistry {
 		m.Stage, m.Version, m.Deterministic = ReviewFileAnnotatorsStage, 1, true
 		register(m)
 	}
+	for _, m := range scopeSectionModules() { // scope-manifest and size-tier (LEG-1083)
+		register(m)
+	}
 	for _, m := range builtinWideningModules {
 		register(m)
 	}

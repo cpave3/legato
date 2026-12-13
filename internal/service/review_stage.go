@@ -523,6 +523,9 @@ type ReviewPromptInput struct {
 	// Earlier is what passes up to the baseline left; empty on a pass
 	// with no baseline.
 	Earlier ReviewEarlier
+	// Options are the section's options as its preset resolved them
+	// (defaults filled in), set for each section in turn.
+	Options map[string]any
 }
 
 // ReviewEarlier is what earlier passes left for a pass with a baseline:

@@ -99,6 +99,13 @@ describe("WorkflowRunPage review loop", () => {
     expect(fetchGiven).toHaveBeenCalledWith("", "rl-0123456789ab", 2)
   })
 
+  it("names each pass's size tier when its manifest records one (LEG-1083)", () => {
+    show({ ...watching, passes: [{ pass: 1, state: "posted", given: true, size_tier: "large" }, { pass: 2, state: "posted", given: true }] })
+    const passes = within(within(now()).getByRole("list", { name: "Passes" })).getAllByRole("listitem")
+    expect(passes[0].textContent).toContain("Large change")
+    expect(passes[1].textContent).not.toContain("change")
+  })
+
   it("reads an unfinished pass's manifest again when it is opened again, and keeps a finished one's", async () => {
     let refused = false
     fetchGiven.mockImplementation((_: string, loop: string, pass: number) => Promise.resolve({ loop_id: loop, pass, state: pass === 1 ? "posted" : "reviewing", preset: "legato-v1", baseline_pass: 0,
