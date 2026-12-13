@@ -3,6 +3,7 @@ package service
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 
 	"github.com/cpave3/legato/config"
@@ -98,9 +99,67 @@ func reviewSkillName(s ReviewPassSettings) string {
 	return s.Skill
 }
 
-// agentSkillDirs are where the agent tools keep the skills they can be told
-// to use, under the home directory.
-var agentSkillDirs = []string{".claude/skills", ".codex/skills", ".agents/skills"}
+// agentToolSkillDirs are where each agent tool keeps the skills it can be
+// told to use, under the home directory, in the order they are looked in.
+var agentToolSkillDirs = []struct {
+	tool string
+	dirs []string
+}{
+	{"claude-code", []string{".claude/skills"}},
+	{"codex", []string{".codex/skills", ".agents/skills"}},
+}
+
+// agentSkillDirs are every agent tool's folders of skills (agentToolSkillDirs),
+// in that order.
+var agentSkillDirs = func() []string {
+	var all []string
+	for _, t := range agentToolSkillDirs {
+		all = append(all, t.dirs...)
+	}
+	return all
+}()
+
+// reviewSkillDirs are the folders, in order, that may hold the copy of the
+// reviewer's skill its tool is given: Legato's managed folder when the skill
+// is a managed one (reviewSkillName), else its tool's own folders under
+// home, then the managed folder. A tool whose folders Legato does not know
+// is looked for in every tool's.
+func reviewSkillDirs(home, managed string, s ReviewPassSettings) []string {
+	var dirs []string
+	if s.SkillManaged {
+		if managed != "" {
+			dirs = append(dirs, filepath.Join(managed, s.Skill))
+		}
+		return dirs
+	}
+	if home != "" {
+		own := agentSkillDirs
+		for _, t := range agentToolSkillDirs {
+			if t.tool == s.Agent {
+				own = t.dirs
+			}
+		}
+		for _, dir := range own {
+			dirs = append(dirs, filepath.Join(home, dir, s.Skill))
+		}
+	}
+	if managed != "" {
+		dirs = append(dirs, filepath.Join(managed, s.Skill))
+	}
+	return dirs
+}
+
+// withSkillManaged is settings with SkillManaged read from the worker's
+// advert when it is not set: the worker's default skill is a managed one
+// as an override's is.
+func (s *ReviewPassService) withSkillManaged(settings ReviewPassSettings) ReviewPassSettings {
+	if !settings.SkillManaged && settings.Skill != "" && s.opts.Advert != nil {
+		if advert := s.opts.Advert(); advert != nil {
+			settings.SkillManaged = slices.Contains(advert.ManagedSkills, settings.Skill)
+		}
+	}
+	return settings
+}
 
 // AgentSkills lists the skills the agent tools of home have: each folder of
 // a skills directory with a SKILL.md, by name, once.

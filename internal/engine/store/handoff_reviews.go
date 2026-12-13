@@ -106,6 +106,9 @@ type HandoffReviewPass struct {
 	// Nil on a pass from before, and Prompt until it is written.
 	Manifest *string `db:"manifest"`
 	Prompt   *string `db:"prompt"`
+	// ConfigFingerprint is the pass's configuration fingerprint (JSON,
+	// LEG-1082), written when it is recorded; nil on a pass from before.
+	ConfigFingerprint *string `db:"config_fingerprint"`
 }
 
 // HandoffReviewPR is a pull request of a pass, pinned at its head (one of
@@ -689,7 +692,7 @@ func passOf(l *ReviewLoop, p ReviewLoopPass) HandoffReviewPass {
 	return HandoffReviewPass{TaskID: l.HostTask, MarkerKey: l.MarkerKey, Pass: p.Pass, State: p.State, Verdict: p.Verdict, Summary: p.Summary, Reason: p.Reason,
 		ExecutionID: p.ExecutionID, ReviewerSettings: p.ReviewerSettings, Checkout: p.Checkout, HeadSHA: p.HeadSHA, StartedAt: p.StartedAt, EndedAt: p.EndedAt,
 		Attempt: p.Attempt, PostingStartedAt: p.PostingStartedAt, PostAttempts: p.Attempts, PresetDigest: p.PresetDigest, BaselinePass: p.BaselinePass,
-		Manifest: p.Manifest, Prompt: p.Prompt}
+		Manifest: p.Manifest, Prompt: p.Prompt, ConfigFingerprint: p.ConfigFingerprint}
 }
 
 func pinsOf(prs []HandoffReviewPR) ReviewLoopPins {
@@ -753,7 +756,8 @@ func insertReviewLoopPass(ctx context.Context, tx *sqlx.Tx, l *ReviewLoop, p Han
 	record := ReviewLoopPass{LoopID: l.ID, Pass: p.Pass, StepPath: l.StepPath, State: p.State, Verdict: p.Verdict, Summary: p.Summary,
 		Reason: p.Reason, ExecutionID: p.ExecutionID, ReviewerSettings: p.ReviewerSettings, Checkout: p.Checkout, HeadSHA: p.HeadSHA, Pins: pinsOf(prs),
 		PostingStartedAt: p.PostingStartedAt, Attempts: p.PostAttempts, Attempt: p.Attempt, StartedAt: p.StartedAt, EndedAt: p.EndedAt,
-		PresetDigest: l.PresetDigest, BaselinePass: p.BaselinePass, Manifest: p.Manifest, Prompt: p.Prompt}
+		PresetDigest: l.PresetDigest, BaselinePass: p.BaselinePass, Manifest: p.Manifest, Prompt: p.Prompt,
+		ConfigFingerprint: p.ConfigFingerprint}
 	if _, err := tx.NamedExecContext(ctx, `INSERT INTO review_loop_passes (`+reviewLoopPassColumns+`) VALUES (`+reviewLoopPassValues+`)`, record); err != nil {
 		return err
 	}

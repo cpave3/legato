@@ -111,16 +111,16 @@ func stageModule[T any](p ResolvedReviewPreset, stage ReviewStage) (T, error) {
 }
 
 // planReviewPass runs the review stages a pass starts with, after
-// Baseline: Widening, File annotators, then Partition, which must give one
-// group. baselineLayers are the baseline pass's pins (none without one),
-// which the file list compares with.
-func planReviewPass(ctx context.Context, preset ResolvedReviewPreset, in ReviewStageInput, baseline ReviewBaseline, baselineLayers []store.HandoffReviewPR) (reviewPassPlan, error) {
+// Baseline (widen holds it): Widening, File annotators, then Partition,
+// which must give one group.
+func planReviewPass(ctx context.Context, preset ResolvedReviewPreset, widen ReviewWideningInput) (reviewPassPlan, error) {
+	in, baseline := widen.ReviewStageInput, widen.Baseline
 	plan := reviewPassPlan{Baseline: baseline}
 	var err error
-	if plan.Widening, plan.WideningReasons, err = widenPass(ctx, preset, ReviewWideningInput{ReviewStageInput: in, Baseline: baseline}); err != nil {
+	if plan.Widening, plan.WideningReasons, err = widenPass(ctx, preset, widen); err != nil {
 		return reviewPassPlan{}, err
 	}
-	files := ReviewFileInput{ReviewStageInput: in, Baseline: baseline, Widening: plan.Widening, BaselineLayers: baselineLayers}
+	files := ReviewFileInput{ReviewStageInput: in, Baseline: baseline, Widening: plan.Widening, BaselineLayers: widen.BaselineLayers}
 	if plan.Files, err = annotatePass(ctx, preset, files); err != nil {
 		return reviewPassPlan{}, err
 	}

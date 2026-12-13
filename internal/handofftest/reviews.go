@@ -485,6 +485,12 @@ func (f *FakeReviewGitHub) Describe(number int, title, body string) {
 	f.editPR(number, func(pr *service.ReviewGitHubPR) { pr.Title, pr.Body = title, body })
 }
 
+// Retarget changes an open pull request's base branch, as its author
+// editing it on GitHub.
+func (f *FakeReviewGitHub) Retarget(number int, base string) {
+	f.editPR(number, func(pr *service.ReviewGitHubPR) { pr.Base = base })
+}
+
 // OpenStackedPR opens a pull request from branch onto base at head, a layer
 // of a stack.
 func (f *FakeReviewGitHub) OpenStackedPR(number int, branch, base, head string) {

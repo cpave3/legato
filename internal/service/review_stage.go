@@ -203,10 +203,19 @@ type ReviewBaseliner interface {
 
 // ---- Widening (list) ----
 
-// ReviewWideningInput is what a Widening module is given: the baseline.
+// ReviewWideningInput is what a Widening module is given: the baseline,
+// and with one, what the pass and its baseline pass recorded to compare.
 type ReviewWideningInput struct {
 	ReviewStageInput
 	Baseline ReviewBaseline
+	// BaselineLayers are the baseline pass's pull requests as it pinned
+	// them, each with its base branch; none with no baseline.
+	BaselineLayers []store.HandoffReviewPR
+	// Fingerprint is the pass's configuration fingerprint, and
+	// BaselineFingerprint its baseline pass's (nil: it recorded none, or
+	// there is no baseline).
+	Fingerprint         ReviewConfigFingerprint
+	BaselineFingerprint *ReviewConfigFingerprint
 }
 
 // ReviewWidening says whether a pass with a baseline reviews in full

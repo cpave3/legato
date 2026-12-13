@@ -240,24 +240,25 @@ func (s *ReviewPassService) validate(ctx context.Context, l ReviewLoop, pass *st
 }
 
 // submissionBaseline is what a later pass's submission is checked since:
-// the pass's recorded baseline (computed for a pass from before) with the
-// heads it pinned. None when there is none, or it cannot be read: what
-// cannot be read holds no finding to it.
+// what the pass reviews since (reviewedSince: its recorded baseline, none
+// when it was widened) with the heads the baseline pinned. None when
+// there is none, or it cannot be read: what cannot be read holds no
+// finding to it.
 func (s *ReviewPassService) submissionBaseline(ctx context.Context, pass *store.HandoffReviewPass) (ReviewBaseline, []store.HandoffReviewPR) {
-	since := 0
-	if pass.BaselinePass != nil {
-		since = *pass.BaselinePass
-	} else if passes, err := s.db.ListHandoffReviewPasses(ctx, pass.TaskID); err == nil {
-		since = lastPostedBefore(passes, pass.Pass)
+	var passes []store.HandoffReviewPass
+	if pass.BaselinePass == nil {
+		// codeeval-ignore lost-errors/fallback: a pass from before whose loop cannot be read is held to no baseline, as before
+		passes, _ = s.db.ListHandoffReviewPasses(ctx, pass.TaskID)
 	}
-	if since == 0 {
+	since, _ := reviewedSince(*pass, passes)
+	if since.Pass == 0 {
 		return ReviewBaseline{}, nil
 	}
-	layers, err := s.db.ListHandoffReviewPRs(ctx, pass.TaskID, since)
+	layers, err := s.db.ListHandoffReviewPRs(ctx, pass.TaskID, since.Pass)
 	if err != nil {
 		return ReviewBaseline{}, nil
 	}
-	return ReviewBaseline{Pass: since}, layers
+	return since, layers
 }
 
 // onHeldLines says whether a place has a line in both sets of changed

@@ -141,8 +141,11 @@ func (s *ReviewPassService) carry(ctx context.Context, l ReviewLoop, loop *store
 	}
 	summary := fmt.Sprintf("%s: %s. Every commit has the patch pass %d approved, on a newer base, so its approval is carried to the new heads without a new review: %s.",
 		rebaseOnlyPrefix, rebaseOnlyWhy, loop.Pass, strings.Join(moves, "; "))
+	// It carries the approved pass's reviewer and configuration
+	// fingerprint: a later pass whose baseline it is compares with what
+	// reviewed the patches it carries (LEG-1082).
 	record := store.HandoffReviewPass{TaskID: l.TaskID, Pass: pass, State: ReviewPassSubmitted, Verdict: VerdictClean, Summary: summary,
-		ReviewerSettings: approved.ReviewerSettings, Checkout: dir, HeadSHA: head, StartedAt: s.now()}
+		ReviewerSettings: approved.ReviewerSettings, Checkout: dir, HeadSHA: head, StartedAt: s.now(), ConfigFingerprint: approved.ConfigFingerprint}
 	// Its manifest says only that the Skip stage skipped it: no other
 	// stage ran.
 	m := newPassManifest(skip.preset)

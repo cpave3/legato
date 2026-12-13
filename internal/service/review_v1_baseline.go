@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/cpave3/legato/internal/engine/store"
 )
@@ -51,18 +52,52 @@ func (s *ReviewPassService) decideBaseline(ctx context.Context, preset ResolvedR
 	return module.Baseline(ctx, ReviewBaselineInput{ReviewStageInput: in, Passes: passes})
 }
 
-// passBaseline is the baseline a pass recorded when it started (computed
-// for a pass from before), which its brief, its re-brief and its
-// submission's checks read. 0 when the loop has no such pass.
-func (s *ReviewPassService) passBaseline(ctx context.Context, taskID string, pass int) (int, error) {
+// reviewedSince is the baseline a pass reviews the changes since, which
+// its prompt and its submission's D3 check read: the baseline recorded
+// when it started (recordedBaseline; passes are the loop's, read only for
+// a pass from before), unless a Widening module widened the pass, which
+// is then reviewed in full (no baseline) for the reasons its manifest
+// records. The one place a pass's effective baseline is decided.
+func reviewedSince(pass store.HandoffReviewPass, passes []store.HandoffReviewPass) (ReviewBaseline, ReviewWidening) {
+	if w := passWidening(pass); w.Full {
+		return ReviewBaseline{}, w
+	}
+	return ReviewBaseline{Pass: recordedBaseline(pass, passes)}, ReviewWidening{}
+}
+
+// passWidening is the widening a pass's manifest records, its modules'
+// reasons joined as the Widening stage joins them; none for a pass with no
+// manifest or one that does not decode.
+func passWidening(pass store.HandoffReviewPass) ReviewWidening {
+	if pass.Manifest == nil {
+		return ReviewWidening{}
+	}
+	var m ReviewPassManifest
+	// codeeval-ignore lost-errors/fallback: a manifest that does not decode records no widening, and the pass reviews since its recorded baseline as legato-v1 does
+	if json.Unmarshal([]byte(*pass.Manifest), &m) != nil || !m.Widening.Full {
+		return ReviewWidening{}
+	}
+	widenings := make([]ReviewWidening, 0, len(m.Widening.Reasons))
+	for _, r := range m.Widening.Reasons {
+		widenings = append(widenings, ReviewWidening{Full: true, Reason: r.Reason})
+	}
+	w := combineReviewWidenings(widenings)
+	w.Full = true
+	return w
+}
+
+// passBaseline is what a pass reviews since (reviewedSince), which its
+// brief and its re-brief read. No baseline when the loop has no such pass.
+func (s *ReviewPassService) passBaseline(ctx context.Context, taskID string, pass int) (ReviewBaseline, ReviewWidening, error) {
 	passes, err := s.db.ListHandoffReviewPasses(ctx, taskID)
 	if err != nil {
-		return 0, err
+		return ReviewBaseline{}, ReviewWidening{}, err
 	}
 	for _, p := range passes {
 		if p.Pass == pass {
-			return recordedBaseline(p, passes), nil
+			since, widening := reviewedSince(p, passes)
+			return since, widening, nil
 		}
 	}
-	return lastPostedBefore(passes, pass), nil
+	return ReviewBaseline{Pass: lastPostedBefore(passes, pass)}, ReviewWidening{}, nil
 }

@@ -74,7 +74,7 @@ func TestEachWideningReasonIsKeptWithItsModule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := planReviewPass(context.Background(), preset, ReviewStageInput{Layers: twoLayers}, ReviewBaseline{Pass: 1}, nil)
+	plan, err := planReviewPass(context.Background(), preset, ReviewWideningInput{ReviewStageInput: ReviewStageInput{Layers: twoLayers}, Baseline: ReviewBaseline{Pass: 1}})
 	if err != nil {
 		t.Fatal(err)
 	}

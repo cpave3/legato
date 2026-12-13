@@ -38,7 +38,7 @@ func reviewDeterminismFixture() reviewStageFixture {
 	return reviewStageFixture{
 		Skip:       reviewSkipFixture(base),
 		Baseline:   ReviewBaselineInput{ReviewStageInput: base, Passes: []store.HandoffReviewPass{{Pass: 1, State: ReviewPassPosted}, {Pass: 2, State: ReviewPassReviewing}}},
-		Widening:   ReviewWideningInput{ReviewStageInput: base, Baseline: ReviewBaseline{Pass: 1}},
+		Widening:   reviewWideningFixture(base),
 		Files:      reviewFilesFixture(base),
 		Partition:  ReviewPartitionInput{ReviewStageInput: withLayers(base, 12, 13)},
 		Prompt:     reviewPromptFixture(base),
@@ -63,6 +63,18 @@ func reviewFilesFixture(base ReviewStageInput) ReviewFileInput {
 		{PR: 13, Path: "pkg/big.go", Status: ReviewFileModified, Added: 900, Deleted: 12, ChangedSinceBaseline: true},
 		{PR: 13, Path: "pkg/small.go", Status: ReviewFileDeleted, Deleted: 4},
 	}}
+}
+
+// reviewWideningFixture is a later pass whose skill changed and whose
+// second layer was retargeted since its baseline (LEG-1082).
+func reviewWideningFixture(base ReviewStageInput) ReviewWideningInput {
+	was := ReviewConfigFingerprint{PresetDigest: "sha256:p", Agent: "claude-code", Skill: "review", SkillHash: "sha256:s1"}
+	now := was
+	now.SkillHash = "sha256:s2"
+	base.Layers = []store.HandoffReviewPR{{Number: 7, Base: "main", BaseSHA: "m2"}, {Number: 8, Base: "main"}}
+	return ReviewWideningInput{ReviewStageInput: base, Baseline: ReviewBaseline{Pass: 1},
+		BaselineLayers: []store.HandoffReviewPR{{Number: 7, Base: "main", BaseSHA: "m1"}, {Number: 8, Base: "widgets"}},
+		Fingerprint:    now, BaselineFingerprint: &was}
 }
 
 // reviewSkipFixture is an approved stack of two whose layers both moved:
