@@ -74,7 +74,7 @@ func TestTheReviewPassAdvertOffersTheWorkersReviewPresets(t *testing.T) {
 			t.Fatalf("%s advertised with no digest", p.Name)
 		}
 	}
-	if !slices.Equal(names, []string{"legato-v1", "scoped", "strict"}) || got.DefaultPreset != "legato-v1" {
+	if !slices.Equal(names, []string{"legato-v1", "scoped", "scoped+fingerprints", "scoped+groups", "scoped+nits", "strict"}) || got.DefaultPreset != "legato-v1" {
 		t.Fatalf("presets %v, default %q", names, got.DefaultPreset)
 	}
 }

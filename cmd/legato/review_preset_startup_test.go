@@ -34,7 +34,7 @@ func TestAnUnusableDefaultReviewPresetFromTheDatabaseIsLoggedNotRefused(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := config.Overlay(cfg, map[string]json.RawMessage{"review_passes.preset": json.RawMessage(`"scoped+nits"`)}); err != nil {
+	if err := config.Overlay(cfg, map[string]json.RawMessage{"review_passes.preset": json.RawMessage(`"scoped+later"`)}); err != nil {
 		t.Fatal(err)
 	}
 	var logged []string

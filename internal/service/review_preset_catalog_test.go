@@ -74,7 +74,11 @@ func TestTheCatalogListsBuiltinConfigAndSavedPresets(t *testing.T) {
 	cfg := presetConfig(t, "review_passes:\n  presets:\n    - {name: strict, description: firmer, extends: legato-v1}\n",
 		map[string]string{"mine": `{"extends":"strict"}`})
 	list := ReviewPresetsOf(cfg, BuiltinReviewModules())
-	if got := []string{list[0].Name, list[1].Name, list[2].Name, list[3].Name}; !slices.Equal(got, []string{"legato-v1", "scoped", "strict", "mine"}) {
+	got := []string{}
+	for _, e := range list {
+		got = append(got, e.Name)
+	}
+	if !slices.Equal(got, []string{"legato-v1", "scoped", "scoped+fingerprints", "scoped+groups", "scoped+nits", "strict", "mine"}) {
 		t.Fatalf("names = %v", got)
 	}
 	v1 := presetNamed(t, list, "legato-v1")
@@ -166,7 +170,7 @@ func TestAnInvalidPresetIsListedWithItsReason(t *testing.T) {
 		{"an unknown option", "{publisher: {module: github, options: {draft: true}}}", "legato-v1", `unknown option "draft"`},
 		{"an unmet requires", "{widening: [needy]}", "legato-v1", "requires baseline/elsewhere"},
 		{"two modules that conflict", "{annotators: [rival]}", "legato-v1", "conflicts with skip/rebase-carry"},
-		{"an unknown preset extended", "{}", "scoped+nits", `extends "scoped+nits", which is no review preset`},
+		{"an unknown preset extended", "{}", "scoped+later", `extends "scoped+later", which is no review preset`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -218,8 +222,8 @@ func TestResolvingAPresetByName(t *testing.T) {
 	if got, err := ResolveReviewPresetIn(cfg, reg, "LEGATO-V1"); err != nil || got.Digest() != legatoV1Digest {
 		t.Fatalf("legato-v1 = %q, %v", got.Digest(), err)
 	}
-	if _, err := ResolveReviewPresetIn(cfg, reg, "scoped+nits"); !errors.Is(err, ErrReviewPresetNotFound) {
-		t.Fatalf("scoped+nits: err = %v, want ErrReviewPresetNotFound", err)
+	if _, err := ResolveReviewPresetIn(cfg, reg, "scoped+later"); !errors.Is(err, ErrReviewPresetNotFound) {
+		t.Fatalf("scoped+later: err = %v, want ErrReviewPresetNotFound", err)
 	}
 	_, err = ResolveReviewPresetIn(cfg, reg, "broken")
 	if !errors.Is(err, ErrReviewPresetInvalid) || !strings.Contains(err.Error(), "takes exactly one module") {
@@ -234,7 +238,7 @@ func TestTheDefaultPresetMustBeKnownAndValid(t *testing.T) {
 	for file, want := range map[string]string{
 		"":                                   "",
 		"review_passes:\n  preset: scoped\n": "",
-		"review_passes:\n  preset: scoped+nits\n":      `review_passes.preset: review preset "scoped+nits": no such review preset`,
+		"review_passes:\n  preset: scoped+later\n":     `review_passes.preset: review preset "scoped+later": no such review preset`,
 		"review_passes:\n  preset: broken\n" + presets: `review_passes.preset: review preset "broken"`,
 	} {
 		err := CheckDefaultReviewPreset(presetConfig(t, file, nil), reg)
@@ -285,7 +289,7 @@ func TestSavingAReviewPreset(t *testing.T) {
 	if err := catalog.Save(ctx, config.ReviewPreset{Name: "STRICT", Extends: "legato-v1"}, "test"); !errors.Is(err, config.ErrEntryPinned) {
 		t.Fatalf("config.yaml's preset saved over: err = %v", err)
 	}
-	if list, _ := catalog.List(ctx); len(list) != 4 {
+	if list, _ := catalog.List(ctx); len(list) != 7 {
 		t.Fatalf("a refused preset was kept: %+v", list)
 	}
 }

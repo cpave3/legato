@@ -35,6 +35,44 @@ func ScopedReviewPreset() ReviewPreset {
 	return p
 }
 
+// The scoped variants (LEG-1102): scoped with one stage changed each, so
+// the repository's review eval can compare each module against scoped on
+// its own. legato-v1 stays the default and scoped is unchanged.
+const (
+	ReviewPresetScopedFingerprints = "scoped+fingerprints"
+	ReviewPresetScopedGroups       = "scoped+groups"
+	ReviewPresetScopedNits         = "scoped+nits"
+)
+
+// scopedVariants are each scoped variant's one changed stage, in the
+// catalog's order.
+var scopedVariants = []struct {
+	name  string
+	stage ReviewStage
+	names []string
+}{
+	{ReviewPresetScopedFingerprints, ReviewBaselineStage, []string{"fingerprints"}},
+	{ReviewPresetScopedGroups, ReviewPartitionStage, []string{ReviewPartitionDirectoryGroups}},
+	// repeat-nit first: coverage-line counts the nits it left out.
+	{ReviewPresetScopedNits, ReviewFindingPostProcessorsStage, []string{"repeat-nit", "coverage-line"}},
+}
+
+// ScopedVariantReviewPresets are the scoped variants, in full.
+func ScopedVariantReviewPresets() []ReviewPreset {
+	out := make([]ReviewPreset, 0, len(scopedVariants))
+	for _, v := range scopedVariants {
+		p := ScopedReviewPreset()
+		p.Name = v.name
+		choices := make([]ReviewModuleChoice, 0, len(v.names))
+		for _, name := range v.names {
+			choices = append(choices, ReviewModuleChoice{Module: name})
+		}
+		p.Stages[v.stage] = choices
+		out = append(out, p)
+	}
+	return out
+}
+
 // builtinPresetAbout is what the catalog says of each built-in preset:
 // its description, and the built-in preset it extends.
 var builtinPresetAbout = map[string]struct{ description, extends string }{
@@ -42,4 +80,10 @@ var builtinPresetAbout = map[string]struct{ description, extends string }{
 	ReviewPresetScoped: {description: "legato-v1 with the change's files classified and listed with its size, " +
 		"widened to the whole change when the reviewer's configuration or a base changed, and a coverage line in each review.",
 		extends: ReviewPresetLegatoV1},
+	ReviewPresetScopedFingerprints: {description: "scoped with the fingerprints Baseline: after a rebase, a pass reviews only the files whose change differs from the last pass's.",
+		extends: ReviewPresetScoped},
+	ReviewPresetScopedGroups: {description: "scoped with the directory-groups Partition: a large change is reviewed in parts, one reviewer per group of directories.",
+		extends: ReviewPresetScoped},
+	ReviewPresetScopedNits: {description: "scoped with the repeat-nit post-processor: a nit an earlier finding of the loop already covers is kept on the pass and never posted.",
+		extends: ReviewPresetScoped},
 }
