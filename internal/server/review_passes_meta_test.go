@@ -21,6 +21,7 @@ func TestMetaAdvertisesReviewPassesOnlyWhenTheyAreOn(t *testing.T) {
 			Defaults: service.ReviewPassSettings{Agent: "codex", Model: "gpt-5.5", Skill: "3-tier-review", MaxPasses: 3},
 			Adapters: []service.ReviewAdapter{{Name: "codex", Tiers: []string{"careful"}}},
 			Skills:   []string{"3-tier-review"},
+			Presets:  []service.ReviewPresetAdvert{{Name: "strict", Digest: "sha256:abc", Description: "Every finding blocks"}}, DefaultPreset: "strict",
 		}
 	})
 	meta = nil
@@ -40,5 +41,9 @@ func TestMetaAdvertisesReviewPassesOnlyWhenTheyAreOn(t *testing.T) {
 	// /api/meta, which anyone on the network reads, names none.
 	if skills := advert["skills"].([]any); len(skills) != 0 || defaults["skill"] != nil {
 		t.Fatalf("skills = %v, default skill %v; want none in /api/meta", advert["skills"], defaults["skill"])
+	}
+	// So are the review presets.
+	if advert["presets"] != nil || advert["default_preset"] != nil {
+		t.Fatalf("presets = %v, default %v; want none in /api/meta", advert["presets"], advert["default_preset"])
 	}
 }

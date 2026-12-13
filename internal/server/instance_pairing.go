@@ -104,7 +104,8 @@ func (s *Server) handoffMeta(meta *MobileMetaResponse) {
 }
 
 // publicReviewPasses is the review passes advert as /api/meta gives it:
-// without the skill names (the default's included), which only a paired main reads (in the
+// without the skill names (the default's included) or the review presets,
+// which only a paired main reads (in the
 // capabilities advert). The lists stay empty, not absent, for an older
 // main that reads them.
 func publicReviewPasses(advert *service.ReviewPassesAdvert) *service.ReviewPassesAdvert {
@@ -114,6 +115,8 @@ func publicReviewPasses(advert *service.ReviewPassesAdvert) *service.ReviewPasse
 	public := *advert
 	public.Skills, public.ManagedSkills = []string{}, nil
 	public.Defaults.Skill, public.Defaults.SkillManaged = "", false
+	// The review presets too: a main reads them in the capabilities advert.
+	public.Presets, public.DefaultPreset = nil, ""
 	return &public
 }
 

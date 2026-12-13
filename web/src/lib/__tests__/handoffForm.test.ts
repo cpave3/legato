@@ -68,10 +68,15 @@ describe("repositoryOptionLabel", () => {
 
 describe("reviewFieldValues", () => {
   it("starts at the worker's settings", () => {
-    expect(reviewFieldValues(advert, {})).toEqual({ enabled: true, agent: "codex", tiers: ["careful"], tier: "careful", model: "gpt-5.5", skill: "", maxPasses: 3 })
+    expect(reviewFieldValues(advert, {})).toEqual({ enabled: true, agent: "codex", tiers: ["careful"], tier: "careful", model: "gpt-5.5", skill: "", maxPasses: 3, preset: "" })
   })
   it("gives another reviewer neither the default tier nor model", () => {
     expect(reviewFieldValues(advert, { agent: "claude-code" })).toMatchObject({ agent: "claude-code", tiers: [], tier: "", model: "" })
+  })
+  it("starts the preset at the worker's default and shows the handoff's", () => {
+    const withPresets: ReviewPassesAdvert = { ...advert, presets: [{ name: "legato-v1", digest: "d1" }, { name: "strict", digest: "d2" }], default_preset: "legato-v1" }
+    expect(reviewFieldValues(withPresets, {}).preset).toBe("legato-v1")
+    expect(reviewFieldValues(withPresets, { preset: "strict" }).preset).toBe("strict")
   })
   it("shows the handoff's changes", () => {
     expect(reviewFieldValues(advert, { enabled: false, skill: "code-review", max_passes: 7, model: "m" })).toMatchObject({ enabled: false, skill: "code-review", maxPasses: 7, model: "m" })

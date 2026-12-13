@@ -256,7 +256,7 @@ func TestAnOlderLegatosPassesOffLoopStopsHoldingItsAuthor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handedOffCard(t, older, "card")
+	olderHandedOffCard(t, older, "card")
 	olderPassesOffLoop(t, older, "card")
 	if err := older.Close(); err != nil {
 		t.Fatal(err)
@@ -267,6 +267,24 @@ func TestAnOlderLegatosPassesOffLoopStopsHoldingItsAuthor(t *testing.T) {
 	}
 	t.Cleanup(func() { s.Close() })
 	opensBesidePassesOff(t, s, "card")
+}
+
+// olderHandedOffCard writes, in the older schema's own columns, a
+// handed-off card as handedOffCard does: today's insert names review_preset,
+// which a later migration adds.
+func olderHandedOffCard(t *testing.T, s *Store, card string) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO tasks (id, title, status, created_at, updated_at) VALUES (?, ?, 'Doing', '2024-01-01', '2024-01-01')`,
+		card, card); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO handoffs (main_instance_id, handoff_id, main_name, main_task_id, task_id, purpose, kind,
+		repo, branch, agent_kind, state, request_hash, created_at, updated_at)
+		VALUES ('main-1', ?, 'main', ?, ?, 'make_change', 'local', 'acme/widget', 'feat', 'codex', ?, 'x', '2026-11-01T09:00:00Z', '2026-11-01T09:00:00Z')`,
+		"h-"+card, "mt-"+card, card, HandoffInProgress); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // olderPassesOffLoop writes, in the older schema's own columns, the loop an

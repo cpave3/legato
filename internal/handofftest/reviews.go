@@ -36,6 +36,9 @@ type ReviewPassOptions struct {
 	// Presets resolves the review preset a loop opens with (service
 	// .ReviewPassOptions.Presets): the built-in presets only when nil.
 	Presets func(ctx context.Context, name string) (service.ResolvedReviewPreset, error)
+	// AdvertPresets are the review presets the worker's advert offers,
+	// and its default (none when nil).
+	AdvertPresets func() ([]service.ReviewPresetAdvert, string)
 }
 
 // FakeReviewGitHub is GitHub as review passes see it: open pull requests by
@@ -1135,8 +1138,12 @@ func (o ReviewPassOptions) config() service.ReviewPassConfig {
 // advert is what the worker says of its review passes: codex or Claude
 // Code, codex's tier careful, and the 3-tier-review skill.
 func (o ReviewPassOptions) advert() *service.ReviewPassesAdvert {
-	return &service.ReviewPassesAdvert{Defaults: o.config().Defaults, Skills: []string{"3-tier-review"},
+	advert := &service.ReviewPassesAdvert{Defaults: o.config().Defaults, Skills: []string{"3-tier-review"},
 		Adapters: []service.ReviewAdapter{{Name: "claude-code"}, {Name: "codex", Tiers: []string{"careful"}}}}
+	if o.AdvertPresets != nil {
+		advert.Presets, advert.DefaultPreset = o.AdvertPresets()
+	}
+	return advert
 }
 
 // typedTo is everything typed to a session, joined.

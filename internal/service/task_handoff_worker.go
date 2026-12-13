@@ -301,6 +301,11 @@ func (s *HandoffWorkerService) Accept(ctx context.Context, main HandoffMain, cal
 	record := store.Handoff{MainInstanceID: main.InstanceID, HandoffID: call.HandoffID, MainName: main.Name, MainTaskID: call.MainTaskID,
 		TaskID: task.ID, Purpose: call.Purpose, Kind: call.Kind, Repo: call.Repo, Branch: call.Branch, Base: call.Base, AgentKind: agentKind, AgentTier: defaults.Tier,
 		State: store.HandoffPending, RequestHash: hash, CreatedAt: now, UpdatedAt: now, Workflow: workflow, HooksOff: hooksOffJSON(call.HooksOff)}
+	if review != nil {
+		// Kept with the handoff: a loop that fails to open now opens with it
+		// when retried (OpenWaiting).
+		record.ReviewPreset = review.Preset
+	}
 	if account != nil {
 		raw, err := json.Marshal(account)
 		if err != nil {

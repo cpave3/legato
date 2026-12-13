@@ -41,6 +41,12 @@ function Property({ label, children }: { label: string; children: ReactNode }) {
   </>
 }
 
+// presetLabel is a review preset by name and the start of its digest, which
+// says whether two loops ran the same definition.
+function presetLabel(name: string, digest?: string): string {
+  return digest ? `${name} · ${digest.slice(0, "sha256:".length + 12)}` : name
+}
+
 const secondaryButton = "min-w-0 flex-1 basis-0 truncate px-2"
 
 // The selected card beside the board, as the TUI's task panel: where it
@@ -64,6 +70,7 @@ function AwayProperties({ card, actions }: { card: BoardCard; actions?: ReactNod
         <Property label="Repository"><span className="font-lw-mono text-xs">{away.repo}</span></Property>
         <Property label="Left">{away.left_column}</Property>
         <Property label="Handed off"><time dateTime={away.handed_off_at} className="text-lw-text-2">{awayTime(away.handed_off_at)}</time></Property>
+        {away.review?.preset && <Property label="Review preset"><span title={away.review.preset_digest}>{presetLabel(away.review.preset, away.review.preset_digest)}</span></Property>}
       </dl>
       <div className="flex flex-col gap-1.5">
         <SectionLabel as="p">Pull requests</SectionLabel>
