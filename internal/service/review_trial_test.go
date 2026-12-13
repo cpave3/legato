@@ -73,6 +73,27 @@ func TestAFixturePullsHeadMovesOnlyAfterAPostedPassWithBlockingFindings(t *testi
 	}
 }
 
+// A push with a base_ref is a rebase (LEG-1102): the pull's base moves
+// with its head, once the pass before it asked for changes.
+func TestAFixturePushWithABaseRefMovesThePullsBase(t *testing.T) {
+	t.Parallel()
+	x := &trialFixture{commits: map[string]string{"main": "m0", "main-2": "m2", "head": "h0", "rebased": "h1"},
+		fixture: workflowengine.Fixture{Pushes: []workflowengine.FixturePush{{AfterPass: 1, Pull: 7, BaseRef: "main-2", HeadRef: "rebased"}}}}
+	pull := workflowengine.FixturePull{Number: 7, BaseRef: "main", HeadRef: "head"}
+	for _, c := range []struct {
+		posted     map[int]string
+		base, head string
+	}{
+		{map[int]string{}, "m0", "h0"},
+		{map[int]string{1: VerdictClean}, "m0", "h0"},
+		{map[int]string{1: VerdictChanges}, "m2", "h1"},
+	} {
+		if base, head := x.base(pull, c.posted), x.head(pull, c.posted); base != c.base || head != c.head {
+			t.Fatalf("posted %v: base %s head %s, want %s %s", c.posted, base, head, c.base, c.head)
+		}
+	}
+}
+
 func TestOnlyAPureTrialRunsTheReviewLoopSteps(t *testing.T) {
 	t.Parallel()
 	for _, stepType := range []string{ReviewOpenStepType, ReviewPassStepType, ReviewWaitStepType, ReviewCloseStepType, ReviewReadyStepType} {

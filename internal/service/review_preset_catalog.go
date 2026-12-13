@@ -67,7 +67,7 @@ func reviewStageForKey(key string) ReviewStage {
 
 // builtinReviewPresets are the review presets built into Legato.
 func builtinReviewPresets() []ReviewPreset {
-	return []ReviewPreset{LegatoV1ReviewPreset(), ScopedReviewPreset()}
+	return append([]ReviewPreset{LegatoV1ReviewPreset(), ScopedReviewPreset()}, ScopedVariantReviewPresets()...)
 }
 
 // ReviewPresetEntry is one preset of the catalog: where it comes from, and

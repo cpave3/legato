@@ -67,7 +67,7 @@ func TestTheBuiltInScopedPresetIsLegatoV1WithTheScopeModules(t *testing.T) {
 func TestTheCatalogListsScopedAfterLegatoV1(t *testing.T) {
 	t.Parallel()
 	list := ReviewPresetsOf(&config.Config{}, BuiltinReviewModules())
-	if len(list) != 2 || list[0].Name != ReviewPresetLegatoV1 || list[1].Name != ReviewPresetScoped {
+	if len(list) < 2 || list[0].Name != ReviewPresetLegatoV1 || list[1].Name != ReviewPresetScoped {
 		t.Fatalf("built-ins = %+v", list)
 	}
 	s := list[1]
@@ -88,7 +88,7 @@ func TestTheCatalogListsScopedAfterLegatoV1(t *testing.T) {
 		t.Fatal(err)
 	}
 	adverts, deflt := ReviewPresetAdvertOf(&config.Config{}, BuiltinReviewModules())
-	if len(adverts) != 2 || adverts[1].Name != ReviewPresetScoped || adverts[1].Digest != scopedDigest || deflt != ReviewPresetLegatoV1 {
+	if len(adverts) < 2 || adverts[1].Name != ReviewPresetScoped || adverts[1].Digest != scopedDigest || deflt != ReviewPresetLegatoV1 {
 		t.Fatalf("advert = %+v, %s", adverts, deflt)
 	}
 }

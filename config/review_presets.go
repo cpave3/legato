@@ -20,8 +20,8 @@ import (
 const DefaultReviewPreset = "legato-v1"
 
 // builtinReviewPresets are the names reserved for the presets built into
-// Legato: legato-v1 and scoped, and the scoped variants to come (not
-// presets yet; the service's builtinReviewPresets lists those there are).
+// Legato: legato-v1, scoped and the scoped variants (LEG-1102), each
+// scoped with one change; the service's builtinReviewPresets defines them.
 // No preset in config.yaml or saved in Settings may take one.
 var builtinReviewPresets = []string{DefaultReviewPreset, "scoped", "scoped+fingerprints", "scoped+groups", "scoped+nits"}
 

@@ -323,7 +323,7 @@ One way of doing a review stage's part. It has a name, a version and options, an
 _Avoid_: driver, plugin, strategy, component
 
 **Review preset**:
-A named, versioned choice of a review module and its options for every review stage. A review loop freezes its preset when it opens. `legato-v1` is the review pass as it was before review presets, and the default; `scoped` is the built-in preset that adds the file classes, widening, the change's scope and size in the prompt, and the coverage line.
+A named, versioned choice of a review module and its options for every review stage. A review loop freezes its preset when it opens. `legato-v1` is the review pass as it was before review presets, and the default; `scoped` is the built-in preset that adds the file classes, widening, the change's scope and size in the prompt, and the coverage line; `scoped+fingerprints`, `scoped+groups` and `scoped+nits` are `scoped` with one module changed each, to measure it.
 _Avoid_: review profile, recipe, config, variant
 
 ### Running Legato

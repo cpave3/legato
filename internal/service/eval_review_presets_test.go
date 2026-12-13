@@ -68,14 +68,17 @@ func reviewPresetsCases(t *testing.T) []workflowengine.EvalCase {
 func fixtureLayers(c workflowengine.EvalCase, pushedAfter int) []store.HandoffReviewPR {
 	var out []store.HandoffReviewPR
 	for _, p := range c.Fixture.Pulls {
-		head := p.HeadRef
+		base, head := p.BaseRef, p.HeadRef
 		for _, push := range c.Fixture.Pushes {
 			if push.Pull == p.Number && push.AfterPass <= pushedAfter {
 				head = push.HeadRef
+				if push.BaseRef != "" {
+					base = push.BaseRef
+				}
 			}
 		}
 		out = append(out, store.HandoffReviewPR{Number: p.Number, Branch: fixtureBranch(p.HeadRef), Base: fixtureBranch(p.BaseRef),
-			HeadSHA: head, BaseSHA: p.BaseRef})
+			HeadSHA: head, BaseSHA: base})
 	}
 	return out
 }
@@ -114,7 +117,7 @@ func TestTheReviewPresetsEvalsFixturesGiveTheSameManifestsUnderEachPreset(t *tes
 		top := fixtureLayers(c, passes-1)
 		dir := fixtureClone(t, top[len(top)-1].HeadSHA)
 		manifests := map[string]string{}
-		for _, name := range []string{ReviewPresetLegatoV1, ReviewPresetScoped} {
+		for _, name := range config.BuiltinReviewPresetNames() {
 			preset, err := ResolveReviewPresetIn(&config.Config{}, BuiltinReviewModules(), name)
 			if err != nil {
 				t.Fatal(err)
@@ -132,8 +135,47 @@ func TestTheReviewPresetsEvalsFixturesGiveTheSameManifestsUnderEachPreset(t *tes
 			t.Errorf("%s: legato-v1 and scoped decided the same manifest", c.Name)
 		}
 		// After the push, scoped marks the lockfile it brought for a skim.
-		if passes == 2 && !strings.Contains(manifests["scoped 2"], `"skim-builtin: lockfile (pnpm-lock.yaml)"`) {
+		if c.Name == "workflow-agents" && !strings.Contains(manifests["scoped 2"], `"skim-builtin: lockfile (pnpm-lock.yaml)"`) {
 			t.Errorf("%s: scoped's pass 2 skims no lockfile:\n%s", c.Name, manifests["scoped 2"])
 		}
+	}
+}
+
+// The rebase-edit case (LEG-1102): after pass 1 its pull request is
+// rebased onto a main that moved and a file it did not touch is edited. By fingerprint
+// only that file changed since pass 1, while the diff from pass 1's head
+// also holds what main brought: what scoped+fingerprints is for.
+func TestTheRebaseFixtureChangesOneFileByFingerprint(t *testing.T) {
+	t.Parallel()
+	var c workflowengine.EvalCase
+	for _, each := range reviewPresetsCases(t) {
+		if each.Name == "rebase-edit" {
+			c = each
+		}
+	}
+	if len(c.Fixture.Pushes) != 1 || c.Fixture.Pushes[0].BaseRef == "" {
+		t.Fatalf("rebase-edit = %+v", c)
+	}
+	before, after := fixtureLayers(c, 0), fixtureLayers(c, 1)
+	dir := fixtureClone(t, after[0].HeadSHA)
+	ctx := context.Background()
+	fingerprints := func(layers []store.HandoffReviewPR) []store.ReviewPassFingerprint {
+		files, err := (GitReviewCheckout{}).Fingerprints(ctx, dir, layers[0].BaseSHA, layers[0].HeadSHA)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fingerprintRows(layers[0], files)
+	}
+	changed, uncompared := changedByFingerprint(after, fingerprints(after), before, fingerprints(before))
+	if len(uncompared) > 0 || len(changed) != 1 || len(changed[0].Files) != 1 ||
+		changed[0].Files[0].Path != "cmd/legato/reeve_commands.go" || changed[0].Files[0].Reason != ReviewChangedNew {
+		t.Fatalf("changed by fingerprint = %+v, uncompared %v", changed, uncompared)
+	}
+	out, err := exec.Command("git", "-C", dir, "diff", "--name-only", before[0].HeadSHA, after[0].HeadSHA).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files := strings.Fields(string(out)); len(files) < 2 {
+		t.Fatalf("the diff from pass 1's head = %v, want main's files too", files)
 	}
 }

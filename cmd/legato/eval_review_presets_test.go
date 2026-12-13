@@ -14,8 +14,14 @@ import (
 )
 
 // The repository's own review eval (LEG-1095): .legato/evals holds
-// review-presets, a pure eval of review-loop comparing legato-v1 and
-// scoped on fixtures built from this repository's past pull requests.
+// review-presets, a pure eval of review-loop comparing legato-v1, scoped
+// and the scoped variants (LEG-1102) on fixtures built from this
+// repository's past pull requests.
+
+// reviewPresetsVariants are the eval's variants' presets: each a built-in
+// preset, the variant named for it with "+" as "-" (a variant's name
+// takes no "+").
+var reviewPresetsVariants = []string{"legato-v1", "scoped", "scoped+fingerprints", "scoped+groups", "scoped+nits"}
 
 // repositoryRoot is this checkout's root.
 func repositoryRoot(t *testing.T) string {
@@ -75,8 +81,9 @@ func TestTheRepositorysReviewEvalValidates(t *testing.T) {
 }
 
 // AC (as far as it runs without a model): legato eval run makes a cell of
-// each case under each preset, so the scorecard has a row for both.
-func TestRunningTheRepositorysReviewEvalMakesACellOfEachCaseUnderBothPresets(t *testing.T) {
+// each case under each of the five presets, so the scorecard has a row
+// for each.
+func TestRunningTheRepositorysReviewEvalMakesACellOfEachCaseUnderEachPreset(t *testing.T) {
 	reviewPresetsProject(t)
 	out := captureStdout(t, func() int { return runCLI([]string{"eval", "run", "review-presets", "--json"}) })
 	var got struct {
@@ -97,8 +104,13 @@ func TestRunningTheRepositorysReviewEvalMakesACellOfEachCaseUnderBothPresets(t *
 	for _, c := range got.Data.Runs[0].Cells {
 		cells = append(cells, c.Case+" "+c.Variant+" "+c.Status)
 	}
-	want := "workflow-agents legato-v1 pending,workflow-agents scoped pending,weakened-test legato-v1 pending,weakened-test scoped pending"
-	if strings.Join(cells, ",") != want {
+	var want []string
+	for _, c := range []string{"workflow-agents", "weakened-test", "rebase-edit"} {
+		for _, v := range reviewPresetsVariants {
+			want = append(want, c+" "+strings.ReplaceAll(v, "+", "-")+" pending")
+		}
+	}
+	if strings.Join(cells, ",") != strings.Join(want, ",") {
 		t.Fatalf("cells = %v, want %s", cells, want)
 	}
 }
@@ -118,41 +130,43 @@ func reviewPresetsEval(t *testing.T) *workflowengine.Eval {
 	return e
 }
 
-// What the eval asks for: both presets, and among its fixtures a seeded
-// bug, a generated file, a lockfile, a weakened test and a second push,
-// every seeded finding in a case's pull requests.
-func TestTheRepositorysReviewEvalComparesTheTwoPresetsOnItsSeededFixtures(t *testing.T) {
+// What the eval asks for: the five presets, and among its fixtures a
+// seeded bug, a generated file, a lockfile, a weakened test, a second
+// push, a rebase and a nit, every seeded finding in a case's pull requests.
+func TestTheRepositorysReviewEvalComparesThePresetsOnItsSeededFixtures(t *testing.T) {
 	t.Parallel()
 	e := reviewPresetsEval(t)
-	if e.Kind != workflowengine.EvalPure || !e.ReviewsLoop() || len(e.Variants) != 2 ||
-		e.Variants[0].ReviewPreset != "legato-v1" || e.Variants[1].ReviewPreset != "scoped" {
+	var presets []string
+	for _, v := range e.Variants {
+		presets = append(presets, v.ReviewPreset)
+	}
+	if e.Kind != workflowengine.EvalPure || !e.ReviewsLoop() || strings.Join(presets, " ") != strings.Join(reviewPresetsVariants, " ") {
 		t.Fatalf("eval = %s of %+v, variants %+v", e.Kind, e.Subject, e.Variants)
 	}
 	if e.Budget == nil || e.Budget.TokensPerDay == 0 || e.Budget.TrialsPerDay < len(e.Cases)*len(e.Variants) {
 		t.Fatalf("budget %+v does not let one run of %d cells start in a day", e.Budget, len(e.Cases)*len(e.Variants))
 	}
-	pushes := 0
+	pushes, rebases := 0, 0
 	for _, c := range e.Cases {
 		pushes += len(c.Fixture.Pushes)
+		for _, p := range c.Fixture.Pushes {
+			if p.BaseRef != "" {
+				rebases++
+			}
+		}
 		if c.Inputs["repo"] != c.Fixture.Repo {
 			t.Errorf("case %s reviews %v, not its fixture's %s", c.Name, c.Inputs["repo"], c.Fixture.Repo)
 		}
 	}
-	if pushes == 0 {
-		t.Fatal("no case has a second push")
+	if pushes == 0 || rebases == 0 {
+		t.Fatalf("%d pushes, %d of them rebases: the eval needs both", pushes, rebases)
 	}
 	data, err := os.ReadFile(filepath.Join(repositoryRoot(t), ".legato", "evals", e.References["seeded"].File))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var seeds []struct {
-		Case       string `json:"case"`
-		Path       string `json:"path"`
-		Start, End int
-	}
-	if err := json.Unmarshal(data, &seeds); err != nil {
-		t.Fatal(err)
-	}
+	seeds := reviewPresetsSeeds(t, data)
+	nits := 0
 	cases := map[string]bool{}
 	for _, c := range e.Cases {
 		cases[c.Name] = true
@@ -161,12 +175,35 @@ func TestTheRepositorysReviewEvalComparesTheTwoPresetsOnItsSeededFixtures(t *tes
 		if !cases[s.Case] || s.Path == "" || s.Start < 1 || s.End < s.Start {
 			t.Errorf("seed %+v names no case of the eval, or no lines", s)
 		}
+		if !s.Blocking {
+			nits++
+		}
+	}
+	if nits == 0 {
+		t.Error("no seeded nit, so scoped+nits has nothing to leave out")
 	}
 	for c := range cases {
 		if !strings.Contains(string(data), `"case": "`+c+`"`) {
 			t.Errorf("case %s has no seeded finding, so its recall is unknown", c)
 		}
 	}
+}
+
+// reviewSeed is a seeded finding of the eval's reference.
+type reviewSeed struct {
+	Case       string `json:"case"`
+	Path       string `json:"path"`
+	Start, End int
+	Blocking   bool `json:"blocking"`
+}
+
+func reviewPresetsSeeds(t *testing.T, data []byte) []reviewSeed {
+	t.Helper()
+	var seeds []reviewSeed
+	if err := json.Unmarshal(data, &seeds); err != nil {
+		t.Fatal(err)
+	}
+	return seeds
 }
 
 // fixtureGit runs git in this checkout, or skips when it cannot: a
@@ -210,7 +247,11 @@ func TestTheRepositorysReviewEvalFixturesResolve(t *testing.T) {
 		}
 		for _, p := range c.Fixture.Pushes {
 			pull := pullNumbered(t, c.Fixture.Pulls, p.Pull)
-			for _, path := range strings.Fields(fixtureGit(t, "diff", "--name-only", pull.BaseRef, p.HeadRef)) {
+			base := pull.BaseRef
+			if p.BaseRef != "" {
+				base = p.BaseRef
+			}
+			for _, path := range strings.Fields(fixtureGit(t, "diff", "--name-only", base, p.HeadRef)) {
 				changed[c.Name+" "+path] = true
 			}
 		}
@@ -220,9 +261,28 @@ func TestTheRepositorysReviewEvalFixturesResolve(t *testing.T) {
 		"workflow-agents web/src/generated/workflow.schema.json",        // a generated file
 		"workflow-agents web/pnpm-lock.yaml",                            // a lockfile, after the push
 		"weakened-test internal/engine/sandbox/seatbelt_darwin_test.go", // the weakened test
+		"rebase-edit cmd/legato/reeve_commands.go",                      // the code the rebase edits
 	} {
 		if !changed[want] {
 			t.Errorf("no pull request of the case changes %s", want)
+		}
+	}
+	// Each seeded nit in a case with a push is on lines the push leaves as
+	// they were, so a second pass finds it again: a repeated nit.
+	data, err := os.ReadFile(filepath.Join(repositoryRoot(t), ".legato", "evals", e.References["seeded"].File))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, seed := range reviewPresetsSeeds(t, data) {
+		for _, c := range e.Cases {
+			if c.Name != seed.Case || seed.Blocking || len(c.Fixture.Pushes) == 0 {
+				continue
+			}
+			before, after := fixtureTop(c.Fixture, false), fixtureTop(c.Fixture, true)
+			was, now := fileLines(t, before, seed.Path), fileLines(t, after, seed.Path)
+			if len(was) < seed.End || len(now) < seed.End || strings.Join(was[seed.Start-1:seed.End], "\n") != strings.Join(now[seed.Start-1:seed.End], "\n") {
+				t.Errorf("case %s: the nit at %s:%d-%d is not the same lines before and after the push", c.Name, seed.Path, seed.Start, seed.End)
+			}
 		}
 	}
 	// The seeded bug's lines are recordsIdentity's in #1's head.
@@ -231,6 +291,25 @@ func TestTheRepositorysReviewEvalFixturesResolve(t *testing.T) {
 	if len(lines) < 129 || !strings.HasPrefix(lines[122], "func recordsIdentity(") || lines[128] != "}" {
 		t.Fatalf("bridge_host.go's lines 123 to 129 are not recordsIdentity")
 	}
+}
+
+// fixtureTop is the head of the fixture's last pull request, before its
+// pushes or after them all.
+func fixtureTop(f workflowengine.Fixture, pushed bool) string {
+	top := f.Pulls[len(f.Pulls)-1]
+	head := top.HeadRef
+	for _, p := range f.Pushes {
+		if pushed && p.Pull == top.Number {
+			head = p.HeadRef
+		}
+	}
+	return head
+}
+
+// fileLines are a file's lines at a commit of this checkout.
+func fileLines(t *testing.T, commit, path string) []string {
+	t.Helper()
+	return strings.Split(fixtureGit(t, "show", commit+":"+path), "\n")
 }
 
 // pullNumbered is the fixture's pull request a push names.

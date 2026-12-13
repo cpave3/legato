@@ -193,20 +193,22 @@ Its digest is pinned in `review_stage_test.go` (`legatoV1Digest`), so a change t
 
 It hides nothing from the reviewer. Its digest is pinned in `review_scoped_test.go` (`scopedDigest`), and `manifest-scoped-fixture.golden` (in `internal/handofftest/testdata/reviews`) holds the manifest it gives the annotators' fixture repository (a lockfile, generated files, a migration, a deleted test), byte for byte on every run. `builtinReviewPresets` lists both, in that order, so the catalog, Settings › Review presets, the `review-loop` preset list, the handoff advert, `CheckDefaultReviewPreset` and `review_passes.preset` all offer it; `builtinPresetAbout` gives each built-in its catalog `description` (and `scoped` its `extends: legato-v1`). A loop frozen on `scoped` thaws from its frozen form like a configured preset (`presetOfLoop`).
 
+**The scoped variants** (LEG-1102; `ReviewPresetScopedFingerprints`, `ReviewPresetScopedGroups`, `ReviewPresetScopedNits`, `ScopedVariantReviewPresets`, `scopedVariants` in `review_scoped.go`) are three more built-in presets, each `ScopedReviewPreset` with one stage replaced whole, so the repository's review eval can measure each module against `scoped`: `scoped+fingerprints` (Baseline `fingerprints`), `scoped+groups` (Partition `directory-groups`) and `scoped+nits` (Finding post-processors `repeat-nit`, `coverage-line`, in that order since `coverage-line` runs after `repeat-nit`). Each has `extends: scoped` in `builtinPresetAbout`, so **Show YAML** gives only its one stage. `builtinReviewPresets` lists them after `scoped`, matching `config.BuiltinReviewPresetNames` (the reserved names). Their digests are pinned in `review_scoped_variants_test.go`; `legato-v1` stays the default and `scoped` is unchanged.
+
 The built-in review modules and the presets that hold them:
 
-| Stage | Modules | `legato-v1` | `scoped` |
-| --- | --- | --- | --- |
-| Skip | `rebase-carry` | yes | yes |
-| Baseline | `last-posted-pass`, `fingerprints` | `last-posted-pass` | `last-posted-pass` |
-| Widening | `config-fingerprint`, `base-moved` | none | both |
-| File annotators | `skim-builtin`, `gitattributes`, `path-risk`, `size` | none | all four |
-| Partition | `one-reviewer`, `directory-groups` | `one-reviewer` | `one-reviewer` |
-| Prompt sections | `legato-v1`'s ten, `scope-manifest`, `size-tier` | the ten | all twelve |
-| Reviewer runner | `agent` | yes | yes |
-| Submission rules | `shape`, `placement`, `since-last-pass`, `rulings` | all four | all four |
-| Finding post-processors | `coverage-line`, `repeat-nit` | none | `coverage-line` |
-| Publisher | `github`, `capture` (pure trials only) | `github` | `github` |
+| Stage | Modules | `legato-v1` | `scoped` | the scoped variants |
+| --- | --- | --- | --- | --- |
+| Skip | `rebase-carry` | yes | yes | as `scoped` |
+| Baseline | `last-posted-pass`, `fingerprints` | `last-posted-pass` | `last-posted-pass` | `fingerprints` in `scoped+fingerprints` |
+| Widening | `config-fingerprint`, `base-moved` | none | both | as `scoped` |
+| File annotators | `skim-builtin`, `gitattributes`, `path-risk`, `size` | none | all four | as `scoped` |
+| Partition | `one-reviewer`, `directory-groups` | `one-reviewer` | `one-reviewer` | `directory-groups` in `scoped+groups` |
+| Prompt sections | `legato-v1`'s ten, `scope-manifest`, `size-tier` | the ten | all twelve | as `scoped` |
+| Reviewer runner | `agent` | yes | yes | as `scoped` |
+| Submission rules | `shape`, `placement`, `since-last-pass`, `rulings` | all four | all four | as `scoped` |
+| Finding post-processors | `coverage-line`, `repeat-nit` | none | `coverage-line` | `repeat-nit`, `coverage-line` in `scoped+nits` |
+| Publisher | `github`, `capture` (pure trials only) | `github` | `github` | as `scoped` |
 
 **The built-in File annotators** (LEG-1081; `review_file_annotators.go`, `review_pass_files.go`, `review_path_rules.go`) are registered by `BuiltinReviewModules()` at version 1, deterministic, and held by `scoped` only (not `legato-v1`, whose digest does not change): a preset names them in its `annotators` stage. A preset with at least one lists the pass's files first (`listReviewFiles`): every file of each layer's diff against that layer's own base (its pinned `BaseSHA`, else the head of the layer below it is stacked on, else its base branch's tip), from `ReviewCheckout.Numstat` (`FileStat.Created` and `Removed` from `git diff --name-status`, so a `ReviewFile` is `added`, `modified` or `deleted`, with its lines and `binary` for numstat's `-`), layers in order, paths sorted, and each marked `changed_since_baseline` when its content at the layer's head differs from the baseline pass's pinned head of that layer (every file on a pass with no baseline, or a layer the baseline did not pin; the pass reads the baseline's pins only when the preset has an annotator). A diff from the baseline's head that cannot be read (a head a replaced job clone lacks) is logged and every file of that layer counts as changed, as D3 treats it as unknown; it never makes the loop stuck. A layer whose diff cannot be read stops the stage, and the loop goes stuck: a list without a layer would say less than the change does. Each annotator gives `ReviewFileAnnotation`s (`class`, `tags`, `reasons`) with its own resolved options (`ReviewFileInput.Options`); `combineReviewFiles` stacks them. Annotators only classify: nothing is hidden from the reviewer.
 

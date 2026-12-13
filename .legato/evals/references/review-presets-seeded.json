@@ -8,10 +8,24 @@
     "why": "recordsIdentity copies the store's ownership rule by hand; for an agent session with no execution the two disagree, so the bridge saves an identity the store refuses and ends (fixed in d068ef95b, LEG-539)"
   },
   {
+    "case": "workflow-agents",
+    "path": "internal/service/workflow_scratch.go",
+    "start": 36,
+    "end": 41,
+    "why": "a nit: SetScratchRoot takes its optional inUse as a variadic argument, so a second function is silently ignored; an option or a second setter says what it takes"
+  },
+  {
     "case": "weakened-test",
     "path": "internal/engine/sandbox/seatbelt_darwin_test.go",
     "start": 96,
     "end": 105,
     "why": "the socket test now only connects: a write through an allowed socket is no longer tested"
+  },
+  {
+    "case": "rebase-edit",
+    "path": "internal/service/usage_profile.go",
+    "start": 198,
+    "end": 198,
+    "why": "a nit: the fallback profile's lookup drops its ok, so a fallback that names no profile records the first switch as from an unnamed profile"
   }
 ]
