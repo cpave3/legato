@@ -31,6 +31,8 @@ export interface ScorecardVariant {
   model?: string
   account?: string
   profile?: string
+  // review_preset is the review preset the run's variant named (LEG-1095).
+  review_preset?: string
   observed: boolean
   label: string
 }
@@ -96,6 +98,34 @@ export interface ScorecardRunNote {
   reason: string
 }
 
+// ShadowReviewCounts are shadow reviews' outcomes counted: the shadow's
+// findings by label, and the real loops' findings it matched or missed
+// (LEG-1093).
+export interface ShadowReviewCounts {
+  confirmed_by_reviewer: number
+  fixed_by_author: number
+  raised_by_person: number
+  unconfirmed: number
+  matched: number
+  missed: number
+}
+
+// ScorecardShadowReviews are one variant's scored shadow reviews: confirmed
+// is the share of its findings something confirmed, recall the share of
+// the real findings it matched, each null with nothing to share; thin is
+// fewer than MIN_N shadow reviews. outcomes are each review's, newest
+// first, with its evidence.
+export interface ScorecardShadowReviews {
+  variant: string
+  preset?: string
+  reviews: number
+  counts: ShadowReviewCounts
+  confirmed: number | null
+  recall: number | null
+  thin: boolean
+  outcomes: { trial_id: string; loop_id: string; loop_outcome: string; scored_ms: number; evidence: unknown }[]
+}
+
 export interface EvalScorecard {
   eval: string
   definition_missing: boolean
@@ -108,6 +138,9 @@ export interface EvalScorecard {
   totals: ScorecardRow
   versions: ScorecardVersion[]
   not_counted: ScorecardRunNote[]
+  // shadow_reviews are an eval of review-loop's shadow reviews by variant
+  // (LEG-1093); an older server sends none.
+  shadow_reviews?: ScorecardShadowReviews[]
   options: { variants: string[]; agent_tools: string[]; tool_versions: string[]; modes: string[] }
   truncated: boolean
 }

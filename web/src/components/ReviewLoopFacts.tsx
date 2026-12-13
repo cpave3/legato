@@ -5,13 +5,15 @@ import { layerStatus } from "../lib/pullStatus"
 import { PullState } from "./PullState"
 import { PresetLine, ReviewPassesGiven } from "./ReviewPassesGiven"
 import { ReviewScopeDisclosure } from "./ReviewScopePreview"
+import { ReviewShadowReviews } from "./ReviewShadowReviews"
 
 // What the run page says of a review loop (spec LEG-559 stories 11, 12, 20;
 // LEG-594): its pass and findings, the reviewer, each pull request's state
 // (and, while open, where it stands), the steward while it watches,
 // that legato-reviews' approval still stands, the review preset with what
 // each pass was given (LEG-1076), and, while the loop is open, the scope
-// preview of its next pass (LEG-1078). See docs/ai/web-ui.md, the
+// preview of its next pass (LEG-1078), and the shadow reviews riding it
+// beside its passes (LEG-1094). See docs/ai/web-ui.md, the
 // run page under Workflows.
 
 const stateWords: Record<string, string> = { merged: "Merged", closed: "Closed, not merged" }
@@ -104,5 +106,6 @@ export function ReviewLoopFacts({ details, now }: { details: ReviewRunDetails; n
     {layers.length > 0 && <ul aria-label="Pull requests" className="space-y-0.5">{layers.map(layer => <Layer key={layer.number} layer={layer} />)}</ul>}
     {details.loop_id && <ReviewPassesGiven loopId={details.loop_id} passes={details.passes} />}
     {details.loop_id && !details.outcome && <ReviewScopeDisclosure loopId={details.loop_id} />}
+    {details.loop_id && (details.shadow_reviews ?? 0) > 0 && <ReviewShadowReviews loopId={details.loop_id} open={!details.outcome} />}
   </div>
 }

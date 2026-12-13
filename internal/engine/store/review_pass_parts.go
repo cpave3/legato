@@ -87,3 +87,19 @@ func deletePassParts(ctx context.Context, tx *sqlx.Tx, loopID string, pass int) 
 	_, err := tx.ExecContext(ctx, `DELETE FROM review_pass_parts WHERE loop_id = ? AND pass = ?`, loopID, pass)
 	return err
 }
+
+// ReviewPassPartsOfLoop are every pass's parts of a loop, by pass, each in
+// order: a pass of one part has none (LEG-1094, the shadow comparison).
+func (s *Store) ReviewPassPartsOfLoop(ctx context.Context, loopID string) (map[int][]ReviewPassPart, error) {
+	var rows []struct {
+		Pass int `db:"pass"`
+		ReviewPassPart
+	}
+	err := s.db.SelectContext(ctx, &rows, `SELECT pass, part, slot, group_json, state, execution_id, started_at, deaths, prompt, submission
+		FROM review_pass_parts WHERE loop_id = ? ORDER BY pass, part`, loopID)
+	out := map[int][]ReviewPassPart{}
+	for _, row := range rows {
+		out[row.Pass] = append(out[row.Pass], row.ReviewPassPart)
+	}
+	return out, err
+}

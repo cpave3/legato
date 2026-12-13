@@ -4,7 +4,7 @@ import { AlertTriangle, CircleX } from "lucide-react"
 import { useEval, useEvalScorecard, useEvalTrials } from "../hooks/useEvalPage"
 import { useNow } from "../hooks/useNow"
 import { MIN_N, pureCells, rescoreSummary, shortDigest, type EvalScorecard, type ScorecardFilter } from "../lib/evalScorecard"
-import { CostTable, NotCounted, ScorecardTable, VersionTable } from "../components/evals/Scorecard"
+import { CostTable, NotCounted, ScorecardTable, ShadowReviewTable, VersionTable } from "../components/evals/Scorecard"
 import { EvalRescore, type RescoreOutcome } from "../components/evals/EvalRescore"
 import { EvalRun, runSummary, type RunOutcome } from "../components/evals/EvalRun"
 import { EvalTrials } from "../components/evals/EvalTrials"
@@ -114,15 +114,21 @@ export function EvalPage() {
 // Scores are the scorecard and its cost medians, for the version shown.
 function Scores({ card }: { card: EvalScorecard }) {
   const version = card.subject_digest ? `version ${shortDigest(card.subject_digest)}` : "every version"
+  const shadows = card.shadow_reviews ?? []
   return <ListSection title="Scorecard" aside={`By observed variant, ${version}`}>
     {card.rows.length === 0
-      ? <EmptyLine>No counted runs match these filters.</EmptyLine>
+      ? shadows.length === 0 && <EmptyLine>No counted runs match these filters.</EmptyLine>
       : <div className="flex flex-col gap-3">
         <ScorecardTable card={card} />
         <p className="m-0 text-xs text-lw-text-2">Only scored rows count. Pending, unknown, error and skipped are shown apart and never as fails. Cells with fewer than {MIN_N} scores are dimmed.</p>
         <h3 className="m-0 mt-2 text-sm font-semibold">Cost medians</h3>
         <CostTable card={card} />
       </div>}
+    {shadows.length > 0 && <div className="flex flex-col gap-3">
+      <h3 className="m-0 mt-2 text-sm font-semibold">Shadow reviews</h3>
+      <ShadowReviewTable rows={shadows} />
+      <p className="m-0 text-xs text-lw-text-2">Each variant's shadow reviews, scored once their real loop closed. Confirmed: its findings the reviewer, the author or a person confirmed. Recall: the real loops' findings it found on the same lines.</p>
+    </div>}
     <NotCounted card={card} />
   </ListSection>
 }

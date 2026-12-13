@@ -2038,6 +2038,9 @@ type ReviewRunDetails struct {
 	Preset       string         `json:"preset,omitempty"`
 	PresetDigest string         `json:"preset_digest,omitempty"`
 	Passes       []ShippingPass `json:"passes,omitempty"`
+	// ShadowReviews is how many shadow reviews ride the loop (LEG-1094):
+	// the run page reads them beside its passes only when there are some.
+	ShadowReviews int `json:"shadow_reviews,omitempty"`
 }
 
 // ReviewAuthorAway is since when a loop waits for its author to come back,

@@ -119,3 +119,36 @@ func (s *Server) reviewPassHandler() http.HandlerFunc {
 		s.writeJSON(w, http.StatusOK, given)
 	}
 }
+
+// ReviewShadowReader reads a loop's passes with its shadow reviews beside
+// them (service.ReviewLoopLookup.ShadowReviews).
+type ReviewShadowReader interface {
+	ShadowReviews(ctx context.Context, loopID string) (*service.ReviewShadowComparison, error)
+}
+
+// SetReviewShadowReader serves GET /api/review-loops/{loop}/shadows.
+func (s *Server) SetReviewShadowReader(shadows ReviewShadowReader) { s.reviewShadowReader = shadows }
+
+// reviewShadowsHandler serves GET /api/review-loops/{loop}/shadows: each
+// pass of the loop with the real review and its shadow passes side by side
+// (LEG-1094). A loop that is not there, or a server without review passes,
+// is a 404.
+func (s *Server) reviewShadowsHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		loop := strings.TrimSpace(r.PathValue("loop"))
+		if s.reviewShadowReader == nil || loop == "" {
+			s.writeError(w, http.StatusNotFound, "review passes are off on this Legato")
+			return
+		}
+		shadows, err := s.reviewShadowReader.ShadowReviews(r.Context(), loop)
+		switch {
+		case errors.Is(err, service.ErrReviewPassNotFound):
+			s.writeError(w, http.StatusNotFound, err.Error())
+			return
+		case err != nil:
+			s.writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		s.writeJSON(w, http.StatusOK, shadows)
+	}
+}

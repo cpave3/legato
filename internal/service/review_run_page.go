@@ -32,6 +32,7 @@ func (c *ReviewRunCaller) recordDetails(ctx context.Context, d *ReviewRunDetails
 	}
 	d.Preset, d.PresetDigest = loopPreset(rec)
 	d.Passes = shippingPasses(ctx, db, rec.ID)
+	d.ShadowReviews = shadowReviewsOf(ctx, db, rec.ID)
 	if findings, err := db.ListReviewLoopFindings(ctx, rec.ID); err == nil {
 		counts := countFindings(findings)
 		d.Findings = &counts

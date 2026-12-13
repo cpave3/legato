@@ -59,3 +59,34 @@ func TestShadowReviewOutcomesReachTheScorecardPerVariant(t *testing.T) {
 		t.Fatalf("a pure scorecard has no shadow reviews: %+v, %v", card, err)
 	}
 }
+
+// A shadow review row names the review preset its variant's shadow reviews
+// froze, so each preset variant reads as a row of its own (LEG-1094).
+func TestAShadowReviewRowNamesItsPreset(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db := storetest.New(t)
+	for _, trial := range []store.EvalTrial{
+		{ID: "et-1", EvalName: "presets", Mode: store.EvalTrialReviewShadow, VariantName: "scoped", Status: "applied", ReviewPreset: "scoped", ReviewLoopID: "rl-1"},
+		{ID: "et-2", EvalName: "presets", Mode: store.EvalTrialReviewShadow, VariantName: "strict", Status: "applied", ReviewLoopID: "rl-1"},
+	} {
+		if err := db.InsertEvalTrial(ctx, trial); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, o := range []store.ReviewShadowOutcome{
+		{TrialID: "et-1", EvalName: "presets", VariantName: "scoped", LoopID: "rl-1", Matched: 1},
+		{TrialID: "et-2", EvalName: "presets", VariantName: "strict", LoopID: "rl-1", Missed: 1},
+	} {
+		if _, err := db.InsertReviewShadowOutcome(ctx, o); err != nil {
+			t.Fatal(err)
+		}
+	}
+	card, err := NewEvalScorecards(db, EvalScorecardOptions{}).Scorecard(ctx, "presets", EvalScorecardFilter{})
+	if err != nil || len(card.ShadowReviews) != 2 {
+		t.Fatalf("%+v, %v", card, err)
+	}
+	if card.ShadowReviews[0].Preset != "scoped" || card.ShadowReviews[1].Preset != "" {
+		t.Errorf("presets %q, %q", card.ShadowReviews[0].Preset, card.ShadowReviews[1].Preset)
+	}
+}

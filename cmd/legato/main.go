@@ -737,6 +737,7 @@ func runServeCmd(args []string) int {
 	reviewLoopLookup := service.NewReviewLoopLookup(db)
 	srv.SetReviewLoops(reviewLoopLookup)
 	srv.SetReviewPassReader(reviewLoopLookup)
+	srv.SetReviewShadowReader(reviewLoopLookup)
 	srv.SetPages(pagesFor(db, syncSvc))
 	repos.SetCacheListener(srv.BroadcastRepositoryCache)
 	if built, workflowErr := buildWorkflowService(db, cfg, workflowRuntimeOptions{Bus: bus, Board: boardSvc, Sync: syncSvc, Agents: agentSvc, WorkDir: wd, Repos: repos, Presets: repoPresets, Knowledge: knowledgeFor(cfg, db)}); workflowErr == nil {
@@ -1315,6 +1316,7 @@ func runTUI() int {
 			reviewLoopLookup := service.NewReviewLoopLookup(db)
 			webSrv.SetReviewLoops(reviewLoopLookup)
 			webSrv.SetReviewPassReader(reviewLoopLookup)
+			webSrv.SetReviewShadowReader(reviewLoopLookup)
 			webSrv.SetPages(pagesFor(db, syncSvc))
 			webSrv.SetReviewAuthors(tuiReviewAuthors)
 			if graph := agentGraphFor(db, agentSvc, tuiWorkflowSvc); graph != nil {

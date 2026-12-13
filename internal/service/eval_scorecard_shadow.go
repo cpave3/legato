@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sort"
 	"time"
 
@@ -17,7 +18,10 @@ import (
 
 // ScorecardShadowReviews are one variant's scored shadow reviews.
 type ScorecardShadowReviews struct {
-	Variant string             `json:"variant"`
+	Variant string `json:"variant"`
+	// Preset is the review preset the variant's newest shadow review froze
+	// (LEG-1094); "" until one resolved it.
+	Preset  string             `json:"preset,omitempty"`
 	Reviews int                `json:"reviews"`
 	Counts  ShadowReviewCounts `json:"counts"`
 	// Confirmed is the share of the shadow's findings something other than
@@ -58,6 +62,11 @@ func (c *EvalScorecards) shadowReviews(ctx context.Context, name string, filter 
 			byVariant[o.VariantName] = row
 		}
 		row.add(o)
+		if row.Preset == "" {
+			if row.Preset, err = c.trialPreset(ctx, o.TrialID); err != nil {
+				return nil, false, err
+			}
+		}
 	}
 	out := make([]ScorecardShadowReviews, 0, len(byVariant))
 	for _, row := range byVariant {
@@ -66,6 +75,16 @@ func (c *EvalScorecards) shadowReviews(ctx context.Context, name string, filter 
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Variant < out[j].Variant })
 	return out, len(outcomes) > 0, nil
+}
+
+// trialPreset is the review preset a shadow review froze; "" for none, or
+// a trial no longer there.
+func (c *EvalScorecards) trialPreset(ctx context.Context, trialID string) (string, error) {
+	trial, err := c.db.GetEvalTrial(ctx, trialID)
+	if errors.Is(err, store.ErrNotFound) {
+		return "", nil
+	}
+	return trial.ReviewPreset, err
 }
 
 // shadowOutcomeMatches says an outcome is under the filter.
