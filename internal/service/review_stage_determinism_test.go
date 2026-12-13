@@ -58,9 +58,18 @@ func reviewPartitionFixture(base ReviewStageInput) ReviewPartitionInput {
 }
 
 // reviewFindingsFixture is a later pass whose manifest lists files in two
-// layers, some skimmed, for coverage-line to count (LEG-1084).
+// layers, some skimmed, for coverage-line to count (LEG-1084), and earlier
+// findings for repeat-nit to compare with, with a repeated nit counted
+// (LEG-1101).
 func reviewFindingsFixture(base ReviewStageInput) ReviewFindingsInput {
-	return ReviewFindingsInput{ReviewStageInput: base, Findings: []SubmittedFinding{{PR: 12, Severity: "nit", Title: "Name it"}},
+	return ReviewFindingsInput{ReviewStageInput: base, Findings: []SubmittedFinding{{PR: 12, Severity: "nit", Title: "Name it"},
+		{PR: 12, Severity: "nit", Title: "Again", Place: &ReviewPlace{Path: "pkg/b.go", StartLine: 10, Line: 20}},
+		{PR: 12, Severity: "blocking", Title: "Bug", Place: &ReviewPlace{Path: "pkg/b.go", StartLine: 10, Line: 20}}},
+		Earlier: []ReviewEarlierFinding{
+			{ID: "f-1", Pass: 1, PR: 12, Severity: "nit", Status: "open", Path: "pkg/b.go", StartLine: 12, Line: 20, Side: "RIGHT"},
+			{ID: "f-2", Pass: 1, PR: 12, Severity: "blocking", Status: "resolved", Path: "pkg/b.go", StartLine: 10, Line: 20, Side: "RIGHT"},
+		},
+		Repeated: []ReviewRepeatedFinding{{Finding: SubmittedFinding{PR: 13, Severity: "nit", Title: "Before"}, Repeats: "f-0"}},
 		Manifest: &ReviewPassManifest{Baseline: ReviewManifestBaseline{Pass: 1}, Files: []ReviewManifestFile{
 			{PR: 13, Path: "pkg/a.go", ChangedSinceBaseline: true, Class: ReviewFileClassReview, Tags: []string{}},
 			{PR: 12, Path: "go.sum", Class: ReviewFileClassSkim, Tags: []string{"lockfile"}},

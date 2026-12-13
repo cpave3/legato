@@ -2,7 +2,7 @@ import { useId, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useServer } from "../hooks/useServer"
 import { queryKeys } from "../lib/query"
-import { fetchReviewPassGiven, type ReviewPresetChange, type ReviewRunPass, type ReviewSizeTier } from "../lib/workflow"
+import { fetchReviewPassGiven, type ReviewPresetChange, type ReviewRepeatedNit, type ReviewRunPass, type ReviewSizeTier } from "../lib/workflow"
 import { DisclosureIcon } from "./ui/DisclosureIcon"
 
 // What each pass of a review loop was given (LEG-1076): the review preset
@@ -60,6 +60,30 @@ function Given({ loopId, pass, id }: { loopId: string; pass: number; id: string 
   </div>
 }
 
+// nitPlace is where a repeated nit is: its path and lines.
+function nitPlace(nit: ReviewRepeatedNit): string {
+  if (!nit.path) return ""
+  if (!nit.line) return nit.path
+  return nit.start_line && nit.start_line !== nit.line ? `${nit.path}:${nit.start_line}–${nit.line}` : `${nit.path}:${nit.line}`
+}
+
+// RepeatedNits lists the nits a pass left out as repeats of earlier
+// findings of the loop (repeat-nit, LEG-1101): kept, never posted.
+function RepeatedNits({ pass, nits }: { pass: number; nits?: ReviewRepeatedNit[] }) {
+  if (!nits || nits.length === 0) return null
+  return <div className="ml-4 text-xs text-lw-text-2">
+    <p>{nits.length} repeated {nits.length === 1 ? "nit" : "nits"} left out, not posted</p>
+    <ul aria-label={`Pass ${pass} repeated nits`} className="space-y-0.5">
+      {nits.map((nit, i) => <li key={`${nit.repeats}-${i}`} className="flex flex-wrap items-baseline gap-x-1.5">
+        <span className="text-lw-text">{nit.title}</span>
+        {nitPlace(nit) && <span className="font-lw-mono">{nitPlace(nit)}</span>}
+        <span aria-hidden="true">·</span>
+        <span>{nit.repeats_pass ? `Repeats pass ${nit.repeats_pass}: ${nit.repeats_title ?? nit.repeats}` : `Repeats ${nit.repeats}`}</span>
+      </li>)}
+    </ul>
+  </div>
+}
+
 function PassGiven({ loopId, pass }: { loopId: string; pass: ReviewRunPass }) {
   const [open, setOpen] = useState(false)
   const id = useId()
@@ -74,6 +98,7 @@ function PassGiven({ loopId, pass }: { loopId: string; pass: ReviewRunPass }) {
       className="inline-flex min-h-7 items-center gap-1 text-xs text-lw-link hover:underline max-md:min-h-11">
       <DisclosureIcon open={open} />What this pass was given
     </button>}
+    <RepeatedNits pass={pass.pass} nits={pass.repeated} />
     {open && <Given loopId={loopId} pass={pass.pass} id={id} />}
   </li>
 }

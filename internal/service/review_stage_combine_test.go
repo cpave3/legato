@@ -92,7 +92,7 @@ func (s suffixFindings) Process(_ context.Context, in ReviewFindingsInput) (Revi
 func TestFindingPostProcessorsRunInOrderEachOnTheLastOnesFindings(t *testing.T) {
 	t.Parallel()
 	in := ReviewFindingsInput{Findings: []SubmittedFinding{{Title: "t"}}}
-	got, err := runReviewFindingPostProcessors(context.Background(), []ReviewFindingPostProcessor{suffixFindings("1"), suffixFindings("2")}, in, nil)
+	got, err := runReviewFindingPostProcessors(context.Background(), []ReviewFindingPostProcessor{suffixFindings("1"), suffixFindings("2")}, nil, in, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,7 +15,8 @@ import (
 //	review.passes_to_approval  the first clean pass's number; null when none
 //	review.passes              each pass: pass, state, verdict, findings,
 //	                           blocking, prompt_bytes
-//	review.findings            every finding submitted: pass, pr, path,
+//	review.findings            every finding posted (never a repeated nit,
+//	                           LEG-1101): pass, pr, path,
 //	                           start, end, severity, blocking, title
 //	review.blocking            the blocking ones of them
 //	review.prompt_bytes        every pass's prompt, in bytes, added up

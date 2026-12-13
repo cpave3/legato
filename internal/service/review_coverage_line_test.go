@@ -88,3 +88,32 @@ func TestCoverageLineIsABuiltinPostProcessorNotInLegatoV1(t *testing.T) {
 		t.Fatalf("legato-v1's post-processors = %+v", got)
 	}
 }
+
+// coverage-line counts the repeated nits the modules before it left out
+// (LEG-1101): on its line for the pull request, or on a line of their own
+// for one whose files the manifest does not list.
+func TestCoverageLineCountsRepeatedNits(t *testing.T) {
+	t.Parallel()
+	nit := func(pr int) ReviewRepeatedFinding {
+		return ReviewRepeatedFinding{Finding: SubmittedFinding{PR: pr, Severity: SeverityNit, Title: "n"}, Repeats: "f-1"}
+	}
+	repeated := []ReviewRepeatedFinding{nit(13), nit(12), nit(13), nit(20)}
+	in := ReviewFindingsInput{Manifest: &ReviewPassManifest{Files: coverageFiles()}, Repeated: repeated}
+	out, err := coverageLine{}.Process(context.Background(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []ReviewBodyLine{
+		{PR: 12, Text: "5 files in this pull request: 3 read; 2 skimmed (generated, lockfile); 1 repeated nit left out."},
+		{PR: 13, Text: "2 files in this pull request: all read; 2 repeated nits left out."},
+		{PR: 20, Text: "1 repeated nit left out."},
+	}
+	if !reflect.DeepEqual(out.BodyLines, want) {
+		t.Fatalf("got %+v\nwant %+v", out.BodyLines, want)
+	}
+	in.Manifest = nil
+	out, _ = coverageLine{}.Process(context.Background(), in)
+	if want := []ReviewBodyLine{{PR: 12, Text: "1 repeated nit left out."}, {PR: 13, Text: "2 repeated nits left out."}, {PR: 20, Text: "1 repeated nit left out."}}; !reflect.DeepEqual(out.BodyLines, want) {
+		t.Fatalf("with no manifest: got %+v", out.BodyLines)
+	}
+}

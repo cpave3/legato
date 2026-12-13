@@ -272,6 +272,10 @@ A finding that must be fixed or answered before the work is done.
 **Nit**:
 A finding that is optional: the author may skip it.
 
+**Repeated nit**:
+A nit a pass leaves out of its review because an earlier finding of the loop covers the same lines. It is kept and shown, never posted.
+_Avoid_: suppressed nit
+
 **Ruling**:
 A later pass's judgement on an earlier blocking finding: resolved, or open with why.
 _Avoid_: verdict (the whole pass's outcome)

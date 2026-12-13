@@ -106,6 +106,18 @@ describe("WorkflowRunPage review loop", () => {
     expect(passes[1].textContent).not.toContain("change")
   })
 
+  it("lists the nits a pass left out as repeats, with the finding each repeats (LEG-1101)", () => {
+    const repeated = [{ pr: 7, title: "Name the retry again", path: "login.go", start_line: 10, line: 20, repeats: "f-1", repeats_pass: 1, repeats_title: "Name the retry" }]
+    show({ ...watching, passes: [{ pass: 1, state: "posted", given: true }, { pass: 2, state: "posted", given: true, repeated }] })
+    const nits = within(now()).getByRole("list", { name: "Pass 2 repeated nits" })
+    expect(within(now()).queryByRole("list", { name: "Pass 1 repeated nits" })).toBeNull()
+    expect(within(now()).getByText("1 repeated nit left out, not posted")).toBeTruthy()
+    const item = within(nits).getByRole("listitem")
+    expect(item.textContent).toContain("Name the retry again")
+    expect(item.textContent).toContain("login.go:10–20")
+    expect(item.textContent).toContain("Repeats pass 1: Name the retry")
+  })
+
   it("reads an unfinished pass's manifest again when it is opened again, and keeps a finished one's", async () => {
     let refused = false
     fetchGiven.mockImplementation((_: string, loop: string, pass: number) => Promise.resolve({ loop_id: loop, pass, state: pass === 1 ? "posted" : "reviewing", preset: "legato-v1", baseline_pass: 0,

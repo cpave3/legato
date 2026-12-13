@@ -70,10 +70,12 @@ export type ReviewLoopAction = "another_pass"|"message"|"end"|"stop_watching"|"w
 // module versions that changed, when its manifest names them), and given
 // that it has a manifest and prompt to open (LEG-1076). size_tier is the
 // change's size tier its manifest records, absent without a size-tier
-// Prompt section (LEG-1083).
+// Prompt section (LEG-1083). repeated are the nits it left out as repeats
+// of earlier findings of the loop, never posted (repeat-nit, LEG-1101).
+export type ReviewRepeatedNit = { pr:number; title:string; path?:string; start_line?:number; line?:number; repeats:string; repeats_pass?:number; repeats_title?:string }
 export type ReviewSizeTier = "normal" | "large" | "huge"
 export type ReviewPresetChange = { from:string; modules?:{ stage:string; module:string; from:number; to:number }[] }
-export type ReviewRunPass = { pass: number; state: string; verdict?: string; head?: string; heads?: Record<string, string>; findings?: number; blocking?: number; started_at?: string; ended_at?: string; digest?: string; preset_changed?: ReviewPresetChange; given?: boolean; size_tier?: ReviewSizeTier }
+export type ReviewRunPass = { pass: number; state: string; verdict?: string; head?: string; heads?: Record<string, string>; findings?: number; blocking?: number; started_at?: string; ended_at?: string; digest?: string; preset_changed?: ReviewPresetChange; given?: boolean; size_tier?: ReviewSizeTier; repeated?: ReviewRepeatedNit[] }
 // What a pass was given (GET /api/review-loops/{loop}/passes/{n}): its
 // manifest, null on a pass from before manifests, and its reviewer's
 // prompt, null until written.
