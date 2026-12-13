@@ -37,7 +37,7 @@ func reviewDeterminismFixture() reviewStageFixture {
 	}
 	return reviewStageFixture{
 		Skip:       reviewSkipFixture(base),
-		Baseline:   ReviewBaselineInput{ReviewStageInput: base, Passes: []store.HandoffReviewPass{{Pass: 1, State: ReviewPassPosted}, {Pass: 2, State: ReviewPassReviewing}}},
+		Baseline:   reviewBaselineFixture(base),
 		Widening:   reviewWideningFixture(base),
 		Files:      reviewFilesFixture(base),
 		Partition:  ReviewPartitionInput{ReviewStageInput: withLayers(base, 12, 13)},
@@ -47,6 +47,18 @@ func reviewDeterminismFixture() reviewStageFixture {
 		Findings:   ReviewFindingsInput{ReviewStageInput: base},
 		Publish:    ReviewPublishInput{ReviewStageInput: base},
 	}
+}
+
+// reviewBaselineFixture is a later pass with fingerprints to compare with
+// its baseline pass's: an edited file, a new one, a gone one and one only
+// rebased, over map iteration (LEG-1097).
+func reviewBaselineFixture(base ReviewStageInput) ReviewBaselineInput {
+	in := fingerprintsBaselineFixture()
+	layers := in.Layers
+	in.ReviewStageInput = base
+	in.Layers = layers
+	in.Pass = 3
+	return in
 }
 
 // reviewFilesFixture is a File annotators input with something for every

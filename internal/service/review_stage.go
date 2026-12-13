@@ -183,10 +183,25 @@ func combineReviewSkips(decisions []ReviewSkipDecision) ReviewSkipDecision {
 // ---- Baseline (single) ----
 
 // ReviewBaselineInput is what the Baseline module is given: the loop's
-// passes so far.
+// passes so far, the fingerprints this pass records, and what earlier
+// passes recorded.
 type ReviewBaselineInput struct {
 	ReviewStageInput
 	Passes []store.HandoffReviewPass
+	// Fingerprints are this pass's files by patch ID, each pull request's
+	// against its base SHA, as the pass records them (LEG-1096); none of
+	// a pull request the checkout could not read, and none at all unless
+	// the module is a ReviewFingerprintReader.
+	Fingerprints []store.ReviewPassFingerprint
+	// Recorded reads what an earlier pass recorded; nil reads nothing.
+	Recorded ReviewPassRecords
+}
+
+// ReviewPassRecords reads what an earlier pass of the loop recorded: the
+// pull requests it pinned and their fingerprints.
+type ReviewPassRecords interface {
+	ListHandoffReviewPRs(ctx context.Context, taskID string, pass int) ([]store.HandoffReviewPR, error)
+	ReviewPassFingerprints(ctx context.Context, taskID string, pass int) ([]store.ReviewPassFingerprint, error)
 }
 
 // ReviewBaseline is the earlier pass a pass reviews the changes since,
@@ -194,11 +209,76 @@ type ReviewBaselineInput struct {
 // full.
 type ReviewBaseline struct {
 	Pass int `json:"pass"`
+	// Changed are the files that changed since that pass by fingerprint,
+	// by pull request (the fingerprints module, LEG-1097): the pass's
+	// prompt lists them, and a blocking finding anywhere in one is on what
+	// changed. A pull request not listed was not compared; empty, not nil,
+	// when none was. Nil when the Baseline module compares no fingerprints
+	// (legato-v1's).
+	Changed []ReviewChangedFiles `json:"changed,omitempty"`
+	// Uncompared are the pull requests the module could not compare, in
+	// layer order: this pass, or the baseline pass that pinned it,
+	// recorded no fingerprints of it.
+	Uncompared []int `json:"uncompared,omitempty"`
+}
+
+// ReviewChangedFiles are one pull request's files that changed since the
+// baseline pass by fingerprint, sorted by path; empty when none did.
+type ReviewChangedFiles struct {
+	PR    int                 `json:"pr"`
+	Files []ReviewChangedFile `json:"files"`
+}
+
+// ReviewChangedFile is one file that changed since the baseline pass, and
+// how: its patch is new, changed or gone.
+type ReviewChangedFile struct {
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
+}
+
+// Why a file is in the changed set: the pull request did not change it at
+// the baseline pass (new), its patch differs (changed), or the pull
+// request no longer changes it (gone).
+const (
+	ReviewChangedNew   = "new"
+	ReviewChangedPatch = "changed"
+	ReviewChangedGone  = "gone"
+)
+
+// changedFile says whether path is in a pull request's changed set.
+func (b ReviewBaseline) changedFile(pr int, path string) bool {
+	for _, c := range b.Changed {
+		if c.PR != pr {
+			continue
+		}
+		for _, f := range c.Files {
+			if f.Path == path {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // ReviewBaseliner is the Baseline module.
 type ReviewBaseliner interface {
 	Baseline(ctx context.Context, in ReviewBaselineInput) (ReviewBaseline, error)
+}
+
+// ReviewFingerprintReader is a Baseline module that compares this pass's
+// fingerprints (ReviewBaselineInput.Fingerprints): a pass under it reads
+// them before its row is written, to give them to Baseline. A pass under
+// any other reads them only once its row is written, so a start refused
+// runs no git for them, and its Baseline is given none.
+type ReviewFingerprintReader interface {
+	ReadsFingerprints()
+}
+
+// baselineReadsFingerprints says whether a preset's Baseline module is a
+// ReviewFingerprintReader.
+func baselineReadsFingerprints(preset ResolvedReviewPreset) bool {
+	_, ok := preset.Module(ReviewBaselineStage).Impl.(ReviewFingerprintReader)
+	return ok
 }
 
 // ---- Widening (list) ----

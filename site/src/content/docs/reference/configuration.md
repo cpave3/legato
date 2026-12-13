@@ -946,6 +946,8 @@ Besides the modules of `legato-v1`, Legato has two `widening` modules a preset c
 - `config-fingerprint`: the reviewer's tool, model, tier or account, its skill or the skill's files, or the preset changed since that pass.
 - `base-moved`: a pull request was retargeted onto another base branch since that pass. A rebase onto a base that moved on does not count.
 
+Legato also has a `baseline` module a preset can name in place of `last-posted-pass`: `fingerprints`. It compares the pass with the same earlier pass, but file by file: a file counts as changed since then when its patch against its base is new, differs, or is gone. A file whose patch is the same did not change, even when main moved under it after a rebase. The reviewer is given these files by name for each pull request, and may still read anything. A blocking finding anywhere in one of them counts as on what changed; in other files it must be on lines that changed, as with `legato-v1`. The pass's manifest lists the files with their reasons. A widened pass reviews everything, so it has no such list.
+
 ```yaml
 review_passes:
   presets:
@@ -957,6 +959,10 @@ review_passes:
       extends: legato-v1
       stages:
         widening: [config-fingerprint, base-moved]
+    - name: fingerprints
+      extends: legato-v1
+      stages:
+        baseline: fingerprints
 ```
 
 A preset saved in Settings may not take the name of one in `config.yaml`. When `config.yaml` loads, Legato checks a preset's shape: its name, its stage keys and its `extends`. Legato then checks each preset against the review modules it has. A preset is invalid when a stage that takes one module has none or several, when it names a module or an option that is not there or gives an option a value it does not take, when a module it holds needs another it does not hold, when two of its modules conflict, or when it extends a preset that is not there. An invalid preset in `config.yaml` stays in the list with the reason, and a loop cannot use it. A preset you save in Settings is refused with the reason.

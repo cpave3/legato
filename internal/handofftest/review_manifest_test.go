@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/store"
@@ -58,7 +59,7 @@ func TestALegatoV1PassStoresItsManifestAndTheGoldenPrompt(t *testing.T) {
 	if m.Skip != (service.ReviewManifestSkip{Module: "rebase-carry"}) {
 		t.Errorf("skip = %+v", m.Skip)
 	}
-	if m.Baseline != (service.ReviewManifestBaseline{Pass: 0, Module: "last-posted-pass"}) {
+	if !reflect.DeepEqual(m.Baseline, service.ReviewManifestBaseline{Pass: 0, Module: "last-posted-pass"}) {
 		t.Errorf("baseline = %+v", m.Baseline)
 	}
 	if m.Widening.Full || len(m.Widening.Reasons) != 0 || len(m.Files) != 0 {

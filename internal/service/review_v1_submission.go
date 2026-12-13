@@ -114,7 +114,9 @@ func placeProblem(ctx context.Context, in ReviewSubmissionInput, label, head str
 // review is new in full: its own diff alone. A pass with no baseline
 // reviews in full. What cannot be read (a diff, GitHub) holds no finding
 // to it. An Unplaced finding, whose place is already refused, is not
-// checked.
+// checked. A finding anywhere in a file of the baseline's changed set (the
+// fingerprints module's, LEG-1097) is on what changed: in such a file the
+// whole file counts as changed; files outside it follow the line rule.
 type submissionSinceLastPass struct{}
 
 // sinceHeld are one pull request's held lines: what changed since the
@@ -134,6 +136,9 @@ func (submissionSinceLastPass) Check(ctx context.Context, in ReviewSubmissionInp
 	for i, f := range in.Submission.Findings {
 		layer, ok := layers[f.PR]
 		if !ok || in.Unplaced[i] || f.Severity != SeverityBlocking || strings.TrimSpace(f.Critical) != "" {
+			continue
+		}
+		if f.Place != nil && in.Baseline.changedFile(f.PR, f.Place.Path) {
 			continue
 		}
 		if read[f.PR] == nil {

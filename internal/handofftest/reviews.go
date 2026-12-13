@@ -876,6 +876,18 @@ type FakeCheckout struct {
 	rebaseQueries []service.RebaseQuery
 	// unreadable are files Lines cannot read.
 	unreadable map[string]bool
+	// fingerprints are patch IDs Fingerprint set, head -> path -> ID.
+	fingerprints map[string]map[string]string
+	// onFingerprints, when set, is called as Fingerprints is, with the
+	// head, outside the lock.
+	onFingerprints func(head string)
+}
+
+// OnFingerprints calls fn whenever a pass reads head's fingerprints.
+func (f *FakeCheckout) OnFingerprints(fn func(head string)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.onFingerprints = fn
 }
 
 // RebaseOnly records that the push from old to now only rebased: every
@@ -1012,19 +1024,47 @@ func (f *FakeCheckout) MergeBase(_ context.Context, _, _, _, head string) (strin
 	return "base-" + head, nil
 }
 
-// Fingerprints are the files Change recorded at head, sorted, each with the
-// ID "<head>:<path>".
-func (f *FakeCheckout) Fingerprints(_ context.Context, _, _, head string) ([]reviewscope.FileFingerprint, error) {
+// Fingerprint records that head changes path from its base with the
+// patch ID id: a rebase that leaves the patch as it was keeps the ID
+// (LEG-1097).
+func (f *FakeCheckout) Fingerprint(head, path, id string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	paths := make([]string, 0, len(f.changes[head]))
+	if f.fingerprints == nil {
+		f.fingerprints = map[string]map[string]string{}
+	}
+	if f.fingerprints[head] == nil {
+		f.fingerprints[head] = map[string]string{}
+	}
+	f.fingerprints[head][path] = id
+}
+
+// Fingerprints are the files Change or Fingerprint recorded at head,
+// sorted, each with the ID Fingerprint gave it, else "<head>:<path>".
+func (f *FakeCheckout) Fingerprints(_ context.Context, _, _, head string) ([]reviewscope.FileFingerprint, error) {
+	f.mu.Lock()
+	on := f.onFingerprints
+	f.mu.Unlock()
+	if on != nil {
+		on(head)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	ids := map[string]string{}
 	for path := range f.changes[head] {
+		ids[path] = head + ":" + path
+	}
+	for path, id := range f.fingerprints[head] {
+		ids[path] = id
+	}
+	paths := make([]string, 0, len(ids))
+	for path := range ids {
 		paths = append(paths, path)
 	}
 	sort.Strings(paths)
 	out := make([]reviewscope.FileFingerprint, 0, len(paths))
 	for _, path := range paths {
-		out = append(out, reviewscope.FileFingerprint{Path: path, Status: "M", PatchID: head + ":" + path})
+		out = append(out, reviewscope.FileFingerprint{Path: path, Status: "M", PatchID: ids[path]})
 	}
 	return out, nil
 }

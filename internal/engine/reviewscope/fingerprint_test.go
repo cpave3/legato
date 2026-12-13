@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -302,5 +303,38 @@ func TestFingerprintsRefuseARunnerError(t *testing.T) {
 	r := newTestRepo(t)
 	if _, err := Fingerprints(context.Background(), r.git, "nope", "HEAD"); err == nil {
 		t.Fatal("no error for a base git does not know")
+	}
+}
+
+// TestFingerprintsIgnoreTheRepositorysDiffSettings: diff settings in the
+// clone's configuration (or the operator's) change the patch git prints,
+// so the diffs pin them; a setting that changes between passes must not
+// change every file's ID.
+func TestFingerprintsIgnoreTheRepositorysDiffSettings(t *testing.T) {
+	t.Parallel()
+	r := newTestRepo(t)
+	var lines []string
+	for i := range 40 {
+		lines = append(lines, fmt.Sprintf("line %d", i))
+	}
+	r.write("long.txt", strings.Join(lines, "\n")+"\n", 0o644)
+	r.write("block.go", "func a() {\n\tx()\n}\n\nfunc b() {\n\ty()\n}\n", 0o644)
+	base := r.commit("base")
+	head := r.branch("work", base, func(r *testRepo) {
+		edited := slices.Clone(lines)
+		edited[5], edited[12], edited[30] = "FIVE", "TWELVE", "THIRTY"
+		r.write("long.txt", strings.Join(edited, "\n")+"\n", 0o644)
+		r.write("block.go", "func a() {\n\tx()\n}\n\nfunc c() {\n\tz()\n}\n\nfunc b() {\n\ty()\n}\n", 0o644)
+	})
+	plain := r.fingerprints(base, head)
+	for _, kv := range [][2]string{{"diff.context", "9"}, {"diff.interHunkContext", "20"},
+		{"diff.algorithm", "histogram"}, {"diff.indentHeuristic", "false"}} {
+		r.run("config", kv[0], kv[1])
+	}
+	configured := r.fingerprints(base, head)
+	for path, f := range plain {
+		if configured[path].PatchID != f.PatchID {
+			t.Errorf("%s: the repository's diff settings changed its ID", path)
+		}
 	}
 }

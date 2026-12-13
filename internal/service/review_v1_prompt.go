@@ -3,7 +3,10 @@ package service
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
+
+	"github.com/cpave3/legato/internal/engine/store"
 )
 
 // legato-v1's Prompt sections (LEG-1068): today's reviewer brief, one
@@ -111,9 +114,45 @@ func v1SinceLastPass(in ReviewPromptInput) string {
 	for _, pr := range in.Earlier.Heads {
 		fmt.Fprintf(&b, "- #%d at `%s` (`%s`)\n", pr.Number, pr.HeadSHA, pinRef(in.Loop.TaskID, since, pr.Number))
 	}
+	changedSinceBrief(&b, in)
 	v1Comments(&b, in.Earlier)
 	v1OpenFindings(&b, in.Earlier)
 	return b.String()
+}
+
+// changedSinceBrief lists, when the Baseline module gave a changed set
+// (the fingerprints module, LEG-1097), the files that changed since the
+// baseline pass by name, per pull request, and says the reviewer may
+// still read anything. Nothing for legato-v1, which gives none.
+func changedSinceBrief(b *strings.Builder, in ReviewPromptInput) {
+	if in.Baseline.Changed == nil {
+		return
+	}
+	since := in.Baseline.Pass
+	if !slices.ContainsFunc(in.Layers, func(pr store.HandoffReviewPR) bool {
+		return slices.ContainsFunc(in.Baseline.Changed, func(c ReviewChangedFiles) bool { return c.PR == pr.Number })
+	}) {
+		fmt.Fprintf(b, "\n### Files changed since pass %d\n\nLegato could not compare the files of any pull request with pass %d's: one pass or the other recorded no fingerprints of them. Use the diff since the heads above.\n", since, since)
+		return
+	}
+	fmt.Fprintf(b, "\n### Files changed since pass %d\n\nLegato compared each file's patch against its base with pass %d's. These changed: `new` when the pull request did not change the file then, `changed` when its patch differs, `gone` when it no longer changes it. A file not listed has the patch it had at pass %d; only its base may have moved. You may still read anything, and a blocking finding anywhere in a listed file is on what changed.\n\n", since, since, since)
+	for _, pr := range in.Layers {
+		i := slices.IndexFunc(in.Baseline.Changed, func(c ReviewChangedFiles) bool { return c.PR == pr.Number })
+		if i < 0 {
+			fmt.Fprintf(b, "- #%d: Legato could not compare its files; use the diff since the head above.\n", pr.Number)
+			continue
+		}
+		files := in.Baseline.Changed[i].Files
+		if len(files) == 0 {
+			fmt.Fprintf(b, "- #%d: none\n", pr.Number)
+			continue
+		}
+		named := make([]string, len(files))
+		for j, f := range files {
+			named[j] = fmt.Sprintf("`%s` (%s)", f.Path, f.Reason)
+		}
+		fmt.Fprintf(b, "- #%d: %s\n", pr.Number, strings.Join(named, ", "))
+	}
 }
 
 // v1Comments lists the open comments from people and bots, for context.

@@ -786,7 +786,15 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 		return s.stuck(ctx, l, loop, "Legato could not start the review pass: "+err.Error())
 	}
 	in := s.stageInput(l, pass, pinned, settings, dir)
-	baseline, err := s.decideBaseline(ctx, preset, in)
+	// Fingerprints are read now only for a Baseline that compares them;
+	// otherwise once the pass is written, so a refused start reads none.
+	var fingerprints []store.ReviewPassFingerprint
+	readFirst := baselineReadsFingerprints(preset)
+	fingerprinted := false
+	if readFirst {
+		fingerprints, fingerprinted = s.pinFingerprints(ctx, l, dir, pass, pinned)
+	}
+	baseline, err := s.decideBaseline(ctx, preset, in, fingerprints)
 	if err != nil {
 		return s.stuck(ctx, l, loop, "Legato could not start the review pass: "+err.Error())
 	}
@@ -822,7 +830,11 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 		return s.passRefused(ctx, l, loop, pass, err)
 	}
 	s.setWaiting(l.TaskID, "")
-	s.recordFingerprints(ctx, l, dir, pass, pinned)
+	if !readFirst {
+		s.recordFingerprints(ctx, l, dir, pass, pinned)
+	} else if fingerprinted {
+		s.storeFingerprints(ctx, l, pass, fingerprints)
+	}
 	// A new pass: its reviewer has not died yet.
 	// codeeval-ignore lost-errors/log-and-continue: the pass has started; a death count not reset only brings the stuck limit nearer, and the next pass resets it
 	if _, err := s.db.UpdateHostedReviewLoop(ctx, l.TaskID, func(t *store.ReviewLoopTx) error {

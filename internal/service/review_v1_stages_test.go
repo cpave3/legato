@@ -129,7 +129,7 @@ func TestLastPostedPassIsTheBaselineOfALaterPass(t *testing.T) {
 	for _, tc := range []struct{ pass, want int }{{1, 0}, {2, 1}, {3, 2}, {5, 2}, {6, 2}} {
 		in := ReviewBaselineInput{ReviewStageInput: ReviewStageInput{Pass: tc.pass}, Passes: passes}
 		got, err := lastPostedPassBaseline{}.Baseline(context.Background(), in)
-		if err != nil || got != (ReviewBaseline{Pass: tc.want}) {
+		if err != nil || !reflect.DeepEqual(got, ReviewBaseline{Pass: tc.want}) {
 			t.Fatalf("pass %d: baseline %+v, %v; want pass %d", tc.pass, got, err, tc.want)
 		}
 	}

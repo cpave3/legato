@@ -84,6 +84,15 @@ type ReviewManifestSkip struct {
 type ReviewManifestBaseline struct {
 	Pass   int    `json:"pass"`
 	Module string `json:"module"`
+	// Changed is the changed set the Baseline module gave, each file with
+	// its reason (new, changed, gone), by pull request; absent when it
+	// gave none (legato-v1). The pass's prompt and its D3 check read it
+	// back from here (reviewedSince).
+	Changed []ReviewChangedFiles `json:"changed,omitempty"`
+	// Uncompared are the pull requests the Baseline module could not
+	// compare (the fingerprints module's); every layer when it compared
+	// none, which leaves Changed absent.
+	Uncompared []int `json:"uncompared,omitempty"`
 }
 
 // ReviewManifestWidening is whether the pass was widened to the whole
@@ -185,7 +194,8 @@ func stageModuleNames(preset ResolvedReviewPreset, stage ReviewStage) string {
 func (s *ReviewPassService) startManifest(ctx context.Context, preset ResolvedReviewPreset, taskID string, skip passSkip, plan reviewPassPlan) ReviewPassManifest {
 	m := newPassManifest(preset)
 	m.Skip = ReviewManifestSkip{Module: skip.Module}
-	m.Baseline = ReviewManifestBaseline{Pass: plan.Baseline.Pass, Module: preset.Module(ReviewBaselineStage).Name}
+	m.Baseline = ReviewManifestBaseline{Pass: plan.Baseline.Pass, Module: preset.Module(ReviewBaselineStage).Name,
+		Changed: plan.Baseline.Changed, Uncompared: plan.Baseline.Uncompared}
 	m.Widening.Full = plan.Widening.Full
 	m.Widening.Reasons = append(m.Widening.Reasons, plan.WideningReasons...)
 	m.Files = append(m.Files, manifestFiles(plan.Files)...)
