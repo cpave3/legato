@@ -48,7 +48,8 @@ func attachReviewRuns(deps integrationDeps, reviews *service.ReviewPassService) 
 }
 
 // wireReviewRuns gives a web server the run caller, for the run page's
-// review loop and the Shipping page's list.
+// review loop and the Shipping page's list, and the engine's scope
+// preview.
 func wireReviewRuns(srv *server.Server, engine *reviewEngine) {
 	if engine == nil || engine.runs == nil {
 		return
@@ -57,6 +58,9 @@ func wireReviewRuns(srv *server.Server, engine *reviewEngine) {
 	srv.SetShipping(engine.runs)
 	if engine.reviews != nil {
 		srv.SetReviewBriefPoster(engine.reviews)
+		// The scope preview runs the engine's own start, writing nothing
+		// (LEG-1078).
+		srv.SetReviewScope(engine.reviews)
 	}
 }
 

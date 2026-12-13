@@ -83,6 +83,16 @@ describe("CardContextMenu", () => {
     expect(screen.queryByRole("menuitem", { name: /Review passes/ })).toBeNull()
   })
 
+  it("previews the review a pull request's item would start (LEG-1078)", () => {
+    const onReviewPasses = vi.fn()
+    const onPreviewReview = vi.fn()
+    const pr = (n: number) => ({ repo: "acme/widget", branch: `b${n}`, pr_number: n, pr_url: "", state: "OPEN" }) as never
+    render(<CardContextMenu card={card} position={{ x: 10, y: 10 }} reviewPasses={[pr(12)]} reviewLoops={lookups([12], [])} onReviewPasses={onReviewPasses} onPreviewReview={onPreviewReview} onAction={() => {}} onClose={() => {}} />)
+    fireEvent.click(screen.getByRole("menuitem", { name: "Preview review · #12" }))
+    expect(onPreviewReview).toHaveBeenCalledWith(expect.objectContaining({ pr_number: 12 }), undefined)
+    expect(onReviewPasses).not.toHaveBeenCalled()
+  })
+
   it("opens the loop that holds a pull request instead of offering another", () => {
     const onReviewPasses = vi.fn()
     const onOpenReviewLoop = vi.fn()

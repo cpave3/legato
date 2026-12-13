@@ -1,7 +1,7 @@
 import { createPortal } from "react-dom"
 import { useMenuLayer } from "../ui/useMenuLayer"
 import { useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react"
-import { ChevronRight, ExternalLink, Move, Play, Repeat, Send, Trash2, Undo2, Workflow } from "lucide-react"
+import { ChevronRight, ExternalLink, Move, Play, Repeat, ScanSearch, Send, Trash2, Undo2, Workflow } from "lucide-react"
 import type { BoardCard, PRMetaView } from "../../lib/board-types"
 import type { CardWorkflowOption } from "../../lib/card-workflows"
 import { cardActionItems, reviewMenuItems, runReviewItem, type CardContextAction } from "../../lib/cardMenu"
@@ -94,18 +94,19 @@ interface ReviewProps {
   reviewLoops?: Record<string, ReviewLoopLookup> | null
   onReviewPasses?: (pr: PRMetaView, scope?: "stack" | "pr", agentAuthor?: boolean) => void
   onOpenReviewLoop?: (loop: FoundReviewLoop) => void
+  onPreviewReview?: (pr: PRMetaView, scope?: "stack" | "pr") => void
 }
 
 // The review items of a card's open pull requests (see reviewMenuItems), or
 // why none can start while a card has pull requests to review.
-function ReviewSection({ reviewPasses, reviewStack, reviewUnavailable, reviewLoops, onReviewPasses, onOpenReviewLoop, pick }: ReviewProps & { pick: (run: () => void) => void }) {
+function ReviewSection({ reviewPasses, reviewStack, reviewUnavailable, reviewLoops, onReviewPasses, onOpenReviewLoop, onPreviewReview, pick }: ReviewProps & { pick: (run: () => void) => void }) {
   if (!onReviewPasses) return null
   if (reviewUnavailable) {
     if (reviewPasses.length === 0) return null
     return <p className="flex items-start gap-3 px-3 py-2 text-xs text-lw-text-2"><Repeat size={16} className="shrink-0" /><span>{reviewUnavailable}</span></p>
   }
   return <>
-    {reviewMenuItems(reviewPasses, reviewLoops, reviewStack).map(item => <button key={`review-${item.key}`} type="button" role="menuitem" onClick={() => pick(() => runReviewItem(item, onReviewPasses, onOpenReviewLoop))} className={itemClass}><Repeat size={16} /><span>{item.label}</span></button>)}
+    {reviewMenuItems(reviewPasses, reviewLoops, reviewStack, Boolean(onPreviewReview)).map(item => <button key={`review-${item.key}`} type="button" role="menuitem" onClick={() => pick(() => runReviewItem(item, onReviewPasses, onOpenReviewLoop, onPreviewReview))} className={itemClass}>{item.preview ? <ScanSearch size={16} /> : <Repeat size={16} />}<span>{item.label}</span></button>)}
   </>
 }
 
@@ -162,6 +163,7 @@ export function CardContextMenu({
   reviewLoops,
   onReviewPasses,
   onOpenReviewLoop,
+  onPreviewReview,
   macros = [],
   onMacro,
   suggested,
@@ -200,6 +202,9 @@ export function CardContextMenu({
   onReviewPasses?: (pr: PRMetaView, scope?: "stack" | "pr", agentAuthor?: boolean) => void
   // Opens the loop that holds a pull request, whatever started it.
   onOpenReviewLoop?: (loop: FoundReviewLoop) => void
+  // Opens the scope preview of a review the menu would start (LEG-1078);
+  // without it, no Preview review items.
+  onPreviewReview?: (pr: PRMetaView, scope?: "stack" | "pr") => void
   // Every macro. The task's list keeps those for a task, each pull
   // request's those for a pull request, through the shared picker: the
   // favourites, and the rest after Show all.
@@ -233,7 +238,7 @@ export function CardContextMenu({
       <p className="flex min-w-0 gap-2 border-b border-lw-line px-3 py-2 text-xs text-lw-text-2"><span className="shrink-0 font-lw-mono">{card.id}</span><span className="truncate">{card.title}</span></p>
       {cardActionItems(card, canHandOff).map(item => <button key={item.action} type="button" role="menuitem" onClick={() => pick(() => onAction(item.action))} className={`flex min-h-10 w-full items-center gap-3 rounded-md px-3 text-left text-sm hover:bg-lw-raised focus:bg-lw-raised focus:outline-none ${item.action === "delete" ? "text-lw-danger" : "text-lw-text"}`}>{actionIcons[item.action]}<span>{item.label}</span></button>)}
       {!card.away && <>
-        <ReviewSection reviewPasses={reviewPasses} reviewStack={reviewStack} reviewUnavailable={reviewUnavailable} reviewLoops={reviewLoops} onReviewPasses={onReviewPasses} onOpenReviewLoop={onOpenReviewLoop} pick={pick} />
+        <ReviewSection reviewPasses={reviewPasses} reviewStack={reviewStack} reviewUnavailable={reviewUnavailable} reviewLoops={reviewLoops} onReviewPasses={onReviewPasses} onOpenReviewLoop={onOpenReviewLoop} onPreviewReview={onPreviewReview} pick={pick} />
         <MacroSection macros={macros} suggested={suggested} onMacro={onMacro} macroPRs={macroPRs} onPRMacro={onPRMacro} onManageMacros={onManageMacros} trigger={flyoutTrigger} pick={pick} />
         <button type="button" role="menuitem" {...flyoutTrigger("workflows")} className="mt-1 flex min-h-10 w-full items-center gap-3 border-t border-lw-line px-3 pt-1 text-left text-sm text-lw-text hover:bg-lw-raised focus:bg-lw-raised focus:outline-none"><Workflow size={16} /><span>Workflows</span><ChevronRight className="ml-auto" size={15} /></button>
       </>}

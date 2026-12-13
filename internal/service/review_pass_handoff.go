@@ -413,15 +413,7 @@ func (c *HandoffReviewCaller) Loop(ctx context.Context, taskID string) (ReviewLo
 // requests GitHub's base→head chain gives from those branches and the
 // handoff's branch.
 func (c *HandoffReviewCaller) stack(ctx context.Context, l ReviewLoop) (string, ReviewStack, error) {
-	dir, branches, err := c.ReviewPassService.opts.Checkout.Branches(ctx, l.TaskID, l.Repo)
-	if err != nil {
-		return "", ReviewStack{}, &ReviewCheckoutError{Err: err}
-	}
-	seeds := append([]string(nil), branches...)
-	if h, err := c.db.OpenHandoffForTask(ctx, l.TaskID); err == nil && h.Branch != "" {
-		seeds = append(seeds, h.Branch)
-	}
-	stack, err := FindReviewStack(ctx, c.ReviewPassService.github(ctx, l.Repo), l.Repo, seeds, branches)
+	dir, stack, err := c.findStack(ctx, l)
 	if err == nil && len(stack.PRs) > 0 {
 		// The card tracks the stack, so its summary row reports every
 		// branch and the main finds every PR (pushedBranches).
@@ -434,6 +426,38 @@ func (c *HandoffReviewCaller) stack(ctx context.Context, l ReviewLoop) (string, 
 		}
 	}
 	return dir, stack, err
+}
+
+// findStack is stack without recording it on the card.
+func (c *HandoffReviewCaller) findStack(ctx context.Context, l ReviewLoop) (string, ReviewStack, error) {
+	dir, branches, err := c.ReviewPassService.opts.Checkout.Branches(ctx, l.TaskID, l.Repo)
+	if err != nil {
+		return "", ReviewStack{}, &ReviewCheckoutError{Err: err}
+	}
+	seeds := append([]string(nil), branches...)
+	if h, err := c.db.OpenHandoffForTask(ctx, l.TaskID); err == nil && h.Branch != "" {
+		seeds = append(seeds, h.Branch)
+	}
+	stack, err := FindReviewStack(ctx, c.ReviewPassService.github(ctx, l.Repo), l.Repo, seeds, branches)
+	return dir, stack, err
+}
+
+// PreviewCheckout is Checkout for the scope preview (LEG-1078): the card's
+// job clone and its stack's open pull requests, with nothing recorded and
+// nothing fetched (a layer the clone has no branch of is marked Fetched,
+// as Checkout marks it).
+func (c *HandoffReviewCaller) PreviewCheckout(ctx context.Context, l ReviewLoop) (string, []ReviewGitHubPR, error) {
+	dir, stack, err := c.findStack(ctx, l)
+	if err != nil {
+		return "", nil, err
+	}
+	prs := stack.PRs
+	for i, pr := range prs {
+		if tip, err := c.ReviewPassService.opts.Checkout.Tip(ctx, dir, pr.Branch); err != nil || tip == "" {
+			prs[i].Fetched = true
+		}
+	}
+	return dir, prs, nil
 }
 
 // Checkout is the card's job clone and the open pull requests of its stack

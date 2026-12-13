@@ -30,6 +30,9 @@ export const queryKeys = {
   reviewBrief: (baseUrl: string, loopId: string) => [baseUrl, "review-brief", loopId] as const,
   // What a loop's pass was given: its manifest and prompt (LEG-1076).
   reviewPassGiven: (baseUrl: string, loopId: string, pass: number) => [baseUrl, "review-pass-given", loopId, pass] as const,
+  // The scope preview of a pass, by what it is of and the preset asked
+  // for (LEG-1078).
+  reviewScope: (baseUrl: string, target: string, preset: string) => [baseUrl, "review-scope", target, preset] as const,
   // Keyed by the brief too: a later revision's heads are other changes.
   reviewBriefDiff: (baseUrl: string, loopId: string, briefId: string) => [baseUrl, "review-brief-diff", loopId, briefId] as const,
   plans: (baseUrl: string) => [baseUrl, "plans"] as const,

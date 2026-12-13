@@ -73,14 +73,6 @@ func joinReviewPromptSections(ctx context.Context, preset ResolvedReviewPreset, 
 // promptInput gathers what the Prompt sections read: the task (and a
 // run's card), whether a managed skill is named, the pass's recorded baseline and what earlier passes left.
 func (s *ReviewPassService) promptInput(ctx context.Context, l ReviewLoop, pass int, prs []store.HandoffReviewPR, settings ReviewPassSettings, rebases map[int]RebaseComparison) (ReviewPromptInput, error) {
-	task, err := s.db.GetTask(ctx, l.TaskID)
-	if err != nil {
-		return ReviewPromptInput{}, err
-	}
-	// A skill is the reviewer tool's by the name it knows it: whether it
-	// is a managed one is read now, so the worker's default skill is named
-	// as an override's is.
-	settings = s.withSkillManaged(settings)
 	// A later pass reviews what changed since its baseline, recorded when
 	// it started (legato-v1: the last posted pass); with none, or widened,
 	// in full.
@@ -88,6 +80,26 @@ func (s *ReviewPassService) promptInput(ctx context.Context, l ReviewLoop, pass 
 	if err != nil {
 		return ReviewPromptInput{}, err
 	}
+	return s.promptInputSince(ctx, l, pass, prs, settings, rebases, since, widening)
+}
+
+// promptInputSince is promptInput for a pass that reviews since since,
+// widened or not: the pass's start gives them before its row is written
+// (startBrief). A loop with no task (the scope preview of a first pass,
+// LEG-1078) gives the sections none.
+func (s *ReviewPassService) promptInputSince(ctx context.Context, l ReviewLoop, pass int, prs []store.HandoffReviewPR, settings ReviewPassSettings,
+	rebases map[int]RebaseComparison, since ReviewBaseline, widening ReviewWidening) (ReviewPromptInput, error) {
+	var task *store.Task
+	if l.TaskID != "" {
+		var err error
+		if task, err = s.db.GetTask(ctx, l.TaskID); err != nil {
+			return ReviewPromptInput{}, err
+		}
+	}
+	// A skill is the reviewer tool's by the name it knows it: whether it
+	// is a managed one is read now, so the worker's default skill is named
+	// as an override's is.
+	settings = s.withSkillManaged(settings)
 	in := ReviewPromptInput{
 		ReviewStageInput: ReviewStageInput{Loop: l, Pass: pass, Layers: prs, Settings: settings},
 		Baseline:         since,
@@ -105,9 +117,11 @@ func (s *ReviewPassService) promptInput(ctx context.Context, l ReviewLoop, pass 
 	if since.Pass > 0 || widening.Full {
 		// A widened pass is reviewed in full, but its reviewer still rules
 		// on what earlier passes left open.
+		var err error
 		in.Earlier, err = s.earlierPasses(ctx, l.TaskID, pass, since.Pass)
+		return in, err
 	}
-	return in, err
+	return in, nil
 }
 
 // earlierPasses is what earlier passes left for a later pass: the heads its
