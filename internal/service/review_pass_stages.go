@@ -196,8 +196,9 @@ func partitionPass(ctx context.Context, preset ResolvedReviewPreset, in ReviewPa
 }
 
 // postProcessFindings runs an accepted submission's findings through the
-// Finding post-processors, before the verdict is decided, and adds those
-// each left out to the pass's manifest. With none (as legato-v1 has) the
+// Finding post-processors, before the verdict is decided, and adds to the
+// pass's manifest the findings each left out and the body lines each
+// added, which the posts read back. With none (as legato-v1 has) the
 // findings are given back as they are.
 func (s *ReviewPassService) postProcessFindings(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, pass *store.HandoffReviewPass, prs []store.HandoffReviewPR, findings []SubmittedFinding) ([]SubmittedFinding, error) {
 	preset, err := s.passPreset(ctx, l.TaskID)
@@ -212,21 +213,27 @@ func (s *ReviewPassService) postProcessFindings(ctx context.Context, l ReviewLoo
 	if err != nil {
 		return nil, err
 	}
-	in := ReviewFindingsInput{ReviewStageInput: s.stageInput(l, pass.Pass, prs, settings, pass.Checkout), Findings: findings}
+	_, manifest := passManifestDigest(*pass)
+	in := ReviewFindingsInput{ReviewStageInput: s.stageInput(l, pass.Pass, prs, settings, pass.Checkout), Findings: findings, Manifest: manifest}
 	names := preset.Modules(ReviewFindingPostProcessorsStage)
 	var dropped []ReviewManifestDrop
-	out, err := runReviewFindingPostProcessors(ctx, modules, in, func(i int, before, after []SubmittedFinding) {
-		dropped = append(dropped, droppedFindings(names[i].Name, before, after)...)
+	var lines []ReviewManifestBodyLine
+	out, err := runReviewFindingPostProcessors(ctx, modules, in, func(i int, before []SubmittedFinding, after ReviewFindingsOutput) {
+		dropped = append(dropped, droppedFindings(names[i].Name, before, after.Findings)...)
+		lines = append(lines, manifestBodyLines(names[i].Name, after.BodyLines)...)
 	})
-	if err != nil || len(dropped) == 0 {
-		return out, err
+	if err != nil || (len(dropped) == 0 && len(lines) == 0) {
+		return out.Findings, err
 	}
-	err = s.addToManifest(ctx, *pass, func(m *ReviewPassManifest) { m.Dropped = append(m.Dropped, dropped...) })
-	// codeeval-ignore lost-errors/log-and-continue: the findings are what the review needs; the manifest only records what was dropped, and a write it missed loses only that record, as noteRefusal's does
+	err = s.addToManifest(ctx, *pass, func(m *ReviewPassManifest) {
+		m.Dropped = append(m.Dropped, dropped...)
+		m.BodyLines = lines // what this submission's post-processors said, not a retry's twice
+	})
+	// codeeval-ignore lost-errors/log-and-continue: the findings are what the review needs; the manifest records what was dropped and the body lines, and a write it missed loses that record and the lines, never the review
 	if err != nil {
-		log.Printf("review passes: %s: recording pass %d's dropped findings in its manifest: %v", pass.TaskID, pass.Pass, err)
+		log.Printf("review passes: %s: recording pass %d's post-processors in its manifest: %v", pass.TaskID, pass.Pass, err)
 	}
-	return out, nil
+	return out.Findings, nil
 }
 
 // passPublisher is the Publisher of one pass's posts, bound to the pass.

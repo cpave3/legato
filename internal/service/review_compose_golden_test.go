@@ -43,7 +43,12 @@ func TestTheComposedReviewIsAsGolden(t *testing.T) {
 		Footer:  "\nReviewed by codex (gpt-5.5) with 3-tier-review.\n",
 	}
 	bare := ReviewPost{Repo: "acme/widget", Number: 12, CommitID: "bbb222", Event: ReviewApprove, Marker: "rl-golden/pass-1/pr-12", Summary: "Looks right."}
-	for name, post := range map[string]ReviewPost{"compose-review-full": full, "compose-review-bare": bare} {
+	// A Finding post-processor's body lines go just above the footer
+	// (LEG-1084); legato-v1 has none, so the two above have none.
+	lines := full
+	lines.Marker = "rl-golden/pass-3/pr-12"
+	lines.BodyLines = []string{" 9 files in this pull request: 4 changed since pass 2, all read; 2 skimmed (generated, lockfile).\n", "A second line."}
+	for name, post := range map[string]ReviewPost{"compose-review-full": full, "compose-review-bare": bare, "compose-review-body-lines": lines} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			body, comments, inline := composeReview(post, diff)

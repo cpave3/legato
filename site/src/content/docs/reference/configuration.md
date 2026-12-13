@@ -957,6 +957,8 @@ With either, a pass lists its files even when the preset has no `annotators`; ev
 
 Legato also has a `baseline` module a preset can name in place of `last-posted-pass`: `fingerprints`. It compares the pass with the same earlier pass, but file by file: a file counts as changed since then when its patch against its base is new, differs, or is gone. A file whose patch is the same did not change, even when main moved under it after a rebase. The reviewer is given these files by name for each pull request, and may still read anything. A blocking finding anywhere in one of them counts as on what changed; in other files it must be on lines that changed, as with `legato-v1`. The pass's manifest lists the files with their reasons. A widened pass reviews everything, so it has no such list.
 
+A preset can also name a `post_processors` module, `coverage-line`, which `legato-v1` does not have. It changes no finding: it adds one line to each pull request's review, above the footer, saying how many files it has, how many changed since the earlier pass and were read, and how many were skimmed, with their tags (see [The coverage line on a review](/legato/using/review-passes/#the-coverage-line-on-a-review)). It counts the files the pass lists: those the `annotators` stage classifies, or, with no annotator, those `scope-manifest` or `size-tier` make the pass list, every one then counted as read. With neither it adds no line.
+
 ```yaml
 review_passes:
   presets:
@@ -976,6 +978,11 @@ review_passes:
       extends: annotated
       stages:
         prompt: [header, role, checkout, pull-requests, task, scope-manifest, size-tier, since-last-pass, rebase, blocking-bar, what-to-do, unable]
+    - name: covered
+      extends: legato-v1
+      stages:
+        annotators: [skim-builtin, gitattributes, path-risk]
+        post_processors: [coverage-line]
 ```
 
 A preset saved in Settings may not take the name of one in `config.yaml`. When `config.yaml` loads, Legato checks a preset's shape: its name, its stage keys and its `extends`. Legato then checks each preset against the review modules it has. A preset is invalid when a stage that takes one module has none or several, when it names a module or an option that is not there or gives an option a value it does not take, when a module it holds needs another it does not hold, when two of its modules conflict, or when it extends a preset that is not there. An invalid preset in `config.yaml` stays in the list with the reason, and a loop cannot use it. A preset you save in Settings is refused with the reason.

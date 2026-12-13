@@ -44,9 +44,21 @@ func reviewDeterminismFixture() reviewStageFixture {
 		Prompt:     reviewPromptFixture(base),
 		Runner:     ReviewRunnerInput{ReviewStageInput: base, Group: ReviewGroup{Name: "all"}, Brief: "# Review pass 2\n"},
 		Submission: submissionFixture(),
-		Findings:   ReviewFindingsInput{ReviewStageInput: base},
+		Findings:   reviewFindingsFixture(base),
 		Publish:    ReviewPublishInput{ReviewStageInput: base},
 	}
+}
+
+// reviewFindingsFixture is a later pass whose manifest lists files in two
+// layers, some skimmed, for coverage-line to count (LEG-1084).
+func reviewFindingsFixture(base ReviewStageInput) ReviewFindingsInput {
+	return ReviewFindingsInput{ReviewStageInput: base, Findings: []SubmittedFinding{{PR: 12, Severity: "nit", Title: "Name it"}},
+		Manifest: &ReviewPassManifest{Baseline: ReviewManifestBaseline{Pass: 1}, Files: []ReviewManifestFile{
+			{PR: 13, Path: "pkg/a.go", ChangedSinceBaseline: true, Class: ReviewFileClassReview, Tags: []string{}},
+			{PR: 12, Path: "go.sum", Class: ReviewFileClassSkim, Tags: []string{"lockfile"}},
+			{PR: 12, Path: "logo.png", Class: ReviewFileClassSkim, Tags: []string{"binary"}},
+			{PR: 12, Path: "pkg/b.go", ChangedSinceBaseline: true, Class: ReviewFileClassReview, Tags: []string{}},
+		}}}
 }
 
 // reviewBaselineFixture is a later pass with fingerprints to compare with

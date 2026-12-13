@@ -143,6 +143,10 @@ func reviewCapturePayload(post ReviewPost) map[string]any {
 	if rulings == nil {
 		rulings = []string{}
 	}
-	return map[string]any{"pr": post.Number, "commit_id": post.CommitID, "event": post.Event, "summary": post.Summary,
+	captured := map[string]any{"pr": post.Number, "commit_id": post.CommitID, "event": post.Event, "summary": post.Summary,
 		"findings": findings, "rulings": rulings, "footer": post.Footer, "marker": post.Marker}
+	if len(post.BodyLines) > 0 {
+		captured["body_lines"] = post.BodyLines
+	}
+	return captured
 }

@@ -190,6 +190,19 @@ In the web UI, the dialog that starts `review-loop`, from the workflow's page or
 
 A loop's run page names its review preset, with the start of its digest, and lists its passes. Each pass shows the digest of the preset it ran under and, under a preset with the `size-tier` prompt section, how large the change was (**Large change**). The digest changes between passes only when a Legato upgrade raised the version of one of the preset's modules; the pass then says so, naming each module that changed (**Preset changed since its baseline pass: last-posted-pass v1 → v2**). **What this pass was given** opens the pass's manifest (what each review stage decided: the baseline (with the files that changed since it, under the `fingerprints` baseline), widening, the files and their groups, each prompt section's size, and any submission the rules refused or findings dropped) and the full prompt its reviewer got. A pass that ran before Legato kept these says it was not recorded. The same is `GET /api/review-loops/<loop>/passes/<n>`.
 
+### The coverage line on a review
+
+A preset with the `coverage-line` module adds a line to each pull request's review on GitHub, just above the footer that names the reviewer, saying what the pass covered of it. `legato-v1` has no such module, so its reviews have no such line. For example:
+
+> 18 files in this pull request: 6 changed since pass 2, all read; 2 skimmed (generated, lockfile).
+
+- **18 files** is every file the pull request changes against its own base.
+- **6 changed since pass 2** counts the files that changed since the pass this one was compared with. A first pass, or a pass widened to the whole change, has no such count: it says how many of all the files were read, and a widened pass says **reviewed in full**. **None changed since pass 2** means no file did.
+- **all read** (or a number **read**) counts the files the reviewer was told to read in full (class review) among those it counts.
+- **2 skimmed** counts the files the reviewer was told it may skim, such as lockfiles and generated files, with their tags. The reviewer still had them and could read them.
+
+The counts come from the files the pass's manifest lists. File annotators (the `annotators` stage) classify them; with none, the `scope-manifest` or `size-tier` Prompt sections still make the pass list them, every one to read, so nothing is counted as skimmed. With neither, the line is left out. When Legato could not compare a pull request with the earlier pass, its line says **not compared with pass 2** and counts all its files instead of a number changed. A pass carried over a rebase has no line.
+
 ### What a pass would be given
 
 You can see what a pass would be given before it runs. While a loop is open, its run page has **Preview the next pass**: the pass as it would start now, at the pull requests' heads on GitHub, with its baseline, any widening, its groups, the manifest and the full prompt. A **Preset** list previews it under another preset instead of the loop's, to compare them. For a pull request no loop reviews, a card's menu has **Preview review · #N** next to each **Review passes** item: a first pass of its stack (or of it alone), under your default preset. A preview starts no reviewer and records nothing; the pull request's preview reads it from a temporary clone that it removes, one at a time. Under `legato-v1` the preview of a loop's next pass is exactly what that pass gets; other presets are not held to that, and a handoff loop's preview fetches nothing, so a layer its clone lacks can be read differently. Both previews copy or fetch the repository, so the Reeve asks you before it runs one. On the command line it is `legato review-pass scope <loop-id|owner/name#N>` (see [CLI](/legato/reference/cli/)).

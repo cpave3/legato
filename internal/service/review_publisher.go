@@ -73,6 +73,9 @@ type ReviewPost struct {
 	// Rulings are lines of the body: rulings on earlier findings that had
 	// no thread.
 	Rulings []string
+	// BodyLines are lines the Finding post-processors added, put just
+	// above the footer (LEG-1084); none under legato-v1.
+	BodyLines []string
 	// Footer names the model and the skill that made the review.
 	Footer string
 	// Marker identifies the review among the pull request's (pass and
@@ -705,11 +708,25 @@ func composeReview(post ReviewPost, diff map[string]diffSides) (string, []map[st
 	if len(post.Rulings) > 0 {
 		body.WriteString("\n\n### Earlier findings\n\n- " + strings.Join(post.Rulings, "\n- "))
 	}
+	if lines := bodyLines(post.BodyLines); len(lines) > 0 {
+		body.WriteString("\n\n" + strings.Join(lines, "\n\n"))
+	}
 	if post.Footer != "" {
 		body.WriteString("\n\n---\n" + strings.TrimSpace(post.Footer))
 	}
 	body.WriteString("\n\n" + reviewMarker(post.Marker))
 	return body.String(), comments, inline
+}
+
+// bodyLines are a post's body lines, each trimmed, the empty left out.
+func bodyLines(lines []string) []string {
+	var out []string
+	for _, line := range lines {
+		if line = strings.TrimSpace(line); line != "" {
+			out = append(out, line)
+		}
+	}
+	return out
 }
 
 func sideOf(place *ReviewPlace) string {
