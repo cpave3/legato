@@ -930,7 +930,27 @@ review_passes:
         rules: [shape, placement, since-last-pass, rulings]
 ```
 
-A preset saved in Settings may not take the name of one in `config.yaml`. When `config.yaml` loads, Legato checks a preset's shape: its name, its stage keys and its `extends`. Legato then checks each preset against the review modules it has. A preset is invalid when a stage that takes one module has none or several, when it names a module or an option that is not there, when a module it holds needs another it does not hold, when two of its modules conflict, or when it extends a preset that is not there. An invalid preset in `config.yaml` stays in the list with the reason, and a loop cannot use it. A preset you save in Settings is refused with the reason.
+The `annotators` stage classifies each file of the pull requests a pass reviews as **review** or **skim**, with tags and the reason for each. `legato-v1` has none. A preset can name any of these, in any order; what they say is combined, and review beats skim:
+
+| Module | What it does |
+| --- | --- |
+| `skim-builtin` | Skims lockfiles (`go.sum`, `pnpm-lock.yaml`, `package-lock.json` and the like), generated files (`*.pb.go`, `*.min.js`, `*.snap`, ...), files under `vendor/`, `node_modules/`, `dist/` or `build/`, and binary files. |
+| `gitattributes` | Skims a file `.gitattributes` marks `linguist-generated` or `-diff`. It reads `.gitattributes` from the branch checked out, so every pull request of a stack is classified by that branch's file. The pull request's author controls the file: `* -diff` skims every file except tests, migrations and those `path-risk` keeps. |
+| `path-risk` | Tags a file the review brief counts as risky (a migration, a config default, credentials, docs claims) and keeps it for review. |
+| `size` | Tags a file `large` when its changed lines (added and deleted) are more than `max_lines` (a whole number, default 400). |
+
+A test or a migration is never skimmed. The modules only classify: the reviewer still has every file. The pass's manifest lists each file with its class, tags and reasons, and whether it changed since the pass it is compared with.
+
+```yaml
+review_passes:
+  presets:
+    - name: annotated
+      extends: legato-v1
+      stages:
+        annotators: [skim-builtin, gitattributes, path-risk, {module: size, options: {max_lines: 800}}]
+```
+
+A preset saved in Settings may not take the name of one in `config.yaml`. When `config.yaml` loads, Legato checks a preset's shape: its name, its stage keys and its `extends`. Legato then checks each preset against the review modules it has. A preset is invalid when a stage that takes one module has none or several, when it names a module or an option that is not there or gives an option a value it does not take, when a module it holds needs another it does not hold, when two of its modules conflict, or when it extends a preset that is not there. An invalid preset in `config.yaml` stays in the list with the reason, and a loop cannot use it. A preset you save in Settings is refused with the reason.
 
 ### Named Claude usage accounts
 

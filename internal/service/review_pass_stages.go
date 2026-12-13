@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"slices"
 
 	"github.com/cpave3/legato/internal/engine/store"
 )
@@ -22,9 +23,10 @@ type reviewPassPlan struct {
 	// WideningReasons are each widening module's reason, for the pass's
 	// manifest (LEG-1075); nil when none widened.
 	WideningReasons []ReviewManifestReason
-	// Files are the File annotators' tags, which the Prompt sections are
-	// given (LEG-1068).
-	Files ReviewFileAnnotations
+	// Files are the pass's files as the File annotators classified them
+	// (LEG-1081), which Partition and the Prompt sections are given; none
+	// when the preset has no File annotators.
+	Files []ReviewFile
 	// Group is the pass's one reviewer's share: every layer with
 	// legato-v1.
 	Group ReviewGroup
@@ -110,14 +112,15 @@ func stageModule[T any](p ResolvedReviewPreset, stage ReviewStage) (T, error) {
 
 // planReviewPass runs the review stages a pass starts with, after
 // Baseline: Widening, File annotators, then Partition, which must give one
-// group.
-func planReviewPass(ctx context.Context, preset ResolvedReviewPreset, in ReviewStageInput, baseline ReviewBaseline) (reviewPassPlan, error) {
+// group. baselineLayers are the baseline pass's pins (none without one),
+// which the file list compares with.
+func planReviewPass(ctx context.Context, preset ResolvedReviewPreset, in ReviewStageInput, baseline ReviewBaseline, baselineLayers []store.HandoffReviewPR) (reviewPassPlan, error) {
 	plan := reviewPassPlan{Baseline: baseline}
 	var err error
 	if plan.Widening, plan.WideningReasons, err = widenPass(ctx, preset, ReviewWideningInput{ReviewStageInput: in, Baseline: baseline}); err != nil {
 		return reviewPassPlan{}, err
 	}
-	files := ReviewFileInput{ReviewStageInput: in, Baseline: baseline, Widening: plan.Widening}
+	files := ReviewFileInput{ReviewStageInput: in, Baseline: baseline, Widening: plan.Widening, BaselineLayers: baselineLayers}
 	if plan.Files, err = annotatePass(ctx, preset, files); err != nil {
 		return reviewPassPlan{}, err
 	}
@@ -148,21 +151,30 @@ func widenPass(ctx context.Context, preset ResolvedReviewPreset, in ReviewWideni
 	return combineReviewWidenings(widenings), reasons, nil
 }
 
-// annotatePass runs the File annotators and combines their tags.
-func annotatePass(ctx context.Context, preset ResolvedReviewPreset, in ReviewFileInput) (ReviewFileAnnotations, error) {
+// annotatePass lists the pass's files and runs the File annotators on
+// them, each with its own options, then combines what they say. A preset
+// with none lists no files.
+func annotatePass(ctx context.Context, preset ResolvedReviewPreset, in ReviewFileInput) ([]ReviewFile, error) {
 	modules, err := stageModules[ReviewFileAnnotator](preset, ReviewFileAnnotatorsStage)
-	if err != nil {
+	if err != nil || len(modules) == 0 {
 		return nil, err
 	}
-	var all []ReviewFileAnnotations
-	for _, m := range modules {
-		a, err := m.Annotate(ctx, in)
-		if err != nil {
-			return nil, err
-		}
-		all = append(all, a)
+	if in.Files, err = listReviewFiles(ctx, in); err != nil {
+		return nil, err
 	}
-	return combineReviewFileAnnotations(all), nil
+	resolved := preset.Modules(ReviewFileAnnotatorsStage)
+	names := make([]string, len(resolved))
+	all := make([][]ReviewFileAnnotation, len(modules))
+	for i, m := range modules {
+		names[i] = resolved[i].Name
+		each := in
+		each.Files = slices.Clone(in.Files)
+		each.Options = resolved[i].Options
+		if all[i], err = m.Annotate(ctx, each); err != nil {
+			return nil, fmt.Errorf("file annotator %s: %w", names[i], err)
+		}
+	}
+	return combineReviewFiles(in.Files, names, all), nil
 }
 
 // partitionPass runs the Partition module, refusing anything but one group

@@ -769,7 +769,15 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 		return s.stuck(ctx, l, loop, "Legato could not start the review pass: "+err.Error())
 	}
 	record.BaselinePass = &baseline.Pass
-	plan, err := planReviewPass(ctx, preset, in, baseline)
+	// The file list marks what changed since the baseline pass's pins; a
+	// preset with no File annotators (legato-v1) lists no files.
+	var baselineLayers []store.HandoffReviewPR
+	if baseline.Pass > 0 && len(preset.Modules(ReviewFileAnnotatorsStage)) > 0 {
+		if baselineLayers, err = s.db.ListHandoffReviewPRs(ctx, l.TaskID, baseline.Pass); err != nil {
+			return s.stuck(ctx, l, loop, "Legato could not start the review pass: "+err.Error())
+		}
+	}
+	plan, err := planReviewPass(ctx, preset, in, baseline, baselineLayers)
 	if err != nil {
 		return s.stuck(ctx, l, loop, "Legato could not start the review pass: "+err.Error())
 	}
