@@ -54,7 +54,7 @@ func TestTheWorkerAdvertisesItsReviewPresetsAndItsDefault(t *testing.T) {
 		}
 	}
 	// One that cannot be used is not offered.
-	if got := strings.Join(names, ","); got != "legato-v1,strict" {
+	if got := strings.Join(names, ","); got != "legato-v1,scoped,strict" {
 		t.Fatalf("advertised %s", got)
 	}
 }

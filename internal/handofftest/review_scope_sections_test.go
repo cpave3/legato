@@ -15,7 +15,7 @@ import (
 func TestAPassWithTheScopeSectionsListsItsFilesAndRecordsItsSizeTier(t *testing.T) {
 	t.Parallel()
 	spec := service.LegatoV1ReviewPreset()
-	spec.Name = "scoped"
+	spec.Name = "scope-sections"
 	spec.Stages[service.ReviewPromptSectionsStage] = append(spec.Stages[service.ReviewPromptSectionsStage],
 		service.ReviewModuleChoice{Module: "scope-manifest"}, service.ReviewModuleChoice{Module: "size-tier"})
 	preset, err := service.BuiltinReviewModules().Resolve(spec)

@@ -49,7 +49,7 @@ func TestSettingsRefuseAnEditThatLeavesTheDefaultReviewPresetUnusable(t *testing
 	ctx := context.Background()
 	str := func(s string) json.RawMessage { b, _ := json.Marshal(s); return b }
 
-	for _, name := range []string{"scoped", "nowhere"} {
+	for _, name := range []string{"scoped+nits", "nowhere"} {
 		if err := settings.Set(ctx, "review_passes.preset", str(name), "test"); err == nil || !strings.Contains(err.Error(), "no such review preset") {
 			t.Errorf("preset %q saved: err = %v", name, err)
 		}

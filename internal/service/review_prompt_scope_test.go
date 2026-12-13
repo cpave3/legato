@@ -215,7 +215,7 @@ func TestTheScopeSaysTheReviewerMayOpenAnyFile(t *testing.T) {
 func sectionsPreset(t *testing.T) ResolvedReviewPreset {
 	t.Helper()
 	p := LegatoV1ReviewPreset()
-	p.Name = "scoped"
+	p.Name = "scope-sections"
 	p.Stages[ReviewPromptSectionsStage] = append(p.Stages[ReviewPromptSectionsStage], ReviewModuleChoice{Module: "scope-manifest"},
 		ReviewModuleChoice{Module: "size-tier", Options: map[string]any{"large_lines": 100}})
 	resolved, err := BuiltinReviewModules().Resolve(p)

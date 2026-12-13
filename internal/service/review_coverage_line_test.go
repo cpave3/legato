@@ -78,7 +78,7 @@ func TestCoverageLineSaysNothingOfAPassWithNoManifest(t *testing.T) {
 	}
 }
 
-func TestCoverageLineIsABuiltinPostProcessorInNoBuiltinPreset(t *testing.T) {
+func TestCoverageLineIsABuiltinPostProcessorNotInLegatoV1(t *testing.T) {
 	t.Parallel()
 	m, ok := BuiltinReviewModules().Lookup(ReviewFindingPostProcessorsStage, "coverage-line")
 	if !ok || m.Version != 1 || !m.Deterministic || m.Impl == nil {

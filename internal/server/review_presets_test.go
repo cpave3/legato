@@ -29,10 +29,10 @@ func TestReviewPresetsAreListedSavedAsYAMLAndDeleted(t *testing.T) {
 	const path = "/api/settings/review-presets"
 
 	var listed service.ReviewPresetListing
-	if status := serveJSON(t, srv, http.MethodGet, path, "", &listed); status != http.StatusOK || listed.Default != "legato-v1" || len(listed.Presets) != 2 {
+	if status := serveJSON(t, srv, http.MethodGet, path, "", &listed); status != http.StatusOK || listed.Default != "legato-v1" || len(listed.Presets) != 3 {
 		t.Fatalf("list: %d %+v", status, listed)
 	}
-	if p := listed.Presets[1]; p.Name != "strict" || p.Source != service.ReviewPresetFromConfig || !p.Valid || p.Digest == "" || !strings.Contains(p.YAML, "rules: shape") {
+	if p := listed.Presets[2]; p.Name != "strict" || p.Source != service.ReviewPresetFromConfig || !p.Valid || p.Digest == "" || !strings.Contains(p.YAML, "rules: shape") {
 		t.Fatalf("strict = %+v", p)
 	}
 
@@ -60,7 +60,7 @@ func TestReviewPresetsAreListedSavedAsYAMLAndDeleted(t *testing.T) {
 		t.Fatalf("saving mine: %d %+v", status, saved)
 	}
 	serveJSON(t, srv, http.MethodGet, path, "", &listed)
-	if len(listed.Presets) != 3 || listed.Presets[2].YAML != "description: Mine\nextends: strict\n" {
+	if len(listed.Presets) != 4 || listed.Presets[3].YAML != "description: Mine\nextends: strict\n" {
 		t.Fatalf("after saving: %+v", listed.Presets)
 	}
 
@@ -74,7 +74,7 @@ func TestReviewPresetsAreListedSavedAsYAMLAndDeleted(t *testing.T) {
 		t.Fatalf("deleting mine again: %d", status)
 	}
 	serveJSON(t, srv, http.MethodGet, path, "", &listed)
-	if len(listed.Presets) != 2 {
+	if len(listed.Presets) != 3 {
 		t.Fatalf("after deleting: %+v", listed.Presets)
 	}
 }

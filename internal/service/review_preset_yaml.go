@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -19,7 +20,9 @@ import (
 // extends and stages, the stages in the order a pass runs them.
 
 // ReviewPresetListed is a catalog entry as Settings shows it: with its
-// YAML. A built-in preset's YAML is its stages in full.
+// YAML. A built-in preset's YAML is its stages in full, or, for one that
+// extends another, extends and the stages it replaces, so a copy of it
+// still follows the one it extends.
 type ReviewPresetListed struct {
 	ReviewPresetEntry
 	YAML string `json:"yaml"`
@@ -43,8 +46,9 @@ func (c *ReviewPresetCatalog) Listing(ctx context.Context) (ReviewPresetListing,
 		out.Default = config.DefaultReviewPreset
 	}
 	texts := map[string]string{}
-	for _, p := range builtinReviewPresets() {
-		if texts[strings.ToLower(p.Name)], err = reviewPresetYAML("", "", builtinStageNodes(p)); err != nil {
+	builtins := builtinReviewPresets()
+	for _, p := range builtins {
+		if texts[strings.ToLower(p.Name)], err = builtinPresetYAML(p, builtins); err != nil {
 			return ReviewPresetListing{}, err
 		}
 	}
@@ -170,6 +174,24 @@ func builtinStageNodes(p ReviewPreset) []stageNode {
 		out = append(out, stageNode{key, refs})
 	}
 	return out
+}
+
+// builtinPresetYAML is a built-in preset's YAML: its stages in full, or,
+// when it extends another built-in, extends and only the stages that
+// differ from that one's.
+func builtinPresetYAML(p ReviewPreset, builtins []ReviewPreset) (string, error) {
+	parent := builtinPresetAbout[p.Name].extends
+	i := slices.IndexFunc(builtins, func(b ReviewPreset) bool { return b.Name == parent })
+	if parent == "" || i < 0 {
+		return reviewPresetYAML("", "", builtinStageNodes(p))
+	}
+	own := ReviewPreset{Name: p.Name, Stages: map[ReviewStage][]ReviewModuleChoice{}}
+	for stage, choices := range p.Stages {
+		if !reflect.DeepEqual(choices, builtins[i].Stages[stage]) {
+			own.Stages[stage] = choices
+		}
+	}
+	return reviewPresetYAML("", parent, builtinStageNodes(own))
 }
 
 // reviewPresetYAML writes a preset's YAML: a stage of one module as that

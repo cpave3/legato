@@ -1,0 +1,287 @@
+{
+  "preset": "scoped",
+  "digest": "sha256:1fcf65c35c5181a672f3aae857add488a1a0be58e61d55d04dc38614e620d898",
+  "modules": [
+    {
+      "stage": "skip",
+      "module": "rebase-carry",
+      "version": 1
+    },
+    {
+      "stage": "baseline",
+      "module": "last-posted-pass",
+      "version": 1
+    },
+    {
+      "stage": "widening",
+      "module": "config-fingerprint",
+      "version": 1
+    },
+    {
+      "stage": "widening",
+      "module": "base-moved",
+      "version": 1
+    },
+    {
+      "stage": "file-annotators",
+      "module": "skim-builtin",
+      "version": 1
+    },
+    {
+      "stage": "file-annotators",
+      "module": "gitattributes",
+      "version": 1
+    },
+    {
+      "stage": "file-annotators",
+      "module": "path-risk",
+      "version": 1
+    },
+    {
+      "stage": "file-annotators",
+      "module": "size",
+      "version": 1
+    },
+    {
+      "stage": "partition",
+      "module": "one-reviewer",
+      "version": 1
+    },
+    {
+      "stage": "prompt-sections",
+      "module": "header",
+      "version": 1
+    },
+    {
+      "stage": "prompt-sections",
+      "module": "role",
+      "version": 1
+    },
+    {
+      "stage": "prompt-sections",
+      "module": "checkout",
+      "version": 1
+    },
+    {
+      "stage": "prompt-sections",
+      "module": "pull-requests",
+      "version": 1
+    },
+    {
+      "stage": "prompt-sections",
+      "module": "scope-manifest",
+      "version": 1
+    },
+    {
+      "stage": "prompt-sections",
+      "module": "size-tier",
+      "version": 1
+    },
+    {
+      "stage": "prompt-sections",
+      "module": "task",
+      "version": 1
+    },
+    {
+      "stage": "prompt-sections",
+      "module": "since-last-pass",
+      "version": 1
+    },
+    {
+      "stage": "prompt-sections",
+      "module": "rebase",
+      "version": 1
+    },
+    {
+      "stage": "prompt-sections",
+      "module": "blocking-bar",
+      "version": 1
+    },
+    {
+      "stage": "prompt-sections",
+      "module": "what-to-do",
+      "version": 1
+    },
+    {
+      "stage": "prompt-sections",
+      "module": "unable",
+      "version": 1
+    },
+    {
+      "stage": "reviewer-runner",
+      "module": "agent",
+      "version": 1
+    },
+    {
+      "stage": "submission-rules",
+      "module": "shape",
+      "version": 1
+    },
+    {
+      "stage": "submission-rules",
+      "module": "placement",
+      "version": 1
+    },
+    {
+      "stage": "submission-rules",
+      "module": "since-last-pass",
+      "version": 1
+    },
+    {
+      "stage": "submission-rules",
+      "module": "rulings",
+      "version": 1
+    },
+    {
+      "stage": "finding-post-processors",
+      "module": "coverage-line",
+      "version": 1
+    },
+    {
+      "stage": "publisher",
+      "module": "github",
+      "version": 1
+    }
+  ],
+  "skip": {
+    "skipped": false,
+    "module": "rebase-carry",
+    "reason": ""
+  },
+  "baseline": {
+    "pass": 1,
+    "module": "last-posted-pass"
+  },
+  "widening": {
+    "full": false,
+    "reasons": []
+  },
+  "files": [
+    {
+      "pr": 12,
+      "path": "api.pb.go",
+      "status": "added",
+      "added": 1,
+      "deleted": 0,
+      "changed_since_baseline": false,
+      "class": "skim",
+      "tags": [
+        "generated"
+      ],
+      "reasons": [
+        "skim-builtin: generated (*.pb.go)"
+      ]
+    },
+    {
+      "pr": 12,
+      "path": "gen/schema.go",
+      "status": "added",
+      "added": 1,
+      "deleted": 0,
+      "changed_since_baseline": false,
+      "class": "skim",
+      "tags": [
+        "linguist-generated"
+      ],
+      "reasons": [
+        "gitattributes: .gitattributes marks it linguist-generated"
+      ]
+    },
+    {
+      "pr": 12,
+      "path": "go.sum",
+      "status": "added",
+      "added": 1,
+      "deleted": 0,
+      "changed_since_baseline": false,
+      "class": "skim",
+      "tags": [
+        "lockfile"
+      ],
+      "reasons": [
+        "skim-builtin: lockfile (go.sum)"
+      ]
+    },
+    {
+      "pr": 12,
+      "path": "internal/old_test.go",
+      "status": "deleted",
+      "added": 0,
+      "deleted": 1,
+      "changed_since_baseline": false,
+      "class": "review",
+      "tags": [],
+      "reasons": []
+    },
+    {
+      "pr": 12,
+      "path": "logo.png",
+      "status": "added",
+      "added": 0,
+      "deleted": 0,
+      "binary": true,
+      "changed_since_baseline": false,
+      "class": "skim",
+      "tags": [
+        "binary"
+      ],
+      "reasons": [
+        "skim-builtin: binary file"
+      ]
+    },
+    {
+      "pr": 12,
+      "path": "migrations/0001_init.sql",
+      "status": "added",
+      "added": 1,
+      "deleted": 0,
+      "changed_since_baseline": false,
+      "class": "review",
+      "tags": [
+        "irreversible",
+        "linguist-generated"
+      ],
+      "reasons": [
+        "gitattributes: .gitattributes marks it linguist-generated",
+        "path-risk: migration (**/migrations/**)"
+      ]
+    },
+    {
+      "pr": 12,
+      "path": "pkg/a.go",
+      "status": "modified",
+      "added": 500,
+      "deleted": 0,
+      "changed_since_baseline": true,
+      "class": "review",
+      "tags": [
+        "large"
+      ],
+      "reasons": [
+        "size: 500 changed lines, over max_lines 400"
+      ]
+    }
+  ],
+  "size_tier": {
+    "tier": "normal",
+    "lines": 502,
+    "files": 3,
+    "skimmed": 4
+  },
+  "partition": [
+    {
+      "group": "all",
+      "prs": [
+        12
+      ],
+      "paths": []
+    }
+  ],
+  "prompt": {
+    "sections": [],
+    "bytes": 0,
+    "sha256": ""
+  },
+  "rules": [],
+  "dropped": []
+}

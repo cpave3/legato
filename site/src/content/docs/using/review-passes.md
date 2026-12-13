@@ -184,6 +184,8 @@ A loop takes its settings from this Legato's `review_passes`: the reviewer, its 
 
 `review-loop`'s `preset` input names the [review preset](/legato/reference/configuration/#review-presets) the loop runs; empty uses `review_passes.preset`. The loop keeps the preset as it was when it opened: editing or deleting the preset afterwards, or changing the default, changes only loops that open later. A preset that is not there, or cannot be used, is refused when the loop is picked up, with the reason: the run fails at its open step with `unknown_preset` or `invalid_preset`. That holds for the default too, so fix a broken `review_passes.preset` in Settings › Review passes before starting a loop that names none.
 
+Legato has two built-in presets. `legato-v1`, the default, is the review pass as it has always been. `scoped` gives the reviewer more to go on: each pull request's files, to read or to skim (lockfiles, generated files, binary files), with tags such as `large` or a migration's risk; the change's size, normal, large or huge, with a plan for a large one; a whole-change review again when the reviewer's tool, model, skill or the preset changed, or a pull request was retargeted; and a coverage line on each GitHub review. It hides no file: the reviewer may still open anything. Choose `scoped` in the **preset** list for one loop, or make it the default in Settings › Review passes (`review_passes.preset: scoped`). Use **Preview the next pass** (below) with the **Preset** list to compare what each gives the reviewer.
+
 In the web UI, the dialog that starts `review-loop`, from the workflow's page or from a card's **Review passes** item, offers the presets a loop can use in a **preset** list. The default is chosen, shown as `<name> (default)`. A preset that cannot be used is left out of the list; Settings › Review passes › Presets shows why. When the default itself cannot be used, the list says so and asks you to choose one. Presets are added and edited there, as YAML (see [Review presets](/legato/reference/configuration/#review-presets)).
 
 ### What each pass was given
@@ -192,7 +194,7 @@ A loop's run page names its review preset, with the start of its digest, and lis
 
 ### The coverage line on a review
 
-A preset with the `coverage-line` module adds a line to each pull request's review on GitHub, just above the footer that names the reviewer, saying what the pass covered of it. `legato-v1` has no such module, so its reviews have no such line. For example:
+A preset with the `coverage-line` module adds a line to each pull request's review on GitHub, just above the footer that names the reviewer, saying what the pass covered of it. `legato-v1` has no such module, so its reviews have no such line; `scoped` has it. For example:
 
 > 18 files in this pull request: 6 changed since pass 2, all read; 2 skimmed (generated, lockfile).
 
