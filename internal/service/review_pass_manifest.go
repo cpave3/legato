@@ -40,6 +40,10 @@ type ReviewPassManifest struct {
 	SizeTier  *ReviewManifestSizeTier `json:"size_tier,omitempty"`
 	Partition []ReviewManifestGroup   `json:"partition"`
 	Prompt    ReviewManifestPrompt    `json:"prompt"`
+	// Parts are the pass's review parts when its Partition gave several
+	// (LEG-1098), each with its own prompt; Prompt is then the record of
+	// them all, as the pass's prompt holds them. Absent with one part.
+	Parts []ReviewManifestPart `json:"parts,omitempty"`
 	// Rules are the problems of each refused submission, by module.
 	Rules []ReviewManifestRule `json:"rules"`
 	// Dropped are the findings the Finding post-processors left out.
@@ -151,6 +155,32 @@ type ReviewManifestGroup struct {
 	Paths []string `json:"paths"`
 }
 
+// manifestGroup is a group as the manifest records it.
+func manifestGroup(g ReviewGroup) ReviewManifestGroup {
+	group := ReviewManifestGroup{Group: g.Name, PRs: g.PRs, Paths: g.Files}
+	if group.PRs == nil {
+		group.PRs = []int{}
+	}
+	if group.Paths == nil {
+		group.Paths = []string{}
+	}
+	return group
+}
+
+// ReviewManifestPart is one review part of a pass of several (LEG-1098):
+// its number, its reviewer's slot and latest execution, its group's
+// pull requests and files, and its own prompt.
+type ReviewManifestPart struct {
+	Part      int    `json:"part"`
+	Slot      string `json:"slot"`
+	Execution string `json:"execution,omitempty"`
+	ReviewManifestGroup
+	Prompt ReviewManifestPrompt `json:"prompt"`
+	// SizeTier is the part's size as the size-tier section told its
+	// reviewer; absent without that section.
+	SizeTier *ReviewManifestSizeTier `json:"size_tier,omitempty"`
+}
+
 // ReviewManifestPrompt is the prompt's size and hash, whole and by
 // section.
 type ReviewManifestPrompt struct {
@@ -254,14 +284,9 @@ func (s *ReviewPassService) startManifest(ctx context.Context, preset ResolvedRe
 	m.Widening.Reasons = append(m.Widening.Reasons, plan.WideningReasons...)
 	m.Files = append(m.Files, manifestFiles(plan.Files)...)
 	m.SizeTier = planSizeTier(preset, plan)
-	group := ReviewManifestGroup{Group: plan.Group.Name, PRs: plan.Group.PRs, Paths: plan.Group.Files}
-	if group.PRs == nil {
-		group.PRs = []int{}
+	for _, g := range plan.Groups {
+		m.Partition = append(m.Partition, manifestGroup(g))
 	}
-	if group.Paths == nil {
-		group.Paths = []string{}
-	}
-	m.Partition = append(m.Partition, group)
 	if rec, err := s.db.CurrentReviewLoop(ctx, taskID); err == nil && rec != nil {
 		if _, trial := TrialReviewRun(rec.Repo); trial {
 			m.Publisher = &ReviewManifestReason{Module: ReviewPublisherCapture, Reason: "a pure trial's reviews are captured, never posted"}

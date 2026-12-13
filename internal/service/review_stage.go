@@ -477,16 +477,16 @@ type ReviewPartitionInput struct {
 	Files []ReviewFile
 }
 
-// ReviewGroup is one reviewer's share of a pass: pull requests, and the
-// files among them (nil for all).
+// ReviewGroup is one review part's share of a pass: pull requests, and
+// the files among them (nil for all).
 type ReviewGroup struct {
 	Name  string   `json:"name"`
 	PRs   []int    `json:"prs"`
 	Files []string `json:"files,omitempty"`
 }
 
-// ReviewPartition is how a pass is split among reviewers. The loop refuses
-// more than one group until phase 4.
+// ReviewPartition is how a pass is split among reviewers: one review part
+// per group (LEG-1098).
 type ReviewPartition struct {
 	Groups []ReviewGroup `json:"groups"`
 }
@@ -570,6 +570,12 @@ type ReviewRunnerInput struct {
 	// Again says the pass's reviewer exited without submitting: it is
 	// briefed once more, at the same pins, and not resumed.
 	Again bool
+	// Slot is the reviewer slot it runs in: SlotReviewer when "", or a
+	// review part's reviewer-<n> (LEG-1098).
+	Slot string
+	// Fresh says no saved conversation is resumed: a review part's
+	// reviewer starts fresh on its brief at every pass.
+	Fresh bool
 	// Usage is the span the reviewer's tokens are counted to.
 	Usage *store.UsageSpan
 	// Agents starts the reviewer.

@@ -332,7 +332,7 @@ func (r *workThreadsReader) role(e store.WorkExecution) string {
 
 // reviewRole is the role of a reviewer or briefer, "" for another agent.
 func (r *workThreadsReader) reviewRole(e store.WorkExecution) string {
-	if e.Slot == SlotReviewer || e.StartKind == string(StartReview) || slices.Contains(r.reviewers, e.ID) {
+	if IsReviewerSlot(e.Slot) || e.StartKind == string(StartReview) || slices.Contains(r.reviewers, e.ID) {
 		return WorkAgentReviewer
 	}
 	if e.Slot == SlotBriefer || e.StartKind == string(StartBrief) || slices.Contains(r.briefers, e.ID) {

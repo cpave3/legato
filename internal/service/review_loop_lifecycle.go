@@ -196,7 +196,7 @@ func (s *ReviewPassService) closed(ctx context.Context, loop *store.ReviewLoop) 
 	if s.opts.Agents != nil && loop.Outcome != ReviewOutcomeApproved {
 		// Called inside a tick as well: stop the reviewer without the
 		// engine's lock. An approved loop's reviewer finished its pass.
-		_ = s.opts.Agents.KillAgentInSlot(ctx, loop.ReviewerTask(), SlotReviewer)
+		s.killReviewers(ctx, loop.ReviewerTask(), loop.HostTask)
 	}
 	// Not under the engine's lock, which a tick that closes a loop holds:
 	// callers are added once, before the engine runs (as loops reads them).
@@ -231,9 +231,10 @@ func (s *ReviewPassService) brieferTask(ctx context.Context, brief *store.Review
 }
 
 // sweepClosed stops a reviewer still running for a loop that closed (a
-// crash between Close's transaction and its side effects): the reviewer
-// slot of a card no open loop runs its reviewer on, running an execution one of the
-// closed loop's passes ran. A later agent in the slot is left alone.
+// crash between Close's transaction and its side effects): a reviewer slot
+// (reviewer, or a review part's reviewer-<n>) of a card no open loop runs
+// its reviewer on, running an execution one of the closed loop's passes or
+// parts ran. A later agent in the slot is left alone.
 func (s *ReviewPassService) sweepClosed(ctx context.Context) {
 	if s.opts.Agents == nil {
 		return
@@ -245,11 +246,11 @@ func (s *ReviewPassService) sweepClosed(ctx context.Context) {
 		return
 	}
 	for _, r := range reviewers {
-		session, err := s.opts.Agents.GetAgentSessionInSlot(ctx, r.SlotTask, SlotReviewer)
+		session, err := s.opts.Agents.GetAgentSessionInSlot(ctx, r.SlotTask, r.Slot)
 		if err != nil || session == nil || session.ExecutionID != r.ExecutionID {
 			continue
 		}
-		if err := s.opts.Agents.KillAgentInSlot(ctx, r.SlotTask, SlotReviewer); err != nil {
+		if err := s.opts.Agents.KillAgentInSlot(ctx, r.SlotTask, r.Slot); err != nil {
 			log.Printf("review passes: stopping the reviewer of closed loop %s: %v", r.LoopID, err)
 		}
 	}

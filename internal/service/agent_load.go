@@ -109,7 +109,7 @@ func (s *AgentLoadService) Load(ctx context.Context) (AgentLoad, error) {
 			one.Background = 1
 		}
 		load.add(one)
-		if agent.Slot == SlotReviewer {
+		if IsReviewerSlot(agent.Slot) {
 			load.Reviewers.add(one)
 		}
 	}

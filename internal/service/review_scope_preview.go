@@ -248,16 +248,15 @@ func (s *ReviewPassService) preview(ctx context.Context, l ReviewLoop, loop *sto
 	if err != nil {
 		return nil, err
 	}
-	brief, err := s.startBrief(ctx, l, st, skip.Decision.Rebases)
+	prompts, err := s.decidePrompts(ctx, l, st, skip.Decision.Rebases)
 	if err != nil {
 		return nil, fmt.Errorf("writing the reviewer's brief: %w", err)
 	}
 	for i := range out.PRs {
 		out.PRs[i].BaseSHA = st.Layers[i].BaseSHA
 	}
-	out.Manifest = st.Manifest
-	out.Manifest.Prompt = manifestPrompt(brief)
-	out.Prompt = brief.Text
+	out.Manifest = withPrompts(st.Manifest, st, prompts)
+	out.Prompt = prompts.Brief.Text
 	out.Preset, out.Digest = st.Preset.Name, st.Preset.Digest()
 	return out, nil
 }

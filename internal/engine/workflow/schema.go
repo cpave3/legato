@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -256,8 +257,8 @@ func fieldSchema(field Field) schemaObject {
 	if field.Pattern != "" {
 		value["pattern"] = field.Pattern
 	}
-	if len(field.Reserved) > 0 {
-		value["not"] = schemaObject{"enum": field.Reserved}
+	if not := reservedSchema(field); not != nil {
+		value["not"] = not
 	}
 	takesExpressions := !field.Literal && field.Kind != KindJSON && field.Kind != KindTask && !(value["type"] == "string" && value["enum"] == nil)
 	if takesExpressions {
@@ -574,4 +575,23 @@ func init() {
 			fieldSchemas[typeName+"."+field] = schema
 		}
 	}
+}
+
+// reservedSchema is what a field's value may not be: its reserved values,
+// and any that starts with a reserved prefix.
+func reservedSchema(field Field) schemaObject {
+	var not []any
+	if len(field.Reserved) > 0 {
+		not = append(not, schemaObject{"enum": field.Reserved})
+	}
+	for _, prefix := range field.ReservedPrefixes {
+		not = append(not, schemaObject{"pattern": "^" + regexp.QuoteMeta(prefix)})
+	}
+	switch len(not) {
+	case 0:
+		return nil
+	case 1:
+		return not[0].(schemaObject)
+	}
+	return schemaObject{"anyOf": not}
 }

@@ -804,6 +804,10 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 	// resumed one that finished the pass before included.
 	publishMilestone(s.opts.Bus, events.WorkMilestonePayload{TaskID: l.AuthorTaskID,
 		Stage: store.WorkStageReviewing, Reason: fmt.Sprintf("review pass %d", pass)})
+	if len(st.Plan.Groups) > 1 {
+		// Several review parts, a reviewer each (LEG-1098).
+		return s.startParts(ctx, l, loop, st, skip.Decision.Rebases)
+	}
 	publishMilestone(s.opts.Bus, events.WorkMilestonePayload{TaskID: s.reviewerTask(ctx, l.TaskID), Slot: SlotReviewer,
 		Stage: store.WorkStageReviewing, Reason: fmt.Sprintf("pass %d", pass), Back: true})
 	brief, err := s.startBrief(ctx, l, st, skip.Decision.Rebases)
@@ -817,7 +821,7 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 	}
 	// The reviewer runs in the reviewer slot of the loop's card: the work's
 	// own card when it has one (LEG-774), else the loop's host task.
-	handle, err := runReviewer(ctx, preset, ReviewRunnerInput{ReviewStageInput: st.Input, Group: st.Plan.Group, Brief: brief.Text,
+	handle, err := runReviewer(ctx, preset, ReviewRunnerInput{ReviewStageInput: st.Input, Group: st.Plan.Groups[0], Brief: brief.Text,
 		Card: s.reviewerTask(ctx, l.TaskID), Usage: s.passUsage(ctx, loop.LoopID, pass), Agents: s.opts.Agents})
 	if err != nil {
 		return s.unable(ctx, l, loop, record, "the reviewer could not start: "+err.Error())
@@ -856,6 +860,9 @@ func (s *ReviewPassService) watchReviewer(ctx context.Context, l ReviewLoop, loo
 	}
 	if pass.State != ReviewPassReviewing {
 		return nil
+	}
+	if slots := passPartSlots(ctx, s.db, l.TaskID, pass.Pass); len(slots) > 0 {
+		return s.watchParts(ctx, l, loop, *pass)
 	}
 	started, _ := time.Parse(time.RFC3339, pass.StartedAt)
 	if limit := s.config().PassTimeout; limit > 0 && s.opts.Now().Sub(started) > limit {
@@ -948,7 +955,7 @@ func (s *ReviewPassService) windowStart(ctx context.Context, loopID string) int 
 // posted (a pass GitHub refused keeps the reviews of layers posted before),
 // and it no longer holds a reviewer slot.
 func (s *ReviewPassService) unable(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, pass store.HandoffReviewPass, reason string) error {
-	_ = s.opts.Agents.KillAgentInSlot(ctx, s.reviewerTask(ctx, l.TaskID), SlotReviewer)
+	s.killReviewers(ctx, s.reviewerTask(ctx, l.TaskID), l.TaskID)
 	pass.State, pass.Reason, pass.EndedAt = ReviewPassUnable, reason, s.now()
 	s.setWaiting(l.TaskID, "")
 	loop.Phase, loop.Reason, loop.QueuedAt, loop.UpdatedAt = ReviewPhaseStuck, reason, "", s.now()

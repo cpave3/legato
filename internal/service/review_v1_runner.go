@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"log"
 
@@ -10,7 +11,8 @@ import (
 // agentReviewerRunner is legato-v1's Reviewer runner (LEG-1067): the
 // reviewer is an agent in the reviewer slot of the loop's card, resumed in
 // the conversation the slot saved from pass 2 on, else started fresh; a
-// reviewer that died is briefed once more, fresh. It returns a handle: the
+// reviewer that died is briefed once more, fresh. A review part's reviewer
+// runs in its own slot and starts fresh (Slot, Fresh: LEG-1098). It returns a handle: the
 // submission still arrives through submit_review, and the loop watches the
 // reviewer (watchReviewer).
 type agentReviewerRunner struct{}
@@ -18,7 +20,7 @@ type agentReviewerRunner struct{}
 func (agentReviewerRunner) StartReviewer(ctx context.Context, in ReviewRunnerInput) (ReviewerHandle, error) {
 	opts := reviewerSpawnOptions(in)
 	var h ReviewerHandle
-	if !in.Again {
+	if !in.Again && !in.Fresh {
 		h.Resumed = resumeReviewer(ctx, in.Agents, in.Card, in.Pass, in.Settings, opts)
 	}
 	if !h.Resumed {
@@ -26,7 +28,7 @@ func (agentReviewerRunner) StartReviewer(ctx context.Context, in ReviewRunnerInp
 			return ReviewerHandle{}, err
 		}
 	}
-	if session, err := in.Agents.GetAgentSessionInSlot(ctx, in.Card, SlotReviewer); err == nil && session != nil {
+	if session, err := in.Agents.GetAgentSessionInSlot(ctx, in.Card, opts.Slot); err == nil && session != nil {
 		h.ExecutionID = session.ExecutionID
 	}
 	return h, nil
@@ -37,7 +39,7 @@ func (agentReviewerRunner) StartReviewer(ctx context.Context, in ReviewRunnerInp
 func reviewerSpawnOptions(in ReviewRunnerInput) AgentSpawnOptions {
 	settings := in.Settings
 	opts := AgentSpawnOptions{Start: StartReview, AgentKind: settings.Agent, Model: settings.Model, Tier: settings.Tier, Account: settings.Account,
-		AccountIdentity: settings.accountIdentity, Slot: SlotReviewer, WorkingDir: in.Dir, Assignment: in.Brief, Unattended: true,
+		AccountIdentity: settings.accountIdentity, Slot: cmp.Or(in.Slot, SlotReviewer), WorkingDir: in.Dir, Assignment: in.Brief, Unattended: true,
 		ReadOnlyCheckout: true, ThrowawayCheckout: true, ExecutionKind: store.ExecutionInteractive, Usage: in.Usage}
 	if _, trial := TrialReviewRun(in.Loop.Repo); trial {
 		// A pure trial's reviewer is the trial's agent (LEG-1088): marked,
@@ -80,8 +82,8 @@ func runReviewer(ctx context.Context, preset ResolvedReviewPreset, in ReviewRunn
 	return module.StartReviewer(ctx, in)
 }
 
-// reviewGroupOf is a re-briefed pass's group: every layer it pinned, as
-// one reviewer reviews them (no pass is split until phase 4).
+// reviewGroupOf is a re-briefed pass of one part's group: every layer it
+// pinned, as its one reviewer reviews them.
 func reviewGroupOf(pinned []store.HandoffReviewPR) ReviewGroup {
 	g := ReviewGroup{Name: ReviewGroupAll}
 	for _, pr := range pinned {

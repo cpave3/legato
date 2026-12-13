@@ -63,7 +63,7 @@ func (m *mcpTools) submitReview() mcpserver.Tool {
 		if err != nil {
 			return mcpserver.Result{}, err
 		}
-		if session.Slot != service.SlotReviewer {
+		if !service.IsReviewerSlot(session.Slot) {
 			return mcpserver.Result{}, fmt.Errorf("only a review pass's reviewer submits a review")
 		}
 		sub := service.ReviewSubmission{Summary: in.Summary, Unable: in.Unable}
@@ -92,7 +92,7 @@ func (m *mcpTools) reviewerSession() bool {
 		return false
 	}
 	session, err := m.session(context.Background())
-	return err == nil && session.Slot == service.SlotReviewer
+	return err == nil && service.IsReviewerSlot(session.Slot)
 }
 
 type briefSourceInput struct {

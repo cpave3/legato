@@ -354,10 +354,22 @@ func manifestSizeTier(preset ResolvedReviewPreset, files []ReviewFile) *ReviewMa
 	return nil
 }
 
-// planSizeTier is the size tier a pass's manifest records: the one the
-// size-tier section tells the reviewer, of its group's files.
+// planSizeTier is the size tier a pass's manifest records: with one review
+// part, the one the size-tier section tells its reviewer, of its group's
+// files; with several, the whole pass's, each part's own tier being in its
+// part (partSizeTier).
 func planSizeTier(preset ResolvedReviewPreset, plan reviewPassPlan) *ReviewManifestSizeTier {
-	return manifestSizeTier(preset, groupFiles(ReviewPromptInput{Files: plan.Files, Group: plan.Group}))
+	var group ReviewGroup
+	if len(plan.Groups) == 1 {
+		group = plan.Groups[0]
+	}
+	return manifestSizeTier(preset, groupFiles(ReviewPromptInput{Files: plan.Files, Group: group}))
+}
+
+// partSizeTier is the size tier the size-tier section tells a review
+// part's reviewer: of its group's files.
+func partSizeTier(preset ResolvedReviewPreset, files []ReviewFile, group ReviewGroup) *ReviewManifestSizeTier {
+	return manifestSizeTier(preset, groupFiles(ReviewPromptInput{Files: files, Group: group}))
 }
 
 var sizeTierWords = map[string]string{

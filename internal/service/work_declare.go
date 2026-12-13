@@ -87,7 +87,7 @@ func (e *WorkEngine) refuseLooker(ctx context.Context, executionID string) error
 	if err != nil {
 		return err
 	}
-	if slot == SlotReviewer || slot == SlotBriefer {
+	if IsReviewerSlot(slot) || slot == SlotBriefer {
 		return fmt.Errorf("%w: the %s slot only looks at its card; its own agent says what it waits for", ErrConditionNotAllowed, slot)
 	}
 	readOnly, err := e.db.ExecutionReadOnly(ctx, executionID)

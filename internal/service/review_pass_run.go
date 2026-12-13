@@ -972,7 +972,7 @@ func (s *ReviewPassService) holdForRetry(ctx context.Context, taskID string) err
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.opts.Agents != nil {
-		_ = s.opts.Agents.KillAgentInSlot(ctx, s.reviewerTask(ctx, taskID), SlotReviewer)
+		s.killReviewers(ctx, s.reviewerTask(ctx, taskID), taskID)
 	}
 	changed, err := s.db.HoldHandoffReviewForRetry(ctx, taskID, "the workflow step failed before the pass was posted", s.now())
 	if err != nil {
@@ -1780,7 +1780,7 @@ func (c *ReviewRunCaller) finish(ctx context.Context, taskID, outcome string) {
 	if outcome != ReviewOutcomeApproved && c.engine.opts.Agents != nil {
 		// Called inside a tick as well: stop the reviewer without the
 		// engine's lock.
-		_ = c.engine.opts.Agents.KillAgentInSlot(ctx, c.engine.reviewerTask(ctx, taskID), SlotReviewer)
+		c.engine.killReviewers(ctx, c.engine.reviewerTask(ctx, taskID), taskID)
 	}
 	// codeeval-ignore lost-errors/log-and-continue: the step completes with the outcome in its outputs; closeEnded closes a loop whose step ended on the next tick
 	if err := c.engine.endLoop(ctx, taskID, outcome); err != nil {
