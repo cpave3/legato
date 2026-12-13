@@ -226,6 +226,10 @@ type ReviewPassOptions struct {
 	// ReviewModules are the review modules a loop's frozen preset runs
 	// from (review_pass_stages.go); BuiltinReviewModules when nil.
 	ReviewModules *ReviewModuleRegistry
+	// Presets resolves the review preset a loop opens with, by name; ""
+	// is review_passes.preset (ReviewPresetCatalog.Resolve). Nil knows
+	// the built-in presets only.
+	Presets func(ctx context.Context, name string) (ResolvedReviewPreset, error)
 }
 
 // ReviewPassService is the review-pass engine. For each review loop its

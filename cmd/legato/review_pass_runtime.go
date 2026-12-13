@@ -66,9 +66,11 @@ func reviewPassConfig(cfg *config.Config) func() service.ReviewPassConfig {
 // workerReviewPassOptions gives the review loop what it reads from the
 // configuration: review_passes, and the advert a main's Hand off override is
 // checked against, which is the one /api/meta gives (reviewPassesAdvert).
-// Without the advert every override is refused.
+// Without the advert every override is refused. A loop opens with the
+// review preset the catalog resolves, read live (LEG-1074).
 func workerReviewPassOptions(cfg *config.Config, db *store.Store, opts service.ReviewPassOptions) service.ReviewPassOptions {
 	opts.Config, opts.Advert = reviewPassConfig(cfg), reviewPassesAdvert(cfg, db)
+	opts.Presets = service.NewReviewPresetCatalog(settingsFor(db)).Resolve
 	opts.ReviewerDefaults = func(ctx context.Context, repo string, defaults service.ReviewPassSettings) (service.ReviewPassSettings, error) {
 		return usageReviewerDefaults(ctx, db, repo, defaults)
 	}
