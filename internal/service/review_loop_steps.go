@@ -124,6 +124,24 @@ type reviewOpenInput struct {
 	// Preset is the review preset the loop freezes; "" for
 	// review_passes.preset.
 	Preset string
+	// ReviewerVariant is an eval variant's reviewer (its agent, tier,
+	// model and account), over Reviewer; nil for none (LEG-1086).
+	ReviewerVariant *ReviewPassOverride
+}
+
+// applyVariant puts an eval's variant on the loop it opens: its review
+// preset, and its agent, tier, model and account as the reviewer's
+// (LEG-1086). The baseline changes nothing.
+func (in *reviewOpenInput) applyVariant(v *RunVariant) {
+	if v == nil || v.Variant.IsBaseline() {
+		return
+	}
+	if v.Variant.ReviewPreset != "" {
+		in.Preset = v.Variant.ReviewPreset
+	}
+	if v.Variant.Agent != "" || v.Variant.Tier != "" || v.Variant.Model != "" || v.Variant.Account != "" {
+		in.ReviewerVariant = &ReviewPassOverride{Agent: v.Variant.Agent, Tier: v.Variant.Tier, Model: v.Variant.Model, Account: v.Variant.Account}
+	}
 }
 
 // numbers are the pull requests the subject names before its stack is

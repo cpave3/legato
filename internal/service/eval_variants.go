@@ -26,6 +26,9 @@ type VariantCheckOptions struct {
 // its account one the tool can use. A model is the tool's to accept at
 // spawn (LEG-1031). The engine has already refused a bare tier or model, a
 // model beside a tier, and a variant that gives both a profile and a tool.
+// A review-loop variant's review preset must be one the catalog resolves,
+// and its tier or account without a tool is checked against
+// review_passes.reviewer.agent's (LEG-1086).
 func VariantCheck(opts VariantCheckOptions) workflowengine.EvalCheck {
 	return func(e *workflowengine.Eval) []workflowengine.Diagnostic {
 		var out []workflowengine.Diagnostic
@@ -47,22 +50,38 @@ func VariantCheck(opts VariantCheckOptions) workflowengine.EvalCheck {
 		}
 		for i, v := range e.Variants {
 			at := fmt.Sprintf("variants[%d]", i)
+			if v.ReviewPreset != "" {
+				// The catalog's presets, the saved ones included: an
+				// unknown name, or one that cannot be used, with why.
+				if _, err := ResolveReviewPresetIn(cfg, BuiltinReviewModules(), v.ReviewPreset); err != nil {
+					add(at+".review_preset", "variant %q: %v", v.Name, err)
+				}
+			}
+			agent := v.Agent
+			if e.ReviewsLoop() && agent == "" && (v.Tier != "" || v.Account != "") {
+				// The default reviewer's tier or account (LEG-1086).
+				agent = cfg.ReviewPasses.Reviewer.Agent
+				if agent == "" {
+					add(at, "variant %q gives the reviewer a tier or an account without its agent, and review_passes.reviewer.agent names none", v.Name)
+					continue
+				}
+			}
 			switch {
 			case v.Profile != "":
 				if _, ok := UsageProfileNamed(cfg.Usage.Profiles, v.Profile); !ok {
 					add(at+".profile", "%q is not a usage profile: usage.profiles has %s", v.Profile, listOrNone(profileNames(cfg.Usage.Profiles)))
 				}
-			case v.Agent != "":
-				if tools != nil && !slices.Contains(tools, v.Agent) {
-					add(at+".agent", "%q is not an agent tool Legato can start: it starts %s", v.Agent, listOrNone(tools))
+			case agent != "":
+				if tools != nil && !slices.Contains(tools, agent) {
+					add(at+".agent", "%q is not an agent tool Legato can start: it starts %s", agent, listOrNone(tools))
 					continue
 				}
 				// No tier is the tool's base launch: its default model, or
 				// the variant's model (LEG-1031).
-				if _, ok := cfg.Adapters[v.Agent].Tiers[v.Tier]; v.Tier != "" && !ok {
-					add(at+".tier", "tier %q is not configured for %s: adapters.%s.tiers has %s", v.Tier, v.Agent, v.Agent, listOrNone(tierNames(cfg.Adapters[v.Agent].Tiers)))
+				if _, ok := cfg.Adapters[agent].Tiers[v.Tier]; v.Tier != "" && !ok {
+					add(at+".tier", "tier %q is not configured for %s: adapters.%s.tiers has %s", v.Tier, agent, agent, listOrNone(tierNames(cfg.Adapters[agent].Tiers)))
 				}
-				if err := cfg.ValidateAccountSelection(v.Agent, v.Account); err != nil {
+				if err := cfg.ValidateAccountSelection(agent, v.Account); err != nil {
 					add(at+".account", "variant %q: %v", v.Name, err)
 				}
 			}

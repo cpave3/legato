@@ -118,10 +118,13 @@ func (s EvalSubject) Inline() bool { return len(s.Steps) > 0 }
 
 // Variant is one choice a subject runs under: an agent tool, on its
 // default model or with a tier or a model (and an account), or a usage
-// profile (LEG-1031). One that names nothing is the baseline. Whether the
-// tool, tier, account and profile exist is checked by the service, which
-// knows the configuration (EvalCheck); a model is the tool's to accept at
-// spawn, as a handoff's is.
+// profile (LEG-1031). For an eval of review-loop it is a review preset
+// with the reviewer's agent tool, tier or model and account, each over
+// this Legato's review_passes.reviewer (LEG-1086); a tier, model or
+// account alone is the default reviewer tool's. One that names nothing is
+// the baseline. Whether the tool, tier, account, profile and preset exist
+// is checked by the service, which knows the configuration (EvalCheck); a
+// model is the tool's to accept at spawn, as a handoff's is.
 type Variant struct {
 	Name    string `yaml:"name" json:"name"`
 	Agent   string `yaml:"agent,omitempty" json:"agent,omitempty"`
@@ -129,11 +132,20 @@ type Variant struct {
 	Model   string `yaml:"model,omitempty" json:"model,omitempty"`
 	Account string `yaml:"account,omitempty" json:"account,omitempty"`
 	Profile string `yaml:"profile,omitempty" json:"profile,omitempty"`
+	// ReviewPreset is the review preset the loop opens with: review-loop's
+	// preset input (LEG-1074). Only an eval of review-loop may name one.
+	ReviewPreset string `yaml:"review_preset,omitempty" json:"review_preset,omitempty"`
 }
 
 // IsBaseline says the variant changes nothing.
 func (v Variant) IsBaseline() bool {
-	return v.Agent == "" && v.Tier == "" && v.Model == "" && v.Account == "" && v.Profile == ""
+	return v.Agent == "" && v.Tier == "" && v.Model == "" && v.Account == "" && v.Profile == "" && v.ReviewPreset == ""
+}
+
+// ReviewsLoop says the eval's subject is the built-in review-loop, whose
+// variants set the loop's review preset and its reviewer.
+func (e *Eval) ReviewsLoop() bool {
+	return !e.Subject.Inline() && e.Subject.Workflow == ReviewLoopWorkflowName
 }
 
 // EvalCase is one fixture plus the inputs a pure eval gives its subject.
