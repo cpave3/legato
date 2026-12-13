@@ -173,7 +173,7 @@ type Fixture struct {
 
 // Refs are the refs of the repository the fixture's pulls and pushes name,
 // each once, in the order they are first named: each pull's base and head,
-// then each push's head. The trial's clone must have every one.
+// then each push's base (a rebase's) and head. The trial's clone must have every one.
 func (f Fixture) Refs() []string {
 	var refs []string
 	seen := map[string]bool{}
@@ -188,6 +188,7 @@ func (f Fixture) Refs() []string {
 		add(pull.HeadRef)
 	}
 	for _, push := range f.Pushes {
+		add(push.BaseRef)
 		add(push.HeadRef)
 	}
 	return refs
@@ -225,10 +226,12 @@ type FixtureCheck struct {
 }
 
 // FixturePush is the scripted author's push: once the review's pass
-// AfterPass has its verdict, pull Pull's head moves to HeadRef.
+// AfterPass has its verdict, pull Pull's head moves to HeadRef. With
+// BaseRef it is a rebase: the pull's base moves there too (LEG-1102).
 type FixturePush struct {
 	AfterPass int    `yaml:"after_pass" json:"after_pass"`
 	Pull      int    `yaml:"pull" json:"pull"`
+	BaseRef   string `yaml:"base_ref,omitempty" json:"base_ref,omitempty"`
 	HeadRef   string `yaml:"head_ref" json:"head_ref"`
 }
 

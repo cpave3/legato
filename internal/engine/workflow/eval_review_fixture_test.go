@@ -113,3 +113,24 @@ func TestAReviewFixtureIsARepositorysWithDistinctPullsThatPushesName(t *testing.
 		})
 	}
 }
+
+// A push may rebase its pull request (LEG-1102): with base_ref, the pull's
+// base moves there too, and the trial's clone fetches it.
+func TestAReviewFixturesPushMayMoveItsPullsBase(t *testing.T) {
+	t.Parallel()
+	home := newEvalHome(t)
+	fixture := strings.Replace(reviewFixture, "{ after_pass: 1, pull: 7, head_ref: fixture/parse-2 }",
+		"{ after_pass: 1, pull: 7, base_ref: main-2, head_ref: fixture/parse-2 }", 1)
+	writeEvalFile(t, filepath.Join(home.evals, "review.eval.yaml"), reviewEval(fixture))
+	loaded := only(t, home.load(t))
+	if !loaded.Valid {
+		t.Fatalf("not valid: %v", errorsOf(loaded))
+	}
+	f := loaded.Eval.Cases[0].Fixture
+	if f.Pushes[0].BaseRef != "main-2" {
+		t.Fatalf("pushes = %+v", f.Pushes)
+	}
+	if got := f.Refs(); strings.Join(got, " ") != "main fixture/parse fixture/use main-2 fixture/parse-2" {
+		t.Fatalf("refs = %v", got)
+	}
+}

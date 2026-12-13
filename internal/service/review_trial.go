@@ -270,14 +270,32 @@ func (x *trialFixture) passes(ctx context.Context, db *store.Store) (map[int]str
 // order.
 func (x *trialFixture) head(p workflowengine.FixturePull, posted map[int]string) string {
 	head := x.commits[p.HeadRef]
-	pushes := slices.Clone(x.fixture.Pushes)
-	slices.SortStableFunc(pushes, func(a, b workflowengine.FixturePush) int { return a.AfterPass - b.AfterPass })
-	for _, push := range pushes {
-		if push.Pull == p.Number && posted[push.AfterPass] == VerdictChanges {
-			head = x.commits[push.HeadRef]
-		}
+	for _, push := range x.pushesMade(p, posted) {
+		head = x.commits[push.HeadRef]
 	}
 	return head
+}
+
+// base is a pull request's base now: its base_ref, moved by each of those
+// pushes that is a rebase (gives a base_ref; LEG-1102).
+func (x *trialFixture) base(p workflowengine.FixturePull, posted map[int]string) string {
+	base := x.commits[p.BaseRef]
+	for _, push := range x.pushesMade(p, posted) {
+		if push.BaseRef != "" {
+			base = x.commits[push.BaseRef]
+		}
+	}
+	return base
+}
+
+// pushesMade are the scripted pushes to p made so far: each after a posted
+// pass with blocking findings, in pass order.
+func (x *trialFixture) pushesMade(p workflowengine.FixturePull, posted map[int]string) []workflowengine.FixturePush {
+	pushes := slices.Clone(x.fixture.Pushes)
+	slices.SortStableFunc(pushes, func(a, b workflowengine.FixturePush) int { return a.AfterPass - b.AfterPass })
+	return slices.DeleteFunc(pushes, func(push workflowengine.FixturePush) bool {
+		return push.Pull != p.Number || posted[push.AfterPass] != VerdictChanges
+	})
 }
 
 // pushLeft says a scripted push for one of pulls, the loop's pull
@@ -327,7 +345,7 @@ func (g fixtureReviewGitHub) pr(ctx context.Context, p workflowengine.FixturePul
 	if err != nil {
 		return ReviewGitHubPR{}, err
 	}
-	return ReviewGitHubPR{Number: p.Number, Branch: fixtureBranch(p.HeadRef), Base: fixtureBranch(p.BaseRef), BaseSHA: g.fixture.commits[p.BaseRef],
+	return ReviewGitHubPR{Number: p.Number, Branch: fixtureBranch(p.HeadRef), Base: fixtureBranch(p.BaseRef), BaseSHA: g.fixture.base(p, posted),
 		Title: p.Title, Body: p.Body, URL: StandIn(g.fixture.runID, "pulls/"+strconv.Itoa(p.Number)), HeadSHA: g.fixture.head(p, posted),
 		Author: "eval-author", AuthorAssociation: "MEMBER", HeadRepo: g.fixture.repo}, nil
 }
