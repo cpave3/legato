@@ -540,6 +540,12 @@ func fillScore(score *store.EvalScore, outcome workflowengine.ScoreOutcome, fact
 	if len(read) > 0 {
 		evidence["references"] = read
 	}
+	// What the check found: a finding_overlap's matches and misses.
+	for key, value := range outcome.Evidence {
+		if _, taken := evidence[key]; !taken {
+			evidence[key] = value
+		}
+	}
 	score.EvidenceJSON = mustJSON(evidence)
 	coverage := map[string]Coverage{}
 	for _, path := range outcome.Read {

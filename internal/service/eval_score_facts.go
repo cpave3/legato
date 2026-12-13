@@ -27,6 +27,8 @@ type scoreFacts struct {
 	calls          map[string][]store.AgentToolCall
 	observed       string
 	tokensCaptured bool
+	// review is the run's review loop (LEG-1089); nil when it opened none.
+	review *evalReview
 }
 
 func (s *EvalScoring) runFacts(ctx context.Context, view *store.WorkflowRunView) (*scoreFacts, error) {
@@ -49,6 +51,9 @@ func (s *EvalScoring) runFacts(ctx context.Context, view *store.WorkflowRunView)
 			}
 			facts.calls[attempt.ExecutionID] = append([]store.AgentToolCall{}, calls...)
 		}
+	}
+	if facts.review, err = readEvalReview(ctx, s.db, view.Run.ID); err != nil {
+		return nil, err
 	}
 	observed, err := ObserveRunVariant(ctx, s.db, view.Run.ID)
 	if err != nil {
@@ -97,11 +102,32 @@ func (f *scoreFacts) input(view *store.WorkflowRunView, target scoreTarget) work
 		},
 		Unknown: unknown,
 		Partial: partial,
+		LineIoU: reviewLineIoU,
 	}
 	if _, known := unknown["trace.tool_calls"]; !known {
 		in.ToolCalls = f.callNames(target)
 	}
+	f.reviewInput(&in, target)
 	return in
+}
+
+// reviewInput gives a target the review root, or says why it is unknown.
+func (f *scoreFacts) reviewInput(in *workflowengine.ScoreInput, target scoreTarget) {
+	if f.review == nil {
+		in.Unknown["review"] = describeCoverage(Coverage{State: CoverageNotCaptured, Reason: EvalNoReviewLoop})
+		return
+	}
+	var step store.WorkflowStep
+	for _, s := range f.view.Steps {
+		if s.Path == target.path {
+			step = s
+		}
+	}
+	root, passUnknown := f.review.at(target, step, f.outputsOf(target))
+	in.Roots["review"] = root
+	if passUnknown != "" {
+		in.Unknown["review."+workflowengine.ReviewPassField] = passUnknown
+	}
 }
 
 // outputsOf are a run's outputs, or a step attempt's (its step's when the

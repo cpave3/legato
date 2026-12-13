@@ -1,0 +1,8 @@
+recall run: {"code":"","evidence":{"matches":[{"end":44,"finding":0,"iou":0.375,"path":"auth/token.go","reference":0,"start":40},{"end":12,"finding":1,"iou":0.3333333333333333,"path":"cache/lru.go","reference":1,"start":10}],"misses":[{"end":85,"path":"api/handler.go","reference":2,"start":80}]},"pass":null,"reason":"2 of 3 seeded findings of reference seeded found in review.findings (recall 67%)","status":"scored","value":0.6666666666666666}
+blocking-per-pass review/1/pass: {"code":"","evidence":null,"pass":true,"reason":"2 review.pass.blocking: at least 0 holds","status":"scored","value":2}
+blocking-per-pass review/2/pass: {"code":"","evidence":null,"pass":true,"reason":"0 review.pass.blocking: at least 0 holds","status":"scored","value":0}
+blocking-in-all run: {"code":"","evidence":null,"pass":true,"reason":"2 review.blocking: at least 0 holds","status":"scored","value":2}
+approved-by-pass-2 run: {"code":"","evidence":null,"pass":true,"reason":"the condition holds","status":"scored","value":1}
+approved-first-pass run: {"code":"","evidence":null,"pass":false,"reason":"the condition does not hold","status":"scored","value":0}
+prompt-under-16k review/1/pass: {"code":"","evidence":null,"pass":false,"reason":"the condition does not hold","status":"scored","value":0}
+prompt-under-16k review/2/pass: {"code":"","evidence":null,"pass":true,"reason":"the condition holds","status":"scored","value":1}

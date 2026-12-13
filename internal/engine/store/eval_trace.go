@@ -88,14 +88,16 @@ func (s *Store) UsageOfExecutionIn(ctx context.Context, executionID string, from
 	return rows, err
 }
 
-// UsageRollupsOfAttempt is the daily rollups of the spans of a step attempt
-// (usage past the event retention), by model.
-func (s *Store) UsageRollupsOfAttempt(ctx context.Context, attemptID string) ([]ModelUsage, error) {
+// UsageRollupsOfAttempt is the daily rollups of an execution's spans of a
+// step attempt (usage past the event retention), by model. An attempt whose
+// reviewer was briefed again has spans of several executions; each reads
+// only its own.
+func (s *Store) UsageRollupsOfAttempt(ctx context.Context, attemptID, executionID string) ([]ModelUsage, error) {
 	var rows []ModelUsage
 	err := s.db.SelectContext(ctx, &rows, `SELECT r.model, SUM(r.requests) AS requests, SUM(r.unpriced) AS unpriced,
 			SUM(r.input_tokens) AS input_tokens, SUM(r.output_tokens) AS output_tokens, SUM(r.cache_read_tokens) AS cache_read_tokens,
 			SUM(r.cache_write_tokens) AS cache_write_tokens, SUM(r.cost_microusd) AS cost_microusd
-		FROM usage_rollups r JOIN usage_spans sp ON sp.id = r.span_id WHERE sp.attempt_id = ? GROUP BY r.model ORDER BY r.model`, attemptID)
+		FROM usage_rollups r JOIN usage_spans sp ON sp.id = r.span_id WHERE sp.attempt_id = ? AND sp.execution_id = ? GROUP BY r.model ORDER BY r.model`, attemptID, executionID)
 	return rows, err
 }
 
@@ -177,4 +179,23 @@ func (s *Store) countIn(ctx context.Context, query string, args ...any) (int64, 
 	var n int64
 	err := s.db.GetContext(ctx, &n, query, args...)
 	return n, err
+}
+
+// AttemptReviewer is a review pass's reviewer counted to a step attempt
+// (LEG-1089): its execution, and when its first usage span of the attempt
+// began.
+type AttemptReviewer struct {
+	ExecutionID string `db:"execution_id"`
+	StartedMS   int64  `db:"started_ms"`
+}
+
+// ReviewersOfAttempt are the executions whose reviewer usage spans (role
+// reviewer) a run's step attempt holds, the first begun first: a pass
+// step's reviewer, which the review engine starts and the step does not.
+func (s *Store) ReviewersOfAttempt(ctx context.Context, runID, attemptID string) ([]AttemptReviewer, error) {
+	var out []AttemptReviewer
+	err := s.db.SelectContext(ctx, &out, `SELECT execution_id, MIN(started_ms) AS started_ms FROM usage_spans
+		WHERE run_id = ? AND attempt_id = ? AND role = ? AND execution_id <> ''
+		GROUP BY execution_id ORDER BY started_ms, execution_id`, runID, attemptID, UsageRoleReviewer)
+	return out, err
 }
