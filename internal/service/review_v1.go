@@ -76,6 +76,7 @@ func BuiltinReviewModules() *ReviewModuleRegistry {
 	register(captureReviewPublisherModule()) // the pure trials' publisher (LEG-1088)
 	register(ReviewModule{Stage: ReviewBaselineStage, Name: "fingerprints", Version: 1, Deterministic: true, Impl: fingerprintsBaseline{}})
 	register(ReviewModule{Stage: ReviewFindingPostProcessorsStage, Name: "coverage-line", Version: 1, Deterministic: true, Impl: coverageLine{}})
+	register(directoryGroupsModule()) // LEG-1099
 	return r
 }
 

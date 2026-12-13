@@ -174,6 +174,16 @@ type ReviewManifestPart struct {
 	Part      int    `json:"part"`
 	Slot      string `json:"slot"`
 	Execution string `json:"execution,omitempty"`
+	// Key is the part's group key, the sorted first-level directories of
+	// its files (LEG-1099); absent for a group that names no files.
+	Key []string `json:"key,omitempty"`
+	// Resumes is the baseline pass's part whose conversation this part
+	// carries over, having its group key; 0 (absent) starts it fresh.
+	// Resumed says its reviewer did resume one: a part that would resume
+	// starts fresh when no conversation was saved, or when another
+	// reviewer saved the slot's since. A re-brief after a death keeps it.
+	Resumes int  `json:"resumes_part,omitempty"`
+	Resumed bool `json:"resumed,omitempty"`
 	ReviewManifestGroup
 	Prompt ReviewManifestPrompt `json:"prompt"`
 	// SizeTier is the part's size as the size-tier section told its

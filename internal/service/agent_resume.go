@@ -19,6 +19,8 @@ type TaskResumeSession struct {
 	CWD             string
 	StorageDir      string
 	AccountIdentity *store.AgentAccountIdentity
+	// ExecutionID is the execution that saved it last.
+	ExecutionID string
 }
 
 func SupportsTaskResume(agentKind string) bool {
@@ -54,7 +56,8 @@ func (a *agentService) GetTaskResumeSessionInSlot(ctx context.Context, taskID, s
 	if err != nil {
 		return nil, err
 	}
-	return &TaskResumeSession{AgentKind: saved.AgentKind, ID: saved.ProviderSessionID, CWD: saved.CWD, StorageDir: saved.StorageDir, AccountIdentity: identity}, nil
+	return &TaskResumeSession{AgentKind: saved.AgentKind, ID: saved.ProviderSessionID, CWD: saved.CWD, StorageDir: saved.StorageDir, AccountIdentity: identity,
+		ExecutionID: saved.ExecutionID}, nil
 }
 
 func (a *agentService) prepareTaskResume(ctx context.Context, taskID string, opt *AgentSpawnOptions) error {

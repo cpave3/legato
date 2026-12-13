@@ -20,6 +20,9 @@ type passStart struct {
 	Layers   []store.HandoffReviewPR
 	Input    ReviewStageInput
 	Plan     reviewPassPlan
+	// Carry is how each part of a pass of several starts: its slot, and
+	// the baseline pass's part it resumes (LEG-1099); none for one part.
+	Carry    []partCarry
 	Manifest ReviewPassManifest
 	// ReadFirst is a Baseline that compares fingerprints (LEG-1097): the
 	// pinned layers' per-file fingerprints are then read before it, in
@@ -115,6 +118,9 @@ func (s *ReviewPassService) decideStages(ctx context.Context, l ReviewLoop, st p
 	}
 	if st.Plan, err = planReviewPass(ctx, st.Preset, widen); err != nil {
 		return passStart{}, startRefusal("Legato could not start the review pass: ", err)
+	}
+	if st.Carry, err = s.decideCarry(ctx, l.TaskID, baseline.Pass, st.Plan.Groups); err != nil {
+		return passStart{}, startRefusal("Legato could not read the baseline pass's review parts: ", err)
 	}
 	st.Manifest = s.startManifest(ctx, st.Preset, l.TaskID, skip, st.Plan)
 	if st.Record.Manifest, err = encodeManifest(st.Manifest); err != nil {
