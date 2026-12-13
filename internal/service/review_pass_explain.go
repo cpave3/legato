@@ -175,12 +175,12 @@ func explainResolved(in ReviewerInputs, loop ReviewPassSettings, cands explainCa
 	overrideAgent := o.Agent != "" && o.Agent != defaults.Agent
 	ov := cands.at(ReviewerLayerOverride)
 	if (*o != ReviewPassOverride{}) {
-		ov.Value = ReviewerChoice{Agent: o.Agent, Model: o.Model, Tier: o.Tier}.String()
+		ov.Value = ReviewerChoice{Agent: o.Agent, Model: o.Model, Tier: o.Tier, Account: o.Account}.String()
 	}
-	ov.Applied = overrideAgent || o.Model != "" || o.Tier != ""
+	ov.Applied = overrideAgent || o.Model != "" || o.Tier != "" || o.Account != ""
 	cands.markAgentWinner(overrideAgent, profileApplied, in.Config.Agent != "")
 	if ov.Applied && !ov.Won {
-		ov.Note = joinNote(ov.Note, "its model or tier is put on the winner's agent")
+		ov.Note = joinNote(ov.Note, "its model, tier or account is put on the winner's agent")
 	}
 	choice, fromProfile := profileAccount(choiceOf(reviewerOver(loop, defaults)), in.Profile)
 	if fromProfile {

@@ -121,7 +121,7 @@ func TestExplainReviewerAgreesWithTheEngine(t *testing.T) {
 	t.Parallel()
 	cfg := ReviewPassSettings{Agent: "chimera", Model: "manticore/glm-go", Enabled: true}
 	profiles := []*config.UsageProfileReviewer{nil, {Agent: "codex", Tier: "fast"}, {Agent: "claude-code"}, {Agent: "chimera"}}
-	overrides := []*ReviewPassOverride{nil, {}, {Agent: "codex"}, {Agent: "chimera", Model: "m"}, {Tier: "deep"}, {Model: "x"}}
+	overrides := []*ReviewPassOverride{nil, {}, {Agent: "codex"}, {Agent: "chimera", Model: "m"}, {Tier: "deep"}, {Model: "x"}, {Account: "work"}, {Agent: "claude-code", Account: "home"}}
 	for _, p := range profiles {
 		for _, o := range overrides {
 			sel := profileSelection("Economy", p)
