@@ -307,6 +307,20 @@ type Scorer struct {
 	Judge      *JudgeSpec   `yaml:"judge,omitempty" json:"judge,omitempty"`
 	Samples    int          `yaml:"samples,omitempty" json:"samples,omitempty"`
 	Calibrates string       `yaml:"calibrates,omitempty" json:"calibrates,omitempty"`
+	// Findings makes a human ratio scorer a precision scorer (LEG-1090):
+	// the operator marks each finding real or false, and the score is the
+	// share marked real. The only value is ScorerFindingsReview.
+	Findings string `yaml:"findings,omitempty" json:"findings,omitempty"`
+}
+
+// ScorerFindingsReview is a precision scorer's findings: the review
+// findings the run captured (each captured github.pr.review effect's).
+const ScorerFindingsReview = "review"
+
+// MarksFindings says the operator scores this scorer by marking findings
+// real or false: a human ratio scorer over findings.
+func (s Scorer) MarksFindings() bool {
+	return s.Kind == ScorerKindHuman && s.Type == ScoreRatio && s.Findings != ""
 }
 
 // ScorerAt is where a scorer scores: the run (at: run) or one step (at:

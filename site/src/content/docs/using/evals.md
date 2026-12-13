@@ -88,7 +88,7 @@ variants:
 `legato eval validate` refuses a `review_preset` on any other subject, a preset Legato does not have or cannot use (with why), and a usage profile on a `review-loop` variant. Each trial records the preset its loop opened with, and its version, so editing the preset later does not change what the trial measured. A pure trial runs its review loop on its fixture's pull requests (see [Review loops in a pure trial](#review-loops-in-a-pure-trial)); a rotate trial runs it on yours; shadow trials do not run review loops yet.
 - `mode`: a live eval's `rotate` or `shadow`. Rotate needs a baseline among the variants, and a workflow can have only one rotate eval.
 - `cases`, `repeats` and `schedule`: a pure eval's. Each case has a `name`, `inputs` and a `fixture`. The schedule uses the [workflow schedule](/legato/using/workflows/) grammar and skips missed times unless it says `catch_up: once`.
-- `scorers`: the rules that score a run. Each has a `name`, a `kind`, `at: run` or `at: { step: <id> }`, and a `type`: `pass`, `ratio` (0 to 1), `label` (one of its `labels`; `pass_labels` are the ones that pass) or `amount` (with a `unit`: `s`, `tokens`, `count` or `usd`). The kinds are `check` (over the outputs and inputs), `trace` (over what the agent did), `threshold` (over a cost), `skill_check` (a managed skill's check script), `model` (a judge agent with your rubric) and `human` (your own score).
+- `scorers`: the rules that score a run. Each has a `name`, a `kind`, `at: run` or `at: { step: <id> }`, and a `type`: `pass`, `ratio` (0 to 1), `label` (one of its `labels`; `pass_labels` are the ones that pass) or `amount` (with a `unit`: `s`, `tokens`, `count` or `usd`). The kinds are `check` (over the outputs and inputs), `trace` (over what the agent did), `threshold` (over a cost), `skill_check` (a managed skill's check script), `model` (a judge agent with your rubric) and `human` (your own score, or review precision from the findings you mark).
 - `references`: data taken when a trial starts for scorers to compare with: a `file` beside the eval, an `engram` identity's memories with `tags`, or a `command`'s output. A command reference is allowed only in the evals folder beside your own workflows.
 - `budget`: `trials_per_day`, `tokens_per_day`, `tokens_per_week`, `scorer_tokens_per_day`, and `meter_ceiling`, the percentage of a subscription meter at which no trial starts (80 unless given).
 
@@ -209,6 +209,17 @@ The reviewer's tokens and time count toward its pass step in the trace, so `trac
 ### Your own score
 
 A run's page has a Scores card: each score of the run, with why, how much of what it read was recorded, and what it rests on (the attempt, the agent's session). A `human` scorer's row has its labels as buttons, or Pass and Fail for a `type: pass` scorer: press one to score the run, or the step at that pass, and press another to change it. The earlier choice is kept and listed under it. Your score stays when you edit the scorer; if you remove the label you chose, it is marked stale until you choose again. A `human` scorer's `type` is `label` or `pass`.
+
+### Review precision: marking findings
+
+For a review eval, a `human` scorer of `type: ratio` with `findings: review` is a precision scorer: you mark each review finding the trial captured as **Real** or **False**, and it scores the share you marked real. Marking 3 real and 1 false gives 75%. A `threshold` gives it a pass.
+
+```yaml
+scorers:
+  - { name: precision, kind: human, at: run, type: ratio, findings: review, threshold: { gte: 0.7 } }
+```
+
+The run's page lists the findings under the scorer, each with its pull request, file and line, and how many of them you have marked. A scorer `at: run` takes every finding of the run; one `at: { step: pass }` takes each pass's own. It stays pending until every finding in its scope is marked, and a scope with no findings is unknown, never 0. Change a mark and the score changes with it, the earlier score kept. A finding the trial captured again differently is unmarked again, and the score goes back to pending until you mark it, the earlier score kept. Edit the scorer's `threshold` and the score is worked out again with it. Only you mark findings, as with your own score. A model judge may take this over later.
 
 Only you set a human score, from the web UI with its own token. The Reeve and agents can read scores but are refused if they try to set one, and a human score never puts anything in Attention.
 

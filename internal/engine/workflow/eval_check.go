@@ -377,7 +377,7 @@ var scorerKindFields = map[string][]string{
 	ScorerKindThreshold:  {"metric"},
 	ScorerKindSkillCheck: {"skill", "script"},
 	ScorerKindModel:      {"rubric", "sees", "judge", "samples", "calibrates"},
-	ScorerKindHuman:      {},
+	ScorerKindHuman:      {"findings"},
 }
 
 // scorerKindChecks check what each kind of scorer says beyond the fields
@@ -392,10 +392,16 @@ var scorerKindChecks = map[string]func(e *Eval, at string, s Scorer) []*PathErro
 }
 
 // humanScorerProblems: the operator chooses a human score from a set, a
-// label scorer's labels or pass and fail.
+// label scorer's labels or pass and fail; or, for a ratio over findings
+// (LEG-1090), marks each finding real or false.
 func humanScorerProblems(_ *Eval, at string, s Scorer) []*PathError {
-	if s.Type != ScoreLabel && s.Type != ScorePass {
-		return scorerFail(at+".type", "scorer %q: a human scorer's type is label or pass, not %q", s.Name, s.Type)
+	switch {
+	case s.Findings != "" && s.Type != ScoreRatio:
+		return scorerFail(at+".findings", "scorer %q: findings are a ratio scorer's, the share of findings marked real", s.Name)
+	case s.Findings != "" && s.Findings != ScorerFindingsReview:
+		return scorerFail(at+".findings", "scorer %q: findings is %s, not %q", s.Name, ScorerFindingsReview, s.Findings)
+	case s.Findings == "" && s.Type != ScoreLabel && s.Type != ScorePass:
+		return scorerFail(at+".type", "scorer %q: a human scorer's type is label or pass, or ratio with findings, not %q", s.Name, s.Type)
 	}
 	return nil
 }
@@ -438,6 +444,7 @@ func foreignFieldProblems(at string, s Scorer) []*PathError {
 		"judge":      s.Judge != nil,
 		"samples":    s.Samples != 0,
 		"calibrates": s.Calibrates != "",
+		"findings":   s.Findings != "",
 	}
 	allowed := scorerKindFields[s.Kind]
 	for _, field := range sortedKeys(own) {

@@ -120,6 +120,7 @@ func NewEvalScoring(db *store.Store, opts EvalScoringOptions) *EvalScoring {
 	s.kinds[workflowengine.ScorerKindCheck] = scoreFromFacts
 	s.kinds[workflowengine.ScorerKindTrace] = scoreFromFacts
 	s.kinds[workflowengine.ScorerKindThreshold] = scoreThreshold
+	s.kinds[workflowengine.ScorerKindHuman] = s.scoreHuman
 	return s
 }
 
@@ -272,6 +273,9 @@ func (s *EvalScoring) sweepEval(ctx context.Context, loaded workflowengine.Loade
 			}
 		}
 		s.again(ctx, written, loaded, scorer, digest)
+		if scorer.MarksFindings() {
+			s.recheckPrecision(ctx, written, loaded, scorer)
+		}
 	}
 }
 
