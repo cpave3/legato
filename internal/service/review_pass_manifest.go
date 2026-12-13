@@ -1,0 +1,357 @@
+package service
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"log"
+	"sort"
+	"strings"
+
+	"github.com/cpave3/legato/internal/engine/store"
+)
+
+// A review pass's manifest (LEG-1075): what its review stages decided,
+// recorded with the pass when it starts (review_loop_passes.manifest),
+// with the prompt its reviewer was given (review_loop_passes.prompt). A
+// refused submission adds its Submission rules' problems, and the Finding
+// post-processors add the findings they dropped. See docs/ai/database.md
+// § Loop record.
+
+// ReviewPassManifest is a pass's manifest, as JSON.
+type ReviewPassManifest struct {
+	// Preset and Digest are the review preset the pass ran under, and
+	// Modules its modules with their versions, in stage order.
+	Preset  string                 `json:"preset"`
+	Digest  string                 `json:"digest"`
+	Modules []ReviewManifestModule `json:"modules"`
+	// PresetChanged names, when the pass's digest is not its baseline
+	// pass's, the digest it had and the module versions that changed.
+	PresetChanged *ReviewManifestPresetChange `json:"preset_changed,omitempty"`
+	Skip          ReviewManifestSkip          `json:"skip"`
+	Baseline      ReviewManifestBaseline      `json:"baseline"`
+	Widening      ReviewManifestWidening      `json:"widening"`
+	// Files are the File annotators' tags by path (none with legato-v1).
+	Files     []ReviewManifestFile  `json:"files"`
+	Partition []ReviewManifestGroup `json:"partition"`
+	Prompt    ReviewManifestPrompt  `json:"prompt"`
+	// Rules are the problems of each refused submission, by module.
+	Rules []ReviewManifestRule `json:"rules"`
+	// Dropped are the findings the Finding post-processors left out.
+	Dropped []ReviewManifestDrop `json:"dropped"`
+}
+
+// ReviewManifestModule is one module of a preset at its version.
+type ReviewManifestModule struct {
+	Stage   string `json:"stage"`
+	Module  string `json:"module"`
+	Version int    `json:"version"`
+}
+
+// ReviewManifestPresetChange is how the pass's preset differs from its
+// baseline pass's: the digest that pass had, and each module whose version
+// changed (From or To 0: not in that preset). Modules is nil when the
+// baseline pass has no manifest to compare with.
+type ReviewManifestPresetChange struct {
+	From    string                       `json:"from"`
+	Modules []ReviewManifestModuleChange `json:"modules,omitempty"`
+}
+
+// ReviewManifestModuleChange is one module whose version changed.
+type ReviewManifestModuleChange struct {
+	Stage  string `json:"stage"`
+	Module string `json:"module"`
+	From   int    `json:"from"`
+	To     int    `json:"to"`
+}
+
+// ReviewManifestSkip is the Skip stage's decision: whether the pass was
+// skipped (a carry), the module that decided (each module's name, joined,
+// when none skipped), and why.
+type ReviewManifestSkip struct {
+	Skipped bool   `json:"skipped"`
+	Module  string `json:"module"`
+	Reason  string `json:"reason"`
+}
+
+// ReviewManifestBaseline is the pass reviewed against, and the module
+// that decided it.
+type ReviewManifestBaseline struct {
+	Pass   int    `json:"pass"`
+	Module string `json:"module"`
+}
+
+// ReviewManifestWidening is whether the pass was widened to the whole
+// change, with each widening module's reason.
+type ReviewManifestWidening struct {
+	Full    bool                   `json:"full"`
+	Reasons []ReviewManifestReason `json:"reasons"`
+}
+
+// ReviewManifestReason is a module's reason.
+type ReviewManifestReason struct {
+	Module string `json:"module"`
+	Reason string `json:"reason"`
+}
+
+// ReviewManifestFile is one file a File annotator tagged. Status, the
+// lines and the class come with the annotators of phase 2.
+type ReviewManifestFile struct {
+	Path    string   `json:"path"`
+	Status  string   `json:"status,omitempty"`
+	Added   int      `json:"added,omitempty"`
+	Deleted int      `json:"deleted,omitempty"`
+	Class   string   `json:"class,omitempty"`
+	Tags    []string `json:"tags"`
+	Reasons []string `json:"reasons,omitempty"`
+}
+
+// ReviewManifestGroup is one reviewer's share: its pull requests and
+// files (none: every file of them).
+type ReviewManifestGroup struct {
+	Group string   `json:"group"`
+	PRs   []int    `json:"prs"`
+	Paths []string `json:"paths"`
+}
+
+// ReviewManifestPrompt is the prompt's size and hash, whole and by
+// section.
+type ReviewManifestPrompt struct {
+	Sections []ReviewManifestSection `json:"sections"`
+	Bytes    int                     `json:"bytes"`
+	SHA256   string                  `json:"sha256"`
+}
+
+// ReviewManifestSection is one Prompt section's size and hash.
+type ReviewManifestSection struct {
+	Module string `json:"module"`
+	Bytes  int    `json:"bytes"`
+	SHA256 string `json:"sha256"`
+}
+
+// ReviewManifestRule is one Submission rule's problems with a refused
+// submission, the Submission-th refused.
+type ReviewManifestRule struct {
+	Submission int      `json:"submission"`
+	Module     string   `json:"module"`
+	Problems   []string `json:"problems"`
+}
+
+// ReviewManifestDrop is a finding a Finding post-processor left out.
+type ReviewManifestDrop struct {
+	Module  string `json:"module"`
+	Finding string `json:"finding"`
+	Reason  string `json:"reason"`
+}
+
+// newPassManifest is a manifest of a pass run under preset, its stages'
+// results not yet in.
+func newPassManifest(preset ResolvedReviewPreset) ReviewPassManifest {
+	m := ReviewPassManifest{Preset: preset.Name, Digest: preset.Digest(), Modules: []ReviewManifestModule{},
+		Widening: ReviewManifestWidening{Reasons: []ReviewManifestReason{}}, Files: []ReviewManifestFile{},
+		Partition: []ReviewManifestGroup{}, Prompt: ReviewManifestPrompt{Sections: []ReviewManifestSection{}},
+		Rules: []ReviewManifestRule{}, Dropped: []ReviewManifestDrop{}}
+	for _, stage := range ReviewStages {
+		for _, mod := range preset.Modules(stage) {
+			m.Modules = append(m.Modules, ReviewManifestModule{Stage: string(stage), Module: mod.Name, Version: mod.Version})
+		}
+	}
+	return m
+}
+
+// stageModuleNames are a stage's modules' names, joined.
+func stageModuleNames(preset ResolvedReviewPreset, stage ReviewStage) string {
+	var names []string
+	for _, m := range preset.Modules(stage) {
+		names = append(names, m.Name)
+	}
+	return strings.Join(names, ", ")
+}
+
+// startManifest is the manifest of a pass as it starts: what the Skip,
+// Baseline, Widening, File annotators and Partition stages decided, and
+// what changed in the preset since its baseline pass.
+func (s *ReviewPassService) startManifest(ctx context.Context, preset ResolvedReviewPreset, taskID string, skip passSkip, plan reviewPassPlan) ReviewPassManifest {
+	m := newPassManifest(preset)
+	m.Skip = ReviewManifestSkip{Module: skip.Module}
+	m.Baseline = ReviewManifestBaseline{Pass: plan.Baseline.Pass, Module: preset.Module(ReviewBaselineStage).Name}
+	m.Widening.Full = plan.Widening.Full
+	m.Widening.Reasons = append(m.Widening.Reasons, plan.WideningReasons...)
+	paths := make([]string, 0, len(plan.Files))
+	for path := range plan.Files {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	for _, path := range paths {
+		m.Files = append(m.Files, ReviewManifestFile{Path: path, Tags: plan.Files[path]})
+	}
+	group := ReviewManifestGroup{Group: plan.Group.Name, PRs: plan.Group.PRs, Paths: plan.Group.Files}
+	if group.PRs == nil {
+		group.PRs = []int{}
+	}
+	if group.Paths == nil {
+		group.Paths = []string{}
+	}
+	m.Partition = append(m.Partition, group)
+	if plan.Baseline.Pass > 0 {
+		// codeeval-ignore lost-errors/log-and-continue: preset_changed only explains a digest change; a baseline pass it cannot read leaves it out, and the pass goes on
+		if base, err := s.db.GetHandoffReviewPass(ctx, taskID, plan.Baseline.Pass); err == nil {
+			digest, prior := passManifestDigest(*base)
+			m.PresetChanged = presetChange(m, digest, prior)
+		}
+	}
+	return m
+}
+
+// passManifestDigest is the digest a pass ran under, from its manifest
+// when it has one (returned too), else as recorded (legato-v1's for a
+// pass from before review presets).
+func passManifestDigest(p store.HandoffReviewPass) (string, *ReviewPassManifest) {
+	if p.Manifest != nil {
+		var m ReviewPassManifest
+		// codeeval-ignore lost-errors/fallback: a manifest that does not decode falls back to the digest recorded on the pass row
+		if json.Unmarshal([]byte(*p.Manifest), &m) == nil && m.Digest != "" {
+			return m.Digest, &m
+		}
+	}
+	if p.PresetDigest != nil {
+		return *p.PresetDigest, nil
+	}
+	return legatoV1Resolved().Digest(), nil
+}
+
+// presetChange is how cur's preset differs from a baseline pass's, whose
+// digest was from and whose manifest is base (nil: none); nil when the
+// digests are the same.
+func presetChange(cur ReviewPassManifest, from string, base *ReviewPassManifest) *ReviewManifestPresetChange {
+	if from == cur.Digest {
+		return nil
+	}
+	change := &ReviewManifestPresetChange{From: from}
+	if base == nil {
+		return change
+	}
+	type key struct{ stage, module string }
+	now := map[key]int{}
+	for _, m := range cur.Modules {
+		now[key{m.Stage, m.Module}] = m.Version
+	}
+	was := map[key]int{}
+	for _, m := range base.Modules {
+		k := key{m.Stage, m.Module}
+		was[k] = m.Version
+		if now[k] != m.Version {
+			change.Modules = append(change.Modules, ReviewManifestModuleChange{Stage: m.Stage, Module: m.Module, From: m.Version, To: now[k]})
+		}
+	}
+	for _, m := range cur.Modules {
+		if _, ok := was[key{m.Stage, m.Module}]; !ok {
+			change.Modules = append(change.Modules, ReviewManifestModuleChange{Stage: m.Stage, Module: m.Module, To: m.Version})
+		}
+	}
+	return change
+}
+
+// reviewBrief is a reviewer's prompt with each of its sections.
+type reviewBrief struct {
+	Text     string
+	Sections []ReviewManifestSection
+}
+
+// manifestPrompt is the manifest's account of a prompt.
+func manifestPrompt(b reviewBrief) ReviewManifestPrompt {
+	sections := b.Sections
+	if sections == nil {
+		sections = []ReviewManifestSection{}
+	}
+	return ReviewManifestPrompt{Sections: sections, Bytes: len(b.Text), SHA256: sha256Hex(b.Text)}
+}
+
+func sha256Hex(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
+// encodeManifest is a manifest as the pass records it.
+func encodeManifest(m ReviewPassManifest) (*string, error) {
+	raw, err := json.Marshal(m)
+	if err != nil {
+		return nil, err
+	}
+	out := string(raw)
+	return &out, nil
+}
+
+// recordPrompt records a started pass's prompt in its manifest and with
+// the pass, so a re-brief sends exactly these bytes.
+func (s *ReviewPassService) recordPrompt(ctx context.Context, taskID string, pass int, m ReviewPassManifest, brief reviewBrief) error {
+	m.Prompt = manifestPrompt(brief)
+	manifest, err := encodeManifest(m)
+	if err != nil {
+		return err
+	}
+	return s.db.SetHandoffReviewPassManifest(ctx, taskID, pass, *manifest, &brief.Text)
+}
+
+// addToManifest edits a pass's recorded manifest. A pass from before
+// manifests has none to add to and is left so.
+func (s *ReviewPassService) addToManifest(ctx context.Context, pass store.HandoffReviewPass, edit func(*ReviewPassManifest)) error {
+	if pass.Manifest == nil {
+		return nil
+	}
+	var m ReviewPassManifest
+	if err := json.Unmarshal([]byte(*pass.Manifest), &m); err != nil {
+		return fmt.Errorf("pass %d's manifest: %w", pass.Pass, err)
+	}
+	edit(&m)
+	manifest, err := encodeManifest(m)
+	if err != nil {
+		return err
+	}
+	return s.db.SetHandoffReviewPassManifest(ctx, pass.TaskID, pass.Pass, *manifest, nil)
+}
+
+// noteRefusal adds a refused submission's problems, by rule, to its
+// pass's manifest. What cannot be recorded is logged: the refusal still
+// reaches the reviewer.
+func (s *ReviewPassService) noteRefusal(ctx context.Context, pass store.HandoffReviewPass, rules []ReviewManifestRule) {
+	err := s.addToManifest(ctx, pass, func(m *ReviewPassManifest) {
+		n := 1
+		if len(m.Rules) > 0 {
+			n = m.Rules[len(m.Rules)-1].Submission + 1
+		}
+		for _, r := range rules {
+			r.Submission = n
+			m.Rules = append(m.Rules, r)
+		}
+	})
+	// codeeval-ignore lost-errors/log-and-continue: the refusal is what the reviewer must see; the manifest is the record of it, and a write it missed loses only that record
+	if err != nil {
+		log.Printf("review passes: %s: recording pass %d's refused submission in its manifest: %v", pass.TaskID, pass.Pass, err)
+	}
+}
+
+// droppedFindings are the findings of before a post-processor left out of
+// after, by pull request and title (a finding it changed is not dropped).
+func droppedFindings(module string, before, after []SubmittedFinding) []ReviewManifestDrop {
+	kept := map[string]int{}
+	for _, f := range after {
+		kept[findingKey(f)]++
+	}
+	var out []ReviewManifestDrop
+	for _, f := range before {
+		k := findingKey(f)
+		if kept[k] > 0 {
+			kept[k]--
+			continue
+		}
+		out = append(out, ReviewManifestDrop{Module: module, Finding: k})
+	}
+	return out
+}
+
+func findingKey(f SubmittedFinding) string {
+	return fmt.Sprintf("#%d: %s", f.PR, strings.TrimSpace(f.Title))
+}

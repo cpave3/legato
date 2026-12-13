@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"log"
 
 	"github.com/cpave3/legato/internal/engine/store"
 )
@@ -18,6 +19,9 @@ import (
 type reviewPassPlan struct {
 	Baseline ReviewBaseline
 	Widening ReviewWidening
+	// WideningReasons are each widening module's reason, for the pass's
+	// manifest (LEG-1075); nil when none widened.
+	WideningReasons []ReviewManifestReason
 	// Files are the File annotators' tags, which the Prompt sections are
 	// given (LEG-1068).
 	Files ReviewFileAnnotations
@@ -110,7 +114,7 @@ func stageModule[T any](p ResolvedReviewPreset, stage ReviewStage) (T, error) {
 func planReviewPass(ctx context.Context, preset ResolvedReviewPreset, in ReviewStageInput, baseline ReviewBaseline) (reviewPassPlan, error) {
 	plan := reviewPassPlan{Baseline: baseline}
 	var err error
-	if plan.Widening, err = widenPass(ctx, preset, ReviewWideningInput{ReviewStageInput: in, Baseline: baseline}); err != nil {
+	if plan.Widening, plan.WideningReasons, err = widenPass(ctx, preset, ReviewWideningInput{ReviewStageInput: in, Baseline: baseline}); err != nil {
 		return reviewPassPlan{}, err
 	}
 	files := ReviewFileInput{ReviewStageInput: in, Baseline: baseline, Widening: plan.Widening}
@@ -121,21 +125,27 @@ func planReviewPass(ctx context.Context, preset ResolvedReviewPreset, in ReviewS
 	return plan, err
 }
 
-// widenPass runs the Widening modules and combines what they say.
-func widenPass(ctx context.Context, preset ResolvedReviewPreset, in ReviewWideningInput) (ReviewWidening, error) {
+// widenPass runs the Widening modules and combines what they say, with
+// the reason of each module that widened.
+func widenPass(ctx context.Context, preset ResolvedReviewPreset, in ReviewWideningInput) (ReviewWidening, []ReviewManifestReason, error) {
 	modules, err := stageModules[ReviewWidener](preset, ReviewWideningStage)
 	if err != nil {
-		return ReviewWidening{}, err
+		return ReviewWidening{}, nil, err
 	}
+	names := preset.Modules(ReviewWideningStage)
 	var widenings []ReviewWidening
-	for _, m := range modules {
+	var reasons []ReviewManifestReason
+	for i, m := range modules {
 		w, err := m.Widen(ctx, in)
 		if err != nil {
-			return ReviewWidening{}, err
+			return ReviewWidening{}, nil, err
 		}
 		widenings = append(widenings, w)
+		if w.Full {
+			reasons = append(reasons, ReviewManifestReason{Module: names[i].Name, Reason: w.Reason})
+		}
 	}
-	return combineReviewWidenings(widenings), nil
+	return combineReviewWidenings(widenings), reasons, nil
 }
 
 // annotatePass runs the File annotators and combines their tags.
@@ -173,8 +183,9 @@ func partitionPass(ctx context.Context, preset ResolvedReviewPreset, in ReviewPa
 }
 
 // postProcessFindings runs an accepted submission's findings through the
-// Finding post-processors, before the verdict is decided. With none (as
-// legato-v1 has) the findings are given back as they are.
+// Finding post-processors, before the verdict is decided, and adds those
+// each left out to the pass's manifest. With none (as legato-v1 has) the
+// findings are given back as they are.
 func (s *ReviewPassService) postProcessFindings(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, pass *store.HandoffReviewPass, prs []store.HandoffReviewPR, findings []SubmittedFinding) ([]SubmittedFinding, error) {
 	preset, err := s.passPreset(ctx, l.TaskID)
 	if err != nil {
@@ -189,7 +200,20 @@ func (s *ReviewPassService) postProcessFindings(ctx context.Context, l ReviewLoo
 		return nil, err
 	}
 	in := ReviewFindingsInput{ReviewStageInput: s.stageInput(l, pass.Pass, prs, settings, pass.Checkout), Findings: findings}
-	return runReviewFindingPostProcessors(ctx, modules, in)
+	names := preset.Modules(ReviewFindingPostProcessorsStage)
+	var dropped []ReviewManifestDrop
+	out, err := runReviewFindingPostProcessors(ctx, modules, in, func(i int, before, after []SubmittedFinding) {
+		dropped = append(dropped, droppedFindings(names[i].Name, before, after)...)
+	})
+	if err != nil || len(dropped) == 0 {
+		return out, err
+	}
+	err = s.addToManifest(ctx, *pass, func(m *ReviewPassManifest) { m.Dropped = append(m.Dropped, dropped...) })
+	// codeeval-ignore lost-errors/log-and-continue: the findings are what the review needs; the manifest only records what was dropped, and a write it missed loses only that record, as noteRefusal's does
+	if err != nil {
+		log.Printf("review passes: %s: recording pass %d's dropped findings in its manifest: %v", pass.TaskID, pass.Pass, err)
+	}
+	return out, nil
 }
 
 // passPublisher is the Publisher of one pass's posts, bound to the pass.
