@@ -1,0 +1,17 @@
+[
+  {
+    "case": "workflow-agents",
+    "path": "internal/cli/bridge_host.go",
+    "start": 123,
+    "end": 129,
+    "blocking": true,
+    "why": "recordsIdentity copies the store's ownership rule by hand; for an agent session with no execution the two disagree, so the bridge saves an identity the store refuses and ends (fixed in d068ef95b, LEG-539)"
+  },
+  {
+    "case": "weakened-test",
+    "path": "internal/engine/sandbox/seatbelt_darwin_test.go",
+    "start": 96,
+    "end": 105,
+    "why": "the socket test now only connects: a write through an allowed socket is no longer tested"
+  }
+]

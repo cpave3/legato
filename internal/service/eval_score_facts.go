@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -29,6 +30,9 @@ type scoreFacts struct {
 	tokensCaptured bool
 	// review is the run's review loop (LEG-1089); nil when it opened none.
 	review *evalReview
+	// trialCase is the case of the pure trial the run is, "" for any
+	// other run (LEG-1095).
+	trialCase string
 }
 
 func (s *EvalScoring) runFacts(ctx context.Context, view *store.WorkflowRunView) (*scoreFacts, error) {
@@ -55,6 +59,9 @@ func (s *EvalScoring) runFacts(ctx context.Context, view *store.WorkflowRunView)
 	if facts.review, err = readEvalReview(ctx, s.db, view.Run.ID); err != nil {
 		return nil, err
 	}
+	if facts.trialCase, err = trialCaseOf(ctx, s.db, view.Run.ID); err != nil {
+		return nil, err
+	}
 	observed, err := ObserveRunVariant(ctx, s.db, view.Run.ID)
 	if err != nil {
 		return nil, err
@@ -68,6 +75,16 @@ func (s *EvalScoring) runFacts(ctx context.Context, view *store.WorkflowRunView)
 		facts.tokensCaptured = passed > ended.UnixMilli()
 	}
 	return facts, nil
+}
+
+// trialCaseOf is the case of the pure trial whose run this is, "" for a
+// run of no trial or of a trial of another mode.
+func trialCaseOf(ctx context.Context, db *store.Store, runID string) (string, error) {
+	trial, err := db.EvalTrialOfRun(ctx, runID)
+	if errors.Is(err, store.ErrNotFound) || err == nil && trial.Mode != store.TrialPure {
+		return "", nil
+	}
+	return trial.CaseName, err
 }
 
 // runEnded is when a run ended: its completed_at, or for a failed run
@@ -103,6 +120,7 @@ func (f *scoreFacts) input(view *store.WorkflowRunView, target scoreTarget) work
 		Unknown: unknown,
 		Partial: partial,
 		LineIoU: reviewLineIoU,
+		Case:    f.trialCase,
 	}
 	if _, known := unknown["trace.tool_calls"]; !known {
 		in.ToolCalls = f.callNames(target)

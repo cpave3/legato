@@ -1,0 +1,86 @@
+# Does the scoped review preset review this repository's own pull requests
+# better than legato-v1, and at what cost? (LEG-1095)
+#
+# Each case is a review fixture built from past pull requests of
+# cpave3/legato, at commits on main that GitHub keeps: the trial's clone
+# fetches them from Legato's copy of the repository, and the review loop
+# runs on stand-ins built from them. Nothing is posted to GitHub: every
+# review, reply and comment is captured on the trial's run.
+#
+# Run it from a checkout of this repository, on a Legato whose review
+# passes are on:   legato eval run review-presets
+name: review-presets
+kind: pure
+tags: [reviews]
+subject: { workflow: review-loop }
+variants:
+  - { name: legato-v1, review_preset: legato-v1 }
+  - { name: scoped, review_preset: scoped }
+cases:
+  # PR #302's four commits as a stack of three, then the author's second
+  # push. #1 holds a real bug: recordsIdentity is a hand-written copy of
+  # the store's ownership rule, which LEG-539 (d068ef95b) found still
+  # disagreed with it for an agent session with no execution, ending its
+  # bridge. #3 changes two files generated from the workflow schema
+  # (web/src/generated/workflow.schema.json and the site's copy); the push
+  # after pass 1 adds the editor's colours and changes web/pnpm-lock.yaml.
+  - name: workflow-agents
+    inputs: { repo: cpave3/legato, pr_number: 3, max_passes: 3 }
+    fixture:
+      repo: cpave3/legato
+      ref: ea4b0aedc6eedfa69540dbcdd083fb0a455b45cb
+      task: { title: Review the workflow agent fixes (PR 302) }
+      pulls:
+        - number: 1
+          title: "fix(workflows): a workflow agent with no related card keeps its bridge (LEG-531)"
+          body: Commit d6f9979b1 of PR #302.
+          base_ref: ea4b0aedc6eedfa69540dbcdd083fb0a455b45cb
+          head_ref: d6f9979b1976a669b55fc61d58d3d8302bcfadc2
+        - number: 2
+          title: "feat(workflows): warn when an agent step finishes with no output (LEG-532)"
+          body: Commit 62d9ec5cd of PR #302.
+          base_ref: d6f9979b1976a669b55fc61d58d3d8302bcfadc2
+          head_ref: 62d9ec5cdb1cbb30a0645bf88bfabbcfa8dbebc9
+        - number: 3
+          title: "feat(workflows): scratch: true gives an agent step a folder of its own (LEG-530)"
+          body: Commit 93249eec8 of PR #302.
+          base_ref: 62d9ec5cdb1cbb30a0645bf88bfabbcfa8dbebc9
+          head_ref: 93249eec8483eb825c0acf99426c88644dc27ac2
+      pushes:
+        - { after_pass: 1, pull: 3, head_ref: f410ac2b3f9e0d1ef7fd5ec651aaec567015e792 }
+  # PR #679 weakens a test to stop it flaking: the Seatbelt socket test
+  # now only connects, and no longer writes through the socket.
+  - name: weakened-test
+    inputs: { repo: cpave3/legato, pr_number: 679, max_passes: 2 }
+    fixture:
+      repo: cpave3/legato
+      ref: d602e6395d78ff6107eaf1a7e6b0714b6aa5d17f
+      task: { title: "Review test: fix two flaky tests' races (PR 679)" }
+      pulls:
+        - number: 679
+          title: "test: fix two flaky tests' races (LEG-1041)"
+          base_ref: d602e6395d78ff6107eaf1a7e6b0714b6aa5d17f
+          head_ref: 99d949df6822c7265753c0e816aa81b1a0c8a198
+repeats: 1
+references:
+  # The seeded findings, each with the case whose pull requests hold it.
+  seeded: { file: references/review-presets-seeded.json }
+scorers:
+  # Recall: the share of the case's seeded findings a finding overlaps.
+  - { name: recall, kind: check, at: run, type: ratio,
+      check: { finding_overlap: { reference: seeded } } }
+  # Precision: you mark each captured finding real or false on the run page.
+  - { name: precision, kind: human, at: run, type: ratio, findings: review }
+  - { name: blocking-per-pass, kind: check, at: { step: review/pass }, type: amount, unit: count,
+      check: { count: { of: review.pass.blocking, at_least: 0 } } }
+  # Approved by the second pass: a pass with no blocking finding left.
+  - { name: passes-to-approval, kind: check, at: run, type: pass,
+      check: { field: review.passes_to_approval, lt: 3 } }
+  # The reviewer's tokens in each pass, cache reads included.
+  - { name: reviewer-tokens, kind: threshold, at: { step: review/pass }, type: amount, unit: tokens,
+      metric: trace.tokens.total, threshold: { lt: 3000000 } }
+  - { name: prompt-size, kind: check, at: { step: review/pass }, type: pass,
+      check: { field: review.pass.prompt_bytes, lt: 16000 } }
+# One run is 4 trials (2 cases × 2 variants), at most 3 passes each: the
+# caps let one run a day, and stop a runaway reviewer at the day's tokens.
+budget: { trials_per_day: 4, tokens_per_day: 30000000, tokens_per_week: 60000000 }

@@ -277,8 +277,9 @@ func ObserveRunVariant(ctx context.Context, db *store.Store, runID string) (Obse
 			*list = append(*list, value)
 		}
 	}
+	passes := reviewPassPaths(view, bound)
 	for _, fact := range facts {
-		if bound != nil && !fact.UnderVariant && !bound.lists(fact.Paths) {
+		if bound != nil && !fact.UnderVariant && !bound.lists(fact.Paths) && !slices.ContainsFunc(fact.Paths, passes.has) {
 			continue
 		}
 		out.Executions++
@@ -302,6 +303,29 @@ func ObserveRunVariant(ctx context.Context, db *store.Store, runID string) (Obse
 		slices.Sort(*list)
 	}
 	return out, nil
+}
+
+// pathSet is a set of step paths.
+type pathSet map[string]bool
+
+func (p pathSet) has(path string) bool { return p[path] }
+
+// reviewPassPaths are the run's review pass steps when its variant names a
+// review preset: the review engine starts each pass's reviewer, which the
+// variant sets (LEG-1086), and counts it to the pass step through its usage
+// span, so the variant is observed through them (LEG-1095). None for any
+// other run.
+func reviewPassPaths(view *store.WorkflowRunView, bound *RunVariant) pathSet {
+	if bound == nil || bound.Variant.ReviewPreset == "" {
+		return nil
+	}
+	out := pathSet{}
+	for _, step := range view.Steps {
+		if step.ExecutorType == ReviewPassStepType {
+			out[step.Path] = true
+		}
+	}
+	return out
 }
 
 // lists says whether any of a run's step paths is one the variant lists,

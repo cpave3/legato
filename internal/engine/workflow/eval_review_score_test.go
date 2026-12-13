@@ -243,3 +243,46 @@ func TestAFindingOverlapComparesCleanedPaths(t *testing.T) {
 		t.Fatalf("score = %+v", got)
 	}
 }
+
+// A seeded finding that names a case is one only on a trial of that case
+// (LEG-1095): an eval with several review fixtures keeps every case's
+// seeds in one reference, and a trial's recall counts only its own.
+func TestASeededFindingOfACaseCountsOnlyOnThatCasesTrials(t *testing.T) {
+	t.Parallel()
+	const check = `{ name: s, kind: check, at: run, type: ratio, check: { finding_overlap: { reference: seeded } } }`
+	withCases := func(trialCase string) workflow.ScoreInput {
+		in := seeded()
+		in.Case = trialCase
+		seeds := in.Roots["reference"].(map[string]any)["seeded"].([]any)
+		seeds[1].(map[string]any)["case"] = "lru"
+		seeds[2].(map[string]any)["case"] = "handler"
+		return in
+	}
+	// The trial of lru: the seed of no case and its own, both found.
+	got := workflow.ScoreScorer(reviewScorer(t, check), withCases("lru"))
+	if got.Status != workflow.ScoreScored || got.Value == nil || *got.Value != 1 || !strings.Contains(got.Reason, "2 of 2 seeded findings") {
+		t.Fatalf("lru's score = %+v (value %v)", got, got.Value)
+	}
+	// Evidence still names each seed by its place in the reference.
+	evidence, _ := json.Marshal(got.Evidence)
+	if !strings.Contains(string(evidence), `"reference":1`) || strings.Contains(string(evidence), `"reference":2`) {
+		t.Fatalf("lru's evidence = %s", evidence)
+	}
+	// The trial of handler: its seed missed, lru's left out.
+	got = workflow.ScoreScorer(reviewScorer(t, check), withCases("handler"))
+	if got.Status != workflow.ScoreScored || got.Value == nil || *got.Value != 0.5 {
+		t.Fatalf("handler's score = %+v (value %v)", got, got.Value)
+	}
+	// A run of no case reads only the seeds of no case.
+	got = workflow.ScoreScorer(reviewScorer(t, check), withCases(""))
+	if got.Status != workflow.ScoreScored || got.Value == nil || *got.Value != 1 || !strings.Contains(got.Reason, "1 of 1") {
+		t.Fatalf("no case's score = %+v (value %v)", got, got.Value)
+	}
+	// A case none of whose seeds is left is unknown, never a recall of 0.
+	in := withCases("other")
+	in.Roots["reference"].(map[string]any)["seeded"].([]any)[0].(map[string]any)["case"] = "lru"
+	got = workflow.ScoreScorer(reviewScorer(t, check), in)
+	if got.Status != workflow.ScoreUnknown || !strings.Contains(got.Reason, `case "other"`) {
+		t.Fatalf("other's score = %+v", got)
+	}
+}
