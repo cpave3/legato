@@ -146,6 +146,7 @@ describe("invalidationsFor", () => {
       { queryKey: [base, "settings"], exact: true },
       { queryKey: [base, "config-settings"], exact: true },
       { queryKey: [base, "config-lists"], exact: true },
+      { queryKey: [base, "review-presets"], exact: true },
       { queryKey: [base, "attention", "rail"], exact: true },
       { queryKey: [base, "macros"], exact: true },
     ])

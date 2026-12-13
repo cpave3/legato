@@ -201,6 +201,7 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
       exact(queryKeys.settings(baseUrl))
       exact(queryKeys.configSettings(baseUrl))
       exact(queryKeys.configLists(baseUrl))
+      exact(queryKeys.reviewPresets(baseUrl))
       // The rail's settings choose what it shows.
       exact(queryKeys.railAttention(baseUrl))
       exact(queryKeys.macros(baseUrl))

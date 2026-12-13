@@ -93,6 +93,7 @@ var routeBodies = map[string]string{
 	"PUT /api/settings/theme":                      `{"id": "ocular-dark-vivid", "expected_revision": 0}`,
 	"PUT /api/settings/skills/{name}":              `{"enabled": false}`,
 	"PUT /api/settings/managed-hooks/{name}":       `{"enabled": false}`,
+	"PUT /api/settings/review-presets/{name}":      `{"yaml": "extends: legato-v1\nstages:\n  rules: [shape, placement]\n"}`,
 	"PUT /api/config/lists/{list}/{name}":          `{"value": {…}}`,
 	"POST /api/reeve/message":                      `{"text": "…"}`,
 	"POST /api/tasks/{id}/handoff":                 handOffBody,
