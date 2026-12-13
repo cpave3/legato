@@ -532,6 +532,34 @@ func TestSendPeerMessageAcceptsExecutionIDAsRecipient(t *testing.T) {
 	}
 }
 
+// An eval's agent (a shadow reviewer, LEG-1092) is no peer: a peer message
+// addressed to its execution is refused, and nothing reaches it.
+func TestSendPeerMessageRefusesAnEvalMarkedRecipient(t *testing.T) {
+	t.Parallel()
+	svc, _, mt := newTestAgentService(t)
+	ctx := context.Background()
+	db := svc.(*agentService).store
+	createTask(t, db, "recipient")
+	if err := svc.SpawnAgent(ctx, "recipient", 80, 24); err != nil {
+		t.Fatal(err)
+	}
+	session, err := db.GetAgentSessionByTaskID(ctx, "recipient")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetExecutionEvalMark(ctx, session.ExecutionID, store.ExecutionEvalShadow); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SendPeerMessage(ctx, "sender", session.ExecutionID, "hello, shadow"); err == nil {
+		t.Fatal("a peer message reached an eval's agent")
+	}
+	mt.mu.Lock()
+	defer mt.mu.Unlock()
+	if messages := mt.sentMultiline["legato-recipient"]; len(messages) != 0 {
+		t.Fatalf("messages = %#v", messages)
+	}
+}
+
 func TestListPeersGroupsAgentsByGitWorktreeRoot(t *testing.T) {
 	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")

@@ -107,6 +107,22 @@ func (s *Store) GetReviewShadowPass(ctx context.Context, id string) (ReviewShado
 	return p, err
 }
 
+// ReviewShadowPassOfExecution is the shadow pass whose reviewer runs as an
+// execution (LEG-1092): where its submit_review goes. ErrNotFound for
+// none.
+func (s *Store) ReviewShadowPassOfExecution(ctx context.Context, executionID string) (ReviewShadowPass, error) {
+	var p ReviewShadowPass
+	if executionID == "" {
+		return p, ErrNotFound
+	}
+	err := s.db.GetContext(ctx, &p, `SELECT `+reviewShadowPassColumns+` FROM review_shadow_passes WHERE execution_id = ?
+		ORDER BY created_ms DESC, id DESC LIMIT 1`, executionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ReviewShadowPass{}, ErrNotFound
+	}
+	return p, err
+}
+
 // ReviewShadowPassesOfLoop are the shadow passes riding along a real loop,
 // by pass, then variant.
 func (s *Store) ReviewShadowPassesOfLoop(ctx context.Context, loopID string) ([]ReviewShadowPass, error) {

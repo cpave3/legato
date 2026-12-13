@@ -29,6 +29,9 @@ type ReviewShadowStart struct {
 	// LoopID is the real loop's record; TaskID the task that hosts it, and
 	// Repo its repository.
 	LoopID, TaskID, Repo string
+	// Card is the task whose slots the loop's reviewers run in
+	// (reviewerTask), and Dir the real pass's checkout, at its pins.
+	Card, Dir string
 	// Pass is the real pass's number, and Baseline the pass it reviews the
 	// changes since (0 for a full review).
 	Pass, Baseline int
@@ -78,6 +81,7 @@ func (s *ReviewPassService) shadowPass(ctx context.Context, l ReviewLoop, loop s
 		return
 	}
 	s.opts.Shadows.PassStarted(ctx, ReviewShadowStart{LoopID: loop.LoopID, TaskID: l.TaskID, Repo: l.Repo, Pass: st.Pass,
+		Card: s.reviewerTask(ctx, l.TaskID), Dir: st.Record.Checkout,
 		Baseline: st.Plan.Baseline.Pass, Pins: st.Layers,
 		decide: func(ctx context.Context, ask ReviewShadowAsk) (ReviewShadowPlan, error) {
 			return s.decideShadowStart(ctx, l, loop, st, skip, ask)

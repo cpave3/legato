@@ -212,6 +212,39 @@ func TestListRunningExecutionPeersReturnsOnlyLiveRoutableSessions(t *testing.T) 
 	}
 }
 
+// An eval's agent (LEG-1092: a shadow reviewer works in the real pass's
+// checkout) is no peer: list_peers never shows it, so no agent messages it.
+func TestListRunningExecutionPeersLeavesOutEvalMarkedExecutions(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	start := time.Date(2026, 8, 6, 1, 0, 0, 0, time.UTC)
+	for _, id := range []string{"exec-real", "exec-shadow"} {
+		execution := executionAt(id, "task-1", start)
+		execution.WorkingDir = "/repo"
+		if err := s.CreateExecution(ctx, execution); err != nil {
+			t.Fatal(err)
+		}
+		sessionID, err := s.InsertAgentSessionReturningID(ctx, AgentSession{TaskID: "task-1", Slot: id, TmuxSession: "tmux-" + id, Command: "shell", Status: "running"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.LinkExecutionAgentSession(ctx, id, sessionID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.SetExecutionEvalMark(ctx, "exec-shadow", ExecutionEvalShadow); err != nil {
+		t.Fatal(err)
+	}
+	peers, err := s.ListRunningExecutionPeers(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(peers) != 1 || peers[0].ExecutionID != "exec-real" {
+		t.Fatalf("peers = %#v; want only the unmarked execution", peers)
+	}
+}
+
 func TestExecutionHistorySurvivesTaskDeletion(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

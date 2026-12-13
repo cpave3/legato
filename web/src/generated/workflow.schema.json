@@ -2614,7 +2614,7 @@
           }
         },
         "slot": {
-          "description": "With task: the card's named agent slot the agent runs in, such as triage, plan or review, beside the card's own agent, in a fresh clone of its own; main (the default) is the card's own agent, and reviewer and any slot starting reviewer- are the review loop's",
+          "description": "With task: the card's named agent slot the agent runs in, such as triage, plan or review, beside the card's own agent, in a fresh clone of its own; main (the default) is the card's own agent, and reviewer and any slot starting reviewer- or review-shadow- are the review loop's",
           "not": {
             "anyOf": [
               {
@@ -2624,6 +2624,9 @@
               },
               {
                 "pattern": "^reviewer-"
+              },
+              {
+                "pattern": "^review-shadow-"
               }
             ]
           },

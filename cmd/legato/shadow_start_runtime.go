@@ -85,14 +85,19 @@ func evalsMaxConcurrent(cfg *config.Config, db *store.Store) func(ctx context.Co
 // review pass (LEG-1091), in the process whose engine starts passes; none
 // while service.ShadowStartEnabled is off. A shadow pass is skipped as a
 // shadow run is: the sandbox, evals.max_concurrent, the budget and the
-// meter ceiling, then the availability preflight. It has no shadow
-// reviewer until LEG-1092: each shadow pass is decided and recorded, then
-// fails no_reviewer.
-func reviewShadowsFor(cfg *config.Config, db *store.Store) service.ReviewPassShadows {
+// meter ceiling, then the availability preflight. Each shadow pass's
+// reviewer starts through agents (LEG-1092): in its variant's slot on the
+// loop's card, marked shadow, read-only.
+func reviewShadowsFor(cfg *config.Config, db *store.Store, agents service.ShadowReviewerAgents) service.ReviewPassShadows {
 	if !service.ShadowStartEnabled || db == nil {
 		return nil
 	}
+	var reviewer service.ShadowReviewer
+	if agents != nil {
+		reviewer = service.NewShadowReviewer(agents)
+	}
 	return service.NewReviewShadows(db, service.ReviewShadowOptions{
+		Reviewer:      reviewer,
 		Evals:         evalServiceFor(cfg, db).List,
 		SandboxOn:     func(context.Context) bool { return cfg.Agents.Sandbox.Enabled },
 		MaxConcurrent: evalsMaxConcurrent(cfg, db),
@@ -113,5 +118,17 @@ func sweepReviewShadows(ctx context.Context, shadows service.ReviewPassShadows) 
 	}
 	if err := sweeper.Sweep(ctx); err != nil {
 		log.Printf("evals: sweeping interrupted shadow passes: %v", err)
+	}
+}
+
+// watchReviewShadows fails the shadow passes whose reviewer exited without
+// submitting (LEG-1092), on each tick of the review engine's holder.
+func watchReviewShadows(ctx context.Context, shadows service.ReviewPassShadows) {
+	watcher, ok := shadows.(interface{ Watch(context.Context) error })
+	if !ok {
+		return
+	}
+	if err := watcher.Watch(ctx); err != nil {
+		log.Printf("evals: watching shadow reviewers: %v", err)
 	}
 }

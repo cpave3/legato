@@ -500,7 +500,9 @@ func dropEvalLinks(ctx context.Context, db *store.Store, o *workOwners, links ma
 	}
 	agent := func(executionID string) bool {
 		a := o.agents[executionID]
-		return a != nil && (marks.IsEval(a.ExecutionTaskID) || marks.IsEvalRun(a.RunID))
+		// A marked execution is an eval's wherever it runs: a shadow
+		// reviewer runs on the real loop's card (LEG-1092).
+		return marks.IsEvalExecution(executionID) || a != nil && (marks.IsEval(a.ExecutionTaskID) || marks.IsEvalRun(a.RunID))
 	}
 	for key, owner := range links {
 		eval := marks.IsEval(owner.Task) || marks.IsEval(owner.Named)

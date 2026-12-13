@@ -163,3 +163,58 @@ func TestSweepFailsShadowPassesLeftByAnEarlierProcess(t *testing.T) {
 		t.Fatalf("active = %d, %v; want the live reviewer's and the one starting since", n, err)
 	}
 }
+
+// A shadow reviewer's submission finds its shadow pass by the reviewer's
+// execution (LEG-1092); an execution that reviews no shadow pass finds
+// none.
+func TestAShadowPassIsFoundByItsReviewersExecution(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	reviewShadowTrial(t, s, "et-1", "presets", "rl-1", "scoped")
+	for i, p := range []ReviewShadowPass{{ID: "rsp-1", ExecutionID: "ex-1"}, {ID: "rsp-2", ExecutionID: "ex-2"}} {
+		p.TrialID, p.LoopID, p.Pass, p.VariantName, p.State = "et-1", "rl-1", i+1, "scoped", ReviewShadowReviewing
+		if err := s.InsertReviewShadowPass(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.ReviewShadowPassOfExecution(ctx, "ex-2")
+	if err != nil || got.ID != "rsp-2" {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	for _, none := range []string{"ex-9", ""} {
+		if _, err := s.ReviewShadowPassOfExecution(ctx, none); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("execution %q: %v", none, err)
+		}
+	}
+}
+
+// A shadow reviewer's tokens count against its eval's budget (LEG-1092):
+// its execution's spans, which name no run, are its shadow review's.
+func TestAShadowReviewersTokensCountAgainstItsEval(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	reviewShadowTrial(t, s, "et-1", "presets", "rl-1", "scoped")
+	p := ReviewShadowPass{ID: "rsp-1", TrialID: "et-1", LoopID: "rl-1", Pass: 1, VariantName: "scoped", State: ReviewShadowReviewing,
+		ExecutionID: "ex-shadow"}
+	if err := s.InsertReviewShadowPass(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now().UTC()
+	for _, execution := range []string{"ex-shadow", "ex-real"} {
+		if err := s.AddUsageSpan(ctx, UsageSpan{ExecutionID: execution, StartedAt: at.Add(-time.Minute), Role: UsageRoleReviewer, Tool: "claude-code"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.RecordUsageEvents(ctx, []UsageEvent{{ExecutionID: execution, At: at, Tool: "claude-code", Model: "m", RequestID: execution,
+			InputTokens: 60, OutputTokens: 40}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := s.EvalTrialTokensBetween(ctx, "presets", at.Add(-time.Hour), at.Add(time.Hour)); err != nil || n != 100 {
+		t.Fatalf("tokens = %d, %v; want the shadow reviewer's 100 alone", n, err)
+	}
+	if n, err := s.EvalTrialTokensBetween(ctx, "other", at.Add(-time.Hour), at.Add(time.Hour)); err != nil || n != 0 {
+		t.Fatalf("another eval's tokens = %d, %v", n, err)
+	}
+}

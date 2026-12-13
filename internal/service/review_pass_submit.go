@@ -74,6 +74,11 @@ func (e *ReviewSubmissionError) Error() string {
 // derives the verdict, and has the review posted. A submission from any
 // session but the pass's reviewer is refused.
 func (s *ReviewPassService) Submit(ctx context.Context, taskID, executionID string, sub ReviewSubmission) (ReviewSubmitResult, error) {
+	// A shadow reviewer's goes to its shadow pass, never to the real one
+	// (LEG-1092), and takes none of the real loop's lock.
+	if routed, result, err := s.routeShadowSubmission(ctx, executionID, sub); routed {
+		return result, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// The reviewer names the card it runs on: the loop's host task, or the
@@ -153,13 +158,10 @@ func (s *ReviewPassService) accept(ctx context.Context, l ReviewLoop, loop *stor
 		return ReviewSubmitResult{Message: "What you reviewed changed while you reviewed (" + moved + "), so Legato set this result aside and will review the new heads. You are done."}, nil
 	}
 
-	verdict := VerdictClean
+	verdict := submissionVerdict(sub)
 	var findings []store.HandoffReviewFinding
 	var ids []string
 	for _, f := range sub.Findings {
-		if f.Severity == SeverityBlocking {
-			verdict = VerdictChanges
-		}
 		finding := storedFinding(taskID, pass.Pass, f)
 		findings = append(findings, finding)
 		ids = append(ids, finding.ID)
@@ -171,9 +173,6 @@ func (s *ReviewPassService) accept(ctx context.Context, l ReviewLoop, loop *stor
 	}
 	var rulings []store.HandoffReviewRuling
 	for _, r := range sub.Rulings {
-		if r.Status == "open" {
-			verdict = VerdictChanges
-		}
 		rulings = append(rulings, store.HandoffReviewRuling{Finding: r.Finding, Status: r.Status, Ruling: strings.TrimSpace(r.Reason)})
 	}
 	pass.State, pass.Verdict, pass.Summary = ReviewPassSubmitted, verdict, strings.TrimSpace(sub.Summary)
@@ -220,13 +219,29 @@ func (s *ReviewPassService) openBlocking(ctx context.Context, taskID string, pas
 	if err != nil {
 		return nil, err
 	}
+	return openBlockingAt(all, pass), nil
+}
+
+// openBlockingAt are the blocking findings of passes before pass that were
+// open when pass started: still open, or ruled by pass or a later one,
+// whose ruling is put back to open. Only a pass's accepted submission
+// rules, so for a real pass this is what is open now; a shadow pass of it
+// (LEG-1092), which reviews beside it, sees the same findings whichever
+// submits first, and never the real reviewer's rulings.
+func openBlockingAt(all []store.HandoffReviewFinding, pass int) []store.HandoffReviewFinding {
 	var out []store.HandoffReviewFinding
 	for _, f := range all {
-		if f.Pass < pass && f.Severity == SeverityBlocking && f.Status == "open" {
+		if f.Pass >= pass || f.Severity != SeverityBlocking {
+			continue
+		}
+		if f.Status != "open" && f.RuledPass >= pass {
+			f.Status, f.RuledPass, f.Ruling = "open", 0, ""
+		}
+		if f.Status == "open" {
 			out = append(out, f)
 		}
 	}
-	return out, nil
+	return out
 }
 
 // validate lists what is wrong with a submission: the problems of the
@@ -237,6 +252,13 @@ func (s *ReviewPassService) validate(ctx context.Context, l ReviewLoop, pass *st
 	if err != nil {
 		return nil, nil, err
 	}
+	return s.validateWith(ctx, preset, l, pass, prs, earlier, sub)
+}
+
+// validateWith is validate under a given preset: a shadow pass's
+// (LEG-1092), or the loop's.
+func (s *ReviewPassService) validateWith(ctx context.Context, preset ResolvedReviewPreset, l ReviewLoop, pass *store.HandoffReviewPass, prs []store.HandoffReviewPR,
+	earlier []store.HandoffReviewFinding, sub ReviewSubmission) ([]string, []ReviewManifestRule, error) {
 	rules, err := reviewSubmissionRulesOf(preset)
 	if err != nil {
 		return nil, nil, err

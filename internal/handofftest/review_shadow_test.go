@@ -56,6 +56,13 @@ type shadowed struct {
 
 func newShadowed(t *testing.T, max int) *shadowed {
 	t.Helper()
+	return newShadowedWith(t, max, nil)
+}
+
+// newShadowedWith is newShadowed whose shadow reviewer is live's (made with
+// the worker's agent service), or the recording one when live is nil.
+func newShadowedWith(t *testing.T, max int, live func(service.AgentService) service.ShadowReviewer) *shadowed {
+	t.Helper()
 	spec := service.LegatoV1ReviewPreset()
 	spec.Name = "annotated"
 	spec.Stages[service.ReviewFileAnnotatorsStage] = []service.ReviewModuleChoice{{Module: "size"}}
@@ -91,10 +98,17 @@ func newShadowed(t *testing.T, max int) *shadowed {
 		Evals:         func(context.Context) []workflowengine.LoadedEval { return []workflowengine.LoadedEval{eval} },
 		SandboxOn:     func(context.Context) bool { return true },
 		MaxConcurrent: func(context.Context) int { return s.max },
-		Reviewer:      s.reviewer,
+		Reviewer:      shadowReviewerOf(s, live),
 	})
 	later.mu.Unlock()
 	return s
+}
+
+func shadowReviewerOf(s *shadowed, live func(service.AgentService) service.ShadowReviewer) service.ShadowReviewer {
+	if live == nil {
+		return s.reviewer
+	}
+	return live(s.worker.Agents)
 }
 
 func (s *shadowed) shadowPasses(t *testing.T) []store.ReviewShadowPass {

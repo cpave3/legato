@@ -421,13 +421,14 @@ func gateOptionsValid(value any) bool {
 // SlotNamePattern is what a named agent slot of a card must match, and
 // ReservedSlots and ReservedSlotPrefixes the named slots agent.run may not
 // take: the review loop's, its reviewer's and each review part's
-// (reviewer-<n>, LEG-1098). The agent service keeps the same rules; a test
-// there keeps them equal.
+// (reviewer-<n>, LEG-1098), and each shadow reviewer's
+// (review-shadow-<variant>-<hash>, LEG-1092). The agent service keeps the
+// same rules; a test there keeps them equal.
 const SlotNamePattern = `^[a-z][a-z0-9-]{0,31}$`
 
 var (
 	ReservedSlots        = []string{"reviewer"}
-	ReservedSlotPrefixes = []string{"reviewer-"}
+	ReservedSlotPrefixes = []string{"reviewer-", "review-shadow-"}
 )
 
 // ReservedSlot says whether agent.run may not take slot: the review loop's.
@@ -456,9 +457,9 @@ var catalog = []ExecutorSpec{
 			prNumberFld.at(12, false),
 			literalFalse("scratch", "Work in a scratch folder", "The work needs no folder of its own: the agent works in a new folder Legato removes when the step completes (kept when it fails or keeps its agent); anything to keep goes in the step's outputs").at(13, false),
 			{Name: "task", Kind: KindTaskOrID, Label: "As the task's own agent", Description: "A task, or a task ID: the agent is that task's own, on its card, in a fresh clone of repo on the task's branch; a macro is sent as one started on the card is. The step fails when the task already has an agent running in the slot", Order: 14},
-			{Name: "slot", Kind: KindString, Label: "In the card's slot", Description: "With task: the card's named agent slot the agent runs in, such as triage, plan or review, beside the card's own agent, in a fresh clone of its own; main (the default) is the card's own agent, and reviewer and any slot starting reviewer- are the review loop's",
+			{Name: "slot", Kind: KindString, Label: "In the card's slot", Description: "With task: the card's named agent slot the agent runs in, such as triage, plan or review, beside the card's own agent, in a fresh clone of its own; main (the default) is the card's own agent, and reviewer and any slot starting reviewer- or review-shadow- are the review loop's",
 				Literal: true, Checked: true, Pattern: SlotNamePattern, Reserved: ReservedSlots, ReservedPrefixes: ReservedSlotPrefixes, Order: 15,
-				Invalid: "must be main or a slot name: lowercase letters, digits and dashes, starting with a letter, at most 32; reviewer and any slot starting reviewer- are the review loop's"},
+				Invalid: "must be main or a slot name: lowercase letters, digits and dashes, starting with a letter, at most 32; reviewer and any slot starting reviewer- or review-shadow- are the review loop's"},
 			{Name: "on", Kind: KindTaskOrID, Label: "Where the agent lives", Description: "run (the default): an agent of the workflow, stopped once its outputs are in unless keep is true. Or a task, or a task ID: a plain agent in that task's main slot, on its card, which keeps running unless stop is true", Order: 16},
 			literalFalse("keep", "Keep the agent running", "With on: run: leave the agent running once its outputs are in, so the operator can go on talking to it").at(17, false),
 			literalFalse("reuse", "Message a running agent", "With on: <task>: when the task's agent is running, message it instead of failing the step").at(18, false),

@@ -67,7 +67,8 @@ func nullableExecutionTime(value *time.Time) any {
 
 // ListRunningExecutionPeers returns running executions backed by running agent
 // sessions and a usable routing task ID. A blind execution (LEG-762) is no
-// one's peer.
+// one's peer, nor is an eval's (eval_mark set: a shadow reviewer works in
+// the real pass's checkout, LEG-1092).
 func (s *Store) ListRunningExecutionPeers(ctx context.Context) ([]ExecutionPeer, error) {
 	var peers []ExecutionPeer
 	err := s.db.SelectContext(ctx, &peers, `
@@ -78,7 +79,7 @@ func (s *Store) ListRunningExecutionPeers(ctx context.Context) ([]ExecutionPeer,
 		JOIN agent_sessions a ON a.id = e.agent_session_id
 		WHERE e.status = 'running' AND a.status = 'running'
 			AND COALESCE(e.execution_task_id, '') != ''
-			AND e.blind = 0
+			AND e.blind = 0 AND e.eval_mark = ''
 		ORDER BY e.started_at, e.id`)
 	return peers, err
 }

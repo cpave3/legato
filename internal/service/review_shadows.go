@@ -54,6 +54,9 @@ const (
 	// ReviewShadowFailedInterrupted: the process deciding or reviewing the
 	// shadow pass ended first; Sweep found it.
 	ReviewShadowFailedInterrupted = "interrupted"
+	// ReviewShadowFailedReviewerExited: the shadow pass's reviewer ended
+	// without submitting; Watch found it (LEG-1092).
+	ReviewShadowFailedReviewerExited = "reviewer_exited"
 )
 
 // ShadowReviewer starts a shadow pass's reviewer (LEG-1092): in its own
@@ -70,8 +73,10 @@ type ShadowPassRun struct {
 	Pass  store.ReviewShadowPass
 	Trial store.EvalTrial
 	// TaskID hosts the real loop, and Repo is its repository; Pins are the
-	// real pass's pinned pull requests.
+	// real pass's pinned pull requests. Card is the task whose slots the
+	// loop's reviewers run in, and Dir the real pass's checkout, at its pins.
 	TaskID, Repo string
+	Card, Dir    string
 	Pins         []store.HandoffReviewPR
 	Settings     ReviewPassSettings
 	Prompt       string
@@ -236,6 +241,21 @@ func (r *ReviewShadows) Sweep(ctx context.Context) error {
 	n, err := r.db.FailInterruptedReviewShadowPasses(ctx, ReviewShadowFailedInterrupted, before)
 	if n > 0 {
 		log.Printf("evals: %d interrupted shadow passes failed", n)
+	}
+	return err
+}
+
+// Watch fails the shadow passes whose reviewer ended without submitting
+// (its execution missing or no longer running), as reviewer_exited, so
+// none holds an evals.max_concurrent place or makes its variant's later
+// passes busy for good; the variant then reviews its next pass in full. A
+// shadow reviewer that submits has its pass captured or failed first. Call
+// it on the review engine's tick, where shadow passes start.
+func (r *ReviewShadows) Watch(ctx context.Context) error {
+	// No pass is made before the zero time: only those reviewing are failed.
+	n, err := r.db.FailInterruptedReviewShadowPasses(ctx, ReviewShadowFailedReviewerExited, time.Time{})
+	if n > 0 {
+		log.Printf("evals: %d shadow passes whose reviewer exited failed", n)
 	}
 	return err
 }
@@ -443,7 +463,7 @@ func (r *ReviewShadows) startReviewer(ctx context.Context, trial store.EvalTrial
 		return errors.Join(err, r.fail(ctx, row, store.ReviewShadowFailed, ReviewShadowFailedRecord, err))
 	}
 	execution, err := r.opts.Reviewer.StartShadowPass(ctx, ShadowPassRun{Pass: decided, Trial: trial, TaskID: start.TaskID, Repo: start.Repo,
-		Pins: start.Pins, Settings: plan.Settings, Prompt: plan.Prompt})
+		Card: start.Card, Dir: start.Dir, Pins: start.Pins, Settings: plan.Settings, Prompt: plan.Prompt})
 	if err != nil {
 		return r.fail(ctx, row, store.ReviewShadowFailed, ReviewShadowFailedStart, err)
 	}
