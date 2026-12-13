@@ -104,54 +104,88 @@ func (l *ReviewLoopLookup) ShadowReviews(ctx context.Context, loopID string) (*R
 	for _, c := range columns {
 		out.Shadows = append(out.Shadows, c.ReviewShadowColumn)
 	}
-	byPass := map[int][]*store.ReviewShadowPass{}
-	for i := range shadows {
-		p := &shadows[i]
-		if byPass[p.Pass] == nil {
-			byPass[p.Pass] = make([]*store.ReviewShadowPass, len(columns))
-		}
-		for c, col := range columns {
-			if col.trial == p.TrialID {
-				byPass[p.Pass][c] = p
-			}
-		}
-	}
-	passes, err := l.db.ListReviewLoopPasses(ctx, loopID)
+	facts, err := l.loopPassFacts(ctx, loopID)
 	if err != nil {
 		return nil, err
 	}
-	findings, err := l.db.ListReviewLoopFindings(ctx, loopID)
-	if err != nil {
-		return nil, err
-	}
-	parts, err := l.db.ReviewPassPartsOfLoop(ctx, loopID)
-	if err != nil {
-		return nil, err
-	}
-	for _, p := range passes {
-		view := ReviewShadowPassView{Pass: p.Pass, Shadows: make([]ReviewShadowSide, len(columns))}
-		var real []store.ReviewLoopFinding
-		for _, f := range findings {
-			if f.Pass == p.Pass {
-				real = append(real, f)
-			}
-		}
-		if view.Real, err = l.realSide(ctx, p, real, parts[p.Pass]); err != nil {
+	grid := shadowGrid(shadows, columns)
+	for _, p := range facts.passes {
+		view, err := l.comparePass(ctx, p, facts, grid[p.Pass], len(columns))
+		if err != nil {
 			return nil, err
 		}
-		found := make([][]shadowFinding, len(columns))
-		for c, sp := range byPass[p.Pass] {
-			if sp == nil {
-				continue
-			}
-			if view.Shadows[c], found[c], err = l.shadowSide(ctx, *sp); err != nil {
-				return nil, err
-			}
-		}
-		view.Rows = alignShadowFindings(real, found)
 		out.Passes = append(out.Passes, view)
 	}
 	return out, nil
+}
+
+// loopPassFacts is what a loop's real passes recorded.
+type loopPassFacts struct {
+	passes   []store.ReviewLoopPass
+	findings []store.ReviewLoopFinding
+	parts    map[int][]store.ReviewPassPart
+}
+
+func (l *ReviewLoopLookup) loopPassFacts(ctx context.Context, loopID string) (loopPassFacts, error) {
+	var facts loopPassFacts
+	var err error
+	if facts.passes, err = l.db.ListReviewLoopPasses(ctx, loopID); err != nil {
+		return facts, err
+	}
+	if facts.findings, err = l.db.ListReviewLoopFindings(ctx, loopID); err != nil {
+		return facts, err
+	}
+	facts.parts, err = l.db.ReviewPassPartsOfLoop(ctx, loopID)
+	return facts, err
+}
+
+// findingsOfPass are the real findings of one pass.
+func (f loopPassFacts) findingsOfPass(pass int) []store.ReviewLoopFinding {
+	var out []store.ReviewLoopFinding
+	for _, finding := range f.findings {
+		if finding.Pass == pass {
+			out = append(out, finding)
+		}
+	}
+	return out
+}
+
+// shadowGrid is each pass's shadow passes, one slot per column.
+func shadowGrid(shadows []store.ReviewShadowPass, columns []shadowColumn) map[int][]*store.ReviewShadowPass {
+	column := map[string]int{}
+	for c, col := range columns {
+		column[col.trial] = c
+	}
+	grid := map[int][]*store.ReviewShadowPass{}
+	for i := range shadows {
+		p := &shadows[i]
+		if grid[p.Pass] == nil {
+			grid[p.Pass] = make([]*store.ReviewShadowPass, len(columns))
+		}
+		grid[p.Pass][column[p.TrialID]] = p
+	}
+	return grid
+}
+
+// comparePass is one pass's real review beside its shadow passes.
+func (l *ReviewLoopLookup) comparePass(ctx context.Context, p store.ReviewLoopPass, facts loopPassFacts, shadows []*store.ReviewShadowPass, columns int) (ReviewShadowPassView, error) {
+	view := ReviewShadowPassView{Pass: p.Pass, Shadows: make([]ReviewShadowSide, columns)}
+	real := facts.findingsOfPass(p.Pass)
+	var err error
+	if view.Real, err = l.realSide(ctx, p, real, facts.parts[p.Pass]); err != nil {
+		return view, err
+	}
+	found := make([][]shadowFinding, columns)
+	for c, sp := range shadows {
+		if sp == nil {
+			continue
+		}
+		if view.Shadows[c], found[c], err = l.shadowSide(ctx, *sp); err != nil {
+			return view, err
+		}
+	}
+	view.Rows = alignShadowFindings(real, found)
+	return view, nil
 }
 
 // shadowColumn is a column with the trial its shadow passes name.
@@ -187,62 +221,82 @@ func (l *ReviewLoopLookup) shadowColumns(ctx context.Context, shadows []store.Re
 	return out, nil
 }
 
+// reviewers is the executions that reviewed a pass and the characters of
+// the prompts they were given.
+type reviewers struct {
+	executions []string
+	prompt     int
+}
+
+// add counts one reviewer: its execution, when it has one, and its prompt.
+func (r *reviewers) add(executionID, prompt string) {
+	if executionID != "" {
+		r.executions = append(r.executions, executionID)
+	}
+	r.prompt += utf8.RuneCountInString(prompt)
+}
+
+// promptChars is the prompt size to show: known when a whole prompt was
+// recorded or the parts' prompts hold any text.
+func (r reviewers) promptChars(whole *string) *int {
+	if whole == nil && r.prompt == 0 {
+		return nil
+	}
+	n := r.prompt
+	return &n
+}
+
+// blockingOf is how many of some severities are blocking.
+func blockingOf(severities []string) int {
+	n := 0
+	for _, s := range severities {
+		if s == SeverityBlocking {
+			n++
+		}
+	}
+	return n
+}
+
 // realSide is the real review of a pass.
 func (l *ReviewLoopLookup) realSide(ctx context.Context, p store.ReviewLoopPass, findings []store.ReviewLoopFinding, parts []store.ReviewPassPart) (ReviewShadowSide, error) {
 	side := ReviewShadowSide{State: p.State, Verdict: p.Verdict, Findings: len(findings)}
-	for _, f := range findings {
-		if f.Severity == SeverityBlocking {
-			side.Blocking++
-		}
+	severities := make([]string, len(findings))
+	for i, f := range findings {
+		severities[i] = f.Severity
 	}
-	executions := []string{}
-	prompt := 0
+	side.Blocking = blockingOf(severities)
+	var who reviewers
 	for _, part := range parts {
-		if part.ExecutionID != "" {
-			executions = append(executions, part.ExecutionID)
-		}
-		prompt += utf8.RuneCountInString(part.Prompt)
+		who.add(part.ExecutionID, part.Prompt)
 	}
-	if p.ExecutionID != "" {
-		executions = append(executions, p.ExecutionID)
-	}
+	who.add(p.ExecutionID, "")
 	if p.Prompt != nil {
-		prompt = utf8.RuneCountInString(*p.Prompt)
+		who.prompt = utf8.RuneCountInString(*p.Prompt)
 	}
-	if p.Prompt != nil || prompt > 0 {
-		side.PromptChars = &prompt
-	}
-	started, startErr := time.Parse(time.RFC3339, p.StartedAt)
-	ended, endErr := time.Parse(time.RFC3339, p.EndedAt)
-	if startErr != nil {
+	side.PromptChars = who.promptChars(p.Prompt)
+	started, err := time.Parse(time.RFC3339, p.StartedAt)
+	if err != nil {
 		return side, nil
 	}
-	if endErr == nil {
+	ended := time.Now()
+	if end, err := time.Parse(time.RFC3339, p.EndedAt); err == nil {
+		ended = end
 		wall := ended.Sub(started).Seconds()
 		side.WallS = &wall
-	} else {
-		ended = time.Now()
 	}
-	return side, l.passTokens(ctx, &side, executions, started.UnixMilli(), ended.UnixMilli())
+	return side, l.passTokens(ctx, &side, who.executions, started.UnixMilli(), ended.UnixMilli())
 }
 
 // shadowSide is a shadow pass, with the findings it captured.
 func (l *ReviewLoopLookup) shadowSide(ctx context.Context, p store.ReviewShadowPass) (ReviewShadowSide, []shadowFinding, error) {
-	side := ReviewShadowSide{State: p.State, Reason: p.Reason}
+	side := ReviewShadowSide{State: p.State, Reason: p.Reason, Verdict: capturedShadowVerdict(p)}
 	found := capturedShadowFindings(p)
 	side.Findings = len(found)
-	for _, f := range found {
-		if f.finding.Severity == SeverityBlocking {
-			side.Blocking++
-		}
+	severities := make([]string, len(found))
+	for i, f := range found {
+		severities[i] = f.finding.Severity
 	}
-	if p.State == store.ReviewShadowCaptured && p.Review != nil {
-		var review shadowCapturedReview
-		// codeeval-ignore lost-errors/fallback: a captured review that does not decode shows no verdict; capturedShadowFindings reads none of it either
-		if json.Unmarshal([]byte(*p.Review), &review) == nil {
-			side.Verdict = review.Verdict
-		}
-	}
+	side.Blocking = blockingOf(severities)
 	if p.State == store.ReviewShadowSkipped {
 		return side, found, nil
 	}
@@ -250,30 +304,36 @@ func (l *ReviewLoopLookup) shadowSide(ctx context.Context, p store.ReviewShadowP
 	if err != nil {
 		return side, nil, err
 	}
-	executions := []string{}
-	prompt := 0
+	var who reviewers
 	for _, part := range parts {
-		if part.ExecutionID != "" {
-			executions = append(executions, part.ExecutionID)
-		}
-		prompt += utf8.RuneCountInString(part.Prompt)
+		who.add(part.ExecutionID, part.Prompt)
 	}
-	if p.ExecutionID != "" {
-		executions = append(executions, p.ExecutionID)
-	}
+	who.add(p.ExecutionID, "")
 	if p.Prompt != nil && len(parts) == 0 {
-		prompt = utf8.RuneCountInString(*p.Prompt)
+		who.prompt = utf8.RuneCountInString(*p.Prompt)
 	}
-	if p.Prompt != nil || prompt > 0 {
-		side.PromptChars = &prompt
-	}
+	side.PromptChars = who.promptChars(p.Prompt)
 	to := time.Now().UnixMilli()
 	if !holdsPlace(p.State) {
 		to = p.UpdatedMs
 		wall := float64(p.UpdatedMs-p.CreatedMs) / 1000
 		side.WallS = &wall
 	}
-	return side, found, l.passTokens(ctx, &side, executions, p.CreatedMs, to)
+	return side, found, l.passTokens(ctx, &side, who.executions, p.CreatedMs, to)
+}
+
+// capturedShadowVerdict is the verdict of a captured shadow review, empty
+// for any other.
+func capturedShadowVerdict(p store.ReviewShadowPass) string {
+	if p.State != store.ReviewShadowCaptured || p.Review == nil {
+		return ""
+	}
+	var review shadowCapturedReview
+	// codeeval-ignore lost-errors/fallback: a captured review that does not decode shows no verdict; capturedShadowFindings reads none of it either
+	if json.Unmarshal([]byte(*p.Review), &review) != nil {
+		return ""
+	}
+	return review.Verdict
 }
 
 // passTokens sets a side's tokens: its reviewers' usage inside the pass.
@@ -300,15 +360,29 @@ func alignShadowFindings(real []store.ReviewLoopFinding, found [][]shadowFinding
 		row := ReviewShadowRow{Real: &ReviewShadowFinding{ID: r.ID, PR: r.PR, Path: place.path, Start: place.lines.Start, End: place.lines.End,
 			Severity: r.Severity, Title: r.Title}, Shadows: make([]*ReviewShadowFinding, len(found))}
 		for c, fs := range found {
-			for i, f := range fs {
-				if !used[c][i] && place.overlaps(f.place) {
-					used[c][i], row.Shadows[c] = true, shownShadowFinding(f)
-					break
-				}
-			}
+			row.Shadows[c] = takeOverlapping(place, fs, used[c])
 		}
 		rows = append(rows, row)
 	}
+	return append(rows, unmatchedShadowRows(found, used)...)
+}
+
+// takeOverlapping is the first unused finding on lines overlapping place,
+// marked used; nil when there is none.
+func takeOverlapping(place findingPlace, fs []shadowFinding, used []bool) *ReviewShadowFinding {
+	for i, f := range fs {
+		if !used[i] && place.overlaps(f.place) {
+			used[i] = true
+			return shownShadowFinding(f)
+		}
+	}
+	return nil
+}
+
+// unmatchedShadowRows is a row for each shadow finding no real finding
+// took, column by column.
+func unmatchedShadowRows(found [][]shadowFinding, used [][]bool) []ReviewShadowRow {
+	var rows []ReviewShadowRow
 	for c, fs := range found {
 		for i, f := range fs {
 			if used[c][i] {

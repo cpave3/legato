@@ -104,8 +104,16 @@ export function ReviewLoopFacts({ details, now }: { details: ReviewRunDetails; n
     {details.steward && <Steward steward={details.steward} now={now} />}
     {details.approval_stands && <p role="note" className="text-lw-text">{details.approval_stands}</p>}
     {layers.length > 0 && <ul aria-label="Pull requests" className="space-y-0.5">{layers.map(layer => <Layer key={layer.number} layer={layer} />)}</ul>}
-    {details.loop_id && <ReviewPassesGiven loopId={details.loop_id} passes={details.passes} />}
-    {details.loop_id && !details.outcome && <ReviewScopeDisclosure loopId={details.loop_id} />}
-    {details.loop_id && (details.shadow_reviews ?? 0) > 0 && <ReviewShadowReviews loopId={details.loop_id} open={!details.outcome} />}
+    {details.loop_id && <LoopSections loopId={details.loop_id} details={details} />}
   </div>
+}
+
+// What a loop with an ID shows below its facts: what each pass was given,
+// the next pass's scope while it is open, and its shadow reviews.
+function LoopSections({ loopId, details }: { loopId: string; details: ReviewRunDetails }) {
+  return <>
+    <ReviewPassesGiven loopId={loopId} passes={details.passes} />
+    {!details.outcome && <ReviewScopeDisclosure loopId={loopId} />}
+    {(details.shadow_reviews ?? 0) > 0 && <ReviewShadowReviews loopId={loopId} open={!details.outcome} />}
+  </>
 }
