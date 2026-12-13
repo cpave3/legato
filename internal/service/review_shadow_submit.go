@@ -58,16 +58,18 @@ type shadowSubmit struct {
 	prs      []store.HandoffReviewPR
 	earlier  []store.HandoffReviewFinding
 	settings ReviewPassSettings
+	// parts are its review parts (LEG-1100); none for one reviewer.
+	parts []store.ReviewShadowPassPart
 }
 
 // submitShadow takes a shadow reviewer's submission for its shadow pass.
 func (s *ReviewPassService) submitShadow(ctx context.Context, executionID string, sub ReviewSubmission) (ReviewSubmitResult, error) {
-	row, err := s.db.ReviewShadowPassOfExecution(ctx, executionID)
-	if errors.Is(err, store.ErrNotFound) {
-		return ReviewSubmitResult{}, fmt.Errorf("%w: this shadow agent reviews no shadow pass", ErrNotTheReviewer)
-	}
+	row, parted, err := s.shadowPassOfReviewer(ctx, executionID)
 	if err != nil {
 		return ReviewSubmitResult{}, err
+	}
+	if parted {
+		return s.submitShadowPart(ctx, executionID, row, sub)
 	}
 	if row.State != store.ReviewShadowReviewing {
 		return ReviewSubmitResult{}, fmt.Errorf("shadow pass %d already has its result", row.Pass)
@@ -90,6 +92,20 @@ func (s *ReviewPassService) submitShadow(ctx context.Context, executionID string
 		return ReviewSubmitResult{}, &ReviewSubmissionError{Problems: problems}
 	}
 	return s.captureShadow(ctx, sp, sub)
+}
+
+// shadowPassOfReviewer is the shadow pass a shadow agent reviews, and
+// whether it reviews in parts (LEG-1100).
+func (s *ReviewPassService) shadowPassOfReviewer(ctx context.Context, executionID string) (store.ReviewShadowPass, bool, error) {
+	row, err := s.db.ReviewShadowPassOfExecution(ctx, executionID)
+	if errors.Is(err, store.ErrNotFound) {
+		return row, false, fmt.Errorf("%w: this shadow agent reviews no shadow pass", ErrNotTheReviewer)
+	}
+	if err != nil {
+		return row, false, err
+	}
+	parts, err := s.db.ReviewShadowPassParts(ctx, row.ID)
+	return row, len(parts) > 0, err
 }
 
 // shadowSubmission gathers what a shadow pass's submission is checked
@@ -216,20 +232,23 @@ func (s *ReviewPassService) endShadow(ctx context.Context, sp shadowSubmit, reas
 	return ReviewSubmitResult{Message: message}, nil
 }
 
-// stopShadowReviewer stops a shadow pass's reviewer once its pass has its
-// result, after the call that gave it returns, as the real reviewer is
+// stopShadowReviewer stops a shadow pass's reviewer, or the reviewers of
+// sp.parts (LEG-1100), once its pass, or their part, has its result, after the call that gave it returns, as the real reviewer is
 // stopped once its review posts; its conversation stays saved for the
 // next pass to resume.
 func (s *ReviewPassService) stopShadowReviewer(sp shadowSubmit) {
 	if s.opts.Agents == nil || sp.card == "" {
 		return
 	}
-	card, slot := sp.card, ReviewShadowSlot(sp.trial.EvalName, sp.row.VariantName)
+	card, slots, pass := sp.card, shadowReviewerSlots(sp), sp.row.Pass
 	s.opts.Run(func() {
-		// A reviewer left running is stopped before its slot's next shadow
-		// pass starts (StartShadowPass), so a failed stop is only logged.
-		if err := s.opts.Agents.KillAgentInSlot(context.Background(), card, slot); err != nil {
-			log.Printf("evals: %s: stopping shadow reviewer %s after pass %d: %v", card, slot, sp.row.Pass, err)
+		for _, slot := range slots {
+			// A reviewer left running is stopped before its slot's next
+			// shadow pass starts (StartShadowPass), so a failed stop is
+			// only logged.
+			if err := s.opts.Agents.KillAgentInSlot(context.Background(), card, slot); err != nil {
+				log.Printf("evals: %s: stopping shadow reviewer %s after pass %d: %v", card, slot, pass, err)
+			}
 		}
 	})
 }

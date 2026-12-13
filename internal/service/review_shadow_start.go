@@ -63,6 +63,13 @@ type ReviewShadowAsk struct {
 	// Baseline is the pass it reviews since: the real pass's, or 0 for a
 	// full review.
 	Baseline int
+	// Eval and Variant name the eval and its variant, whose parts run in
+	// their part slots (ReviewShadowPartSlot) when its preset partitions
+	// (LEG-1100).
+	Eval, Variant string
+	// baselineParts are the parts of the variant's shadow pass of
+	// Baseline, which its parts of the same group key carry over.
+	baselineParts []baselinePart
 }
 
 // ReviewShadowPlan is what a shadow pass's start decided.
@@ -75,7 +82,24 @@ type ReviewShadowPlan struct {
 	// ManifestJSON is Manifest, its prompt's measure included, as a pass
 	// records it.
 	ManifestJSON string
-	Prompt       string
+	// Prompt is the reviewer's, or, for a shadow pass of several parts,
+	// the record of every part's (joinPartPrompts).
+	Prompt string
+	// Parts are its review parts when its preset's Partition gave several
+	// groups (LEG-1100); none for one.
+	Parts []ReviewShadowPlanPart
+}
+
+// ReviewShadowPlanPart is one review part of a shadow pass: its slot,
+// group and prompt, and the part of the baseline shadow pass it carries
+// over (Resumes, 0 for none) with that part's reviewer.
+type ReviewShadowPlanPart struct {
+	Part            int
+	Slot            string
+	Group           ReviewGroup
+	Prompt          string
+	Resumes         int
+	ResumeExecution string
 }
 
 // Decide decides a shadow pass of the real pass. It writes nothing.
@@ -131,17 +155,40 @@ func (s *ReviewPassService) decideShadowStart(ctx context.Context, l ReviewLoop,
 	if st, err = s.decideStages(ctx, l, st, shadowSkip, baseline); err != nil {
 		return ReviewShadowPlan{}, err
 	}
-	brief, err := s.startBrief(ctx, l, st, skip.Decision.Rebases)
+	// Its parts carry over its own baseline shadow pass's, never the real
+	// pass's, and run in the variant's part slots (LEG-1100).
+	st.Carry = shadowCarry(st.Plan.Groups, ask)
+	prompts, err := s.decidePrompts(ctx, l, st, skip.Decision.Rebases)
 	if err != nil {
 		return ReviewShadowPlan{}, err
 	}
-	st.Manifest.Prompt = manifestPrompt(brief)
+	st.Manifest = withPrompts(st.Manifest, st, prompts)
 	manifest, err := encodeManifest(st.Manifest)
 	if err != nil {
 		return ReviewShadowPlan{}, err
 	}
 	return ReviewShadowPlan{Preset: st.Preset, Settings: st.Settings, SettingsJSON: st.Record.ReviewerSettings,
-		Manifest: st.Manifest, ManifestJSON: *manifest, Prompt: brief.Text}, nil
+		Manifest: st.Manifest, ManifestJSON: *manifest, Prompt: prompts.Brief.Text, Parts: shadowPlanParts(st, prompts)}, nil
+}
+
+// shadowCarry is how each part of a shadow pass of several starts, as
+// carryParts decides a real pass's: against the variant's baseline shadow
+// pass's parts, in the variant's part slots. None for one part.
+func shadowCarry(groups []ReviewGroup, ask ReviewShadowAsk) []partCarry {
+	if len(groups) <= 1 {
+		return nil
+	}
+	return carryParts(groups, ask.baselineParts, func(n int) string { return ReviewShadowPartSlot(ask.Eval, ask.Variant, n) })
+}
+
+// shadowPlanParts are a shadow pass's parts as decided; none for one part.
+func shadowPlanParts(st passStart, prompts passPrompts) []ReviewShadowPlanPart {
+	var out []ReviewShadowPlanPart
+	for i, brief := range prompts.Parts {
+		out = append(out, ReviewShadowPlanPart{Part: i + 1, Slot: st.Carry[i].Slot, Group: st.Plan.Groups[i], Prompt: brief.Text,
+			Resumes: st.Carry[i].From, ResumeExecution: st.Carry[i].Execution})
+	}
+	return out
 }
 
 // shadowPreset is the review preset a shadow pass runs: the one name

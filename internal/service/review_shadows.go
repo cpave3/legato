@@ -81,6 +81,21 @@ type ShadowPassRun struct {
 	Pins         []store.HandoffReviewPR
 	Settings     ReviewPassSettings
 	Prompt       string
+	// Part is the review part it starts, from 1, in Slot, on its own
+	// Prompt and Pins (LEG-1100); 0 for a shadow pass of one part, whose
+	// reviewer runs in its variant's slot. A part that carries over no
+	// baseline part starts Fresh; one that does resumes the conversation
+	// that part's reviewer, ResumeExecution, saved.
+	Part            int
+	Slot            string
+	Fresh           bool
+	ResumeExecution string
+}
+
+// shadowReviewerStopper is a ShadowReviewer that can stop a reviewer it
+// started: the parts started before one that could not start.
+type shadowReviewerStopper interface {
+	StopShadowReviewer(ctx context.Context, card, slot string) error
 }
 
 // ReviewShadowOptions are what shadow reviews read, each on every pass.
@@ -221,19 +236,19 @@ func (r *ReviewShadows) shadowPass(ctx context.Context, loaded workflowengine.Lo
 	if err != nil || !started {
 		return err
 	}
-	return r.prepareSafely(ctx, trial, row, v, start)
+	return r.prepareSafely(ctx, EvalTrialCandidate{Eval: loaded, Primary: primary, Trial: trial}, row, v, start)
 }
 
 // prepareSafely is prepare, with a panic (in a variant's preset module, say)
 // failing the shadow pass instead of the process.
-func (r *ReviewShadows) prepareSafely(ctx context.Context, trial store.EvalTrial, row store.ReviewShadowPass, v workflowengine.Variant,
+func (r *ReviewShadows) prepareSafely(ctx context.Context, candidate EvalTrialCandidate, row store.ReviewShadowPass, v workflowengine.Variant,
 	start ReviewShadowStart) (err error) {
 	defer func() {
 		if p := recover(); p != nil {
 			err = r.fail(ctx, row, store.ReviewShadowFailed, ReviewShadowFailedPanic, fmt.Errorf("%v", p))
 		}
 	}()
-	return r.prepare(ctx, trial, row, v, start)
+	return r.prepare(ctx, candidate, row, v, start)
 }
 
 // Sweep fails, as interrupted, the shadow passes no process carries on any
@@ -404,26 +419,56 @@ func (r *ReviewShadows) maxConcurrent(ctx context.Context) int {
 }
 
 // prepare decides a started shadow pass under the variant's preset and
-// reviewer, records it, and starts its reviewer.
-func (r *ReviewShadows) prepare(ctx context.Context, trial store.EvalTrial, row store.ReviewShadowPass, v workflowengine.Variant, start ReviewShadowStart) error {
-	full, err := r.reviewsInFull(ctx, trial, start.Baseline)
-	if err != nil {
-		return r.fail(ctx, row, store.ReviewShadowFailed, ReviewShadowFailedDecide, err)
+// reviewer, admits its parts when it has several (LEG-1100), records it,
+// and starts its reviewers.
+func (r *ReviewShadows) prepare(ctx context.Context, candidate EvalTrialCandidate, row store.ReviewShadowPass, v workflowengine.Variant, start ReviewShadowStart) error {
+	trial := candidate.Trial
+	plan, decided, err := r.decide(ctx, trial, row, v, start)
+	if err != nil || !decided {
+		return err
 	}
-	if full {
-		row.BaselinePass = 0
-	}
-	plan, err := start.Decide(ctx, ReviewShadowAsk{Preset: v.ReviewPreset, Reviewer: variantReviewer(v), Baseline: row.BaselinePass})
-	if err != nil {
-		return r.fail(ctx, row, store.ReviewShadowFailed, ReviewShadowFailedDecide, err)
-	}
+	row.BaselinePass = plan.baseline
 	if err := r.keepPreset(ctx, trial, plan.Preset); err != nil {
 		return r.fail(ctx, row, store.ReviewShadowSkipped, ReviewShadowSkipPresetChanged, err)
+	}
+	if admitted, err := r.admitParts(ctx, candidate, row, plan.ReviewShadowPlan); err != nil || !admitted {
+		return err
 	}
 	if err := r.db.SetReviewShadowPassPlan(ctx, row.ID, row.BaselinePass, plan.SettingsJSON, plan.ManifestJSON, plan.Prompt); err != nil {
 		return errors.Join(err, r.fail(ctx, row, store.ReviewShadowFailed, ReviewShadowFailedRecord, err))
 	}
-	return r.startReviewer(ctx, trial, row, plan, start)
+	return r.startReviewer(ctx, trial, row, plan.ReviewShadowPlan, start)
+}
+
+// decidedShadowPass is a shadow pass's plan, reviewing since baseline.
+type decidedShadowPass struct {
+	ReviewShadowPlan
+	baseline int
+}
+
+// decide decides a started shadow pass: since the real pass's baseline,
+// or in full when its shadow pass there captured no review, its parts
+// carrying over that shadow pass's. decided is false when it failed, its
+// row then saying why.
+func (r *ReviewShadows) decide(ctx context.Context, trial store.EvalTrial, row store.ReviewShadowPass, v workflowengine.Variant,
+	start ReviewShadowStart) (decidedShadowPass, bool, error) {
+	full, err := r.reviewsInFull(ctx, trial, start.Baseline)
+	if err != nil {
+		return decidedShadowPass{}, false, r.fail(ctx, row, store.ReviewShadowFailed, ReviewShadowFailedDecide, err)
+	}
+	if full {
+		row.BaselinePass = 0
+	}
+	baseline, err := r.baselineParts(ctx, trial, row.BaselinePass)
+	if err != nil {
+		return decidedShadowPass{}, false, r.fail(ctx, row, store.ReviewShadowFailed, ReviewShadowFailedDecide, err)
+	}
+	plan, err := start.Decide(ctx, ReviewShadowAsk{Preset: v.ReviewPreset, Reviewer: variantReviewer(v), Baseline: row.BaselinePass,
+		Eval: trial.EvalName, Variant: v.Name, baselineParts: baseline})
+	if err != nil {
+		return decidedShadowPass{}, false, r.fail(ctx, row, store.ReviewShadowFailed, ReviewShadowFailedDecide, err)
+	}
+	return decidedShadowPass{ReviewShadowPlan: plan, baseline: row.BaselinePass}, true, nil
 }
 
 // reviewsInFull says a shadow pass reviews in full rather than since the
@@ -478,6 +523,9 @@ func (r *ReviewShadows) startReviewer(ctx context.Context, trial store.EvalTrial
 	decided, err := r.db.GetReviewShadowPass(ctx, row.ID)
 	if err != nil {
 		return errors.Join(err, r.fail(ctx, row, store.ReviewShadowFailed, ReviewShadowFailedRecord, err))
+	}
+	if len(plan.Parts) > 0 {
+		return r.startParts(ctx, trial, decided, plan, start)
 	}
 	execution, err := r.opts.Reviewer.StartShadowPass(ctx, ShadowPassRun{Pass: decided, Trial: trial, TaskID: start.TaskID, Repo: start.Repo,
 		Card: start.Card, Dir: start.Dir, Pins: start.Pins, Settings: plan.Settings, Prompt: plan.Prompt})

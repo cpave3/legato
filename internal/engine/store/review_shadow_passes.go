@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -107,16 +108,17 @@ func (s *Store) GetReviewShadowPass(ctx context.Context, id string) (ReviewShado
 	return p, err
 }
 
-// ReviewShadowPassOfExecution is the shadow pass whose reviewer runs as an
-// execution (LEG-1092): where its submit_review goes. ErrNotFound for
-// none.
+// ReviewShadowPassOfExecution is the shadow pass whose reviewer, or one of
+// whose parts' reviewers (LEG-1100), runs as an execution (LEG-1092):
+// where its submit_review goes. ErrNotFound for none.
 func (s *Store) ReviewShadowPassOfExecution(ctx context.Context, executionID string) (ReviewShadowPass, error) {
 	var p ReviewShadowPass
 	if executionID == "" {
 		return p, ErrNotFound
 	}
 	err := s.db.GetContext(ctx, &p, `SELECT `+reviewShadowPassColumns+` FROM review_shadow_passes WHERE execution_id = ?
-		ORDER BY created_ms DESC, id DESC LIMIT 1`, executionID)
+		OR id IN (SELECT shadow_pass_id FROM review_shadow_pass_parts WHERE execution_id = ?)
+		ORDER BY created_ms DESC, id DESC LIMIT 1`, executionID, executionID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ReviewShadowPass{}, ErrNotFound
 	}
@@ -152,11 +154,17 @@ func (s *Store) SetReviewShadowPassState(ctx context.Context, id, state, reason 
 // no process carries on any more: one still starting that was made before
 // the caller's process began (only the goroutine that admitted it decides
 // it, and that process ended), and one reviewing whose reviewer's
-// execution is missing or ended. It returns how many it failed.
+// execution is missing or ended; for a shadow pass of parts (LEG-1100),
+// one with a part still reviewing whose reviewer's is. It returns how many
+// it failed.
 func (s *Store) FailInterruptedReviewShadowPasses(ctx context.Context, reason string, before time.Time) (int64, error) {
+	const notRunning = `NOT EXISTS (SELECT 1 FROM executions e WHERE e.id = %s AND e.status = 'running')`
+	parts := `EXISTS (SELECT 1 FROM review_shadow_pass_parts q WHERE q.shadow_pass_id = review_shadow_passes.id)`
+	partGone := `EXISTS (SELECT 1 FROM review_shadow_pass_parts q WHERE q.shadow_pass_id = review_shadow_passes.id
+		AND q.state = 'reviewing' AND ` + fmt.Sprintf(notRunning, "q.execution_id") + `)`
 	result, err := s.db.ExecContext(ctx, `UPDATE review_shadow_passes SET state = 'failed', reason = ?, updated_ms = ?
-		WHERE (state = 'starting' AND created_ms < ?) OR (state = 'reviewing' AND NOT EXISTS (
-			SELECT 1 FROM executions e WHERE e.id = review_shadow_passes.execution_id AND e.status = 'running'))`,
+		WHERE (state = 'starting' AND created_ms < ?) OR (state = 'reviewing' AND (
+			(NOT `+parts+` AND `+fmt.Sprintf(notRunning, "review_shadow_passes.execution_id")+`) OR `+partGone+`))`,
 		reason, time.Now().UnixMilli(), before.UnixMilli())
 	if err != nil {
 		return 0, err
@@ -199,6 +207,7 @@ func (s *Store) ReviewShadowTrialOf(ctx context.Context, evalName, loopID, varia
 	return trial, err
 }
 
-// reviewShadowPassesHolding counts the shadow passes that hold an
-// evals.max_concurrent place: starting or reviewing.
-const reviewShadowPassesHolding = `(SELECT COUNT(*) FROM review_shadow_passes WHERE state IN ('starting', 'reviewing'))`
+// reviewShadowPassesHolding counts the evals.max_concurrent places shadow
+// passes hold: one for each starting or reviewing, or one for each of its
+// parts (LEG-1100).
+const reviewShadowPassesHolding = `(SELECT COALESCE(SUM(` + shadowPassPlaces + `), 0) FROM review_shadow_passes p WHERE p.state IN ('starting', 'reviewing'))`

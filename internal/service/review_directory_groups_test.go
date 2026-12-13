@@ -107,6 +107,9 @@ func TestAPullRequestWithNoFilesIsInTheFirstGroup(t *testing.T) {
 	}
 }
 
+// realSlots are a real pass of several parts' reviewer slots.
+func realSlots(n int) string { return reviewPartSlot(n, 2) }
+
 func TestAPartResumesTheBaselinePartWithItsGroupKeyElseStartsFresh(t *testing.T) {
 	t.Parallel()
 	api := ReviewGroup{Name: "api/", PRs: []int{12}, Files: []string{"api/a.go"}}
@@ -115,28 +118,28 @@ func TestAPartResumesTheBaselinePartWithItsGroupKeyElseStartsFresh(t *testing.T)
 	baseline := []baselinePart{{Part: 1, Slot: "reviewer-1", Group: api}, {Part: 2, Slot: "reviewer-2", Group: web}}
 
 	// The same groups: each part resumes its own.
-	got := carryParts([]ReviewGroup{api, web}, baseline)
+	got := carryParts([]ReviewGroup{api, web}, baseline, realSlots)
 	want := []partCarry{{Slot: "reviewer-1", Key: []string{"api"}, From: 1}, {Slot: "reviewer-2", Key: []string{"web"}, From: 2}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("same groups: %+v", got)
 	}
 	// A new directory: its part starts fresh in a slot no resumed part
 	// holds; the others keep theirs.
-	got = carryParts([]ReviewGroup{api, cli, web}, baseline)
+	got = carryParts([]ReviewGroup{api, cli, web}, baseline, realSlots)
 	want = []partCarry{{Slot: "reviewer-1", Key: []string{"api"}, From: 1}, {Slot: "reviewer-3", Key: []string{"cli"}}, {Slot: "reviewer-2", Key: []string{"web"}, From: 2}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("a new directory: %+v", got)
 	}
 	// web/ gone: cli/'s fresh part does not take web/'s slot, whose
 	// conversation stays web/'s for a later pass on the same baseline.
-	got = carryParts([]ReviewGroup{api, cli}, baseline)
+	got = carryParts([]ReviewGroup{api, cli}, baseline, realSlots)
 	want = []partCarry{{Slot: "reviewer-1", Key: []string{"api"}, From: 1}, {Slot: "reviewer-3", Key: []string{"cli"}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("a directory gone: %+v", got)
 	}
 	// A group with no files has no key and never resumes; no baseline
 	// parts, every part is fresh in its own number's slot.
-	got = carryParts([]ReviewGroup{{Name: "a", PRs: []int{12}}, web}, nil)
+	got = carryParts([]ReviewGroup{{Name: "a", PRs: []int{12}}, web}, nil, realSlots)
 	want = []partCarry{{Slot: "reviewer-1"}, {Slot: "reviewer-2", Key: []string{"web"}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("no baseline: %+v", got)

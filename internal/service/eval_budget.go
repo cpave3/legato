@@ -111,6 +111,11 @@ type EvalBudgetAsk struct {
 	Spend      string
 	Draws      []EvalDraw
 	OverBudget bool
+	// Trials is how many trials the work starts at once (0 is one), of
+	// which Held are counted in the eval's use already: a shadow pass of
+	// several review parts, whose own row counts (LEG-1100). trials_per_day
+	// must have room for them all.
+	Trials, Held int
 }
 
 // EvalBudgetWork is a kind of eval work that waits pending on a budget:
@@ -220,7 +225,7 @@ func (b *EvalBudgets) Check(ctx context.Context, ask EvalBudgetAsk) (string, err
 		}
 	default:
 		switch {
-		case budget.TrialsPerDay > 0 && use.TrialsToday >= budget.TrialsPerDay:
+		case budget.TrialsPerDay > 0 && use.TrialsToday-ask.Held+max(ask.Trials, 1) > budget.TrialsPerDay:
 			return spent("trials_per_day", int64(use.TrialsToday), int64(budget.TrialsPerDay), "trials today"), nil
 		case budget.TokensPerDay > 0 && use.TokensToday >= int64(budget.TokensPerDay):
 			return spent("tokens_per_day", use.TokensToday, int64(budget.TokensPerDay), "tokens today"), nil
@@ -268,7 +273,7 @@ func (b *EvalBudgets) ShadowCheck() EvalTrialCheck {
 		if bound != nil && !bound.Variant.IsBaseline() {
 			draws = append(draws, VariantDraw(bound.Variant))
 		}
-		return b.Check(ctx, EvalBudgetAsk{Eval: candidate.Eval.Eval, Spend: EvalSpendTrial, Draws: draws})
+		return b.Check(ctx, EvalBudgetAsk{Eval: candidate.Eval.Eval, Spend: EvalSpendTrial, Draws: draws, Trials: candidate.Parts, Held: candidate.Held})
 	}
 }
 
