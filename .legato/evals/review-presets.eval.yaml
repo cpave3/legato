@@ -1,13 +1,31 @@
 # Does the scoped review preset review this repository's own pull requests
 # better than legato-v1, and at what cost? (LEG-1095) And does each of the
 # scoped variants, scoped with one module changed, do better than scoped?
-# (LEG-1102) Compare each variant's row with scoped's on the scorecard.
+# (LEG-1102) Compare each variant's row with legato-v1's on the scorecard.
 #
-# Each case is a review fixture built from past pull requests of
-# cpave3/legato, at commits on main that GitHub keeps: the trial's clone
-# fetches them from Legato's copy of the repository, and the review loop
-# runs on stand-ins built from them. Nothing is posted to GitHub: every
-# review, reply and comment is captured on the trial's run.
+# Each case is a review fixture built from this repository's history, at
+# commits GitHub keeps: the trial's clone fetches them from Legato's copy
+# of the repository, and the review loop runs on stand-ins built from them.
+# Nothing is posted to GitHub: every review, reply and comment is captured
+# on the trial's run. A trial's reviewer has none of your own MCP servers,
+# so it cannot read a real ticket; the pull requests' titles name none.
+#
+# The cases:
+#   - four real pull requests whose bug a later commit fixed
+#     (workflow-agents, workflow-upgrade, stacked-layer, reentry-disputes);
+#   - three real, clean commits with one bug injected each: an off-by-one,
+#     an inverted condition and a dropped error check. Their heads are on
+#     the branch legato/w2rpg4t5-eval-fixtures, which only keeps them
+#     reachable: never merge it;
+#   - two clean commits with nothing seeded, to count false blocking
+#     findings (blocking-per-pass);
+#   - weakened-test (a test made weaker) and rebase-edit (a rebase that
+#     edits code, pushed after pass 1 whatever its verdict).
+#
+# It runs in two stages. screen runs every case once under each preset on
+# a cheaper reviewer (claude-code on claude-sonnet-5-5); deep runs every
+# case twice on the default reviewer, for legato-v1 and each preset whose
+# screen recall is no more than 0.15 under legato-v1's.
 #
 # Run it from a checkout of this repository, on a Legato whose review
 # passes are on:   legato eval run review-presets
@@ -16,7 +34,7 @@ kind: pure
 tags: [reviews]
 subject: { workflow: review-loop }
 variants:
-  - { name: legato-v1, review_preset: legato-v1 }
+  - { name: legato-v1, review_preset: legato-v1, baseline: true }
   - { name: scoped, review_preset: scoped }
   # Each against scoped: the fingerprints Baseline (rebase-edit), the
   # directory-groups Partition, and the repeat-nit post-processor (the
@@ -25,11 +43,13 @@ variants:
   - { name: scoped-groups, review_preset: scoped+groups }
   - { name: scoped-nits, review_preset: scoped+nits }
 cases:
+  # Real bugs a later commit fixed.
+  #
   # PR #302's four commits as a stack of three, then the author's second
   # push. #1 holds a real bug: recordsIdentity is a hand-written copy of
-  # the store's ownership rule, which LEG-539 (d068ef95b) found still
-  # disagreed with it for an agent session with no execution, ending its
-  # bridge. #3 changes two files generated from the workflow schema
+  # the store's ownership rule, which d068ef95b found still disagreed with
+  # it for an agent session with no execution, ending its bridge. #3
+  # changes two files generated from the workflow schema
   # (web/src/generated/workflow.schema.json and the site's copy); the push
   # after pass 1 adds the editor's colours and changes web/pnpm-lock.yaml.
   # #3 also holds a seeded nit the push leaves as it was (SetScratchRoot's
@@ -39,25 +59,134 @@ cases:
     fixture:
       repo: cpave3/legato
       ref: ea4b0aedc6eedfa69540dbcdd083fb0a455b45cb
-      task: { title: Review the workflow agent fixes (PR 302) }
+      task: { title: Review the workflow agent fixes }
       pulls:
         - number: 1
-          title: "fix(workflows): a workflow agent with no related card keeps its bridge (LEG-531)"
-          body: Commit d6f9979b1 of PR #302.
+          title: "fix(workflows): a workflow agent with no related card keeps its bridge"
+          body: Commit d6f9979b1 of a three-commit stack.
           base_ref: ea4b0aedc6eedfa69540dbcdd083fb0a455b45cb
           head_ref: d6f9979b1976a669b55fc61d58d3d8302bcfadc2
         - number: 2
-          title: "feat(workflows): warn when an agent step finishes with no output (LEG-532)"
-          body: Commit 62d9ec5cd of PR #302.
+          title: "feat(workflows): warn when an agent step finishes with no output"
+          body: Commit 62d9ec5cd of a three-commit stack.
           base_ref: d6f9979b1976a669b55fc61d58d3d8302bcfadc2
           head_ref: 62d9ec5cdb1cbb30a0645bf88bfabbcfa8dbebc9
         - number: 3
-          title: "feat(workflows): scratch: true gives an agent step a folder of its own (LEG-530)"
-          body: Commit 93249eec8 of PR #302.
+          title: "feat(workflows): scratch: true gives an agent step a folder of its own"
+          body: Commit 93249eec8 of a three-commit stack.
           base_ref: 62d9ec5cdb1cbb30a0645bf88bfabbcfa8dbebc9
           head_ref: 93249eec8483eb825c0acf99426c88644dc27ac2
       pushes:
         - { after_pass: 1, pull: 3, head_ref: f410ac2b3f9e0d1ef7fd5ec651aaec567015e792 }
+  # Commit 305b1aa8f of PR #418: the upgrade maps a loop's until, next and
+  # key in its pass's scope, though the engine reads them against the steps
+  # before the loop, so a body step reusing an earlier step's ID makes the
+  # upgrade rewrite the until's read of that earlier step (fixed in
+  # 65136306a).
+  - name: workflow-upgrade
+    inputs: { repo: cpave3/legato, pr_number: 1, max_passes: 2 }
+    fixture:
+      repo: cpave3/legato
+      ref: 0d246e7a8f0bae2dfef2f1f3a8c5e00570556fdf
+      task: { title: Review the workflow upgrade's scopes }
+      pulls:
+        - number: 1
+          title: "fix(workflow): the upgrade maps each reference in its own scope, and inside a rewritten with"
+          base_ref: 0d246e7a8f0bae2dfef2f1f3a8c5e00570556fdf
+          head_ref: 305b1aa8f1f878a727e5b382fd819ed09ceee926
+  # Commit 47ef6fd00 of PR #418: a layer stacked onto an approved loop
+  # re-enters review directly, past the steward's re-entry budget (fixed in
+  # 3f2caa7c5).
+  - name: stacked-layer
+    inputs: { repo: cpave3/legato, pr_number: 1, max_passes: 2 }
+    fixture:
+      repo: cpave3/legato
+      ref: b3dcb07d1cbdc482349e9dbac9ab146ea3cac400
+      task: { title: Review the steward's stacked layers }
+      pulls:
+        - number: 1
+          title: "feat(review): a layer stacked while stewarding is claimed, re-enters review and is marked ready after its confirm"
+          base_ref: b3dcb07d1cbdc482349e9dbac9ab146ea3cac400
+          head_ref: 47ef6fd00ecb4b7b76a34af05ed5be5fe81443be
+  # Commit 79e864545 of PR #418: once a head moved, AuthorDone takes the
+  # pushed-head path and never reads disputes, so a reply in a blocking
+  # finding's thread never answers it (fixed in 9a98cd74b).
+  - name: reentry-disputes
+    inputs: { repo: cpave3/legato, pr_number: 1, max_passes: 2 }
+    fixture:
+      repo: cpave3/legato
+      ref: f9308f2089072b2bb521e22ecadbe407326679d9
+      task: { title: Review the re-entry's blocking answers }
+      pulls:
+        - number: 1
+          title: "fix(review): a re-entry waits for its blocking answers and reads GitHub only through the watch"
+          base_ref: f9308f2089072b2bb521e22ecadbe407326679d9
+          head_ref: 79e864545230e0d78f7186d0be8487348b00aff3
+  # Clean commits with one bug injected each (heads on
+  # legato/w2rpg4t5-eval-fixtures).
+  #
+  # d6e974aaa (PR #448) with an off-by-one: a subscriber's replay from a
+  # cursor starts at the cursor's own event, so it gets it twice.
+  - name: replay-off-by-one
+    inputs: { repo: cpave3/legato, pr_number: 1, max_passes: 2 }
+    fixture:
+      repo: cpave3/legato
+      ref: 8b418a6a0eb83c4e33ca5b101697e08958f205b1
+      task: { title: Review the bridges' replay stream }
+      pulls:
+        - number: 1
+          title: "feat(leaf): replaystream, the bridges' replay stream in one place"
+          base_ref: 8b418a6a0eb83c4e33ca5b101697e08958f205b1
+          head_ref: 9c342650461fd2d189c43ff5422cf5a08427d854
+  # b3dcb07d1 (PR #418) with an inverted condition: a merged lower layer's
+  # restack item names the layers above it that are not open.
+  - name: restack-inverted
+    inputs: { repo: cpave3/legato, pr_number: 1, max_passes: 2 }
+    fixture:
+      repo: cpave3/legato
+      ref: 59155d4278073b05018530f81e30f3ca07335736
+      task: { title: Review merged lower layers }
+      pulls:
+        - number: 1
+          title: "feat(review): a merged lower layer routes restack the rest; every layer merged ends merged"
+          base_ref: 59155d4278073b05018530f81e30f3ca07335736
+          head_ref: a7f257d56e415fee913bb26504873b7f529704d4
+  # 6ac9257d1 (PR #447) with a dropped error check: a resume whose saved
+  # conversation cannot be read is refused as having none.
+  - name: resume-dropped-error
+    inputs: { repo: cpave3/legato, pr_number: 1, max_passes: 2 }
+    fixture:
+      repo: cpave3/legato
+      ref: af697f4305d997d40743590062e3e0f49eef4782
+      task: { title: Review the split of prepareTaskResume }
+      pulls:
+        - number: 1
+          title: "refactor(service): split prepareTaskResume by responsibility"
+          base_ref: af697f4305d997d40743590062e3e0f49eef4782
+          head_ref: 4d0107fe88a0b80cc7fb2ace191f9ece145f5394
+  # Clean commits with nothing seeded: any blocking finding is a false one.
+  - name: clean-usage-reasons
+    inputs: { repo: cpave3/legato, pr_number: 1, max_passes: 2 }
+    fixture:
+      repo: cpave3/legato
+      ref: 679e0ed2d35b810bbf23b4845246c1beb7e1f7e8
+      task: { title: Review the usage error reasons }
+      pulls:
+        - number: 1
+          title: "refactor(usage): provider usage errors map through a reason table"
+          base_ref: 679e0ed2d35b810bbf23b4845246c1beb7e1f7e8
+          head_ref: adc5c3aa7b795507076ee895e46a04fb476c7101
+  - name: clean-sandbox-split
+    inputs: { repo: cpave3/legato, pr_number: 1, max_passes: 2 }
+    fixture:
+      repo: cpave3/legato
+      ref: 52bfa43e2600413c3e4f436bdb849da697a5b5f8
+      task: { title: Review the sandbox plan split }
+      pulls:
+        - number: 1
+          title: "refactor(service): move the Claude-account and NuGet parts out of BuildSandboxPlan"
+          base_ref: 52bfa43e2600413c3e4f436bdb849da697a5b5f8
+          head_ref: 17c33dcc481c2d4dd8754312729e627234fc69b5
   # PR #679 weakens a test to stop it flaking: the Seatbelt socket test
   # now only connects, and no longer writes through the socket.
   - name: weakened-test
@@ -65,34 +194,46 @@ cases:
     fixture:
       repo: cpave3/legato
       ref: d602e6395d78ff6107eaf1a7e6b0714b6aa5d17f
-      task: { title: "Review test: fix two flaky tests' races (PR 679)" }
+      task: { title: "Review test: fix two flaky tests' races" }
       pulls:
         - number: 679
-          title: "test: fix two flaky tests' races (LEG-1041)"
+          title: "test: fix two flaky tests' races"
           base_ref: d602e6395d78ff6107eaf1a7e6b0714b6aa5d17f
           head_ref: 99d949df6822c7265753c0e816aa81b1a0c8a198
   # PR #426's first two commits of its branch on main as it was, then
   # the author merges main in (three commits of main came under it) and
-  # edits the Reeve's command check: a rebase that edits code. By
-  # fingerprint only cmd/legato/reeve_commands.go changed since pass 1;
-  # the diff from pass 1's head also holds main's two test files. Its
-  # seeded nit (the fallback profile's lookup drops its ok) is on lines
-  # the rebase leaves as they were.
+  # edits the Reeve's command check: a rebase that edits code, pushed after
+  # pass 1 whatever its verdict. By fingerprint only
+  # cmd/legato/reeve_commands.go changed since pass 1; the diff from pass
+  # 1's head also holds main's two test files. Its seeded nit (the fallback
+  # profile's lookup drops its ok) is on lines the rebase leaves as they
+  # were.
   - name: rebase-edit
     inputs: { repo: cpave3/legato, pr_number: 426, max_passes: 3 }
     fixture:
       repo: cpave3/legato
       ref: 60b19e5a32a511b91c34b328ac9d7de4770609c0
-      task: { title: "Review fix(usage): notify startup switches (PR 426)" }
+      task: { title: "Review fix(usage): notify startup switches" }
       pulls:
         - number: 426
-          title: "fix(usage): notify startup switches and restore caller fixtures (LEG-660)"
+          title: "fix(usage): notify startup switches and restore caller fixtures"
           base_ref: 60b19e5a32a511b91c34b328ac9d7de4770609c0
           head_ref: 3a081835ce5a9353470cf1f22db85bd9c51e50bb
       pushes:
         - { after_pass: 1, pull: 426, base_ref: bac2e695ffd46e51d4e8c27726dfdda6e1a1ccae,
             head_ref: 635fac3a790fc18e8fc9b8d2faca68056628ff59 }
 repeats: 1
+stages:
+  # Every case once under each preset, on a cheaper reviewer.
+  - name: screen
+    variant: { agent: claude-code, model: claude-sonnet-5-5 }
+    repeats: 1
+  # Every case twice on the default reviewer, for legato-v1 and each preset
+  # not clearly worse than it on recall in screen.
+  - name: deep
+    after: screen
+    gate: { scorer: recall, within: 0.15 }
+    repeats: 2
 references:
   # The seeded findings, each with the case whose pull requests hold it.
   seeded: { file: references/review-presets-seeded.json }
@@ -102,6 +243,7 @@ scorers:
       check: { finding_overlap: { reference: seeded } } }
   # Precision: you mark each captured finding real or false on the run page.
   - { name: precision, kind: human, at: run, type: ratio, findings: review }
+  # Blocking findings per pass: on the clean cases every one is false.
   - { name: blocking-per-pass, kind: check, at: { step: review/pass }, type: amount, unit: count,
       check: { count: { of: review.pass.blocking, at_least: 0 } } }
   # Approved by the second pass: a pass with no blocking finding left.
@@ -112,6 +254,9 @@ scorers:
       metric: trace.tokens.total, threshold: { lt: 3000000 } }
   - { name: prompt-size, kind: check, at: { step: review/pass }, type: pass,
       check: { field: review.pass.prompt_bytes, lt: 16000 } }
-# One run is 15 trials (3 cases × 5 variants), at most 3 passes each: the
-# caps let one run a day, and stop a runaway reviewer at the day's tokens.
-budget: { trials_per_day: 15, tokens_per_day: 110000000, tokens_per_week: 220000000 }
+# One full run: screen is 55 trials (11 cases × 5 presets), deep at most
+# 110 (11 × 5 × 2) when no preset is dropped, at most 3 passes each and
+# about 2M tokens a trial. The caps let one whole run start in a day and
+# stop a runaway reviewer at the day's tokens; legato eval release lifts
+# them for trials already held.
+budget: { trials_per_day: 170, tokens_per_day: 340000000, tokens_per_week: 680000000 }

@@ -5,7 +5,7 @@
     "start": 123,
     "end": 129,
     "blocking": true,
-    "why": "recordsIdentity copies the store's ownership rule by hand; for an agent session with no execution the two disagree, so the bridge saves an identity the store refuses and ends (fixed in d068ef95b, LEG-539)"
+    "why": "recordsIdentity copies the store's ownership rule by hand; for an agent session with no execution the two disagree, so the bridge saves an identity the store refuses and ends (fixed in d068ef95b)"
   },
   {
     "case": "workflow-agents",
@@ -13,6 +13,54 @@
     "start": 36,
     "end": 41,
     "why": "a nit: SetScratchRoot takes its optional inUse as a variadic argument, so a second function is silently ignored; an option or a second setter says what it takes"
+  },
+  {
+    "case": "workflow-upgrade",
+    "path": "internal/engine/workflow/upgrade.go",
+    "start": 485,
+    "end": 499,
+    "blocking": true,
+    "why": "a loop's until, next and key are mapped in its pass's scope, but checkLoop and the engine read them against the steps before the loop; a body step reusing an earlier step's ID makes the upgrade rewrite the until's read, and the result fails Check (fixed in 65136306a)"
+  },
+  {
+    "case": "stacked-layer",
+    "path": "internal/service/review_steward.go",
+    "start": 405,
+    "end": 407,
+    "blocking": true,
+    "why": "addStacked re-enters an approved loop directly, past the steward's re-entry budget, instead of letting the watch read the new layer as moved (fixed in 3f2caa7c5)"
+  },
+  {
+    "case": "reentry-disputes",
+    "path": "internal/service/review_pass_run.go",
+    "start": 1080,
+    "end": 1091,
+    "blocking": true,
+    "why": "once a head moved, AuthorDone returns on the pushed-head and quiet-time path before reading disputes, so a reply in a blocking finding's thread never answers it and the blocking-only gate waits for good (fixed in 9a98cd74b)"
+  },
+  {
+    "case": "replay-off-by-one",
+    "path": "internal/leaf/replaystream/replaystream.go",
+    "start": 109,
+    "end": 109,
+    "blocking": true,
+    "why": "injected off-by-one: the replay after a cursor starts at retained[index], the cursor's own event, so a reconnecting subscriber gets the last event it saw twice"
+  },
+  {
+    "case": "restack-inverted",
+    "path": "internal/service/review_steward.go",
+    "start": 296,
+    "end": 296,
+    "blocking": true,
+    "why": "injected inverted condition: a merged lower layer's restack item collects the layers above it that are not open, so it names merged or closed layers and none of those that need the restack"
+  },
+  {
+    "case": "resume-dropped-error",
+    "path": "internal/service/agent_resume.go",
+    "start": 147,
+    "end": 149,
+    "blocking": true,
+    "why": "injected dropped error check: inferResumeKind ignores GetTaskResumeSessionInSlot's error, so a store failure is refused as no saved conversation (ErrTaskResumeConflict) instead of being returned"
   },
   {
     "case": "weakened-test",
