@@ -312,14 +312,11 @@ export function releaseSummary(id: string, result: EvalReleaseResult): string {
   return `Trial ${id} had already started, so nothing changed.`
 }
 
-// The reason codes of a trial a budget holds (internal/service
-// eval_budget.go evalBudgetWaits).
-const budgetHolds = new Set(["budget", "meter_ceiling", "usage_rule_latched"])
-
-// trialReleasable says whether Release applies to a trial: it is pending,
-// with no run, and a budget holds it.
+// trialReleasable says whether Release applies to a trial: a pure trial,
+// pending with no run, that a budget's caps hold (reason budget). A meter's
+// hold is not lifted by Release, so it is not offered there.
 export const trialReleasable = (trial: EvalTrial) =>
-  trial.status === "pending" && !trial.run_id && budgetHolds.has((trial.reason ?? "").split(":")[0].trim())
+  trial.mode === "pure" && trial.status === "pending" && !trial.run_id && (trial.reason ?? "").split(":")[0].trim() === "budget"
 
 // pureCells is how many cells a run of a pure eval makes: each case ×
 // variant × repeat.

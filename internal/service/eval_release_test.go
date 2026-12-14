@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -158,12 +159,16 @@ func TestReleasingHeldCellsStartsThemWithTheEvalsCapsLifted(t *testing.T) {
 	if second, _ := f.db.GetEvalTrial(ctx, f.cells(t, "a")[1].ID); second.OverBudget {
 		t.Fatal("a cell not named was released")
 	}
+	metered := f.cells(t, "a")[2]
+	if err := f.db.HoldEvalTrial(ctx, metered.ID, EvalSkipMeterCeiling+": claude.five_hour at 90% (ceiling 80%)", time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	rest, err := f.pure.Release(ctx, "a", EvalReleaseRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rest.Released) != 7 {
-		t.Fatalf("released %d held cells, want the other 7 (the queued one is not held)", len(rest.Released))
+	if len(rest.Released) != 6 || slices.ContainsFunc(rest.Released, func(c store.EvalTrial) bool { return c.ID == metered.ID }) {
+		t.Fatalf("released %d held cells, want the other 6: release never lifts a meter's hold", len(rest.Released))
 	}
 	f.pure.StartPending(ctx)
 	started, err := f.db.GetEvalTrial(ctx, first.ID)

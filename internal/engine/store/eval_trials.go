@@ -412,15 +412,17 @@ func (s *Store) SkipPendingEvalTrials(ctx context.Context, evalName string, ids 
 	return pending, tx.Commit()
 }
 
-// ReleaseEvalTrials marks an eval's pending trials over budget (their
-// eval's own caps no longer hold them) and clears a budget hold's reason
-// back to queued, so the starter asks again: those named, or, when none
-// is named, every pending one whose reason is one of holdCodes. A trial
-// whose run started meanwhile is left as it is. It returns the trials it
-// released, as they are now.
+// ReleaseEvalTrials marks an eval's pure trials that a budget's caps hold
+// over budget (their eval's own caps no longer hold them) and puts their
+// reason back to queued, so the starter asks again: those named, or every
+// one when none is named. Only a pending pure trial whose reason is one of
+// holdCodes is released: a shadow never waits, and another hold (a meter)
+// is not lifted by it. A trial whose run started meanwhile is left as it
+// is. It returns the trials it released, as they are now.
 func (s *Store) ReleaseEvalTrials(ctx context.Context, evalName string, ids []string, holdCodes []string, queued string) ([]EvalTrial, error) {
-	query := `SELECT ` + evalTrialColumns + ` FROM eval_trials WHERE eval_name = ? AND status = 'pending' AND run_id IS NULL`
-	args := []any{evalName}
+	cond, condArgs := reasonsLike("reason", holdCodes)
+	query := `SELECT ` + evalTrialColumns + ` FROM eval_trials WHERE eval_name = ? AND mode = 'pure' AND status = 'pending' AND run_id IS NULL AND ` + cond
+	args := append([]any{evalName}, condArgs...)
 	if len(ids) > 0 {
 		in, inArgs, err := sqlx.In(` AND id IN (?)`, ids)
 		if err != nil {
@@ -428,10 +430,6 @@ func (s *Store) ReleaseEvalTrials(ctx context.Context, evalName string, ids []st
 		}
 		query += in
 		args = append(args, inArgs...)
-	} else {
-		cond, condArgs := reasonsLike("reason", holdCodes)
-		query += ` AND ` + cond
-		args = append(args, condArgs...)
 	}
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {

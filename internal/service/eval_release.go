@@ -30,8 +30,8 @@ type EvalReleaseRequest struct {
 }
 
 // EvalReleaseResult is what a release did: Released are pending again,
-// over budget, and Left are trials named that had already started or
-// ended, left as they are.
+// over budget, and Left are trials named that it could not release (one
+// that started, ended, waits its turn, or a meter holds), left as they are.
 type EvalReleaseResult struct {
 	Eval     string            `json:"eval"`
 	Released []store.EvalTrial `json:"released"`
@@ -59,7 +59,7 @@ func (p *EvalPure) Release(ctx context.Context, name string, req EvalReleaseRequ
 			return result, fmt.Errorf("%w: %s has no trial %s", ErrEvalReleaseRequest, name, id)
 		}
 	}
-	released, err := p.db.ReleaseEvalTrials(ctx, name, req.Trials, evalBudgetWaits, EvalPendingQueued)
+	released, err := p.db.ReleaseEvalTrials(ctx, name, req.Trials, []string{EvalBudgetSpent}, EvalPendingQueued)
 	if err != nil {
 		return result, err
 	}

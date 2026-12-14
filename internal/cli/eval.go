@@ -369,7 +369,7 @@ func EvalReleaseText(result service.EvalReleaseResult) string {
 	}
 	var b strings.Builder
 	cancelSection(&b, result.Eval, result.Released, "released: queued again, the eval's own caps lifted", trialLine)
-	cancelSection(&b, result.Eval, result.Left, "already started or ended, unchanged", func(t store.EvalTrial) string {
+	cancelSection(&b, result.Eval, result.Left, "not held by a budget's caps (started, ended, waiting its turn or held by a meter), unchanged", func(t store.EvalTrial) string {
 		return fmt.Sprintf("%s  %s %s", t.ID, t.Status, t.Reason)
 	})
 	return b.String()
