@@ -56,7 +56,7 @@ From then on every agent Legato starts runs inside the sandbox. If `bwrap` is mi
 | The session's own copy of the [skills](/legato/agent-tools/skills/) that are on, and of its [managed hooks](/legato/agent-tools/managed-hooks/) | read-only |
 | The resources its managed hooks name, such as the CodeEval binary. Only the hook is told where they are; the agent is not | read-only |
 | The agent tool's installation | read-only |
-| Your toolchains, such as `~/.local/bin`, mise, `~/go/bin`, Rust, Bun and CodeEval (`~/.local/share/codeeval`) | read-only |
+| Your toolchains, such as `~/.local/bin`, mise (its data and configuration folders, also where `MISE_DATA_DIR`, `MISE_CONFIG_DIR` or the XDG variables put them), asdf, `~/go/bin`, Rust, Bun and CodeEval (`~/.local/share/codeeval`), with their command folders on `PATH` (see [PATH inside the sandbox](#path-inside-the-sandbox)) | read-only |
 | Package and build caches for Go, npm, pnpm, Yarn, Bun, pip, uv, Cargo, Gradle, Maven, NuGet and others | read and write |
 | A home folder | an empty folder of the session's own, on disk, with only the entries above in it |
 | `/tmp` | a folder of the session's own, on disk |
@@ -83,6 +83,16 @@ Agents never see:
 - Obsidian Headless's login and vault keys: `~/.config/obsidian-headless` (or `$XDG_CONFIG_HOME/obsidian-headless`) and `~/.obsidian-headless`. Legato reads `XDG_CONFIG_HOME` from its own environment, so if the shell where you run `ob login` sets a different one, or a relative one, that folder is not covered.
 
 The environment loses the variables secrets come from, such as `GITHUB_TOKEN`, `OP_SERVICE_ACCOUNT_TOKEN`, `OBSIDIAN_AUTH_TOKEN`, cloud and registry tokens, and `DOCKER_HOST`. A variable of that name that Legato sets for the agent itself is kept: a credential named `jira` gives the agent a `JIRA_API_TOKEN` placeholder, which works only through Legato's proxy, while your own `JIRA_API_TOKEN` is still removed. It gains your git name and email address, since `~/.gitconfig` is not there. It also gains `DOTNET_CLI_TELEMETRY_OPTOUT=1` and `DOTNET_NOLOGO=1`, and `NUGET_PACKAGES` set to your NuGet cache when it is mounted. `~/.dotnet` is the agent's own, in its writable home folder; yours is not mounted.
+
+### PATH inside the sandbox
+
+An agent's `PATH` starts as its pane's shell has it, and a login shell's profile often rebuilds it from scratch, without folders only Legato's own process had, such as mise's shims. So Legato adds back each of your toolchains' command folders that the sandbox shows and `PATH` lacks, in this order: `~/.local/bin`, `~/go/bin`, `~/.cargo/bin`, mise's shims (`$MISE_DATA_DIR/shims`, by default `~/.local/share/mise/shims`), asdf's shims (`~/.asdf/shims`), `~/.bun/bin`, `~/.deno/bin` and `~/.volta/bin`. A folder that does not exist, or that the sandbox does not show (with `default_mounts: false`), is left out.
+
+- The folders go on when the agent starts, after Legato's `gh` wrapper, and again in every shell the agent's tool starts, through the same startup files that keep the wrapper first. A folder your `PATH` already has keeps its place, so your own order stands.
+- The list is in `LEGATO_TOOLCHAIN_PATH` inside the sandbox.
+- When mise's folders are shown, `MISE_DATA_DIR` and `MISE_CONFIG_DIR` name them, so a shim finds its tools and your global `config.toml` whatever the session's XDG variables say.
+
+A workflow's [`command.run`](/legato/using/workflows/#running-a-command-commandrun) step gets the same folders, first on its `PATH`.
 
 The sandbox shares the host's network and your user. It has its own process, IPC and hostname namespaces, and everything in it ends when the agent's pane closes.
 
@@ -277,7 +287,7 @@ On a Mac, Legato builds the sandbox with Seatbelt (`sandbox-exec`), which comes 
   ```
 
   Without it, starting a Claude Code agent in the sandbox fails and says so. An `ANTHROPIC_API_KEY` in the agent's environment works too. Codex keeps its login in a file and needs nothing. `legato doctor` checks both.
-- **The home is a scratch folder.** `HOME` is the agent's own scratch home, which holds links to what it may see (`~/.claude`, `~/.codex`, your toolchains). Your real home is refused, whatever its path. `TMPDIR` is the agent's own; `/tmp` is read-only.
+- **The home is a scratch folder.** `HOME` is the agent's own scratch home, which holds links to what it may see (`~/.claude`, `~/.codex`, your toolchains). Your real home is refused, whatever its path. `TMPDIR` is the agent's own; `/tmp` is read-only. Claude Code keeps its shell's working files under `/tmp` whatever `TMPDIR` says, so Legato also points `CLAUDE_CODE_TMPDIR` at the agent's own folder.
 - **Throwaway checkouts are APFS clones.** A reviewer's throwaway checkout is a copy-on-write clone of the checkout, made in an instant, which it may change; your checkout stays read-only.
 - **Claude Code's and Codex's own sandboxes are off inside.** Seatbelt sandboxes cannot be nested, so Legato starts them with their own sandbox turned off. Legato's is the one that holds.
 

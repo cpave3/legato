@@ -49,8 +49,8 @@ func workSuffix(loop service.ShippingLoop) string {
 	return words
 }
 
-// shippingText is one line per loop: its phase, its pull requests, its task
-// and its ID.
+// shippingText is one line per loop: its phase, its pull requests, its
+// review preset, its task and its ID.
 func shippingText(view service.ShippingView) string {
 	if len(view.Loops) == 0 {
 		return "No review loops."
@@ -70,7 +70,7 @@ func shippingText(view service.ShippingView) string {
 		if loop.Task != nil {
 			task = loop.Task.ID
 		}
-		fmt.Fprintf(&b, "%-28s %s%s  %s  %s\n", phase, loop.Repo, strings.Join(numbers, ","), task, loop.LoopID)
+		fmt.Fprintf(&b, "%-28s %s%s  %s  %s  %s\n", phase, loop.Repo, strings.Join(numbers, ","), loop.Preset, task, loop.LoopID)
 	}
 	return b.String()
 }

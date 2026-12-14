@@ -13,25 +13,33 @@ import (
 // ReviewPassOverride is what a main's Hand off dialog changes of a worker's
 // review settings for one handoff; a field left empty keeps the worker's.
 type ReviewPassOverride struct {
-	Enabled   *bool  `json:"enabled,omitempty"`
-	Agent     string `json:"agent,omitempty"`
-	Model     string `json:"model,omitempty"`
-	Tier      string `json:"tier,omitempty"`
+	Enabled *bool  `json:"enabled,omitempty"`
+	Agent   string `json:"agent,omitempty"`
+	Model   string `json:"model,omitempty"`
+	Tier    string `json:"tier,omitempty"`
+	// Account is the reviewer's account: an eval variant's (LEG-1086).
+	// A main's override names none; ReviewPassService.Override refuses it.
+	Account   string `json:"account,omitempty"`
 	Skill     string `json:"skill,omitempty"`
 	MaxPasses int    `json:"max_passes,omitempty"`
+	// Preset names one of the worker's review presets for the loop, with
+	// no digest pinned: the worker freezes its own definition when the
+	// loop opens. "" is the worker's review_passes.preset.
+	Preset string `json:"preset,omitempty"`
 }
 
 // OnlyOff says whether the override only turns review passes off.
 func (o ReviewPassOverride) OnlyOff() bool {
-	return o.Enabled != nil && !*o.Enabled && o.Agent == "" && o.Model == "" && o.Tier == "" && o.Skill == "" && o.MaxPasses == 0
+	return o.Enabled != nil && !*o.Enabled && o.Agent == "" && o.Model == "" && o.Tier == "" && o.Account == "" && o.Skill == "" && o.MaxPasses == 0 && o.Preset == ""
 }
 
 // Apply makes the settings of one handoff: the worker's defaults with the
 // override on them. An override naming a tool, tier or skill this worker
-// does not have is an error, as is a pass limit below one.
+// does not have is an error, as is a review preset it does not advertise
+// and a pass limit below one.
 func (a ReviewPassesAdvert) Apply(o ReviewPassOverride) (ReviewPassSettings, error) {
 	settings := a.Defaults
-	settings.ReviewerOverride = &ReviewPassOverride{Agent: o.Agent, Model: o.Model, Tier: o.Tier}
+	settings.ReviewerOverride = &ReviewPassOverride{Agent: o.Agent, Model: o.Model, Tier: o.Tier, Account: o.Account}
 	if o.Enabled != nil {
 		settings.Enabled = *o.Enabled
 	}
@@ -49,6 +57,9 @@ func (a ReviewPassesAdvert) Apply(o ReviewPassOverride) (ReviewPassSettings, err
 	}
 	if adapter == nil {
 		return ReviewPassSettings{}, fmt.Errorf("this worker has no reviewer tool %q", settings.Agent)
+	}
+	if o.Account != "" {
+		settings.Account = o.Account
 	}
 	if o.Model != "" {
 		settings.Model, settings.Tier = o.Model, ""
@@ -76,6 +87,13 @@ func (a ReviewPassesAdvert) Apply(o ReviewPassOverride) (ReviewPassSettings, err
 		settings.Skill = name
 		settings.SkillManaged = slices.Contains(a.ManagedSkills, name)
 	}
+	if o.Preset = strings.TrimSpace(o.Preset); o.Preset != "" {
+		i := slices.IndexFunc(a.Presets, func(p ReviewPresetAdvert) bool { return strings.EqualFold(p.Name, o.Preset) })
+		if i < 0 {
+			return ReviewPassSettings{}, fmt.Errorf("this worker has no review preset %q", o.Preset)
+		}
+		settings.Preset = a.Presets[i].Name
+	}
 	if o.MaxPasses < 0 {
 		return ReviewPassSettings{}, errors.New("max passes must be at least 1")
 	}
@@ -86,8 +104,19 @@ func (a ReviewPassesAdvert) Apply(o ReviewPassOverride) (ReviewPassSettings, err
 }
 
 // Override checks a main's override against this worker's review passes
-// and returns the handoff's settings.
+// and returns the handoff's settings. A main names no reviewer account:
+// the worker's accounts are its own, and only an eval variant's reviewer
+// (variantOverride) names one.
 func (s *ReviewPassService) Override(o ReviewPassOverride) (ReviewPassSettings, error) {
+	if o.Account != "" {
+		return ReviewPassSettings{}, fmt.Errorf("a main's review override may not name the reviewer's account (%q): the worker chooses its own accounts", o.Account)
+	}
+	return s.variantOverride(o)
+}
+
+// variantOverride is Override that lets the reviewer's account through:
+// for a review run's settings, where an eval variant may name one.
+func (s *ReviewPassService) variantOverride(o ReviewPassOverride) (ReviewPassSettings, error) {
 	if s.opts.Advert == nil {
 		return ReviewPassSettings{}, errors.New("this worker does not say what its review passes can do")
 	}
@@ -134,6 +163,10 @@ func (s *ReviewPassService) anotherPass(ctx context.Context, taskID string) erro
 	}
 	if loop == nil || loop.Phase != ReviewPhaseStuck {
 		return ErrReviewNotStuck
+	}
+	// A preset this Legato cannot run would only go stuck again.
+	if _, err := s.passPreset(ctx, taskID); err != nil {
+		return fmt.Errorf("another pass would go stuck again: %w", err)
 	}
 	if pass, err := s.db.GetHandoffReviewPass(ctx, taskID, loop.Pass); err == nil && pass.State == ReviewPassSubmitted {
 		// Its post was never confirmed: GitHub may have its reviews. The

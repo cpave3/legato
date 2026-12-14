@@ -17,7 +17,8 @@ import (
 //   - The home is the plan's HomeSource, which HOME names, and each mount
 //     inside the real home is a link there to its real path. A folder of
 //     the real home that is not mounted is not in it.
-//   - The mount at /tmp is TMPDIR; /tmp itself is read-only.
+//   - The mount at /tmp is TMPDIR (and CLAUDE_CODE_TMPDIR, since Claude
+//     Code ignores TMPDIR); /tmp itself is read-only.
 //   - A mount over a path that is not there, or over an empty placeholder,
 //     is a link there. One over a real command is a link of that name in a
 //     folder put first on PATH; one over ssh's configuration, an ssh that
@@ -507,6 +508,13 @@ func (s Seatbelt) Wrap(plan Plan, command []string) ([]string, error) {
 		// tools in the per-user temporary folder, which the host's xcrun
 		// trusts: the sandbox keeps a cache of its own.
 		env["xcrun_db"] = filepath.Join(env["TMPDIR"], "xcrun_db")
+	}
+	if env["TMPDIR"] != "" {
+		// Claude Code makes its shell's folder, claude-<uid>/<project>, in
+		// CLAUDE_CODE_TMPDIR, else in /tmp whatever TMPDIR says; /tmp is
+		// read-only here, so every Bash call would fail before it ran. The
+		// plan's /tmp is the mount TMPDIR names, as TMPDIR's own is.
+		env["CLAUDE_CODE_TMPDIR"] = strings.TrimSuffix(env["TMPDIR"], "/")
 	}
 	if shims != "" {
 		env["LEGATO_SANDBOX_PATH_FIRST"] = shims

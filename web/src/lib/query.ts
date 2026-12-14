@@ -9,12 +9,16 @@ export const queryKeys = {
   settings: (baseUrl: string) => [baseUrl, "settings"] as const,
   configSettings: (baseUrl: string) => [baseUrl, "config-settings"] as const,
   configLists: (baseUrl: string) => [baseUrl, "config-lists"] as const,
+  reviewPresets: (baseUrl: string) => [baseUrl, "review-presets"] as const,
   macros: (baseUrl: string) => [baseUrl, "macros"] as const,
   adapters: (baseUrl: string) => [baseUrl, "adapters"] as const,
   reeve: (baseUrl: string) => [baseUrl, "reeve"] as const,
   reeveEngram: (baseUrl: string) => [baseUrl, "reeve", "engram"] as const,
   reeveAuto: (baseUrl: string) => [baseUrl, "reeve", "auto"] as const,
   knowledgeHealth: (baseUrl: string) => [baseUrl, "knowledge", "health"] as const,
+  // The knowledge base's pages a search finds, and its open rooms (LEG-1048).
+  knowledgePages: (baseUrl: string, query: string) => [baseUrl, "knowledge", "pages", query] as const,
+  knowledgeRooms: (baseUrl: string) => [baseUrl, "knowledge", "rooms"] as const,
   localVoice: (baseUrl: string) => [baseUrl, "voice", "local"] as const,
   // Where CodeEval stands (Settings › Agents › CodeEval).
   codeeval: (baseUrl: string) => [baseUrl, "codeeval"] as const,
@@ -26,6 +30,13 @@ export const queryKeys = {
   reviewTour: (baseUrl: string, tourId: string) => [baseUrl, "review-tour", tourId] as const,
   // A review loop's brief entry and its pull requests' changes.
   reviewBrief: (baseUrl: string, loopId: string) => [baseUrl, "review-brief", loopId] as const,
+  // What a loop's pass was given: its manifest and prompt (LEG-1076).
+  reviewPassGiven: (baseUrl: string, loopId: string, pass: number) => [baseUrl, "review-pass-given", loopId, pass] as const,
+  // A loop's passes with its shadow reviews beside them (LEG-1094).
+  reviewShadows: (baseUrl: string, loopId: string) => [baseUrl, "review-shadows", loopId] as const,
+  // The scope preview of a pass, by what it is of and the preset asked
+  // for (LEG-1078).
+  reviewScope: (baseUrl: string, target: string, preset: string) => [baseUrl, "review-scope", target, preset] as const,
   // Keyed by the brief too: a later revision's heads are other changes.
   reviewBriefDiff: (baseUrl: string, loopId: string, briefId: string) => [baseUrl, "review-brief-diff", loopId, briefId] as const,
   plans: (baseUrl: string) => [baseUrl, "plans"] as const,

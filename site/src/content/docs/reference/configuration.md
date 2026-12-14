@@ -872,11 +872,14 @@ Topic roots must have nonempty segments, without MQTT wildcards, NUL, or a trail
 
 ## Evals
 
-[Evals](/legato/using/evals/) score workflow runs. A shadow eval starts an extra run of a variant beside each real run of its workflow; these settings limit them.
+[Evals](/legato/using/evals/) score workflow runs. A shadow eval starts an extra run of a variant beside each real run of its workflow, and a pure eval runs its cases; these settings limit them. See [Your own budget settings](/legato/using/evals/#your-own-budget-settings).
 
 | Setting | Type | Default | What it does |
 | --- | --- | --- | --- |
 | `evals.max_concurrent` | number | `2` | Eval trials that may run, or wait to start, at once. A shadow run that would go past it is skipped, with the reason `max_concurrent` on the eval. Applies at once. |
+| `evals.budgets` | `enforce` or `off` | `enforce` | Off lifts every eval's own budget caps and the two caps below; `meter_ceiling` and latched usage rules still hold. Applies at once. |
+| `evals.trials_per_day` | number | `0` | Trials of every eval together in a local day, on top of each eval's own `trials_per_day`. 0 is no cap. `--over-budget` does not lift it. Applies at once. |
+| `evals.tokens_per_day` | number | `0` | Tokens of every eval's trials together in a local day, on top of each eval's own caps. 0 is no cap. Applies at once. |
 
 ## Review passes
 
@@ -910,6 +913,132 @@ review_passes:
   github_credential: reviewer-app
   counted_bots: ["cubic-dev-ai[bot]"]
 ```
+
+#### Review presets
+
+A review preset names the review modules a review pass runs, stage by stage. Legato has five built-in presets: `legato-v1`, the default, `scoped`, and `scoped+fingerprints`, `scoped+groups` and `scoped+nits` (below). You can add your own in `config.yaml` or in Settings › Review passes › Presets.
+
+Settings › Review passes › Presets lists every preset: where it comes from (Built in, config.yaml or Set here), its digest, and, for one that cannot be used, Invalid with the reason. The default is marked. A preset you add there is written as YAML, as one entry of `review_passes.presets` without its name: `description`, `extends` and `stages`. It is checked when you save it, and a refusal shows the reason and keeps your text. Built-in presets and those in `config.yaml` are read-only: **Show YAML** shows their stages, and for a built-in preset that extends another, such as `scoped`, its `extends` and the stages it replaces, so a copy of it still follows the preset it extends. There is no form for the stages.
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `review_passes.preset` | string | `legato-v1` | The preset a review loop opens with when it names none (`review-loop`'s `preset` input). Empty means `legato-v1`. Applies to loops that open after the change; an open loop keeps the preset it opened with. Settings refuse a value that names a preset that is not there or cannot be used, and refuse to delete or break the saved preset it names or extends. When `config.yaml` gives such a value, Legato does not start; when the database holds one (saved by an older Legato), Legato logs it and starts. |
+| `review_passes.presets[].name` | string | required | The preset's name. It may not be the name of a built-in preset: `legato-v1`, `scoped`, `scoped+fingerprints`, `scoped+groups` or `scoped+nits`. Names ignore case, and each is given once. |
+| `review_passes.presets[].description` | string | none | One line that says what the preset is for. |
+| `review_passes.presets[].extends` | string | none | Another preset, built in or your own. The preset starts from that one; a stage it gives replaces that whole stage. A preset may not extend itself, directly or through others. A preset that extends one there is not cannot be used. |
+| `review_passes.presets[].stages` | map | none | The modules of each stage it gives. The keys are `skip`, `baseline`, `widening`, `annotators`, `partition`, `prompt`, `runner`, `rules`, `post_processors` and `publisher`; any other key is refused. A stage is one module or a list of them. |
+| `review_passes.presets[].stages.<stage>[].module` | string | required | A module, written as its name alone or as `{module, options}`. |
+| `review_passes.presets[].stages.<stage>[].options` | map | none | The module's options. |
+
+```yaml
+review_passes:
+  preset: strict
+  presets:
+    - name: strict
+      extends: legato-v1
+      description: legato-v1, reviewed by a stronger rule set
+      stages:
+        rules: [shape, placement, since-last-pass, rulings]
+```
+
+The `annotators` stage classifies each file of the pull requests a pass reviews as **review** or **skim**, with tags and the reason for each. `legato-v1` has none. A preset can name any of these, in any order; what they say is combined, and review beats skim:
+
+| Module | What it does |
+| --- | --- |
+| `skim-builtin` | Skims lockfiles (`go.sum`, `pnpm-lock.yaml`, `package-lock.json` and the like), generated files (`*.pb.go`, `*.min.js`, `*.snap`, ...), files under `vendor/`, `node_modules/`, `dist/` or `build/`, and binary files. |
+| `gitattributes` | Skims a file `.gitattributes` marks `linguist-generated` or `-diff`. It reads `.gitattributes` from the branch checked out, so every pull request of a stack is classified by that branch's file. The pull request's author controls the file: `* -diff` skims every file except tests, migrations and those `path-risk` keeps. |
+| `path-risk` | Tags a file the review brief counts as risky (a migration, a config default, credentials, docs claims) and keeps it for review. |
+| `size` | Tags a file `large` when its changed lines (added and deleted) are more than `max_lines` (a whole number, default 400). |
+
+A test or a migration is never skimmed. The modules only classify: the reviewer still has every file. The pass's manifest lists each file with its class, tags and reasons, and whether it changed since the pass it is compared with.
+
+Besides the modules of `legato-v1`, Legato has two `widening` modules a preset can name. Each makes a later pass review the whole change again, instead of what changed since the pass before, and the reviewer is told why:
+
+- `config-fingerprint`: the reviewer's tool, model, tier or account, its skill or the skill's files, or the preset changed since that pass.
+- `base-moved`: a pull request was retargeted onto another base branch since that pass. A rebase onto a base that moved on does not count.
+
+Legato also has two `prompt` sections a preset can add to `legato-v1`'s, in the place it wants them. A preset's `prompt` stage replaces `legato-v1`'s, so list its sections too:
+
+| Module | What it does |
+| --- | --- |
+| `scope-manifest` | Lists each pull request's files for the reviewer: those to review, then those to skim, each with its status, lines, tags and reasons, and whether it changed since the pass it is compared with. It says the reviewer may open any file, and that a file to skim is one it may choose not to read closely. Past `max_files` (a whole number, default 200), the rest are summed by directory. |
+| `size-tier` | Counts the changed lines and files to review, leaving out the files to skim, and calls the change normal (under `large_lines` lines, default 800, and under `large_files` files, default 40), huge (over `huge_lines`, default 3000, or `huge_files`, default 150) or large. The reviewer of a large change is asked to work through its directories in turn; of a huge one, also to report that it is unable rather than skim. The run page shows each pass's tier. |
+
+With either, a pass lists its files even when the preset has no `annotators`; every file is then to review.
+
+Legato also has a `baseline` module a preset can name in place of `last-posted-pass`: `fingerprints`. It compares the pass with the same earlier pass, but file by file: a file counts as changed since then when its patch against its base is new, differs, or is gone. A file whose patch is the same did not change, even when main moved under it after a rebase. The reviewer is given these files by name for each pull request, and may still read anything. A blocking finding anywhere in one of them counts as on what changed; in other files it must be on lines that changed, as with `legato-v1`. The pass's manifest lists the files with their reasons. A widened pass reviews everything, so it has no such list.
+
+Legato also has a `partition` module a preset can name in place of `one-reviewer`: `directory-groups`. It splits a pass among several reviewers by the top-level directories its files are in, at most `max_groups` of them (a whole number, default 4); past it, neighbouring directories in alphabetical order share a reviewer. A directory of only skimmed files shares the reviewer of the one before it. With one directory the pass has one reviewer, as before. Each reviewer is briefed on its own files and may still read any file; on a later pass, a reviewer whose directories are the same carries on its conversation. See [Review parts](/legato/using/review-passes/#review-parts).
+
+A preset can also name a `post_processors` module, `coverage-line`, which `legato-v1` does not have. It changes no finding: it adds one line to each pull request's review, above the footer, saying how many files it has, how many changed since the earlier pass and were read, and how many were skimmed, with their tags (see [The coverage line on a review](/legato/using/review-passes/#the-coverage-line-on-a-review)). It counts the files the pass lists: those the `annotators` stage classifies, or, with no annotator, those `scope-manifest` or `size-tier` make the pass list, every one then counted as read. With neither it adds no line.
+
+Another `post_processors` module, `repeat-nit`, leaves out a nit that an earlier finding of the loop covers: one on the same pull request and file whose lines overlap an earlier nit, or a resolved blocking finding, by at least `min_iou` (a number above 0 and at most 1, default 0.5). It never leaves out a blocking finding. The pass keeps the nit as a repeated nit and the run page lists it, but it is not posted (see [Repeated nits](/legato/using/review-passes/#repeated-nits)). Put `coverage-line` after it to count them.
+
+```yaml
+review_passes:
+  presets:
+    - name: annotated
+      extends: legato-v1
+      stages:
+        annotators: [skim-builtin, gitattributes, path-risk, {module: size, options: {max_lines: 800}}]
+    - name: widening
+      extends: legato-v1
+      stages:
+        widening: [config-fingerprint, base-moved]
+    - name: fingerprints
+      extends: legato-v1
+      stages:
+        baseline: fingerprints
+    - name: sized
+      extends: annotated
+      stages:
+        prompt: [header, role, checkout, pull-requests, task, scope-manifest, size-tier, since-last-pass, rebase, blocking-bar, what-to-do, unable]
+    - name: covered
+      extends: legato-v1
+      stages:
+        annotators: [skim-builtin, gitattributes, path-risk]
+        post_processors: [coverage-line]
+    - name: grouped
+      extends: annotated
+      stages:
+        partition: {module: directory-groups, options: {max_groups: 3}}
+    - name: quiet
+      extends: covered
+      stages:
+        post_processors: [{module: repeat-nit, options: {min_iou: 0.7}}, coverage-line]
+```
+
+`scoped` is built in: `legato-v1` with every module above but `fingerprints`, `directory-groups` and `repeat-nit`. It classifies the files with `skim-builtin`, `gitattributes`, `path-risk` and `size`, widens with `config-fingerprint` and `base-moved`, puts `scope-manifest` and `size-tier` after `pull-requests` in `legato-v1`'s prompt, and adds `coverage-line`. It hides nothing from the reviewer. To use it for every loop, set `review_passes.preset: scoped`; to try it on one loop, choose it in the loop's **preset** list. Its stages in full:
+
+```yaml
+extends: legato-v1
+stages:
+  widening: [config-fingerprint, base-moved]
+  annotators: [skim-builtin, gitattributes, path-risk, size]
+  prompt: [header, role, checkout, pull-requests, scope-manifest, size-tier, task, since-last-pass, rebase, blocking-bar, what-to-do, unable]
+  post_processors: coverage-line
+```
+
+`scoped+fingerprints`, `scoped+groups` and `scoped+nits` are built in too, each `scoped` with one stage replaced, so an eval can measure that one change against `scoped`:
+
+```yaml
+# scoped+fingerprints
+extends: scoped
+stages:
+  baseline: fingerprints
+---
+# scoped+groups
+extends: scoped
+stages:
+  partition: directory-groups
+---
+# scoped+nits
+extends: scoped
+stages:
+  post_processors: [repeat-nit, coverage-line]
+```
+
+A preset saved in Settings may not take the name of one in `config.yaml`. When `config.yaml` loads, Legato checks a preset's shape: its name, its stage keys and its `extends`. Legato then checks each preset against the review modules it has. A preset is invalid when a stage that takes one module has none or several, when it names a module or an option that is not there or gives an option a value it does not take, when a module it holds needs another it does not hold, when two of its modules conflict, or when it extends a preset that is not there. An invalid preset in `config.yaml` stays in the list with the reason, and a loop cannot use it. A preset you save in Settings is refused with the reason.
 
 ### Named Claude usage accounts
 

@@ -26,6 +26,20 @@ const (
 // an edit to the file changes it.
 var ErrSettingPinned = errors.New("this setting is pinned by config.yaml; change it there")
 
+// ErrEntryInvalid: an entry refused for what it says (its name, shape or
+// value), not for a failure to read or keep it.
+var ErrEntryInvalid = errors.New("invalid entry")
+
+// invalidEntryError is an entry refused for what it says; its message is
+// the reason, and it unwraps to it.
+type invalidEntryError struct{ err error }
+
+func (e *invalidEntryError) Error() string        { return e.err.Error() }
+func (e *invalidEntryError) Unwrap() error        { return e.err }
+func (e *invalidEntryError) Is(target error) bool { return target == ErrEntryInvalid }
+
+func invalidEntry(err error) error { return &invalidEntryError{err} }
+
 // SettingValue is a setting with its effective value and where it comes
 // from.
 type SettingValue struct {
@@ -129,6 +143,9 @@ type SettingsService struct {
 	// startedEntries is each list's entries kept here at MarkStarted, as
 	// name to JSON.
 	startedEntries map[string]map[string]string
+	// reference is the configuration reference search reads
+	// (SetReference).
+	reference configReference
 
 	// resolve reads a secret a setting names, to say whether it can be
 	// read; checked keeps each answer for a short while.
@@ -487,6 +504,9 @@ func (s *SettingsService) Check(ctx context.Context, key string, raw json.RawMes
 	if err := overlayAll(cfg, values, entries); err != nil {
 		return nil, err
 	}
+	if err := checkEditedReviewPresets(cfg, key, ""); err != nil {
+		return nil, err
+	}
 	return canonical, nil
 }
 
@@ -690,25 +710,26 @@ func (s *SettingsService) SetEntry(ctx context.Context, list, name string, raw j
 	return nil
 }
 
-// CheckEntry says whether SetEntry would take an entry.
+// CheckEntry says whether SetEntry would take an entry. One refused for
+// what it says, rather than for where it is kept, is ErrEntryInvalid.
 func (s *SettingsService) CheckEntry(ctx context.Context, list, name string, raw json.RawMessage) (json.RawMessage, error) {
 	if _, ok := config.LookupEntryList(list); !ok {
 		return nil, fmt.Errorf("%s: %w", list, config.ErrUnknownSetting)
 	}
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return nil, errors.New("an entry needs a name")
+		return nil, invalidEntry(errors.New("an entry needs a name"))
 	}
 	var probe any
 	if err := json.Unmarshal(raw, &probe); err != nil {
-		return nil, fmt.Errorf("%s %q: invalid JSON: %w", list, name, err)
+		return nil, invalidEntry(fmt.Errorf("%s %q: invalid JSON: %w", list, name, err))
 	}
 	if list == "agents.tmux_options" {
 		if _, ok := probe.(string); !ok {
-			return nil, fmt.Errorf("%s %q: want a string", list, name)
+			return nil, invalidEntry(fmt.Errorf("%s %q: want a string", list, name))
 		}
 	} else if _, ok := probe.(map[string]any); !ok {
-		return nil, fmt.Errorf("%s %q: want an object", list, name)
+		return nil, invalidEntry(fmt.Errorf("%s %q: want an object", list, name))
 	}
 	cfg, err := s.load()
 	if err != nil {
@@ -730,7 +751,10 @@ func (s *SettingsService) CheckEntry(ctx context.Context, list, name string, raw
 	}
 	entries[list][name] = raw
 	if err := overlayAll(cfg, values, entries); err != nil {
-		return nil, err
+		return nil, invalidEntry(err)
+	}
+	if err := checkEditedReviewPresets(cfg, list, name); err != nil {
+		return nil, invalidEntry(err)
 	}
 	return raw, nil
 }
@@ -749,6 +773,9 @@ func (s *SettingsService) RenameEntry(ctx context.Context, list, from, to, by st
 		return fmt.Errorf("%s %q: %w", list, from, config.ErrEntryPinned)
 	}
 	if err := s.checkUsageEntryRemoval(ctx, list, from, strings.TrimSpace(to)); err != nil {
+		return err
+	}
+	if err := s.checkReviewPresetRemoval(ctx, list, from, strings.TrimSpace(to)); err != nil {
 		return err
 	}
 	if err := s.db.RenameSettingEntry(ctx, list, from, strings.TrimSpace(to), by); err != nil {
@@ -774,6 +801,9 @@ func (s *SettingsService) DeleteEntry(ctx context.Context, list, name string) er
 		return fmt.Errorf("%s %q: %w", list, name, config.ErrEntryPinned)
 	}
 	if err := s.checkUsageEntryRemoval(ctx, list, name, ""); err != nil {
+		return err
+	}
+	if err := s.checkReviewPresetRemoval(ctx, list, name, ""); err != nil {
 		return err
 	}
 	if err := s.db.DeleteSettingEntry(ctx, list, name); err != nil {
@@ -848,17 +878,24 @@ func (s *SettingsService) checkUsageEntryRemoval(ctx context.Context, list, name
 			return fmt.Errorf("usage profile %q is active or pinned; switch away before removing or renaming it", name)
 		}
 	}
+	_, err := s.effectiveWithoutEntry(ctx, list, name, rename)
+	return err
+}
+
+// effectiveWithoutEntry is the effective configuration with list's database
+// entry name removed, or renamed to rename when it is not empty.
+func (s *SettingsService) effectiveWithoutEntry(ctx context.Context, list, name, rename string) (*config.Config, error) {
 	cfg, err := s.load()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	values, err := s.db.SettingValues(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	entries, err := s.db.SettingEntries(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for key, raw := range entries[list] {
 		if strings.EqualFold(key, name) {
@@ -869,5 +906,5 @@ func (s *SettingsService) checkUsageEntryRemoval(ctx context.Context, list, name
 			break
 		}
 	}
-	return overlayAll(cfg, values, entries)
+	return cfg, overlayAll(cfg, values, entries)
 }

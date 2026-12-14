@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"log"
+	"os"
+	"sync"
 	"time"
 
 	"github.com/cpave3/legato/config"
@@ -66,12 +68,21 @@ func reviewPassConfig(cfg *config.Config) func() service.ReviewPassConfig {
 // workerReviewPassOptions gives the review loop what it reads from the
 // configuration: review_passes, and the advert a main's Hand off override is
 // checked against, which is the one /api/meta gives (reviewPassesAdvert).
-// Without the advert every override is refused.
+// Without the advert every override is refused. A loop opens with the
+// review preset the catalog resolves, read live (LEG-1074).
 func workerReviewPassOptions(cfg *config.Config, db *store.Store, opts service.ReviewPassOptions) service.ReviewPassOptions {
 	opts.Config, opts.Advert = reviewPassConfig(cfg), reviewPassesAdvert(cfg, db)
+	opts.Presets = service.NewReviewPresetCatalog(settingsFor(db)).Resolve
 	opts.ReviewerDefaults = func(ctx context.Context, repo string, defaults service.ReviewPassSettings) (service.ReviewPassSettings, error) {
 		return usageReviewerDefaults(ctx, db, repo, defaults)
 	}
+	// The reviewer skill's files, for each pass's configuration
+	// fingerprint: where the advert finds the skills.
+	home, err := os.UserHomeDir()
+	if err != nil {
+		log.Printf("review passes: no home folder for the reviewer skill's hash: %v", err)
+	}
+	opts.SkillHash = service.ReviewSkillHash(home, skillsDir(cfg))
 	return opts
 }
 
@@ -104,11 +115,13 @@ func startReviewEngine(deps integrationDeps) *reviewEngine {
 	if !ok {
 		return engine
 	}
+	shadows := reviewShadowsFor(deps.cfg, deps.db, deps.bus, agents)
 	opts := workerReviewPassOptions(deps.cfg, deps.db, service.ReviewPassOptions{
 		Agents: agents, Bus: deps.bus,
 		GitHub:   learningPublisher(deps.db, service.NewReviewPublisher(deps.approvals.channels, deps.cfg.ReviewPasses.GitHubCredential)),
 		Checkout: service.GitReviewCheckout{Store: deps.db},
 		Run:      func(f func()) { go f() },
+		Shadows:  shadows,
 	})
 	if prober, ok := deps.agents.(service.CheckoutOverlayProber); ok {
 		opts.Overlay = prober.CheckoutOverlayAvailable
@@ -130,9 +143,15 @@ func startReviewEngine(deps integrationDeps) *reviewEngine {
 	ctx, cancel := context.WithCancel(context.Background())
 	owner := deps.approvals.brokerOwner
 	lock := &reviewEngineLock{dir: config.ResolveDataDir(deps.cfg)}
+	var swept sync.Once
 	tick := func(ctx context.Context) {
 		if owner == nil || owner() {
-			lock.hold()
+			if lock.hold() {
+				// Shadow passes start only where the engine runs: those
+				// an earlier holder left are failed before any of ours.
+				swept.Do(func() { sweepReviewShadows(ctx, shadows) })
+				watchReviewShadows(ctx, shadows)
+			}
 			reviews.Tick(ctx)
 		}
 	}

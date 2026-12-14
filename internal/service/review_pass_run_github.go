@@ -74,6 +74,9 @@ func (p *ReviewPublisher) PullRequest(ctx context.Context, repo string, number i
 // side (CredentialChannels.MarkReadyAsAuthor); false when it was not a
 // draft.
 func (p *ReviewPublisher) MarkReady(ctx context.Context, repo string, number int) (bool, error) {
+	if err := trialRepoRefused(repo); err != nil {
+		return false, err
+	}
 	return p.channels.MarkReadyAsAuthor(ctx, repo, number)
 }
 
@@ -81,6 +84,9 @@ func (p *ReviewPublisher) MarkReady(ctx context.Context, repo string, number int
 // side (CredentialChannels.ConvertToDraftAsAuthor); false when it was a
 // draft already.
 func (p *ReviewPublisher) MarkDraft(ctx context.Context, repo string, number int) (bool, error) {
+	if err := trialRepoRefused(repo); err != nil {
+		return false, err
+	}
 	return p.channels.ConvertToDraftAsAuthor(ctx, repo, number)
 }
 
@@ -93,6 +99,12 @@ type ReviewRunRepositories struct {
 
 func (r ReviewRunRepositories) PullHead(ctx context.Context, repo string, number int) error {
 	return r.Repos.PullHead(ctx, repo, number)
+}
+
+// ScratchClone is the repository cache's throwaway clone, for the review
+// scope preview of a first pass.
+func (r ReviewRunRepositories) ScratchClone(ctx context.Context, repo string) (string, func(), error) {
+	return r.Repos.ScratchClone(ctx, repo)
 }
 
 func (r ReviewRunRepositories) JobClone(ctx context.Context, req JobCloneRequest) (store.JobClone, error) {

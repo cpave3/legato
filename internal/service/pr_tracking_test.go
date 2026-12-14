@@ -44,6 +44,8 @@ type mockGitHub struct {
 	stateErrs []error
 	// fetched are the PR numbers asked for by number, in order.
 	fetched []int
+	// readRepos are the repositories ReadPulls was asked about, in order.
+	readRepos []string
 }
 
 func (m *mockGitHub) ListRepositoryPRs(owner, repo string) ([]github.PRStatus, error) {
@@ -64,6 +66,7 @@ func (m *mockGitHub) ListRepositoryPRs(owner, repo string) ([]github.PRStatus, e
 }
 
 func (m *mockGitHub) ReadPulls(owner, repo string, numbers []int) ([]github.Pull, error) {
+	m.readRepos = append(m.readRepos, owner+"/"+repo)
 	if m.readErr != nil {
 		return nil, m.readErr
 	}

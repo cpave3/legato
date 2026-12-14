@@ -88,6 +88,28 @@ type ReviewRunOptions struct {
 	// ReeveWakes is reeve.watch.wake: a message to the Reeve starts one, so
 	// an author's question has a Reeve to answer it (Shipping's author).
 	ReeveWakes bool
+	// EvalScratch is <data_dir>/eval-scratch, under whose trial folders a
+	// pure trial's reviewer clone is made (review_trial.go).
+	EvalScratch string
+}
+
+// github is GitHub for a loop's repository: the run caller's, or a pure
+// trial's fixture stand-ins (review_trial.go).
+func (c *ReviewRunCaller) github(ctx context.Context, repo string) ReviewRunGitHub {
+	if _, ok := TrialReviewRun(repo); ok {
+		return trialReviewGitHub(ctx, c.engine.db, c.engine.fixtures, repo)
+	}
+	return c.opts.GitHub
+}
+
+// clones are the job clones of a loop's repository: the run caller's, or a
+// pure trial's clones of its world (review_trial.go).
+func (c *ReviewRunCaller) clones(ctx context.Context, repo string) ReviewRunClones {
+	if _, ok := TrialReviewRun(repo); ok {
+		fixture, err := c.engine.fixtures.of(ctx, repo)
+		return trialReviewClones{fixture: fixture, err: err, git: c.engine.fixtures.git, reset: c.opts.Clones, scratch: c.opts.EvalScratch}
+	}
+	return c.opts.Clones
 }
 
 // ReviewRunCaller is the review-pass engine's caller for workflow runs: the
@@ -287,6 +309,7 @@ func reviewRunOpen(taskID string, run reviewRun, settings ReviewPassSettings, pr
 		// later step's loop on this task never finds this one's reviews
 		// on GitHub for its own (LEG-605 review).
 		CloneID: run.CloneID, CloneDir: run.Dir}}
+	freezeReviewPreset(&open.Loop)
 	if settings.ReviewerOverride != nil {
 		data, _ := json.Marshal(settings.ReviewerOverride)
 		open.Loop.ReviewerOverride = string(data)
@@ -424,8 +447,9 @@ func closesLoop(end WorkflowRunEnd) bool {
 // clone goes. A failed run's loop is kept. Closing a closed loop changes
 // nothing, so hearing of an end twice is harmless. It takes no lock of the
 // engine's: it is told inside a tick too, when the tick's step completes a
-// run.
+// run. Any end forgets a pure trial run's fixture (review_trial.go).
 func (c *ReviewRunCaller) RunEnded(ctx context.Context, end WorkflowRunEnd) {
+	c.engine.fixtures.forget(end.RunID)
 	if !closesLoop(end) {
 		return
 	}
@@ -523,8 +547,21 @@ func (c *ReviewRunCaller) waitingStep(ctx context.Context, attempt store.Workflo
 				return ResolvedWorkflowStep{}, fmt.Errorf("reading the step's inputs: %w", err)
 			}
 		}
-		return ResolvedWorkflowStep{RunID: attempt.RunID, AttemptID: attempt.ID, TaskID: attempt.TaskID, RelatedTaskID: view.Run.RelatedTaskID,
-			StepID: attempt.Path, Title: s.Title, Type: s.ExecutorType, With: with}, nil
+		step := ResolvedWorkflowStep{RunID: attempt.RunID, AttemptID: attempt.ID, TaskID: attempt.TaskID, RelatedTaskID: view.Run.RelatedTaskID,
+			StepID: attempt.Path, Title: s.Title, Type: s.ExecutorType, With: with}
+		// An eval's variant the step opens its loop under (LEG-1086).
+		variant, err := parseRunVariant(view.Run.VariantJSON)
+		if err != nil {
+			return ResolvedWorkflowStep{}, err
+		}
+		if variant.Governs(attempt.Path, s.StepID) {
+			step.Variant = variant
+		}
+		// A pure trial's loop reviews its fixture (LEG-1088).
+		if err := placeReviewInTrial(ctx, c.engine.db, view.Run, &step); err != nil {
+			return ResolvedWorkflowStep{}, err
+		}
+		return step, nil
 	}
 	return ResolvedWorkflowStep{}, fmt.Errorf("run %s has no step %s", attempt.RunID, attempt.Path)
 }
@@ -628,6 +665,28 @@ func (c *ReviewRunCaller) openInline(ctx context.Context, step ResolvedWorkflowS
 	return err
 }
 
+// trialRepoOpen refuses a loop on a trial repository (TrialReviewRepo)
+// unless the run opening it is that pure trial's own and the repository is
+// exactly the one it names its fixture's with: any other run would review
+// the trial's fixture with a reviewer marked as the trial's, and write its
+// captured effects onto the trial's run.
+func (c *ReviewRunCaller) trialRepoOpen(ctx context.Context, step ResolvedWorkflowStep, repo string) error {
+	runID, _ := TrialReviewRun(repo)
+	if runID != step.RunID {
+		return reviewRefused(ReviewRefusalTrialRepo, "%s is the repository of run %s's pure trial: only that run reviews its fixture", repo, runID)
+	}
+	if trial, err := trialOfRun(ctx, c.engine.db, runID); err != nil || trial.Mode != store.TrialPure {
+		return reviewRefused(ReviewRefusalTrialRepo, "%s names a trial repository, and run %s is no pure trial", repo, runID)
+	}
+	switch _, err := c.engine.fixtures.of(ctx, repo); {
+	case errors.Is(err, errNotTrialRepoName):
+		return reviewRefused(ReviewRefusalTrialRepo, "%v", err)
+	case err != nil:
+		return reviewRefused(ReviewRefusalFixtureUnreadable, "the trial's review fixture cannot be read: %v", err)
+	}
+	return nil
+}
+
 // open checks the run can review the pull requests, makes the job clone at
 // their heads, and begins the loop: pass 1 starts on the tick. It returns
 // what it warns of. A refusal carries its code. GitHub work, so only the
@@ -638,19 +697,36 @@ func (c *ReviewRunCaller) open(ctx context.Context, step ResolvedWorkflowStep, i
 	if !cfg.Enabled {
 		return nil, reviewRefused(ReviewRefusalPassesOff, "review passes are off on this Legato: turn on review_passes, with a reviewer App credential, to run a review loop")
 	}
-	if c.opts.GitHub == nil || c.opts.Clones == nil {
+	_, trial := TrialReviewRun(repo)
+	if trial {
+		if err := c.trialRepoOpen(ctx, step, repo); err != nil {
+			return nil, err
+		}
+	}
+	// A pure trial's loop never calls GitHub, so it needs no reviewer App.
+	if (c.opts.GitHub == nil && !trial) || c.opts.Clones == nil {
 		return nil, reviewRefused(ReviewRefusalPassesOff, "review loops are not wired on this Legato")
 	}
+	in.applyVariant(step.Variant)
 	settings, err := c.settings(cfg, in)
 	if err != nil {
 		return nil, err
 	}
-	if err := c.opts.GitHub.Installed(ctx, repo); err != nil {
+	// The preset it freezes: an unknown or unusable one is refused before
+	// any GitHub or clone work.
+	preset, err := c.engine.openPreset(ctx, in.Preset)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.github(ctx, repo).Installed(ctx, repo); err != nil {
+		if trial {
+			return nil, reviewRefused(ReviewRefusalFixtureUnreadable, "the trial's review fixture cannot be read: %v", err)
+		}
 		return nil, &WorkflowStepError{Code: ReviewRefusalAppMissing, Err: ErrReviewAppMissing, Message: fmt.Sprintf("%v: Legato's reviewer App cannot read %s (%v). Either the App is not installed on the account, %s is not among the repositories the installation selects, or there is no such repository. Install the App on %s, or run the find-only review-pr workflow instead", ErrReviewAppMissing, repo, err, repo, repo)}
 	}
 	var prs []ReviewGitHubPR
 	for _, n := range in.numbers() {
-		pr, state, err := c.opts.GitHub.PullRequest(ctx, repo, n)
+		pr, state, err := c.github(ctx, repo).PullRequest(ctx, repo, n)
 		if err != nil {
 			return nil, fmt.Errorf("reading pull request #%d of %s: %w", n, repo, err)
 		}
@@ -716,7 +792,7 @@ func (c *ReviewRunCaller) open(ctx context.Context, step ResolvedWorkflowStep, i
 		}
 	}
 	for _, p := range prs {
-		if err := c.opts.Clones.PullHead(ctx, repo, p.Number); err != nil {
+		if err := c.clones(ctx, repo).PullHead(ctx, repo, p.Number); err != nil {
 			return nil, fmt.Errorf("fetching the head of #%d: %w", p.Number, err)
 		}
 	}
@@ -726,7 +802,7 @@ func (c *ReviewRunCaller) open(ctx context.Context, step ResolvedWorkflowStep, i
 	// reviewer resets its clone before each pass and removes it at the
 	// end. Made for the reviewer slot of the card the reviewer runs on, no
 	// later agent of the card works in it.
-	clone, err := c.opts.Clones.JobClone(ctx, JobCloneRequest{ExecutionID: step.AttemptID, TaskID: card, Repo: repo, Ref: pr.HeadSHA,
+	clone, err := c.clones(ctx, repo).JobClone(ctx, JobCloneRequest{ExecutionID: step.AttemptID, TaskID: card, Repo: repo, Ref: pr.HeadSHA,
 		FreshBranch: local[number], Own: true, Slot: SlotReviewer})
 	if err != nil {
 		return nil, fmt.Errorf("cloning %s at the head of #%d: %w", repo, number, err)
@@ -756,6 +832,7 @@ func (c *ReviewRunCaller) open(ctx context.Context, step ResolvedWorkflowStep, i
 	}
 	open.Loop.MaxReentries, open.Loop.Ready, open.Loop.Steward = in.MaxReentries, in.Ready, in.Steward
 	open.Loop.Brief, open.Loop.HumanGate = in.Brief, in.HumanGate
+	open.Loop.FreezePreset(frozenReviewPreset(preset))
 	_, created, err := c.engine.Open(ctx, open)
 	if err == nil && !created {
 		err = fmt.Errorf("run %s's step %s has opened its review loop already", run.RunID, run.StepID)
@@ -763,6 +840,11 @@ func (c *ReviewRunCaller) open(ctx context.Context, step ResolvedWorkflowStep, i
 	if err != nil {
 		c.removeClone(ctx, &run)
 		return nil, err
+	}
+	// An eval's trial records the preset its loop runs (LEG-1086). The
+	// loop holds it too, so a failed write is only logged.
+	if err := c.engine.db.SetEvalTrialReviewPreset(ctx, step.RunID, preset.Name, preset.Digest()); err != nil {
+		log.Printf("review passes: recording run %s's review preset on its trial: %v", step.RunID, err)
 	}
 	return c.sameToolWarning(ctx, author, settings), nil
 }
@@ -815,7 +897,7 @@ func (c *ReviewRunCaller) adopt(ctx context.Context, step ResolvedWorkflowStep, 
 	if !c.engine.config().Enabled {
 		return errors.New("review passes are off on this Legato: turn on review_passes, with a reviewer App credential, to run a review loop")
 	}
-	if c.opts.GitHub == nil || c.opts.Clones == nil {
+	if _, trial := TrialReviewRun(run.Repo); (c.opts.GitHub == nil && !trial) || c.opts.Clones == nil {
 		return errors.New("review loops are not wired on this Legato")
 	}
 	for _, number := range run.numbers() {
@@ -828,7 +910,7 @@ func (c *ReviewRunCaller) adopt(ctx context.Context, step ResolvedWorkflowStep, 
 			return other
 		}
 	}
-	pr, state, err := c.opts.GitHub.PullRequest(ctx, run.Repo, run.PR)
+	pr, state, err := c.github(ctx, run.Repo).PullRequest(ctx, run.Repo, run.PR)
 	if err != nil {
 		return fmt.Errorf("reading pull request #%d of %s: %w", run.PR, run.Repo, err)
 	}
@@ -836,7 +918,7 @@ func (c *ReviewRunCaller) adopt(ctx context.Context, step ResolvedWorkflowStep, 
 		return fmt.Errorf("pull request #%d of %s is %s: a review loop needs an open pull request", run.PR, run.Repo, state)
 	}
 	for _, number := range run.numbers() {
-		if err := c.opts.Clones.PullHead(ctx, run.Repo, number); err != nil {
+		if err := c.clones(ctx, run.Repo).PullHead(ctx, run.Repo, number); err != nil {
 			return fmt.Errorf("fetching the head of #%d: %w", number, err)
 		}
 	}
@@ -848,7 +930,7 @@ func (c *ReviewRunCaller) adopt(ctx context.Context, step ResolvedWorkflowStep, 
 		return err
 	}
 	c.removeClone(ctx, run) // a failure that left it
-	clone, err := c.opts.Clones.JobClone(ctx, JobCloneRequest{ExecutionID: step.AttemptID, TaskID: run.SlotTask, Repo: run.Repo, Ref: pr.HeadSHA,
+	clone, err := c.clones(ctx, run.Repo).JobClone(ctx, JobCloneRequest{ExecutionID: step.AttemptID, TaskID: run.SlotTask, Repo: run.Repo, Ref: pr.HeadSHA,
 		FreshBranch: run.Branch, Own: true, Slot: SlotReviewer})
 	if err != nil {
 		return fmt.Errorf("cloning %s at the head of #%d: %w", run.Repo, run.PR, err)
@@ -890,7 +972,7 @@ func (s *ReviewPassService) holdForRetry(ctx context.Context, taskID string) err
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.opts.Agents != nil {
-		_ = s.opts.Agents.KillAgentInSlot(ctx, s.reviewerTask(ctx, taskID), SlotReviewer)
+		s.killReviewers(ctx, s.reviewerTask(ctx, taskID), taskID)
 	}
 	changed, err := s.db.HoldHandoffReviewForRetry(ctx, taskID, "the workflow step failed before the pass was posted", s.now())
 	if err != nil {
@@ -937,13 +1019,17 @@ func (c *ReviewRunCaller) settings(cfg ReviewPassConfig, in reviewOpenInput) (Re
 	if in.Reviewer != "" {
 		o.Agent, o.Tier, _ = strings.Cut(in.Reviewer, ":")
 	}
-	if o.MaxPasses == 0 && o.Agent == "" && in.Skill == "" {
+	if v := in.ReviewerVariant; v != nil {
+		// An eval's variant sets the reviewer, over the step's.
+		o.Agent, o.Tier, o.Model, o.Account = v.Agent, v.Tier, v.Model, v.Account
+	}
+	if o.MaxPasses == 0 && o.Agent == "" && o.Tier == "" && o.Model == "" && o.Account == "" && in.Skill == "" {
 		settings := cfg.Defaults
 		settings.ReviewerOverride = &ReviewPassOverride{}
 		return settings, nil
 	}
-	settings, err := c.engine.Override(o)
-	if err != nil && o.Agent != "" {
+	settings, err := c.engine.variantOverride(o)
+	if err != nil && (o.Agent != "" || o.Tier != "") {
 		message := err.Error()
 		if c.engine.opts.Advert != nil {
 			if advert := c.engine.opts.Advert(); advert != nil {
@@ -961,7 +1047,7 @@ func (c *ReviewRunCaller) settings(cfg ReviewPassConfig, in reviewOpenInput) (Re
 	}
 	if in.Skill != "" {
 		o.Skill = in.Skill
-		if settings, err = c.engine.Override(o); err != nil {
+		if settings, err = c.engine.variantOverride(o); err != nil {
 			return ReviewPassSettings{}, reviewRefused(ReviewRefusalSkillNotAdvertised, "%v", err)
 		}
 	}
@@ -995,10 +1081,17 @@ func (c *ReviewRunCaller) loopClosed(ctx context.Context, loop *store.ReviewLoop
 	if loop.OwnerKind != store.ReviewLoopOwnerRun || c.opts.Clones == nil {
 		return
 	}
-	c.removeClone(ctx, &reviewRun{Repo: loop.Repo, PR: loop.SubjectPR, CloneID: loop.CloneID})
+	c.removeClone(ctx, &reviewRun{Repo: loop.Repo, PR: loop.SubjectPR, CloneID: loop.CloneID, Dir: loop.CloneDir})
 }
 
 func (c *ReviewRunCaller) removeClone(ctx context.Context, run *reviewRun) {
+	if _, trial := TrialReviewRun(run.Repo); trial {
+		// A trial's reviewer clone has no row: its folder goes.
+		if err := removeTrialClone(c.opts.EvalScratch, run.Dir); err != nil {
+			log.Printf("review passes: removing the trial clone of %s#%d: %v", run.Repo, run.PR, err)
+		}
+		return
+	}
 	if run.CloneID == 0 {
 		return
 	}
@@ -1092,11 +1185,38 @@ func (c *ReviewRunCaller) Checkout(ctx context.Context, l ReviewLoop) (string, [
 		return "", nil, err
 	}
 	for i, pr := range open {
-		if err := c.opts.Clones.PullHead(ctx, run.Repo, pr.Number); err != nil {
+		if err := c.clones(ctx, run.Repo).PullHead(ctx, run.Repo, pr.Number); err != nil {
 			return "", nil, err
 		}
-		if err := c.opts.Clones.Reset(ctx, run.Dir, branches[pr.Number], pr.HeadSHA); err != nil {
+		if err := c.clones(ctx, run.Repo).Reset(ctx, run.Dir, branches[pr.Number], pr.HeadSHA); err != nil {
 			return "", nil, &ReviewCheckoutError{Err: err}
+		}
+		open[i].LocalBranch = branches[pr.Number]
+	}
+	return run.Dir, open, nil
+}
+
+// PreviewCheckout is Checkout for the scope preview (LEG-1078): the run's
+// clone and its pull requests still open, each named with its branch of
+// the clone, with every head fetched into the repository's cache (whose
+// objects the clone borrows) but no branch of the clone moved: a reviewer
+// may be reading it.
+func (c *ReviewRunCaller) PreviewCheckout(ctx context.Context, l ReviewLoop) (string, []ReviewGitHubPR, error) {
+	run, err := c.run(ctx, l.TaskID)
+	if err != nil {
+		return "", nil, &ReviewCheckoutError{Err: err}
+	}
+	branches := map[int]string{}
+	for _, p := range run.prs() {
+		branches[p.Number] = p.Branch
+	}
+	open, err := c.openRunPRs(ctx, run)
+	if err != nil {
+		return "", nil, err
+	}
+	for i, pr := range open {
+		if err := c.clones(ctx, run.Repo).PullHead(ctx, run.Repo, pr.Number); err != nil {
+			return "", nil, err
 		}
 		open[i].LocalBranch = branches[pr.Number]
 	}
@@ -1121,6 +1241,9 @@ func (c *ReviewRunCaller) AuthorDone(ctx context.Context, l ReviewLoop) bool {
 	run, err := c.run(ctx, l.TaskID)
 	if err != nil {
 		return false
+	}
+	if _, trial := TrialReviewRun(l.Repo); trial {
+		return c.trialAuthorDone(ctx, l, run)
 	}
 	c.noteAuthor(ctx, l.TaskID, run)
 	open, polls, watched, ok := c.roundPRs(ctx, l, run)
@@ -1204,8 +1327,8 @@ func (c *ReviewRunCaller) closedOutcome(ctx context.Context, taskID string) stri
 // layerState is where a loop's pull request stands: GitHub's answer now,
 // else the cache's (cached, nil for none), else the loop's record.
 func (c *ReviewRunCaller) layerState(ctx context.Context, repo string, layer store.ReviewLoopPR, cached *PRStatus) string {
-	if c.opts.GitHub != nil {
-		if _, read, err := c.opts.GitHub.PullRequest(ctx, repo, layer.Number); err == nil {
+	if gh := c.github(ctx, repo); gh != nil {
+		if _, read, err := gh.PullRequest(ctx, repo, layer.Number); err == nil {
 			return read
 		}
 	}
@@ -1339,7 +1462,7 @@ func (c *ReviewRunCaller) disputed(ctx context.Context, l ReviewLoop, run *revie
 		got, ok := watched[pr.Number]
 		if watched == nil {
 			var err error
-			if got, err = c.engine.opts.GitHub.PollComments(ctx, run.Repo, pr.Number, storePollPages{db: c.engine.db, taskID: l.TaskID, pr: pr.Number}); err != nil {
+			if got, err = c.engine.github(ctx, run.Repo).PollComments(ctx, run.Repo, pr.Number, storePollPages{db: c.engine.db, taskID: l.TaskID, pr: pr.Number}); err != nil {
 				return false
 			}
 		} else if !ok {
@@ -1657,7 +1780,7 @@ func (c *ReviewRunCaller) finish(ctx context.Context, taskID, outcome string) {
 	if outcome != ReviewOutcomeApproved && c.engine.opts.Agents != nil {
 		// Called inside a tick as well: stop the reviewer without the
 		// engine's lock.
-		_ = c.engine.opts.Agents.KillAgentInSlot(ctx, c.engine.reviewerTask(ctx, taskID), SlotReviewer)
+		c.engine.killReviewers(ctx, c.engine.reviewerTask(ctx, taskID), taskID)
 	}
 	// codeeval-ignore lost-errors/log-and-continue: the step completes with the outcome in its outputs; closeEnded closes a loop whose step ended on the next tick
 	if err := c.engine.endLoop(ctx, taskID, outcome); err != nil {
@@ -1909,6 +2032,15 @@ type ReviewRunDetails struct {
 	// newest first (review_reconcile.go).
 	AuthorAway *ReviewAuthorAway     `json:"author_away,omitempty"`
 	Fixes      []store.ReviewLoopFix `json:"fixes,omitempty"`
+	// Preset and PresetDigest are the review preset the loop froze, and
+	// Passes its passes, first first, each with its digest and whether it
+	// has a manifest and prompt to open (LEG-1076).
+	Preset       string         `json:"preset,omitempty"`
+	PresetDigest string         `json:"preset_digest,omitempty"`
+	Passes       []ShippingPass `json:"passes,omitempty"`
+	// ShadowReviews is how many shadow reviews ride the loop (LEG-1094):
+	// the run page reads them beside its passes only when there are some.
+	ShadowReviews int `json:"shadow_reviews,omitempty"`
 }
 
 // ReviewAuthorAway is since when a loop waits for its author to come back,

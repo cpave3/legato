@@ -4,7 +4,7 @@
 // rows; the runs shown and not counted; and a table by subject version.
 import type { ReactNode } from "react"
 import { Link } from "react-router-dom"
-import { MIN_N, UNKNOWN_TIER, shortDigest, type EvalScorecard, type ScorecardCell, type ScorecardMedian, type ScorecardRow, type ScorecardScorer, type ScorecardVersion } from "../../lib/evalScorecard"
+import { MIN_N, UNKNOWN_TIER, shortDigest, type EvalScorecard, type ScorecardCell, type ScorecardMedian, type ScorecardRow, type ScorecardScorer, type ScorecardShadowReviews, type ScorecardVersion } from "../../lib/evalScorecard"
 import { formatSeconds } from "../../lib/workflowView"
 import { cn } from "../../lib/utils"
 
@@ -117,6 +117,56 @@ export function CostTable({ card }: { card: EvalScorecard }) {
           <VariantHead row={row} />
           {costs.map(c => <Median key={c.id} id={c.id} median={row.cost[c.key]} show={c.show} />)}
         </tr>)}
+      </tbody>
+    </table>
+  </div>
+}
+
+const shadowLabels: [keyof ScorecardShadowReviews["counts"], string][] = [
+  ["confirmed_by_reviewer", "confirmed by the reviewer"], ["fixed_by_author", "fixed by the author"],
+  ["raised_by_person", "raised by a person"], ["unconfirmed", "unconfirmed"],
+]
+
+// Rate is a share with the counts it is of, or why there is none.
+function Rate({ rate, n, of, unit, none, id }: { rate: number | null; n: number; of: number; unit: string; none: string; id: string }) {
+  if (rate === null) return <td data-testid={id} className={cn(data, "text-xs text-lw-text-2")}>Not applicable: {none}</td>
+  return <td data-testid={id} className={cn(data, "font-lw-mono tabular-nums")}>
+    <div>{percent(rate)}</div>
+    <div className="font-lw text-xs text-lw-text-2">{n} of {of} {unit}</div>
+  </td>
+}
+
+// ShadowReviewTable is an eval of review-loop's shadow reviews (LEG-1093,
+// LEG-1094): a row per variant (each a review preset), what share of its
+// findings something confirmed, what share of the real loops' findings it
+// matched, and its findings by label. Fewer than MIN_N shadow reviews is
+// dimmed and said in words.
+export function ShadowReviewTable({ rows }: { rows: ScorecardShadowReviews[] }) {
+  return <div className={tableFrame}>
+    <table aria-label="Shadow reviews" className={table}>
+      <thead><tr>
+        <th scope="col" className={head}>Variant</th><th scope="col" className={head}>Confirmed</th>
+        <th scope="col" className={head}>Recall</th><th scope="col" className={head}>Shadow findings</th>
+      </tr></thead>
+      <tbody>
+        {rows.map(row => {
+          const c = row.counts
+          const found = c.confirmed_by_reviewer + c.fixed_by_author + c.raised_by_person + c.unconfirmed
+          return <tr key={row.variant} aria-label={row.variant} data-thin={row.thin ? "true" : undefined} className={row.thin ? "text-lw-text-2" : undefined}>
+            <th scope="row" className={cn(data, "min-w-44 font-normal")}>
+              <div className={row.thin ? "text-lw-text-2" : "text-lw-text"}>{row.variant}</div>
+              {row.preset && <div className="text-xs text-lw-text-2">preset {row.preset}</div>}
+              <div className="text-xs text-lw-text-2">{row.reviews} {row.reviews === 1 ? "shadow review" : "shadow reviews"}{row.thin ? `, fewer than ${MIN_N}` : ""}</div>
+            </th>
+            <Rate id="shadow-confirmed" rate={row.confirmed} n={found - c.unconfirmed} of={found} unit="findings" none="no shadow findings" />
+            <Rate id="shadow-recall" rate={row.recall} n={c.matched} of={c.matched + c.missed} unit="real findings" none="no real findings" />
+            <td data-testid="shadow-labels" className={cn(data, "text-xs")}>
+              <ul className="m-0 list-none p-0">
+                {shadowLabels.map(([key, words]) => <li key={key}><span className="font-lw-mono tabular-nums">{c[key]}</span> {words}</li>)}
+              </ul>
+            </td>
+          </tr>
+        })}
       </tbody>
     </table>
   </div>

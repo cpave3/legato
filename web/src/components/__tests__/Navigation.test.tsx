@@ -66,7 +66,7 @@ describe("the rail", () => {
     renderAt("/board")
 
     const names = within(rail()).getAllByRole("link").map((link) => link.textContent)
-    expect(names).toEqual(["Mission", "Agents", "Ensemble", "Board", "Review", "Shipping", "Plans", "Designs", "Workflows", "Macros", "Learning", "Reports", "Remote", "Audit", "Settings"])
+    expect(names).toEqual(["Mission", "Agents", "Ensemble", "Board", "Review", "Shipping", "Plans", "Designs", "Workflows", "Macros", "Knowledge", "Learning", "Reports", "Remote", "Audit", "Settings"])
     expect(within(rail()).getAllByRole("separator")).toHaveLength(3)
     expect(within(rail()).getByRole("link", { name: "Board" }).getAttribute("aria-current")).toBe("page")
   })
@@ -155,7 +155,7 @@ describe("the More sheet", () => {
     const queues = within(sheet).getByRole("group", { name: "Queues" })
     expect(within(queues).getAllByRole("link").map((link) => link.textContent)).toEqual(["Shipping", "Plans8", "Designs", "Learning2"])
     const tools = within(sheet).getByRole("group", { name: "Tools" })
-    expect(within(tools).getAllByRole("link").map((link) => link.textContent)).toEqual(["Workflows", "Macros", "Reports", "Remote", "Audit"])
+    expect(within(tools).getAllByRole("link").map((link) => link.textContent)).toEqual(["Workflows", "Macros", "Knowledge", "Reports", "Remote", "Audit"])
     expect(within(sheet).getByRole("link", { name: "Pair with QR code" }).getAttribute("href")).toBe("/settings?pair=qr")
     expect(within(sheet).getByRole("link", { name: "All settings" }).getAttribute("href")).toBe("/settings")
   })

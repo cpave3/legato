@@ -11,8 +11,14 @@
 //! the page cannot pass for it. The app answers with an event in the page.
 //!
 //! Where the app can record (see `voice`), the page is told so too, and its
-//! dictation asks the app to record in its place, as the Android app does: a
-//! page served over plain HTTP has no microphone of its own.
+//! microphone (web/src/lib/microphone.ts: dictation, the Reeve, a knowledge
+//! room's open mic) asks the app to record in its place, as the Android app
+//! does: a page served over plain HTTP has no microphone of its own, and
+//! WebKitGTK refuses `getUserMedia` to one served over HTTPS. The page can
+//! ask for a whole recording (`voice`, older pages' dictation) or a stream of
+//! frames (`voice-stream`, `voiceStream: 1`). The page is told the app is
+//! the desktop's (`app: "desktop"`), so it can say where to fix the
+//! microphone when it cannot start.
 //!
 //! The page is also told the app can pair its other servers as workers of
 //! the page's server (`workers: 1`, see `workers`): it asks for the list
@@ -33,6 +39,8 @@ pub enum PageMessage {
     Enroll,
     /// Start, stop or cancel a recording for the page's dictation.
     Voice(VoiceAction),
+    /// Start or stop streaming the microphone to the page.
+    VoiceStream(StreamAction),
     /// The app's other servers, which could be workers of the page's. id is
     /// the page's (a string or a number), given back as it came.
     WorkerCandidates { id: serde_json::Value },
@@ -53,18 +61,27 @@ pub enum VoiceAction {
     Cancel,
 }
 
+/// What the page asks of a stream of the microphone.
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub enum StreamAction {
+    Start,
+    Stop,
+}
+
 /// The script, run first in the page's top frame, that tells the page it
 /// runs in the app and turns what it posts into a `legato-desktop:` address.
-/// voice says whether the app records for the page.
+/// voice says whether the app records for the page; os names the system,
+/// so the page says where its microphone is allowed there.
 pub fn script(key: &str, voice: bool, origin: &str) -> String {
     let key = serde_json::to_string(key).expect("a string encodes");
     let origin = serde_json::to_string(origin).expect("origin encodes");
-    let voice = if voice { " voice: 1," } else { "" };
+    let voice = if voice { " voice: 1, voiceStream: 1," } else { "" };
+    let os = serde_json::to_string(std::env::consts::OS).expect("a string encodes");
     format!(
         r#"(() => {{
   if (window !== window.top || location.origin !== {origin}) return;
   const key = {key};
-  window.legatoShell = {{ approval: 1, enroll: 1, workers: 1, mcp: 1, theme: 2,{voice} key }};
+  window.legatoShell = {{ approval: 1, enroll: 1, workers: 1, mcp: 1, theme: 2,{voice} app: "desktop", os: {os}, key }};
   window.ReactNativeWebView = {{
     postMessage(text) {{
       let m;
@@ -78,6 +95,7 @@ pub fn script(key: &str, voice: bool, origin: &str) -> String {
       else if (kind === "theme" && id && ["server", "legato", "dracula", "ocular-light", "ocular-dark", "ocular-light-vivid", "ocular-dark-vivid"].includes(m.id)) ask("theme", id);
       else if (kind === "enroll") ask("enroll", "");
       else if (kind === "voice" && typeof m.action === "string") ask("voice", "&action=" + encodeURIComponent(m.action));
+      else if (kind === "voice-stream" && typeof m.action === "string") ask("voice-stream", "&action=" + encodeURIComponent(m.action));
       else if (kind === "workerCandidates" && wid) ask("workers", wid);
       else if (kind === "openWorkerPairing" && wid && typeof m.server === "string")
         ask("worker-pairing", wid + "&server=" + encodeURIComponent(m.server) + "&main=" + encodeURIComponent(typeof m.main === "string" ? m.main : ""));
@@ -108,6 +126,11 @@ pub fn read(url: &str, key: &str) -> Option<PageMessage> {
             Some("start") => Some(PageMessage::Voice(VoiceAction::Start)),
             Some("stop") => Some(PageMessage::Voice(VoiceAction::Stop)),
             Some("cancel") => Some(PageMessage::Voice(VoiceAction::Cancel)),
+            _ => None,
+        },
+        "voice-stream" => match param("action").as_deref() {
+            Some("start") => Some(PageMessage::VoiceStream(StreamAction::Start)),
+            Some("stop") => Some(PageMessage::VoiceStream(StreamAction::Stop)),
             _ => None,
         },
         "workers" => worker_id(param("id")?).map(|id| PageMessage::WorkerCandidates { id }),
@@ -181,6 +204,30 @@ pub fn voice_script(event: &VoiceEvent) -> String {
     format!(r#"(() => {{ try {{ window.dispatchEvent(new CustomEvent("legato:shell-voice", {{ detail: {detail} }})); }} catch (e) {{}} }})();"#)
 }
 
+/// What the page hears of a stream of its microphone, as the Android app
+/// tells it (mobile/.../ShellVoiceStream.kt).
+#[derive(Debug)]
+pub enum StreamEvent {
+    Started,
+    /// 16 kHz mono s16le samples.
+    Frame(Vec<u8>),
+    Stopped,
+    Error(String),
+}
+
+/// Hands the page a part of its stream: `legato:shell-voice` with {type, …},
+/// as web/src/lib/microphone.ts listens for it.
+pub fn stream_script(event: &StreamEvent) -> String {
+    use base64::Engine;
+    let detail = match event {
+        StreamEvent::Started => serde_json::json!({ "type": "stream-started" }),
+        StreamEvent::Frame(pcm) => serde_json::json!({ "type": "frame", "data": base64::engine::general_purpose::STANDARD.encode(pcm) }),
+        StreamEvent::Stopped => serde_json::json!({ "type": "stream-stopped" }),
+        StreamEvent::Error(message) => serde_json::json!({ "type": "error", "message": message }),
+    };
+    format!(r#"(() => {{ try {{ window.dispatchEvent(new CustomEvent("legato:shell-voice", {{ detail: {detail} }})); }} catch (e) {{}} }})();"#)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -209,7 +256,7 @@ console.log(JSON.stringify(heard));
         Some(serde_json::from_slice(&out.stdout).unwrap())
     }
 
-    // What web/src/hooks/useVoiceRecorder.ts listens for.
+    // What web/src/lib/microphone.ts listens for.
     #[test]
     fn the_page_hears_each_part_of_a_recording_as_the_web_ui_expects() {
         let events = [
@@ -223,6 +270,30 @@ console.log(JSON.stringify(heard));
             let Some(heard) = heard_in_node(&voice_script(&event)) else { return };
             assert_eq!(heard, [want]);
         }
+    }
+
+    // What web/src/lib/microphone.ts listens for.
+    #[test]
+    fn the_page_hears_each_part_of_a_stream_as_the_web_ui_expects() {
+        let events = [
+            (StreamEvent::Started, json!({ "type": "stream-started" })),
+            (StreamEvent::Frame(vec![0x01, 0x00, 0xff, 0x7f]), json!({ "type": "frame", "data": "AQD/fw==" })),
+            (StreamEvent::Stopped, json!({ "type": "stream-stopped" })),
+            (StreamEvent::Error("no \"parecord\" </script>".into()), json!({ "type": "error", "message": "no \"parecord\" </script>" })),
+        ];
+        for (event, want) in events {
+            let Some(heard) = heard_in_node(&stream_script(&event)) else { return };
+            assert_eq!(heard, [want]);
+        }
+    }
+
+    #[test]
+    fn the_page_asks_the_app_to_start_or_stop_a_stream_with_its_key() {
+        assert_eq!(read("legato-desktop://voice-stream?key=k1&action=start", "k1"), Some(PageMessage::VoiceStream(StreamAction::Start)));
+        assert_eq!(read("legato-desktop://voice-stream?key=k1&action=stop", "k1"), Some(PageMessage::VoiceStream(StreamAction::Stop)));
+        assert_eq!(read("legato-desktop://voice-stream?key=other&action=start", "k1"), None, "another key");
+        assert_eq!(read("legato-desktop://voice-stream?key=k1&action=cancel", "k1"), None, "something else");
+        assert_eq!(read("legato-desktop://voice-stream?key=k1", "k1"), None, "no action");
     }
 
     #[test]
@@ -284,9 +355,9 @@ console.log(JSON.stringify({{ sent, shell: window.legatoShell || null }}));
         assert!(out.status.success(), "node: {}", String::from_utf8_lossy(&out.stderr));
         let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
         if top && voice {
-            assert_eq!(v["shell"], json!({ "approval": 1, "enroll": 1, "workers": 1, "mcp": 1, "theme": 2, "voice": 1, "key": key }));
+            assert_eq!(v["shell"], json!({ "approval": 1, "enroll": 1, "workers": 1, "mcp": 1, "theme": 2, "voice": 1, "voiceStream": 1, "app": "desktop", "os": std::env::consts::OS, "key": key }));
         } else if top {
-            assert_eq!(v["shell"], json!({ "approval": 1, "enroll": 1, "workers": 1, "mcp": 1, "theme": 2, "key": key }), "not told it can record");
+            assert_eq!(v["shell"], json!({ "approval": 1, "enroll": 1, "workers": 1, "mcp": 1, "theme": 2, "app": "desktop", "os": std::env::consts::OS, "key": key }), "not told it can record");
         } else {
             assert!(v["shell"].is_null(), "a frame is not told");
         }
@@ -351,7 +422,7 @@ console.log(JSON.stringify(sent));
         assert_eq!(read(&sent[1], "k 1"), Some(PageMessage::Enroll));
     }
 
-    // What web/src/hooks/useVoiceRecorder.ts posts.
+    // What web/src/lib/microphone.ts posts.
     #[test]
     fn the_pages_script_turns_the_web_uis_recording_requests_into_addresses_the_app_reads() {
         let posts = [
@@ -360,10 +431,23 @@ console.log(JSON.stringify(sent));
             r#"{"legatoShell":"voice","key":"k 1","action":"cancel"}"#,
             r#"{"legatoShell":"voice","key":"wrong","action":"start"}"#,
             r#"{"legatoShell":"voice","key":"k 1"}"#,
+            r#"{"legatoShell":"voice-stream","key":"k 1","action":"start"}"#,
+            r#"{"legatoShell":"voice-stream","key":"k 1","action":"stop"}"#,
+            r#"{"legatoShell":"voice-stream","key":"wrong","action":"start"}"#,
         ];
         let Some(sent) = in_node("k 1", true, true, &posts) else { return };
         let read: Vec<_> = sent.iter().map(|s| read(s, "k 1")).collect();
-        assert_eq!(read, [Some(PageMessage::Voice(VoiceAction::Start)), Some(PageMessage::Voice(VoiceAction::Stop)), Some(PageMessage::Voice(VoiceAction::Cancel))], "{sent:?}");
+        assert_eq!(
+            read,
+            [
+                Some(PageMessage::Voice(VoiceAction::Start)),
+                Some(PageMessage::Voice(VoiceAction::Stop)),
+                Some(PageMessage::Voice(VoiceAction::Cancel)),
+                Some(PageMessage::VoiceStream(StreamAction::Start)),
+                Some(PageMessage::VoiceStream(StreamAction::Stop)),
+            ],
+            "{sent:?}"
+        );
     }
 
     #[test]

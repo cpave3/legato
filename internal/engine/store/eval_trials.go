@@ -6,6 +6,8 @@ import (
 	"errors"
 	"slices"
 	"time"
+
+	"github.com/jmoiron/sqlx"
 )
 
 // Eval trials (LEG-919, spec LEG-905 § Variants and rotate): one row per
@@ -14,6 +16,13 @@ import (
 // A trial's modes (EvalTrial.Mode): TrialShadow and TrialPure are a run's
 // trial modes too; a rotate trial is a real run.
 const EvalTrialRotate = "rotate"
+
+// EvalTrialReviewShadow is a shadow review (LEG-1091): a variant's review
+// of a real review loop, one shadow pass for each of its passes
+// (review_shadow_passes). It has no run: PrimaryRunID is the real loop's
+// run and ReviewLoopID the loop; it is applied once made, and its shadow
+// passes, not the trial, hold evals.max_concurrent places.
+const EvalTrialReviewShadow = "review_shadow"
 
 // A trial's states (EvalTrial.Status).
 const (
@@ -67,11 +76,30 @@ type EvalTrial struct {
 	// WaitingSinceMs is when a budget first held the pending trial
 	// (HoldEvalTrial); nil when none has.
 	WaitingSinceMs *int64 `db:"waiting_since_ms" json:"waiting_since_ms,omitempty"`
+	// ReviewPreset and ReviewPresetDigest are the review preset the
+	// trial's review loop opened with (SetEvalTrialReviewPreset, LEG-1086);
+	// "" when its run opened none.
+	ReviewPreset       string `db:"review_preset" json:"review_preset,omitempty"`
+	ReviewPresetDigest string `db:"review_preset_digest" json:"review_preset_digest,omitempty"`
+	// ReviewLoopID is the real review loop a shadow review rides along
+	// with (mode EvalTrialReviewShadow, LEG-1091); "" otherwise.
+	ReviewLoopID string `db:"review_loop_id" json:"review_loop_id,omitempty"`
+	// RunStatus is its run's status as ListEvalTrials read it ("" for no
+	// run): whether a trial with a run still runs.
+	RunStatus string `db:"run_status" json:"run_status,omitempty"`
+	// OverBudget: the eval's own trial and token caps do not hold this
+	// trial (a cell of `legato eval run --over-budget`, or one released
+	// with `legato eval release`).
+	OverBudget bool `db:"over_budget" json:"over_budget,omitempty"`
+	// Stage is a staged pure eval's cell's stage, "" for an eval without
+	// stages.
+	Stage string `db:"stage" json:"stage,omitempty"`
 }
 
 const evalTrialColumns = `id, eval_name, eval_json, eval_digest, mode, variant_name, variant_json, primary_run_id,
 	inputs_json, due_at, run_id, status, reason, created_ms, updated_ms,
-	case_name, repeat_n, definition_json, world_dir, world_task_id, waiting_since_ms`
+	case_name, repeat_n, definition_json, world_dir, world_task_id, waiting_since_ms,
+	review_preset, review_preset_digest, review_loop_id, over_budget, stage`
 
 // InsertEvalTrial records a trial; ErrEvalTrialExists when its eval already
 // has a shadow trial of the same primary run.
@@ -87,7 +115,8 @@ func (s *Store) InsertEvalTrial(ctx context.Context, trial EvalTrial) error {
 	result, err := s.db.NamedExecContext(ctx, `INSERT INTO eval_trials (`+evalTrialColumns+`)
 		VALUES (:id, :eval_name, :eval_json, :eval_digest, :mode, :variant_name, :variant_json, :primary_run_id,
 			:inputs_json, :due_at, :run_id, :status, :reason, :created_ms, :updated_ms,
-			:case_name, :repeat_n, :definition_json, :world_dir, :world_task_id, :waiting_since_ms)
+			:case_name, :repeat_n, :definition_json, :world_dir, :world_task_id, :waiting_since_ms,
+			:review_preset, :review_preset_digest, :review_loop_id, :over_budget, :stage)
 		ON CONFLICT DO NOTHING`, trial)
 	if err != nil {
 		return err
@@ -118,9 +147,11 @@ type EvalTrialFilter struct {
 	Limit    int
 }
 
-// ListEvalTrials lists trials, the newest first.
+// ListEvalTrials lists trials, the newest first, each with its run's
+// status.
 func (s *Store) ListEvalTrials(ctx context.Context, filter EvalTrialFilter) ([]EvalTrial, error) {
-	query := `SELECT ` + evalTrialColumns + ` FROM eval_trials WHERE (? = '' OR eval_name = ?) AND (? = '' OR status = ?)
+	query := `SELECT ` + evalTrialColumns + `, COALESCE((SELECT r.status FROM workflow_runs r WHERE r.id = eval_trials.run_id), '') AS run_status
+		FROM eval_trials WHERE (? = '' OR eval_name = ?) AND (? = '' OR status = ?)
 		ORDER BY created_ms DESC, id DESC`
 	args := []any{filter.EvalName, filter.EvalName, filter.Status, filter.Status}
 	if filter.Limit > 0 {
@@ -171,6 +202,24 @@ func (s *Store) SetEvalTrialStatus(ctx context.Context, id, status, reason strin
 	return err
 }
 
+// SetEvalTrialReviewPreset records the review preset, by name and digest,
+// that the run's review loop opened with on the trial whose run it is. A
+// run that is no trial's changes nothing.
+func (s *Store) SetEvalTrialReviewPreset(ctx context.Context, runID, name, digest string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE eval_trials SET review_preset = ?, review_preset_digest = ?, updated_ms = ?
+		WHERE run_id = ?`, name, digest, time.Now().UnixMilli(), runID)
+	return err
+}
+
+// SetEvalTrialReviewPresetOf records the review preset, by name and
+// digest, on a trial by its ID: a shadow review's, which has no run
+// (LEG-1091).
+func (s *Store) SetEvalTrialReviewPresetOf(ctx context.Context, id, name, digest string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE eval_trials SET review_preset = ?, review_preset_digest = ?, updated_ms = ?
+		WHERE id = ?`, name, digest, time.Now().UnixMilli(), id)
+	return err
+}
+
 // EvalTrialOfRun is the trial whose run it is; ErrNotFound for none.
 func (s *Store) EvalTrialOfRun(ctx context.Context, runID string) (EvalTrial, error) {
 	var trial EvalTrial
@@ -196,11 +245,14 @@ const runEnded = `('succeeded', 'failed', 'cancelled', 'stopped')`
 // ActiveEvalTrials counts the trials that hold a place: queued (pending
 // with no reason; one pending on a budget waits outside, LEG-920), or whose
 // run has not ended. A rotate trial holds none: its run is a real run, which
-// the eval did not add (LEG-925).
+// the eval did not add (LEG-925). A shadow review holds none itself (it has
+// no run); each of its shadow passes starting or reviewing holds one
+// (LEG-1091).
 func (s *Store) ActiveEvalTrials(ctx context.Context) (int, error) {
 	var n int
-	err := s.db.GetContext(ctx, &n, `SELECT COUNT(*) FROM eval_trials t WHERE t.mode <> 'rotate' AND ((t.status = 'pending' AND t.reason = '')
-		OR (t.status IN ('applied', 'mixed') AND EXISTS (SELECT 1 FROM workflow_runs r WHERE r.id = t.run_id AND r.status NOT IN `+runEnded+`)))`)
+	err := s.db.GetContext(ctx, &n, `SELECT (SELECT COUNT(*) FROM eval_trials t WHERE t.mode <> 'rotate' AND ((t.status = 'pending' AND t.reason = '')
+		OR (t.status IN ('applied', 'mixed') AND EXISTS (SELECT 1 FROM workflow_runs r WHERE r.id = t.run_id AND r.status NOT IN `+runEnded+`))))
+		+ `+reviewShadowPassesHolding)
 	return n, err
 }
 
@@ -306,7 +358,8 @@ func (s *Store) PickRotateEvalTrial(ctx context.Context, evalName, runID string,
 		if _, err := tx.NamedExecContext(ctx, `INSERT INTO eval_trials (`+evalTrialColumns+`)
 			VALUES (:id, :eval_name, :eval_json, :eval_digest, :mode, :variant_name, :variant_json, :primary_run_id,
 				:inputs_json, :due_at, :run_id, :status, :reason, :created_ms, :updated_ms,
-			:case_name, :repeat_n, :definition_json, :world_dir, :world_task_id, :waiting_since_ms)`, trial); err != nil {
+			:case_name, :repeat_n, :definition_json, :world_dir, :world_task_id, :waiting_since_ms,
+			:review_preset, :review_preset_digest, :review_loop_id, :over_budget, :stage)`, trial); err != nil {
 			return RotateEvalChoice{}, err
 		}
 	}
@@ -322,4 +375,81 @@ func (s *Store) PickRotateEvalTrial(ctx context.Context, evalName, runID string,
 		}
 	}
 	return choice, tx.Commit()
+}
+
+// SkipPendingEvalTrials skips an eval's trials whose run has not started,
+// with the reason given: every one of them, or only those named. A trial
+// whose run started meanwhile (SetEvalTrialRun) is left as it is. It
+// returns the trials it skipped, as they are now.
+func (s *Store) SkipPendingEvalTrials(ctx context.Context, evalName string, ids []string, reason string) ([]EvalTrial, error) {
+	query := `SELECT ` + evalTrialColumns + ` FROM eval_trials WHERE eval_name = ? AND status = 'pending' AND run_id IS NULL`
+	args := []any{evalName}
+	if len(ids) > 0 {
+		in, inArgs, err := sqlx.In(` AND id IN (?)`, ids)
+		if err != nil {
+			return nil, err
+		}
+		query += in
+		args = append(args, inArgs...)
+	}
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var pending []EvalTrial
+	if err := tx.SelectContext(ctx, &pending, tx.Rebind(query+` ORDER BY created_ms, id`), args...); err != nil {
+		return nil, err
+	}
+	if len(pending) == 0 {
+		return nil, nil
+	}
+	now := time.Now().UnixMilli()
+	for i := range pending {
+		if _, err := tx.ExecContext(ctx, `UPDATE eval_trials SET status = 'skipped', reason = ?, updated_ms = ?
+			WHERE id = ? AND status = 'pending' AND run_id IS NULL`, reason, now, pending[i].ID); err != nil {
+			return nil, err
+		}
+		pending[i].Status, pending[i].Reason, pending[i].UpdatedMs = EvalTrialSkipped, reason, now
+	}
+	return pending, tx.Commit()
+}
+
+// ReleaseEvalTrials marks an eval's pure trials that a budget's caps hold
+// over budget (their eval's own caps no longer hold them) and puts their
+// reason back to queued, so the starter asks again: those named, or every
+// one when none is named. Only a pending pure trial whose reason is one of
+// holdCodes is released: a shadow never waits, and another hold (a meter)
+// is not lifted by it. A trial whose run started meanwhile is left as it
+// is. It returns the trials it released, as they are now.
+func (s *Store) ReleaseEvalTrials(ctx context.Context, evalName string, ids []string, holdCodes []string, queued string) ([]EvalTrial, error) {
+	cond, condArgs := reasonsLike("reason", holdCodes)
+	query := `SELECT ` + evalTrialColumns + ` FROM eval_trials WHERE eval_name = ? AND mode = 'pure' AND status = 'pending' AND run_id IS NULL AND ` + cond
+	args := append([]any{evalName}, condArgs...)
+	if len(ids) > 0 {
+		in, inArgs, err := sqlx.In(` AND id IN (?)`, ids)
+		if err != nil {
+			return nil, err
+		}
+		query += in
+		args = append(args, inArgs...)
+	}
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var pending []EvalTrial
+	if err := tx.SelectContext(ctx, &pending, tx.Rebind(query+` ORDER BY created_ms, id`), args...); err != nil {
+		return nil, err
+	}
+	now := time.Now().UnixMilli()
+	for i := range pending {
+		if _, err := tx.ExecContext(ctx, `UPDATE eval_trials SET over_budget = 1, reason = ?, updated_ms = ?
+			WHERE id = ? AND status = 'pending' AND run_id IS NULL`, queued, now, pending[i].ID); err != nil {
+			return nil, err
+		}
+		pending[i].OverBudget, pending[i].Reason, pending[i].UpdatedMs = true, queued, now
+	}
+	return pending, tx.Commit()
 }

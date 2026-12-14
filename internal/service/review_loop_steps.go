@@ -62,6 +62,18 @@ const (
 	ReviewRefusalNotApprovedAtHeads = "not_approved_at_heads"
 	// ReviewRefusalReadyFailed: a layer GitHub would not mark ready.
 	ReviewRefusalReadyFailed = "ready_failed"
+	// ReviewRefusalUnknownPreset: the open step's preset, or
+	// review_passes.preset when it names none, is no review preset.
+	ReviewRefusalUnknownPreset = "unknown_preset"
+	// ReviewRefusalInvalidPreset: that review preset cannot be used.
+	ReviewRefusalInvalidPreset = "invalid_preset"
+	// ReviewRefusalTrialRepo: a trial repository (eval.<run>/<name>) named
+	// by a run other than that pure trial's own, or under another name
+	// than its fixture's (LEG-1088).
+	ReviewRefusalTrialRepo = "trial_repo_refused"
+	// ReviewRefusalFixtureUnreadable: a pure trial's review fixture cannot
+	// be read (LEG-1088).
+	ReviewRefusalFixtureUnreadable = "fixture_unreadable"
 )
 
 // ReviewOutcomeEnded is a loop the operator ended while its steward
@@ -116,6 +128,27 @@ type reviewOpenInput struct {
 	// review_passes.brief, the gate none, ready or merge.
 	Brief     bool
 	HumanGate string
+	// Preset is the review preset the loop freezes; "" for
+	// review_passes.preset.
+	Preset string
+	// ReviewerVariant is an eval variant's reviewer (its agent, tier,
+	// model and account), over Reviewer; nil for none (LEG-1086).
+	ReviewerVariant *ReviewPassOverride
+}
+
+// applyVariant puts an eval's variant on the loop it opens: its review
+// preset, and its agent, tier, model and account as the reviewer's
+// (LEG-1086). The baseline changes nothing.
+func (in *reviewOpenInput) applyVariant(v *RunVariant) {
+	if v == nil || v.Variant.IsBaseline() {
+		return
+	}
+	if v.Variant.ReviewPreset != "" {
+		in.Preset = v.Variant.ReviewPreset
+	}
+	if v.Variant.Agent != "" || v.Variant.Tier != "" || v.Variant.Model != "" || v.Variant.Account != "" {
+		in.ReviewerVariant = &ReviewPassOverride{Agent: v.Variant.Agent, Tier: v.Variant.Tier, Model: v.Variant.Model, Account: v.Variant.Account}
+	}
 }
 
 // numbers are the pull requests the subject names before its stack is
@@ -265,6 +298,8 @@ func parseReviewOpen(with map[string]any, instanceReentries int, briefDefault bo
 	in.Reviewer = strings.TrimSpace(in.Reviewer)
 	in.Skill, _ = with["skill"].(string)
 	in.Skill = strings.TrimSpace(in.Skill)
+	in.Preset, _ = with["preset"].(string)
+	in.Preset = strings.TrimSpace(in.Preset)
 	if in.Brief, in.HumanGate, err = parseBriefGate(with, briefDefault); err != nil {
 		return in, err
 	}
@@ -816,8 +851,8 @@ func (c *ReviewRunCaller) closeOutputs(ctx context.Context, rec *store.ReviewLoo
 	prs := []map[string]any{}
 	for _, layer := range layers {
 		state, draft := layer.State, layer.Draft
-		if c.opts.GitHub != nil {
-			if pr, read, err := c.opts.GitHub.PullRequest(ctx, rec.Repo, layer.Number); err == nil {
+		if gh := c.github(ctx, rec.Repo); gh != nil {
+			if pr, read, err := gh.PullRequest(ctx, rec.Repo, layer.Number); err == nil {
 				state, draft = read, pr.Draft
 			}
 		}
@@ -1082,6 +1117,11 @@ func (c *ReviewRunCaller) settleObservers(ctx context.Context, kind string) {
 // observe is an observer step's outputs once its loop got where it waits
 // for, nil while it has not.
 func (c *ReviewRunCaller) observe(ctx context.Context, kind string, step ResolvedWorkflowStep, rec *store.ReviewLoop) (map[string]any, error) {
+	if ended, err := c.endStuckTrial(ctx, rec); err != nil {
+		return nil, err
+	} else if ended != nil {
+		rec = ended
+	}
 	switch kind {
 	case ReviewPassStepType:
 		return c.observePass(ctx, step, rec)
@@ -1371,11 +1411,12 @@ func (c *ReviewRunCaller) markStackReady(ctx context.Context, rec *store.ReviewL
 	if err := c.briefNotWorked(ctx, rec); err != nil {
 		return nil, err
 	}
-	ready, ok := c.opts.GitHub.(ReviewReadyGitHub)
+	gh := c.github(ctx, rec.Repo)
+	ready, ok := gh.(ReviewReadyGitHub)
 	if !ok {
 		return nil, reviewRefused(ReviewRefusalReadyFailed, "this Legato cannot mark pull requests ready")
 	}
-	open, err := c.engine.approvedOpenLayers(ctx, rec, c.opts.GitHub)
+	open, err := c.engine.approvedOpenLayers(ctx, rec, gh)
 	if err != nil {
 		return nil, err
 	}

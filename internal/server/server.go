@@ -45,6 +45,7 @@ type Server struct {
 	restart               func()
 	routes                []string // every pattern the mux was given
 	settingsRegistry      SettingsRegistry
+	settingsExplainer     SettingsExplainer
 	reeve                 ReeveSessions
 	reeveWatches          ReeveWatches
 	sessionHistory        SessionHistory
@@ -96,9 +97,12 @@ type Server struct {
 	evalJudges            func() []service.JudgeTool
 	evalRescorer          EvalRescorer
 	evalRunner            EvalRunner
+	evalCanceller         EvalCanceller
+	evalReleaser          EvalReleaser
 	traces                TraceReader
 	evalScores            EvalScoreReader
 	humanScorer           HumanScorer
+	findingMarker         FindingMarker
 	evalScorecards        EvalScorecards
 	attention             *service.AttentionService
 	approvals             *service.ApprovalService
@@ -122,6 +126,7 @@ type Server struct {
 	repositoryGuidance    RepositoryGuidanceService
 	skills                SkillService
 	managedHooks          ManagedHookService
+	reviewPresets         ReviewPresets
 	plugins               PluginService
 	pluginMedia           *pluginMediaTokens
 	jobClones             JobCloneService
@@ -129,6 +134,9 @@ type Server struct {
 	taskStacks            TaskStackService
 	relatedAgents         RelatedAgentsService
 	reviewLoops           ReviewLoopLookup
+	reviewPassReader      ReviewPassReader
+	reviewShadowReader    ReviewShadowReader
+	reviewScope           ReviewScopePreviewer
 	// pages answers the browser extension's sidebar (LEG-795).
 	pages         PageService
 	shipping      ShippingSource
@@ -139,6 +147,9 @@ type Server struct {
 	preparing     preparingAgents
 	tints         TintService
 	knowledge     KnowledgeHealthSource
+	rooms         KnowledgeRoomService
+	roomPages     KnowledgePageSearch
+	roomHub       roomHub
 	themes        ThemePreferenceService
 	usage         SubscriptionUsageSource
 	// tokenUsage makes token usage reports; nil without one.
@@ -266,6 +277,14 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/settings", s.settingsHandler())
 	mux.HandleFunc("/api/settings/tint", s.tintHandler())
 	mux.HandleFunc("GET /api/knowledge/health", s.knowledgeHealthHandler())
+	mux.HandleFunc("GET /api/knowledge/pages", s.knowledgePagesHandler())
+	mux.HandleFunc("GET /api/knowledge/rooms", s.knowledgeRoomsListHandler())
+	mux.HandleFunc("POST /api/knowledge/rooms", s.knowledgeRoomOpenHandler())
+	mux.HandleFunc("GET /api/knowledge/rooms/{id}", s.knowledgeRoomHandler())
+	mux.HandleFunc("DELETE /api/knowledge/rooms/{id}", s.knowledgeRoomHandler())
+	mux.HandleFunc("GET /api/knowledge/rooms/{id}/socket", s.knowledgeRoomSocketHandler())
+	mux.HandleFunc("PUT /api/knowledge/rooms/{id}/agent", s.knowledgeRoomAgentHandler())
+	mux.HandleFunc("DELETE /api/knowledge/rooms/{id}/agent", s.knowledgeRoomAgentHandler())
 	mux.HandleFunc("POST /api/knowledge/sync/retry", s.knowledgeSyncRetryHandler())
 	mux.HandleFunc("POST /api/knowledge/ob/install", s.knowledgeObInstallHandler())
 	mux.HandleFunc("/api/settings/theme", s.themePreferenceHandler())
@@ -278,6 +297,8 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	s.routePlugins(mux)
 	mux.HandleFunc("GET /api/settings/managed-hooks", s.managedHooksHandler())
 	mux.HandleFunc("PUT /api/settings/managed-hooks/{name}", s.managedHookHandler())
+	mux.HandleFunc("GET /api/settings/review-presets", s.reviewPresetsHandler())
+	mux.HandleFunc("/api/settings/review-presets/{name}", s.reviewPresetHandler())
 	mux.HandleFunc("/api/settings/updates", s.updateModeHandler())
 	mux.HandleFunc("/api/updates", s.updatesHandler())
 	mux.HandleFunc("/api/usage", s.usageHandler())
@@ -290,6 +311,10 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/config/settings", s.configSettingsHandler())
 	mux.HandleFunc("/api/config/settings/{key}", s.configSettingHandler())
 	mux.HandleFunc("/api/config/lists", s.configListsHandler())
+	mux.HandleFunc("/api/config/search", s.configSearchHandler())
+	mux.HandleFunc("/api/config/describe", s.configDescribeHandler())
+	mux.HandleFunc("/api/config/check", s.configCheckHandler())
+	mux.HandleFunc("/api/config/explain", s.configExplainHandler())
 	mux.HandleFunc("/api/config/move", s.configMoveHandler())
 	mux.HandleFunc("/api/config/export", s.configExportHandler())
 	mux.HandleFunc("/api/config/import", s.configImportHandler())
@@ -328,6 +353,10 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/agents/{task_id}/dismiss", s.interruptedDismissHandler())
 	mux.HandleFunc("/api/review-engine", s.reviewEngineHandler())
 	mux.HandleFunc("/api/review-loops", s.reviewLoopsHandler())
+	mux.HandleFunc("/api/review-loops/{loop}/passes/{n}", s.reviewPassHandler())
+	mux.HandleFunc("GET /api/review-loops/{loop}/scope", s.reviewLoopScopeHandler())
+	mux.HandleFunc("GET /api/review-loops/{loop}/shadows", s.reviewShadowsHandler())
+	mux.HandleFunc("GET /api/review-scope", s.reviewScopeHandler())
 	mux.HandleFunc("/api/page", s.pageHandler())
 	mux.HandleFunc("/api/page-favorites", s.pageFavoritesHandler())
 	mux.HandleFunc("/api/page-favorites/{kind}", s.pageKindFavoritesHandler())
@@ -421,7 +450,10 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/evals/{name}", s.evalHandler())
 	mux.HandleFunc("/api/eval-judges", s.evalJudgesHandler())
 	mux.HandleFunc("/api/evals/{name}/rescore", s.evalRescoreHandler(false))
-	mux.HandleFunc("/api/evals/{name}/run", s.evalRunHandler())
+	mux.HandleFunc("/api/evals/{name}/run", s.evalRunHandler(false))
+	mux.HandleFunc("/api/evals/{name}/run/over-budget", s.evalRunHandler(true))
+	mux.HandleFunc("/api/evals/{name}/cancel", s.evalCancelHandler())
+	mux.HandleFunc("/api/evals/{name}/release", s.evalReleaseHandler())
 	mux.HandleFunc("/api/evals/{name}/rescore/preview", s.evalRescoreHandler(true))
 	mux.HandleFunc("/api/evals/{name}/scorecard", s.evalScorecardHandler())
 	mux.HandleFunc("/api/evals/{name}/trials", s.evalTrialsHandler())
@@ -445,6 +477,7 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/workflow-runs/{run_id}/trace", s.workflowRunTraceHandler())
 	mux.HandleFunc("/api/workflow-runs/{run_id}/scores", s.workflowRunScoresHandler())
 	mux.HandleFunc("PUT /api/workflow-runs/{run_id}/scores/human", s.workflowRunHumanScoreHandler())
+	mux.HandleFunc("PUT /api/workflow-runs/{run_id}/scores/findings", s.workflowRunFindingMarkHandler())
 	mux.HandleFunc("/api/workflow-runs/{run_id}/cancel", s.workflowCancelHandler())
 	mux.HandleFunc("/api/workflow-runs/{run_id}/resume-agent", s.workflowResumeAgentHandler())
 	mux.HandleFunc("/api/workflow-runs/{run_id}/steps/{step_id}/retry", s.workflowRetryHandler())
@@ -722,7 +755,7 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 		}
 
 		// WebSocket: token in query param.
-		if r.URL.Path == "/ws" || isTerminalPath(r.URL.Path) || r.URL.Path == voiceSessionPath {
+		if r.URL.Path == "/ws" || isTerminalPath(r.URL.Path) || r.URL.Path == voiceSessionPath || isRoomSocketPath(r.URL.Path) {
 			token := r.URL.Query().Get("token")
 			if subtle.ConstantTimeCompare([]byte(token), []byte(s.authToken)) == 1 {
 				next.ServeHTTP(w, r)

@@ -519,6 +519,14 @@ func TestMCPToolNamesListsEveryToolTheServerOffers(t *testing.T) {
 	for _, tool := range listed.Tools {
 		offered[tool.Name] = true
 	}
+	// The room tools are offered to an ordinary agent, never a reviewer.
+	plain := connectMCP(t, cli.MCPOptions{Store: s, TaskID: "task1", Knowledge: configuredKnowledge{}, Rooms: idleRooms{}})
+	if listed, err = plain.ListTools(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range listed.Tools {
+		offered[tool.Name] = true
+	}
 	// submit_brief is offered only to a review brief's briefer.
 	briefer := connectMCP(t, cli.MCPOptions{Store: s, TaskID: "task1", ExecutionID: seedBriefer(t, s, "task1"), Reviews: &recordingReviews{}})
 	if listed, err = briefer.ListTools(context.Background(), nil); err != nil {

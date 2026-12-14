@@ -40,7 +40,7 @@ func (s *ReviewPassService) mayWrite(ctx context.Context, l ReviewLoop, pass int
 		return false, endErr
 	}
 	if pass > 0 {
-		_ = s.opts.Agents.KillAgentInSlot(ctx, s.reviewerTask(ctx, l.TaskID), SlotReviewer)
+		s.killReviewers(ctx, s.reviewerTask(ctx, l.TaskID), l.TaskID)
 	}
 	log.Printf("review passes: %s: nothing more is posted: %v", l.TaskID, err)
 	if ended {

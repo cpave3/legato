@@ -3,10 +3,13 @@ package handofftest
 import (
 	"context"
 	"fmt"
-	"github.com/cpave3/legato/internal/engine/events"
+	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
+
+	"github.com/cpave3/legato/internal/engine/events"
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/store"
@@ -118,7 +121,7 @@ func newReviewRunsOn(w *Worker, engine *service.ReviewPassService) *ReviewRuns {
 	discover := &FakeDiscover{}
 	caller := service.NewReviewRunCaller(engine, service.ReviewRunOptions{
 		GitHub: w.ReviewGitHub, Clones: clones, Owners: service.NewOwnerLookupService(w.Store, w.Agents, ""), Discover: discover,
-		SummaryDir: filepath.Join(w.Dir, "review-summaries"),
+		SummaryDir: filepath.Join(w.Dir, "review-summaries"), EvalScratch: filepath.Join(w.Dir, "eval-scratch"),
 	})
 	caller.SetWorkflows(workflows)
 	step.Attach(caller)
@@ -224,7 +227,36 @@ type FakeRunClones struct {
 	checkout *FakeCheckout
 	removed  map[int64]bool
 	heads    []int
+	// scratch are the throwaway clones ScratchClone made (the review
+	// scope preview, LEG-1078), each a real temporary folder.
+	scratch []string
+	// Hold, when set, makes ScratchClone tell Entered and wait for Hold to
+	// close: a preview held in flight.
+	Hold, Entered chan struct{}
 }
+
+// ScratchClone makes a real temporary folder, as the repository cache's
+// throwaway clone does, and removes it when told.
+func (f *FakeRunClones) ScratchClone(_ context.Context, repo string) (string, func(), error) {
+	if f.Hold != nil {
+		f.Entered <- struct{}{}
+		<-f.Hold
+	}
+	tmp, err := os.MkdirTemp("", "legato-scratch-clone-")
+	if err != nil {
+		return "", nil, err
+	}
+	f.scratch = append(f.scratch, tmp)
+	_, name, _ := strings.Cut(repo, "/")
+	dir := filepath.Join(tmp, name)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		return "", nil, err
+	}
+	return dir, func() { _ = os.RemoveAll(tmp) }, nil
+}
+
+// Scratch are the throwaway clones' folders ScratchClone made.
+func (f *FakeRunClones) Scratch() []string { return append([]string(nil), f.scratch...) }
 
 func (f *FakeRunClones) PullHead(_ context.Context, _ string, number int) error {
 	f.heads = append(f.heads, number)

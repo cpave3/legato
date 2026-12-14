@@ -2614,10 +2614,20 @@
           }
         },
         "slot": {
-          "description": "With task: the card's named agent slot the agent runs in, such as triage, plan or review, beside the card's own agent, in a fresh clone of its own; main (the default) is the card's own agent, and reviewer is the review loop's",
+          "description": "With task: the card's named agent slot the agent runs in, such as triage, plan or review, beside the card's own agent, in a fresh clone of its own; main (the default) is the card's own agent, and reviewer and any slot starting reviewer- or review-shadow- are the review loop's",
           "not": {
-            "enum": [
-              "reviewer"
+            "anyOf": [
+              {
+                "enum": [
+                  "reviewer"
+                ]
+              },
+              {
+                "pattern": "^reviewer-"
+              },
+              {
+                "pattern": "^review-shadow-"
+              }
             ]
           },
           "pattern": "^[a-z][a-z0-9-]{0,31}$",
@@ -4233,6 +4243,17 @@
             "kind": "integer",
             "label": "Pull request number",
             "order": 2
+          }
+        },
+        "preset": {
+          "description": "The review preset the loop runs, frozen when it opens: nothing changes it while the loop is open; this Legato's review_passes.preset when empty",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "string",
+            "label": "Review preset",
+            "order": 14
           }
         },
         "prs": {

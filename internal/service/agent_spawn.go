@@ -318,7 +318,9 @@ func (s *agentSpawn) checkTrial() error {
 		return errors.New("a shadow's agent is started unattended: no one is asked anything for it")
 	case !opt.ReadOnlyCheckout || !opt.ThrowawayCheckout:
 		return errors.New("a shadow's agent works on a read-only, throwaway checkout: nothing it writes reaches the host")
-	case opt.SessionPolicy == "resume" || opt.ResumeSessionID != "":
+	case (opt.SessionPolicy == "resume" || opt.ResumeSessionID != "") && !IsShadowReviewerSlot(s.opt.Slot):
+		// A shadow reviewer resumes the conversation its own slot saved,
+		// which only shadow reviewers run in (LEG-1092).
 		return errors.New("a shadow's agent never resumes a conversation")
 	case s.isSwarm() || s.reeve:
 		return errors.New("a shadow's agent is neither a swarm's nor the Reeve")
@@ -589,7 +591,7 @@ func (s *agentSpawn) recordExecution(ctx context.Context) error {
 		SwarmID: opt.SwarmID, SwarmSubtaskID: opt.SubtaskID,
 		AgentKind: s.agentKind, Role: opt.Role, WorkingDir: s.workDir, StartedAt: time.Now().UTC(),
 		SubagentTelemetry: reportsSubagents(s.adapter), Label: strings.TrimSpace(opt.Label),
-		StartKind: string(recordedStart(s.taskID, opt.Start)), StartHead: startHead(s.workDir),
+		StartKind: string(recordedStart(s.taskID, opt.Start)), StartHead: startHead(s.workDir), Slot: s.slot,
 		LaunchTier: &tier, ToolVersion: s.toolVersion(ctx),
 	}
 	// A channel host reads an execution as soon as it is recorded.

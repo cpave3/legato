@@ -58,6 +58,10 @@ type EvalTrialCandidate struct {
 	Eval    workflowengine.LoadedEval
 	Primary store.WorkflowRun
 	Trial   store.EvalTrial
+	// Parts is how many trials it starts at once: a shadow pass of several
+	// review parts counts each (LEG-1100); 0 is one. Held is how many of
+	// them the eval's counts already hold (the shadow pass's own row).
+	Parts, Held int
 }
 
 // EvalTrialCheck is a pre-start check of a shadow trial: it returns the
@@ -155,8 +159,7 @@ func (s *EvalShadows) RunCreated(ctx context.Context, created WorkflowRunCreated
 	}
 	queued := false
 	for _, loaded := range s.opts.Evals(ctx) {
-		e := loaded.Eval
-		if !loaded.Valid || e == nil || e.Kind != workflowengine.EvalLive || e.Mode != workflowengine.EvalModeShadow || e.Subject.Workflow != primary.WorkflowName {
+		if !shadowsRuns(loaded, primary.WorkflowName) {
 			continue
 		}
 		made, err := s.queue(ctx, loaded, primary, created.RawInputs)
@@ -168,6 +171,16 @@ func (s *EvalShadows) RunCreated(ctx context.Context, created WorkflowRunCreated
 	if queued && s.opts.Queued != nil {
 		s.opts.Queued()
 	}
+}
+
+// shadowsRuns says an eval re-runs each run of a workflow as a shadow: a
+// valid live shadow eval of it. A review loop's eval rides along with each
+// real loop as shadow reviews instead (ReviewShadows, LEG-1091), never a
+// re-run of the whole workflow.
+func shadowsRuns(loaded workflowengine.LoadedEval, workflow string) bool {
+	e := loaded.Eval
+	return loaded.Valid && e != nil && e.Kind == workflowengine.EvalLive && e.Mode == workflowengine.EvalModeShadow &&
+		e.Subject.Workflow == workflow && !e.ReviewsLoop()
 }
 
 // queue records one eval's shadow trial of a primary: true when it is
@@ -238,14 +251,8 @@ func (s *EvalShadows) preStart(ctx context.Context, candidate EvalTrialCandidate
 	if active >= s.maxConcurrent(ctx) {
 		return EvalSkipMaxConcurrent
 	}
-	for _, check := range s.opts.PreStart {
-		skip, err := check(ctx, candidate)
-		if err != nil {
-			return EvalSkipCheckFailed + ": " + err.Error()
-		}
-		if skip != "" {
-			return skip
-		}
+	if skip := runTrialChecks(ctx, s.opts.PreStart, candidate); skip != "" {
+		return skip
 	}
 	// The engram copy is last: it is taken only for a trial that starts.
 	if s.opts.Engrams != nil {

@@ -28,6 +28,7 @@ import { SkillsSettings } from "../components/settings/SkillsSettings"
 import { PluginsSettings } from "../components/settings/PluginsSettings"
 import { ManagedHooksSettings } from "../components/settings/ManagedHooksSettings"
 import { CodeEvalSettings } from "../components/settings/CodeEvalSettings"
+import { ReviewPresetsSettings } from "../components/settings/ReviewPresetsSettings"
 import { MCPSettings } from "../components/settings/MCPSettings"
 import { ServerThemeSettings } from "../components/settings/ServerThemeSettings"
 import { MQTTSettings } from "../components/settings/MQTTSettings"
@@ -97,6 +98,7 @@ function pageCards({ baseUrl, registry, lists, settings, refetchSettings, refetc
     "job-clones": <ManagedClonesCard />,
     "skills": <SkillsSettings baseUrl={baseUrl} />,
     "managed-hooks": <ManagedHooksSettings baseUrl={baseUrl} />,
+    "review-presets": <ReviewPresetsSettings baseUrl={baseUrl} />,
     "plugins": <PluginsSettings baseUrl={baseUrl} />,
     "codeeval": <CodeEvalSettings baseUrl={baseUrl} />,
     "resources": <div id="list-resources"><ResourcesSettings baseUrl={baseUrl} /></div>,

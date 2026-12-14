@@ -39,7 +39,7 @@ const IPCKnowledgeChanged = "knowledge_changed"
 // tools, never a page: pages are not pushed into prompts.
 const KnowledgeGuidance = `## Knowledge
 
-This Legato has a knowledge base: pages shared with other agents and the operator, who reads them in Obsidian. Before you start, search it with knowledge_search for what is already written about your work, and read a page with knowledge_read. When you work out something worth keeping (how a part of the system fits together, how an outside API behaves, why an option was rejected), write it up with knowledge_create, or add to an existing page with knowledge_edit or knowledge_append. Pages are internal-public: never put secrets, tokens or credentials in them.`
+This Legato has a knowledge base: pages shared with other agents and the operator, who reads them in Obsidian. Before you start, search it with knowledge_search for what is already written about your work, and read a page with knowledge_read. When you work out something worth keeping (how a part of the system fits together, how an outside API behaves, why an option was rejected), write it up with knowledge_create, or add to an existing page with knowledge_edit or knowledge_append. To work on a page together with the operator (a plan, a PRD, a write-up to refine), show it with show_knowledge_page: they open it in a live room with you. Pages are internal-public: never put secrets, tokens or credentials in them.`
 
 // KnowledgeGuidanceFor is KnowledgeGuidance while k has a knowledge base
 // configured, else "": what a spawn adds to a launch prompt, read again at

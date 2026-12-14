@@ -74,6 +74,11 @@ func (e *ReviewSubmissionError) Error() string {
 // derives the verdict, and has the review posted. A submission from any
 // session but the pass's reviewer is refused.
 func (s *ReviewPassService) Submit(ctx context.Context, taskID, executionID string, sub ReviewSubmission) (ReviewSubmitResult, error) {
+	// A shadow reviewer's goes to its shadow pass, never to the real one
+	// (LEG-1092), and takes none of the real loop's lock.
+	if routed, result, err := s.routeShadowSubmission(ctx, executionID, sub); routed {
+		return result, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// The reviewer names the card it runs on: the loop's host task, or the
@@ -92,6 +97,9 @@ func (s *ReviewPassService) Submit(ctx context.Context, taskID, executionID stri
 	}
 	if pass.State != ReviewPassReviewing {
 		return ReviewSubmitResult{}, fmt.Errorf("pass %d already has its result", pass.Pass)
+	}
+	if slots := passPartSlots(ctx, s.db, taskID, pass.Pass); len(slots) > 0 {
+		return s.submitPart(ctx, taskID, executionID, loop, pass, sub)
 	}
 	if executionID == "" || (pass.ExecutionID != "" && pass.ExecutionID != executionID) {
 		return ReviewSubmitResult{}, ErrNotTheReviewer
@@ -114,8 +122,28 @@ func (s *ReviewPassService) Submit(ctx context.Context, taskID, executionID stri
 	if err != nil {
 		return ReviewSubmitResult{}, err
 	}
-	if problems := s.validate(ctx, pass, prs, earlier, sub); len(problems) > 0 {
+	problems, byRule, err := s.validate(ctx, l, pass, prs, earlier, sub)
+	if err != nil {
+		return ReviewSubmitResult{}, err
+	}
+	if len(problems) > 0 {
+		s.noteRefusal(ctx, *pass, byRule)
 		return ReviewSubmitResult{}, &ReviewSubmissionError{Problems: problems}
+	}
+	return s.accept(ctx, l, loop, pass, prs, sub, SlotReviewer)
+}
+
+// accept takes a pass's checked submission, its one reviewer's or its
+// parts' merged: the Finding post-processors run, a head that moved sets
+// it aside, and otherwise the verdict is derived and the review posted.
+// slot is the reviewer slot whose submission completed it.
+func (s *ReviewPassService) accept(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, pass *store.HandoffReviewPass, prs []store.HandoffReviewPR,
+	sub ReviewSubmission, slot string) (ReviewSubmitResult, error) {
+	taskID := l.TaskID
+	var repeated []ReviewRepeatedFinding
+	var err error
+	if sub.Findings, repeated, err = s.postProcessFindings(ctx, l, loop, pass, prs, sub.Findings); err != nil {
+		return ReviewSubmitResult{}, err
 	}
 	moved, err := s.headsMoved(ctx, pass, prs)
 	// codeeval-ignore lost-errors/log-and-continue: GitHub did not answer: mayWrite's check of the heads before posting decides
@@ -130,33 +158,21 @@ func (s *ReviewPassService) Submit(ctx context.Context, taskID, executionID stri
 		return ReviewSubmitResult{Message: "What you reviewed changed while you reviewed (" + moved + "), so Legato set this result aside and will review the new heads. You are done."}, nil
 	}
 
-	verdict := VerdictClean
+	verdict := submissionVerdict(sub)
 	var findings []store.HandoffReviewFinding
 	var ids []string
 	for _, f := range sub.Findings {
-		if f.Severity == SeverityBlocking {
-			verdict = VerdictChanges
-		}
-		body := strings.TrimSpace(f.Body)
-		if scenario := strings.TrimSpace(f.FailureScenario); scenario != "" {
-			body += "\n\n**Failure scenario:** " + scenario
-		}
-		if critical := strings.TrimSpace(f.Critical); critical != "" && f.Severity == SeverityBlocking {
-			body += "\n\n**Critical:** " + critical
-		}
-		finding := store.HandoffReviewFinding{ID: findingID(), TaskID: taskID, Pass: pass.Pass, PR: f.PR, Severity: f.Severity,
-			Title: strings.TrimSpace(f.Title), Body: body, Status: "open"}
-		if f.Place != nil {
-			finding.Path, finding.Line, finding.StartLine, finding.Side = f.Place.Path, f.Place.Line, f.Place.StartLine, sideOf(f.Place)
-		}
+		finding := storedFinding(taskID, pass.Pass, f)
 		findings = append(findings, finding)
 		ids = append(ids, finding.ID)
 	}
+	for _, r := range repeated {
+		finding := storedFinding(taskID, pass.Pass, r.Finding)
+		finding.Status, finding.Repeats = store.ReviewFindingRepeated, r.Repeats
+		findings = append(findings, finding)
+	}
 	var rulings []store.HandoffReviewRuling
 	for _, r := range sub.Rulings {
-		if r.Status == "open" {
-			verdict = VerdictChanges
-		}
 		rulings = append(rulings, store.HandoffReviewRuling{Finding: r.Finding, Status: r.Status, Ruling: strings.TrimSpace(r.Reason)})
 	}
 	pass.State, pass.Verdict, pass.Summary = ReviewPassSubmitted, verdict, strings.TrimSpace(sub.Summary)
@@ -165,7 +181,7 @@ func (s *ReviewPassService) Submit(ctx context.Context, taskID, executionID stri
 	if err := s.db.SubmitHandoffReviewPass(ctx, *pass, findings, rulings); err != nil {
 		return ReviewSubmitResult{}, err
 	}
-	publishMilestone(s.opts.Bus, events.WorkMilestonePayload{TaskID: s.reviewerTask(ctx, taskID), Slot: SlotReviewer,
+	publishMilestone(s.opts.Bus, events.WorkMilestonePayload{TaskID: s.reviewerTask(ctx, taskID), Slot: slot,
 		Stage: store.WorkStageFinished, Reason: fmt.Sprintf("pass %d submitted", pass.Pass)})
 	s.opts.Run(func() {
 		s.mu.Lock()
@@ -178,6 +194,24 @@ func (s *ReviewPassService) Submit(ctx context.Context, taskID, executionID stri
 		Message: fmt.Sprintf("Accepted: the verdict is %s. Legato posts the review to GitHub now. You are done; end your turn.", verdict)}, nil
 }
 
+// storedFinding is a submitted finding as the loop keeps it, open, with
+// its failure scenario and why it is critical in its body.
+func storedFinding(taskID string, pass int, f SubmittedFinding) store.HandoffReviewFinding {
+	body := strings.TrimSpace(f.Body)
+	if scenario := strings.TrimSpace(f.FailureScenario); scenario != "" {
+		body += "\n\n**Failure scenario:** " + scenario
+	}
+	if critical := strings.TrimSpace(f.Critical); critical != "" && f.Severity == SeverityBlocking {
+		body += "\n\n**Critical:** " + critical
+	}
+	finding := store.HandoffReviewFinding{ID: findingID(), TaskID: taskID, Pass: pass, PR: f.PR, Severity: f.Severity,
+		Title: strings.TrimSpace(f.Title), Body: body, Status: "open"}
+	if f.Place != nil {
+		finding.Path, finding.Line, finding.StartLine, finding.Side = f.Place.Path, f.Place.Line, f.Place.StartLine, sideOf(f.Place)
+	}
+	return finding
+}
+
 // openBlocking are the blocking findings of earlier passes still open: each
 // needs a ruling.
 func (s *ReviewPassService) openBlocking(ctx context.Context, taskID string, pass int) ([]store.HandoffReviewFinding, error) {
@@ -185,172 +219,95 @@ func (s *ReviewPassService) openBlocking(ctx context.Context, taskID string, pas
 	if err != nil {
 		return nil, err
 	}
+	return openBlockingAt(all, pass), nil
+}
+
+// openBlockingAt are the blocking findings of passes before pass that were
+// open when pass started: still open, or ruled by pass or a later one,
+// whose ruling is put back to open. Only a pass's accepted submission
+// rules, so for a real pass this is what is open now; a shadow pass of it
+// (LEG-1092), which reviews beside it, sees the same findings whichever
+// submits first, and never the real reviewer's rulings.
+func openBlockingAt(all []store.HandoffReviewFinding, pass int) []store.HandoffReviewFinding {
 	var out []store.HandoffReviewFinding
 	for _, f := range all {
-		if f.Pass < pass && f.Severity == SeverityBlocking && f.Status == "open" {
+		if f.Pass >= pass || f.Severity != SeverityBlocking {
+			continue
+		}
+		if f.Status != "open" && f.RuledPass >= pass {
+			f.Status, f.RuledPass, f.Ruling = "open", 0, ""
+		}
+		if f.Status == "open" {
 			out = append(out, f)
 		}
 	}
-	return out, nil
+	return out
 }
 
-// validate lists what is wrong with a submission.
-func (s *ReviewPassService) validate(ctx context.Context, pass *store.HandoffReviewPass, prs []store.HandoffReviewPR, earlier []store.HandoffReviewFinding, sub ReviewSubmission) []string {
-	var problems []string
-	if strings.TrimSpace(sub.Summary) == "" {
-		problems = append(problems, "summary is empty")
-	}
-	heads := map[int]string{}
-	for _, pr := range prs {
-		heads[pr.Number] = pr.HeadSHA
-	}
-	nowhere := map[int]bool{} // findings whose place is no place at the head
-	for i, f := range sub.Findings {
-		label := fmt.Sprintf("findings[%d]", i)
-		head, ok := heads[f.PR]
-		if !ok {
-			problems = append(problems, fmt.Sprintf("%s: pr %d is not a pull request of this review", label, f.PR))
-			continue
-		}
-		if f.Severity != SeverityBlocking && f.Severity != SeverityNit {
-			problems = append(problems, fmt.Sprintf("%s: severity is blocking or nit, not %q", label, f.Severity))
-		}
-		if strings.TrimSpace(f.Title) == "" || strings.TrimSpace(f.Body) == "" {
-			problems = append(problems, label+": title and body are required")
-		}
-		if f.Severity == SeverityBlocking && strings.TrimSpace(f.FailureScenario) == "" {
-			problems = append(problems, label+": a blocking finding needs a failure_scenario: what happens, and what goes wrong. Without one, make it a nit")
-		}
-		if p := f.Place; p != nil {
-			if p.Side != "" && p.Side != "RIGHT" && p.Side != "LEFT" {
-				problems = append(problems, fmt.Sprintf("%s: side is RIGHT or LEFT, not %q", label, p.Side))
-				nowhere[i] = true
-				continue
-			}
-			if p.Path == "" || p.Line <= 0 || (p.StartLine > 0 && p.StartLine > p.Line) {
-				problems = append(problems, label+": a place needs a path and a line (and a start_line no later than line)")
-				nowhere[i] = true
-				continue
-			}
-			if p.Side == "LEFT" {
-				continue // a deleted line: the base has it, not the head
-			}
-			lines, exists, err := s.opts.Checkout.Lines(ctx, pass.Checkout, head, p.Path)
-			switch {
-			case err != nil:
-				problems = append(problems, fmt.Sprintf("%s: reading %s: %v", label, p.Path, err))
-				nowhere[i] = true
-			case !exists:
-				problems = append(problems, fmt.Sprintf("%s: %s does not exist at %s, the head of #%d", label, p.Path, short(head), f.PR))
-				nowhere[i] = true
-			case p.Line > lines:
-				problems = append(problems, fmt.Sprintf("%s: %s has %d lines at %s, not %d", label, p.Path, lines, short(head), p.Line))
-				nowhere[i] = true
-			}
-		}
-	}
-	problems = append(problems, s.outsideChanges(ctx, pass, prs, sub, nowhere)...)
-	need := map[string]bool{}
-	for _, f := range earlier {
-		need[f.ID] = true
-	}
-	for i, r := range sub.Rulings {
-		if !need[r.Finding] {
-			problems = append(problems, fmt.Sprintf("rulings[%d]: %q is not an open blocking finding of an earlier pass", i, r.Finding))
-			continue
-		}
-		if r.Status != "resolved" && r.Status != "open" {
-			problems = append(problems, fmt.Sprintf("rulings[%d]: status is resolved or open, not %q", i, r.Status))
-		}
-		if strings.TrimSpace(r.Reason) == "" {
-			switch r.Status {
-			case "open":
-				problems = append(problems, fmt.Sprintf("rulings[%d]: an open ruling needs a reason: say why %s is not fixed", i, r.Finding))
-			case "resolved":
-				problems = append(problems, fmt.Sprintf("rulings[%d]: a resolved ruling needs a reason: say how %s was fixed, or why you accept the author's answer", i, r.Finding))
-			}
-		}
-		delete(need, r.Finding)
-	}
-	for _, f := range earlier {
-		if need[f.ID] {
-			problems = append(problems, fmt.Sprintf("no ruling on %s (%q): rule on every earlier blocking finding", f.ID, f.Title))
-		}
-	}
-	return problems
-}
-
-// outsideChanges lists a later pass's new blocking findings that are not
-// critical and not on lines both changed since the last posted pass and in
-// the pull request's own diff at its head (D3): after a rebase, what
-// changed since includes the base's lines, which are not the pull
-// request's. A pull request the last posted pass did not review is new in
-// full: its own diff alone. A pass with no posted pass before it reviews
-// in full. What cannot be read (a diff, GitHub) holds no finding to it. A
-// finding in nowhere, whose place is already refused, is not checked.
-func (s *ReviewPassService) outsideChanges(ctx context.Context, pass *store.HandoffReviewPass, prs []store.HandoffReviewPR, sub ReviewSubmission, nowhere map[int]bool) []string {
-	since, err := s.lastPostedPass(ctx, pass.TaskID, pass.Pass)
-	if err != nil || since == 0 {
-		return nil
-	}
-	previous, err := s.db.ListHandoffReviewPRs(ctx, pass.TaskID, since)
+// validate lists what is wrong with a submission: the problems of the
+// loop's frozen preset's Submission rules, combined, and those of each
+// rule that found any, for the pass's manifest.
+func (s *ReviewPassService) validate(ctx context.Context, l ReviewLoop, pass *store.HandoffReviewPass, prs []store.HandoffReviewPR, earlier []store.HandoffReviewFinding, sub ReviewSubmission) ([]string, []ReviewManifestRule, error) {
+	preset, err := s.loopPreset(ctx, pass.TaskID)
 	if err != nil {
-		return nil
+		return nil, nil, err
 	}
-	before, layers := map[int]string{}, map[int]store.HandoffReviewPR{}
-	for _, pr := range previous {
-		before[pr.Number] = pr.HeadSHA
-	}
-	for _, pr := range prs {
-		layers[pr.Number] = pr
-	}
-	type held struct{ changed, own map[string][][2]int }
-	read := map[int]*held{}
-	var problems []string
-	for i, f := range sub.Findings {
-		if _, ok := layers[f.PR]; !ok || nowhere[i] || f.Severity != SeverityBlocking || strings.TrimSpace(f.Critical) != "" {
-			continue
-		}
-		h := read[f.PR]
-		if h == nil {
-			h = &held{}
-			layer := layers[f.PR]
-			if from, reviewed := before[f.PR]; reviewed {
-				if h.changed, err = s.opts.Checkout.Changed(ctx, pass.Checkout, from, layer.HeadSHA); err != nil {
-					log.Printf("review passes: what changed in #%d since pass %d: %v", f.PR, since, err)
-					h.changed = nil // unknown: the finding is not held to it
-				}
-			}
-			if h.own, err = s.opts.GitHub.PullDiff(ctx, layer.Repo, f.PR); err != nil {
-				log.Printf("review passes: the diff of #%d: %v", f.PR, err)
-				h.own = nil
-			}
-			read[f.PR] = h
-		}
-		if h.changed == nil && h.own == nil || onHeldLines(f.Place, h.changed, h.own) {
-			continue
-		}
-		problems = append(problems, fmt.Sprintf("findings[%d]: pass %d reviews what changed since pass %d in the pull request's own diff, and this blocking finding is not on those lines "+
-			"(after a rebase, lines that came from the base are not the pull request's). Make it a nit (a follow-up), or give critical: why it cannot wait for another change", i, pass.Pass, since))
-	}
-	return problems
+	return s.validateWith(ctx, preset, l, pass, prs, earlier, sub)
 }
 
-// lastPostedPass is the last pass before pass whose review was posted; 0
-// when none was. A pass the reviewer was unable to do, or one discarded,
-// moves no baseline.
-func (s *ReviewPassService) lastPostedPass(ctx context.Context, taskID string, pass int) (int, error) {
-	passes, err := s.db.ListHandoffReviewPasses(ctx, taskID)
+// validateWith is validate under a given preset: a shadow pass's
+// (LEG-1092), or the loop's.
+func (s *ReviewPassService) validateWith(ctx context.Context, preset ResolvedReviewPreset, l ReviewLoop, pass *store.HandoffReviewPass, prs []store.HandoffReviewPR,
+	earlier []store.HandoffReviewFinding, sub ReviewSubmission) ([]string, []ReviewManifestRule, error) {
+	rules, err := reviewSubmissionRulesOf(preset)
 	if err != nil {
-		return 0, err
+		return nil, nil, err
 	}
-	last := 0
-	for _, p := range passes {
-		if p.Pass < pass && p.State == ReviewPassPosted && p.Pass > last {
-			last = p.Pass
+	baseline, layers := s.submissionBaseline(ctx, pass)
+	// The rules read no reviewer settings, so they are not given them.
+	in := ReviewSubmissionInput{
+		ReviewStageInput: ReviewStageInput{Loop: l, Pass: pass.Pass, Layers: prs, Checkout: s.opts.Checkout, Dir: pass.Checkout},
+		Record:           *pass, Earlier: earlier, Baseline: baseline, BaselineLayers: layers, Diffs: s.github(ctx, l.Repo), Submission: sub,
+	}
+	problems, reports, err := checkReviewSubmission(ctx, rules, in)
+	if err != nil {
+		return nil, nil, err
+	}
+	names := preset.Modules(ReviewSubmissionRulesStage)
+	var byRule []ReviewManifestRule
+	for i, report := range reports {
+		if len(report.Problems) == 0 {
+			continue
 		}
+		rule := ReviewManifestRule{Module: names[i].Name}
+		for _, p := range report.Problems {
+			rule.Problems = append(rule.Problems, p.Text)
+		}
+		byRule = append(byRule, rule)
 	}
-	return last, nil
+	return problems, byRule, nil
+}
+
+// submissionBaseline is what a later pass's submission is checked since:
+// what the pass reviews since (reviewedSince: its recorded baseline, none
+// when it was widened) with the heads the baseline pinned. None when
+// there is none, or it cannot be read: what cannot be read holds no
+// finding to it.
+func (s *ReviewPassService) submissionBaseline(ctx context.Context, pass *store.HandoffReviewPass) (ReviewBaseline, []store.HandoffReviewPR) {
+	var passes []store.HandoffReviewPass
+	if pass.BaselinePass == nil {
+		// codeeval-ignore lost-errors/fallback: a pass from before whose loop cannot be read is held to no baseline, as before
+		passes, _ = s.db.ListHandoffReviewPasses(ctx, pass.TaskID)
+	}
+	since, _ := reviewedSince(*pass, passes)
+	if since.Pass == 0 {
+		return ReviewBaseline{}, nil
+	}
+	layers, err := s.db.ListHandoffReviewPRs(ctx, pass.TaskID, since.Pass)
+	if err != nil {
+		return ReviewBaseline{}, nil
+	}
+	return since, layers
 }
 
 // onHeldLines says whether a place has a line in both sets of changed
@@ -401,7 +358,7 @@ func (s *ReviewPassService) headsMoved(ctx context.Context, pass *store.HandoffR
 	}
 	var why []string
 	for _, pr := range layers {
-		now, _, err := s.opts.GitHub.PullRequest(ctx, pr.Repo, pr.Number)
+		now, _, err := s.github(ctx, pr.Repo).PullRequest(ctx, pr.Repo, pr.Number)
 		if err != nil {
 			return "", fmt.Errorf("reading the head of #%d: %w", pr.Number, err)
 		}
@@ -449,7 +406,7 @@ func (s *ReviewPassService) moved(ctx context.Context, pass *store.HandoffReview
 // same pass is pinned again at the new heads once the author is idle, so
 // pushes made by then fold into it.
 func (s *ReviewPassService) discard(ctx context.Context, loop *store.HandoffReview, pass store.HandoffReviewPass, why string) error {
-	_ = s.opts.Agents.KillAgentInSlot(ctx, s.reviewerTask(ctx, loop.TaskID), SlotReviewer)
+	s.killReviewers(ctx, s.reviewerTask(ctx, loop.TaskID), loop.TaskID)
 	pass.State, pass.Reason, pass.EndedAt = ReviewPassDiscarded, why, s.now()
 	before := *loop
 	if loop.Pass == pass.Pass {
@@ -487,6 +444,10 @@ func (s *ReviewPassService) post(ctx context.Context, taskID string) error {
 		return err
 	}
 	prs, err := s.db.ListHandoffReviewPRs(ctx, taskID, pass.Pass)
+	if err != nil {
+		return err
+	}
+	publisher, err := s.publisher(ctx, l, pass, prs, reviewer)
 	if err != nil {
 		return err
 	}
@@ -537,7 +498,7 @@ func (s *ReviewPassService) post(ctx context.Context, taskID string) error {
 				waiting = append(waiting, layer)
 				continue
 			}
-			found, ok, err := s.opts.GitHub.FindReview(ctx, layer.post)
+			found, ok, err := publisher.find(ctx, layer.post)
 			if err != nil {
 				return s.postFailed(ctx, l, loop, pass, layers, err)
 			}
@@ -576,7 +537,7 @@ func (s *ReviewPassService) post(ctx context.Context, taskID string) error {
 			}
 			continue
 		}
-		posted, err := s.opts.GitHub.PostReview(ctx, layer.post)
+		posted, err := publisher.publish(ctx, layer.post)
 		if err != nil {
 			var gh *GitHubError
 			if errors.As(err, &gh) && gh.Status < 500 {
@@ -599,7 +560,7 @@ func (s *ReviewPassService) post(ctx context.Context, taskID string) error {
 	if ok, err := s.mayWrite(ctx, l, pass.Pass); !ok {
 		return err
 	}
-	_ = s.opts.Agents.KillAgentInSlot(ctx, s.reviewerTask(ctx, taskID), SlotReviewer)
+	s.killReviewers(ctx, s.reviewerTask(ctx, taskID), taskID)
 	pass.State, pass.EndedAt, pass.Reason = ReviewPassPosted, s.now(), strings.Join(failures, "; ")
 	loop.Reason, loop.UpdatedAt = "", s.now()
 	stage := ReviewStageClean
@@ -686,7 +647,7 @@ func (s *ReviewPassService) layerPost(ctx context.Context, l ReviewLoop, loop *s
 		footer = carriedFooter(pass.Pass)
 	}
 	layer := layerPost{pr: pr, post: ReviewPost{Repo: pr.Repo, Number: pr.Number, CommitID: pr.HeadSHA, Event: event, Summary: summary,
-		Footer: footer, Marker: passReviewMarker(*pass, pr.Number)}}
+		BodyLines: passBodyLines(*pass, pr.Number), Footer: footer, Marker: passReviewMarker(*pass, pr.Number)}}
 	for _, f := range all {
 		switch {
 		case f.Pass == pass.Pass && f.PR == pr.Number:
@@ -725,7 +686,7 @@ func (s *ReviewPassService) posted(ctx context.Context, l ReviewLoop, pass *stor
 		if ok, err := s.mayWrite(ctx, l, pass.Pass); !ok {
 			return writeDropped(err)
 		}
-		if err := s.opts.GitHub.Reply(ctx, AsReviewer, pr.Repo, pr.Number, f.CommentID, rulingLine(f, pass.Pass), rulingMarker(*pass, f.ID)); err != nil {
+		if err := s.github(ctx, pr.Repo).Reply(ctx, AsReviewer, pr.Repo, pr.Number, f.CommentID, rulingLine(f, pass.Pass), rulingMarker(*pass, f.ID)); err != nil {
 			*failures = append(*failures, fmt.Sprintf("replying on %s: %v", f.ID, err))
 			continue
 		}
@@ -733,7 +694,7 @@ func (s *ReviewPassService) posted(ctx context.Context, l ReviewLoop, pass *stor
 			if ok, err := s.mayWrite(ctx, l, pass.Pass); !ok {
 				return writeDropped(err)
 			}
-			if err := s.opts.GitHub.ResolveThread(ctx, pr.Repo, pr.Number, f.CommentID); err != nil {
+			if err := s.github(ctx, pr.Repo).ResolveThread(ctx, pr.Repo, pr.Number, f.CommentID); err != nil {
 				*failures = append(*failures, fmt.Sprintf("resolving the thread of %s (left for a person): %v", f.ID, err))
 			}
 		}
@@ -770,7 +731,7 @@ func (s *ReviewPassService) postFailed(ctx context.Context, l ReviewLoop, loop *
 	if len(prs) == 0 {
 		prs = []string{"its pull requests' heads"} // every review found; the head check failed
 	}
-	_ = s.opts.Agents.KillAgentInSlot(ctx, s.reviewerTask(ctx, l.TaskID), SlotReviewer)
+	s.killReviewers(ctx, s.reviewerTask(ctx, l.TaskID), l.TaskID)
 	log.Printf("review passes: %s: pass %d not confirmed on GitHub after %d tries: %v", l.TaskID, pass.Pass, pass.PostAttempts, err)
 	return s.stuck(ctx, l, loop, fmt.Sprintf("GitHub did not confirm pass %d's review of %s after %d tries over %s (%v). Another pass looks for it on GitHub and posts only what is not there",
 		pass.Pass, strings.Join(prs, ", "), pass.PostAttempts, since.Round(time.Minute), err))
@@ -791,7 +752,7 @@ func (s *ReviewPassService) outsideAuthor(ctx context.Context, l ReviewLoop, pr 
 	if l.AuthorTaskID != "" {
 		return false, nil
 	}
-	now, _, err := s.opts.GitHub.PullRequest(ctx, pr.Repo, pr.Number)
+	now, _, err := s.github(ctx, pr.Repo).PullRequest(ctx, pr.Repo, pr.Number)
 	if err != nil {
 		return false, fmt.Errorf("reading the author of #%d: %w", pr.Number, err)
 	}

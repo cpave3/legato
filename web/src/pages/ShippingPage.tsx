@@ -160,8 +160,14 @@ function taskLink(loop: ShippingLoop): string {
   return `/board?highlight_task=${encodeURIComponent(loop.task?.id ?? "")}`
 }
 
+// presetChanged says a pass of the loop ran under another digest than its
+// baseline pass's: a Legato upgrade raised a module's version (LEG-1076).
+function presetChanged(loop: ShippingLoop): boolean {
+  return (loop.passes ?? []).some(pass => pass.preset_changed)
+}
+
 // Title is the task, its work item on Mission Control with the item's
-// state there, and the pull requests.
+// state there, the pull requests, and the review preset.
 function Title({ loop, muted }: { loop: ShippingLoop; muted?: boolean }) {
   const title = loop.task?.title || loop.task?.id || loop.repo
   return <>
@@ -174,6 +180,7 @@ function Title({ loop, muted }: { loop: ShippingLoop; muted?: boolean }) {
       <span className="break-all font-lw-mono">{loop.repo}</span>
       {loop.layers.map(layer => <a key={layer.number} href={layer.url} target="_blank" rel="noreferrer" title={layer.title} className="font-lw-mono text-lw-link underline">#{layer.number}</a>)}
       {loop.work && <span>· {stateText(loop.work)}</span>}
+      {loop.preset && <span>· Preset <span className="text-lw-text">{loop.preset}</span>{presetChanged(loop) && <span className="text-lw-needs"> (changed since an earlier pass)</span>}</span>}
     </p>
   </>
 }

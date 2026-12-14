@@ -88,14 +88,16 @@ func (s *Store) UsageOfExecutionIn(ctx context.Context, executionID string, from
 	return rows, err
 }
 
-// UsageRollupsOfAttempt is the daily rollups of the spans of a step attempt
-// (usage past the event retention), by model.
-func (s *Store) UsageRollupsOfAttempt(ctx context.Context, attemptID string) ([]ModelUsage, error) {
+// UsageRollupsOfAttempt is the daily rollups of an execution's spans of a
+// step attempt (usage past the event retention), by model. An attempt whose
+// reviewer was briefed again has spans of several executions; each reads
+// only its own.
+func (s *Store) UsageRollupsOfAttempt(ctx context.Context, attemptID, executionID string) ([]ModelUsage, error) {
 	var rows []ModelUsage
 	err := s.db.SelectContext(ctx, &rows, `SELECT r.model, SUM(r.requests) AS requests, SUM(r.unpriced) AS unpriced,
 			SUM(r.input_tokens) AS input_tokens, SUM(r.output_tokens) AS output_tokens, SUM(r.cache_read_tokens) AS cache_read_tokens,
 			SUM(r.cache_write_tokens) AS cache_write_tokens, SUM(r.cost_microusd) AS cost_microusd
-		FROM usage_rollups r JOIN usage_spans sp ON sp.id = r.span_id WHERE sp.attempt_id = ? GROUP BY r.model ORDER BY r.model`, attemptID)
+		FROM usage_rollups r JOIN usage_spans sp ON sp.id = r.span_id WHERE sp.attempt_id = ? AND sp.execution_id = ? GROUP BY r.model ORDER BY r.model`, attemptID, executionID)
 	return rows, err
 }
 
@@ -177,4 +179,46 @@ func (s *Store) countIn(ctx context.Context, query string, args ...any) (int64, 
 	var n int64
 	err := s.db.GetContext(ctx, &n, query, args...)
 	return n, err
+}
+
+// AttemptReviewer is a review pass's reviewer counted to a step attempt
+// (LEG-1089): its execution, and when its first usage span of the attempt
+// began.
+type AttemptReviewer struct {
+	ExecutionID string `db:"execution_id"`
+	StartedMS   int64  `db:"started_ms"`
+}
+
+// ReviewersOfAttempt are the executions whose reviewer usage spans (role
+// reviewer) a run's step attempt holds, the first begun first: a pass
+// step's reviewer, which the review engine starts and the step does not.
+func (s *Store) ReviewersOfAttempt(ctx context.Context, runID, attemptID string) ([]AttemptReviewer, error) {
+	var out []AttemptReviewer
+	err := s.db.SelectContext(ctx, &out, `SELECT execution_id, MIN(started_ms) AS started_ms FROM usage_spans
+		WHERE run_id = ? AND attempt_id = ? AND role = ? AND execution_id <> ''
+		GROUP BY execution_id ORDER BY started_ms, execution_id`, runID, attemptID, UsageRoleReviewer)
+	return out, err
+}
+
+// TokensOfExecutionsIn are the tokens of the executions' usage events
+// inside [fromMS, toMS), and whether any event was there: a reviewer's
+// tokens for one review pass (LEG-1094). Usage past the event retention is
+// not counted.
+func (s *Store) TokensOfExecutionsIn(ctx context.Context, executionIDs []string, fromMS, toMS int64) (tokens int64, reported bool, err error) {
+	if len(executionIDs) == 0 {
+		return 0, false, nil
+	}
+	query, args, err := sqlx.In(`SELECT COUNT(*) AS n, COALESCE(SUM(input_tokens + output_tokens + cache_read_tokens + cache_write_tokens), 0) AS tokens
+		FROM usage_events WHERE execution_id IN (?) AND at_ms >= ? AND at_ms < ?`, executionIDs, fromMS, toMS)
+	if err != nil {
+		return 0, false, err
+	}
+	var row struct {
+		N      int64 `db:"n"`
+		Tokens int64 `db:"tokens"`
+	}
+	if err := s.db.GetContext(ctx, &row, s.db.Rebind(query), args...); err != nil {
+		return 0, false, err
+	}
+	return row.Tokens, row.N > 0, nil
 }

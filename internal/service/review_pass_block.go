@@ -33,6 +33,12 @@ type ReviewLoopBlock struct {
 	// stays reviewing or waiting_for_reviewer, as a main that predates the
 	// field reads it.
 	WaitingOn string `json:"waiting_on,omitempty"`
+	// Preset and PresetDigest are the review preset the loop froze, by
+	// the name and digest of the instance that runs it (on a handoff, the
+	// worker's): what a main shows of what ran. A loop from before review
+	// presets reads as legato-v1. Empty from an older worker.
+	Preset       string `json:"preset,omitempty"`
+	PresetDigest string `json:"preset_digest,omitempty"`
 }
 
 // ReviewLink is a pull request's latest review by Legato.
@@ -207,7 +213,23 @@ func (s *ReviewPassService) reviewBlock(ctx context.Context, taskID string, loop
 		}
 	}
 	block.Links = s.latestReviews(ctx, taskID, loop.Pass)
+	block.Preset, block.PresetDigest = s.frozenPresetOf(ctx, taskID)
 	return block
+}
+
+// frozenPresetOf is the name and digest of the review preset the loop
+// taskID hosts froze: legato-v1's for one from before review presets,
+// none when its record cannot be read.
+func (s *ReviewPassService) frozenPresetOf(ctx context.Context, taskID string) (string, string) {
+	l, err := s.db.CurrentReviewLoop(ctx, taskID)
+	if err != nil || l == nil {
+		return "", ""
+	}
+	if frozen, ok := l.FrozenPreset(); ok {
+		return frozen.Name, frozen.Digest
+	}
+	v1 := legatoV1Resolved()
+	return v1.Name, v1.Digest()
 }
 
 // latestReviews are the latest Legato review of each pull request of a
@@ -265,7 +287,7 @@ func (s *ReviewPassService) StopReview(ctx context.Context, taskID string) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_ = s.opts.Agents.KillAgentInSlot(ctx, s.reviewerTask(ctx, taskID), SlotReviewer)
+	s.killReviewers(ctx, s.reviewerTask(ctx, taskID), taskID)
 	ended, err := end()
 	if err != nil {
 		log.Printf("review passes: ending the loop of %s: %v", taskID, err)

@@ -568,6 +568,11 @@ func (p *prTrackingService) adoptLegacyPR(ctx context.Context, taskID string, cc
 // readStatuses reads where pull requests of a repository stand and keeps
 // it.
 func (p *prTrackingService) readStatuses(ctx context.Context, repo string, numbers []int) error {
+	if _, trial := TrialReviewRun(repo); trial {
+		// A pure trial's pull requests are its fixture's stand-ins: GitHub
+		// has none of them, and reading one would fail every minute.
+		return nil
+	}
 	owner, name, ok := splitRepo(repo)
 	if !ok {
 		return fmt.Errorf("repository must be owner/name")

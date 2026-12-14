@@ -251,4 +251,29 @@ func TestTheEngineChecksSlotsByTheAgentServicesRules(t *testing.T) {
 	if !slices.Contains(workflowengine.ReservedSlots, SlotReviewer) {
 		t.Fatalf("reserved = %v", workflowengine.ReservedSlots)
 	}
+	for _, slot := range []string{reviewPartSlot(1, 2), reviewPartSlot(12, 12), ReviewShadowSlot("presets", "annotated"), ReviewShadowSlot("presets", "A.long_variant-name-past-the-limit")} {
+		if !workflowengine.ReservedSlot(slot) {
+			t.Errorf("a reviewer's slot %q is not reserved", slot)
+		}
+	}
+	for _, prefix := range workflowengine.ReservedSlotPrefixes {
+		if prefix == ReviewShadowSlotPrefix {
+			return
+		}
+	}
+	t.Errorf("the shadow reviewer's prefix %q is not reserved: %v", ReviewShadowSlotPrefix, workflowengine.ReservedSlotPrefixes)
+}
+
+// A step's slot that a review pass's reviewers take, or may come to take,
+// is refused when the step runs as when the file loads.
+func TestAnAgentRunStepMayNotTakeAReviewersSlot(t *testing.T) {
+	t.Parallel()
+	for _, slot := range []string{"reviewer", "reviewer-1", "reviewer-0", "reviewer-x", SlotBriefer, "review-shadow-x"} {
+		if _, err := stepAgentSlot(map[string]any{"slot": slot}, "LEG-7"); err == nil || !strings.Contains(err.Error(), "review loop's") {
+			t.Errorf("slot %q: err = %v", slot, err)
+		}
+	}
+	if slot, err := stepAgentSlot(map[string]any{"slot": "triage"}, "LEG-7"); err != nil || slot != "triage" {
+		t.Fatalf("triage: %q, %v", slot, err)
+	}
 }

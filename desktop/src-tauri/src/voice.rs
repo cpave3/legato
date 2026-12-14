@@ -207,18 +207,33 @@ pub fn level_of(samples: &[i16]) -> f64 {
 /// ms the main takes.
 pub const FRAME_SAMPLES: usize = RATE as usize / 20;
 
+/// Samples in a frame streamed to a page: 100 ms, as the Android app's.
+pub const PAGE_FRAME_SAMPLES: usize = RATE as usize / 10;
+
 /// Cuts the recorder's output, which comes in pieces of any size, into
-/// whole frames of FRAME_SAMPLES samples, keeping the rest for the next.
-#[derive(Default)]
+/// whole frames of FRAME_SAMPLES samples (or `Framer::of`'s), keeping the
+/// rest for the next.
 pub struct Framer {
     pending: Vec<u8>,
+    samples: usize,
+}
+
+impl Default for Framer {
+    fn default() -> Self {
+        Framer::of(FRAME_SAMPLES)
+    }
 }
 
 impl Framer {
+    /// A framer of frames of so many samples.
+    pub fn of(samples: usize) -> Framer {
+        Framer { pending: Vec::new(), samples }
+    }
+
     /// The whole frames the bytes complete, as s16le bytes.
     pub fn push(&mut self, bytes: &[u8]) -> Vec<Vec<u8>> {
         self.pending.extend_from_slice(bytes);
-        let size = FRAME_SAMPLES * 2;
+        let size = self.samples * 2;
         let whole = self.pending.len() / size * size;
         let rest = self.pending.split_off(whole);
         let frames = self.pending.chunks(size).map(<[u8]>::to_vec).collect();
@@ -392,6 +407,14 @@ mod tests {
         assert_eq!(framer.push(&[]).len(), 0);
         // 50 ms a frame.
         assert_eq!(FRAME_SAMPLES, 800);
+    }
+
+    #[test]
+    fn a_pages_framer_gives_frames_of_a_tenth_of_a_second() {
+        let mut framer = Framer::of(PAGE_FRAME_SAMPLES);
+        let frames = framer.push(&vec![0u8; PAGE_FRAME_SAMPLES * 2 * 3 - 1]);
+        assert_eq!(frames.len(), 2);
+        assert!(frames.iter().all(|f| f.len() == 3200));
     }
 
     #[test]

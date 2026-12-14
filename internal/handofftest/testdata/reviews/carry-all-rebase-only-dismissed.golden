@@ -1,0 +1,21 @@
+compared:
+- old head sha21, new head sha21-b, base main-2, old base ""
+- old head sha22, new head sha22-b, base sha21-b, old base "sha21"
+- old head sha23, new head sha23-b, base sha22-b, old base "sha22"
+agents started: 0
+loop: pass 2, phase clean
+pass 2: state posted, verdict "clean", reviewer ran false
+summary: Rebase only: range-diff empty. Every commit has the patch pass 1 approved, on a newer base, so its approval is carried to the new heads without a new review: #21 from sha21 to sha21-b; #22 from sha22 to sha22-b; #23 from sha23 to sha23-b.
+posted:
+- #21 APPROVE at sha21-b, 0 findings, rulings []
+  summary: Rebase only: range-diff empty. Every commit has the patch pass 1 approved, on a newer base, so its approval is carried to the new heads without a new review: #21 from sha21 to sha21-b; #22 from sha22 to sha22-b; #23 from sha23 to sha23-b.
+  footer: Review pass 2: pass 1's approval carried over a rebase only, posted by Legato. No reviewer ran.
+  marker: <loop>/pass-2/pr-21
+- #22 APPROVE at sha22-b, 0 findings, rulings []
+  summary: Rebase only: range-diff empty. Every commit has the patch pass 1 approved, on a newer base, so its approval is carried to the new heads without a new review: #21 from sha21 to sha21-b; #22 from sha22 to sha22-b; #23 from sha23 to sha23-b.
+  footer: Review pass 2: pass 1's approval carried over a rebase only, posted by Legato. No reviewer ran.
+  marker: <loop>/pass-2/pr-22
+- #23 APPROVE at sha23-b, 0 findings, rulings []
+  summary: Rebase only: range-diff empty. Every commit has the patch pass 1 approved, on a newer base, so its approval is carried to the new heads without a new review: #21 from sha21 to sha21-b; #22 from sha22 to sha22-b; #23 from sha23 to sha23-b.
+  footer: Review pass 2: pass 1's approval carried over a rebase only, posted by Legato. No reviewer ran.
+  marker: <loop>/pass-2/pr-23

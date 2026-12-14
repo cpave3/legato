@@ -20,16 +20,23 @@ import (
 
 // fakeFixtureRepos is the repository cache as a repo fixture uses it: a
 // clone at a ref fails until missing is false, and a fetch clears it when
-// fetchFinds is set. A clone it makes is a folder and a job_clones row.
+// fetchFinds is set (and calls onRefresh). A clone it makes is a folder and
+// a job_clones row; with cache set, a real job clone of that bare clone.
 type fakeFixtureRepos struct {
-	db         *store.Store
-	dataDir    string
-	mu         sync.Mutex
-	missing    bool
-	fetchFinds bool
-	clones     []JobCloneRequest
-	fetches    int
-	removed    []int64
+	db        *store.Store
+	dataDir   string
+	cache     string
+	onRefresh func()
+	// onFetchRef, when set, is what fetching one full ref into the cache
+	// does; fetchedRefs records each such fetch.
+	onFetchRef  func(ref string)
+	fetchedRefs []string
+	mu          sync.Mutex
+	missing     bool
+	fetchFinds  bool
+	clones      []JobCloneRequest
+	fetches     int
+	removed     []int64
 }
 
 func (f *fakeFixtureRepos) JobClone(ctx context.Context, req JobCloneRequest) (store.JobClone, error) {
@@ -40,7 +47,15 @@ func (f *fakeFixtureRepos) JobClone(ctx context.Context, req JobCloneRequest) (s
 		return store.JobClone{}, errors.New("checking out acme/widget: " + req.Ref + " is no branch, tag or commit of the repository")
 	}
 	dest := filepath.Join(f.dataDir, "jobs", req.ExecutionID, "widget")
-	if err := os.MkdirAll(dest, 0o700); err != nil {
+	if f.cache != "" {
+		if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
+			return store.JobClone{}, err
+		}
+		if _, err := (gitrepo.Runner{}).CloneJob(ctx, gitrepo.JobClone{Cache: f.cache, Origin: "https://github.com/acme/widget.git",
+			Dest: dest, Ref: req.Ref, NewBranch: req.FreshBranch}); err != nil {
+			return store.JobClone{}, err
+		}
+	} else if err := os.MkdirAll(dest, 0o700); err != nil {
 		return store.JobClone{}, err
 	}
 	clone := store.JobClone{ExecutionID: req.ExecutionID, TaskID: req.TaskID, Repo: req.Repo, Ref: req.Ref, Branch: req.FreshBranch,
@@ -54,11 +69,26 @@ func (f *fakeFixtureRepos) Refresh(context.Context, string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.fetches++
+	if f.onRefresh != nil {
+		f.onRefresh()
+	}
 	if f.fetchFinds {
 		f.missing = false
 	}
 	return "", nil
 }
+
+func (f *fakeFixtureRepos) FetchRef(_ context.Context, _ string, ref string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.fetchedRefs = append(f.fetchedRefs, ref)
+	if f.onFetchRef != nil {
+		f.onFetchRef(ref)
+	}
+	return nil
+}
+
+func (f *fakeFixtureRepos) CachePath(string) string { return f.cache }
 
 func (f *fakeFixtureRepos) RemoveJobClone(ctx context.Context, id int64) error {
 	f.mu.Lock()
@@ -294,8 +324,23 @@ func TestTearingDownAWorldLeavesNothingButTheOperatorsVault(t *testing.T) {
 		store.PlanRevision{ID: "pr-1", PlanID: "pl-1", Revision: 1, Markdown: "# Fix it"}, nil); err != nil {
 		t.Fatal(err)
 	}
+	// Its reviewer made a clone beside the world (LEG-1088); another
+	// trial's stays.
+	scratch := filepath.Join(f.dataDir, EvalScratchFolder)
+	reviewer, other := trialReviewDir(scratch, "et-1", "wa-1"), trialReviewDir(scratch, "et-10", "wa-1")
+	for _, dir := range []string{reviewer, other} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := f.worlds.TearDown(ctx, "et-1"); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := os.Stat(reviewer); !os.IsNotExist(err) {
+		t.Fatalf("the reviewer's clone stays: %v", err)
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Fatalf("another trial's reviewer clone went: %v", err)
 	}
 	// Its plans are withdrawn, their rows kept for the trace.
 	if plan, err := f.db.GetPlan(ctx, "pl-1"); err != nil || plan.Status != store.PlanWithdrawn {

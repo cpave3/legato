@@ -106,6 +106,9 @@ export interface ReviewFieldValues {
   model: string
   skill: string
   maxPasses: number
+  // The review preset: the handoff's, else the worker's default; "" when
+  // the worker names none it can use.
+  preset: string
 }
 
 // reviewFieldValues is what each review-pass field shows: the handoff's
@@ -118,6 +121,7 @@ export function reviewFieldValues(advert: ReviewPassesAdvert, review: ReviewOver
     ...reviewerValues(advert, review),
     skill: review.skill ?? d.skill ?? "",
     maxPasses: review.max_passes ?? d.max_passes,
+    preset: review.preset ?? advert.default_preset ?? "",
   }
 }
 

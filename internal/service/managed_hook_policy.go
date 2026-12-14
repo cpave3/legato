@@ -255,7 +255,7 @@ func decideManagedHook(req CapabilityRequest, choices []ManagedHookOffChoice, li
 	// hook into read-only and reviewer agents, never the Reeve or a
 	// find-out.
 	offs.addIf(req.ReadOnly && !listing.ReadOnly, OffReadOnly)
-	offs.addIf((req.Slot == SlotReviewer || req.Slot == SlotBriefer) && !listing.ReadOnly, OffReviewer)
+	offs.addIf((IsReviewerSlot(req.Slot) || req.Slot == SlotBriefer) && !listing.ReadOnly, OffReviewer)
 	offs.addIf(req.Reeve, OffReeve)
 	offs.addIf(req.HandoffPurpose == HandoffFindOut, OffFindOut)
 	// 8. Launch checks: yields_to is Phase 3; what the hook needs must be

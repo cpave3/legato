@@ -32,6 +32,9 @@ func attachReviewRuns(deps integrationDeps, reviews *service.ReviewPassService) 
 		Owners:     service.NewOwnerLookupService(deps.db, deps.agents, deps.cfg.Web.PublicURL),
 		SummaryDir: filepath.Join(workflowArtifactRoot(deps.cfg), "review-summaries"),
 		ReeveWakes: deps.cfg.Reeve.Watch.Wake,
+		// A pure trial's reviewer clone (LEG-1088), under its trial's
+		// scratch folder, which the world's teardown removes.
+		EvalScratch: filepath.Join(config.ResolveDataDir(deps.cfg), service.EvalScratchFolder),
 	})
 	caller.SetWorkflows(deps.workflows)
 	if deps.approvals != nil && deps.approvals.work != nil {
@@ -45,7 +48,8 @@ func attachReviewRuns(deps integrationDeps, reviews *service.ReviewPassService) 
 }
 
 // wireReviewRuns gives a web server the run caller, for the run page's
-// review loop and the Shipping page's list.
+// review loop and the Shipping page's list, and the engine's scope
+// preview.
 func wireReviewRuns(srv *server.Server, engine *reviewEngine) {
 	if engine == nil || engine.runs == nil {
 		return
@@ -54,6 +58,9 @@ func wireReviewRuns(srv *server.Server, engine *reviewEngine) {
 	srv.SetShipping(engine.runs)
 	if engine.reviews != nil {
 		srv.SetReviewBriefPoster(engine.reviews)
+		// The scope preview runs the engine's own start, writing nothing
+		// (LEG-1078).
+		srv.SetReviewScope(engine.reviews)
 	}
 }
 

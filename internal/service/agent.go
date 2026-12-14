@@ -419,7 +419,13 @@ type AgentService interface {
 	ReconcileSessions(ctx context.Context) error
 	CaptureOutput(ctx context.Context, taskID string) (string, error)
 	AttachCmd(ctx context.Context, taskID string) (*exec.Cmd, error)
+	// GetTaskDurations is how long each task's agents worked, waited and
+	// erred, over every slot: a card's totals.
 	GetTaskDurations(ctx context.Context, taskIDs []string) (map[string]DurationData, error)
+	// GetAgentDurations is the same for agents, by agent ID (an agents list
+	// row's TaskID: <task> for the main slot, <task>_<slot> for a named one),
+	// each over its own slot's executions only (LEG-1052).
+	GetAgentDurations(ctx context.Context, agentIDs []string) (map[string]DurationData, error)
 	GetAgentSummary(ctx context.Context, excludeTaskID string) (working, waiting, errors, idle int, err error)
 	SetAgentActivity(ctx context.Context, taskID, activity, workingDir string) error
 	SpawnEphemeralAgent(ctx context.Context, title string, width, height int, opts ...AgentSpawnOptions) error
@@ -435,8 +441,10 @@ type AgentService interface {
 	// AdapterFor returns the AIToolAdapter for the given kind, or nil if none
 	// is registered (e.g. kind "shell"). Empty kind resolves to the default.
 	AdapterFor(kind string) AIToolAdapter
-	// GetStateTimeline returns bucketed state labels for a task over a window.
-	GetStateTimeline(ctx context.Context, taskID string, window time.Duration, buckets int) ([]string, error)
+	// GetStateTimeline returns bucketed state labels for one agent over a
+	// window, by agent ID (<task>, or <task>_<slot> for a named slot): its
+	// slot's executions only (LEG-1052).
+	GetStateTimeline(ctx context.Context, agentID string, window time.Duration, buckets int) ([]string, error)
 	// SetTaskNotifyEnabled toggles push notifications for a task.
 	SetTaskNotifyEnabled(ctx context.Context, taskID string, enabled bool) error
 	// GetTaskNotifyEnabled returns whether push notifications are enabled for a task.
@@ -1513,6 +1521,7 @@ func (a *agentService) ListAgents(ctx context.Context) ([]AgentSession, error) {
 	if err != nil {
 		return nil, err
 	}
+	sessions = withoutShadowReviewers(sessions)
 
 	// Query live pane commands; fall back to DB values on error.
 	liveCmds, _ := a.tmux.PaneCommands()
@@ -1904,6 +1913,28 @@ func (a *agentService) GetTaskDurations(ctx context.Context, taskIDs []string) (
 	return result, nil
 }
 
+func (a *agentService) GetAgentDurations(ctx context.Context, agentIDs []string) (map[string]DurationData, error) {
+	places := make([]store.AgentPlace, len(agentIDs))
+	for i, id := range agentIDs {
+		places[i] = agentIDPlace(id)
+	}
+	batch, err := a.store.GetAgentStateDurationsBatch(ctx, places)
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[string]DurationData, len(batch))
+	for i, id := range agentIDs {
+		if durations, ok := batch[places[i]]; ok {
+			result[id] = DurationData{
+				Working: durations[store.ActivityWorking],
+				Waiting: durations[store.ActivityWaiting],
+				Error:   durations[store.ActivityError],
+			}
+		}
+	}
+	return result, nil
+}
+
 func (a *agentService) GetAgentSummary(ctx context.Context, excludeTaskID string) (working, waiting, errors, idle int, err error) {
 	if err := a.ReconcileSessions(ctx); err != nil {
 		return 0, 0, 0, 0, err
@@ -2027,9 +2058,16 @@ func (a *agentService) AttachCmd(ctx context.Context, taskID string) (*exec.Cmd,
 	return a.tmux.Attach(session.TmuxSession), nil
 }
 
-// GetStateTimeline delegates to the store query for bucketed state labels.
-func (a *agentService) GetStateTimeline(ctx context.Context, taskID string, window time.Duration, buckets int) ([]string, error) {
-	return a.store.GetStateTimeline(ctx, taskID, window, buckets)
+// GetStateTimeline reads one agent's bucketed state labels: its task's
+// slot's executions.
+func (a *agentService) GetStateTimeline(ctx context.Context, agentID string, window time.Duration, buckets int) ([]string, error) {
+	return a.store.GetAgentStateTimeline(ctx, agentIDPlace(agentID), window, buckets)
+}
+
+// agentIDPlace is the task and slot an agent ID names.
+func agentIDPlace(agentID string) store.AgentPlace {
+	taskID, slot := SplitAgentID(agentID)
+	return store.AgentPlace{TaskID: taskID, Slot: slot}
 }
 
 // ListPeers returns live agents whose launch directories resolve to the same
@@ -2087,6 +2125,13 @@ func (a *agentService) ListPeers(ctx context.Context, taskID, executionID, direc
 // SendPeerMessage queues a coordination message so busy structured agents
 // receive it at their next supported step boundary.
 func (a *agentService) SendPeerMessage(ctx context.Context, senderTaskID, recipientID, message string) error {
+	// An eval's agent (a shadow reviewer in the real pass's checkout,
+	// LEG-1092) is no one's peer (ListRunningExecutionPeers).
+	if mark, err := a.store.ExecutionEvalMark(ctx, recipientID); err != nil {
+		return err
+	} else if mark != "" {
+		return fmt.Errorf("agent address %s is an eval's agent, which is no one's peer", recipientID)
+	}
 	recipientCtx, recipientTaskID, err := a.resolveAgentAddress(ctx, recipientID)
 	if err != nil {
 		return err

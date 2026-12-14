@@ -126,6 +126,11 @@ const (
 	// agent's task (LEG-1042), passed on by IPC plugin_records_changed from
 	// the process that kept it. Payload: PluginRecordsChangedPayload.
 	EventPluginRecordsChanged
+	// EventKnowledgeRoomChanged: a knowledge room was changed, saved or
+	// closed (LEG-1048), published by the process that changed it and
+	// passed to the others by IPC knowledge_room_changed. Payload:
+	// KnowledgeRoomChangedPayload.
+	EventKnowledgeRoomChanged
 )
 
 // CardsPayload names the cards an event is about (EventCardsRefreshed, and
@@ -312,6 +317,11 @@ type EvalScoresChangedPayload struct {
 // KnowledgeChangedPayload names the task that wrote a knowledge page.
 type KnowledgeChangedPayload struct {
 	TaskID string
+}
+
+// KnowledgeRoomChangedPayload names the knowledge room that changed.
+type KnowledgeRoomChangedPayload struct {
+	RoomID string
 }
 
 type LearningChangedPayload struct {

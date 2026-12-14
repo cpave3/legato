@@ -31,6 +31,10 @@ export interface ScorecardVariant {
   model?: string
   account?: string
   profile?: string
+  // review_preset is the review preset the run's variant named (LEG-1095).
+  review_preset?: string
+  // stage is the stage of a staged eval the row's runs ran in.
+  stage?: string
   observed: boolean
   label: string
 }
@@ -96,6 +100,34 @@ export interface ScorecardRunNote {
   reason: string
 }
 
+// ShadowReviewCounts are shadow reviews' outcomes counted: the shadow's
+// findings by label, and the real loops' findings it matched or missed
+// (LEG-1093).
+export interface ShadowReviewCounts {
+  confirmed_by_reviewer: number
+  fixed_by_author: number
+  raised_by_person: number
+  unconfirmed: number
+  matched: number
+  missed: number
+}
+
+// ScorecardShadowReviews are one variant's scored shadow reviews: confirmed
+// is the share of its findings something confirmed, recall the share of
+// the real findings it matched, each null with nothing to share; thin is
+// fewer than MIN_N shadow reviews. outcomes are each review's, newest
+// first, with its evidence.
+export interface ScorecardShadowReviews {
+  variant: string
+  preset?: string
+  reviews: number
+  counts: ShadowReviewCounts
+  confirmed: number | null
+  recall: number | null
+  thin: boolean
+  outcomes: { trial_id: string; loop_id: string; loop_outcome: string; scored_ms: number; evidence: unknown }[]
+}
+
 export interface EvalScorecard {
   eval: string
   definition_missing: boolean
@@ -108,8 +140,34 @@ export interface EvalScorecard {
   totals: ScorecardRow
   versions: ScorecardVersion[]
   not_counted: ScorecardRunNote[]
-  options: { variants: string[]; agent_tools: string[]; tool_versions: string[]; modes: string[] }
+  // shadow_reviews are an eval of review-loop's shadow reviews by variant
+  // (LEG-1093); an older server sends none.
+  shadow_reviews?: ScorecardShadowReviews[]
+  options: { variants: string[]; agent_tools: string[]; tool_versions: string[]; modes: string[]; stages?: string[] }
+  // gates are a staged eval's decided gates, the newest first.
+  gates?: ScorecardGate[]
   truncated: boolean
+}
+
+// GateVerdict is what a staged eval's gate decided for one variant of the
+// stage before: whether it went on, and why not (or why the baseline went
+// on regardless), with the means the gate read.
+export interface GateVerdict {
+  variant: string
+  passed: boolean
+  baseline?: boolean
+  reason?: string
+  means?: Record<string, number | null>
+  n?: Record<string, number>
+}
+
+// ScorecardGate is one stage's gate, decided for one run of the eval.
+export interface ScorecardGate {
+  due_at: string
+  stage: string
+  after: string
+  decided_ms: number
+  verdicts: GateVerdict[]
 }
 
 // ScorecardFilter is what the scorecard route takes; empty is any.
@@ -120,6 +178,7 @@ export interface ScorecardFilter {
   mode?: string
   variant?: string
   agent_tool?: string
+  stage?: string
   since?: string
 }
 
@@ -139,12 +198,19 @@ export interface EvalTrial {
   due_at?: string
   run_id?: string
   status: "pending" | "applied" | "mixed" | "skipped" | "unscored" | string
+  // run_status is its run's status, absent for a trial with no run.
+  run_status?: string
   reason?: string
   created_ms: number
   updated_ms: number
   // A pure trial's case and repeat (LEG-927).
   case?: string
   repeat?: number
+  // over_budget: the eval's own trial and token caps do not hold it (run
+  // with --over-budget, or released).
+  over_budget?: boolean
+  // stage is a staged eval's trial's stage.
+  stage?: string
 }
 
 // EvalRescorePlan is what a re-score will write, counted first.
@@ -219,6 +285,66 @@ export interface EvalRun {
 
 export const runEval = (baseUrl: string, name: string) =>
   apiFetch(baseUrl, `${evalPath(name)}/run`, { method: "POST" }).then(response => okJSON<EvalRun>(response))
+
+// EvalCancelResult is what a cancel did: trials skipped before they
+// started, running trials whose run was cancelled, and named trials that
+// had already ended, left as they were.
+export interface EvalCancelResult {
+  eval: string
+  skipped: EvalTrial[]
+  cancelled: EvalTrial[]
+  left?: EvalTrial[]
+}
+
+// cancelEvalTrials cancels an eval's trials: those named, or every pending
+// and running one.
+export const cancelEvalTrials = (baseUrl: string, name: string, trials?: string[]) => postTrials<EvalCancelResult>(baseUrl, name, "cancel", trials)
+
+// postTrials posts a trial action of an eval: on those named, or on every
+// trial it applies to.
+const postTrials = <R,>(baseUrl: string, name: string, action: string, trials?: string[]) =>
+  apiFetch(baseUrl, `${evalPath(name)}/${action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(trials ? { trials } : {}) })
+    .then(response => okJSON<R>(response))
+
+// cancelSummary says what cancelling one trial did.
+export function cancelSummary(id: string, result: EvalCancelResult): string {
+  if (result.skipped.some(t => t.id === id)) return `Cancelled trial ${id}: it will not start.`
+  if (result.cancelled.some(t => t.id === id)) return `Cancelled trial ${id}: its run is cancelled and the trial is unscored.`
+  return `Trial ${id} had already ended, so nothing changed.`
+}
+
+// A trial runs while its run has not ended.
+const runEnded = new Set(["succeeded", "failed", "cancelled", "stopped"])
+
+// trialCancellable says whether Cancel applies to a trial: it is pending,
+// or its run has not ended.
+export const trialCancellable = (trial: EvalTrial) =>
+  trial.status === "pending" && !trial.run_id ||
+  (trial.status === "applied" || trial.status === "mixed") && !!trial.run_id && !!trial.run_status && !runEnded.has(trial.run_status)
+
+// EvalReleaseResult is what a release did: trials a budget held, queued
+// again over budget, and named trials that had already started.
+export interface EvalReleaseResult {
+  eval: string
+  released: EvalTrial[]
+  left?: EvalTrial[]
+}
+
+// releaseEvalTrials releases an eval's trials its budget holds: those
+// named, or every one.
+export const releaseEvalTrials = (baseUrl: string, name: string, trials?: string[]) => postTrials<EvalReleaseResult>(baseUrl, name, "release", trials)
+
+// releaseSummary says what releasing one trial did.
+export function releaseSummary(id: string, result: EvalReleaseResult): string {
+  if (result.released.some(t => t.id === id)) return `Released trial ${id}: it starts when its turn comes, whatever the eval's own budget says.`
+  return `Trial ${id} had already started, so nothing changed.`
+}
+
+// trialReleasable says whether Release applies to a trial: a pure trial,
+// pending with no run, that a budget's caps hold (reason budget). A meter's
+// hold is not lifted by Release, so it is not offered there.
+export const trialReleasable = (trial: EvalTrial) =>
+  trial.mode === "pure" && trial.status === "pending" && !trial.run_id && (trial.reason ?? "").split(":")[0].trim() === "budget"
 
 // pureCells is how many cells a run of a pure eval makes: each case ×
 // variant × repeat.

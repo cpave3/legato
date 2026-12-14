@@ -532,7 +532,7 @@ func (s *Server) agentsHandler() http.HandlerFunc {
 		for i, a := range agents {
 			taskIDs[i] = a.TaskID
 		}
-		durations, _ := s.agents.GetTaskDurations(context.Background(), taskIDs)
+		durations, _ := s.agents.GetAgentDurations(context.Background(), taskIDs)
 
 		resp := s.agentResponses(r.Context(), agents)
 		var native []string

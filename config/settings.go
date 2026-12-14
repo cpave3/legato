@@ -298,6 +298,9 @@ var registry = []Setting{
 	{Key: "review_passes.max_reentries", Title: "Re-entries after approval", Help: "Times a stewarded pull request may go back to review after it was approved. A workflow may set fewer, never more.", Kind: KindInt, Class: ClassChange, Mode: ModeRestart},
 	{Key: "review_passes.max_concurrent", Title: "Reviewers at once", Help: "Reviewers that run at once on this worker; more wait.", Kind: KindInt, Class: ClassChange, Mode: ModeRestart},
 	{Key: "evals.max_concurrent", Title: "Eval trials at once", Help: "Eval trials that may run, or wait to start, at once; a shadow run over it is skipped.", Kind: KindInt, Class: ClassChange, Mode: ModeLive, Check: notNegative},
+	{Key: "evals.budgets", Title: "Eval budgets", Help: "enforce holds a trial back when its eval's own caps or the caps below are spent; off lifts them all. The meter ceiling still holds.", DefaultLabel: "enforce", Kind: KindEnum, Enum: []string{"enforce", "off"}, Class: ClassChange, Mode: ModeLive},
+	{Key: "evals.trials_per_day", Title: "Eval trials a day", Help: "Trials of every eval together in a local day, on top of each eval's own budget. 0 is no cap.", Kind: KindInt, Class: ClassChange, Mode: ModeLive, Check: notNegative},
+	{Key: "evals.tokens_per_day", Title: "Eval tokens a day", Help: "Tokens of every eval's trials together in a local day, on top of each eval's own budget. 0 is no cap.", Kind: KindInt, Class: ClassChange, Mode: ModeLive, Check: notNegative},
 	{Key: "review_passes.review_column", Title: "Review column", Help: "The column a card is in while it is reviewed.", Kind: KindString, Class: ClassChange, Mode: ModeRestart},
 	{Key: "review_passes.poll_interval", Title: "Check for new reviews every", Help: "How often pull requests are checked for new comments.", Kind: KindDuration, Class: ClassChange, Mode: ModeRestart},
 	{Key: "review_passes.quiet_time", Title: "Wait after the last review", Help: "How long new feedback waits for more before the author is told.", Kind: KindDuration, Class: ClassChange, Mode: ModeRestart},
@@ -305,6 +308,7 @@ var registry = []Setting{
 	{Key: "review_passes.brief", Title: "Review brief", Help: "After a review loop approves, a briefer lists only what needs you, and the loop waits until you work through it; workflows may turn it on or off per loop.", Kind: KindBool, Class: ClassChange, Mode: ModeRestart},
 	{Key: "review_passes.brief_post", Title: "Post the review brief", Help: "Post each review brief to its pull requests as the reviewer App once it is written; a later brief updates the same comment.", Kind: KindBool, Class: ClassRisky, Mode: ModeRestart},
 	{Key: "review_passes.required_checks", Title: "Checks to wait for", Help: "Checks that must pass even when the base branch fails them too. Every check counts without this; empty, the branch protection's required checks.", Kind: KindStrings, Class: ClassChange, Mode: ModeRestart},
+	{Key: "review_passes.preset", Title: "Default review preset", Help: "The review preset a review loop opens with when it names none: a built-in one (legato-v1, scoped) or one of the review presets.", Kind: KindString, Class: ClassChange, Mode: ModeLive},
 
 	// The Reeve: read when a session starts.
 	{Key: "reeve.name", Title: "Name", Help: "What Legato calls the Reeve on this instance, everywhere it shows and in its own prompt.", DefaultLabel: "the Reeve", Kind: KindString, Class: ClassChange, Mode: ModeLive, Check: func(v any) error { return CheckReeveName(v.(string)) }},

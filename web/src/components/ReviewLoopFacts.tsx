@@ -3,11 +3,17 @@ import { ago } from "../lib/workflowView"
 import { authorAwayWords, fixWords } from "../lib/shipping"
 import { layerStatus } from "../lib/pullStatus"
 import { PullState } from "./PullState"
+import { PresetLine, ReviewPassesGiven } from "./ReviewPassesGiven"
+import { ReviewScopeDisclosure } from "./ReviewScopePreview"
+import { ReviewShadowReviews } from "./ReviewShadowReviews"
 
 // What the run page says of a review loop (spec LEG-559 stories 11, 12, 20;
 // LEG-594): its pass and findings, the reviewer, each pull request's state
 // (and, while open, where it stands), the steward while it watches,
-// and that legato-reviews' approval still stands. See docs/ai/web-ui.md, the
+// that legato-reviews' approval still stands, the review preset with what
+// each pass was given (LEG-1076), and, while the loop is open, the scope
+// preview of its next pass (LEG-1078), and the shadow reviews riding it
+// beside its passes (LEG-1094). See docs/ai/web-ui.md, the
 // run page under Workflows.
 
 const stateWords: Record<string, string> = { merged: "Merged", closed: "Closed, not merged" }
@@ -93,9 +99,21 @@ export function ReviewLoopFacts({ details, now }: { details: ReviewRunDetails; n
       {findings && <> · {plural(findings.total, "finding", "findings")}, {findings.blocking} blocking, {findings.open} open</>}
       {details.reviewer && <> · Reviewer: {details.reviewer}{details.reviewer_model && ` (${details.reviewer_model})`}</>}
     </p>
+    <PresetLine preset={details.preset} digest={details.preset_digest} />
     <ReconcileNotes away={details.author_away} fixes={details.fixes} now={now} />
     {details.steward && <Steward steward={details.steward} now={now} />}
     {details.approval_stands && <p role="note" className="text-lw-text">{details.approval_stands}</p>}
     {layers.length > 0 && <ul aria-label="Pull requests" className="space-y-0.5">{layers.map(layer => <Layer key={layer.number} layer={layer} />)}</ul>}
+    {details.loop_id && <LoopSections loopId={details.loop_id} details={details} />}
   </div>
+}
+
+// What a loop with an ID shows below its facts: what each pass was given,
+// the next pass's scope while it is open, and its shadow reviews.
+function LoopSections({ loopId, details }: { loopId: string; details: ReviewRunDetails }) {
+  return <>
+    <ReviewPassesGiven loopId={loopId} passes={details.passes} />
+    {!details.outcome && <ReviewScopeDisclosure loopId={loopId} />}
+    {(details.shadow_reviews ?? 0) > 0 && <ReviewShadowReviews loopId={loopId} open={!details.outcome} />}
+  </>
 }

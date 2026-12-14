@@ -1,0 +1,62 @@
+=== body
+Two problems and a nit.
+
+### Findings outside the diff
+
+- `README.md:9` Off the diff
+
+  The README is stale.
+  It still says Hi.
+- `greet.go:12-14` A span off the diff
+
+  Two lines.
+- `greet.go:5-23` A span across hunks
+
+  Not one hunk.
+- `docs/greet.md` A file
+
+  The whole file.
+- No place
+
+  In general.
+
+### Earlier findings
+
+- `f-1111` resolved: the guard is there.
+- `f-2222` still open: the test is missing.
+
+---
+Reviewed by codex (gpt-5.5) with 3-tier-review.
+
+<!-- legato-review-pass rl-golden/pass-2/pr-12 -->
+=== comments
+[
+  {
+    "body": "**An empty name is not checked**\n\nGreet(\"\") greets nobody.\n\n**Failure scenario:** a bare comma.",
+    "line": 4,
+    "path": "greet.go",
+    "side": "RIGHT"
+  },
+  {
+    "body": "**The guard spans the block**\n\nSay why.",
+    "line": 7,
+    "path": "greet.go",
+    "side": "RIGHT",
+    "start_line": 4,
+    "start_side": "RIGHT"
+  },
+  {
+    "body": "**The old signature is gone**\n\nCallers break.",
+    "line": 3,
+    "path": "greet.go",
+    "side": "LEFT"
+  },
+  {
+    "body": "**Bye logs**\n\nUse the logger.\nIt has levels.",
+    "line": 23,
+    "path": "greet.go",
+    "side": "RIGHT"
+  }
+]
+=== inline
+[0 1 2 3]

@@ -3,11 +3,13 @@ import { ExternalLink } from "lucide-react"
 import { Chip } from "../ui/Chip"
 import { ago } from "../../lib/reviewQueueGroups"
 import type { TaskKnowledgePage, TaskKnowledgeWrite } from "../../lib/task-activity"
+import { roomPagePath } from "../../lib/knowledgeRooms"
 
 /** The knowledge pages a task's agents and runs wrote, the page last
- * written first, each with its writes and a link that opens it in
- * Obsidian while it is still where it was written. */
-export function TaskKnowledge({ pages }: { pages: TaskKnowledgePage[] }) {
+ * written first, each with its writes, a link that opens it in a room
+ * paired with the task's agent, and one that opens it in Obsidian, while it
+ * is still where it was written. */
+export function TaskKnowledge({ pages, taskId }: { pages: TaskKnowledgePage[]; taskId?: string }) {
   return (
     <div className="space-y-2">
       {pages.map((page, index) => (
@@ -15,8 +17,11 @@ export function TaskKnowledge({ pages }: { pages: TaskKnowledgePage[] }) {
           <header className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="min-w-0 break-all text-sm font-medium text-lw-text">{page.path}</span>
             {page.gone && <Chip tone="idle">Moved or deleted</Chip>}
+            {!page.gone && (
+              <Link to={roomPagePath(page.path) + (taskId ? `?agent=${encodeURIComponent(taskId)}` : "")} className="ml-auto inline-flex min-h-6 items-center gap-1 text-xs text-lw-link underline">Open in room</Link>
+            )}
             {!page.gone && page.url && (
-              <a href={page.url} className="ml-auto inline-flex min-h-6 items-center gap-1 text-xs text-lw-link underline">
+              <a href={page.url} className="inline-flex min-h-6 items-center gap-1 text-xs text-lw-link underline">
                 <ExternalLink aria-hidden="true" size={12} />Open in Obsidian
               </a>
             )}

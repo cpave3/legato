@@ -38,7 +38,7 @@ export const settingsSections: SettingsSection[] = [
   { id: "macros", title: "Macros", nav: "Agents", groups: [], href: "/macros", terms: "macros keys messages" },
   { id: "reeve", title: "Reeve", nav: "Features", groups: ["Session", "Approvals", "Host operations", "Watching agents", "Voice", "Engram", "Pairings", "Sessions"], terms: "reeve sessions automation rules engram pairings voice speech host operations" },
   { id: "swarms", title: "Swarms", nav: "Features", groups: ["Conductor and workers", "Limits", "Behaviour", "Advanced"], intro: "A conductor agent splits a task into a plan and hands its parts to worker agents, each in a scope of its own.", terms: "swarm conductor workers plan" },
-  { id: "review-passes", title: "Review passes", nav: "Features", groups: ["Reviewer", "Limits", "Timing", "Bots and checks"], terms: "review passes reviewer pull requests checks bots" },
+  { id: "review-passes", title: "Review passes", nav: "Features", groups: ["Reviewer", "Limits", "Timing", "Bots and checks", "Presets"], terms: "review passes reviewer pull requests checks bots presets modules" },
   { id: "learn", title: "Learn", nav: "Features", groups: ["Reflection", "Curator", "Prompts", "Semantic search", "Advanced"], terms: "learning lessons curator reflection embeddings" },
   { id: "knowledge", title: "Knowledge", nav: "Features", groups: ["Knowledge base", "Obsidian Sync"], terms: "knowledge base obsidian vault pages sync" },
   { id: "board", title: "Board and tickets", nav: "Services", groups: ["Workspaces", "Columns", "Jira", "Burnlite"], terms: "board workspaces columns jira burnlite tickets import sync" },
@@ -74,6 +74,7 @@ export const settingsCards: (Place & { id: string; title: string; terms: string;
   { id: "job-clones", title: "Managed clones", section: "repositories", group: "Fresh clones", terms: "remote cleanup" },
   { id: "skills", title: "Skills", section: "agents", group: "Skills", terms: "skill.md legato-skills plugin mod" },
   { id: "managed-hooks", title: "Managed hooks", section: "agents", group: "Managed hooks", terms: "hook.yaml hooks gate codeeval stop" },
+  { id: "review-presets", title: "Review presets", section: "review-passes", group: "Presets", terms: "review preset modules stages digest yaml legato-v1 scoped" },
   { id: "plugins", title: "Plugins", section: "agents", group: "Plugins", terms: "plugin.yaml plugin codeeval report button modal" },
   { id: "codeeval", title: "CodeEval", section: "agents", group: "CodeEval", terms: "codeeval code-analyzer release update install rollback pin hook plugin skill" },
   { id: "resources", title: "Resources", section: "agents", group: "Resources", terms: "files folders" },
@@ -123,6 +124,7 @@ export const listPlaces: Record<string, Place> = {
   "agents.tmux_options": { section: "input", group: "TUI and tmux" },
   "agents.sandbox.mounts": { section: "sandbox", group: "What agents see" },
   "swarm.prompts": { section: "swarms", group: "Conductor and workers" },
+  "review_passes.presets": { section: "review-passes", group: "Presets" },
   "reeve.rules": { section: "reeve", group: "Approvals" },
   "workspaces": { section: "board", group: "Workspaces" },
   "board.columns": { section: "board", group: "Columns" },
@@ -132,7 +134,7 @@ export const listPlaces: Record<string, Place> = {
 
 // Lists drawn by a card of their own rather than ListSettings; the card's
 // element carries their list-<key> ID.
-export const listsWithCards = ["repositories", "workflows.repositories", "agents.guidance", "resources", "macros", "board.columns", "credentials", "credential_sources"]
+export const listsWithCards = ["repositories", "workflows.repositories", "agents.guidance", "resources", "macros", "board.columns", "credentials", "credential_sources", "review_passes.presets"]
 
 // The file-only keys (or key prefixes), shown read-only in their topic.
 const fileOnlyPlaces: Record<string, Place> = {

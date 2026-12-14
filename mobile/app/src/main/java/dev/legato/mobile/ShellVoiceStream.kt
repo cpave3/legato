@@ -6,7 +6,8 @@ import java.util.Base64
 // The microphone streamed to the page for a conversation with the Reeve. The
 // page runs the voice session and plays the Reeve's lines itself; the app
 // only listens: 16 kHz mono 16-bit PCM, little-endian, in frames of about
-// 100 ms. Dictation keeps its own recording (ShellVoice).
+// 100 ms. Pages from LEG-1054 on dictate with it too (web/src/lib/microphone.ts);
+// ShellVoice's whole recording serves pages older than that.
 
 // The samples of one frame: 1,600 samples, 100 ms at 16 kHz.
 const val STREAM_RATE = 16_000

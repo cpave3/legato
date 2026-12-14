@@ -549,6 +549,10 @@ func runServeCmd(args []string) int {
 		return 1
 	}
 	defer db.Close()
+	if err := checkReviewPresetAtStart(cfg, log.Printf); err != nil {
+		fmt.Fprintf(os.Stderr, "config: %v\n", err)
+		return 1
+	}
 	// While serve runs, an upgrade waits for it to exit (upgrade_restart.go).
 	defer holdLegatoProcess(config.ResolveDataDir(cfg))()
 	// A first start with no terminal to run the wizard in, such as a
@@ -709,8 +713,10 @@ func runServeCmd(args []string) int {
 	srv.SetRepositoryGuidanceService(repositoryGuidance(cfg, db))
 	srv.SetSkillService(skillService(cfg, db))
 	srv.SetManagedHookService(managedHookService(cfg, db))
+	srv.SetReviewPresets(service.NewReviewPresetCatalog(settingsFor(db)))
 	srv.SetTintService(service.NewTintService(service.StringSetting{Settings: settingsFor(db)}))
 	srv.SetKnowledge(knowledgeOnBus(cfg, db, bus))
+	defer wireKnowledgeRooms(srv, cfg, db, bus, agentSvc)()
 	defer wireServerTheme(srv, db, bus)()
 	usage := subscriptionUsageFor(cfg, db, bus)
 	if usage != nil {
@@ -728,7 +734,10 @@ func runServeCmd(args []string) int {
 	srv.SetCloneHookService(cloneHooksFor(cfg, db))
 	srv.SetTaskStackService(wireTaskStacks(db, bus, repos))
 	srv.SetRelatedAgentsService(service.NewRelatedAgentsService(db))
-	srv.SetReviewLoops(service.NewReviewLoopLookup(db))
+	reviewLoopLookup := service.NewReviewLoopLookup(db)
+	srv.SetReviewLoops(reviewLoopLookup)
+	srv.SetReviewPassReader(reviewLoopLookup)
+	srv.SetReviewShadowReader(reviewLoopLookup)
 	srv.SetPages(pagesFor(db, syncSvc))
 	repos.SetCacheListener(srv.BroadcastRepositoryCache)
 	if built, workflowErr := buildWorkflowService(db, cfg, workflowRuntimeOptions{Bus: bus, Board: boardSvc, Sync: syncSvc, Agents: agentSvc, WorkDir: wd, Repos: repos, Presets: repoPresets, Knowledge: knowledgeFor(cfg, db)}); workflowErr == nil {
@@ -778,6 +787,8 @@ func runServeCmd(args []string) int {
 	defer stopPure()
 	if servePure != nil {
 		srv.SetEvalRunner(servePure)
+		srv.SetEvalCanceller(servePure)
+		srv.SetEvalReleaser(servePure)
 	}
 	approvalsRT.attach(srv)
 	updates := newUpdateService(cfg, db, bus, agentSvc, serveRestarter())
@@ -790,6 +801,7 @@ func runServeCmd(args []string) int {
 	defer startMQTT(cfg, db, bus, agentSvc, serveAttention, approvalsRT)()
 	defer startChatBots(cfg, db, triggerCoordinator)()
 	srv.SetSettingsService(wireSettings(db, bus, serveAttention))
+	srv.SetSettingsExplainer(settingsExplainer(cfg, db, false))
 	srv.SetSettingsMover(settingsMover(db), restartAll)
 	serveReeve := wireReeve(srv, db, agentSvc, bus, approvalsRT.approvals)
 	serveVoice, stopVoice := newVoiceService(cfg, db, tmuxMgr, agentSvc)
@@ -973,6 +985,10 @@ func runTUI() int {
 		}
 	}
 
+	if err := checkReviewPresetAtStart(cfg, log.Printf); err != nil {
+		fmt.Fprintf(os.Stderr, "config: %v\n", err)
+		return 1
+	}
 	workspaceDefaults, err := service.SeedAndResolveWorkspaceDefaults(context.Background(), db, cfg)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "workspaces: %v\n", err)
@@ -1249,6 +1265,8 @@ func runTUI() int {
 				webSrv.SetEvalRescorer(evalRescorerFor(cfg, db, bus))
 				if tuiPure != nil {
 					webSrv.SetEvalRunner(tuiPure)
+					webSrv.SetEvalCanceller(tuiPure)
+					webSrv.SetEvalReleaser(tuiPure)
 				}
 				webSrv.SetTraceReader(service.NewTraceReader(db))
 				wireEvalScores(webSrv, cfg, db, bus)
@@ -1264,6 +1282,7 @@ func runTUI() int {
 			webReviewPrompt := reviewPrompt
 			webAttention := wireAttention(context.Background(), db, bus, webSrv, reviewSvc, agentSvc, approvalsRT, updates, webCodeEval, mainSide, webReviewPrompt, triggerCoordinator)
 			webSrv.SetSettingsService(wireSettings(db, bus, webAttention))
+			webSrv.SetSettingsExplainer(settingsExplainer(cfg, db, false))
 			webSrv.SetSettingsMover(settingsMover(db), restartAll)
 			webReeve := wireReeve(webSrv, db, agentSvc, bus, approvalsRT.approvals)
 			wireReeveVoice(webSrv, cfg, db, webReeve, agentSvc, voiceSvc)
@@ -1289,8 +1308,10 @@ func runTUI() int {
 			webSrv.SetRepositoryGuidanceService(repositoryGuidance(cfg, db))
 			webSrv.SetSkillService(skillService(cfg, db))
 			webSrv.SetManagedHookService(managedHookService(cfg, db))
+			webSrv.SetReviewPresets(service.NewReviewPresetCatalog(settingsFor(db)))
 			webSrv.SetTintService(service.NewTintService(service.StringSetting{Settings: settingsFor(db)}))
 			webSrv.SetKnowledge(knowledgeOnBus(cfg, db, bus))
+			defer wireKnowledgeRooms(webSrv, cfg, db, bus, agentSvc)()
 			defer wireServerTheme(webSrv, db, bus)()
 			if subscriptionUsage != nil {
 				webSrv.SetSubscriptionUsage(subscriptionUsage)
@@ -1302,7 +1323,10 @@ func runTUI() int {
 			webSrv.SetCloneHookService(cloneHooksFor(cfg, db))
 			webSrv.SetTaskStackService(taskStacks)
 			webSrv.SetRelatedAgentsService(service.NewRelatedAgentsService(db))
-			webSrv.SetReviewLoops(service.NewReviewLoopLookup(db))
+			reviewLoopLookup := service.NewReviewLoopLookup(db)
+			webSrv.SetReviewLoops(reviewLoopLookup)
+			webSrv.SetReviewPassReader(reviewLoopLookup)
+			webSrv.SetReviewShadowReader(reviewLoopLookup)
 			webSrv.SetPages(pagesFor(db, syncSvc))
 			webSrv.SetReviewAuthors(tuiReviewAuthors)
 			if graph := agentGraphFor(db, agentSvc, tuiWorkflowSvc); graph != nil {

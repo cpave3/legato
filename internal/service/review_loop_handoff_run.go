@@ -40,6 +40,10 @@ type HandoffReviewLoopStart struct {
 	// Steward is refused: a handoff's loop ends at approval
 	// (handoff_input_refused).
 	Steward bool
+	// Preset is the run's preset input: the review preset the main named
+	// for the handoff, as the worker spells it; "" for the worker's
+	// review_passes.preset. The binding freezes it on the loop it opens.
+	Preset string
 	// Bind writes the handoff binding (the loop record the run's open
 	// step adopts) once the run is recorded and before its first step
 	// starts. A run it fails for is cancelled.
@@ -61,7 +65,7 @@ func (s *WorkflowService) StartHandoffReviewLoop(ctx context.Context, req Handof
 		return nil, fmt.Errorf("a handoff's review loop needs its binding")
 	}
 	definition := workflowengine.BuiltInReviewLoop()
-	inputs, err := definition.NormalizeInputs(map[string]string{"repo": req.Repo, "ready": strconv.FormatBool(req.Ready)})
+	inputs, err := definition.NormalizeInputs(map[string]string{"repo": req.Repo, "ready": strconv.FormatBool(req.Ready), "preset": req.Preset})
 	if err != nil {
 		return nil, err
 	}

@@ -338,6 +338,7 @@ func (s *TaskHandoffService) HandOff(ctx context.Context, req TaskHandoffRequest
 		{HandoffFeatureTicket, task.Provider != nil},
 		{HandoffFeaturePushedBranch, req.Kind == HandoffPushedBranch},
 		{HandoffFeatureReviewOverride, req.Review != nil},
+		{HandoffFeatureReviewPreset, req.Review != nil && strings.TrimSpace(req.Review.Preset) != ""},
 		{HandoffFeatureBase, base != ""},
 		{HandoffFeatureAccount, req.Account != ""},
 		{HandoffFeatureWorkflow, req.Workflow != ""},

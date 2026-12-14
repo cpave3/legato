@@ -71,7 +71,7 @@ The form says why, in the words of the main or the worker, and nothing is handed
 - **The worker did not answer.** Nothing was sent. Handing the task to the same worker again is safe: if the worker did get it, it does not make a second card.
 - **The worker has no sandbox**, or **does not know the agent tool** you chose. Choose another worker or tool.
 - **The worker cannot clone the repository**, for example because its GitHub credential cannot read it.
-- **Update the worker**: the worker runs a Legato too old to take a handoff, or too old for what this one needs: a ticket's text, a start from a pushed branch, a base branch other than the default, or your review settings. The message names what it lacks ("vm-1 is too old for ticket: update it"), and nothing is sent. A plain task on a new branch still goes to an older worker, and so does what that worker's release already took (a ticket from v0.7.2, review settings from v0.9.0).
+- **Update the worker**: the worker runs a Legato too old to take a handoff, or too old for what this one needs: a ticket's text, a start from a pushed branch, a base branch other than the default, or your review settings, or a review preset in them. The message names what it lacks ("vm-1 is too old for ticket: update it"), and nothing is sent. A plain task on a new branch still goes to an older worker, and so does what that worker's release already took (a ticket from v0.7.2, review settings from v0.9.0).
 - **No such process**: the worker has no handoff workflow of that name, or the workflow takes only other purposes ("vm-1's workflow build takes only make-change handoffs, not find-out"). A worker too old for handoff workflows says to update it.
 - **No branch name**: starting from a pushed branch needs the branch's name.
 - **No key**: a task from a ticket provider that has no ticket key cannot be handed off.
@@ -107,7 +107,7 @@ Every check on the pull requests counts. A failing one goes to the agent like a 
 
 The panel links to Legato's latest review of each pull request. When the review is stuck, the card and its panel offer **Return as is**, **Run another pass** (one more pass past the limit, or another try), **Message the author** (your words reach the agent on the worker, marked as from you) and **Recall** (on the card, in its menu). They are offered only while the worker can be reached: an unreachable worker's task offers only **Take back**.
 
-When you hand off a task to such a worker, the Hand off form has a **Review passes** section: turn them off for this task, or choose another reviewer, tier or model, skill, or number of passes. It starts at the worker's own settings, and the worker refuses a choice it cannot meet before it takes the task. While a review runs, **Return** is not offered: recall the task to bring it back now. A stuck review can be returned as it is.
+When you hand off a task to such a worker, the Hand off form has a **Review passes** section: turn them off for this task, or choose another reviewer, tier or model, skill, number of passes, or [review preset](/legato/using/review-passes/#review-presets-on-a-handoff). It starts at the worker's own settings, and the worker refuses a choice it cannot meet before it takes the task. While a review runs, **Return** is not offered: recall the task to bring it back now. A stuck review can be returned as it is.
 
 ## Pull requests while away
 

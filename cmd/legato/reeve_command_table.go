@@ -128,6 +128,7 @@ var legatoCommandClasses = map[string]legatoCommandClass{
 	"review handoff show":       {"read", "Show a review's handoffs"},
 	"review handoff export":     {"read", "Preview a handoff as Markdown"},
 	"review-pass list":          {"read", "List every review loop and where it stands"},
+	"review-pass scope":         {"change", "Preview a review pass: its manifest and prompt (copies or fetches the repository)"},
 	"review-pass feedback":      {"read", "Show a review pass's feedback"},
 	"review-pass answer":        {"risky", "Answer review feedback on GitHub"},
 	"review-pass another-pass":  {"change", "Run another pass of a review loop"},
@@ -165,6 +166,8 @@ var legatoCommandClasses = map[string]legatoCommandClass{
 	"eval trace":             {"read", "Show a workflow run's trace"},
 	"eval score":             {"change", "Re-score a live eval's runs over a window of time"},
 	"eval run":               {"change", "Run a pure eval on its cases"},
+	"eval cancel":            {"risky", "Cancel an eval's pending and running trials"},
+	"eval release":           {"risky", "Release an eval's trials its budget holds, its own caps lifted"},
 
 	// Swarms.
 	"swarm validate-plan": {"read", "Validate a swarm plan"},
@@ -219,9 +222,14 @@ var legatoCommandClasses = map[string]legatoCommandClass{
 	"auth regenerate": {"never", "Replace the web token"},
 
 	// Settings.
-	"config show":   {"read", "Show the settings"},
-	"config export": {"read", "Export the settings as YAML"},
-	"config import": {"change", "Propose importing settings"},
+	"config show":    {"read", "Show the settings"},
+	"config export":  {"read", "Export the settings as YAML"},
+	"config import":  {"change", "Propose importing settings"},
+	"config search":  {"read", "Search the settings"},
+	"config get":     {"read", "Read a setting, list or entry"},
+	"config explain": {"read", "Explain which value a combined setting takes"},
+	"config set":     {"change", "Propose a change to a setting"},
+	"config reset":   {"change", "Propose resetting a setting or removing an entry"},
 
 	// Legato itself.
 	"restart":           {"risky", "Restart Legato"},

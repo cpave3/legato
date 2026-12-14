@@ -6,8 +6,10 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/cpave3/legato/internal/engine/reviewscope"
 	"github.com/cpave3/legato/internal/service"
 )
 
@@ -32,6 +34,12 @@ type ReviewPassOptions struct {
 	// BriefPost is review_passes.brief_post: each brief is posted once
 	// written.
 	BriefPost bool
+	// Presets resolves the review preset a loop opens with (service
+	// .ReviewPassOptions.Presets): the built-in presets only when nil.
+	Presets func(ctx context.Context, name string) (service.ResolvedReviewPreset, error)
+	// AdvertPresets are the review presets the worker's advert offers,
+	// and its default (none when nil).
+	AdvertPresets func() ([]service.ReviewPresetAdvert, string)
 }
 
 // FakeReviewGitHub is GitHub as review passes see it: open pull requests by
@@ -129,7 +137,13 @@ type FakeReviewGitHub struct {
 	// dismissed are the reviews a person dismissed, by ID (the posted
 	// review's: its place in posted, from 1).
 	dismissed map[int64]bool
+	// seamCalls counts every call of a review seam GitHub answers (a
+	// read or a write): a pure trial's loop makes none (SeamCalls).
+	seamCalls atomic.Int64
 }
+
+// SeamCalls is how many times the review seams called GitHub.
+func (f *FakeReviewGitHub) SeamCalls() int64 { return f.seamCalls.Load() }
 
 // DismissReview dismisses the newest review posted on a pull request, as a
 // person with write access does on GitHub (no push): the watch reads it
@@ -227,6 +241,7 @@ func (f *FakeReviewGitHub) Readied() []int {
 // MarkReady marks a draft ready, as the author App does host-side; a
 // pull request already ready is left alone.
 func (f *FakeReviewGitHub) MarkReady(_ context.Context, _ string, number int) (bool, error) {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if number == f.refuseReady {
@@ -276,6 +291,7 @@ func (f *FakeReviewGitHub) Flips() []string {
 // MarkDraft turns an open pull request into a draft, as the author App
 // does host-side; a draft is left alone.
 func (f *FakeReviewGitHub) MarkDraft(_ context.Context, _ string, number int) (bool, error) {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.refuseDraft[number] {
@@ -341,6 +357,7 @@ func (f *FakeReviewGitHub) Diff(head, path string, first, last int) {
 }
 
 func (f *FakeReviewGitHub) PullDiff(_ context.Context, _ string, number int) (map[string][][2]int, error) {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, pr := range f.prs {
@@ -387,6 +404,7 @@ func (f *FakeReviewGitHub) Tried() []service.ReviewPost {
 // FindReview finds the review with the post's marker, as the publisher
 // does.
 func (f *FakeReviewGitHub) FindReview(_ context.Context, post service.ReviewPost) (service.PostedReview, bool, error) {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	review, ok := f.reviews[post.Marker]
@@ -478,6 +496,12 @@ func (f *FakeReviewGitHub) Describe(number int, title, body string) {
 	f.editPR(number, func(pr *service.ReviewGitHubPR) { pr.Title, pr.Body = title, body })
 }
 
+// Retarget changes an open pull request's base branch, as its author
+// editing it on GitHub.
+func (f *FakeReviewGitHub) Retarget(number int, base string) {
+	f.editPR(number, func(pr *service.ReviewGitHubPR) { pr.Base = base })
+}
+
 // OpenStackedPR opens a pull request from branch onto base at head, a layer
 // of a stack.
 func (f *FakeReviewGitHub) OpenStackedPR(number int, branch, base, head string) {
@@ -488,6 +512,7 @@ func (f *FakeReviewGitHub) OpenStackedPR(number int, branch, base, head string) 
 }
 
 func (f *FakeReviewGitHub) OpenPulls(_ context.Context, _ string, q service.PullQuery) ([]service.ReviewGitHubPR, error) {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.readFails() {
@@ -527,6 +552,7 @@ func (f *FakeReviewGitHub) Resolved() []int64 {
 }
 
 func (f *FakeReviewGitHub) PullRequests(_ context.Context, _ string, branches []string) ([]service.ReviewGitHubPR, error) {
+	f.seamCalls.Add(1)
 	f.beforeRead()
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -543,6 +569,7 @@ func (f *FakeReviewGitHub) PullRequests(_ context.Context, _ string, branches []
 }
 
 func (f *FakeReviewGitHub) PostReview(_ context.Context, post service.ReviewPost) (service.PostedReview, error) {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.tried = append(f.tried, post)
@@ -638,6 +665,7 @@ func (f *FakeReviewGitHub) SetCheckRunDetails(runID int64, summary, excerpt stri
 // CheckRunDetails is what a check run reported, as SetCheckRunDetails set
 // it.
 func (f *FakeReviewGitHub) CheckRunDetails(_ context.Context, _ string, runID int64) (string, string, error) {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	d, ok := f.details[runID]
@@ -675,6 +703,7 @@ func (f *FakeReviewGitHub) failingOnBase(base, name string) bool {
 }
 
 func (f *FakeReviewGitHub) Checks(_ context.Context, _, base, head string, _ []string) ([]service.CheckResult, error) {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	out := append([]service.CheckResult(nil), f.checks[head]...)
@@ -733,6 +762,7 @@ func (f *FakeReviewGitHub) PollsOf(repo string) int {
 }
 
 func (f *FakeReviewGitHub) PollComments(_ context.Context, repo string, number int, _ service.PollPages) (service.CommentPoll, error) {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.polls++
@@ -754,6 +784,7 @@ func (f *FakeReviewGitHub) Comments() []string {
 }
 
 func (f *FakeReviewGitHub) PostIssueComment(_ context.Context, who service.GitHubIdentity, _ string, _ int, body string, marker service.CommentMarker) (int64, error) {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	_, err := f.take(marker, func() { f.comments = append(f.comments, identityName(who)+": "+body) })
@@ -763,6 +794,7 @@ func (f *FakeReviewGitHub) PostIssueComment(_ context.Context, who service.GitHu
 // UpdateIssueComment replaces comment id's body (ids count the comments
 // from 1); a comment DeleteComment took is gone.
 func (f *FakeReviewGitHub) UpdateIssueComment(_ context.Context, who service.GitHubIdentity, _ string, id int64, body string, marker service.CommentMarker) error {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if id < 1 || int(id) > len(f.comments) || f.deleted[id] {
@@ -800,6 +832,7 @@ func identityName(who service.GitHubIdentity) string {
 }
 
 func (f *FakeReviewGitHub) Reply(_ context.Context, who service.GitHubIdentity, _ string, _ int, commentID int64, body string, marker service.CommentMarker) error {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	_, err := f.take(marker, func() { f.replies = append(f.replies, fmt.Sprintf("%s %d: %s", identityName(who), commentID, body)) })
@@ -807,6 +840,7 @@ func (f *FakeReviewGitHub) Reply(_ context.Context, who service.GitHubIdentity, 
 }
 
 func (f *FakeReviewGitHub) ResolveThread(_ context.Context, _ string, _ int, commentID int64) error {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.resolved = append(f.resolved, commentID)
@@ -840,6 +874,20 @@ type FakeCheckout struct {
 	rebases map[string]service.RebaseComparison
 	// rebaseQueries are the comparisons asked for, in order.
 	rebaseQueries []service.RebaseQuery
+	// unreadable are files Lines cannot read.
+	unreadable map[string]bool
+	// fingerprints are patch IDs Fingerprint set, head -> path -> ID.
+	fingerprints map[string]map[string]string
+	// onFingerprints, when set, is called as Fingerprints is, with the
+	// head, outside the lock.
+	onFingerprints func(head string)
+}
+
+// OnFingerprints calls fn whenever a pass reads head's fingerprints.
+func (f *FakeCheckout) OnFingerprints(fn func(head string)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.onFingerprints = fn
 }
 
 // RebaseOnly records that the push from old to now only rebased: every
@@ -971,6 +1019,56 @@ func (f *FakeCheckout) Changed(_ context.Context, _, from, to string) (map[strin
 	return out, nil
 }
 
+// MergeBase is "base-<head>": a pass's base SHA (LEG-1096).
+func (f *FakeCheckout) MergeBase(_ context.Context, _, _, _, head string) (string, error) {
+	return "base-" + head, nil
+}
+
+// Fingerprint records that head changes path from its base with the
+// patch ID id: a rebase that leaves the patch as it was keeps the ID
+// (LEG-1097).
+func (f *FakeCheckout) Fingerprint(head, path, id string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.fingerprints == nil {
+		f.fingerprints = map[string]map[string]string{}
+	}
+	if f.fingerprints[head] == nil {
+		f.fingerprints[head] = map[string]string{}
+	}
+	f.fingerprints[head][path] = id
+}
+
+// Fingerprints are the files Change or Fingerprint recorded at head,
+// sorted, each with the ID Fingerprint gave it, else "<head>:<path>".
+func (f *FakeCheckout) Fingerprints(_ context.Context, _, _, head string) ([]reviewscope.FileFingerprint, error) {
+	f.mu.Lock()
+	on := f.onFingerprints
+	f.mu.Unlock()
+	if on != nil {
+		on(head)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	ids := map[string]string{}
+	for path := range f.changes[head] {
+		ids[path] = head + ":" + path
+	}
+	for path, id := range f.fingerprints[head] {
+		ids[path] = id
+	}
+	paths := make([]string, 0, len(ids))
+	for path := range ids {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	out := make([]reviewscope.FileFingerprint, 0, len(paths))
+	for _, path := range paths {
+		out = append(out, reviewscope.FileFingerprint{Path: path, Status: "M", PatchID: ids[path]})
+	}
+	return out, nil
+}
+
 // Pins are the refs pinned, ref -> commit.
 func (f *FakeCheckout) Pins() map[string]string {
 	f.mu.Lock()
@@ -1065,9 +1163,22 @@ func (f *FakeCheckout) Excerpt(_ context.Context, _, _, path string, start, end 
 	return strings.Join(lines, "\n"), nil
 }
 
+// Unreadable makes Lines fail for path, at every commit.
+func (f *FakeCheckout) Unreadable(path string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.unreadable == nil {
+		f.unreadable = map[string]bool{}
+	}
+	f.unreadable[path] = true
+}
+
 func (f *FakeCheckout) Lines(_ context.Context, _, _, path string) (int, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.unreadable[path] {
+		return 0, false, fmt.Errorf("git cat-file: %s is unreadable", path)
+	}
 	n, ok := f.lines[path]
 	return n, ok, nil
 }
@@ -1094,8 +1205,12 @@ func (o ReviewPassOptions) config() service.ReviewPassConfig {
 // advert is what the worker says of its review passes: codex or Claude
 // Code, codex's tier careful, and the 3-tier-review skill.
 func (o ReviewPassOptions) advert() *service.ReviewPassesAdvert {
-	return &service.ReviewPassesAdvert{Defaults: o.config().Defaults, Skills: []string{"3-tier-review"},
+	advert := &service.ReviewPassesAdvert{Defaults: o.config().Defaults, Skills: []string{"3-tier-review"},
 		Adapters: []service.ReviewAdapter{{Name: "claude-code"}, {Name: "codex", Tiers: []string{"careful"}}}}
+	if o.AdvertPresets != nil {
+		advert.Presets, advert.DefaultPreset = o.AdvertPresets()
+	}
+	return advert
 }
 
 // typedTo is everything typed to a session, joined.
@@ -1143,6 +1258,7 @@ func (f *FakeReviewGitHub) Rebase(number int, head, base string) {
 }
 
 func (f *FakeReviewGitHub) Installed(_ context.Context, repo string) error {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.notInstalled[repo] {
@@ -1175,6 +1291,7 @@ func (f *FakeReviewGitHub) readFails() bool {
 }
 
 func (f *FakeReviewGitHub) PullRequest(_ context.Context, _ string, number int) (service.ReviewGitHubPR, string, error) {
+	f.seamCalls.Add(1)
 	f.beforeRead()
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -1197,6 +1314,7 @@ func (f *FakeReviewGitHub) PullRequest(_ context.Context, _ string, number int) 
 // PullHead fetches a pull request's head for review, as the repository
 // cache does.
 func (f *FakeReviewGitHub) PullHead(_ context.Context, _ string, number int) error {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.fetched = append(f.fetched, number)
@@ -1224,6 +1342,7 @@ func (f *FakeReviewGitHub) OpenForkPR(number int, branch, head, headRepo string)
 // their comments. Every check the fake has is one branch protection
 // requires.
 func (f *FakeReviewGitHub) WatchSession(repo string) service.ReviewWatchSession {
+	f.seamCalls.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.watches++

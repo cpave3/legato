@@ -469,11 +469,23 @@ func settleActivity(ctx context.Context, s *store.Store, session *store.AgentSes
 	}
 	turnEnded := session.Activity == store.ActivityWorking && (activity == store.ActivityWaiting || activity == "")
 	newError := activity == store.ActivityError && session.Activity != store.ActivityError
-	if turnEnded || newError {
+	if (turnEnded || newError) && !evalExecution(ctx, s, executionID) {
 		service.MaybeNotify(s, pushNotifier, osNotifier, taskID, activity)
 	}
 	ipc.Broadcast(ipc.Message{Type: "agent_state", TaskID: taskID, Status: activity})
 	return nil
+}
+
+// evalExecution says an execution is an eval's agent's (marked shadow or
+// eval), which notifies no one, though it may run on a real card (a shadow
+// reviewer, LEG-1092). One whose mark cannot be read is taken as an
+// eval's: it tells nothing rather than an eval's agent to the phone.
+func evalExecution(ctx context.Context, s *store.Store, executionID string) bool {
+	if executionID == "" {
+		return false
+	}
+	mark, err := s.ExecutionEvalMark(ctx, executionID)
+	return err != nil || mark != ""
 }
 
 func findChimeraSubagent(ctx context.Context, endpoint, parentID, reportingID string, depth int) (*chimera.Subagent, error) {

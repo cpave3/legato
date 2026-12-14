@@ -28,6 +28,8 @@ type SearchQuery struct {
 	Query, Folder string
 	Tags          []string
 	Limit         int
+	// Recent lists the newest pages when there are no words or filters.
+	Recent bool
 }
 
 // SearchResult is one page a search found. Updated is RFC 3339;
@@ -45,7 +47,7 @@ type SearchResult struct {
 // Search finds pages of the current root, from the index, scanning first
 // when the last scan is stale (preScan). With no words
 // to match, the filters alone list pages, newest first; with no filters
-// either, it finds none.
+// either, it finds none, or the newest pages when Recent is set.
 func (s *KnowledgeService) Search(ctx context.Context, q SearchQuery) ([]SearchResult, error) {
 	h := s.Health(ctx)
 	switch h.State {
@@ -70,7 +72,7 @@ func (s *KnowledgeService) Search(ctx context.Context, q SearchQuery) ([]SearchR
 		Limit:  knowledgeLimit(q.Limit),
 	}
 	results := []SearchResult{}
-	if search.Match == "" && search.Folder == "" && len(search.Tags) == 0 {
+	if search.Match == "" && search.Folder == "" && len(search.Tags) == 0 && !q.Recent {
 		return results, nil
 	}
 	hits, err := s.db.SearchKnowledge(ctx, search)

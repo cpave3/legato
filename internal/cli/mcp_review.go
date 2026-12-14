@@ -63,7 +63,7 @@ func (m *mcpTools) submitReview() mcpserver.Tool {
 		if err != nil {
 			return mcpserver.Result{}, err
 		}
-		if session.Slot != service.SlotReviewer {
+		if !service.IsReviewerSlot(session.Slot) && !service.IsShadowReviewerSlot(session.Slot) {
 			return mcpserver.Result{}, fmt.Errorf("only a review pass's reviewer submits a review")
 		}
 		sub := service.ReviewSubmission{Summary: in.Summary, Unable: in.Unable}
@@ -92,7 +92,17 @@ func (m *mcpTools) reviewerSession() bool {
 		return false
 	}
 	session, err := m.session(context.Background())
-	return err == nil && session.Slot == service.SlotReviewer
+	return err == nil && service.IsReviewerSlot(session.Slot)
+}
+
+// shadowReviewerSession says whether a shadow session is a shadow pass's
+// reviewer's (LEG-1092): only it, of the shadows, is offered submit_review.
+func (m *mcpTools) shadowReviewerSession() bool {
+	if m.opts.Reviews == nil || m.opts.Store == nil {
+		return false
+	}
+	session, err := m.session(context.Background())
+	return err == nil && service.IsShadowReviewerSlot(session.Slot)
 }
 
 type briefSourceInput struct {

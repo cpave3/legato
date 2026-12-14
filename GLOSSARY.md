@@ -108,7 +108,7 @@ What started an agent: the operator's board, the TUI, a macro, a workflow, a han
 _Avoid_: source, origin, trigger
 
 **Stage**:
-Where an agent's work stands: Exploring, Planning, Implementing, Reviewing or Finished. Legato infers it for each agent place (a task's slot, or a workflow agent) from what the operator sets, what the agent reports, milestones such as a plan approved or a pull request merged, and edits. It is separate from what the agent is doing now and from the card's column. The Reeve has none.
+Where an agent's work stands: Exploring, Planning, Implementing, Reviewing or Finished. Legato infers it for each agent place (a task's slot, or a workflow agent) from what the operator sets, what the agent reports, milestones such as a plan approved or a pull request merged, and edits. It is separate from what the agent is doing now and from the card's column. The Reeve has none. Not a **Review stage**.
 _Avoid_: progress, phase, status
 
 **Glance**:
@@ -242,8 +242,12 @@ _Avoid_: ledger row, review state
 Whoever fixes and answers a review loop's findings: the branch's owner, or a board task's agent when asked.
 _Avoid_: developer, PR owner
 
+**Review part**:
+One reviewer's share of a **Review pass**, covering one group of its files. A pass has one review part unless its Partition makes more; their submissions are merged into the pass's one review per pull request.
+_Avoid_: shard, chunk, batch, sub-pass
+
 **Review pass**:
-One review of a review loop's pull requests by the reviewer, at heads pinned when it starts, ending in a GitHub review per pull request. The first reviews them in full; a later one reviews what changed since the pass before and rules on the earlier blocking findings.
+One review of a review loop's pull requests by its reviewers (one per **Review part**), at heads pinned when it starts, ending in a GitHub review per pull request. The first reviews them in full; a later one reviews what changed since its baseline pass, unless it is widened, and rules on the earlier blocking findings.
 _Avoid_: review round, review cycle, auto-review, automated review, review tour
 
 **Reviewer**:
@@ -267,6 +271,10 @@ A finding that must be fixed or answered before the work is done.
 
 **Nit**:
 A finding that is optional: the author may skip it.
+
+**Repeated nit**:
+A nit a pass leaves out of its review because an earlier finding of the loop covers the same lines. It is kept and shown, never posted.
+_Avoid_: suppressed nit
 
 **Ruling**:
 A later pass's judgement on an earlier blocking finding: resolved, or open with why.
@@ -305,6 +313,18 @@ One thing the author must handle after a review pass: a finding, a counted comme
 
 **Reviewer App**:
 The second GitHub App a Legato instance posts review passes as. Only Legato holds its credential; no agent is given it.
+
+**Review stage**:
+A fixed point in every review pass where review modules decide one part of that pass. A single review stage takes exactly one module; a list review stage takes an ordered list, combined by the stage's own rule. There are ten: Skip, Baseline, Widening, File annotators, Partition, Prompt sections, Reviewer runner, Submission rules, Finding post-processors and Publisher. What a loop reviews is not one. Always written in full, never "stage" alone. Not a **Stage**.
+_Avoid_: stage (alone), seam, phase, part, stacking stage
+
+**Review module**:
+One way of doing a review stage's part. It has a name, a version and options, and declares whether it is deterministic and which modules it requires and conflicts with.
+_Avoid_: driver, plugin, strategy, component
+
+**Review preset**:
+A named, versioned choice of a review module and its options for every review stage. A review loop freezes its preset when it opens. `legato-v1` is the review pass as it was before review presets, and the default; `scoped` is the built-in preset that adds the file classes, widening, the change's scope and size in the prompt, and the coverage line; `scoped+fingerprints`, `scoped+groups` and `scoped+nits` are `scoped` with one module changed each, to measure it.
+_Avoid_: review profile, recipe, config, variant
 
 ### Running Legato
 
@@ -435,6 +455,10 @@ _Avoid_: note, entry, article, artifact
 What stores the pages (Obsidian in v1).
 _Avoid_: provider (ticket providers), backend, adapter (agent tools)
 
+**Room** (knowledge room):
+A knowledge page open for live editing in the web UI, by the operator and the agent paired with it. One room per page; it saves the page a few seconds after the edits stop.
+_Avoid_: session (an agent's), document, editor
+
 ### Evals
 
 **Eval**:
@@ -458,15 +482,15 @@ One fixture plus the inputs a pure eval gives its subject.
 _Avoid_: test case, sample, scenario
 
 **Fixture**:
-The world a case starts in: a repository at a ref (cloned through the repository cache) or a folder of files committed once in scratch, plus seeded Legato state: the trial's task in the hidden Evals workspace, pages in the trial's own knowledge root, and the Reeve's scripted answers.
+The world a case starts in: a repository at a ref (cloned through the repository cache) or a folder of files committed once in scratch, plus seeded Legato state: the trial's task in the hidden Evals workspace, pages in the trial's own knowledge root, and the Reeve's scripted answers; plus, for a review eval, its pull requests (base and head refs, titles, comments, checks) and the author's scripted pushes.
 _Avoid_: seed, setup, environment
 
 **Variant**:
-One choice of agent tool and tier (and account), or of usage profile, that a subject runs under. The baseline variant changes nothing. Bound to a run, it applies when the steps it lists start their agents, ahead of the step, its macro and the usage profile.
+One choice of agent tool and tier (and account), or of usage profile, or a **Review preset** with the reviewer's agent tool, tier and account, that a subject runs under. The baseline variant changes nothing. Bound to a run, it applies when the steps it lists start their agents, ahead of the step, its macro and the usage profile.
 _Avoid_: arm, config, model
 
 **Trial**:
-One workflow run that an eval scores: one the eval started, or a real run of a live eval's workflow that ended after the eval's scorer was loaded (an earlier run only when re-scored).
+One workflow run, or one shadow review of a real loop, that an eval scores: a run the eval started, or a real run of a live eval's workflow that ended after the eval's scorer was loaded (an earlier run only when re-scored).
 _Avoid_: eval run, repeat, pass, round
 
 **Rotate**:
@@ -474,8 +498,16 @@ A live eval's mode that gives each real run of its workflow one variant, whose e
 _Avoid_: A/B test, round robin
 
 **Shadow run**:
-An extra run of a variant that an eval starts just after a real run (its primary), on the same definition, inputs and schedule time, whose side effects are captured, not sent. At most one per eval and primary; each is a trial.
+An extra run of a variant that an eval starts just after a real run (its primary), on the same definition, inputs and schedule time, whose side effects are captured, not sent. At most one per eval and primary; each is a trial. A review loop's eval has shadow reviews instead.
 _Avoid_: dry run, replay, held run
+
+**Shadow review**:
+A variant's review of a real **Review loop**: one **Shadow pass** for each of its passes. It is a trial.
+_Avoid_: shadow run, side review
+
+**Shadow pass**:
+A **Review pass** under a variant's preset, at a real pass's pins, whose review is captured, not posted.
+_Avoid_: dry pass, ghost pass
 
 **Captured effect**:
 A side effect a shadow or pure trial would have made, recorded and shown instead of sent: a step effect in state `captured`, with its payload and provider.

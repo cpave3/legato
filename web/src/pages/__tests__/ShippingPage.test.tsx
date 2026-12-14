@@ -92,6 +92,14 @@ describe("the Shipping page", () => {
     expect(stack).toHaveTextContent("The stack can't merge yet: #21 Checks running (E2E) · #22 Draft")
   })
 
+  it("names the loop's review preset, and marks one that changed between passes", () => {
+    open([loop({ preset: "careful", preset_digest: "sha256:two", passes: [{ pass: 1, state: "posted", digest: "sha256:one" }] }),
+      loop({ loop_id: "rl-2", task: { id: "board-2", title: "Add dark mode" }, preset: "legato-v1", passes: [{ pass: 1, state: "posted", digest: "sha256:one" }, { pass: 2, state: "reviewing", digest: "sha256:two", preset_changed: { from: "sha256:one" } }] })])
+    expect(rowOf("Fix login")).toHaveTextContent("Preset careful")
+    expect(rowOf("Fix login")).not.toHaveTextContent("changed since an earlier pass")
+    expect(rowOf("Add dark mode")).toHaveTextContent("Preset legato-v1 (changed since an earlier pass)")
+  })
+
   it("notes a check failing on the base too, which is not the pull request's", () => {
     open([loop({ layers: [{ number: 12, url: "https://github.com/acme/widget/pull/12", title: "Fix the login form", state: "open", draft: false, checks_on_base: ["docs"], status: pull("ready", { notes: ["Also failing on main: docs"] }) }] })])
     expect(rowOf("Fix login")).toHaveTextContent("Also failing on main: docs")

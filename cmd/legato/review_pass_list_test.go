@@ -94,3 +94,12 @@ func TestShippingTextSaysALoopIsTiedToNoWork(t *testing.T) {
 		t.Fatal(text)
 	}
 }
+
+// Each loop's line names the review preset it froze (LEG-1076).
+func TestShippingTextNamesTheLoopsPreset(t *testing.T) {
+	t.Parallel()
+	text := shippingText(service.ShippingView{Loops: []service.ShippingLoop{{LoopID: "rl-1", Phase: service.ShippingStuck, Repo: "acme/widget", Preset: "careful"}}})
+	if !strings.Contains(text, "careful") {
+		t.Fatal(text)
+	}
+}

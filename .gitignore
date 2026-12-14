@@ -1,5 +1,6 @@
 bin/
 /legato
+/cmd/legato/legato
 *.db
 *.sqlite
 .DS_Store
@@ -11,8 +12,10 @@ browser-extension/node_modules/
 browser-extension/dist/
 browser-extension/coverage/
 
-# Swarm runtime artifacts (per-agent briefs, plan YAMLs)
-.legato/
+# Swarm runtime artifacts (per-agent briefs, plan YAMLs), but not the
+# repository's own evals (.legato/evals, LEG-1095)
+**/.legato/*
+!/.legato/evals/
 
 # Scratch plan files at repo root
 /plan.yaml

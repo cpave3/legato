@@ -1,0 +1,10 @@
+the review was not accepted; fix these and call submit_review again:
+- summary is empty
+- findings[0]: severity is blocking or nit, not "major"
+- findings[0]: title and body are required
+- findings[0]: side is RIGHT or LEFT, not "UP"
+- findings[1]: pr 99 is not a pull request of this review
+- findings[2]: a blocking finding needs a failure_scenario: what happens, and what goes wrong. Without one, make it a nit
+- findings[2]: login.go has 40 lines at aaa111, not 400
+- findings[3]: title and body are required
+- findings[3]: missing.go does not exist at aaa111, the head of #7

@@ -64,3 +64,19 @@ func (s *Store) SupersededHumanScores(ctx context.Context, runID string) ([]Eval
 		WHERE run_id = ? AND scored_by = ? AND superseded_at_ms IS NOT NULL ORDER BY superseded_at_ms DESC, id DESC`, runID, ScoredByHuman)
 	return out, err
 }
+
+// SupersedeHumanEvalScore supersedes the operator's current score of a run,
+// step path, eval and scorer name, at any digest, writing none in its place,
+// and says whether there was one: a precision score whose findings are no
+// longer all marked (LEG-1090), so the scorer waits for the operator again.
+func (s *Store) SupersedeHumanEvalScore(ctx context.Context, runID, stepPath, evalName, scorerName string) (bool, error) {
+	now := time.Now().UnixMilli()
+	res, err := s.db.ExecContext(ctx, `UPDATE eval_scores SET superseded_at_ms = ?, updated_ms = ?
+		WHERE run_id = ? AND step_path = ? AND eval_name = ? AND scorer_name = ? AND scored_by = ? AND superseded_at_ms IS NULL`,
+		now, now, runID, stepPath, evalName, scorerName, ScoredByHuman)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}

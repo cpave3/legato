@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom"
 import { fetchVoiceStatus, openVoice, VOICE_HASH, type VoiceStatus } from "./status"
 import { fetchReeve } from "../lib/reeve"
 import { getToken } from "../lib/auth"
-import { openMainVoice, shellStreams, voiceAudio } from "./audio"
+import { canOpenMainVoice, openMainVoice, voiceAudio } from "./audio"
 import { initialVoiceView, VoiceSessionClient, type AudioPort, type SocketLike, type VoiceView } from "./session"
 import { VoiceSheet, type VoiceReadinessView } from "./VoiceWidgets"
 import { VoiceRing } from "./VoiceRing"
@@ -178,7 +178,7 @@ export function VoiceLauncher({ baseUrl, audio: givenAudio, socket }: VoiceLaunc
             onReply={() => void client?.reply()}
             onClose={close}
             onOpenConversation={() => void openConversation()}
-            onOpenMain={role === "worker" && shellStreams() ? () => { openMainVoice(); close() } : undefined}
+            onOpenMain={role === "worker" && canOpenMainVoice() ? () => { openMainVoice(); close() } : undefined}
             onOpenSettings={role !== "worker" && readiness.setting ? () => { close(); navigate(`/settings#setting-${readiness.setting}`) } : undefined}
           />
         )}

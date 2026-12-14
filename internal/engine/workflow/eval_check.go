@@ -112,6 +112,7 @@ func (e *Eval) problems() []*PathError {
 		}
 	}
 	problems = append(problems, e.caseProblems()...)
+	problems = append(problems, e.stageProblems()...)
 	for _, name := range sortedKeys(e.References) {
 		problems = append(problems, e.referenceProblems(name)...)
 	}
@@ -139,6 +140,7 @@ func (e *Eval) variantProblems() []*PathError {
 	}
 	names := map[string]bool{}
 	baseline, other := false, false
+	reviews := e.ReviewsLoop()
 	for i, v := range e.Variants {
 		at := fmt.Sprintf("variants[%d]", i)
 		switch {
@@ -148,19 +150,30 @@ func (e *Eval) variantProblems() []*PathError {
 			add(at+".name", "variant %q is named twice", v.Name)
 		}
 		names[v.Name] = true
+		// A review-loop variant's tier, model or account without its agent
+		// is the default reviewer tool's. Its reviewer reads no profile,
+		// whatever else the variant names.
 		switch {
-		case v.Profile != "" && (v.Agent != "" || v.Tier != "" || v.Model != "" || v.Account != ""):
+		case v.Profile != "" && reviews:
+			add(at+".profile", "variant %q gives a usage profile: the reviewer of %s takes its agent, tier, model and account, not a profile", v.Name, ReviewLoopWorkflowName)
+		case v.Profile != "" && (v.Agent != "" || v.Tier != "" || v.Model != "" || v.Account != "" || v.ReviewPreset != ""):
 			add(at, "variant %q gives a profile or an agent, not both", v.Name)
-		case v.Tier != "" && v.Agent == "":
-			add(at+".tier", "variant %q gives a tier without its agent: a tier belongs to an agent tool", v.Name)
-		case v.Model != "" && v.Agent == "":
-			add(at+".model", "variant %q gives a model without its agent: a model belongs to an agent tool", v.Name)
+		case v.ReviewPreset != "" && !reviews:
+			add(at+".review_preset", "variant %q names a review preset: only an eval of %s runs one", v.Name, ReviewLoopWorkflowName)
 		case v.Model != "" && v.Tier != "":
 			add(at+".model", "variant %q gives a model and a tier: give one, as a tier chooses the model", v.Name)
 		case strings.ContainsFunc(v.Model, unicode.IsSpace):
 			add(at+".model", "variant %q: %q is not a model: a model is one word, such as manticore/sol", v.Name, v.Model)
+		case reviews:
+		case v.Tier != "" && v.Agent == "":
+			add(at+".tier", "variant %q gives a tier without its agent: a tier belongs to an agent tool", v.Name)
+		case v.Model != "" && v.Agent == "":
+			add(at+".model", "variant %q gives a model without its agent: a model belongs to an agent tool", v.Name)
 		case v.Account != "" && v.Agent == "":
 			add(at+".account", "variant %q gives an account without its agent", v.Name)
+		}
+		if v.Baseline && len(e.Stages) == 0 {
+			add(at+".baseline", "baseline marks what a staged eval's every stage runs: this eval has no stages")
 		}
 		if v.IsBaseline() {
 			baseline = true
@@ -174,7 +187,8 @@ func (e *Eval) variantProblems() []*PathError {
 	if (e.Mode == EvalModeRotate || e.Mode == EvalModeShadow) && !other {
 		add("variants", "%s needs a variant besides the baseline to try", e.Mode)
 	}
-	if other && e.Subject.Step == "" && len(e.Steps) == 0 {
+	// A review-loop variant applies to the loop's open step, named or not.
+	if other && e.Subject.Step == "" && len(e.Steps) == 0 && !e.ReviewsLoop() {
 		add("variants", "variants need subject.step, or steps, to apply to")
 	}
 	return problems
@@ -240,8 +254,72 @@ func (e *Eval) caseProblems() []*PathError {
 		if defaults > 1 {
 			add(at+".fixture.reeve", "at most one Reeve answer is the default")
 		}
+		problems = append(problems, reviewFixtureProblems(at+".fixture", f)...)
 	}
 	return problems
+}
+
+// reviewFixtureProblems checks a review fixture's pulls and pushes: only a
+// repo fixture has them, a number names one pull, and a push moves a pull
+// the fixture has.
+func reviewFixtureProblems(at string, f Fixture) []*PathError {
+	var problems fixtureProblems
+	if f.Repo == "" {
+		if len(f.Pulls) > 0 {
+			problems.add(at+".pulls", "pull requests need a repo fixture: a files fixture has none")
+		}
+		if len(f.Pushes) > 0 {
+			problems.add(at+".pushes", "pushes need a repo fixture: a files fixture has none")
+		}
+		return problems
+	}
+	numbers := map[int]bool{}
+	for i, pull := range f.Pulls {
+		problems.pull(fmt.Sprintf("%s.pulls[%d]", at, i), pull, numbers)
+	}
+	for i, push := range f.Pushes {
+		problems.push(fmt.Sprintf("%s.pushes[%d]", at, i), push, numbers)
+	}
+	return problems
+}
+
+// fixtureProblems gathers what is wrong with a review fixture, in order.
+type fixtureProblems []*PathError
+
+func (p *fixtureProblems) add(path string, format string, args ...any) {
+	*p = append(*p, within(path, fmt.Errorf(format, args...)))
+}
+
+// pull checks one pull request and records its number, when it has
+// one, in numbers.
+func (p *fixtureProblems) pull(where string, pull FixturePull, numbers map[int]bool) {
+	switch {
+	case pull.Number < 1:
+		p.add(where+".number", "a pull request needs its number, 1 or more")
+	case numbers[pull.Number]:
+		p.add(where+".number", "pull request %d is named twice", pull.Number)
+	default:
+		numbers[pull.Number] = true
+	}
+	if pull.Title == "" {
+		p.add(where, "a pull request needs its title")
+	}
+	if pull.BaseRef == "" || pull.HeadRef == "" {
+		p.add(where, "a pull request needs its base_ref and head_ref")
+	}
+}
+
+// push checks one scripted push against the pull requests' numbers.
+func (p *fixtureProblems) push(where string, push FixturePush, numbers map[int]bool) {
+	if push.AfterPass < 1 {
+		p.add(where+".after_pass", "a push comes after a pass: after_pass is at least 1")
+	}
+	if !numbers[push.Pull] {
+		p.add(where+".pull", "pull request %d is not in pulls", push.Pull)
+	}
+	if push.HeadRef == "" {
+		p.add(where+".head_ref", "a push needs the head_ref the pull request moves to")
+	}
 }
 
 func (e *Eval) referenceProblems(name string) []*PathError {
@@ -303,7 +381,7 @@ var scorerKindFields = map[string][]string{
 	ScorerKindThreshold:  {"metric"},
 	ScorerKindSkillCheck: {"skill", "script"},
 	ScorerKindModel:      {"rubric", "sees", "judge", "samples", "calibrates"},
-	ScorerKindHuman:      {},
+	ScorerKindHuman:      {"findings"},
 }
 
 // scorerKindChecks check what each kind of scorer says beyond the fields
@@ -318,10 +396,16 @@ var scorerKindChecks = map[string]func(e *Eval, at string, s Scorer) []*PathErro
 }
 
 // humanScorerProblems: the operator chooses a human score from a set, a
-// label scorer's labels or pass and fail.
+// label scorer's labels or pass and fail; or, for a ratio over findings
+// (LEG-1090), marks each finding real or false.
 func humanScorerProblems(_ *Eval, at string, s Scorer) []*PathError {
-	if s.Type != ScoreLabel && s.Type != ScorePass {
-		return scorerFail(at+".type", "scorer %q: a human scorer's type is label or pass, not %q", s.Name, s.Type)
+	switch {
+	case s.Findings != "" && s.Type != ScoreRatio:
+		return scorerFail(at+".findings", "scorer %q: findings are a ratio scorer's, the share of findings marked real", s.Name)
+	case s.Findings != "" && s.Findings != ScorerFindingsReview:
+		return scorerFail(at+".findings", "scorer %q: findings is %s, not %q", s.Name, ScorerFindingsReview, s.Findings)
+	case s.Findings == "" && s.Type != ScoreLabel && s.Type != ScorePass:
+		return scorerFail(at+".type", "scorer %q: a human scorer's type is label or pass, or ratio with findings, not %q", s.Name, s.Type)
 	}
 	return nil
 }
@@ -364,6 +448,7 @@ func foreignFieldProblems(at string, s Scorer) []*PathError {
 		"judge":      s.Judge != nil,
 		"samples":    s.Samples != 0,
 		"calibrates": s.Calibrates != "",
+		"findings":   s.Findings != "",
 	}
 	allowed := scorerKindFields[s.Kind]
 	for _, field := range sortedKeys(own) {
@@ -376,20 +461,22 @@ func foreignFieldProblems(at string, s Scorer) []*PathError {
 
 // checkFormTypes are the types a check or trace scorer of each form scores.
 var checkFormTypes = map[string][]string{
-	"schema":    {ScorePass},
-	"count":     {ScorePass, ScoreAmount},
-	"order":     {ScorePass},
-	"overlap":   {ScoreRatio},
-	"condition": {ScorePass},
+	"schema":          {ScorePass},
+	"count":           {ScorePass, ScoreAmount},
+	"order":           {ScorePass},
+	"overlap":         {ScoreRatio},
+	"finding_overlap": {ScoreRatio},
+	"condition":       {ScorePass},
 }
 
 // checkFormProblems checks each form of check.
 var checkFormProblems = map[string]func(e *Eval, at string, s Scorer) []*PathError{
-	"schema":    schemaCheckProblems,
-	"count":     countCheckProblems,
-	"order":     orderCheckProblems,
-	"overlap":   (*Eval).overlapCheckProblems,
-	"condition": conditionCheckProblems,
+	"schema":          schemaCheckProblems,
+	"count":           countCheckProblems,
+	"order":           orderCheckProblems,
+	"overlap":         (*Eval).overlapCheckProblems,
+	"finding_overlap": (*Eval).findingOverlapCheckProblems,
+	"condition":       conditionCheckProblems,
 }
 
 func (e *Eval) checkScorerProblems(at string, s Scorer) []*PathError {
@@ -398,7 +485,7 @@ func (e *Eval) checkScorerProblems(at string, s Scorer) []*PathError {
 	}
 	form := s.Check.Form()
 	if form == "" {
-		return scorerFail(at+".check", "scorer %q: a check is one of schema, count, order, overlap or a condition", s.Name)
+		return scorerFail(at+".check", "scorer %q: a check is one of schema, count, order, overlap, finding_overlap or a condition", s.Name)
 	}
 	if s.Check.Of != "" && form != "schema" {
 		return scorerFail(at+".check.of", "scorer %q: of goes inside its check", s.Name)
@@ -842,6 +929,9 @@ func scorerPaths(s Scorer) []scorerPath {
 	if c.Overlap != nil && c.Overlap.Of != "" {
 		out = append(out, scorerPath{"check.overlap.of", c.Overlap.Of})
 	}
+	if c.FindingOverlap != nil {
+		out = append(out, scorerPath{"check.finding_overlap.of", c.FindingOverlap.Findings()})
+	}
 	if c.conditionSet() {
 		c.Condition.eachField(func(field string) { out = append(out, scorerPath{"check", field}) })
 	}
@@ -931,8 +1021,13 @@ func (e *Eval) pathProblem(text, kind string, subject *Definition, at *Step) err
 		if _, ok := e.References[parts[1]]; !ok {
 			return fmt.Errorf("reference %q is not declared under references", parts[1])
 		}
+	case "review":
+		if err := need(2); err != nil {
+			return err
+		}
+		return reviewPathProblem(parts[1], subject, at)
 	default:
-		return fmt.Errorf("a scorer reads inputs, outputs, steps.<id>, trace or reference, not %q", text)
+		return fmt.Errorf("a scorer reads inputs, outputs, steps.<id>, trace, reference or review, not %q", text)
 	}
 	return nil
 }

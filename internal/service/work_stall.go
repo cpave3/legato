@@ -384,9 +384,21 @@ func (f *WorkFacts) waitsOnPeople(executionID string) bool {
 		slices.ContainsFunc(f.Asks, func(a WorkAskFact) bool { return a.ExecutionID == executionID && a.Source != "done" })
 }
 
+// IsReviewerSlot says whether slot is a review pass's reviewer's: the
+// reviewer slot, or a review part's reviewer-<n> (n from 1, written without
+// a leading zero, as reviewPartSlot writes it). It is here, with only
+// strings, so the progress clock stays pure.
+func IsReviewerSlot(slot string) bool {
+	if slot == SlotReviewer {
+		return true
+	}
+	n, ok := strings.CutPrefix(slot, SlotReviewer+"-")
+	return ok && n != "" && n[0] != '0' && strings.Trim(n, "0123456789") == ""
+}
+
 // reviews says an agent reviews: its pass has a threshold of its own.
 func (agent *WorkAgentFact) reviews() bool {
-	return agent.Slot == SlotReviewer || agent.Slot == SlotBriefer
+	return IsReviewerSlot(agent.Slot) || agent.Slot == SlotBriefer
 }
 
 // works says an agent is in its turn.

@@ -63,6 +63,18 @@ func TestInsideSeatbeltTheHomeHoldsOnlyItsMounts(t *testing.T) {
 	}
 }
 
+func TestInsideSeatbeltClaudeCodeCanMakeItsTempFolder(t *testing.T) {
+	f := newSeatbeltFixture(t)
+	// What Claude Code makes before each shell command.
+	out, err := runSeatbelt(t, f.plan(), `mkdir -p "${CLAUDE_CODE_TMPDIR:-/tmp}/claude-$(id -u)/-project" && echo made`)
+	if err != nil || !strings.Contains(out, "made") {
+		t.Fatalf("Claude Code's temp folder could not be made: %v: %s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(f.tmp, "claude-"+strconv.Itoa(os.Getuid()), "-project")); err != nil {
+		t.Fatal("Claude Code's temp folder is not in the execution's own /tmp")
+	}
+}
+
 func TestInsideSeatbeltOnlyTheMountsSocketsConnect(t *testing.T) {
 	f := newSeatbeltFixture(t)
 	// Socket paths are short on a Mac; t.TempDir's are not.

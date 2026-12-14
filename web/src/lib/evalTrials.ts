@@ -6,7 +6,7 @@ const reasons: Record<string, string> = {
   sandbox_off: "Legato's sandbox is off, which a trial's agent needs",
   max_concurrent: "evals.max_concurrent trials were already running",
   check_failed: "A check before the start could not tell whether it could run",
-  budget: "The eval's own budget is spent",
+  budget: "A budget is spent: the eval's own, or evals.trials_per_day or evals.tokens_per_day",
   budget_expired: "It waited on its budget for 7 days",
   meter_ceiling: "A meter it draws on is at the eval's meter_ceiling",
   usage_rule_latched: "A usage rule on a meter it draws on is latched",
@@ -14,6 +14,7 @@ const reasons: Record<string, string> = {
   infra: "Infrastructure failed its run",
   engram_copy_failed: "Its engram could not be copied",
   queued: "Waiting for its turn: one per eval, evals.max_concurrent in all",
+  cancelled: "The operator cancelled it",
 }
 
 export interface TrialReason {

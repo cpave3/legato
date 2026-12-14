@@ -286,15 +286,7 @@ func (r *TraceReader) attempt(ctx context.Context, attempt store.WorkflowStepAtt
 	out.WallMS = captured(wall)
 	execution, err := r.db.AttemptExecution(ctx, attempt.ID, attempt.AgentSessionID)
 	if errors.Is(err, store.ErrNotFound) {
-		// An attempt that names an agent whose execution is not kept (one
-		// from before executions) is unknown; one that never had an agent
-		// has nothing to know.
-		state, reason := CoverageNotApplicable, "no_agent"
-		if attempt.AgentSessionID != nil || attempt.AgentKind != "" || attempt.TmuxSession != "" {
-			state, reason = CoverageNotCaptured, "no_execution"
-		}
-		out.setAgentUnknown(state, reason)
-		return out, nil
+		return r.agentless(ctx, out, attempt, w, facts)
 	}
 	if err != nil {
 		return out, err
@@ -308,6 +300,87 @@ func (r *TraceReader) attempt(ctx context.Context, attempt store.WorkflowStepAtt
 			return out, err
 		}
 	}
+	agentFields(&out, execution, attempt)
+	return out, nil
+}
+
+// agentless is the trace of an attempt that started no agent of its own: a
+// review pass's, whose reviewer the review engine started (reviewerAttempt);
+// one that names an agent whose execution is not kept (one from before
+// executions) is unknown; one that never had an agent has nothing to know.
+func (r *TraceReader) agentless(ctx context.Context, out AttemptTrace, attempt store.WorkflowStepAttempt, w window, facts runFacts) (AttemptTrace, error) {
+	reviewers, err := r.db.ReviewersOfAttempt(ctx, attempt.RunID, attempt.ID)
+	if err != nil {
+		return out, err
+	}
+	if len(reviewers) > 0 {
+		return r.reviewerAttempt(ctx, out, attempt, reviewers, w, facts)
+	}
+	state, reason := CoverageNotApplicable, "no_agent"
+	if attempt.AgentSessionID != nil || attempt.AgentKind != "" || attempt.TmuxSession != "" {
+		state, reason = CoverageNotCaptured, "no_execution"
+	}
+	out.setAgentUnknown(state, reason)
+	return out, nil
+}
+
+// reviewerAttempt counts a pass's reviewers to its step's attempt
+// (LEG-1089): its window, and its wall time, begin when the first
+// reviewer's span of the attempt began, if that is earlier (a pass after an
+// author's round starts its reviewer before its step waits). Each
+// reviewer's signals are added up; the card's are read once, and the agent
+// is the newest reviewer.
+func (r *TraceReader) reviewerAttempt(ctx context.Context, out AttemptTrace, attempt store.WorkflowStepAttempt, reviewers []store.AttemptReviewer,
+	w window, facts runFacts) (AttemptTrace, error) {
+	w.from = min(w.from, reviewers[0].StartedMS)
+	wall := out.WallMS
+	if w.to-time.Second.Milliseconds() > w.from {
+		wall = captured(w.to - time.Second.Milliseconds() - w.from)
+	}
+	parts := make([]AttemptTrace, 0, len(reviewers))
+	var execution *store.Execution
+	for _, reviewer := range reviewers {
+		var err error
+		if execution, err = r.db.GetExecution(ctx, reviewer.ExecutionID); err != nil {
+			return out, err
+		}
+		part := AttemptTrace{}
+		for _, step := range []func(context.Context, *AttemptTrace, *store.Execution, store.WorkflowStepAttempt, window, runFacts) error{
+			r.activity, r.usage, r.toolCalls, r.counts,
+		} {
+			if err := step(ctx, &part, execution, attempt, w, facts); err != nil {
+				return out, err
+			}
+		}
+		parts = append(parts, part)
+	}
+	out.TraceSums = sumAttempts(parts)
+	out.WallMS = wall
+	out.Models = reviewerModels(out.Tokens)
+	out.ExecutionID = execution.ID
+	if err := r.card(ctx, &out, execution, attempt, w, facts); err != nil {
+		return out, err
+	}
+	agentFields(&out, execution, attempt)
+	return out, nil
+}
+
+// reviewerModels are the models of reviewers' added tokens, with their
+// coverage.
+func reviewerModels(tokens Signal[TraceTokens]) Signal[[]string] {
+	if tokens.Value == nil {
+		return Signal[[]string]{Coverage: tokens.Coverage}
+	}
+	models := []string{}
+	for _, m := range tokens.Value.Models {
+		models = append(models, m.Model)
+	}
+	return Signal[[]string]{Value: &models, Coverage: tokens.Coverage}
+}
+
+// agentFields are an attempt's agent tool, its version and tier, from its
+// execution.
+func agentFields(out *AttemptTrace, execution *store.Execution, attempt store.WorkflowStepAttempt) {
 	out.AgentTool = unknown[string](CoverageNotCaptured, "not_recorded")
 	if execution.AgentKind != "" {
 		out.AgentTool = captured(execution.AgentKind)
@@ -327,7 +400,6 @@ func (r *TraceReader) attempt(ctx context.Context, attempt store.WorkflowStepAtt
 	default:
 		out.Tier = unknown[string](CoverageNotCaptured, "not_recorded")
 	}
-	return out, nil
 }
 
 // setAgentUnknown gives every signal of an agent one coverage.
@@ -378,7 +450,7 @@ func (r *TraceReader) usage(ctx context.Context, out *AttemptTrace, execution *s
 	}
 	reason := ""
 	if facts.usageFloorMS > 0 && w.from < facts.usageFloorMS {
-		rollups, err := r.db.UsageRollupsOfAttempt(ctx, attempt.ID)
+		rollups, err := r.db.UsageRollupsOfAttempt(ctx, attempt.ID, execution.ID)
 		if err != nil {
 			return err
 		}

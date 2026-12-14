@@ -100,10 +100,13 @@ func evalRescorerFor(cfg *config.Config, db *store.Store, bus *events.Bus) *serv
 }
 
 // wireEvalScores gives a web server a run's scores, with the choices each
-// human scorer declares now, and the operator's human score (LEG-915), which
+// human scorer declares now, the operator's human score (LEG-915) and marks
+// of captured review findings (LEG-1090), which
 // any process may write: it is told on bus and to the other processes.
 func wireEvalScores(srv *server.Server, cfg *config.Config, db *store.Store, bus *events.Bus) {
 	evals := evalServiceFor(cfg, db).List
 	srv.SetEvalScoreReader(service.NewEvalScoreReader(db).WithEvals(evals))
-	srv.SetHumanScorer(evalScoringFor(context.Background(), cfg, db, bus, nil))
+	scoring := evalScoringFor(context.Background(), cfg, db, bus, nil)
+	srv.SetHumanScorer(scoring)
+	srv.SetFindingMarker(scoring)
 }

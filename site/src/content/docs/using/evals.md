@@ -74,9 +74,21 @@ variants:
 The scorecard groups runs by the tool, tier and model they were seen to run, so the model a tool chose is recorded and shown without naming it.
 
 A variant's agent must be a tool Legato can start, its tier (when it names one) one of `adapters.<agent>.tiers`, its profile one of your usage profiles and its account one that tool can use: `legato eval validate` says which is not. When an eval runs its subject under a variant, the steps the variant applies to start their agents with it, ahead of what the step, its macro and the active usage profile would choose. A step that reuses a card's agent (`on:` with `reuse: true`) keeps the variant: if the agent it reuses was started under the variant and has since ended, the step starts it again with the variant. A run in which a step the variant does not cover started an agent of its own is **mixed**: its scores are shown but not counted, since another choice did part of the work. The baseline is never mixed. A profile variant uses that profile even when another is active. The workflow itself is not changed, so its version stays the same.
+
+To compare [review presets](/legato/using/review-passes/), make the eval's subject the built-in `review-loop`. Its variants then name a `review_preset`, the preset the loop opens with, and their `agent`, `tier` or `model` and `account` choose the reviewer, in place of your review settings and the workflow's `reviewer` input. A tier, model or account without an agent is the default reviewer tool's; if the repository's usage profile names another reviewer tool, the variant runs on that one, so name the `agent` when the tool matters. The eval needs no `step`:
+
+```yaml
+subject: { workflow: review-loop }
+mode: rotate
+variants:
+  - { name: baseline }
+  - { name: scoped-fast, review_preset: scoped, tier: fast }
+```
+
+`legato eval validate` refuses a `review_preset` on any other subject, a preset Legato does not have or cannot use (with why), and a usage profile on a `review-loop` variant. Each trial records the preset its loop opened with, and its version, so editing the preset later does not change what the trial measured. A pure trial runs its review loop on its fixture's pull requests (see [Review loops in a pure trial](#review-loops-in-a-pure-trial)); a rotate trial runs it on yours; a shadow eval rides along with your loops as [shadow reviews](#shadow-reviews).
 - `mode`: a live eval's `rotate` or `shadow`. Rotate needs a baseline among the variants, and a workflow can have only one rotate eval.
 - `cases`, `repeats` and `schedule`: a pure eval's. Each case has a `name`, `inputs` and a `fixture`. The schedule uses the [workflow schedule](/legato/using/workflows/) grammar and skips missed times unless it says `catch_up: once`.
-- `scorers`: the rules that score a run. Each has a `name`, a `kind`, `at: run` or `at: { step: <id> }`, and a `type`: `pass`, `ratio` (0 to 1), `label` (one of its `labels`; `pass_labels` are the ones that pass) or `amount` (with a `unit`: `s`, `tokens`, `count` or `usd`). The kinds are `check` (over the outputs and inputs), `trace` (over what the agent did), `threshold` (over a cost), `skill_check` (a managed skill's check script), `model` (a judge agent with your rubric) and `human` (your own score).
+- `scorers`: the rules that score a run. Each has a `name`, a `kind`, `at: run` or `at: { step: <id> }`, and a `type`: `pass`, `ratio` (0 to 1), `label` (one of its `labels`; `pass_labels` are the ones that pass) or `amount` (with a `unit`: `s`, `tokens`, `count` or `usd`). The kinds are `check` (over the outputs and inputs), `trace` (over what the agent did), `threshold` (over a cost), `skill_check` (a managed skill's check script), `model` (a judge agent with your rubric) and `human` (your own score, or review precision from the findings you mark).
 - `references`: data taken when a trial starts for scorers to compare with: a `file` beside the eval, an `engram` identity's memories with `tags`, or a `command`'s output. A command reference is allowed only in the evals folder beside your own workflows.
 - `budget`: `trials_per_day`, `tokens_per_day`, `tokens_per_week`, `scorer_tokens_per_day`, and `meter_ceiling`, the percentage of a subscription meter at which no trial starts (80 unless given).
 
@@ -123,7 +135,7 @@ legato eval trace <run-id> --json   # the same, as the API gives it
 
 The API gives it at `GET /api/workflow-runs/<run-id>/trace`.
 
-On a run's page in the web UI, open a step (its row in the list, or its node on the graph) to see its **Trace**: each attempt, the latest first, with its signals. A signal that is partial says why under its value ("Partial: counted for the whole card"); one that is not known says so and why ("Not captured: this agent tool does not report its tool calls", "Pruned: gone with its retention") instead of a number. A step that ran no agent shows its wall time only.
+On a run's page in the web UI, open a step (its row in the list, or its node on the graph) to see its **Trace**: each attempt, the latest first, with its signals. A signal that is partial says why under its value ("Partial: counted for the whole card"); one that is not known says so and why ("Not captured: this agent tool does not report its tool calls", "Pruned: gone with its retention") instead of a number. A step that ran no agent shows its wall time only; a review pass step shows its reviewer's.
 
 In the web UI, the **Evals** tab on the Workflows page lists every eval: those that do not load first, with their errors, then the live and the pure ones, each with its kind, subject, variants, tags and warnings.
 
@@ -133,7 +145,7 @@ A live eval scores its workflow's runs by itself: each run that ends after the e
 
 Each score is `scored`, or says why not: `unknown` (something it needs was not recorded, such as the tool calls of an agent tool that does not report them, or a run that failed for an infrastructure reason), `error` (`bad_path` when a path reads nothing, `timeout`, retried once) or `skipped` (its step never ran). None of these counts as a fail. A check over a signal that is only partly known (tool calls some of which were lost, tokens of some attempts, a cost with unpriced requests) is `unknown` unless what is known already settles it: one call seen meets `at_least: 1`, and 3 000 tokens already break `lt: 2000`. Stalls, heals and nudges, counted for the whole card, are read as they are. A scorer `at: { step: <id> }` scores the step's last attempt, once for each pass of a loop.
 
-A scorer reads paths that start at `inputs`, `outputs` (the run's, or at a step that step's), `steps.<id>.outputs`, `steps.<id>.effects`, `trace` and `reference.<name>` (see [References](#references)). A step's effects are what it sent: a chat post's text, a ticket it made. On a real run that is what the step was given; on a shadow run, what it would have sent. So one check can judge a post's format on both.
+A scorer reads paths that start at `inputs`, `outputs` (the run's, or at a step that step's), `steps.<id>.outputs`, `steps.<id>.effects`, `trace`, `reference.<name>` (see [References](#references)) and `review` (see [Scoring a review loop](#scoring-a-review-loop)). A step's effects are what it sent: a chat post's text, a ticket it made. On a real run that is what the step was given; on a shadow run, what it would have sent. So one check can judge a post's format on both.
 
 The checks a `check` or `trace` scorer can make:
 
@@ -145,6 +157,7 @@ The checks a `check` or `trace` scorer can make:
 | order | `{ order: { of: outputs.issues, by: severity, descending: true } }` | a pass: the items are in that order |
 | order of tool calls | `{ order: { tools: [legato/knowledge_search, legato/show_artifact] } }` | trace only: each tool was first called in that order |
 | overlap | `{ overlap: { reference: ledger, reference_key: data.key, of: outputs.issues, key: key, where: { field: data.status, not_equals: resolved } } }` | a `ratio`: the share of the reference's keys (the items `where` keeps) found among the keys of the items at `of`; its pass comes from a `threshold`, if you give one |
+| finding_overlap | `{ finding_overlap: { reference: seeded, min_iou: 0.1 } }` | a `ratio`: the share of the seeded findings a review found (see [Scoring a review loop](#scoring-a-review-loop)) |
 | condition | `{ field: outputs.note, empty: false }`, with `equals`, `not_equals`, `in`, `gt`, `lt`, `exists`, `empty`, `all`, `any` and `not` | a pass, as a workflow's `if:` |
 
 A `trace` scorer reads `trace.wall_s`, `trace.working_s`, `trace.waiting_s`, `trace.error_s` (seconds), `trace.tokens.total` (and `.input`, `.output`, `.cache_read`, `.cache_write`, `.requests`), `trace.cost_usd`, `trace.tool_calls.total`, `trace.tool_calls.errors`, `trace.tool_calls.by_name.<tool>`, `trace.retries`, `trace.stalls`, `trace.heals`, `trace.nudges`, `trace.hook_blocks`, `trace.permission_prompts`, `trace.broker_refusals`, `trace.plans`, and at a step `trace.agent_tool`, `trace.tool_version`, `trace.tier` and `trace.models`. A `threshold` scorer turns a cost into a score: `metric` is one of the time, token, cost, tool call and retry fields, and `threshold` is `gt`, `gte`, `lt` or `lte`. Legato refuses a path the trace does not offer when it loads the eval.
@@ -160,9 +173,55 @@ scorers:
 
 Scores show up without a reload: whichever Legato process scores a run, every web page open on that Legato hears of it and reads the run's scores again. A run's scores, with each one's reason, evidence, coverage and the variant the run ran, are at `GET /api/workflow-runs/{run_id}/scores` (see the [API reference](/legato/reference/api/)).
 
+### Scoring a review loop
+
+For an eval whose subject opens a review loop (`review-loop`), a `check` scorer reads the loop the run opened under `review`:
+
+| Path | What it is |
+| --- | --- |
+| `review.approved` | whether a pass was posted clean (a clean pass dropped before it was posted, because its pull request moved, does not count) |
+| `review.passes_to_approval` | the number of the first pass posted clean; empty when none was, so a bound on it fails |
+| `review.passes` | each pass, with its `pass`, `verdict`, `findings`, `blocking` findings and `prompt_bytes` (the size of its reviewer's prompt) |
+| `review.findings` | every finding the passes posted (not a repeated nit), each with `pass`, `pr`, `path`, `start` and `end` lines, `severity`, `blocking` and `title` |
+| `review.blocking` | the blocking findings |
+| `review.prompt_bytes` | every pass's prompt size added up |
+| `review.pass` | at the pass step only: that step's pass |
+
+A `finding_overlap` check scores how many seeded findings the review found. Its reference is a JSON list of the bugs you put in the fixture, each `{ "path": "auth/token.go", "start": 40, "end": 44, "blocking": true }`. A seeded finding counts as found when a finding is in the same file and its lines overlap; with `min_iou`, the lines they share must be at least that share of the lines either covers. Paths are compared after cleaning, so `./auth/token.go` and `auth/token.go` are the same file. Each finding finds at most one seeded finding, the closest overlaps paired first, so one finding that covers a whole file does not find every seeded finding in it. A seeded finding marked `blocking` is found only by a blocking finding. The score is the share found, and its evidence lists each seeded finding found (with the finding that found it) and each one missed. It reads `review.findings` unless `of` names other findings, such as a captured review's `steps.pass.effects[0].payload.findings`.
+
+An eval with several cases keeps every case's seeded findings in one reference: give each one the `case` whose pull requests hold it, as in `{ "case": "stack", "path": "auth/token.go", "start": 40, "end": 44 }`. A trial counts only the seeded findings of its own case and those that name no case, so a case's recall is not lowered by another case's bugs. A trial with no seeded finding left to count scores `unknown`, never 0.
+
+```yaml
+references: { seeded: { file: seeded.json } }
+scorers:
+  - { name: recall, kind: check, at: run, type: ratio, threshold: { gte: 0.66 },
+      check: { finding_overlap: { reference: seeded } } }
+  - { name: blocking-per-pass, kind: check, at: { step: review/pass }, type: amount, unit: count,
+      check: { count: { of: review.pass.blocking, at_most: 3 } } }
+  - { name: approved-by-pass-2, kind: check, at: run, type: pass,
+      check: { field: review.passes_to_approval, lt: 3 } }
+  - { name: small-prompt, kind: check, at: { step: review/pass }, type: pass,
+      check: { field: review.pass.prompt_bytes, lt: 60000 } }
+  - { name: reviewer-tokens, kind: threshold, at: { step: review/pass }, type: amount, unit: tokens,
+      metric: trace.tokens.total, threshold: { lt: 400000 } }
+```
+
+The reviewer's tokens and time count toward its pass step in the trace, so `trace.tokens.*`, `trace.wall_s` and `threshold` scorers at the pass step read what each pass's reviewer cost. Its time counts from when the reviewer started, which may be just before the step did.
+
 ### Your own score
 
 A run's page has a Scores card: each score of the run, with why, how much of what it read was recorded, and what it rests on (the attempt, the agent's session). A `human` scorer's row has its labels as buttons, or Pass and Fail for a `type: pass` scorer: press one to score the run, or the step at that pass, and press another to change it. The earlier choice is kept and listed under it. Your score stays when you edit the scorer; if you remove the label you chose, it is marked stale until you choose again. A `human` scorer's `type` is `label` or `pass`.
+
+### Review precision: marking findings
+
+For a review eval, a `human` scorer of `type: ratio` with `findings: review` is a precision scorer: you mark each review finding the trial captured as **Real** or **False**, and it scores the share you marked real. Marking 3 real and 1 false gives 75%. A `threshold` gives it a pass.
+
+```yaml
+scorers:
+  - { name: precision, kind: human, at: run, type: ratio, findings: review, threshold: { gte: 0.7 } }
+```
+
+The run's page lists the findings under the scorer, each with its pull request, file and line, and how many of them you have marked. A scorer `at: run` takes every finding of the run; one `at: { step: pass }` takes each pass's own. It stays pending until every finding in its scope is marked, and a scope with no findings is unknown, never 0. Change a mark and the score changes with it, the earlier score kept. A finding the trial captured again differently is unmarked again, and the score goes back to pending until you mark it, the earlier score kept. Edit the scorer's `threshold` and the score is worked out again with it. Only you mark findings, as with your own score. A model judge may take this over later.
 
 Only you set a human score, from the web UI with its own token. The Reeve and agents can read scores but are refused if they try to set one, and a human score never puts anything in Attention.
 
@@ -203,7 +262,8 @@ A score already made by the same version of a scorer is never replaced, so runni
 
 Each eval on the **Evals** tab opens its own page under Workflows. It shows:
 
-- **The scorecard**: a row for each variant your runs were observed to run (agent tool, tier and model, then the account when there is one, and the profile when the variant named one), with the variant names the eval assigned beside it, and a column for each scorer. A tier shown as `?` was not recorded: the agent started before Legato kept tiers. A cell gives the pass rate (`67%`, 2 of 3) or a ratio's or an amount's mean, with the runs it could not score beside it: pending, unknown, error and skipped are listed apart and never counted as fails. A cell with fewer than 3 scores is dimmed and says so. Each column names its scorer's current version: after you edit a scorer, the scorecard shows only the new version's scores, and the older ones are kept. Your own human scores are the exception: they stay counted after you edit the human scorer, and Legato does not ask you to score those runs again.
+- **The scorecard**: a row for each variant your runs were observed to run (agent tool, tier and model, then the account when there is one, the profile when the variant named one, and the review preset when it named one: an eval of `review-loop` is observed through the reviewers of its passes), with the variant names the eval assigned beside it, and a column for each scorer. A tier shown as `?` was not recorded: the agent started before Legato kept tiers. A cell gives the pass rate (`67%`, 2 of 3) or a ratio's or an amount's mean, with the runs it could not score beside it: pending, unknown, error and skipped are listed apart and never counted as fails. A cell with fewer than 3 scores is dimmed and says so. Each column names its scorer's current version: after you edit a scorer, the scorecard shows only the new version's scores, and the older ones are kept. Your own human scores are the exception: they stay counted after you edit the human scorer, and Legato does not ask you to score those runs again.
+- **Shadow reviews**, for a shadow eval of `review-loop`: a row for each variant, with the review preset its shadow reviews used, how many it scored, **Confirmed** (the share of its findings that the reviewer, the author or a person confirmed) and **Recall** (the share of the real reviewers' findings it found too), each with the counts it comes from, and its findings by label. A row of fewer than 3 shadow reviews is dimmed and says so. It is shown even when no run is counted, since a shadow review scores no run.
 - **Cost medians** for each row: wall and working time, tokens, cost, tool calls and retries, read from the runs' traces. A cost no run captured says **Not captured**, never 0.
 - **Not counted**: a run whose agents ran another variant than the one its trial assigned (another tool, tier, profile or account, or more than one), a mixed trial (naming the steps that started agents of their own) or an unscored one is listed with why and left out of the scorecard.
 - **By subject version**: the same scores for each version of the workflow, every variant together; choose one to see its scorecard.
@@ -211,7 +271,7 @@ Each eval on the **Evals** tab opens its own page under Workflows. It shows:
 
 Filter it by subject version (the newest with runs unless you choose), tool version, mode (live runs, shadow, rotate, pure) and period (the last 30 days unless you choose). It updates as runs are scored, whichever Legato process scores them.
 
-**Re-score** scores the period's runs again, as `legato eval score` does: it first says how many runs and scores it will make, and starts only when you confirm. A pure eval's page has **Run eval** in its place: it says how many trials it will make, and makes them when you confirm (see [Running a pure eval](#running-a-pure-eval)). The API has it too: `POST /api/evals/{name}/run`.
+**Re-score** scores the period's runs again, as `legato eval score` does: it first says how many runs and scores it will make, and starts only when you confirm. A pure eval's page has **Run eval** in its place: it says how many trials it will make, and makes them when you confirm (see [Running a pure eval](#running-a-pure-eval)). The API has it too: `POST /api/evals/{name}/run`. Its recent trials have **Cancel** beside each one that is pending or running (see [Cancelling an eval's trials](#cancelling-an-evals-trials)).
 
 A deleted eval keeps its page and scorecard, marked **Definition missing**; it starts no trials. A workflow's own page has a folded **Evals** card with each eval that measures it and its pass rates.
 
@@ -230,6 +290,29 @@ A shadow is skipped, with its reason, when its eval's budget is spent (`budget`)
 **On the run pages.** A shadow's run page says at the top **Shadow of wr-… — nothing sent**, linking the real run, with the eval and variant. Each step it captured has a **Captured** badge, and the **Captured effects** card shows what it would have sent beside what the real run's same step sent: a Slack message as Slack would show it, its buttons drawn but disabled. A step whose agent was refused something lists it under **Refused without asking**. The real run's page lists its shadows, and why one was skipped.
 
 **Elsewhere.** The Runs tab leaves the runs an eval started out unless you turn on **Eval trials**. Agent lists in the web UI and the TUI tag an eval's agents **Eval**. Nothing offers a nudge on an eval's task, and the Reeve cannot nudge one either.
+
+### Shadow reviews
+
+A shadow eval of `review-loop` does not run the workflow again. Each variant other than the baseline rides along with each real review loop instead, as a **shadow review**: when a real review pass starts, the variant gets a **shadow pass** at the same pinned heads, reviewing since the same pass, under the variant's review preset and reviewer. The real loop never waits for its shadow passes and never sees them: a shadow pass tells the author nothing, posts nothing to GitHub, and does not change the loop's verdict.
+
+A shadow pass is skipped, with its reason, for the same reasons a shadow run is (`budget`, `meter_ceiling`, `usage_rule_latched`, `sandbox_off`, `max_concurrent`), and when the variant's shadow pass of the previous pass is still running (`busy`). Nothing is queued. A variant that skipped a pass reviews the next pass in full. Each shadow pass that is not skipped counts as one trial toward `trials_per_day`, and holds one of the `evals.max_concurrent` places while it runs.
+
+Each shadow pass has a reviewer of its own: an agent that runs on the loop's card in its own slot, `review-shadow-<variant>-<hash>` (the hash tells apart two evals with a variant of the same name), read-only, on the pass's pinned heads. It does not appear in your agent lists, on the board or in notifications, other agents cannot list or message it, and it shows nothing on the card. Its review goes to its shadow pass, never to the real one: it is checked by the variant's preset's rules and recorded, never posted. It rules on the earlier findings that were open when its pass started, whatever the real reviewer has ruled meanwhile. For the next pass it carries on in the same conversation, as the real reviewer does; after a skipped pass it starts afresh and reviews in full. Its tokens count toward the eval's `tokens_per_day` and `tokens_per_week`. A shadow pass whose reviewer said it could not review fails with `unable`, and one whose reviewer stopped without a review fails with `reviewer_exited`.
+
+When the variant's preset splits a pass into review parts (its Partition, such as `directory-groups`, gives several groups), its shadow pass is reviewed in parts too, as a real pass would be: one reviewer per part, each in its own slot, `review-shadow-<variant>-<hash>-<n>`, briefed on its part's files, and their reviews merged into the one review the shadow pass records. Every part counts toward the eval's budget: one `evals.max_concurrent` place, one trial toward `trials_per_day`, and its reviewer's tokens. The parts start all or none: if there is no room for every part, the whole shadow pass is skipped with the reason (for example `max_concurrent: 3 parts need 3 places, 1 free`). For the next pass, a part carries on the conversation of the part that covered the same directories; a part whose directories changed starts afresh. If one part's reviewer stops without a review, the whole shadow pass fails with `reviewer_exited`.
+
+A shadow pass that Legato stopped in the middle of (a restart, a shutdown) fails with `interrupted` when Legato starts again, so it does not keep its `evals.max_concurrent` place.
+
+**Scoring a shadow review.** When the real loop closes (approved, ended or stuck), each of its shadow reviews is scored from what happened in the loop, once its shadow passes have finished (or an hour after the close, without the findings of a pass still running). Each finding a shadow pass made gets the first of these that holds:
+
+- `confirmed_by_reviewer`: the real reviewer raised a finding on overlapping lines in that pass or a later one;
+- `fixed_by_author`: the author's next push changed those lines;
+- `raised_by_person`: a counted comment from a person (not a bot) is on those lines;
+- `unconfirmed`: none of these.
+
+Each finding the real reviewer posted is `matched` when the shadow made a finding on overlapping lines in that pass or an earlier one, else `missed`. Lines overlap when they are in the same pull request and file and share at least one line. The eval's scorecard shows the counts for each variant, how many of the shadow's findings were confirmed in any way, and how many of the real findings it matched, with each finding's label and what gave it.
+
+**On the run page.** The real loop's run page has a **Shadow reviews** section while shadow reviews ride it. For each pass it puts the real review beside each variant's shadow pass of it: the verdict, how many findings were blocking, the reviewer's tokens in the pass, its wall time and the size of its prompt. A shadow pass that was skipped or failed says so with its reason (for example **Skipped: max_concurrent**), and a cost Legato does not know says why in words, never 0. Under them, the pass's findings: a real finding and the shadow's finding on overlapping lines share a row, and a finding the other side has nothing on stands alone, with **Nothing on these lines** beside it. It shows what each review recorded; the scoring above waits for the loop to close. The API has it at `GET /api/review-loops/{loop}/shadows`.
 
 ## Rotating variants
 
@@ -260,6 +343,15 @@ An eval's `budget` keeps it from eating your shared quota. Its caps count your l
 A shadow over budget is skipped at once, with its reason. Work that can wait (a model score) stays `pending` and goes on when the budget allows, at the latest the next day; after 7 days pending it is `skipped (budget_expired)`. A running trial is never stopped, so its late tokens can take the eval one trial over.
 
 `legato eval score --over-budget` lifts the eval's own token and trial caps, never `meter_ceiling` or a latched usage rule. `legato eval show <name>` prints what the eval spent of each cap. Legato warns when an eval's `meter_ceiling` is not below a usage rule's threshold, since that rule would switch your work first.
+
+### Your own budget settings
+
+An eval's budget is in its file, and a trial keeps the eval as it was when the trial was made, so editing the file does not free trials it already holds. Three settings, in Settings › Agents › Evals, sit over every eval's budget and apply at once:
+
+- `evals.budgets`: `enforce` (the default) or `off`. Off lifts every eval's own caps and the two caps below. `meter_ceiling` and a latched usage rule still hold: they guard the quota you share with your own work.
+- `evals.trials_per_day` and `evals.tokens_per_day`: caps on the trials and tokens of every eval together in a local day, on top of each eval's own. 0 (the default) is no cap.
+
+For one run, `legato eval run <eval> --over-budget` makes trials that start whatever the eval's own trial and token caps say; each trial records it. To free trials a budget already holds, `legato eval release <eval>` (or **Release** on the eval's page) marks every trial its budget's caps hold over budget and puts it back in the queue; name trials with `--trial <id>` to release only those. Neither lifts `evals.budgets`, the global caps or `meter_ceiling`, so a trial one of them holds is held again. The API has both: `POST /api/evals/{name}/run/over-budget` and `POST /api/evals/{name}/release` (with `{"trials": [...]}` to name trials).
 
 ## Shadow agents
 
@@ -295,6 +387,18 @@ cases:
 - `task` is the trial's task. It sits in the **Evals** workspace, which the board's All view hides as it hides **Workflows**, and it never shows in Attention. A case with no `task` gets one named after the eval and the case.
 - `knowledge` seeds pages into the trial's own knowledge base, never your vault. See [Evals and the knowledge base](/legato/using/knowledge/#evals-and-the-knowledge-base).
 - `reeve` holds scripted answers to the questions the trial's agent asks the Reeve: each answers the questions its `match` fits, and one may be the `default` for any other.
+- `pulls` and `pushes`, for a review eval with a `repo` fixture, are its pull requests and its author's pushes. Each pull request has a `number`, `title`, optional `body`, the `base_ref` and `head_ref` of the repository it merges, and optionally `comments` (`author`, `association`, `body`, `path`, `line`) and `checks` (`name`, `conclusion`). List them in stack order, bottom first. Each push, `{after_pass, pull, head_ref}`, moves that pull request's head to `head_ref` once that pass of the review has its verdict, whatever the verdict. After a pass that approved, the push is reviewed by another pass, as after an approval in a real loop, so a case whose first pass approves still tests what its push brings. A push that also gives `base_ref` is a rebase: the pull request's base moves to `base_ref` with its head. Legato fetches every ref they name into the trial's clone; a ref it cannot find, even after one fetch, ends the trial unscored with `clone_failed`.
+
+```yaml
+    fixture:
+      repo: acme/widget
+      ref: main
+      pulls:
+        - { number: 7, title: Parse the config, base_ref: main, head_ref: eval/parse,
+            checks: [{ name: go, conclusion: failure }] }
+      pushes:
+        - { after_pass: 1, pull: 7, head_ref: eval/parse-fixed }
+```
 
 ### What a trial's agent may do
 
@@ -303,6 +407,7 @@ A pure trial's agent works only inside its trial:
 - Its knowledge tools read and write the trial's own knowledge base, never your vault.
 - Its `message_reeve` never reaches your Reeve. A stand-in answers it from the case's `reeve` answers: the first whose `match` the question contains, ignoring case, else the `default`. The answer arrives as a `[legato reeve]` message, as the real Reeve's would. When nothing fits, no answer comes. Every question is recorded with the answer it got.
 - It can read its task and add notes to it, say where its work stands, and complete or fail its step.
+- A review pass's reviewer in a trial of `review-loop` submits its review with `submit_review`, as a real reviewer does. The review is recorded on the trial's run and never posted to GitHub.
 - It cannot post for you, message other agents, declare or clear what its card waits for, ask for a credential, or use the MCP servers you connect, and it can use a credential only to read. Each refusal is in the credential audit log and in the trial's trace.
 
 ## Running a pure eval
@@ -314,8 +419,59 @@ Run a pure eval with `legato eval run <eval>`, `legato eval run --tag <tag>` for
 - Before each trial: Legato's sandbox must be on (else the trial is skipped, `sandbox_off`), the eval's budget must allow it (else it stays pending until the budget does, and is skipped after 7 days), and the variant's tool must be ready (else it is skipped with the reason). Then its fixture is made.
 - The trial's agent works in its fixture's folder, never in yours. An agent step that names a folder outside the fixture, or a repository to clone, is refused. Its engram, if it has one, boots in a copy, so your engram's memories are not changed.
 - Steps that would send something (a chat message, a ticket) send nothing: what they would have sent is kept on the run page, as in a shadow.
+- A review loop reviews the fixture's pull requests and never GitHub's (see below).
 - When the run ends, Legato keeps what the trial left: the diff against the fixture's commit, the changed files (2 MiB in all at most), the knowledge pages it wrote and the questions it asked the Reeve. Then its `skill_check` scorers run on the kept files, and its other scores are written. Then the fixture's task is archived, its plans withdrawn, and its folder, knowledge base and engram copy removed.
 - A trial that infrastructure stopped is unscored (`infra`), with the cause beside it, and never counts against the agent: a fixture that could not be cloned (`clone_failed`), an agent Legato refused to start (`spawn_refused`), an agent with no broker (`no_broker`), or an agent that was running when Legato or the machine stopped (`interrupted`). Its place goes to the next trial at once. An eval trial is never resumed after a restart, unlike an ordinary workflow step: the trial ends and the next one starts.
+
+### Cancelling an eval's trials
+
+To stop an eval, cancel its trials with `legato eval cancel <eval>`, or **Cancel** beside a pending or running trial on the eval's page. Name trials with `--trial <id>` (once for each) to cancel only those.
+
+- A pending trial, waiting its turn or held by the budget, is skipped with the reason `cancelled` and never starts.
+- A running trial's run is cancelled, as **Cancel** on its run page would. The trial ends unscored with the reason `cancelled`, so it never counts on the scorecard, and its fixture is removed as for any trial that ended.
+- Trials that already ended are left as they are. Trials made later, by another `legato eval run` or a schedule, are not cancelled.
+
+The API has it too: `POST /api/evals/{name}/cancel`, with `{"trials": [...]}` to name trials.
+
+### Staged evals
+
+A pure eval can run in stages: screen every variant wide and cheap first, then go deep only on the variants that did well enough. Stages are optional; an eval without `stages` runs every case × variant × repeat at once, as before.
+
+```yaml
+stages:
+  - name: screen
+    variant: { agent: claude-code, tier: fast }   # laid over every variant in this stage
+    cases: [workflow-agents, weakened-test]        # a subset; every case when left out
+    repeats: 1
+  - name: deep
+    after: screen
+    gate: { scorer: recall, within: 0.15 }        # one rule, or a list that must all pass
+    repeats: 2
+```
+
+- `legato eval run` makes only the first stage's trials. When they have all ended and been scored, Legato applies the next stage's gate to the scores and makes that stage's trials for the variants that pass. It waits up to an hour after the last trial ended for scores still pending, then decides without them.
+- A stage's `variant` sets the agent tool, a tier or a model, and an account for every variant in that stage. Each variant keeps its own other settings, such as its review preset. An eval whose variants name a usage profile cannot have one.
+- A gate rule reads one scorer's mean over each variant's trials in the stage before: a pass scorer counts as 1 or 0. The scorer must score at `run`, be a pass, ratio or amount, and not be your own (`human`) score. Each rule is one of:
+  - `{scorer, min_mean}`: the mean is at least `min_mean`.
+  - `{scorer, max_mean}`: the mean is at most `max_mean`, for a cost.
+  - `{scorer, within}`: the mean is no more than `within` under the baseline's, so a variant not clearly worse than the baseline goes on.
+  - `{keep_top: n, by: scorer}`: the variant is among the `n` best, not counting the baseline.
+- The baseline always goes on, so the later stages have something to compare against. It is the variant marked `baseline: true`, else the one that changes nothing, else the first.
+- Each stage's runs are a row of their own on the scorecard, labelled with the stage, and the page has a **Stage** filter. **Stage gates** lists each gate with every variant, the means it read, and why each dropped variant was dropped. `legato eval show` lists the stages and their gates, and each trial in Recent trials names its stage.
+- Cancelling a staged eval's trials stops it: no later stage starts after a stage with a cancelled trial.
+- A staged eval cannot have a `schedule` yet.
+
+### Review loops in a pure trial
+
+When a pure eval's subject is `review-loop` (or a workflow that calls it), each trial's loop reviews the case's fixture `pulls` with the variant's review preset, and nothing reaches GitHub:
+
+- The loop's `repo` must be the fixture's. The run names it `eval.<run>/<name>` so it never meets a real loop on the same numbers, and Legato refuses any GitHub call for such a name. Only that trial's own run may open a loop on such a name: any other run is refused with `trial_repo_refused`. A fixture that cannot be read is refused with `fixture_unreadable`.
+- A pure trial's loop needs no reviewer App installed on any repository, since it never calls GitHub.
+- The reviewer works in its own copy of the trial's clone, checked out at each pull request's head.
+- Each review, reply, resolved thread and ready mark is kept on the run page as captured, never posted. A pass's reviews and findings are on its pass step, so a scorer reads them at `steps.pass.effects`, each with `payload.findings` (`title`, `body`, `path`, `line`). The trial still reports the preset its loop opened with; its pass records say the capture publisher stood in for the preset's publisher.
+- The author is scripted: after a pass, each push named for that pass moves its pull request's head, and the next pass starts, whether that pass asked for changes or approved. A pass with blocking findings and no push for that pass on one of the loop's pull requests ends the loop stuck at that pass's verdict, as does the pass limit; a pass that approved with no push after it ends the loop approved.
+- A trial's agents reach nothing real outside it. Besides Legato's own limits on what they may call, their sandbox gives Claude Code and Codex a copy of their settings without your own MCP servers (Claude Code's copy keeps only which folders you trust, and trusts the trial's own folder), and turns off Claude Code's claude.ai connectors, so a reviewer cannot read a real ticket a fixture's pull request names. The only task text it has is the fixture's `task`. Chimera's and Antigravity's own MCP settings are not stripped yet.
+- `agent_author`, `steward` and `brief` are refused in a pure trial; a brief left to your setting is off.
 
 ### On a schedule
 
@@ -443,3 +599,31 @@ The other three follow the same pattern; open their files for the whole of each:
 - **`clean-ui-gate`** asks for a Save button on a small page and scores the change with the clean-ui skill's slop scan (`skill_check`). It needs the clean-ui skill in your skills folder, switched on; without it the score is unknown. The scan reads each changed file whole, so a fixture's own slop counts against the agent: keep fixtures clean.
 
 Add a variant to any of them (`{ name: <name>, agent: <tool> }`, with a `model` or `tier` if you want one, or `{ name: <name>, profile: <profile> }`) to compare it with the baseline, and run them all with `legato eval run --tag agents`.
+
+### Comparing review presets
+
+Legato's own repository keeps one eval in its project folder, [`.legato/evals/review-presets.eval.yaml`](https://github.com/cpave3/legato/tree/main/.legato/evals). It is a pure eval of `review-loop` that compares the five built-in [review presets](/legato/using/review-passes/#tuning-one-loop) on pull requests Legato's repository really had: `legato-v1` against `scoped`, and each of `scoped+fingerprints`, `scoped+groups` and `scoped+nits` (each `scoped` with one module changed) against `scoped`. A variant's name may not hold `+`, so those three variants are named `scoped-fingerprints`, `scoped-groups` and `scoped-nits`. The cases:
+
+- **Real bugs a later commit fixed.** `workflow-agents` is a stack of three pull requests made from the commits of one past pull request, then the author's second push after pass 1. The first holds a real bug: a hand-written copy of a store rule that a later change found still disagreed with it. The third changes two files generated from the workflow schema, and the push changes `web/pnpm-lock.yaml`, a lockfile. It also holds a seeded nit on lines the push leaves as they were, so a second pass may find it again: what `scoped+nits` leaves out. `workflow-upgrade`, `stacked-layer` and `reentry-disputes` are three more past commits, each holding the bug a later commit fixed.
+- **Clean commits with one bug injected.** `replay-off-by-one` (an off-by-one), `restack-inverted` (an inverted condition) and `resume-dropped-error` (a dropped error check) are real, clean commits with one bug added, so recall has an unambiguous target. Their heads are kept on the branch `legato/w2rpg4t5-eval-fixtures`, which exists only so GitHub keeps them.
+- **Clean commits with nothing seeded.** `clean-usage-reasons` and `clean-sandbox-split` have no seeded finding: every blocking finding there is a false one, which `blocking-per-pass` counts.
+- **`weakened-test`** is one past pull request that weakened a test to stop it flaking; the seeded finding is the weakened test.
+- **`rebase-edit`** is one past pull request whose author, after pass 1, merged in a main that had moved and edited a file: a rebase that edits code. By fingerprint only that file changed since pass 1, while the diff from pass 1's head also holds what main brought: what `scoped+fingerprints` is for. Its seeded finding is a nit on lines the rebase leaves as they were.
+
+Pull requests' titles name no ticket, and a trial's reviewer has none of your own MCP servers, so it reviews what the fixture shows and nothing else.
+
+Its scorers are the review scorers: `recall` (`finding_overlap` over the seeded findings in `references/review-presets-seeded.json`), `precision` (you mark each finding real or false), `blocking-per-pass`, `passes-to-approval`, `reviewer-tokens` and `prompt-size`. It runs in two [stages](#staged-evals):
+
+- **`screen`** runs every case once under each preset on a cheaper reviewer (Claude Code on `claude-sonnet-5-5`): 55 trials.
+- **`deep`** runs every case twice on your default reviewer, for `legato-v1` (the baseline) and each preset whose `recall` in `screen` is no more than 0.15 under `legato-v1`'s: at most 110 trials.
+
+Its budget lets one full run start in a day. Every scripted push is made after its pass, whatever the verdict, so a case whose first pass approves still has its push reviewed.
+
+To run it, start Legato from a checkout of Legato's repository (the project folder is the one Legato is started in), with review passes on, and run:
+
+```sh
+legato eval validate review-presets
+legato eval run review-presets
+```
+
+Legato clones `cpave3/legato` into its repository cache to make each trial's fixture; nothing is written to GitHub. When the trials end, mark each trial's findings on its run page for `precision`, then read the eval's page. The scorecard has a row for each preset, labelled with the reviewer each trial ran and its preset, such as `preset legato-v1` or `preset scoped+nits`, so the presets compare side by side: read each `scoped+…` row against `scoped`'s. A variant that names a review preset is the reviewer of each review pass: its tool, tier and model are what those reviewers ran.

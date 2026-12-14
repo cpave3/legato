@@ -31,6 +31,7 @@ func TestAReviewOverrideIsCheckedAgainstWhatTheWorkerHas(t *testing.T) {
 		Defaults: ReviewPassSettings{Enabled: true, Agent: "codex", Model: "gpt-5.5", Skill: "3-tier-review", MaxPasses: 3},
 		Adapters: []ReviewAdapter{{Name: "codex", Tiers: []string{"careful"}}, {Name: "claude-code"}},
 		Skills:   []string{"3-tier-review"},
+		Presets:  []ReviewPresetAdvert{{Name: "legato-v1", Digest: "sha256:a"}, {Name: "Strict", Digest: "sha256:b"}},
 	}
 	for _, tc := range []struct {
 		name     string
@@ -41,6 +42,7 @@ func TestAReviewOverrideIsCheckedAgainstWhatTheWorkerHas(t *testing.T) {
 		{"unknown tier", ReviewPassOverride{Agent: "codex", Tier: "fast"}, `tier "fast"`},
 		{"unknown skill", ReviewPassOverride{Skill: "nitpick"}, `skill "nitpick"`},
 		{"no passes", ReviewPassOverride{MaxPasses: -1}, "passes"},
+		{"unknown preset", ReviewPassOverride{Preset: "lenient"}, `this worker has no review preset "lenient"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := advert.Apply(tc.override); err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -56,6 +58,13 @@ func TestAReviewOverrideIsCheckedAgainstWhatTheWorkerHas(t *testing.T) {
 	settings, err = advert.Apply(ReviewPassOverride{Agent: "claude-code", Model: "opus", MaxPasses: 5})
 	if err != nil || !settings.Enabled || settings.Agent != "claude-code" || settings.Model != "opus" || settings.Skill != "3-tier-review" || settings.MaxPasses != 5 {
 		t.Fatalf("override = %+v, %v", settings, err)
+	}
+	// A preset is named as the worker spells it; none is its default.
+	if settings, err = advert.Apply(ReviewPassOverride{Preset: "strict"}); err != nil || settings.Preset != "Strict" {
+		t.Fatalf("preset = %+v, %v", settings, err)
+	}
+	if settings, err = advert.Apply(ReviewPassOverride{}); err != nil || settings.Preset != "" {
+		t.Fatalf("no preset = %+v, %v", settings, err)
 	}
 }
 
@@ -108,5 +117,25 @@ func TestReviewerToolOverrideDoesNotCarryAClaudeAccountToAnotherTool(t *testing.
 	}
 	if settings.Account != "" {
 		t.Fatalf("Claude account carried into %s: %q", settings.Agent, settings.Account)
+	}
+}
+
+// A main's override never names the reviewer's account: only an eval
+// variant does, through the review run's settings (LEG-1086).
+func TestAMainsOverrideMayNotNameAnAccountButAnEvalVariantMay(t *testing.T) {
+	t.Parallel()
+	advert := &ReviewPassesAdvert{
+		Defaults: ReviewPassSettings{Enabled: true, Agent: "claude-code", MaxPasses: 3},
+		Adapters: []ReviewAdapter{{Name: "claude-code"}},
+	}
+	engine := &ReviewPassService{opts: ReviewPassOptions{Advert: func() *ReviewPassesAdvert { return advert }}}
+	if _, err := engine.Override(ReviewPassOverride{Account: "work"}); err == nil || !strings.Contains(err.Error(), "account") {
+		t.Fatalf("a main's override with an account: err = %v, want a refusal naming the account", err)
+	}
+
+	caller := &ReviewRunCaller{engine: engine}
+	settings, err := caller.settings(ReviewPassConfig{Defaults: advert.Defaults}, reviewOpenInput{ReviewerVariant: &ReviewPassOverride{Account: "work"}})
+	if err != nil || settings.Account != "work" {
+		t.Fatalf("variant settings = %+v, %v; want account work", settings, err)
 	}
 }

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -22,45 +23,101 @@ func carriedPass(pass *store.HandoffReviewPass) bool {
 }
 
 // carryRebase is ready's look, before a pass starts, at an approved loop
-// whose heads moved (LEG-1039). Each layer that moved is read from GitHub
-// again and its commits compared with those approved (Rebased). When every
-// one only rebased, the approval is carried to the new heads (carry) and
-// no pass starts: done. Otherwise the comparisons go to the pass's brief.
-// A loop not approved at its last pass, a layer never approved, a head
-// that moved since the checkout read it, or a comparison that could not be
-// made leaves the pass to start as before. GitHub not answering waits for
-// the next tick (done, the loop saved).
-func (s *ReviewPassService) carryRebase(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, dir string, prs []ReviewGitHubPR) (done bool, compared map[int]RebaseComparison, err error) {
-	approved, ok, err := s.approvedLayers(ctx, l, loop)
-	if !ok || err != nil {
-		return false, nil, err // not approved at its last pass: a pass reviews
+// whose heads moved (LEG-1039). The loop's Skip modules decide
+// (legato-v1's rebase-carry: each layer that moved is read from GitHub
+// again and its commits compared with those approved). A skip carries the
+// approval to the new heads (carry) and no pass starts: done. Otherwise
+// the comparisons go to the pass's brief. GitHub not answering waits for
+// the next tick (done, the loop saved); a Skip stage that fails makes the
+// loop stuck, as the pass's other stages do.
+func (s *ReviewPassService) carryRebase(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, dir string, prs []ReviewGitHubPR) (done bool, skip passSkip, err error) {
+	skip, approved, ok, err := s.decideSkip(ctx, l, loop, dir, prs, nil)
+	var unread *ReviewSkipUnreadError
+	if errors.As(err, &unread) {
+		s.setWaiting(l.TaskID, ReviewWaitingOnGitHub)
+		s.logGitHubError(l.TaskID, unread.Err)
+		return true, passSkip{}, s.save(ctx, loop)
 	}
-	compared = map[int]RebaseComparison{}
-	for _, pr := range prs {
-		c, verdict, err := s.compareLayer(ctx, l, dir, pr, approved)
-		switch verdict {
-		case layerUnread:
-			s.setWaiting(l.TaskID, ReviewWaitingOnGitHub)
-			s.logGitHubError(l.TaskID, err)
-			return true, nil, s.save(ctx, loop)
-		case layerUnjudged:
-			return false, nil, nil
-		case layerCompared:
-			compared[pr.Number] = c
+	var noApproval *approvalUnreadError
+	if errors.As(err, &noApproval) {
+		return false, passSkip{}, noApproval.err
+	}
+	if err != nil {
+		return true, passSkip{}, s.stuck(ctx, l, loop, "Legato could not start the review pass: "+err.Error())
+	}
+	if !skip.Decision.Skip || !ok {
+		return false, skip, nil // only an approval is carried: a loop not approved is reviewed
+	}
+	return true, passSkip{}, s.carry(ctx, l, loop, approved.rec, dir, prs, approved.byNumber, skip)
+}
+
+// passSkip is what the Skip stage decided, and the module that decided:
+// the one that skipped, else every module's name, joined (the pass's
+// manifest, LEG-1075).
+type passSkip struct {
+	Decision ReviewSkipDecision
+	Module   string
+	// preset is the loop's preset the Skip stage ran from.
+	preset ResolvedReviewPreset
+}
+
+// approvalUnreadError is an approved loop's layers that could not be
+// read: carryRebase returns it as it is, before any Skip module runs.
+type approvalUnreadError struct{ err error }
+
+func (e *approvalUnreadError) Error() string { return e.err.Error() }
+
+// decideSkip runs the loop's Skip stage before a pass, under preset (nil:
+// the loop's frozen preset), with the loop's approved layers when it is
+// approved at its last pass (ok). It writes nothing: carryRebase and the
+// scope preview (LEG-1078) act on what it decides.
+func (s *ReviewPassService) decideSkip(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, dir string, prs []ReviewGitHubPR,
+	preset *ResolvedReviewPreset) (skip passSkip, approved approvedLoop, ok bool, err error) {
+	approved, ok, err = s.approvedLayers(ctx, l, loop)
+	if err != nil {
+		return passSkip{}, approvedLoop{}, false, &approvalUnreadError{err: err}
+	}
+	in := ReviewSkipInput{ReviewStageInput: s.stageInput(l, loop.Pass+1, nil, ReviewPassSettings{}, dir), PRs: prs, GitHub: s.github(ctx, l.Repo)}
+	if ok {
+		in.Approved = approved.byNumber
+	}
+	if preset == nil {
+		p, err := s.passPreset(ctx, in.Loop.TaskID)
+		if err != nil {
+			return passSkip{}, approved, ok, err
 		}
+		preset = &p
 	}
-	if !allRebaseOnly(compared) {
-		return false, compared, nil
+	skip, err = skipPassUnder(ctx, *preset, in)
+	return skip, approved, ok, err
+}
+
+// skipPassUnder runs preset's Skip modules and combines what they decide.
+func skipPassUnder(ctx context.Context, preset ResolvedReviewPreset, in ReviewSkipInput) (passSkip, error) {
+	modules, err := stageModules[ReviewSkipper](preset, ReviewSkipStage)
+	if err != nil {
+		return passSkip{}, err
 	}
-	return true, nil, s.carry(ctx, l, loop, approved.rec, dir, prs, approved.byNumber, compared)
+	names := preset.Modules(ReviewSkipStage)
+	var decisions []ReviewSkipDecision
+	for i, m := range modules {
+		d, err := m.Skip(ctx, in)
+		if err != nil {
+			return passSkip{}, err
+		}
+		if d.Skip {
+			return passSkip{Decision: combineReviewSkips(append(decisions, d)), Module: names[i].Name, preset: preset}, nil
+		}
+		decisions = append(decisions, d)
+	}
+	return passSkip{Decision: combineReviewSkips(decisions), Module: stageModuleNames(preset, ReviewSkipStage), preset: preset}, nil
 }
 
 // approvedLoop is a loop approved at its last pass, with its layers by
-// number and by branch.
+// number.
 type approvedLoop struct {
 	rec      *store.ReviewLoop
 	byNumber map[int]store.ReviewLoopPR
-	byBranch map[string]store.ReviewLoopPR
 }
 
 // approvedLayers is the loop and its layers when the loop is approved at
@@ -74,67 +131,11 @@ func (s *ReviewPassService) approvedLayers(ctx context.Context, l ReviewLoop, lo
 	if err != nil {
 		return approvedLoop{}, false, err
 	}
-	a := approvedLoop{rec: rec, byNumber: map[int]store.ReviewLoopPR{}, byBranch: map[string]store.ReviewLoopPR{}}
+	a := approvedLoop{rec: rec, byNumber: map[int]store.ReviewLoopPR{}}
 	for _, layer := range layers {
-		a.byNumber[layer.Number], a.byBranch[layer.Branch] = layer, layer
+		a.byNumber[layer.Number] = layer
 	}
 	return a, true, nil
-}
-
-// What compareLayer found of one layer.
-type layerVerdict int
-
-const (
-	// layerUnmoved: at the head the approval was confirmed at.
-	layerUnmoved layerVerdict = iota
-	// layerCompared: moved, and its commits compared.
-	layerCompared
-	// layerUnjudged: never approved, moved on again, or not comparable:
-	// a pass reviews it.
-	layerUnjudged
-	// layerUnread: GitHub did not answer.
-	layerUnread
-)
-
-// compareLayer compares a layer that moved since its approval with what was
-// approved: its head read from GitHub again, as before a pass's post, with
-// its base's tip now; a stacked layer's old base is the lower layer's
-// approved head.
-func (s *ReviewPassService) compareLayer(ctx context.Context, l ReviewLoop, dir string, pr ReviewGitHubPR, a approvedLoop) (RebaseComparison, layerVerdict, error) {
-	layer, ok := a.byNumber[pr.Number]
-	if !ok || layer.CleanHead == "" {
-		return RebaseComparison{}, layerUnjudged, nil
-	}
-	if pr.HeadSHA == layer.CleanHead {
-		return RebaseComparison{}, layerUnmoved, nil
-	}
-	fresh, state, err := s.opts.GitHub.PullRequest(ctx, l.Repo, pr.Number)
-	if err != nil {
-		return RebaseComparison{}, layerUnread, err
-	}
-	if state != "open" || fresh.HeadSHA != pr.HeadSHA {
-		return RebaseComparison{}, layerUnjudged, nil // the pass's own checks take it
-	}
-	q := RebaseQuery{OldHead: layer.CleanHead, NewHead: pr.HeadSHA, Base: fresh.BaseSHA}
-	if lower, ok := a.byBranch[pr.Base]; ok && lower.Number != pr.Number {
-		q.OldBase = lower.CleanHead
-	}
-	c, err := s.opts.Checkout.Rebased(ctx, dir, q)
-	if err != nil {
-		log.Printf("review passes: %s: whether #%d only rebased could not be told, so a pass reviews it: %v", l.TaskID, pr.Number, err)
-		return RebaseComparison{}, layerUnjudged, nil
-	}
-	return c, layerCompared, nil
-}
-
-// allRebaseOnly says some layer moved and every one that did only rebased.
-func allRebaseOnly(compared map[int]RebaseComparison) bool {
-	for _, c := range compared {
-		if !c.Same {
-			return false
-		}
-	}
-	return len(compared) > 0
 }
 
 // carry records the next pass with no reviewer: pinned at the new heads,
@@ -146,7 +147,8 @@ func allRebaseOnly(compared map[int]RebaseComparison) bool {
 // saying so. The re-entry that brought a stewarding loop here is given
 // back: it started no pass.
 func (s *ReviewPassService) carry(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, rec *store.ReviewLoop, dir string, prs []ReviewGitHubPR,
-	layers map[int]store.ReviewLoopPR, compared map[int]RebaseComparison) error {
+	layers map[int]store.ReviewLoopPR, skip passSkip) error {
+	compared := skip.Decision.Rebases
 	approved, err := s.db.GetHandoffReviewPass(ctx, l.TaskID, loop.Pass)
 	if err != nil {
 		return err
@@ -162,8 +164,18 @@ func (s *ReviewPassService) carry(ctx context.Context, l ReviewLoop, loop *store
 	}
 	summary := fmt.Sprintf("%s: %s. Every commit has the patch pass %d approved, on a newer base, so its approval is carried to the new heads without a new review: %s.",
 		rebaseOnlyPrefix, rebaseOnlyWhy, loop.Pass, strings.Join(moves, "; "))
+	// It carries the approved pass's reviewer and configuration
+	// fingerprint: a later pass whose baseline it is compares with what
+	// reviewed the patches it carries (LEG-1082).
 	record := store.HandoffReviewPass{TaskID: l.TaskID, Pass: pass, State: ReviewPassSubmitted, Verdict: VerdictClean, Summary: summary,
-		ReviewerSettings: approved.ReviewerSettings, Checkout: dir, HeadSHA: head, StartedAt: s.now()}
+		ReviewerSettings: approved.ReviewerSettings, Checkout: dir, HeadSHA: head, StartedAt: s.now(), ConfigFingerprint: approved.ConfigFingerprint}
+	// Its manifest says only that the Skip stage skipped it: no other
+	// stage ran.
+	m := newPassManifest(skip.preset)
+	m.Skip = ReviewManifestSkip{Skipped: true, Module: skip.Module, Reason: skip.Decision.Reason}
+	if record.Manifest, err = encodeManifest(m); err != nil {
+		return err
+	}
 	before := *loop
 	loop.Pass, loop.Phase, loop.QueuedAt, loop.Reason = pass, ReviewPhaseReviewing, "", ""
 	if l.CountChecks && loop.ChecksHeads != checkHeads(pinned) {
@@ -176,6 +188,7 @@ func (s *ReviewPassService) carry(ctx context.Context, l ReviewLoop, loop *store
 		return s.passRefused(ctx, l, loop, pass, err)
 	}
 	s.setWaiting(l.TaskID, "")
+	s.recordFingerprints(ctx, l, dir, pass, pinned)
 	s.giveBackReentry(ctx, l, rec)
 	log.Printf("review passes: %s: pass %d carries pass %d's approval over a rebase only: %s", l.TaskID, pass, approved.Pass, strings.Join(moves, "; "))
 	s.changed(l.TaskID)
@@ -193,7 +206,8 @@ func (s *ReviewPassService) carriedPins(ctx context.Context, l ReviewLoop, dir s
 			return nil, nil, fmt.Errorf("Legato could not pin the head of #%d: %w", pr.Number, err)
 		}
 		row := store.HandoffReviewPR{TaskID: l.TaskID, Pass: pass, Repo: l.Repo, Number: pr.Number, Branch: pr.Branch,
-			Base: pr.Base, Title: pr.Title, Body: pr.Body, URL: pr.URL, HeadSHA: pr.HeadSHA, Author: pr.Author, LocalBranch: pr.LocalBranch, HeadRepo: pr.HeadRepo}
+			Base: pr.Base, Title: pr.Title, Body: pr.Body, URL: pr.URL, HeadSHA: pr.HeadSHA, BaseSHA: s.pinBase(ctx, l, dir, pr),
+			Author: pr.Author, LocalBranch: pr.LocalBranch, HeadRepo: pr.HeadRepo}
 		if old := layers[pr.Number].CleanHead; old != pr.HeadSHA {
 			moves = append(moves, fmt.Sprintf("#%d from %s to %s", pr.Number, old, pr.HeadSHA))
 		}

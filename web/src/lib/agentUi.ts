@@ -814,3 +814,44 @@ export function forOperatorCall(tool: NativeToolItem): { kind: string; title: st
   const args = tool.args ?? {}
   return { kind: stringArg(args, "kind"), title: stringArg(args, "title") }
 }
+
+const LEGATO_KNOWLEDGE_PAGE = /(?:^|[^a-zA-Z0-9])legato(?:__|[._])show_knowledge_page$/
+const PAGE_MARKER = /\[legato-page:([^\]\s]+)\]/
+
+function findPageMarker(value: unknown, depth = 0): string | null {
+  if (typeof value === "string") {
+    const found = PAGE_MARKER.exec(value)
+    if (!found) return null
+    try {
+      return decodeURIComponent(found[1].replace(/\+/g, " "))
+    } catch {
+      return null
+    }
+  }
+  if (depth > 4 || value === null || typeof value !== "object") return null
+  for (const child of Array.isArray(value) ? value : Object.values(value)) {
+    const found = findPageMarker(child, depth + 1)
+    if (found) return found
+  }
+  return null
+}
+
+// KnowledgePageCall is a show_knowledge_page call (LEG-1048): the page the
+// agent showed the operator, to open in a room with it.
+export interface KnowledgePageCall {
+  state: "pending" | "shown" | "failed"
+  path: string
+  note: string
+}
+
+// knowledgePageCall recognises a show_knowledge_page call, whichever agent
+// made it; the page's real path comes from the result's marker.
+export function knowledgePageCall(tool: NativeToolItem): KnowledgePageCall | null {
+  const name = tool.toolName
+  if (name !== "show_knowledge_page" && !LEGATO_KNOWLEDGE_PAGE.test(name) && !LEGATO_KNOWLEDGE_PAGE.test(decodedToolName(name))) return null
+  const args = tool.args ?? {}
+  const call: KnowledgePageCall = { state: "pending", path: stringArg(args, "path"), note: stringArg(args, "note") }
+  if (tool.result === undefined) return call
+  const path = findPageMarker(tool.result)
+  return path ? { ...call, state: "shown", path } : { ...call, state: "failed" }
+}

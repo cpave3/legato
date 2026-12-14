@@ -88,7 +88,11 @@ type Eval struct {
 	// is one trial.
 	Cases   []EvalCase `yaml:"cases,omitempty" json:"cases,omitempty"`
 	Repeats int        `yaml:"repeats,omitempty" json:"repeats,omitempty"`
-	Scorers []Scorer   `yaml:"scorers" json:"scorers"`
+	// Stages are a pure eval's, optional: a run screens wide and cheap in
+	// the first, and each later stage runs only the variants its gate lets
+	// on (EvalStage). None runs every cell at once, as before.
+	Stages  []EvalStage `yaml:"stages,omitempty" json:"stages,omitempty"`
+	Scorers []Scorer    `yaml:"scorers" json:"scorers"`
 	// References are data snapshotted when a trial starts, by name, which
 	// scorers read as reference.<name>.
 	References map[string]Reference `yaml:"references,omitempty" json:"references,omitempty"`
@@ -118,10 +122,13 @@ func (s EvalSubject) Inline() bool { return len(s.Steps) > 0 }
 
 // Variant is one choice a subject runs under: an agent tool, on its
 // default model or with a tier or a model (and an account), or a usage
-// profile (LEG-1031). One that names nothing is the baseline. Whether the
-// tool, tier, account and profile exist is checked by the service, which
-// knows the configuration (EvalCheck); a model is the tool's to accept at
-// spawn, as a handoff's is.
+// profile (LEG-1031). For an eval of review-loop it is a review preset
+// with the reviewer's agent tool, tier or model and account, each over
+// this Legato's review_passes.reviewer (LEG-1086); a tier, model or
+// account alone is the default reviewer tool's. One that names nothing is
+// the baseline. Whether the tool, tier, account, profile and preset exist
+// is checked by the service, which knows the configuration (EvalCheck); a
+// model is the tool's to accept at spawn, as a handoff's is.
 type Variant struct {
 	Name    string `yaml:"name" json:"name"`
 	Agent   string `yaml:"agent,omitempty" json:"agent,omitempty"`
@@ -129,11 +136,24 @@ type Variant struct {
 	Model   string `yaml:"model,omitempty" json:"model,omitempty"`
 	Account string `yaml:"account,omitempty" json:"account,omitempty"`
 	Profile string `yaml:"profile,omitempty" json:"profile,omitempty"`
+	// ReviewPreset is the review preset the loop opens with: review-loop's
+	// preset input (LEG-1074). Only an eval of review-loop may name one.
+	ReviewPreset string `yaml:"review_preset,omitempty" json:"review_preset,omitempty"`
+	// Baseline marks the variant a staged eval's every stage runs, gate or
+	// not, and compares against (BaselineVariant); it changes nothing the
+	// variant runs with.
+	Baseline bool `yaml:"baseline,omitempty" json:"baseline,omitempty"`
 }
 
 // IsBaseline says the variant changes nothing.
 func (v Variant) IsBaseline() bool {
-	return v.Agent == "" && v.Tier == "" && v.Model == "" && v.Account == "" && v.Profile == ""
+	return v.Agent == "" && v.Tier == "" && v.Model == "" && v.Account == "" && v.Profile == "" && v.ReviewPreset == ""
+}
+
+// ReviewsLoop says the eval's subject is the built-in review-loop, whose
+// variants set the loop's review preset and its reviewer.
+func (e *Eval) ReviewsLoop() bool {
+	return !e.Subject.Inline() && e.Subject.Workflow == ReviewLoopWorkflowName
 }
 
 // EvalCase is one fixture plus the inputs a pure eval gives its subject.
@@ -145,7 +165,9 @@ type EvalCase struct {
 
 // Fixture is the world a case starts in: a repository at a ref, or a
 // folder of files (relative to the eval file) committed once in scratch,
-// plus seeded Legato state.
+// plus seeded Legato state. A review eval's repository fixture also names
+// its pull requests, in stack order, and the author's scripted pushes
+// (LEG-1087).
 type Fixture struct {
 	Repo      string        `yaml:"repo,omitempty" json:"repo,omitempty"`
 	Ref       string        `yaml:"ref,omitempty" json:"ref,omitempty"`
@@ -153,6 +175,72 @@ type Fixture struct {
 	Task      *FixtureTask  `yaml:"task,omitempty" json:"task,omitempty"`
 	Knowledge []FixturePage `yaml:"knowledge,omitempty" json:"knowledge,omitempty"`
 	Reeve     []ReeveAnswer `yaml:"reeve,omitempty" json:"reeve,omitempty"`
+	Pulls     []FixturePull `yaml:"pulls,omitempty" json:"pulls,omitempty"`
+	Pushes    []FixturePush `yaml:"pushes,omitempty" json:"pushes,omitempty"`
+}
+
+// Refs are the refs of the repository the fixture's pulls and pushes name,
+// each once, in the order they are first named: each pull's base and head,
+// then each push's base (a rebase's) and head. The trial's clone must have every one.
+func (f Fixture) Refs() []string {
+	var refs []string
+	seen := map[string]bool{}
+	add := func(ref string) {
+		if ref != "" && !seen[ref] {
+			seen[ref] = true
+			refs = append(refs, ref)
+		}
+	}
+	for _, pull := range f.Pulls {
+		add(pull.BaseRef)
+		add(pull.HeadRef)
+	}
+	for _, push := range f.Pushes {
+		add(push.BaseRef)
+		add(push.HeadRef)
+	}
+	return refs
+}
+
+// FixturePull is a pull request of a review fixture: its number, title
+// and body, the refs of the fixture's repository it merges (head into
+// base), and the comments and checks it has when the trial starts.
+type FixturePull struct {
+	Number   int              `yaml:"number" json:"number"`
+	Title    string           `yaml:"title" json:"title"`
+	Body     string           `yaml:"body,omitempty" json:"body,omitempty"`
+	BaseRef  string           `yaml:"base_ref" json:"base_ref"`
+	HeadRef  string           `yaml:"head_ref" json:"head_ref"`
+	Comments []FixtureComment `yaml:"comments,omitempty" json:"comments,omitempty"`
+	Checks   []FixtureCheck   `yaml:"checks,omitempty" json:"checks,omitempty"`
+}
+
+// FixtureComment is a comment on a fixture pull request: its author and
+// their association with the repository (as GitHub gives it, such as
+// MEMBER), its text, and for a comment on the diff its path and line.
+type FixtureComment struct {
+	Author      string `yaml:"author,omitempty" json:"author,omitempty"`
+	Association string `yaml:"association,omitempty" json:"association,omitempty"`
+	Body        string `yaml:"body" json:"body"`
+	Path        string `yaml:"path,omitempty" json:"path,omitempty"`
+	Line        int    `yaml:"line,omitempty" json:"line,omitempty"`
+}
+
+// FixtureCheck is a check run on a fixture pull request and its
+// conclusion (as GitHub gives it, such as success or failure).
+type FixtureCheck struct {
+	Name       string `yaml:"name" json:"name"`
+	Conclusion string `yaml:"conclusion,omitempty" json:"conclusion,omitempty"`
+}
+
+// FixturePush is the scripted author's push: once the review's pass
+// AfterPass has its verdict, pull Pull's head moves to HeadRef. With
+// BaseRef it is a rebase: the pull's base moves there too (LEG-1102).
+type FixturePush struct {
+	AfterPass int    `yaml:"after_pass" json:"after_pass"`
+	Pull      int    `yaml:"pull" json:"pull"`
+	BaseRef   string `yaml:"base_ref,omitempty" json:"base_ref,omitempty"`
+	HeadRef   string `yaml:"head_ref" json:"head_ref"`
 }
 
 // FixtureTask seeds the trial's task.
@@ -230,6 +318,20 @@ type Scorer struct {
 	Judge      *JudgeSpec   `yaml:"judge,omitempty" json:"judge,omitempty"`
 	Samples    int          `yaml:"samples,omitempty" json:"samples,omitempty"`
 	Calibrates string       `yaml:"calibrates,omitempty" json:"calibrates,omitempty"`
+	// Findings makes a human ratio scorer a precision scorer (LEG-1090):
+	// the operator marks each finding real or false, and the score is the
+	// share marked real. The only value is ScorerFindingsReview.
+	Findings string `yaml:"findings,omitempty" json:"findings,omitempty"`
+}
+
+// ScorerFindingsReview is a precision scorer's findings: the review
+// findings the run captured (each captured github.pr.review effect's).
+const ScorerFindingsReview = "review"
+
+// MarksFindings says the operator scores this scorer by marking findings
+// real or false: a human ratio scorer over findings.
+func (s Scorer) MarksFindings() bool {
+	return s.Kind == ScorerKindHuman && s.Type == ScoreRatio && s.Findings != ""
 }
 
 // ScorerAt is where a scorer scores: the run (at: run) or one step (at:
@@ -323,12 +425,14 @@ type ScorerCheck struct {
 	Count   *CountCheck   `yaml:"count,omitempty" json:"count,omitempty"`
 	Order   *OrderCheck   `yaml:"order,omitempty" json:"order,omitempty"`
 	Overlap *OverlapCheck `yaml:"overlap,omitempty" json:"overlap,omitempty"`
+	// FindingOverlap is a review's recall of seeded findings (LEG-1089).
+	FindingOverlap *FindingOverlapCheck `yaml:"finding_overlap,omitempty" json:"finding_overlap,omitempty"`
 	// Condition is a plain condition over paths, as a workflow's if:.
 	Condition `yaml:",inline"`
 }
 
-// Form names which check it is: schema, count, order, overlap or
-// condition, or "" when it gives none or several.
+// Form names which check it is: schema, count, order, overlap,
+// finding_overlap or condition, or "" when it gives none or several.
 func (c ScorerCheck) Form() string {
 	var forms []string
 	if c.Schema != "" {
@@ -342,6 +446,9 @@ func (c ScorerCheck) Form() string {
 	}
 	if c.Overlap != nil {
 		forms = append(forms, "overlap")
+	}
+	if c.FindingOverlap != nil {
+		forms = append(forms, "finding_overlap")
 	}
 	if c.conditionSet() {
 		forms = append(forms, "condition")
@@ -383,6 +490,33 @@ type OverlapCheck struct {
 	Of           string     `yaml:"of" json:"of"`
 	Key          string     `yaml:"key,omitempty" json:"key,omitempty"`
 	Where        *Condition `yaml:"where,omitempty" json:"where,omitempty"`
+}
+
+// FindingOverlapCheck scores a ratio, recall: the share of the items of a
+// seeded-findings reference ([{path, start, end, blocking}]) that a finding
+// at Of matches. A finding matches an item when it is in the same path and
+// its lines overlap the item's, with at least MinIoU of their union when
+// MinIoU is given; an item marked blocking is matched only by a finding
+// marked blocking. A finding may match several items.
+type FindingOverlapCheck struct {
+	Reference string `yaml:"reference" json:"reference"`
+	// Of is where the findings are: review.findings when empty. Each has
+	// path, and start and end, or line and perhaps start_line (a captured
+	// review's).
+	Of     string  `yaml:"of,omitempty" json:"of,omitempty"`
+	MinIoU float64 `yaml:"min_iou,omitempty" json:"min_iou,omitempty"`
+}
+
+// DefaultFindingsPath is where a finding_overlap reads the findings when
+// it names no of: every finding the review loop's passes submitted.
+const DefaultFindingsPath = "review.findings"
+
+// Findings is the path of the findings it matches.
+func (c FindingOverlapCheck) Findings() string {
+	if c.Of == "" {
+		return DefaultFindingsPath
+	}
+	return c.Of
 }
 
 // JudgeSpec pins a model scorer's judge: an agent tool and tier (never a

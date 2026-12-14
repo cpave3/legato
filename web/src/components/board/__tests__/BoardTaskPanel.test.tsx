@@ -154,6 +154,22 @@ describe("BoardTaskPanel", () => {
     expect(within(panel).getByText("Claude Code · Work")).toBeTruthy()
   })
 
+  it("names the review preset the worker's loop froze, with its digest", () => {
+    const away: BoardCard = {
+      ...card, pull_requests: [], priority: "Low",
+      away: {
+        worker_instance_id: "srv-1", worker: "vm-1", handoff_id: "ho-1", worker_task_id: "w-1", purpose: "make-change", kind: "new-branch",
+        repo: "acme/widget", branch: "legato/t-1", left_column: "Doing", handed_off_at: "2026-11-05T09:00:00Z", state: "working",
+        review: { pass: 1, phase: "reviewing", blocking_open: 0, comments_open: 0, checks_open: 0, skipped_comments: 0, preset: "strict", preset_digest: "sha256:0123456789abcdef0123" },
+      } as BoardCard["away"],
+    }
+    render(<BoardTaskPanel card={away} column="Away" detail={null} onClose={() => {}} onOpenDetails={() => {}} onMove={() => {}} onOpenURL={() => {}} />)
+    const panel = screen.getByRole("complementary", { name: "Selected task" })
+    expect(within(panel).getByText("Review preset", { selector: "dt" })).toBeTruthy()
+    const value = within(panel).getByText("strict · sha256:0123456789ab")
+    expect(value.getAttribute("title")).toBe("sha256:0123456789abcdef0123")
+  })
+
   it("links an away task's reviews and its session history on the worker", () => {
     const away: BoardCard = {
       ...card, pull_requests: [], priority: "Low",

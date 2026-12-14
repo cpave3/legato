@@ -224,6 +224,13 @@ type ReviewLoop struct {
 	CreatedAt string `db:"created_at"`
 	UpdatedAt string `db:"updated_at"`
 	ClosedAt  string `db:"closed_at"`
+	// The review preset the loop froze when it opened: its name, digest
+	// and canonical form (LEG-1066). NULL on a loop from before review
+	// presets, which reads as legato-v1. Written only when the loop opens
+	// (FreezePreset, SetReviewLoopPreset); a transition never changes them.
+	Preset         *string `db:"preset"`
+	PresetDigest   *string `db:"preset_digest"`
+	PresetResolved *string `db:"preset_resolved"`
 }
 
 // ReviewLoopPR is a layer of a loop, in stack order (Position).
@@ -277,14 +284,18 @@ type ReviewLoopPR struct {
 // ReviewLoopPin is one pull request of a pass, pinned at its head, and the
 // review the pass posted on it.
 type ReviewLoopPin struct {
-	Number      int    `json:"number"`
-	Repo        string `json:"repo,omitempty"`
-	Branch      string `json:"branch,omitempty"`
-	Base        string `json:"base,omitempty"`
-	Title       string `json:"title,omitempty"`
-	Body        string `json:"body,omitempty"`
-	URL         string `json:"url,omitempty"`
-	HeadSHA     string `json:"head_sha"`
+	Number  int    `json:"number"`
+	Repo    string `json:"repo,omitempty"`
+	Branch  string `json:"branch,omitempty"`
+	Base    string `json:"base,omitempty"`
+	Title   string `json:"title,omitempty"`
+	Body    string `json:"body,omitempty"`
+	URL     string `json:"url,omitempty"`
+	HeadSHA string `json:"head_sha"`
+	// BaseSHA is the merge-base of Base and HeadSHA in the author's
+	// checkout when the pass pinned it: the commit its fingerprints
+	// (review_pass_fingerprints) were taken from. "" when not read.
+	BaseSHA     string `json:"base_sha,omitempty"`
 	Author      string `json:"author,omitempty"`
 	LocalBranch string `json:"local_branch,omitempty"`
 	HeadRepo    string `json:"head_repo,omitempty"`
@@ -347,6 +358,20 @@ type ReviewLoopPass struct {
 	Attempt   int    `db:"attempt"`
 	StartedAt string `db:"started_at"`
 	EndedAt   string `db:"ended_at"`
+	// PresetDigest is the digest of the review preset the pass ran under,
+	// its loop's when the pass was recorded; BaselinePass the pass it was
+	// reviewed against, decided when it starts (0: none, the whole change).
+	// NULL on a pass from before review presets (LEG-1066).
+	PresetDigest *string `db:"preset_digest"`
+	BaselinePass *int    `db:"baseline_pass"`
+	// Manifest is what the pass's review stages decided (JSON), and Prompt
+	// the full prompt its reviewer was given (LEG-1075). NULL on a pass
+	// from before, and Prompt until it is written.
+	Manifest *string `db:"manifest"`
+	Prompt   *string `db:"prompt"`
+	// ConfigFingerprint is the pass's configuration fingerprint (JSON,
+	// LEG-1082). NULL on a pass from before.
+	ConfigFingerprint *string `db:"config_fingerprint"`
 }
 
 // ReviewLoopFinding is one finding of a pass, with a later pass's ruling.
@@ -367,7 +392,17 @@ type ReviewLoopFinding struct {
 	Status    string `db:"status"`
 	RuledPass int    `db:"ruled_pass"`
 	Ruling    string `db:"ruling"`
+	// Repeats is the ID of the earlier finding of the loop a repeated nit
+	// (Status ReviewFindingRepeated) repeats; "" for any other (LEG-1101).
+	Repeats string `db:"repeats"`
 }
+
+// ReviewFindingRepeated is the status of a repeated nit: a nit the
+// repeat-nit Finding post-processor left out of its pass's review because
+// an earlier finding of the loop covers the same lines. It is kept on the
+// pass and never posted, and ListReviewLoopFindings leaves it out, so no
+// reader of a loop's findings takes it for one that was posted (LEG-1101).
+const ReviewFindingRepeated = "repeated"
 
 // ReviewLoopItem is one thing the author must handle (a finding, a counted
 // comment, a failing check, mergeability, a merged layer), and its answer.
@@ -461,6 +496,7 @@ func (s *Store) OpenReviewLoop(ctx context.Context, open ReviewLoopOpen) (*Revie
 		return nil, false, err
 	}
 	defer tx.Rollback()
+	open.Loop = s.withReviewPreset(open.Loop)
 	loop, created, err := openReviewLoopTx(ctx, tx, open)
 	if err != nil {
 		return nil, false, err
@@ -611,7 +647,8 @@ func (s *Store) ReviewLoopHostOfReviewer(ctx context.Context, card, executionID 
 	err := s.db.GetContext(ctx, &host, `SELECT l.host_task FROM review_loops l
 		WHERE l.state = 'open' AND `+reviewerTaskSQL+` = ?
 		ORDER BY EXISTS (SELECT 1 FROM review_loop_passes p WHERE p.loop_id = l.id AND p.execution_id = ? AND p.execution_id != '') DESC,
-			l.host_task = ? DESC, l.created_at DESC, l.rowid DESC LIMIT 1`, card, executionID, card)
+			EXISTS (SELECT 1 FROM review_pass_parts r WHERE r.loop_id = l.id AND r.execution_id = ? AND r.execution_id != '') DESC,
+			l.host_task = ? DESC, l.created_at DESC, l.rowid DESC LIMIT 1`, card, executionID, executionID, card)
 	if errors.Is(err, sql.ErrNoRows) {
 		return card, nil
 	}
@@ -940,6 +977,9 @@ func (t *ReviewLoopTx) StartPass(p ReviewLoopPass, maxConcurrent int) error {
 	if p.StartedAt == "" {
 		p.StartedAt = reviewLoopNow()
 	}
+	if p.PresetDigest == nil {
+		p.PresetDigest = t.Loop.PresetDigest
+	}
 	_, err := t.tx.NamedExecContext(t.ctx, `INSERT INTO review_loop_passes (`+reviewLoopPassColumns+`) VALUES (`+reviewLoopPassValues+`)`, p)
 	return err
 }
@@ -1260,10 +1300,21 @@ func (s *Store) ListReviewLoopPasses(ctx context.Context, loopID string) ([]Revi
 	return out, err
 }
 
-// ListReviewLoopFindings returns a loop's findings, oldest pass first.
+// ListReviewLoopFindings returns a loop's findings, oldest pass first:
+// those its passes posted, never a repeated nit (ListReviewLoopRepeatedNits).
 func (s *Store) ListReviewLoopFindings(ctx context.Context, loopID string) ([]ReviewLoopFinding, error) {
 	var out []ReviewLoopFinding
-	err := s.db.SelectContext(ctx, &out, `SELECT * FROM review_loop_findings WHERE loop_id = ? ORDER BY pass, rowid`, loopID)
+	err := s.db.SelectContext(ctx, &out, `SELECT * FROM review_loop_findings WHERE loop_id = ? AND status != ?
+		ORDER BY pass, rowid`, loopID, ReviewFindingRepeated)
+	return out, err
+}
+
+// ListReviewLoopRepeatedNits returns a loop's repeated nits, oldest pass
+// first (LEG-1101).
+func (s *Store) ListReviewLoopRepeatedNits(ctx context.Context, loopID string) ([]ReviewLoopFinding, error) {
+	var out []ReviewLoopFinding
+	err := s.db.SelectContext(ctx, &out, `SELECT * FROM review_loop_findings WHERE loop_id = ? AND status = ?
+		ORDER BY pass, rowid`, loopID, ReviewFindingRepeated)
 	return out, err
 }
 
@@ -1373,25 +1424,31 @@ func (s *Store) ConfirmReviewLoop(ctx context.Context, id string, pass int, head
 }
 
 // ClosedLoopReviewer is a reviewer execution of a loop that closed: the
-// card whose reviewer slot it ran in (ReviewerTask) and the execution a
-// pass of it ran.
+// card whose reviewer slots it ran in (ReviewerTask), the slot (reviewer,
+// or a review part's reviewer-<n>) and the execution a pass or a part of
+// it ran.
 type ClosedLoopReviewer struct {
 	LoopID      string `db:"loop_id"`
 	SlotTask    string `db:"slot_task"`
+	Slot        string `db:"slot"`
 	ExecutionID string `db:"execution_id"`
 }
 
 // ClosedLoopReviewers are the reviewer executions of the loops closed at
-// or after since whose reviewer slot no open loop uses: what Close's side
-// effects stop, for a sweep after a crash between the close and them.
+// or after since whose reviewer slots no open loop uses: what Close's side
+// effects stop, for a sweep after a crash between the close and them. A
+// pass of several parts has its reviewers in its parts, one slot each.
 func (s *Store) ClosedLoopReviewers(ctx context.Context, since string) ([]ClosedLoopReviewer, error) {
 	var out []ClosedLoopReviewer
-	err := s.db.SelectContext(ctx, &out, `SELECT DISTINCT l.id AS loop_id, COALESCE(NULLIF(l.slot_task, ''), l.host_task) AS slot_task, p.execution_id
-		FROM review_loops l JOIN review_loop_passes p ON p.loop_id = l.id
-		WHERE l.state = 'closed' AND l.closed_at >= ? AND p.execution_id != ''
+	err := s.db.SelectContext(ctx, &out, `SELECT DISTINCT l.id AS loop_id, COALESCE(NULLIF(l.slot_task, ''), l.host_task) AS slot_task, r.slot, r.execution_id
+		FROM review_loops l JOIN (
+			SELECT loop_id, 'reviewer' AS slot, execution_id FROM review_loop_passes
+			UNION ALL SELECT loop_id, slot, execution_id FROM review_pass_parts
+		) r ON r.loop_id = l.id
+		WHERE l.state = 'closed' AND l.closed_at >= ? AND r.execution_id != ''
 			AND NOT EXISTS (SELECT 1 FROM review_loops o WHERE o.state = 'open'
 				AND COALESCE(NULLIF(o.slot_task, ''), o.host_task) = COALESCE(NULLIF(l.slot_task, ''), l.host_task))
-		ORDER BY l.closed_at, l.id`, since)
+		ORDER BY l.closed_at, l.id, r.slot`, since)
 	return out, err
 }
 
@@ -1417,7 +1474,7 @@ const reviewLoopColumns = `id, rev, owner_kind, run_id, step_path, attempt_id, h
 	last_wake, last_wake_at, held, idle_deadline, confirmed_at, clean_pass, confirm_clean,
 	nudged_at, author_busy_since_nudge, seen_head, seen_at, replies,
 	polled_at, last_new_at, skipped_comments, checks_polled_at, checks_heads, checks_pending, away_since, away_why, stuck_from,
-	marker_key, clone_id, clone_dir, queued_at, created_at, updated_at, closed_at`
+	marker_key, clone_id, clone_dir, queued_at, created_at, updated_at, closed_at, preset, preset_digest, preset_resolved`
 
 const reviewLoopValues = `:id, :rev, :owner_kind, :run_id, :step_path, :attempt_id, :handoff_id, :handoff_columns, :main_instance_id, :host_task, :slot_task, :repo,
 	:subject_pr, :scope, :agent_author, :author_task, :linked_task, :state, :phase, :outcome, :reason,
@@ -1426,7 +1483,7 @@ const reviewLoopValues = `:id, :rev, :owner_kind, :run_id, :step_path, :attempt_
 	:last_wake, :last_wake_at, :held, :idle_deadline, :confirmed_at, :clean_pass, :confirm_clean,
 	:nudged_at, :author_busy_since_nudge, :seen_head, :seen_at, :replies,
 	:polled_at, :last_new_at, :skipped_comments, :checks_polled_at, :checks_heads, :checks_pending, :away_since, :away_why, :stuck_from,
-	:marker_key, :clone_id, :clone_dir, :queued_at, :created_at, :updated_at, :closed_at`
+	:marker_key, :clone_id, :clone_dir, :queued_at, :created_at, :updated_at, :closed_at, :preset, :preset_digest, :preset_resolved`
 
 // reviewLoopUpdates is what a transition writes: everything but the ID,
 // rev, state and the times of creation and closing.
@@ -1453,19 +1510,29 @@ const reviewLoopPRValues = `:loop_id, :number, :position, :branch, :base, :title
 	:author, :author_association, :author_task, :pinned_head, :clean_head, :review_id, :review_url, :claimed_at, :local_branch`
 
 const reviewLoopPassColumns = `loop_id, pass, pass_window, step_path, state, verdict, summary, reason, execution_id, reviewer_settings, checkout,
-	head_sha, pins, submission_digest, posting_started_at, attempts, attempt, started_at, ended_at`
+	head_sha, pins, submission_digest, posting_started_at, attempts, attempt, started_at, ended_at, preset_digest, baseline_pass, manifest, prompt, config_fingerprint`
 
 const reviewLoopPassValues = `:loop_id, :pass, :pass_window, :step_path, :state, :verdict, :summary, :reason, :execution_id, :reviewer_settings, :checkout,
-	:head_sha, :pins, :submission_digest, :posting_started_at, :attempts, :attempt, :started_at, :ended_at`
+	:head_sha, :pins, :submission_digest, :posting_started_at, :attempts, :attempt, :started_at, :ended_at, :preset_digest, :baseline_pass, :manifest, :prompt, :config_fingerprint`
 
 const reviewLoopFindingColumns = `loop_id, id, pass, pr, severity, critical, title, body, path, line, start_line, side,
-	comment_id, status, ruled_pass, ruling`
+	comment_id, status, ruled_pass, ruling, repeats`
 
 const reviewLoopFindingValues = `:loop_id, :id, :pass, :pr, :severity, :critical, :title, :body, :path, :line, :start_line, :side,
-	:comment_id, :status, :ruled_pass, :ruling`
+	:comment_id, :status, :ruled_pass, :ruling, :repeats`
 
 const reviewLoopItemColumns = `loop_id, id, kind, pass, repo, pr, path, line, url, version, outdated, author, title, body,
 	thread_comment_id, source_id, answer, answer_note, answered_at, answer_marker, posted, closed, delivered, created_at`
 
 const reviewLoopItemValues = `:loop_id, :id, :kind, :pass, :repo, :pr, :path, :line, :url, :version, :outdated, :author, :title, :body,
 	:thread_comment_id, :source_id, :answer, :answer_note, :answered_at, :answer_marker, :posted, :closed, :delivered, :created_at`
+
+// HandoffReviewByLoop returns a loop by its ID as the review engine reads
+// it, ErrNotFound when there is none.
+func (s *Store) HandoffReviewByLoop(ctx context.Context, id string) (*HandoffReview, error) {
+	l, err := getReviewLoop(ctx, s.db, id)
+	if err != nil {
+		return nil, err
+	}
+	return handoffReviewOf(l), nil
+}

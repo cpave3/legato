@@ -36,12 +36,13 @@ const detail: EvalDetail = {
 }
 const trials: EvalTrial[] = [
   { id: "t2", eval: "prod-errors", eval_digest: "d", mode: "shadow", variant: "deep-b", status: "skipped", reason: "sandbox_off", created_ms: Date.now(), updated_ms: Date.now() },
-  { id: "t1", eval: "prod-errors", eval_digest: "d", mode: "shadow", variant: "deep-b", status: "applied", run_id: "wr-shadow", created_ms: Date.now(), updated_ms: Date.now() },
+  { id: "t1", eval: "prod-errors", eval_digest: "d", mode: "shadow", variant: "deep-b", status: "applied", run_id: "wr-shadow", run_status: "succeeded", created_ms: Date.now(), updated_ms: Date.now() },
+  { id: "t0", eval: "prod-errors", eval_digest: "d", mode: "pure", variant: "thrifty", status: "pending", reason: "queued", created_ms: Date.now(), updated_ms: Date.now() },
 ]
 
 const { state, api } = vi.hoisted(() => ({
   state: { card: null as EvalScorecard | null, detail: null as EvalDetail | null, detailError: null as string | null, filters: [] as unknown[] },
-  api: { preview: vi.fn(), rescore: vi.fn(), run: vi.fn(), refreshTrials: vi.fn() },
+  api: { preview: vi.fn(), rescore: vi.fn(), run: vi.fn(), cancel: vi.fn(), refreshTrials: vi.fn() },
 }))
 
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
@@ -58,6 +59,7 @@ vi.mock("../../lib/evalScorecard", async importOriginal => ({
   previewEvalRescore: api.preview,
   runEvalRescore: api.rescore,
   runEval: api.run,
+  cancelEvalTrials: api.cancel,
 }))
 
 function open() {
@@ -73,6 +75,7 @@ afterEach(() => {
   api.preview.mockReset()
   api.rescore.mockReset()
   api.run.mockReset()
+  api.cancel.mockReset()
   api.refreshTrials.mockReset()
 })
 state.card = card
@@ -188,6 +191,25 @@ describe("the eval page", () => {
     expect(await screen.findByText(/Could not run prod-errors: this eval cannot be run/)).toBeTruthy()
   })
 
+  it("cancels a pending trial and says what it did", async () => {
+    api.cancel.mockResolvedValue({ eval: "prod-errors", skipped: [{ ...trials[2], status: "skipped", reason: "cancelled" }], cancelled: [] })
+    open()
+    fireEvent.click(screen.getByRole("button", { name: "Cancel trial t0" }))
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel trial" }))
+    await waitFor(() => expect(api.cancel).toHaveBeenCalledTimes(1))
+    expect(api.cancel.mock.calls[0].slice(1)).toEqual(["prod-errors", ["t0"]])
+    expect(await screen.findByText(/Cancelled trial t0: it will not start/)).toBeTruthy()
+    expect(api.refreshTrials).toHaveBeenCalled()
+  })
+
+  it("says why a trial could not be cancelled", async () => {
+    api.cancel.mockRejectedValue(new Error("eval prod-errors has no trial t0"))
+    open()
+    fireEvent.click(screen.getByRole("button", { name: "Cancel trial t0" }))
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel trial" }))
+    expect(await screen.findByText(/Could not cancel trial t0: eval prod-errors has no trial t0/)).toBeTruthy()
+  })
+
   it("offers no Run eval on a live eval", () => {
     open()
     expect(screen.queryByRole("button", { name: "Run eval" })).toBeNull()
@@ -201,5 +223,28 @@ describe("the eval page", () => {
     expect(screen.getByText("Definition missing")).toBeTruthy()
     expect(screen.getByRole("table", { name: "Scorecard" })).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Re-score" })).toBeNull()
+  })
+  // LEG-1094: an eval of review-loop in mode shadow has a row per preset
+  // variant, its rates with their counts, a thin row dimmed in words.
+  it("shows a row per preset variant of the shadow reviews, even with no counted runs", () => {
+    const counts = (over: Record<string, number>) => ({ confirmed_by_reviewer: 0, fixed_by_author: 0, raised_by_person: 0, unconfirmed: 0, matched: 0, missed: 0, ...over })
+    state.card = { ...card, rows: [], shadow_reviews: [
+      { variant: "scoped", preset: "scoped", reviews: 4, counts: counts({ confirmed_by_reviewer: 2, fixed_by_author: 1, unconfirmed: 1, matched: 3, missed: 1 }), confirmed: 0.75, recall: 0.75, thin: false, outcomes: [] },
+      { variant: "strict", reviews: 1, counts: counts({}), confirmed: null, recall: null, thin: true, outcomes: [] },
+    ] }
+    open()
+    expect(screen.queryByText("No counted runs match these filters.")).toBeNull()
+    const table = screen.getByRole("table", { name: "Shadow reviews" })
+    const scoped = within(table).getByRole("row", { name: /scoped/ })
+    expect(scoped.textContent).toContain("preset scoped")
+    expect(scoped.textContent).toContain("4 shadow reviews")
+    expect(within(scoped).getByTestId("shadow-confirmed").textContent).toBe("75%3 of 4 findings")
+    expect(within(scoped).getByTestId("shadow-recall").textContent).toBe("75%3 of 4 real findings")
+    expect(within(scoped).getByTestId("shadow-labels").textContent).toContain("2 confirmed by the reviewer")
+    const strict = within(table).getByRole("row", { name: /strict/ })
+    expect(strict.getAttribute("data-thin")).toBe("true")
+    expect(strict.textContent).toContain("1 shadow review, fewer than 3")
+    expect(within(strict).getByTestId("shadow-confirmed").textContent).toBe("Not applicable: no shadow findings")
+    expect(within(strict).getByTestId("shadow-recall").textContent).toBe("Not applicable: no real findings")
   })
 })

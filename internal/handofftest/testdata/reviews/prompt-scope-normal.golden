@@ -1,0 +1,31 @@
+=== scope-manifest
+## Scope
+
+Legato listed the files each pull request changes against its own base: those to review first, then those it marked to skim, each with the tags and reasons it gave. You may open any file, listed or not. A file to skim is one you may choose not to read closely, such as a lockfile or a generated or vendored file; it is not hidden from you, and a problem you find in it is still a finding.
+
+### #7
+
+To review:
+
+- `migrations/2_b.sql` (added, +9/-0, changed since pass 1); tags `irreversible`; path-risk: migration (**/migrations/**)
+- `pkg/a.go` (modified, +12/-3, unchanged since pass 1)
+
+To skim:
+
+- `go.sum` (modified, +30/-2, changed since pass 1); tags `lockfile`; skim-builtin: lockfile (go.sum)
+
+### #8
+
+To review:
+
+- `pkg/old.go` (deleted, +0/-40, changed since pass 1)
+
+To skim:
+
+- `logo.png` (added, binary, changed since pass 1); tags `binary`; skim-builtin: binary file
+
+=== size-tier
+## Size
+
+This change is normal in size: 64 lines changed (added and deleted) in 3 files, leaving out 2 files to skim. Review it as a whole.
+

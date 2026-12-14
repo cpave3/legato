@@ -235,6 +235,20 @@ func TestAnEmptyQueryListsTheNewestPagesFirst(t *testing.T) {
 	}
 }
 
+func TestARecentSearchWithNoWordsListsTheNewestPagesOfEveryFolder(t *testing.T) {
+	t.Parallel()
+	f := newKnowledgeFixture(t)
+	now := knowledgeNow
+	f.svc = NewKnowledgeService(f.db, f.settings, KnowledgeOptions{DataDir: f.dataDir, InstanceID: "inst-1", Now: func() time.Time { return now }})
+	for i, folder := range []string{"log", "ops"} {
+		now = knowledgeNow.Add(time.Duration(i) * time.Minute)
+		createPage(t, f, CreatePage{Title: "Notes", Folder: folder, Body: "x"})
+	}
+	if got := strings.Join(searchPaths(t, f, SearchQuery{Recent: true}), " "); got != "ops/Notes.md log/Notes.md" {
+		t.Fatalf("recent pages %s", got)
+	}
+}
+
 func TestSearchFindsTenPagesUnlessAskedAndNeverMoreThanFifty(t *testing.T) {
 	t.Parallel()
 	f := newKnowledgeFixture(t)

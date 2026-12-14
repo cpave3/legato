@@ -75,6 +75,31 @@ func TestSeatbeltWrapRunsTheCommandInItsProfile(t *testing.T) {
 	}
 }
 
+// Claude Code makes its shell's folder under CLAUDE_CODE_TMPDIR, else under
+// /tmp whatever TMPDIR says, and /tmp is read-only under Seatbelt.
+func TestSeatbeltPointsClaudeCodesTempFolderAtTheExecutionsOwn(t *testing.T) {
+	t.Parallel()
+	f := newSeatbeltFixture(t)
+	args, err := Seatbelt{}.Wrap(f.plan(), []string{"claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if joined := strings.Join(args[3:], "\x00"); !strings.Contains(joined, "\x00CLAUDE_CODE_TMPDIR="+f.tmp+"\x00") {
+		t.Fatalf("CLAUDE_CODE_TMPDIR is not the execution's own /tmp in %q", args[3:])
+	}
+
+	// The plan names /tmp, as it does for bwrap; here /tmp is read-only.
+	plan := f.plan()
+	plan.Setenv["CLAUDE_CODE_TMPDIR"] = "/tmp"
+	args, err = Seatbelt{}.Wrap(plan, []string{"claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if joined := strings.Join(args[3:], "\x00"); !strings.Contains(joined, "\x00CLAUDE_CODE_TMPDIR="+f.tmp+"\x00") {
+		t.Fatalf("CLAUDE_CODE_TMPDIR=/tmp from the plan was kept in %q", args[3:])
+	}
+}
+
 func TestSeatbeltProfileDeniesFirstThenAllowsTheMountsThenHides(t *testing.T) {
 	t.Parallel()
 	f := newSeatbeltFixture(t)

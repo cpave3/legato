@@ -49,10 +49,13 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | List what needs attention | `GET /api/attention` |  |
 | List what the Attention rail shows, by its settings | `GET /api/attention?view=rail` |  |
 | Dismiss an attention item, as you saw it (`source_revision` from the list) | `POST /api/attention/<id>/dismiss` | `{"expected_revision": "<source_revision>"}` |
+| Find a setting, list or entry by name, with its value and where it comes from | `GET /api/config/search?q=reviewer` |  |
 | Change a setting | `PUT /api/config/settings/<key>` | `{"value": …}` |
+| Change an entry of a settings list, such as a usage profile | `PUT /api/config/lists/<list>/<name>` | `{"value": {…}}` |
+| See which reviewer or agent wins for a repository, and why | `GET /api/config/explain?key=review_passes.reviewer&repo=owner/name` |  |
 | List the workers this Legato hands tasks to | `GET /api/settings/workers` |  |
 | Read what a worker's review passes can do | `GET /api/settings/workers/<instance_id>/review-passes` |  |
-| Hand a task to a worker, with its review passes | `POST /api/tasks/<id>/handoff` | `{"worker": "<instance_id>", "purpose": "make-change", "kind": "new-branch", "branch": "…", "repo": "owner/name", "agent_kind": "claude-code", "review": {"enabled": true, "agent": "codex", "model": "…", "tier": "…", "skill": "…", "max_passes": 3}, "workflow": "…", "hooks_off": ["…"]}` |
+| Hand a task to a worker, with its review passes | `POST /api/tasks/<id>/handoff` | `{"worker": "<instance_id>", "purpose": "make-change", "kind": "new-branch", "branch": "…", "repo": "owner/name", "agent_kind": "claude-code", "review": {"enabled": true, "agent": "codex", "model": "…", "tier": "…", "skill": "…", "max_passes": 3, "preset": "…"}, "workflow": "…", "hooks_off": ["…"]}` |
 
 ## Handing a task to a worker
 
@@ -63,7 +66,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 - `kind`: `new-branch`, or `pushed-branch` with the branch on GitHub in `branch`.
 - `repo`: the repository, `owner/name`.
 - `agent_kind`: the author's agent tool; empty for the worker's default.
-- `review` (make-change only, optional): what changes of the worker's review passes for this handoff. Leave it out to keep the worker's settings. `enabled` turns them on or off; `agent` is the reviewer's tool, with `model` or one of its `tier`s; `skill` and `max_passes` (at least 1). A field left out keeps the worker's. `GET /api/settings/workers/<instance_id>/review-passes` says the worker's settings and the tools, tiers and skills it has; anything else is refused with `422` in the worker's words.
+- `review` (make-change only, optional): what changes of the worker's review passes for this handoff. Leave it out to keep the worker's settings. `enabled` turns them on or off; `agent` is the reviewer's tool, with `model` or one of its `tier`s; `skill` and `max_passes` (at least 1); `preset`, one of the worker's review presets by name (the worker freezes its own definition of it). A field left out keeps the worker's. `GET /api/settings/workers/<instance_id>/review-passes` says the worker's settings and the tools, tiers, skills and review presets it has, with its default preset; anything else is refused with `422` in the worker's words.
 - `workflow` (optional): the worker's handoff workflow to run the task through, by name, in place of its built-in process; leave it out for the worker's default (its handoff workflow with `default: true`, else the built-in process). A worker lists its handoff workflows in its advert, `advert.workflows` of `GET /api/settings/workers`: each with its `name`, `title`, `description`, the `purposes` it takes (empty for any), the `inputs` it fills and whether it is the `default`. A name it does not list, or one whose purposes leave out the handoff's, is refused with `422`; a worker too old for workflows with `409`, saying to update it.
 
 ## Tasks and cards
@@ -95,7 +98,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/tasks/{id}` | read | Read a task |  |
 | `PATCH` | `/api/tasks/{id}` | change | Edit or move a task | `{"title": "…", "description": "…", "column": "Done", "before": "LEG-12", "workspace_id": 1}` |
 | `DELETE` | `/api/tasks/{id}` | risky | Delete a task |  |
-| `POST` | `/api/tasks/{id}/handoff` | change | Hand a task to a worker | `{"worker": "<instance_id>", "purpose": "make-change", "kind": "new-branch", "branch": "…", "repo": "owner/name", "agent_kind": "claude-code", "review": {"enabled": true, "agent": "codex", "model": "…", "tier": "…", "skill": "…", "max_passes": 3}, "workflow": "…", "hooks_off": ["…"]}` |
+| `POST` | `/api/tasks/{id}/handoff` | change | Hand a task to a worker | `{"worker": "<instance_id>", "purpose": "make-change", "kind": "new-branch", "branch": "…", "repo": "owner/name", "agent_kind": "claude-code", "review": {"enabled": true, "agent": "codex", "model": "…", "tier": "…", "skill": "…", "max_passes": 3, "preset": "…"}, "workflow": "…", "hooks_off": ["…"]}` |
 | `POST` | `/api/tasks/{id}/return` | change | Return a finished task from its worker |  |
 | `POST` | `/api/tasks/{id}/recall` | risky | Recall a task from its worker, stopping its agents |  |
 | `POST` | `/api/tasks/{id}/take-back` | risky | Take a task back without its results |  |
@@ -260,6 +263,10 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | --- | --- | --- | --- | --- |
 | `GET` | `/api/review-engine` | read | Say whether a Legato on this data folder runs the review engine, and why not |  |
 | `GET` | `/api/review-loops` | read | Find the review loop that holds a pull request (?repo=owner/name&pr=N), whichever caller opened it: {loop: {...}}, or {loop: null, agent_author} (true only when Legato's author App opened it) |  |
+| `GET` | `/api/review-loops/{loop}/passes/{n}` | read | Read what a review loop's pass was given: its review preset's digest, its manifest (what its review stages decided) and the full prompt its reviewer got |  |
+| `GET` | `/api/review-loops/{loop}/scope` | change | Preview a review loop's next pass from the deterministic review stages only (?preset= another preset): its pull requests, manifest and full prompt; fetches the pull requests' heads into the repository cache, starts no reviewer and records nothing |  |
+| `GET` | `/api/review-loops/{loop}/shadows` | read | Read a review loop's passes with its shadow reviews beside them: per pass, the real review and each shadow pass (state and why, verdict, findings, blocking findings, the reviewer's tokens, wall time and prompt size), and their findings in rows, matched by overlapping lines |  |
+| `GET` | `/api/review-scope` | change | Preview a first review pass of a pull request (?repo=owner/name&pr=N, scope=stack\|pr, preset=): copies the repository into the cache when it has no copy, fetches the heads, and reviews from a throwaway clone removed before the answer; one at a time (409 while another runs); starts no reviewer and records nothing |  |
 | `GET` | `/api/review/queue` | read | List the reviews |  |
 | `POST` | `/api/review/tours/bulk-delete` | risky | Delete several reviews |  |
 | `GET` | `/api/review/tours/{tour_id}` | read | Read a review |  |
@@ -342,6 +349,14 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | Method | Route | Class | What it does | Body |
 | --- | --- | --- | --- | --- |
 | `GET` | `/api/knowledge/health` | read | Read the knowledge base's health |  |
+| `GET` | `/api/knowledge/pages` | read | Search the knowledge base's pages, or list the newest with no words |  |
+| `GET` | `/api/knowledge/rooms` | read | List the open knowledge rooms |  |
+| `POST` | `/api/knowledge/rooms` | change | Open a knowledge page in a room, or join its open room |  |
+| `GET` | `/api/knowledge/rooms/{id}` | read | Read a knowledge room: its text, version and how saving stands |  |
+| `DELETE` | `/api/knowledge/rooms/{id}` | change | Save a knowledge room and close it |  |
+| `GET` | `/api/knowledge/rooms/{id}/socket` | never | Edit a knowledge room live |  |
+| `PUT` | `/api/knowledge/rooms/{id}/agent` | change | Pair a knowledge room with a task's running agent, which is told how to edit it |  |
+| `DELETE` | `/api/knowledge/rooms/{id}/agent` | change | Leave a knowledge room with no agent |  |
 | `POST` | `/api/knowledge/sync/retry` | change | Try Obsidian Sync again |  |
 | `POST` | `/api/knowledge/ob/install` | never | Install ob for Obsidian Sync with npm |  |
 
@@ -372,6 +387,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/workflow-runs` | read | List the workflow runs: filtered by status, workflow_name, input.<name> and limit, and by trials (all, exclude or only the runs an eval started) |  |
 | `GET` | `/api/workflow-runs/{run_id}` | read | Read a workflow run, with the workflow graph of its own copy |  |
 | `PUT` | `/api/workflow-runs/{run_id}/scores/human` | never | Set the operator's human score of a workflow run or step: {eval, scorer, step_path?, label}; the earlier one is kept, superseded. Only the operator's web token sets one |  |
+| `PUT` | `/api/workflow-runs/{run_id}/scores/findings` | never | Mark one captured review finding of a workflow run real or false: {step_path, effect, index, digest?, mark}; a precision scorer scores real ÷ marked once every finding in its scope is marked. The earlier mark is kept, superseded. Only the operator's web token marks one |  |
 | `GET` | `/api/workflow-runs/{run_id}/scores` | read | Read a workflow run's eval scores: each with its status, value or label, pass, reason, evidence, coverage and observed variant |  |
 | `GET` | `/api/workflow-runs/{run_id}/trace` | read | Read a workflow run's trace: each step attempt's time, tokens, tool calls and other signals, each with its coverage |  |
 | `POST` | `/api/workflow-runs/{run_id}/cancel` | risky | Cancel a workflow run |  |
@@ -424,6 +440,9 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/settings/plugins` | read | List Legato's plugins |  |
 | `PUT` | `/api/settings/plugins/{name}` | change | Turn a plugin on or off |  |
 | `PUT` | `/api/settings/managed-hooks/{name}` | change | Turn a managed hook on or off for agents started from now on | `{"enabled": false}` |
+| `GET` | `/api/settings/review-presets` | read | List the review presets (built in, from config.yaml, saved) with the default, each with its source, digest, whether it can be used and its YAML |  |
+| `PUT` | `/api/settings/review-presets/{name}` | change | Save a review preset written as YAML, refused with why when it could not be used; with If-None-Match: * only a new one, a saved preset of the name refused with 409 | `{"yaml": "extends: legato-v1\nstages:\n  rules: [shape, placement]\n"}` |
+| `DELETE` | `/api/settings/review-presets/{name}` | change | Delete a saved review preset |  |
 | `PUT` | `/api/settings/updates` | risky | Set how Legato updates itself |  |
 | `GET` | `/api/doctor` | read | Read the checks of what Legato needs from this machine |  |
 | `POST` | `/api/doctor/check` | read | Run the checks of what Legato needs from this machine again |  |
@@ -437,6 +456,10 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `PUT` | `/api/config/settings/{key}` | change | Change a setting | `{"value": …}` |
 | `DELETE` | `/api/config/settings/{key}` | change | Reset a setting |  |
 | `GET` | `/api/config/lists` | read | List the settings lists |  |
+| `GET` | `/api/config/search` | read | Search the settings, lists, entries and their fields by name, with values and sources |  |
+| `GET` | `/api/config/describe` | read | Read one setting, list, entry (list/name) or field in full |  |
+| `POST` | `/api/config/check` | read | Check a change to a setting or entry and plan its calls, writing nothing | `{"ref": "usage.profiles/Economy.reviewer", "value": {…}, "action": "set"}` |
+| `GET` | `/api/config/explain` | read | Explain which value a combined setting takes (the reviewer, new work's agent) and why |  |
 | `GET` | `/api/config/move` | read | List the settings that can be moved |  |
 | `POST` | `/api/config/move` | risky | Move settings out of config.yaml |  |
 | `GET` | `/api/config/export` | read | Export the settings |  |
@@ -563,8 +586,11 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/evals/{name}` | read | Read an eval: its definition, errors, warnings and digests |  |
 | `POST` | `/api/evals/{name}/rescore/preview` | read | Count what a re-score of a live eval's runs over a window would write: runs, scores, judgements and the rows it keeps |  |
 | `POST` | `/api/evals/{name}/rescore` | change | Re-score a live eval's runs over a window of local time with its current scorers, never replacing a scored row |  |
+| `POST` | `/api/evals/{name}/cancel` | risky | Cancel an eval's trials, every pending and running one or those named: a pending trial is skipped as cancelled and never starts; a running one's workflow run is cancelled and the trial ends unscored as cancelled |  |
+| `POST` | `/api/evals/{name}/release` | risky | Release an eval's trials its budget holds, every one or those named: each is marked over budget and queued again, so it starts whatever the eval's own trial and token caps say; evals.budgets, the global caps and meter_ceiling still apply |  |
+| `POST` | `/api/evals/{name}/run/over-budget` | risky | Run a pure eval as /run does, its trials marked over budget: they start whatever the eval's own trial and token caps say; evals.budgets, the global caps and meter_ceiling still apply |  |
 | `POST` | `/api/evals/{name}/run` | change | Run a pure eval: every case × variant × repeat as a pending trial, interleaved by repeat, started one per eval and evals.max_concurrent in all |  |
-| `GET` | `/api/evals/{name}/scorecard` | read | Read an eval's scorecard: its scores by observed variant and scorer at each scorer's current digest, with unknown and error apart, cost medians and a table by subject version; filters variant, agent_tool, tool_version, subject_digest, mode and since |  |
+| `GET` | `/api/evals/{name}/scorecard` | read | Read an eval's scorecard: its scores by observed variant and scorer at each scorer's current digest, with unknown and error apart, cost medians, a table by subject version and a staged eval's decided gates; filters variant, agent_tool, tool_version, subject_digest, mode, stage and since |  |
 | `GET` | `/api/evals/{name}/meets` | read | Read whether a variant meets a bar on an eval's scorecard: min_n judged scores and a min_pass rate on every scorer at the newest subject version, for tool_version when given; unknown never counts as a pass. Nothing acts on it |  |
 | `GET` | `/api/evals/{name}/trials` | read | List an eval's trials, the newest first, each with its mode, variant, status and the reason it was skipped or not scored |  |
 | `GET` | `/api/eval-judges` | read | List the agent tools that can judge a model scorer, each with how blind its judge is |  |
@@ -573,3 +599,26 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/` | read | Load the web UI |  |
 
 The settings routes (`/api/config/settings/{key}`, `/api/config/lists/{list}/{name}`) take each setting's class from the [configuration reference](/legato/reference/configuration/): the class above is the least a change needs.
+
+## Settings lists
+
+Each list of named entries kept beside config.yaml, and the route that saves one of its entries (`DELETE` on the same route removes it). The Reeve's `settings` tool finds and changes them by name.
+
+| List | Key | Class | Save an entry |
+| --- | --- | --- | --- |
+| Claude accounts | `claude_accounts` | risky | `PUT /api/config/lists/claude_accounts/<name>` |
+| Usage profiles | `usage.profiles` | change | `PUT /api/config/lists/usage.profiles/<name>` |
+| Usage rules | `usage.rules` | change | `PUT /api/config/lists/usage.rules/<name>` |
+| Repository defaults | `usage.repositories` | change | `PUT /api/config/lists/usage.repositories/<name>` |
+| Workspaces | `workspaces` | change | `PUT /api/config/lists/workspaces/<name>` |
+| Macros | `macros` | change | `PUT /api/config/lists/macros/<name>` |
+| Claude Code, Codex and Chimera | `adapters` | change | `PUT /api/config/lists/adapters/<name>` |
+| Credentials | `credentials` | risky | `PUT /api/config/lists/credentials/<name>` |
+| Credential sources | `credential_sources` | risky | `PUT /api/config/lists/credential_sources/<name>` |
+| tmux options | `agents.tmux_options` | change | `PUT /api/config/lists/agents.tmux_options/<name>` |
+| Clone hooks | `agents.clone_hooks` | risky | `PUT /api/config/lists/agents.clone_hooks/<name>` |
+| Extra folders | `agents.sandbox.mounts` | risky | `PUT /api/config/lists/agents.sandbox.mounts/<name>` |
+| Pull requests | `pull_requests.rules` | risky | `PUT /api/config/lists/pull_requests.rules/<name>` |
+| Review presets | `review_passes.presets` | change | `PUT /api/config/lists/review_passes.presets/<name>` |
+| Role prompts | `swarm.prompts` | change | `PUT /api/config/lists/swarm.prompts/<name>` |
+| The Reeve's rules | `reeve.rules` | risky | `PUT /api/config/lists/reeve.rules/<name>` |

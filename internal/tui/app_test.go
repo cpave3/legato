@@ -1335,6 +1335,9 @@ func (f *fakeAgentService) GetTaskDurations(_ context.Context, _ []string) (map[
 	}
 	return map[string]service.DurationData{}, nil
 }
+func (f *fakeAgentService) GetAgentDurations(ctx context.Context, ids []string) (map[string]service.DurationData, error) {
+	return f.GetTaskDurations(ctx, ids)
+}
 func (f *fakeAgentService) GetAgentSummary(_ context.Context, _ string) (int, int, int, int, error) {
 	return 0, 0, 0, 0, nil
 }

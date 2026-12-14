@@ -170,7 +170,8 @@ func (e reviewWaitExecutor) Waiting(ctx context.Context, attempt store.WorkflowS
 	}
 }
 
-// Waiting gives the pass's reviewer, started before the step was, its step.
+// Waiting gives the pass's reviewers, started before the step was, its
+// step: the reviewer slot's, and each review part's.
 func (e reviewPassExecutor) Waiting(ctx context.Context, attempt store.WorkflowStepAttempt) {
 	db := e.steps.store()
 	if db == nil {
@@ -180,7 +181,10 @@ func (e reviewPassExecutor) Waiting(ctx context.Context, attempt store.WorkflowS
 	if err != nil {
 		return
 	}
-	if session, err := db.GetAgentSessionInSlot(ctx, rec.ReviewerTask(), SlotReviewer); err == nil && session.ExecutionID != "" {
-		usageSpanFailed(session.ExecutionID, db.PlaceUsageSpan(ctx, session.ExecutionID, attempt.ID))
+	slots := append([]string{SlotReviewer}, passPartSlots(ctx, db, rec.HostTask, rec.Pass)...)
+	for _, slot := range slots {
+		if session, err := db.GetAgentSessionInSlot(ctx, rec.ReviewerTask(), slot); err == nil && session.ExecutionID != "" {
+			usageSpanFailed(session.ExecutionID, db.PlaceUsageSpan(ctx, session.ExecutionID, attempt.ID))
+		}
 	}
 }

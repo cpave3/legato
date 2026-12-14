@@ -107,6 +107,9 @@ func (s *ReviewPassService) clearForPass(ctx context.Context, l ReviewLoop, loop
 // reviewer slot has a running agent, and it is the pass's execution (or the
 // pass names none yet).
 func (s *ReviewPassService) reviewerRuns(ctx context.Context, l ReviewLoop, pass store.HandoffReviewPass) bool {
+	if running, parts := s.partsRunning(ctx, l, pass); parts {
+		return running // a pass of review parts runs while any part's reviewer does (LEG-1098)
+	}
 	session, err := s.opts.Agents.GetAgentSessionInSlot(ctx, s.reviewerTask(ctx, l.TaskID), SlotReviewer)
 	if err != nil || session == nil {
 		return false
