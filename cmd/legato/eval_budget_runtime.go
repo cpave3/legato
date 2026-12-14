@@ -13,7 +13,16 @@ import (
 // from db and the shared quota (usageQuotaFor). work are the kinds of
 // waiting work its expiry sweep ends.
 func evalBudgetsFor(cfg *config.Config, db *store.Store, work ...service.EvalBudgetWork) *service.EvalBudgets {
-	return service.NewEvalBudgets(db, service.EvalBudgetOptions{Quota: usageQuotaFor(cfg, db), Work: work})
+	return service.NewEvalBudgets(db, service.EvalBudgetOptions{Quota: usageQuotaFor(cfg, db), Work: work,
+		// evals.budgets and the global caps, read live (settings kept in
+		// the database over config.yaml).
+		Settings: func(ctx context.Context) config.EvalsConfig {
+			effective, err := settingsFor(db).Effective(ctx)
+			if err != nil || effective == nil {
+				return cfg.Evals
+			}
+			return effective.Evals
+		}})
 }
 
 // expireEvalBudgetWaits runs the expiry sweep of work waiting on its budget

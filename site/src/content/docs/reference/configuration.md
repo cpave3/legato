@@ -864,11 +864,14 @@ Topic roots must have nonempty segments, without MQTT wildcards, NUL, or a trail
 
 ## Evals
 
-[Evals](/legato/using/evals/) score workflow runs. A shadow eval starts an extra run of a variant beside each real run of its workflow; these settings limit them.
+[Evals](/legato/using/evals/) score workflow runs. A shadow eval starts an extra run of a variant beside each real run of its workflow, and a pure eval runs its cases; these settings limit them. See [Your own budget settings](/legato/using/evals/#your-own-budget-settings).
 
 | Setting | Type | Default | What it does |
 | --- | --- | --- | --- |
 | `evals.max_concurrent` | number | `2` | Eval trials that may run, or wait to start, at once. A shadow run that would go past it is skipped, with the reason `max_concurrent` on the eval. Applies at once. |
+| `evals.budgets` | `enforce` or `off` | `enforce` | Off lifts every eval's own budget caps and the two caps below; `meter_ceiling` and latched usage rules still hold. Applies at once. |
+| `evals.trials_per_day` | number | `0` | Trials of every eval together in a local day, on top of each eval's own `trials_per_day`. 0 is no cap. `--over-budget` does not lift it. Applies at once. |
+| `evals.tokens_per_day` | number | `0` | Tokens of every eval's trials together in a local day, on top of each eval's own caps. 0 is no cap. Applies at once. |
 
 ## Review passes
 

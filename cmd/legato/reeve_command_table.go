@@ -167,6 +167,7 @@ var legatoCommandClasses = map[string]legatoCommandClass{
 	"eval score":             {"change", "Re-score a live eval's runs over a window of time"},
 	"eval run":               {"change", "Run a pure eval on its cases"},
 	"eval cancel":            {"risky", "Cancel an eval's pending and running trials"},
+	"eval release":           {"risky", "Release an eval's trials its budget holds, its own caps lifted"},
 
 	// Swarms.
 	"swarm validate-plan": {"read", "Validate a swarm plan"},

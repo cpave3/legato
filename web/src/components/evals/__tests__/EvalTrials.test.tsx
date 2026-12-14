@@ -57,4 +57,21 @@ describe("an eval's recent trials", () => {
     render(<MemoryRouter><EvalTrials now={now} error={null} trials={[trial({ status: "pending" })]} /></MemoryRouter>)
     expect(screen.queryByRole("button", { name: /Cancel/ })).toBeNull()
   })
+
+  it("offers Release on a trial a budget holds, and marks one over budget", async () => {
+    const onRelease = vi.fn().mockResolvedValue(undefined)
+    render(<MemoryRouter><EvalTrials now={now} error={null} onRelease={onRelease} trials={[
+      trial({ id: "et-held", mode: "pure", status: "pending", reason: "budget: trials_per_day 15 of 15 trials today" }),
+      trial({ id: "et-queued", mode: "pure", status: "pending", reason: "queued" }),
+      trial({ id: "et-over", mode: "pure", status: "applied", run_id: "wr-1", run_status: "running", over_budget: true }),
+    ]} /></MemoryRouter>)
+    const rows = screen.getAllByRole("listitem")
+    expect(rows[0].textContent).toContain("A budget is spent")
+    expect(within(rows[1]).queryByRole("button", { name: /Release/ })).toBeNull()
+    expect(within(rows[2]).queryByRole("button", { name: /Release/ })).toBeNull()
+    expect(rows[2].textContent).toContain("Over budget")
+    fireEvent.click(within(rows[0]).getByRole("button", { name: "Release trial et-held" }))
+    await waitFor(() => expect(onRelease).toHaveBeenCalledTimes(1))
+    expect(onRelease.mock.calls[0][0].id).toBe("et-held")
+  })
 })

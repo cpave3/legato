@@ -32,6 +32,14 @@ import (
 // asked again; the caps are per local day, so it goes on the next local day
 // at the latest. After EvalBudgetExpiry pending it is skipped
 // (budget_expired) by ExpireWaits.
+//
+// The operator's settings (EvalBudgetOptions.Settings, read on each check)
+// sit over every eval's: evals.budgets off lifts every eval's own caps and
+// the global caps; evals.trials_per_day and evals.tokens_per_day cap every
+// eval's trials together, on top of each eval's own, and --over-budget does
+// not lift them. A pure cell made with --over-budget, or released with
+// `legato eval release`, carries OverBudget on its row. Neither ever lifts
+// meter_ceiling or a latched rule.
 
 // Why eval work is held by its budget: a reason is one of these codes, or
 // one followed by ": " and the details.
@@ -134,6 +142,10 @@ type EvalBudgetOptions struct {
 	ScorerTokens func(ctx context.Context, evalName string, from, to time.Time) (int64, error)
 	// Work are the kinds of waiting work ExpireWaits expires.
 	Work []EvalBudgetWork
+	// Settings are the operator's evals.* settings (evals.budgets and the
+	// global caps), read on each check; nil enforces every eval's own caps
+	// with no global caps.
+	Settings func(ctx context.Context) config.EvalsConfig
 	// Location is the operator's zone, whose days the caps count; time.Local
 	// when nil.
 	Location *time.Location
@@ -199,7 +211,9 @@ func (b *EvalBudgets) Use(ctx context.Context, evalName string) (EvalBudgetUse, 
 
 // Check says whether eval work may start now: "" when it may, else the
 // reason (IsEvalBudgetWait). An error says the budget could not be read:
-// the caller holds the work (it fails closed).
+// the caller holds the work (it fails closed). The meters are checked
+// first, whatever the settings; then, unless evals.budgets is off, the
+// eval's own caps (unless ask.OverBudget) and the global caps.
 func (b *EvalBudgets) Check(ctx context.Context, ask EvalBudgetAsk) (string, error) {
 	if ask.Eval == nil {
 		return "", errors.New("no eval to check the budget of")
@@ -208,29 +222,77 @@ func (b *EvalBudgets) Check(ctx context.Context, ask EvalBudgetAsk) (string, err
 	if reason, err := b.meters(ctx, budget.Ceiling(), ask.Draws); reason != "" || err != nil {
 		return reason, err
 	}
-	if budget == nil || ask.OverBudget {
+	var settings config.EvalsConfig
+	if b.opts.Settings != nil {
+		settings = b.opts.Settings(ctx)
+	}
+	if settings.BudgetsOff() {
 		return "", nil
 	}
+	if budget != nil && !ask.OverBudget {
+		if reason, err := b.ownCaps(ctx, ask, budget); reason != "" || err != nil {
+			return reason, err
+		}
+	}
+	if ask.Spend == EvalSpendJudgement {
+		return "", nil
+	}
+	return b.globalCaps(ctx, ask, settings)
+}
+
+func budgetSpent(cap string, used, limit int64, unit string) string {
+	return fmt.Sprintf("%s: %s %d of %d %s", EvalBudgetSpent, cap, used, limit, unit)
+}
+
+// ownCaps is the reason the eval's own budget holds the work back, "" for
+// none.
+func (b *EvalBudgets) ownCaps(ctx context.Context, ask EvalBudgetAsk, budget *workflowengine.EvalBudget) (string, error) {
 	use, err := b.Use(ctx, ask.Eval.Name)
 	if err != nil {
 		return "", err
 	}
-	spent := func(cap string, used, limit int64, unit string) string {
-		return fmt.Sprintf("%s: %s %d of %d %s", EvalBudgetSpent, cap, used, limit, unit)
-	}
 	switch ask.Spend {
 	case EvalSpendJudgement:
 		if budget.ScorerTokensPerDay > 0 && use.ScorerTokensToday >= int64(budget.ScorerTokensPerDay) {
-			return spent("scorer_tokens_per_day", use.ScorerTokensToday, int64(budget.ScorerTokensPerDay), "judge tokens today"), nil
+			return budgetSpent("scorer_tokens_per_day", use.ScorerTokensToday, int64(budget.ScorerTokensPerDay), "judge tokens today"), nil
 		}
 	default:
 		switch {
 		case budget.TrialsPerDay > 0 && use.TrialsToday-ask.Held+max(ask.Trials, 1) > budget.TrialsPerDay:
-			return spent("trials_per_day", int64(use.TrialsToday), int64(budget.TrialsPerDay), "trials today"), nil
+			return budgetSpent("trials_per_day", int64(use.TrialsToday), int64(budget.TrialsPerDay), "trials today"), nil
 		case budget.TokensPerDay > 0 && use.TokensToday >= int64(budget.TokensPerDay):
-			return spent("tokens_per_day", use.TokensToday, int64(budget.TokensPerDay), "tokens today"), nil
+			return budgetSpent("tokens_per_day", use.TokensToday, int64(budget.TokensPerDay), "tokens today"), nil
 		case budget.TokensPerWeek > 0 && use.TokensWeek >= int64(budget.TokensPerWeek):
-			return spent("tokens_per_week", use.TokensWeek, int64(budget.TokensPerWeek), "tokens in the last 7 days"), nil
+			return budgetSpent("tokens_per_week", use.TokensWeek, int64(budget.TokensPerWeek), "tokens in the last 7 days"), nil
+		}
+	}
+	return "", nil
+}
+
+// globalCaps is the reason evals.trials_per_day or evals.tokens_per_day
+// holds a trial back, "" for none: every eval's trials of the local day
+// together.
+func (b *EvalBudgets) globalCaps(ctx context.Context, ask EvalBudgetAsk, settings config.EvalsConfig) (string, error) {
+	if settings.TrialsPerDay <= 0 && settings.TokensPerDay <= 0 {
+		return "", nil
+	}
+	start, end := b.localDay(b.opts.Now())
+	if settings.TrialsPerDay > 0 {
+		trials, err := b.db.EvalTrialsStartedBetween(ctx, "", start, end)
+		if err != nil {
+			return "", err
+		}
+		if trials-ask.Held+max(ask.Trials, 1) > settings.TrialsPerDay {
+			return budgetSpent("evals.trials_per_day", int64(trials), int64(settings.TrialsPerDay), "trials of every eval today"), nil
+		}
+	}
+	if settings.TokensPerDay > 0 {
+		tokens, err := b.db.EvalTrialTokensBetween(ctx, "", start, end)
+		if err != nil {
+			return "", err
+		}
+		if tokens >= int64(settings.TokensPerDay) {
+			return budgetSpent("evals.tokens_per_day", tokens, int64(settings.TokensPerDay), "tokens of every eval today"), nil
 		}
 	}
 	return "", nil
@@ -279,7 +341,7 @@ func (b *EvalBudgets) ShadowCheck() EvalTrialCheck {
 
 // RotateCheck is the budget's check of a rotate trial's variant (LEG-925,
 // EvalRotateOptions.Hold): rotate adds no runs, so the eval's own caps do
-// not apply, only the meters the variant draws on (meter_ceiling and
+// not apply, nor the global caps, only the meters the variant draws on (meter_ceiling and
 // latched usage rules), which force the baseline. The baseline is never
 // held: it is the run as it would have run.
 func (b *EvalBudgets) RotateCheck() EvalTrialCheck {
@@ -288,8 +350,10 @@ func (b *EvalBudgets) RotateCheck() EvalTrialCheck {
 		if err != nil || bound == nil || bound.Variant.IsBaseline() {
 			return "", err
 		}
-		return b.Check(ctx, EvalBudgetAsk{Eval: candidate.Eval.Eval, Spend: EvalSpendTrial,
-			Draws: []EvalDraw{VariantDraw(bound.Variant)}, OverBudget: true})
+		if candidate.Eval.Eval == nil {
+			return "", errors.New("no eval to check the budget of")
+		}
+		return b.meters(ctx, candidate.Eval.Eval.Budget.Ceiling(), []EvalDraw{VariantDraw(bound.Variant)})
 	}
 }
 

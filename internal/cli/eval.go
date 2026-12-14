@@ -302,6 +302,9 @@ func EvalRunText(runs []service.EvalPureRun) string {
 		default:
 			fmt.Fprintf(&b, "%s: %d cells, pending\n", run.Eval, len(run.Cells))
 		}
+		if run.Cells[0].OverBudget {
+			b.WriteString("  over budget: the eval's own token and trial caps do not hold them\n")
+		}
 		for _, c := range run.Cells {
 			variant := c.VariantName
 			if variant == "" {
@@ -356,4 +359,18 @@ func trialCount(n int) string {
 		return "1 trial"
 	}
 	return fmt.Sprintf("%d trials", n)
+}
+
+// EvalReleaseText is what `legato eval release` did: the trials released,
+// queued again over budget, and those named that had already started.
+func EvalReleaseText(result service.EvalReleaseResult) string {
+	if len(result.Released)+len(result.Left) == 0 {
+		return result.Eval + ": no trial was held by a budget\n"
+	}
+	var b strings.Builder
+	cancelSection(&b, result.Eval, result.Released, "released: queued again, the eval's own caps lifted", trialLine)
+	cancelSection(&b, result.Eval, result.Left, "not held by a budget's caps (started, ended, waiting its turn or held by a meter), unchanged", func(t store.EvalTrial) string {
+		return fmt.Sprintf("%s  %s %s", t.ID, t.Status, t.Reason)
+	})
+	return b.String()
 }

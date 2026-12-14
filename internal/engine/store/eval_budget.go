@@ -17,7 +17,8 @@ import (
 // scorer_tokens_per_day.
 const UsageRoleScorer = "scorer"
 
-// EvalTrialsStartedBetween counts an eval's trials that started in [from,
+// EvalTrialsStartedBetween counts an eval's trials (every eval's when
+// evalName is "") that started in [from,
 // to): those whose run was made then, and those queued then (pending with
 // no reason) whose run is about to be. A trial skipped, or pending on a
 // budget, spent nothing; nor did a rotate trial, whose run is a real run
@@ -28,17 +29,18 @@ func (s *Store) EvalTrialsStartedBetween(ctx context.Context, evalName string, f
 	var n int
 	err := s.db.GetContext(ctx, &n, `SELECT (SELECT COUNT(*) FROM eval_trials t
 		LEFT JOIN workflow_runs r ON r.id = t.run_id
-		WHERE t.eval_name = ? AND t.mode <> 'rotate' AND (
+		WHERE (? = '' OR t.eval_name = ?) AND t.mode <> 'rotate' AND (
 			(t.run_id IS NOT NULL AND r.id IS NOT NULL AND CAST(strftime('%s', r.created_at) AS INTEGER) * 1000 >= ? AND CAST(strftime('%s', r.created_at) AS INTEGER) * 1000 < ?)
 			OR (t.run_id IS NULL AND t.status = 'pending' AND t.reason = '' AND t.created_ms >= ? AND t.created_ms < ?)))
 		+ (SELECT COALESCE(SUM(`+shadowPassPlaces+`), 0) FROM review_shadow_passes p JOIN eval_trials t ON t.id = p.trial_id
-			WHERE t.eval_name = ? AND p.state <> 'skipped' AND p.created_ms >= ? AND p.created_ms < ?)`,
-		evalName, from.UnixMilli(), to.UnixMilli(), from.UnixMilli(), to.UnixMilli(), evalName, from.UnixMilli(), to.UnixMilli())
+			WHERE (? = '' OR t.eval_name = ?) AND p.state <> 'skipped' AND p.created_ms >= ? AND p.created_ms < ?)`,
+		evalName, evalName, from.UnixMilli(), to.UnixMilli(), from.UnixMilli(), to.UnixMilli(), evalName, evalName, from.UnixMilli(), to.UnixMilli())
 	return n, err
 }
 
 // EvalTrialTokensBetween sums the tokens (input, output, cache read and
-// write) of the model requests made in [from, to) for an eval's trial runs:
+// write) of the model requests made in [from, to) for an eval's trial runs
+// (every eval's when evalName is ""):
 // requests of spans whose outermost run is one of its trials' runs, or
 // whose execution is one of its shadow reviewers' (LEG-1092), parts' too
 // (LEG-1100), a
@@ -49,16 +51,17 @@ func (s *Store) EvalTrialTokensBetween(ctx context.Context, evalName string, fro
 	// A shadow reviewer's spans name no run (its tokens are no part of the
 	// real loop's): they are its shadow review's by execution (LEG-1092).
 	const spans = `SELECT u.id FROM usage_spans u WHERE u.role <> '` + UsageRoleScorer + `' AND (u.root_run_id IN
-		(SELECT t.run_id FROM eval_trials t WHERE t.eval_name = ? AND t.mode <> 'rotate' AND t.run_id IS NOT NULL)
+		(SELECT t.run_id FROM eval_trials t WHERE (? = '' OR t.eval_name = ?) AND t.mode <> 'rotate' AND t.run_id IS NOT NULL)
 		OR u.execution_id IN (SELECT p.execution_id FROM review_shadow_passes p JOIN eval_trials t ON t.id = p.trial_id
-			WHERE t.eval_name = ? AND p.execution_id <> '')
+			WHERE (? = '' OR t.eval_name = ?) AND p.execution_id <> '')
 		OR u.execution_id IN (SELECT q.execution_id FROM review_shadow_pass_parts q JOIN review_shadow_passes p ON p.id = q.shadow_pass_id
-			JOIN eval_trials t ON t.id = p.trial_id WHERE t.eval_name = ? AND q.execution_id <> ''))`
+			JOIN eval_trials t ON t.id = p.trial_id WHERE (? = '' OR t.eval_name = ?) AND q.execution_id <> ''))`
 	var n int64
 	err := s.db.GetContext(ctx, &n, `SELECT
 		COALESCE((SELECT SUM(`+tokens+`) FROM usage_events WHERE span_id IN (`+spans+`) AND at_ms >= ? AND at_ms < ?), 0) +
 		COALESCE((SELECT SUM(`+tokens+`) FROM usage_rollups WHERE span_id IN (`+spans+`) AND day >= ? AND day < ?), 0)`,
-		evalName, evalName, evalName, from.UnixMilli(), to.UnixMilli(), evalName, evalName, evalName, from.Format(time.DateOnly), to.Format(time.DateOnly))
+		evalName, evalName, evalName, evalName, evalName, evalName, from.UnixMilli(), to.UnixMilli(),
+		evalName, evalName, evalName, evalName, evalName, evalName, from.Format(time.DateOnly), to.Format(time.DateOnly))
 	return n, err
 }
 

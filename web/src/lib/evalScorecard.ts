@@ -180,6 +180,9 @@ export interface EvalTrial {
   // A pure trial's case and repeat (LEG-927).
   case?: string
   repeat?: number
+  // over_budget: the eval's own trial and token caps do not hold it (run
+  // with --over-budget, or released).
+  over_budget?: boolean
 }
 
 // EvalRescorePlan is what a re-score will write, counted first.
@@ -267,9 +270,13 @@ export interface EvalCancelResult {
 
 // cancelEvalTrials cancels an eval's trials: those named, or every pending
 // and running one.
-export const cancelEvalTrials = (baseUrl: string, name: string, trials?: string[]) =>
-  apiFetch(baseUrl, `${evalPath(name)}/cancel`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(trials ? { trials } : {}) })
-    .then(response => okJSON<EvalCancelResult>(response))
+export const cancelEvalTrials = (baseUrl: string, name: string, trials?: string[]) => postTrials<EvalCancelResult>(baseUrl, name, "cancel", trials)
+
+// postTrials posts a trial action of an eval: on those named, or on every
+// trial it applies to.
+const postTrials = <R,>(baseUrl: string, name: string, action: string, trials?: string[]) =>
+  apiFetch(baseUrl, `${evalPath(name)}/${action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(trials ? { trials } : {}) })
+    .then(response => okJSON<R>(response))
 
 // cancelSummary says what cancelling one trial did.
 export function cancelSummary(id: string, result: EvalCancelResult): string {
@@ -286,6 +293,30 @@ const runEnded = new Set(["succeeded", "failed", "cancelled", "stopped"])
 export const trialCancellable = (trial: EvalTrial) =>
   trial.status === "pending" && !trial.run_id ||
   (trial.status === "applied" || trial.status === "mixed") && !!trial.run_id && !!trial.run_status && !runEnded.has(trial.run_status)
+
+// EvalReleaseResult is what a release did: trials a budget held, queued
+// again over budget, and named trials that had already started.
+export interface EvalReleaseResult {
+  eval: string
+  released: EvalTrial[]
+  left?: EvalTrial[]
+}
+
+// releaseEvalTrials releases an eval's trials its budget holds: those
+// named, or every one.
+export const releaseEvalTrials = (baseUrl: string, name: string, trials?: string[]) => postTrials<EvalReleaseResult>(baseUrl, name, "release", trials)
+
+// releaseSummary says what releasing one trial did.
+export function releaseSummary(id: string, result: EvalReleaseResult): string {
+  if (result.released.some(t => t.id === id)) return `Released trial ${id}: it starts when its turn comes, whatever the eval's own budget says.`
+  return `Trial ${id} had already started, so nothing changed.`
+}
+
+// trialReleasable says whether Release applies to a trial: a pure trial,
+// pending with no run, that a budget's caps hold (reason budget). A meter's
+// hold is not lifted by Release, so it is not offered there.
+export const trialReleasable = (trial: EvalTrial) =>
+  trial.mode === "pure" && trial.status === "pending" && !trial.run_id && (trial.reason ?? "").split(":")[0].trim() === "budget"
 
 // pureCells is how many cells a run of a pure eval makes: each case ×
 // variant × repeat.

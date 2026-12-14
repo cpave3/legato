@@ -120,6 +120,9 @@ func NewEvalPure(db *store.Store, workflows *WorkflowService, opts EvalPureOptio
 // cells of its own.
 type EvalPureRunRequest struct {
 	DueAt string
+	// OverBudget: the cells start whatever the eval's own trial and token
+	// caps say (`legato eval run --over-budget`); recorded on each cell.
+	OverBudget bool
 }
 
 // EvalPureRun is what a start made: the cells written (a cell its eval
@@ -220,7 +223,7 @@ func (p *EvalPure) run(ctx context.Context, loaded workflowengine.LoadedEval, re
 				cell := store.EvalTrial{ID: workflowID("et-"), EvalName: loaded.Name, EvalJSON: string(snapshot), EvalDigest: loaded.Digest,
 					Mode: store.TrialPure, VariantName: v.Name, InputsJSON: string(inputs), DueAt: dueAt,
 					Status: store.EvalTrialPending, Reason: EvalPendingQueued, CaseName: c.Name, Repeat: repeat, DefinitionJSON: string(definitionJSON),
-					CreatedMs: made + int64(len(cells))}
+					CreatedMs: made + int64(len(cells)), OverBudget: req.OverBudget}
 				if len(e.Variants) > 0 {
 					bound, err := json.Marshal(RunVariantFor(e, v))
 					if err != nil {
@@ -346,7 +349,7 @@ func (p *EvalPure) start(ctx context.Context, cell store.EvalTrial) bool {
 		if bound != nil && !bound.Variant.IsBaseline() {
 			draws = append(draws, VariantDraw(bound.Variant))
 		}
-		reason, err := p.opts.Budget(ctx, EvalBudgetAsk{Eval: &e, Spend: EvalSpendTrial, Draws: draws})
+		reason, err := p.opts.Budget(ctx, EvalBudgetAsk{Eval: &e, Spend: EvalSpendTrial, Draws: draws, OverBudget: cell.OverBudget})
 		switch {
 		case err != nil:
 			return p.skip(ctx, cell, EvalSkipCheckFailed+": "+err.Error())

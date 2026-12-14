@@ -97,6 +97,7 @@ type Server struct {
 	evalRescorer          EvalRescorer
 	evalRunner            EvalRunner
 	evalCanceller         EvalCanceller
+	evalReleaser          EvalReleaser
 	traces                TraceReader
 	evalScores            EvalScoreReader
 	humanScorer           HumanScorer
@@ -442,8 +443,10 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/evals/{name}", s.evalHandler())
 	mux.HandleFunc("/api/eval-judges", s.evalJudgesHandler())
 	mux.HandleFunc("/api/evals/{name}/rescore", s.evalRescoreHandler(false))
-	mux.HandleFunc("/api/evals/{name}/run", s.evalRunHandler())
+	mux.HandleFunc("/api/evals/{name}/run", s.evalRunHandler(false))
+	mux.HandleFunc("/api/evals/{name}/run/over-budget", s.evalRunHandler(true))
 	mux.HandleFunc("/api/evals/{name}/cancel", s.evalCancelHandler())
+	mux.HandleFunc("/api/evals/{name}/release", s.evalReleaseHandler())
 	mux.HandleFunc("/api/evals/{name}/rescore/preview", s.evalRescoreHandler(true))
 	mux.HandleFunc("/api/evals/{name}/scorecard", s.evalScorecardHandler())
 	mux.HandleFunc("/api/evals/{name}/trials", s.evalTrialsHandler())

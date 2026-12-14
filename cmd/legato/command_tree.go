@@ -443,12 +443,17 @@ func commandTree() *commandDef {
 			"legato eval score prod-errors --since 2026-11-01", "legato eval score prod-errors --since 2026-11-01 --until 2026-11-30 --scorer issues-valid --json"),
 		leaf("run", "Run a pure eval on its cases: every case × variant × repeat as a pending trial, interleaved by repeat, which Legato starts one per eval and evals.max_concurrent in all", runEvalRunContract,
 			[]argumentDef{optionalArg("eval", "Pure eval name; leave out with --tag")},
-			[]commandFlag{valueFlag("tag", "tag", "Run every pure eval with this tag"), jsonFlag},
-			"legato eval run follows-instructions", "legato eval run --tag nightly --json"),
+			[]commandFlag{valueFlag("tag", "tag", "Run every pure eval with this tag"),
+				boolFlag("over-budget", "Its trials start whatever the eval's own token and trial caps say; never evals.budgets, the global caps, meter_ceiling or a latched usage rule"), jsonFlag},
+			"legato eval run follows-instructions", "legato eval run --tag nightly --json", "legato eval run review-presets --over-budget"),
 		leaf("cancel", "Cancel an eval's trials: each pending one skipped as cancelled, never to start, and each running one's run cancelled, the trial unscored as cancelled and its world removed", runEvalCancelContract,
 			[]argumentDef{arg("eval", "Eval name")},
 			[]commandFlag{{Name: "trial", Value: "id", Description: "Cancel only this trial; repeat for more. Every pending and running trial when left out", Repeatable: true}, jsonFlag},
 			"legato eval cancel review-presets", "legato eval cancel review-presets --trial et-1a2b3c --trial et-4d5e6f --json"),
+		leaf("release", "Release an eval's trials its budget holds: each is marked over budget and queued again, so it starts whatever the eval's own token and trial caps say; evals.budgets, the global caps and meter_ceiling still apply", runEvalReleaseContract,
+			[]argumentDef{arg("eval", "Eval name")},
+			[]commandFlag{{Name: "trial", Value: "id", Description: "Release only this trial; repeat for more. Every trial a budget holds when left out", Repeatable: true}, jsonFlag},
+			"legato eval release review-presets", "legato eval release review-presets --trial et-1a2b3c --json"),
 	)
 	configureSwarmCommands(swarm)
 	configureWorkflowCommands(workflow)
