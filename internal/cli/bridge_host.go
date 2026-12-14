@@ -41,6 +41,10 @@ type BridgeHost interface {
 	// "" between turns) and where, for an agent tool with no hooks of its
 	// own to report it (an ACP agent).
 	Activity(ctx context.Context, activity, workingDir string) error
+	// Subagents reports the subagents that run, the whole list, for an agent
+	// tool with no hooks of its own to report them (an ACP agent). It says
+	// nothing of the agent's activity.
+	Subagents(ctx context.Context, running []store.BackgroundJob) error
 	// HoldStop holds a stop of the agent while the bridge runs its managed
 	// stop hooks, as Claude Code's state hook does at a Stop: its card names
 	// the hooks, and the runner's report (ManagedHooks) settles it.
@@ -158,6 +162,10 @@ func (h *storeBridgeHost) Activity(_ context.Context, activity, workingDir strin
 	return AgentState(h.s, AgentStateReport{TaskID: h.taskID, ExecutionID: h.session.ExecutionID, Activity: activity, WorkingDir: workingDir}, h.push, h.os)
 }
 
+func (h *storeBridgeHost) Subagents(_ context.Context, running []store.BackgroundJob) error {
+	return ApplyClaudeHook(h.s, ClaudeHookReport{TaskID: h.taskID, ExecutionID: h.session.ExecutionID, Hook: subagentsHook(running)}, nil, nil)
+}
+
 func (h *storeBridgeHost) HoldStop(ctx context.Context, stopID string) error {
 	return applyStopHold(ctx, h.s, BrokerCaller{TaskID: h.taskID, ExecutionID: h.session.ExecutionID}, stopID)
 }
@@ -220,6 +228,10 @@ func (h *brokerBridgeHost) ToolCalls(ctx context.Context, at, since time.Time) e
 
 func (h *brokerBridgeHost) Activity(ctx context.Context, activity, workingDir string) error {
 	return h.call(ctx, "agent.state", map[string]string{"activity": activity, "working_dir": workingDir}, nil)
+}
+
+func (h *brokerBridgeHost) Subagents(ctx context.Context, running []store.BackgroundJob) error {
+	return h.call(ctx, "agent.hook", map[string]any{"hook": subagentsHook(running)}, nil)
 }
 
 func (h *brokerBridgeHost) HoldStop(ctx context.Context, stopID string) error {

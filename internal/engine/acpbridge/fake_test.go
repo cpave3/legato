@@ -376,11 +376,15 @@ func (h *harness) eventTypes() []string {
 func (h *harness) waitFor(what string, ok func() bool) {
 	h.t.Helper()
 	deadline := time.After(3 * time.Second)
-	for {
+	check := func() bool {
+		// Unlocked even when ok panics, so the test fails instead of
+		// hanging the bridge's goroutines on the harness's lock.
 		h.mu.Lock()
-		done := ok()
-		h.mu.Unlock()
-		if done {
+		defer h.mu.Unlock()
+		return ok()
+	}
+	for {
+		if check() {
 			return
 		}
 		select {

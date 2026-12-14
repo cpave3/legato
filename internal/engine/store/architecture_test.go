@@ -41,6 +41,11 @@ func TestProductionCodeUsesStoreBoundary(t *testing.T) {
 const (
 	legatoModule = "github.com/cpave3/legato/"
 	leafPackages = legatoModule + "internal/leaf/"
+	// leafRule is how engine packages share code, said where a failure
+	// sends an agent.
+	leafRule = "to share code between engine packages, move it to a package of its own under internal/leaf/: " +
+		"it may import only the standard library, every caller must need the same behaviour, " +
+		"and it holds one helper named for what it does (never util or common)"
 )
 
 // Engine packages import the standard library and third-party modules,
@@ -66,9 +71,9 @@ func TestEnginePackagesDoNotImportSiblingEnginePackages(t *testing.T) {
 				return err
 			}
 			if strings.HasPrefix(value, "github.com/cpave3/legato/internal/engine/") {
-				t.Errorf("%s imports sibling engine package %s", path, value)
+				t.Errorf("%s imports sibling engine package %s; %s", path, value, leafRule)
 			} else if strings.HasPrefix(value, legatoModule) && !strings.HasPrefix(value, leafPackages) {
-				t.Errorf("%s imports %s; of Legato's own packages, engine packages may import only the leaf packages under internal/leaf", path, value)
+				t.Errorf("%s imports %s; of Legato's own packages, engine packages may import only the leaf packages under internal/leaf/ (%s)", path, value, leafRule)
 			}
 		}
 		return nil
@@ -139,7 +144,7 @@ func TestLeafPackagesImportOnlyTheStandardLibrary(t *testing.T) {
 				return err
 			}
 			if first, _, _ := strings.Cut(value, "/"); strings.Contains(first, ".") {
-				t.Errorf("%s imports %s; a leaf package imports only the standard library", path, value)
+				t.Errorf("%s imports %s; a leaf package imports only the standard library: no third-party module and no Legato package, another leaf included", path, value)
 			}
 		}
 		return nil

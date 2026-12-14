@@ -16,6 +16,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/cpave3/legato/internal/leaf/subagentview"
 )
 
 // harness drives a Bridge the way its two peers do: the Claude Code mod posts
@@ -1306,13 +1308,13 @@ func TestASubagentKeepsOnlyItsNewestEvents(t *testing.T) {
 	h := newHarness(t)
 	h.mod(hello(nil), assistantRow("row-a", toolUse("toolu_agent", "Agent", map[string]any{"description": "Look"})))
 	h.mod(map[string]any{"type": "agent_spawn", "toolUseId": "toolu_agent", "agentId": "agent-7", "description": "Look"})
-	for i := 0; i < subagentEventLimit+5; i++ {
+	for i := 0; i < subagentview.EventLimit+5; i++ {
 		row := assistantRow(fmt.Sprintf("row-%d", i), textBlock(fmt.Sprintf("step %d", i)))
 		row["agentId"] = "agent-7"
 		h.mod(row)
 	}
 	kept := h.snapshot().ToolCalls[0].Subagent.Events
-	if len(kept) != subagentEventLimit || kept[0]["text"] != "step 5" || kept[len(kept)-1]["text"] != fmt.Sprintf("step %d", subagentEventLimit+4) {
+	if len(kept) != subagentview.EventLimit || kept[0]["text"] != "step 5" || kept[len(kept)-1]["text"] != fmt.Sprintf("step %d", subagentview.EventLimit+4) {
 		t.Fatalf("kept %d events, first %v, last %v", len(kept), kept[0], kept[len(kept)-1])
 	}
 }

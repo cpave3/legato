@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -118,6 +119,10 @@ type Options struct {
 	// OnActivity is told what the agent does: ActivityWorking,
 	// ActivityWaiting or ActivityIdle, in order, each change once.
 	OnActivity func(activity string)
+	// OnSubagents is told the subagents that run each time that list
+	// changes, in order with OnActivity: a turn that ends reports its
+	// subagents gone before it reports idle.
+	OnSubagents func([]Subagent)
 	// OnTurnEnded is told how a turn ended that did not end cleanly
 	// ("interrupted", "failed"), after OnActivity is told it is idle.
 	OnTurnEnded func(reason string)
@@ -232,7 +237,7 @@ type Bridge struct {
 	ended  chan struct{}
 	endErr error
 
-	activities chan string
+	activities chan hostReport
 	activityWG sync.WaitGroup
 
 	mu           sync.Mutex
@@ -243,7 +248,9 @@ type Bridge struct {
 	resumed bool
 	// activity is the last activity reported.
 	activity string
-	commands []commandInfo
+	// subagentsReported are the subagents last reported running.
+	subagentsReported []Subagent
+	commands          []commandInfo
 	// compacting is set while a turn Legato started to compact runs.
 	compacting bool
 	// gateCancel is set while the stop gate runs, and cancels it.
@@ -281,7 +288,7 @@ func New(opts Options) *Bridge {
 		cancel:     cancel,
 		closed:     make(chan struct{}),
 		ended:      make(chan struct{}),
-		activities: make(chan string, 64),
+		activities: make(chan hostReport, 64),
 		session:    newSession(opts.CWD, serverNames...),
 		stream:     replaystream.New(randomHex(4), replayLimit, subscriberBuffer),
 	}
@@ -424,6 +431,9 @@ func (b *Bridge) load(ctx context.Context, resume string, servers []MCPServer) (
 	b.publish(b.session.closeOpen())
 	b.publish(b.session.settleReplayedUser())
 	if err == nil {
+		// The replayed turns are over, and agy held each open until its
+		// subagents ended.
+		b.publish(b.session.endSubagents("stop", b.now().UnixMilli()))
 		b.resumed = true
 		b.applyOpened(opened.Modes, opened.ConfigOptions)
 		b.mu.Unlock()
@@ -596,6 +606,7 @@ func (b *Bridge) handle(incoming message) {
 		return
 	}
 	b.publish(toolclock.Follow(b.tools, b.applyUpdate(params.Update), b.now()))
+	b.reportSubagents()
 }
 
 // request takes a request the agent made of the bridge. Answers are written
@@ -654,6 +665,7 @@ func (b *Bridge) raise(raised request) {
 // reportActivity reports the activity the session's state says, if it
 // changed. The caller holds b.mu.
 func (b *Bridge) reportActivity() {
+	b.reportSubagents()
 	activity := ActivityIdle
 	switch {
 	case len(b.session.pending) > 0:
@@ -666,8 +678,31 @@ func (b *Bridge) reportActivity() {
 		return
 	}
 	b.activity = activity
+	b.toHost(hostReport{activity: activity})
+}
+
+// reportSubagents reports the subagents that run, if that changed. The
+// caller holds b.mu.
+func (b *Bridge) reportSubagents() {
+	running := b.session.runningSubagents()
+	if slices.Equal(running, b.subagentsReported) || b.opts.OnSubagents == nil {
+		return
+	}
+	b.subagentsReported = running
+	b.toHost(hostReport{subagents: running, listed: true})
+}
+
+// hostReport is one change the host is told of, in order: an activity, or
+// the subagents that run.
+type hostReport struct {
+	activity  string
+	subagents []Subagent
+	listed    bool
+}
+
+func (b *Bridge) toHost(report hostReport) {
 	select {
-	case b.activities <- activity:
+	case b.activities <- report:
 	default:
 		// codeeval-ignore silent-drop: 64 changes behind means the host is
 		// gone; the next change reports the state as it is then.
@@ -678,8 +713,12 @@ func (b *Bridge) reportActivities() {
 	defer b.activityWG.Done()
 	for {
 		select {
-		case activity := <-b.activities:
-			b.opts.OnActivity(activity)
+		case report := <-b.activities:
+			if report.listed {
+				b.opts.OnSubagents(report.subagents)
+			} else {
+				b.opts.OnActivity(report.activity)
+			}
 		case <-b.closed:
 			return
 		}
@@ -768,7 +807,7 @@ func (b *Bridge) await(id string, blocks []map[string]any) {
 		}
 	}
 	b.continuing = false
-	b.publish(toolclock.Follow(b.tools, b.session.finishTurn(reason, failure), b.now()))
+	b.publish(toolclock.Follow(b.tools, b.session.finishTurn(reason, failure, b.now().UnixMilli()), b.now()))
 	b.turnDone()
 	expired := b.session.expired
 	b.session.expired = nil

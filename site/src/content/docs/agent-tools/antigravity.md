@@ -81,6 +81,18 @@ adapters:
 
 `--model` and `--mode` in a tier are set through ACP as the session opens; any other argument goes to `agy acp`.
 
+### Subagents
+
+When agy starts a subagent, the panel shows it as a subagent card, as it does for Claude Code's, named by the role agy gave it. The card follows what the subagent does: each command it runs and each file it changes, and the ones that failed. It shows the subagent as running until it ends. The agent's row in the sidebar lists the subagents that run, and marks one that waits on you.
+
+A subagent's permission requests and questions come to you as the agent's own do, and while one waits, the sidebar marks that subagent as waiting on you.
+
+What agy does not send, Legato cannot show:
+
+- agy sends a subagent's tool calls but not its words or thinking, so the card has no replies.
+- agy does not say when a subagent ends. It keeps the turn that started it open until it ends, so Legato ends the subagent with that turn: **finished** when the turn ends normally, **interrupted** when you interrupt it.
+- Nothing in what agy sends ties a subagent's calls to the call that started it. When agy starts several subagents before any of them runs a tool, Legato gives a new subagent's calls to the one whose instructions name the command or file of its first call, else to the one started first. Two subagents asked to do much the same thing can swap cards.
+
 ### Permissions and questions
 
 When agy asks for permission to run a tool, Legato raises an approval: in the web UI's rail, in [Attention](/legato/using/attention/), in the TUI (press `!`), and on your phone. It offers agy's own choices, such as **Allow** and **Always allow**. If you deny with a note, Legato sends the note as your next message.
@@ -141,7 +153,7 @@ A resumed conversation keeps its engram session and gets no packet. If agy no lo
 - [Skills](/legato/agent-tools/skills/): agy has skills and plugins of its own, which Legato does not write into.
 - **Claude accounts** do not apply: agy has one Google login per machine.
 - **Session history** lists Antigravity conversations, but cannot read their transcripts, which agy keeps in a form of its own.
-- [Blind sessions](/legato/security/sandbox/) and the report of sub-agents' time.
+- [Blind sessions](/legato/security/sandbox/) and the report of sub-agents' time. Subagents show in the panel and the sidebar, but their time is not counted apart in reports.
 
 ## Limits
 

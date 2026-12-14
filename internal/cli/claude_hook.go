@@ -52,6 +52,16 @@ const HookOperatorTurn = "OperatorTurn"
 // activity.
 const HookToolCalls = "ToolCalls"
 
+// HookSubagents is not a Claude Code hook either: a bridge whose agent tool
+// has no hooks (an ACP agent's) sends it with the subagents that run as
+// Running, the whole list, each with its State (working or waiting). It
+// replaces the agent's subagent jobs and says nothing of its activity.
+const HookSubagents = "Subagents"
+
+func subagentsHook(running []store.BackgroundJob) ClaudeHook {
+	return ClaudeHook{Event: HookSubagents, Running: running, Listed: true}
+}
+
 func toolCallsHook(at, since time.Time) ClaudeHook {
 	return ClaudeHook{Event: HookToolCalls, ToolAt: at.UTC(), ToolSince: since.UTC()}
 }
@@ -465,6 +475,8 @@ func applyClaudeHookAt(s *store.Store, report ClaudeHookReport, now time.Time, p
 	case ClaudeSessionEnd:
 		jobs = nil
 		set("")
+	case HookSubagents:
+		jobs = bridgeSubagents(jobs, hook.Running, report.Hook.Running, now)
 	case HookTurnEnded:
 		// Only a turn no Stop or StopFailure has settled: the bridge's
 		// report may come before or after theirs. A Stop held for its
@@ -482,12 +494,7 @@ func applyClaudeHookAt(s *store.Store, report ClaudeHookReport, now time.Time, p
 		jobs = jobs[:maxJobs]
 	}
 	jobsChanged := !sameJobs(jobs, session.BackgroundJobs)
-	// A bridge's report is not the plugin's: a Codex session's own hooks
-	// must still count after it.
-	source := store.HookSourcePlugin
-	if hook.Event == HookTurnEnded {
-		source = ""
-	}
+	source := hookSource(hook.Event)
 	firstReport := source != "" && session.HookSource != source
 	if decided && session.HookGate != "" {
 		// A settled or new turn waits on no gate.
@@ -738,6 +745,42 @@ func runningJobs(known store.BackgroundJobs, running []store.BackgroundJob, now 
 		out = append(out, job)
 	}
 	return out
+}
+
+// hookSource is who reports a hook's event: Claude Code's plugin, or "" for
+// a bridge's report, which is not the plugin's: a Codex session's own hooks
+// must still count after it.
+func hookSource(event string) string {
+	switch event {
+	case HookTurnEnded, HookSubagents:
+		return ""
+	}
+	return store.HookSourcePlugin
+}
+
+// bridgeSubagents are the jobs with their subagents replaced by those a
+// bridge listed (cleaned, and as sent, for the state the bridge decided).
+func bridgeSubagents(known store.BackgroundJobs, cleaned, sent []store.BackgroundJob, now time.Time) store.BackgroundJobs {
+	var out, subagents store.BackgroundJobs
+	for _, job := range known {
+		if job.Kind == store.JobSubagent {
+			subagents = append(subagents, job)
+		} else {
+			out = append(out, job)
+		}
+	}
+	var listed []store.BackgroundJob
+	for index, job := range cleaned {
+		if job.Kind != store.JobSubagent {
+			continue
+		}
+		job.State = store.ActivityWorking
+		if index < len(sent) && sent[index].State == store.ActivityWaiting {
+			job.State = store.ActivityWaiting
+		}
+		listed = append(listed, job)
+	}
+	return append(out, runningJobs(subagents, listed, now)...)
 }
 
 // endedJob is the jobs once one has ended (its turn, for a subagent): it
