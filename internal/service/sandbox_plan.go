@@ -135,15 +135,18 @@ type SandboxPlanInput struct {
 	RepoCache string
 	// AgentState are the agent tools' state folders, with their logins,
 	// where they really are: an action sees none, whatever it requires.
-	AgentState           []string
-	GitIdentity          [2]string
-	DefaultMounts        bool
-	Extra                []SandboxPath // agents.sandbox.mounts and resources
-	CredentialWrapperDir string        // the gh wrapper
-	GHConfigDir          string        // the empty gh configuration
-	SSHConfigDir         string        // where the copies of the system ssh configuration are
-	SSHConfig            []SSHConfigCopy
-	KnownHosts           string // the known_hosts file the SSH agent names hosts by
+	AgentState    []string
+	GitIdentity   [2]string
+	DefaultMounts bool
+	// MiseDataDir and MiseConfigDir are mise's folders where Legato's own
+	// process finds them (MiseDirs); empty for the defaults under Home.
+	MiseDataDir, MiseConfigDir string
+	Extra                      []SandboxPath // agents.sandbox.mounts and resources
+	CredentialWrapperDir       string        // the gh wrapper
+	GHConfigDir                string        // the empty gh configuration
+	SSHConfigDir               string        // where the copies of the system ssh configuration are
+	SSHConfig                  []SSHConfigCopy
+	KnownHosts                 string // the known_hosts file the SSH agent names hosts by
 	// ToolInstalls are each agent tool's installation, by agent kind; a
 	// sandbox sees only its own tool's, read-only.
 	ToolInstalls map[string][]string
@@ -189,7 +192,9 @@ type SandboxEngram struct {
 // linkDirs are the folders of commands where a tool is often a link to a
 // file elsewhere (st in ~/.local/bin, linked to its checkout). The targets of
 // their links are mounted read-only, when the folder is.
-var linkDirs = []string{".local/bin", "go/bin", ".cargo/bin", ".bun/bin", ".deno/bin", ".volta/bin"}
+// mise's shims folder is one too (linkTargetMounts follows it wherever
+// mise keeps it).
+var linkDirs = []string{".local/bin", "go/bin", ".cargo/bin", ".asdf/shims", ".bun/bin", ".deno/bin", ".volta/bin"}
 
 // skillDirs are an agent tool's folders of skills, commands, agents and mods,
 // whose entries are often links to a shared folder (~/.agents/skills) that
@@ -292,7 +297,7 @@ var systemPaths = []string{"/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", 
 // host's can hold global tools (~/.dotnet/tools) that the host runs.
 // ~/.local/share/codeeval is CodeEval's shared install, which the
 // repository's Claude Code hooks look for (LEG-707).
-var toolchainsRO = []string{".local/bin", ".local/share/mise", ".config/mise", "go/bin", ".cargo/bin", ".rustup", ".bun", ".deno", ".volta", ".nvm", ".pyenv", ".local/share/codeeval"}
+var toolchainsRO = []string{".local/bin", ".local/share/mise", ".config/mise", "go/bin", ".cargo/bin", ".rustup", ".bun", ".deno", ".volta", ".asdf", ".nvm", ".pyenv", ".local/share/codeeval"}
 var toolchainsRW = []string{"go/pkg/mod", ".cache/go-build", ".npm", ".cache/pnpm", ".local/share/pnpm", ".cache/pip", ".cache/uv", ".cargo/registry", ".cache/sccache", ".cache/ms-playwright", ".cache/node", ".nuget/packages", ".bun/install/cache",
 	".local/state/pnpm", ".cache/yarn", ".yarn/berry/cache", ".cache/composer", ".gradle/caches", ".gradle/wrapper", ".m2/repository",
 	".cache/deno", ".cache/pypoetry", ".cargo/git", ".cache/bun", ".cache/typescript", ".cache/prisma"}
@@ -559,6 +564,7 @@ func withRealPaths(in SandboxPlanInput) SandboxPlanInput {
 	in.RepoCache = real(in.RepoCache)
 	in.CredentialWrapperDir, in.GHConfigDir = real(in.CredentialWrapperDir), real(in.GHConfigDir)
 	in.SSHConfigDir, in.KnownHosts = real(in.SSHConfigDir), real(in.KnownHosts)
+	in.MiseDataDir, in.MiseConfigDir = real(in.MiseDataDir), real(in.MiseConfigDir)
 	installs := make(map[string][]string, len(in.ToolInstalls))
 	for kind, paths := range in.ToolInstalls {
 		for _, p := range paths {
@@ -674,8 +680,11 @@ func (b *planBuilder) systemMounts() {
 	for _, p := range systemToolchains {
 		b.add(p, sandbox.ReadOnly)
 	}
-	for _, rel := range toolchainsRO {
-		b.add(filepath.Join(in.Home, rel), sandbox.ReadOnly)
+	for _, path := range toolchainMounts(in) {
+		// mise's folders may be anywhere its variables name.
+		if b.check(path) == nil {
+			b.add(path, sandbox.ReadOnly)
+		}
 	}
 	for _, rel := range toolchainsRW {
 		b.add(filepath.Join(in.Home, rel), sandbox.ReadWrite)
@@ -957,6 +966,7 @@ func (b *planBuilder) order(hides []sandbox.Mount) {
 // those the pane inherits.
 func (b *planBuilder) setEnv() {
 	in, plan := b.in, &b.plan
+	b.setToolchainEnv()
 	if in.GitIdentity[0] != "" {
 		plan.Setenv["GIT_AUTHOR_NAME"], plan.Setenv["GIT_COMMITTER_NAME"] = in.GitIdentity[0], in.GitIdentity[0]
 	}
@@ -1143,6 +1153,8 @@ func linkTargetMounts(in SandboxPlanInput, mounts []sandbox.Mount, forbiddenPath
 	for _, rel := range linkDirs {
 		follow(filepath.Join(in.Home, rel), false)
 	}
+	miseData, _ := in.miseDirs()
+	follow(filepath.Join(miseData, "shims"), false)
 	for _, rel := range skillDirs[in.AgentKind] {
 		if in.Blind != nil && slices.Contains(blindSkillDirs(in.AgentKind), rel) {
 			continue
