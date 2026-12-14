@@ -5,6 +5,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -80,9 +82,18 @@ func TestTheRepositorysReviewEvalValidates(t *testing.T) {
 	}
 }
 
+// reviewPresetsCases are the eval's cases, in order.
+var reviewPresetsCases = []string{"workflow-agents", "workflow-upgrade", "stacked-layer", "reentry-disputes",
+	"replay-off-by-one", "restack-inverted", "resume-dropped-error", "clean-usage-reasons", "clean-sandbox-split",
+	"weakened-test", "rebase-edit"}
+
+// reviewPresetsClean are the cases with nothing seeded: every blocking
+// finding there is a false one.
+var reviewPresetsClean = []string{"clean-usage-reasons", "clean-sandbox-split"}
+
 // AC (as far as it runs without a model): legato eval run makes a cell of
-// each case under each of the five presets, so the scorecard has a row
-// for each.
+// each case under each of the five presets in the screen stage, so the
+// scorecard has a row for each; deep waits on its gate.
 func TestRunningTheRepositorysReviewEvalMakesACellOfEachCaseUnderEachPreset(t *testing.T) {
 	reviewPresetsProject(t)
 	out := captureStdout(t, func() int { return runCLI([]string{"eval", "run", "review-presets", "--json"}) })
@@ -93,6 +104,7 @@ func TestRunningTheRepositorysReviewEvalMakesACellOfEachCaseUnderEachPreset(t *t
 					Case    string `json:"case"`
 					Variant string `json:"variant"`
 					Status  string `json:"status"`
+					Stage   string `json:"stage"`
 				} `json:"cells"`
 			} `json:"runs"`
 		} `json:"data"`
@@ -102,12 +114,12 @@ func TestRunningTheRepositorysReviewEvalMakesACellOfEachCaseUnderEachPreset(t *t
 	}
 	var cells []string
 	for _, c := range got.Data.Runs[0].Cells {
-		cells = append(cells, c.Case+" "+c.Variant+" "+c.Status)
+		cells = append(cells, c.Case+" "+c.Variant+" "+c.Status+" "+c.Stage)
 	}
 	var want []string
-	for _, c := range []string{"workflow-agents", "weakened-test", "rebase-edit"} {
+	for _, c := range reviewPresetsCases {
 		for _, v := range reviewPresetsVariants {
-			want = append(want, c+" "+strings.ReplaceAll(v, "+", "-")+" pending")
+			want = append(want, c+" "+strings.ReplaceAll(v, "+", "-")+" pending screen")
 		}
 	}
 	if strings.Join(cells, ",") != strings.Join(want, ",") {
@@ -143,8 +155,37 @@ func TestTheRepositorysReviewEvalComparesThePresetsOnItsSeededFixtures(t *testin
 	if e.Kind != workflowengine.EvalPure || !e.ReviewsLoop() || strings.Join(presets, " ") != strings.Join(reviewPresetsVariants, " ") {
 		t.Fatalf("eval = %s of %+v, variants %+v", e.Kind, e.Subject, e.Variants)
 	}
-	if e.Budget == nil || e.Budget.TokensPerDay == 0 || e.Budget.TrialsPerDay < len(e.Cases)*len(e.Variants) {
-		t.Fatalf("budget %+v does not let one run of %d cells start in a day", e.Budget, len(e.Cases)*len(e.Variants))
+	var names []string
+	for _, c := range e.Cases {
+		names = append(names, c.Name)
+	}
+	if strings.Join(names, " ") != strings.Join(reviewPresetsCases, " ") {
+		t.Fatalf("cases %v, want %v", names, reviewPresetsCases)
+	}
+	// screen: every case once on a cheaper reviewer; deep: every case
+	// twice on the default reviewer, gated on recall against legato-v1.
+	if len(e.Stages) != 2 || e.BaselineVariant() != "legato-v1" {
+		t.Fatalf("stages %+v, baseline %s", e.Stages, e.BaselineVariant())
+	}
+	screen, deep := e.Stages[0], e.Stages[1]
+	if screen.Variant == nil || screen.Variant.Agent != "claude-code" || (screen.Variant.Model == "" && screen.Variant.Tier == "") ||
+		e.StageRepeats(screen) != 1 || len(e.StageCases(screen)) != len(e.Cases) {
+		t.Fatalf("screen %+v", screen)
+	}
+	if deep.Variant != nil || e.StageRepeats(deep) != 2 || len(deep.Gate) != 1 || deep.Gate[0].ScorerName() != "recall" || deep.Gate[0].Within == nil {
+		t.Fatalf("deep %+v", deep)
+	}
+	// One full run (every variant through deep) has room in a day.
+	full := len(e.Cases) * len(e.Variants) * (e.StageRepeats(screen) + e.StageRepeats(deep))
+	if e.Budget == nil || e.Budget.TokensPerDay == 0 || e.Budget.TrialsPerDay < full {
+		t.Fatalf("budget %+v does not let one full run of %d trials start in a day", e.Budget, full)
+	}
+	for _, c := range e.Cases {
+		for _, p := range c.Fixture.Pulls {
+			if regexp.MustCompile(`LEG-\d+|\(#\d+\)`).MatchString(p.Title + " " + p.Body + " " + c.Fixture.Task.Title) {
+				t.Errorf("case %s names a ticket or pull request a reviewer could look up: %q", c.Name, p.Title)
+			}
+		}
 	}
 	pushes, rebases := 0, 0
 	for _, c := range e.Cases {
@@ -183,8 +224,9 @@ func TestTheRepositorysReviewEvalComparesThePresetsOnItsSeededFixtures(t *testin
 		t.Error("no seeded nit, so scoped+nits has nothing to leave out")
 	}
 	for c := range cases {
-		if !strings.Contains(string(data), `"case": "`+c+`"`) {
-			t.Errorf("case %s has no seeded finding, so its recall is unknown", c)
+		seeded := strings.Contains(string(data), `"case": "`+c+`"`)
+		if clean := slices.Contains(reviewPresetsClean, c); seeded == clean {
+			t.Errorf("case %s: seeded %v, clean %v; a case has seeded findings unless it is a clean one", c, seeded, clean)
 		}
 	}
 }
@@ -267,12 +309,24 @@ func TestTheRepositorysReviewEvalFixturesResolve(t *testing.T) {
 			t.Errorf("no pull request of the case changes %s", want)
 		}
 	}
-	// Each seeded nit in a case with a push is on lines the push leaves as
-	// they were, so a second pass finds it again: a repeated nit.
+	// Each seeded finding's file is one its case's pull requests change,
+	// and its lines are in the head of the case's last pull request.
 	data, err := os.ReadFile(filepath.Join(repositoryRoot(t), ".legato", "evals", e.References["seeded"].File))
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, seed := range reviewPresetsSeeds(t, data) {
+		if !changed[seed.Case+" "+seed.Path] {
+			t.Errorf("seed %s %s: no pull request of the case changes the file", seed.Case, seed.Path)
+		}
+		for _, c := range e.Cases {
+			if c.Name == seed.Case && len(fileLines(t, fixtureTop(c.Fixture, false), seed.Path)) < seed.End {
+				t.Errorf("seed %s %s:%d-%d: the head has fewer lines", seed.Case, seed.Path, seed.Start, seed.End)
+			}
+		}
+	}
+	// Each seeded nit in a case with a push is on lines the push leaves as
+	// they were, so a second pass finds it again: a repeated nit.
 	for _, seed := range reviewPresetsSeeds(t, data) {
 		for _, c := range e.Cases {
 			if c.Name != seed.Case || seed.Blocking || len(c.Fixture.Pushes) == 0 {
