@@ -792,8 +792,8 @@ func TestCodeEvalStartAnswersAtOnceAndKeepsEveryFailure(t *testing.T) {
 	if st, err := fx.svc.Start(ctx, "9.9.9", false); err != nil || !st.Installing {
 		t.Fatalf("Start of a version there is none of: %v", err)
 	}
-	if st := waitInstalled(t, fx.svc); st.Error == "" {
-		t.Fatal("a version there is none of is not the status's error")
+	if st := waitInstalled(t, fx.svc); st.Error == "" || st.ErrorVersion != "9.9.9" {
+		t.Fatalf("a version there is none of is not the status's error: %q %q", st.ErrorVersion, st.Error)
 	}
 }
 

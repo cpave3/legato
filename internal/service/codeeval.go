@@ -194,6 +194,11 @@ func (s *CodeEvalService) changed() {
 
 // Status reads where CodeEval stands, from the files.
 func (s *CodeEvalService) Status(ctx context.Context) CodeEvalStatus {
+	// Read before the files: an install writes them before it clears
+	// installing, so a status that says it is not installing has them.
+	s.mu.Lock()
+	installing := s.installing
+	s.mu.Unlock()
 	st, _ := s.opts.Folder.ReadState()
 	cur, err := s.opts.Folder.Inspect()
 	status := CodeEvalStatus{
@@ -205,9 +210,7 @@ func (s *CodeEvalService) Status(ctx context.Context) CodeEvalStatus {
 	if cur.Managed {
 		status.Version = cur.Version
 	}
-	s.mu.Lock()
-	status.Installing = s.installing
-	s.mu.Unlock()
+	status.Installing = installing
 	if err != nil {
 		status.Error = err.Error()
 	}
@@ -450,13 +453,15 @@ func (s *CodeEvalService) Start(ctx context.Context, version string, takeOver bo
 	if err := s.claim(ctx, takeOver); err != nil {
 		return s.Status(ctx), err
 	}
+	// Read before the install starts, which may end before Start returns.
+	status := s.Status(ctx)
 	go func() {
 		defer s.release()
 		if err := s.installClaimed(context.Background(), version, takeOver); err != nil {
 			log.Printf("codeeval: %v", err)
 		}
 	}()
-	return s.Status(ctx), nil
+	return status, nil
 }
 
 // claim marks an install under way, or says why one cannot start.
@@ -508,6 +513,9 @@ func (s *CodeEvalService) installClaimed(ctx context.Context, version string, ta
 	}
 	if err == nil {
 		err = s.installLocked(ctx, rel, takeOver)
+	} else {
+		// The version asked for, which a failed lookup does not return.
+		rel.Version = version
 	}
 	if ctx.Err() != nil || errors.Is(err, ErrCodeEvalManual) || errors.Is(err, ErrCodeEvalPinned) {
 		return err

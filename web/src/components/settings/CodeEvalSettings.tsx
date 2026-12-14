@@ -138,7 +138,7 @@ function Problems({ status, error }: { status: CodeEvalStatus; error: string }) 
   const failedAt = status.error_at ? ` at ${when(status.error_at)}` : ""
   return <>
     {status.check_error && <p role="alert" className="text-xs text-lw-error">The last check failed: {status.check_error}</p>}
-    {status.error && <p role="alert" className="text-xs text-lw-error">Installing CodeEval {status.error_version} failed{failedAt}: {status.error}</p>}
+    {status.error && <p role="alert" className="text-xs text-lw-error">Installing CodeEval{status.error_version ? ` ${status.error_version}` : ""} failed{failedAt}: {status.error}</p>}
     {error && <p role="alert" className="text-xs text-lw-error">{error}</p>}
   </>
 }
