@@ -91,24 +91,26 @@ func (b *planBuilder) evalTrialMounts() {
 	if trial == nil || b.in.Blind != nil {
 		return
 	}
-	if trial.ClaudeJSONCopy != "" && trial.ClaudeJSONAt != "" {
-		at := filepath.Clean(trial.ClaudeJSONAt)
-		replaced := false
-		for i, m := range b.mounts {
-			if m.Dest == "" && filepath.Clean(m.Path) == at && (m.Kind == sandbox.ReadWrite || m.Kind == sandbox.ReadOnly) {
-				b.mounts[i] = sandbox.Mount{Kind: sandbox.ReadWrite, Path: trial.ClaudeJSONCopy, Dest: at}
-				replaced = true
-			}
-		}
-		if !replaced {
-			b.mounts = append(b.mounts, sandbox.Mount{Kind: sandbox.ReadWrite, Path: trial.ClaudeJSONCopy, Dest: at})
-		}
-	}
+	b.replaceFileMount(trial.ClaudeJSONCopy, trial.ClaudeJSONAt)
 	if trial.CodexConfigCopy != "" && trial.CodexConfigAt != "" {
 		b.mounts = append(b.mounts, sandbox.Mount{Kind: sandbox.ReadOnly, Path: trial.CodexConfigCopy, Dest: filepath.Clean(trial.CodexConfigAt)})
 	}
-	if b.plan.Setenv == nil {
-		b.plan.Setenv = map[string]string{}
-	}
 	b.plan.Setenv[claudeAIMCPOff] = "false"
+}
+
+// replaceFileMount mounts copy read-write at at in place of the plan's
+// mount of at itself, or beside the others when the plan has none.
+func (b *planBuilder) replaceFileMount(copy, at string) {
+	if copy == "" || at == "" {
+		return
+	}
+	at = filepath.Clean(at)
+	replacement := sandbox.Mount{Kind: sandbox.ReadWrite, Path: copy, Dest: at}
+	for i, m := range b.mounts {
+		if m.Dest == "" && filepath.Clean(m.Path) == at && (m.Kind == sandbox.ReadWrite || m.Kind == sandbox.ReadOnly) {
+			b.mounts[i] = replacement
+			return
+		}
+	}
+	b.mounts = append(b.mounts, replacement)
 }
