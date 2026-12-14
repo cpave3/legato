@@ -286,6 +286,9 @@ func (p *stageChecks) shape(at string, stage EvalStage) {
 	if v == nil {
 		return
 	}
+	if slices.ContainsFunc(p.e.Variants, func(v Variant) bool { return v.Profile != "" }) {
+		p.add(at+".variant", "a stage's variant lays an agent, tier, model or account over each variant: an eval whose variants name a usage profile cannot take one")
+	}
 	if v.Model != "" && v.Tier != "" {
 		p.add(at+".variant.model", "a stage gives a model or a tier, not both")
 	} else if strings.ContainsAny(v.Model, " \t") {

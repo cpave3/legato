@@ -138,6 +138,9 @@ func TestAStagedEvalRunsItsNextStageOnlyForTheVariantsItsGatePasses(t *testing.T
 			t.Fatalf("a deep cell kept the screen's tier: %s", c.VariantJSON)
 		}
 	}
+	if slices.ContainsFunc(deep, func(c store.EvalTrial) bool { return c.OverBudget }) {
+		t.Fatal("a run started within its budget made over-budget deep cells")
+	}
 	slices.Sort(variants)
 	if !slices.Equal(variants, []string{"baseline", "lavish"}) {
 		t.Fatalf("deep runs %v, want baseline and lavish", variants)
@@ -176,7 +179,7 @@ func TestAStagesGateWaitsForItsScoresThenGoesOnWithoutThem(t *testing.T) {
 	f := newPureFixture(t)
 	ctx := context.Background()
 	writeAt(t, f.evals, "staged.eval.yaml", stagedEval)
-	if _, err := f.pure.Run(ctx, "staged", EvalPureRunRequest{}); err != nil {
+	if _, err := f.pure.Run(ctx, "staged", EvalPureRunRequest{OverBudget: true}); err != nil {
 		t.Fatal(err)
 	}
 	ran := f.runStage(t, "staged")
@@ -192,6 +195,31 @@ func TestAStagesGateWaitsForItsScoresThenGoesOnWithoutThem(t *testing.T) {
 	f.now = time.Now().Add(EvalStageScoreWait + time.Minute)
 	if n := f.pure.AdvanceStages(ctx); n != 4 {
 		t.Fatalf("after the wait the deep stage has %d cells, want the baseline's 4", n)
+	}
+	for _, c := range stageCells(f.cells(t, "staged"), "deep") {
+		if !c.OverBudget {
+			t.Fatalf("deep cell %s of a run started over budget is not over budget", cellKey(c))
+		}
+	}
+}
+
+// A start whose stage has been quiet past EvalStageQuiet is not read again:
+// it has nothing left to decide.
+func TestAQuietStagedStartIsNotReadAgain(t *testing.T) {
+	t.Parallel()
+	f := newPureFixture(t)
+	ctx := context.Background()
+	writeAt(t, f.evals, "staged.eval.yaml", stagedEval)
+	if _, err := f.pure.Run(ctx, "staged", EvalPureRunRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	f.runStage(t, "staged")
+	f.now = time.Now().Add(EvalStageQuiet + time.Hour)
+	if n := f.pure.AdvanceStages(ctx); n != 0 {
+		t.Fatalf("a quiet start made %d cells", n)
+	}
+	if starts, err := f.db.StagedPureEvalStarts(ctx, f.now.Add(-EvalStageQuiet)); err != nil || len(starts) != 0 {
+		t.Fatalf("starts %+v (%v), want none", starts, err)
 	}
 }
 

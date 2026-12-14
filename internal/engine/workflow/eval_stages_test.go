@@ -97,6 +97,27 @@ func TestAStagedEvalsMistakesAreRefused(t *testing.T) {
 	}
 }
 
+func TestAStageVariantIsRefusedOverProfileVariants(t *testing.T) {
+	t.Parallel()
+	_, diagnostics := CheckEval("profiles.eval.yaml", []byte(`name: profiles
+kind: pure
+subject:
+  inputs: { goal: { type: string, required: true } }
+  steps:
+    - { id: work, title: Work, type: agent.run, with: { prompt: "${{ workflow.inputs.goal }}" } }
+  step: work
+variants: [{ name: base }, { name: thrifty, profile: Thrifty }]
+cases: [{ name: a, inputs: { goal: tidy }, fixture: { files: f } }]
+stages:
+  - { name: screen, variant: { model: small-model } }
+scorers:
+  - { name: ok, kind: check, at: run, type: pass, check: { field: inputs.goal, empty: false } }
+`))
+	if !strings.Contains(diagnosticText(diagnostics), "name a usage profile cannot take one") {
+		t.Fatalf("a stage variant over a profile variant: %s", diagnosticText(diagnostics))
+	}
+}
+
 func diagnosticText(diagnostics []Diagnostic) string {
 	var b strings.Builder
 	for _, d := range diagnostics {

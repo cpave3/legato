@@ -99,11 +99,17 @@ func (s *Store) EvalStageGateDecided(ctx context.Context, evalName, dueAt, stage
 }
 
 // StagedPureEvalStarts are the (eval, due time, stage) of staged pure
-// cells, each once: the stages runs have reached.
-func (s *Store) StagedPureEvalStarts(ctx context.Context) ([]EvalTrial, error) {
+// cells, each once, that may still go on: no gate after the stage is
+// decided yet, and a cell of it changed since a time (a stage's cells
+// change until they end; one quiet since then, the last stage's
+// included, has nothing left to decide). So the tick's cost stays flat
+// as runs pile up.
+func (s *Store) StagedPureEvalStarts(ctx context.Context, since time.Time) ([]EvalTrial, error) {
 	var out []EvalTrial
-	err := s.db.SelectContext(ctx, &out, `SELECT eval_name, due_at, stage FROM eval_trials
-		WHERE mode = 'pure' AND stage <> '' GROUP BY eval_name, due_at, stage ORDER BY MIN(created_ms)`)
+	err := s.db.SelectContext(ctx, &out, `SELECT t.eval_name, t.due_at, t.stage FROM eval_trials t
+		WHERE t.mode = 'pure' AND t.stage <> ''
+		AND NOT EXISTS (SELECT 1 FROM eval_stage_gates g WHERE g.eval_name = t.eval_name AND g.due_at = t.due_at AND g.after_stage = t.stage)
+		GROUP BY t.eval_name, t.due_at, t.stage HAVING MAX(t.updated_ms) >= ? ORDER BY MIN(t.created_ms)`, since.UnixMilli())
 	return out, err
 }
 

@@ -28,6 +28,12 @@ import (
 // the stage's last cell ended; a score still pending then counts as none.
 const EvalStageScoreWait = time.Hour
 
+// EvalStageQuiet is how long a staged start's stage may go unchanged and
+// still be advanced: longer than a held cell waits (EvalBudgetExpiry) and
+// a gate waits for its scores (EvalStageScoreWait), so a stage quiet for
+// longer has nothing left to decide.
+const EvalStageQuiet = EvalBudgetExpiry + 2*EvalStageScoreWait
+
 // EvalStageStopped is a gate's reason when the stage before it was
 // cancelled: no variant goes on.
 const EvalStageStopped = "the stage before was cancelled"
@@ -36,7 +42,7 @@ const EvalStageStopped = "the stage before was cancelled"
 // ended, and makes the cells of the variants that pass. It returns how many
 // cells it made.
 func (p *EvalPure) AdvanceStages(ctx context.Context) int {
-	starts, err := p.db.StagedPureEvalStarts(ctx)
+	starts, err := p.db.StagedPureEvalStarts(ctx, p.opts.Now().Add(-EvalStageQuiet))
 	if err != nil {
 		log.Printf("evals: the staged runs: %v", err)
 		return 0
@@ -110,6 +116,13 @@ func (p *EvalPure) decideStage(ctx context.Context, e *workflowengine.Eval, next
 	return workflowengine.DecideGate(next.Gate, variantNames(e), e.BaselineVariant(), means), true, nil
 }
 
+// allOverBudget says the run was over budget: every cell of the stage
+// before was (`eval run --over-budget`). A cell released on its own does
+// not make the next stage over budget.
+func allOverBudget(cells []store.EvalTrial) bool {
+	return !slices.ContainsFunc(cells, func(c store.EvalTrial) bool { return !c.OverBudget })
+}
+
 // stoppedVerdicts drop every variant: the stage before was cancelled.
 func stoppedVerdicts(variants []string) []workflowengine.GateVerdict {
 	out := make([]workflowengine.GateVerdict, 0, len(variants))
@@ -136,7 +149,7 @@ func (p *EvalPure) recordStage(ctx context.Context, e *workflowengine.Eval, next
 	var nextCells []store.EvalTrial
 	if len(passed) > 0 {
 		cellsOf := pureCellsOf{eval: e, name: first.EvalName, digest: first.EvalDigest, snapshot: first.EvalJSON,
-			definition: first.DefinitionJSON, dueAt: first.DueAt, overBudget: first.OverBudget, made: p.opts.Now().UnixMilli()}
+			definition: first.DefinitionJSON, dueAt: first.DueAt, overBudget: allOverBudget(cells), made: p.opts.Now().UnixMilli()}
 		if nextCells, err = cellsOf.stage(next, passed); err != nil {
 			return 0, err
 		}
