@@ -103,7 +103,7 @@ func TestATrialsCopiesLeaveOutTheMCPServers(t *testing.T) {
 	if err := json.Unmarshal(raw, &kept); err != nil {
 		t.Fatal(err)
 	}
-	if claude.ClaudeJSONAt != filepath.Join(home, ".claude.json") || kept["mcpServers"] != nil || kept["projects"] != nil || kept["oauthAccount"] == nil {
+	if claude.ClaudeJSONAt != filepath.Join(home, ".claude.json") || kept["mcpServers"] != nil || kept["oauthAccount"] == nil || strings.Contains(string(raw), "jira") {
 		t.Fatalf("the copy at %s = %s", claude.ClaudeJSONAt, raw)
 	}
 	codex, err := prepareEvalTrial(SandboxPlanInput{Home: home, AgentKind: "codex", ExecutionID: "ex-2", ScratchDir: scratch})
@@ -129,7 +129,8 @@ func TestAPureTrialsAgentStartsWithoutTheOperatorsMCPServers(t *testing.T) {
 		t.Fatal(err)
 	}
 	createTask(t, s, "task-1")
-	if err := svc.SpawnAgent(context.Background(), "task-1", 0, 0, AgentSpawnOptions{Start: StartWorkflow, WorkingDir: t.TempDir(),
+	work := t.TempDir()
+	if err := svc.SpawnAgent(context.Background(), "task-1", 0, 0, AgentSpawnOptions{Start: StartWorkflow, WorkingDir: work,
 		EvalMark: store.ExecutionEvalTrial, LaunchPrompt: "[legato workflow] Review the fixture."}); err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +150,58 @@ func TestAPureTrialsAgentStartsWithoutTheOperatorsMCPServers(t *testing.T) {
 	if strings.Contains(string(raw), "burnlite") || !strings.Contains(string(raw), "oauthAccount") {
 		t.Fatalf("the copy = %s", raw)
 	}
+	if real, _ := filepath.EvalSymlinks(work); !strings.Contains(string(raw), `"`+real+`":{"hasTrustDialogAccepted":true}`) {
+		t.Fatalf("the copy does not trust the trial's folder %s: %s", real, raw)
+	}
 	if plan.Setenv[claudeAIMCPOff] != "false" {
 		t.Fatalf("%s = %q", claudeAIMCPOff, plan.Setenv[claudeAIMCPOff])
+	}
+}
+
+// The copy is made before Legato trusts the session's folder in the real
+// file, so it trusts the trial's folder itself; trials once stopped at
+// Claude Code's "trust this folder?" dialog. Only trust is kept of each
+// project, never a project's MCP servers or its history.
+func TestATrialsClaudeCopyTrustsItsWorkingFolder(t *testing.T) {
+	t.Parallel()
+	home, scratch, work := t.TempDir(), t.TempDir(), t.TempDir()
+	settings := `{"oauthAccount":{"emailAddress":"me@example.com"},"githubRepoPaths":{"cpave3/legato":["/work/legato"]},` +
+		`"projects":{"/work/legato":{"hasTrustDialogAccepted":true,"lastPrompt":"secret plans","mcpServers":{"jira":{"command":"jira-mcp"}},"enabledMcpjsonServers":["burnlite"]},` +
+		`"/work/other":{"hasTrustDialogAccepted":false,"mcpServers":{"burnlite":{"type":"http"}}}}}`
+	if err := os.WriteFile(filepath.Join(home, ".claude.json"), []byte(settings), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "work")
+	if err := os.Symlink(work, link); err != nil {
+		t.Fatal(err)
+	}
+	claude, err := prepareEvalTrial(SandboxPlanInput{Home: home, WorkDir: link, AgentKind: "claude-code", ExecutionID: "ex-1", ScratchDir: scratch})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(claude.ClaudeJSONCopy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kept struct {
+		Projects map[string]map[string]any `json:"projects"`
+	}
+	if err := json.Unmarshal(raw, &kept); err != nil {
+		t.Fatal(err)
+	}
+	real, err := filepath.EvalSymlinks(work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kept.Projects[real]["hasTrustDialogAccepted"] != true {
+		t.Fatalf("the trial's folder %s is not trusted in the copy: %s", real, raw)
+	}
+	if kept.Projects["/work/legato"]["hasTrustDialogAccepted"] != true {
+		t.Fatalf("a trusted project lost its trust: %s", raw)
+	}
+	for _, gone := range []string{"mcpServers", "jira", "burnlite", "secret plans", "githubRepoPaths", "/work/other"} {
+		if strings.Contains(string(raw), gone) {
+			t.Fatalf("the copy still has %q: %s", gone, raw)
+		}
 	}
 }

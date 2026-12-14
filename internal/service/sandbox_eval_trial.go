@@ -1,6 +1,7 @@
 package service
 
 import (
+	"encoding/json"
 	"path/filepath"
 
 	"github.com/cpave3/legato/internal/engine/sandbox"
@@ -12,7 +13,7 @@ import (
 // MCP connections (MCPSessionEval, MCPSessionShadow), but Claude Code and
 // Codex load the operator's own servers from their settings in every
 // project: Claude Code's ~/.claude.json (mcpServers, and each project's
-// under projects) and Codex's config.toml (mcp_servers). A trial's reviewer
+// under projects, kept only as its trust) and Codex's config.toml (mcp_servers). A trial's reviewer
 // once read the real Burnlite ticket a fixture's pull request named, so it
 // knew more than the fixture told it. A trial's sandbox therefore mounts
 // copies of those files without them, as a blind session's does
@@ -33,7 +34,8 @@ const claudeAIMCPOff = "ENABLE_CLAUDEAI_MCP_SERVERS"
 // own MCP configuration.
 type SandboxEvalTrial struct {
 	// ClaudeJSONCopy is Claude Code's ~/.claude.json without its MCP
-	// servers or projects, mounted read-write at ClaudeJSONAt.
+	// servers, each project kept only as its trust and the trial's working
+	// folder trusted (trialClaudeJSON), mounted read-write at ClaudeJSONAt.
 	ClaudeJSONCopy, ClaudeJSONAt string
 	// CodexConfigCopy is Codex's config.toml without its MCP servers,
 	// mounted read-only at CodexConfigAt.
@@ -50,7 +52,9 @@ func prepareEvalTrial(in SandboxPlanInput) (SandboxEvalTrial, error) {
 		if in.ClaudeConfigExplicit {
 			at = filepath.Join(in.ClaudeConfigDir, ".claude.json")
 		}
-		copied, err := blindCopy(in, at, "eval", "claude.json", stripClaudeJSON)
+		copied, err := blindCopy(in, at, "eval", "claude.json", func(raw []byte) ([]byte, error) {
+			return trialClaudeJSON(raw, trialWorkDir(in.WorkDir))
+		})
 		if copied != "" {
 			trial.ClaudeJSONCopy, trial.ClaudeJSONAt = copied, at
 		}
@@ -68,6 +72,62 @@ func prepareEvalTrial(in SandboxPlanInput) (SandboxEvalTrial, error) {
 		return trial, err
 	}
 	return trial, nil
+}
+
+// trialClaudeJSON is Claude Code's global settings file for a trial: none
+// of the operator's MCP servers, at the top or in any project, and no
+// githubRepoPaths; each project kept only as whether its folder is trusted,
+// and workDir trusted. Legato trusts a session's folder in the real file
+// (TrustWorkDir) only after this copy is made, and a copy that forgot every
+// project's trust stopped each trial at Claude Code's "trust this folder?"
+// dialog, with nobody there to answer it.
+func trialClaudeJSON(raw []byte, workDir string) ([]byte, error) {
+	var settings map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &settings); err != nil {
+		return nil, err
+	}
+	var projects map[string]map[string]json.RawMessage
+	if p, ok := settings["projects"]; ok {
+		if err := json.Unmarshal(p, &projects); err != nil {
+			return nil, err
+		}
+	}
+	for _, key := range claudeJSONContext {
+		delete(settings, key)
+	}
+	trusted := map[string]map[string]bool{}
+	for dir, project := range projects {
+		if string(project["hasTrustDialogAccepted"]) == "true" {
+			trusted[dir] = map[string]bool{"hasTrustDialogAccepted": true}
+		}
+	}
+	if workDir != "" {
+		trusted[workDir] = map[string]bool{"hasTrustDialogAccepted": true}
+	}
+	if len(trusted) > 0 {
+		p, err := json.Marshal(trusted)
+		if err != nil {
+			return nil, err
+		}
+		settings["projects"] = p
+	}
+	return json.Marshal(settings)
+}
+
+// trialWorkDir is the folder a trial's Claude Code starts in, as it names
+// it: the real path, which is what getcwd gives it inside the sandbox.
+func trialWorkDir(dir string) string {
+	if dir == "" {
+		return ""
+	}
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return dir
+	}
+	return abs
 }
 
 // resolved is the trial's paths where they really are; nil for a session

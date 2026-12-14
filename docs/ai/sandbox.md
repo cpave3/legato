@@ -129,7 +129,7 @@ Each sandbox has its own namespaces, `/tmp`, ssh copies and mounts; nothing is k
 
 ## Trial agents' MCP servers
 
-A trial's agent (an execution with an eval mark, pure or shadow) gets its tool's usual state, but not the operator's own MCP servers: `prepareEvalTrial` (`internal/service/sandbox_eval_trial.go`) writes a copy of `~/.claude.json` without `mcpServers`, `projects` and `githubRepoPaths`, or of Codex's `config.toml` without `mcp_servers`, into the execution's scratch folder (`eval/`), and `evalTrialMounts` mounts it in place of the real file (Claude Code's, read-write) or over it (Codex's, read-only, deeper than `~/.codex` so mounted after it), and sets `ENABLE_CLAUDEAI_MCP_SERVERS=false`. A blind trial keeps its blind copies. See [Evals](evals.md) § The eval MCP policy layer.
+A trial's agent (an execution with an eval mark, pure or shadow) gets its tool's usual state, but not the operator's own MCP servers: `prepareEvalTrial` (`internal/service/sandbox_eval_trial.go`) writes a copy of `~/.claude.json` without `mcpServers` and `githubRepoPaths`, each of its `projects` kept only as `hasTrustDialogAccepted` and the trial's working folder (its real path) trusted (`trialClaudeJSON`: the copy is made before `TrustWorkDir` trusts the folder in the real file, and a copy without `projects` stopped every trial at the trust dialog), or of Codex's `config.toml` without `mcp_servers`, into the execution's scratch folder (`eval/`), and `evalTrialMounts` mounts it in place of the real file (Claude Code's, read-write) or over it (Codex's, read-only, deeper than `~/.codex` so mounted after it), and sets `ENABLE_CLAUDEAI_MCP_SERVERS=false`. A blind trial keeps its blind copies. See [Evals](evals.md) § The eval MCP policy layer.
 
 ## Blind sessions
 
