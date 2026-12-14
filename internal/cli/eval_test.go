@@ -113,3 +113,32 @@ func TestEvalBudgetTextSaysWhatWasSpentOfEachCap(t *testing.T) {
 		t.Fatalf("no budget: %q", got)
 	}
 }
+
+func TestEvalShowListsAStagedEvalsStages(t *testing.T) {
+	t.Parallel()
+	e, diagnostics := workflowengine.CheckEval("staged.eval.yaml", []byte(`name: staged
+kind: pure
+subject: { workflow: review-loop }
+variants:
+  - { name: legato-v1, review_preset: legato-v1 }
+  - { name: scoped, review_preset: scoped }
+cases:
+  - { name: a, inputs: { repo: acme/app, pr_number: 1 }, fixture: { files: f } }
+  - { name: b, inputs: { repo: acme/app, pr_number: 2 }, fixture: { files: f } }
+stages:
+  - { name: screen, variant: { agent: claude-code, tier: small }, repeats: 1 }
+  - { name: deep, after: screen, gate: { scorer: ok, within: 0.1 }, cases: [a], repeats: 2 }
+scorers:
+  - { name: ok, kind: check, at: run, type: pass, check: { field: outputs.x, empty: false } }
+`))
+	if e == nil {
+		t.Fatalf("does not decode: %+v", diagnostics)
+	}
+	text := cli.EvalStagesText(e)
+	for _, want := range []string{"the baseline legato-v1 always goes on", "screen: every case × 2 variants × 1 repeats, each variant on agent claude-code, tier small",
+		"deep: a × 2 variants × 2 repeats", "after screen, the variants with ok mean within 0.1 of the baseline's"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("stages have no %q:\n%s", want, text)
+		}
+	}
+}

@@ -50,6 +50,8 @@ type EvalScorecardFilter struct {
 	SubjectDigest string
 	// Mode is live, rotate, shadow or pure.
 	Mode string
+	// Stage is a staged pure eval's stage.
+	Stage string
 	// Since keeps the runs that ended at or after it.
 	Since *time.Time
 }
@@ -78,6 +80,9 @@ type ScorecardVariant struct {
 	// ReviewPreset is the review preset the run's variant named, which a
 	// review-loop eval's rows are split by (LEG-1095).
 	ReviewPreset string `json:"review_preset,omitempty"`
+	// Stage is the stage of a staged pure eval its trials ran in: each
+	// stage's runs are a row of their own.
+	Stage string `json:"stage,omitempty"`
 	// Observed is false when no agent of the run was seen.
 	Observed bool   `json:"observed"`
 	Label    string `json:"label"`
@@ -158,6 +163,7 @@ type ScorecardOptions struct {
 	AgentTools   []string `json:"agent_tools"`
 	ToolVersions []string `json:"tool_versions"`
 	Modes        []string `json:"modes"`
+	Stages       []string `json:"stages,omitempty"`
 }
 
 // EvalScorecard is an eval's scorecard.
@@ -180,9 +186,25 @@ type EvalScorecard struct {
 	// ShadowReviews are the eval's scored shadow reviews of real review
 	// loops, by variant (LEG-1093; eval_scorecard_shadow.go).
 	ShadowReviews []ScorecardShadowReviews `json:"shadow_reviews"`
+	// Gates are a staged eval's decided gates, the newest first: which
+	// variants each later stage ran, and why the others were dropped.
+	Gates []ScorecardGate `json:"gates,omitempty"`
 	// Truncated: more runs matched than EvalScorecardMaxRuns.
 	Truncated bool `json:"truncated"`
 }
+
+// ScorecardGate is one stage's gate as decided for one start of a staged
+// eval: each variant of the stage before, whether it went on, and why not.
+type ScorecardGate struct {
+	DueAt     string                       `json:"due_at"`
+	Stage     string                       `json:"stage"`
+	After     string                       `json:"after"`
+	DecidedMs int64                        `json:"decided_ms"`
+	Verdicts  []workflowengine.GateVerdict `json:"verdicts"`
+}
+
+// ScorecardGatesShown is how many decided gates a scorecard lists.
+const ScorecardGatesShown = 20
 
 // EvalScorecardOptions are what scorecards read.
 type EvalScorecardOptions struct {
@@ -237,6 +259,9 @@ func (c *EvalScorecards) Scorecard(ctx context.Context, name string, filter Eval
 		return nil, err
 	}
 	card.ShadowReviews = shadows
+	if card.Gates, err = c.gates(ctx, name); err != nil {
+		return nil, err
+	}
 	if !found && len(scores) == 0 && !anyShadow {
 		return nil, fmt.Errorf("%w: %s", ErrEvalNotFound, name)
 	}
@@ -404,7 +429,7 @@ func (c *EvalScorecards) runs(ctx context.Context, name string, since *time.Time
 		run.observed = observedOf(run.scores)
 		// codeeval-ignore lost-errors/ignored-error: a bound variant that does not parse is read as none, so the run counts under what was observed; the run's own page shows the column as it is
 		bound, _ := parseRunVariant(s.VariantJSON)
-		run.variant = withReviewPreset(scorecardVariantOf(run.observed, bound != nil && bound.Variant.Profile != ""), bound)
+		run.variant = withEvalStage(withReviewPreset(scorecardVariantOf(run.observed, bound != nil && bound.Variant.Profile != ""), bound), s.TrialStage)
 		run.assigned = s.TrialVariant
 		if bound != nil && bound.Variant.Name != "" {
 			run.assigned = bound.Variant.Name
@@ -517,6 +542,34 @@ func withReviewPreset(v ScorecardVariant, bound *RunVariant) ScorecardVariant {
 	return v
 }
 
+// withEvalStage puts a staged eval's stage in a row's variant, so each stage's
+// runs are a row of their own.
+func withEvalStage(v ScorecardVariant, stage string) ScorecardVariant {
+	if stage == "" {
+		return v
+	}
+	v.Stage = stage
+	v.Label = stage + " · " + v.Label
+	return v
+}
+
+// gates are a staged eval's decided gates, the newest first.
+func (c *EvalScorecards) gates(ctx context.Context, name string) ([]ScorecardGate, error) {
+	rows, err := c.db.EvalStageGates(ctx, name, ScorecardGatesShown)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ScorecardGate, 0, len(rows))
+	for _, row := range rows {
+		gate := ScorecardGate{DueAt: row.DueAt, Stage: row.Stage, After: row.AfterStage, DecidedMs: row.DecidedMs}
+		if err := json.Unmarshal([]byte(row.DecisionsJSON), &gate.Verdicts); err != nil {
+			return nil, fmt.Errorf("the gate of %s's stage %s: %w", name, row.Stage, err)
+		}
+		out = append(out, gate)
+	}
+	return out, nil
+}
+
 // notCountedReason says why a run is shown and not counted: a mixed trial
 // (with the steps that spawned outside its variant), an unscored one, or a
 // variant observed other than the one assigned: another agent tool, tier,
@@ -551,6 +604,9 @@ func (r *scorecardRun) matches(f EvalScorecardFilter) bool {
 	if f.Mode != "" && r.mode != f.Mode {
 		return false
 	}
+	if f.Stage != "" && r.variant.Stage != f.Stage {
+		return false
+	}
 	if f.Variant != "" && r.variant.Label != f.Variant && r.assigned != f.Variant {
 		return false
 	}
@@ -564,7 +620,7 @@ func (r *scorecardRun) matches(f EvalScorecardFilter) bool {
 }
 
 func scorecardOptions(runs []*scorecardRun) ScorecardOptions {
-	sets := [4]map[string]bool{{}, {}, {}, {}}
+	sets := [5]map[string]bool{{}, {}, {}, {}, {}}
 	for _, run := range runs {
 		sets[0][run.variant.Label] = true
 		if run.assigned != "" {
@@ -577,6 +633,9 @@ func scorecardOptions(runs []*scorecardRun) ScorecardOptions {
 			sets[2][version] = true
 		}
 		sets[3][run.mode] = true
+		if run.variant.Stage != "" {
+			sets[4][run.variant.Stage] = true
+		}
 	}
 	sorted := func(set map[string]bool) []string {
 		out := make([]string, 0, len(set))
@@ -586,7 +645,11 @@ func scorecardOptions(runs []*scorecardRun) ScorecardOptions {
 		sort.Strings(out)
 		return out
 	}
-	return ScorecardOptions{Variants: sorted(sets[0]), AgentTools: sorted(sets[1]), ToolVersions: sorted(sets[2]), Modes: sorted(sets[3])}
+	options := ScorecardOptions{Variants: sorted(sets[0]), AgentTools: sorted(sets[1]), ToolVersions: sorted(sets[2]), Modes: sorted(sets[3])}
+	if len(sets[4]) > 0 {
+		options.Stages = sorted(sets[4])
+	}
+	return options
 }
 
 // scorecardRows are the counted runs by observed variant, the most runs

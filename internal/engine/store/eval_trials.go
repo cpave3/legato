@@ -91,12 +91,15 @@ type EvalTrial struct {
 	// trial (a cell of `legato eval run --over-budget`, or one released
 	// with `legato eval release`).
 	OverBudget bool `db:"over_budget" json:"over_budget,omitempty"`
+	// Stage is a staged pure eval's cell's stage, "" for an eval without
+	// stages.
+	Stage string `db:"stage" json:"stage,omitempty"`
 }
 
 const evalTrialColumns = `id, eval_name, eval_json, eval_digest, mode, variant_name, variant_json, primary_run_id,
 	inputs_json, due_at, run_id, status, reason, created_ms, updated_ms,
 	case_name, repeat_n, definition_json, world_dir, world_task_id, waiting_since_ms,
-	review_preset, review_preset_digest, review_loop_id, over_budget`
+	review_preset, review_preset_digest, review_loop_id, over_budget, stage`
 
 // InsertEvalTrial records a trial; ErrEvalTrialExists when its eval already
 // has a shadow trial of the same primary run.
@@ -113,7 +116,7 @@ func (s *Store) InsertEvalTrial(ctx context.Context, trial EvalTrial) error {
 		VALUES (:id, :eval_name, :eval_json, :eval_digest, :mode, :variant_name, :variant_json, :primary_run_id,
 			:inputs_json, :due_at, :run_id, :status, :reason, :created_ms, :updated_ms,
 			:case_name, :repeat_n, :definition_json, :world_dir, :world_task_id, :waiting_since_ms,
-			:review_preset, :review_preset_digest, :review_loop_id, :over_budget)
+			:review_preset, :review_preset_digest, :review_loop_id, :over_budget, :stage)
 		ON CONFLICT DO NOTHING`, trial)
 	if err != nil {
 		return err
@@ -356,7 +359,7 @@ func (s *Store) PickRotateEvalTrial(ctx context.Context, evalName, runID string,
 			VALUES (:id, :eval_name, :eval_json, :eval_digest, :mode, :variant_name, :variant_json, :primary_run_id,
 				:inputs_json, :due_at, :run_id, :status, :reason, :created_ms, :updated_ms,
 			:case_name, :repeat_n, :definition_json, :world_dir, :world_task_id, :waiting_since_ms,
-			:review_preset, :review_preset_digest, :review_loop_id, :over_budget)`, trial); err != nil {
+			:review_preset, :review_preset_digest, :review_loop_id, :over_budget, :stage)`, trial); err != nil {
 			return RotateEvalChoice{}, err
 		}
 	}

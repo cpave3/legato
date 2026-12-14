@@ -88,7 +88,11 @@ type Eval struct {
 	// is one trial.
 	Cases   []EvalCase `yaml:"cases,omitempty" json:"cases,omitempty"`
 	Repeats int        `yaml:"repeats,omitempty" json:"repeats,omitempty"`
-	Scorers []Scorer   `yaml:"scorers" json:"scorers"`
+	// Stages are a pure eval's, optional: a run screens wide and cheap in
+	// the first, and each later stage runs only the variants its gate lets
+	// on (EvalStage). None runs every cell at once, as before.
+	Stages  []EvalStage `yaml:"stages,omitempty" json:"stages,omitempty"`
+	Scorers []Scorer    `yaml:"scorers" json:"scorers"`
 	// References are data snapshotted when a trial starts, by name, which
 	// scorers read as reference.<name>.
 	References map[string]Reference `yaml:"references,omitempty" json:"references,omitempty"`
@@ -135,6 +139,10 @@ type Variant struct {
 	// ReviewPreset is the review preset the loop opens with: review-loop's
 	// preset input (LEG-1074). Only an eval of review-loop may name one.
 	ReviewPreset string `yaml:"review_preset,omitempty" json:"review_preset,omitempty"`
+	// Baseline marks the variant a staged eval's every stage runs, gate or
+	// not, and compares against (BaselineVariant); it changes nothing the
+	// variant runs with.
+	Baseline bool `yaml:"baseline,omitempty" json:"baseline,omitempty"`
 }
 
 // IsBaseline says the variant changes nothing.

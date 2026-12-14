@@ -178,6 +178,9 @@ func EvalShowText(l workflowengine.LoadedEval) string {
 		}
 		fmt.Fprintf(&b, "  repeats: %d\n", repeats)
 	}
+	if e.Staged() {
+		b.WriteString(EvalStagesText(e))
+	}
 	if s.Schedule != "" {
 		fmt.Fprintf(&b, "  schedule: %s\n", s.Schedule)
 	}
@@ -185,6 +188,39 @@ func EvalShowText(l workflowengine.LoadedEval) string {
 		fmt.Fprintf(&b, "  digest: %s\n", l.Digest)
 	}
 	b.WriteString(EvalDiagnosticsText(l))
+	return b.String()
+}
+
+// EvalStagesText lists a staged eval's stages in order: each one's cases,
+// variants (with what it lays over them) and repeats, and the gate that
+// decides which variants run in it.
+func EvalStagesText(e *workflowengine.Eval) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "  stages (the baseline %s always goes on):\n", cmp.Or(e.BaselineVariant(), "(none)"))
+	for _, stage := range e.Stages {
+		cases := "every case"
+		if len(stage.Cases) > 0 {
+			cases = strings.Join(stage.Cases, ", ")
+		}
+		fmt.Fprintf(&b, "    %s: %s × %d variants × %d repeats", stage.Name, cases, max(len(e.Variants), 1), e.StageRepeats(stage))
+		if v := stage.Variant; v != nil {
+			var over []string
+			for _, field := range []struct{ name, value string }{{"agent", v.Agent}, {"tier", v.Tier}, {"model", v.Model}, {"account", v.Account}} {
+				if field.value != "" {
+					over = append(over, field.name+" "+field.value)
+				}
+			}
+			fmt.Fprintf(&b, ", each variant on %s", strings.Join(over, ", "))
+		}
+		b.WriteString("\n")
+		if len(stage.Gate) > 0 {
+			rules := make([]string, 0, len(stage.Gate))
+			for _, rule := range stage.Gate {
+				rules = append(rules, rule.String())
+			}
+			fmt.Fprintf(&b, "      after %s, the variants with %s\n", stage.After, strings.Join(rules, " and "))
+		}
+	}
 	return b.String()
 }
 
@@ -301,6 +337,9 @@ func EvalRunText(runs []service.EvalPureRun) string {
 			fmt.Fprintf(&b, "%s: 1 cell, pending\n", run.Eval)
 		default:
 			fmt.Fprintf(&b, "%s: %d cells, pending\n", run.Eval, len(run.Cells))
+		}
+		if stage := run.Cells[0].Stage; stage != "" {
+			fmt.Fprintf(&b, "  stage %s: each later stage starts once the one before it has ended and been scored, with the variants its gate lets on\n", stage)
 		}
 		if run.Cells[0].OverBudget {
 			b.WriteString("  over budget: the eval's own token and trial caps do not hold them\n")

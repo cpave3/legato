@@ -33,6 +33,8 @@ export interface ScorecardVariant {
   profile?: string
   // review_preset is the review preset the run's variant named (LEG-1095).
   review_preset?: string
+  // stage is the stage of a staged eval the row's runs ran in.
+  stage?: string
   observed: boolean
   label: string
 }
@@ -141,8 +143,31 @@ export interface EvalScorecard {
   // shadow_reviews are an eval of review-loop's shadow reviews by variant
   // (LEG-1093); an older server sends none.
   shadow_reviews?: ScorecardShadowReviews[]
-  options: { variants: string[]; agent_tools: string[]; tool_versions: string[]; modes: string[] }
+  options: { variants: string[]; agent_tools: string[]; tool_versions: string[]; modes: string[]; stages?: string[] }
+  // gates are a staged eval's decided gates, the newest first.
+  gates?: ScorecardGate[]
   truncated: boolean
+}
+
+// GateVerdict is what a staged eval's gate decided for one variant of the
+// stage before: whether it went on, and why not (or why the baseline went
+// on regardless), with the means the gate read.
+export interface GateVerdict {
+  variant: string
+  passed: boolean
+  baseline?: boolean
+  reason?: string
+  means?: Record<string, number | null>
+  n?: Record<string, number>
+}
+
+// ScorecardGate is one stage's gate, decided for one run of the eval.
+export interface ScorecardGate {
+  due_at: string
+  stage: string
+  after: string
+  decided_ms: number
+  verdicts: GateVerdict[]
 }
 
 // ScorecardFilter is what the scorecard route takes; empty is any.
@@ -153,6 +178,7 @@ export interface ScorecardFilter {
   mode?: string
   variant?: string
   agent_tool?: string
+  stage?: string
   since?: string
 }
 
@@ -183,6 +209,8 @@ export interface EvalTrial {
   // over_budget: the eval's own trial and token caps do not hold it (run
   // with --over-budget, or released).
   over_budget?: boolean
+  // stage is a staged eval's trial's stage.
+  stage?: string
 }
 
 // EvalRescorePlan is what a re-score will write, counted first.

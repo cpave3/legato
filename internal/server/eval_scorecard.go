@@ -27,8 +27,8 @@ const evalTrialsShown = 50
 
 // evalScorecardHandler serves GET /api/evals/{name}/scorecard (LEG-914):
 // the eval's scores as observed variant × scorer, filtered by variant,
-// agent_tool, tool_version, subject_digest (a digest, or newest), mode and
-// since (a local date or time, or RFC 3339).
+// agent_tool, tool_version, subject_digest (a digest, or newest), mode,
+// stage and since (a local date or time, or RFC 3339).
 func (s *Server) evalScorecardHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -41,7 +41,7 @@ func (s *Server) evalScorecardHandler() http.HandlerFunc {
 		}
 		q := r.URL.Query()
 		filter := service.EvalScorecardFilter{Variant: q.Get("variant"), AgentTool: q.Get("agent_tool"), ToolVersion: q.Get("tool_version"),
-			SubjectDigest: q.Get("subject_digest"), Mode: q.Get("mode")}
+			SubjectDigest: q.Get("subject_digest"), Mode: q.Get("mode"), Stage: q.Get("stage")}
 		if since := q.Get("since"); since != "" {
 			at, err := service.ParseEvalTime(since, time.Local, false)
 			if err != nil {

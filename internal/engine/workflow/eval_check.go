@@ -112,6 +112,7 @@ func (e *Eval) problems() []*PathError {
 		}
 	}
 	problems = append(problems, e.caseProblems()...)
+	problems = append(problems, e.stageProblems()...)
 	for _, name := range sortedKeys(e.References) {
 		problems = append(problems, e.referenceProblems(name)...)
 	}
@@ -170,6 +171,9 @@ func (e *Eval) variantProblems() []*PathError {
 			add(at+".model", "variant %q gives a model without its agent: a model belongs to an agent tool", v.Name)
 		case v.Account != "" && v.Agent == "":
 			add(at+".account", "variant %q gives an account without its agent", v.Name)
+		}
+		if v.Baseline && len(e.Stages) == 0 {
+			add(at+".baseline", "baseline marks what a staged eval's every stage runs: this eval has no stages")
 		}
 		if v.IsBaseline() {
 			baseline = true
