@@ -398,6 +398,7 @@ A pure trial's agent works only inside its trial:
 - Its knowledge tools read and write the trial's own knowledge base, never your vault.
 - Its `message_reeve` never reaches your Reeve. A stand-in answers it from the case's `reeve` answers: the first whose `match` the question contains, ignoring case, else the `default`. The answer arrives as a `[legato reeve]` message, as the real Reeve's would. When nothing fits, no answer comes. Every question is recorded with the answer it got.
 - It can read its task and add notes to it, say where its work stands, and complete or fail its step.
+- A review pass's reviewer in a trial of `review-loop` submits its review with `submit_review`, as a real reviewer does. The review is recorded on the trial's run and never posted to GitHub.
 - It cannot post for you, message other agents, declare or clear what its card waits for, ask for a credential, or use the MCP servers you connect, and it can use a credential only to read. Each refusal is in the credential audit log and in the trial's trace.
 
 ## Running a pure eval

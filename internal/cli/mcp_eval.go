@@ -54,7 +54,10 @@ func (m *mcpTools) evalSession() bool {
 
 // evalTools are a pure trial's: the show tools, its task and notes on it,
 // the knowledge tools on its own root, its stage, and message_reeve to the
-// stand-in (offered only with one: never the real Reeve).
+// stand-in (offered only with one: never the real Reeve). A pure trial's
+// review pass reviewer (LEG-1088; one of its parts' too) is also offered
+// submit_review: its loop is the trial's, on the trial repository, so what
+// it submits goes to the capture publisher, never to GitHub.
 func (m *mcpTools) evalTools() []mcpserver.Tool {
 	tools := []mcpserver.Tool{m.showArtifact(), m.showCard(), m.showComponents(), m.showVideo(), m.showStudio(),
 		m.sessionInfo(), m.taskContext(), m.addTaskNote()}
@@ -62,6 +65,9 @@ func (m *mcpTools) evalTools() []mcpserver.Tool {
 	tools = append(tools, m.reportStage())
 	if m.opts.EvalReeve != nil {
 		tools = append(tools, m.messageStandInReeve())
+	}
+	if m.reviewerSession() {
+		tools = append(tools, m.submitReview())
 	}
 	return tools
 }
