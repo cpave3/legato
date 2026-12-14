@@ -27,7 +27,7 @@ function TrialRow({ trial, now, onCancel, onRelease }: { trial: EvalTrial; now: 
   const minutes = Math.max(0, Math.round((now - trial.created_ms) / 60_000))
   const when = minutes < 1 ? "just now" : minutes < 60 ? `${minutes}m ago` : minutes < 1440 ? `${Math.floor(minutes / 60)}h ago` : `${Math.floor(minutes / 1440)}d ago`
   return <ListRow label={trial.id}
-    meta={<><Chip>{trial.mode}</Chip><Chip tone={state.tone}>{state.label}</Chip>{trial.over_budget && <Chip>Over budget</Chip>}<span title={new Date(trial.created_ms).toLocaleString()}>{when}</span></>}
+    meta={<><Chip>{trial.mode}</Chip><Chip tone={state.tone}>{state.label}</Chip>{trial.stage && <Chip>Stage {trial.stage}</Chip>}{trial.over_budget && <Chip>Over budget</Chip>}<span title={new Date(trial.created_ms).toLocaleString()}>{when}</span></>}
     title={trial.case ? <>{trial.case} · {trial.variant || "no variant"} · repeat {trial.repeat}</> : <>Variant {trial.variant}</>}
     summary={trial.reason && <ReasonLine reason={trial.reason} />}
     actions={<TrialActions trial={trial} onCancel={onCancel} onRelease={onRelease} />}

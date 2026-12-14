@@ -21,6 +21,8 @@ type EvalScoredRun struct {
 	TrialStatus  string `db:"trial_status"`
 	TrialVariant string `db:"trial_variant"`
 	TrialReason  string `db:"trial_reason"`
+	// TrialStage is a staged pure eval's trial's stage, "" for none.
+	TrialStage string `db:"trial_stage"`
 }
 
 // EvalScoredRuns are the runs an eval has live scores of that ended at or
@@ -33,7 +35,7 @@ func (s *Store) EvalScoredRuns(ctx context.Context, evalName string, since *time
 	}
 	err = s.db.SelectContext(ctx, &runs, `SELECT r.id, r.definition_digest, r.trial_mode, r.variant_json, r.created_at,
 		`+runEndedAt+` AS ended_at, COALESCE(t.mode, '') AS trial_row_mode, COALESCE(t.status, '') AS trial_status,
-		COALESCE(t.variant_name, '') AS trial_variant, COALESCE(t.reason, '') AS trial_reason
+		COALESCE(t.variant_name, '') AS trial_variant, COALESCE(t.reason, '') AS trial_reason, COALESCE(t.stage, '') AS trial_stage
 		FROM workflow_runs r LEFT JOIN eval_trials t ON t.run_id = r.id AND t.eval_name = ?
 		WHERE r.id IN (SELECT DISTINCT run_id FROM eval_scores WHERE eval_name = ? AND superseded_at_ms IS NULL)
 		AND (? = '' OR datetime(COALESCE(NULLIF(`+runEndedAt+`, ''), r.created_at)) >= datetime(?))

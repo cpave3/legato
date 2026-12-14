@@ -100,6 +100,9 @@ func (rt *approvalRuntime) startPureEvals(cfg *config.Config, db *store.Store, w
 					log.Printf("evals: schedules: %v", err)
 				}
 				pure.Sweep(ctx)
+				// A staged run's next stage, once the one before it ended
+				// and its gate decided.
+				pure.AdvanceStages(ctx)
 				pure.StartPending(ctx)
 			}
 			select {

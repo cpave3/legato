@@ -203,37 +203,19 @@ func (p *EvalPure) run(ctx context.Context, loaded workflowengine.LoadedEval, re
 	if dueAt == "" {
 		dueAt = p.opts.Now().UTC().Format(time.RFC3339Nano)
 	}
-	variants := e.Variants
-	if len(variants) == 0 {
-		// No variant: each cell runs the subject as it is, bound to none.
-		variants = []workflowengine.Variant{{}}
-	}
-	repeats := max(e.Repeats, 1)
 	// Cells are made at the clock's time, in order: what waits on a budget
 	// expires EvalBudgetExpiry after it.
-	made := p.opts.Now().UnixMilli()
-	var cells []store.EvalTrial
-	for repeat := 1; repeat <= repeats; repeat++ {
-		for _, c := range e.Cases {
-			inputs, err := json.Marshal(caseInputs(c))
-			if err != nil {
-				return EvalPureRun{}, err
-			}
-			for _, v := range variants {
-				cell := store.EvalTrial{ID: workflowID("et-"), EvalName: loaded.Name, EvalJSON: string(snapshot), EvalDigest: loaded.Digest,
-					Mode: store.TrialPure, VariantName: v.Name, InputsJSON: string(inputs), DueAt: dueAt,
-					Status: store.EvalTrialPending, Reason: EvalPendingQueued, CaseName: c.Name, Repeat: repeat, DefinitionJSON: string(definitionJSON),
-					CreatedMs: made + int64(len(cells)), OverBudget: req.OverBudget}
-				if len(e.Variants) > 0 {
-					bound, err := json.Marshal(RunVariantFor(e, v))
-					if err != nil {
-						return EvalPureRun{}, err
-					}
-					cell.VariantJSON = string(bound)
-				}
-				cells = append(cells, cell)
-			}
-		}
+	cellsOf := pureCellsOf{eval: e, name: loaded.Name, digest: loaded.Digest, snapshot: string(snapshot), definition: string(definitionJSON),
+		dueAt: dueAt, overBudget: req.OverBudget, made: p.opts.Now().UnixMilli()}
+	var stage workflowengine.EvalStage
+	if e.Staged() {
+		// A staged eval starts its first stage; the rest wait on their
+		// gates (AdvanceStages).
+		stage = e.Stages[0]
+	}
+	cells, err := cellsOf.stage(stage, nil)
+	if err != nil {
+		return EvalPureRun{}, err
 	}
 	written, err := p.db.InsertPureEvalTrials(ctx, cells)
 	if err != nil {
@@ -246,6 +228,62 @@ func (p *EvalPure) run(ctx context.Context, loaded workflowengine.LoadedEval, re
 		p.opts.Queued()
 	}
 	return EvalPureRun{Eval: loaded.Name, DueAt: dueAt, Cells: written}, nil
+}
+
+// pureCellsOf makes a start's cells: of every case × variant × repeat,
+// or of one stage's cases, variants and repeats.
+type pureCellsOf struct {
+	eval                 *workflowengine.Eval
+	name, digest         string
+	snapshot, definition string
+	dueAt                string
+	overBudget           bool
+	made                 int64
+}
+
+// stage makes the cells of a stage (the zero stage for an eval without
+// stages: every case, variant and repeat), of the variants named in only
+// (every variant when nil), interleaved by repeat: every case and variant
+// of repeat 1, then of repeat 2, and so on, so a budget cut leaves a
+// balanced scorecard.
+func (c pureCellsOf) stage(stage workflowengine.EvalStage, only []string) ([]store.EvalTrial, error) {
+	e := c.eval
+	variants := e.Variants
+	if len(variants) == 0 {
+		// No variant: each cell runs the subject as it is, bound to none.
+		variants = []workflowengine.Variant{{}}
+	}
+	cases, repeats := e.Cases, max(e.Repeats, 1)
+	if stage.Name != "" {
+		cases, repeats = e.StageCases(stage), e.StageRepeats(stage)
+	}
+	var cells []store.EvalTrial
+	for repeat := 1; repeat <= repeats; repeat++ {
+		for _, ec := range cases {
+			inputs, err := json.Marshal(caseInputs(ec))
+			if err != nil {
+				return nil, err
+			}
+			for _, v := range variants {
+				if only != nil && !slices.Contains(only, v.Name) {
+					continue
+				}
+				cell := store.EvalTrial{ID: workflowID("et-"), EvalName: c.name, EvalJSON: c.snapshot, EvalDigest: c.digest,
+					Mode: store.TrialPure, VariantName: v.Name, InputsJSON: string(inputs), DueAt: c.dueAt,
+					Status: store.EvalTrialPending, Reason: EvalPendingQueued, CaseName: ec.Name, Repeat: repeat, DefinitionJSON: c.definition,
+					CreatedMs: c.made + int64(len(cells)), OverBudget: c.overBudget, Stage: stage.Name}
+				if len(e.Variants) > 0 {
+					bound, err := json.Marshal(RunVariantFor(e, stage.Variant.Apply(v)))
+					if err != nil {
+						return nil, err
+					}
+					cell.VariantJSON = string(bound)
+				}
+				cells = append(cells, cell)
+			}
+		}
+	}
+	return cells, nil
 }
 
 // caseInputs are a case's inputs as trigger values: a string as it is,

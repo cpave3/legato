@@ -10,6 +10,7 @@ import { CostTable, NotCounted, ScorecardTable, ShadowReviewTable, VersionTable 
 import { EvalRescore, type RescoreOutcome } from "../components/evals/EvalRescore"
 import { EvalRun, runSummary, type RunOutcome } from "../components/evals/EvalRun"
 import { EvalTrials } from "../components/evals/EvalTrials"
+import { StageGates } from "../components/evals/StageGates"
 import { FilterBar, FilterSelect } from "../components/shell/FilterBar"
 import { ItemHeading } from "../components/shell/ItemHeading"
 import { EmptyLine, ListSection } from "../components/shell/ListParts"
@@ -57,9 +58,10 @@ export function EvalPage() {
   const [subject, setSubject] = useState("newest")
   const [toolVersion, setToolVersion] = useState("")
   const [mode, setMode] = useState("")
+  const [stage, setStage] = useState("")
   const [period, setPeriod] = useState("30")
   const since = period ? localDate(Number(period), now) : ""
-  const filter: ScorecardFilter = useMemo(() => ({ subject_digest: subject, tool_version: toolVersion, mode, since }), [subject, toolVersion, mode, since])
+  const filter: ScorecardFilter = useMemo(() => ({ subject_digest: subject, tool_version: toolVersion, mode, stage, since }), [subject, toolVersion, mode, stage, since])
   const detail = useEval(evalName)
   const scorecard = useEvalScorecard(evalName, filter)
   const trials = useEvalTrials(evalName)
@@ -114,6 +116,7 @@ export function EvalPage() {
           options={[{ value: "newest", label: "Newest with runs" }, ...card.versions.map(v => ({ value: v.subject_digest, label: shortDigest(v.subject_digest) }))]} />
         <FilterSelect label="Tool version" value={toolVersion} onChange={setToolVersion} options={with_(card.options.tool_versions, toolVersion).map(v => ({ value: v, label: v }))} />
         <FilterSelect label="Mode" value={mode} onChange={setMode} options={with_(card.options.modes, mode).map(m => ({ value: m, label: modes[m] ?? m }))} />
+        {(card.options.stages?.length || stage) && <FilterSelect label="Stage" value={stage} onChange={setStage} any="All stages" options={with_(card.options.stages ?? [], stage).map(s => ({ value: s, label: s }))} />}
         <FilterSelect label="Period" value={period} onChange={setPeriod} any="All time" options={periods} />
       </FilterBar>
       <Scores card={card} />
@@ -121,6 +124,7 @@ export function EvalPage() {
         empty="No version has scored runs in this period.">
         {card.versions.length > 0 && <VersionTable card={card} onPick={setSubject} />}
       </ListSection>
+      <StageGates gates={card.gates ?? []} />
       <EvalTrials trials={trials.data} error={trials.error} now={now} onCancel={cancelling.cancel} onRelease={releasing.release} />
     </div>
   </DetailPage>

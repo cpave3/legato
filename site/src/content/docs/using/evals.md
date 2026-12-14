@@ -433,6 +433,34 @@ To stop an eval, cancel its trials with `legato eval cancel <eval>`, or **Cancel
 
 The API has it too: `POST /api/evals/{name}/cancel`, with `{"trials": [...]}` to name trials.
 
+### Staged evals
+
+A pure eval can run in stages: screen every variant wide and cheap first, then go deep only on the variants that did well enough. Stages are optional; an eval without `stages` runs every case × variant × repeat at once, as before.
+
+```yaml
+stages:
+  - name: screen
+    variant: { agent: claude-code, tier: fast }   # laid over every variant in this stage
+    cases: [workflow-agents, weakened-test]        # a subset; every case when left out
+    repeats: 1
+  - name: deep
+    after: screen
+    gate: { scorer: recall, within: 0.15 }        # one rule, or a list that must all pass
+    repeats: 2
+```
+
+- `legato eval run` makes only the first stage's trials. When they have all ended and been scored, Legato applies the next stage's gate to the scores and makes that stage's trials for the variants that pass. It waits up to an hour after the last trial ended for scores still pending, then decides without them.
+- A stage's `variant` sets the agent tool, a tier or a model, and an account for every variant in that stage. Each variant keeps its own other settings, such as its review preset.
+- A gate rule reads one scorer's mean over each variant's trials in the stage before: a pass scorer counts as 1 or 0. The scorer must score at `run`, be a pass, ratio or amount, and not be your own (`human`) score. Each rule is one of:
+  - `{scorer, min_mean}`: the mean is at least `min_mean`.
+  - `{scorer, max_mean}`: the mean is at most `max_mean`, for a cost.
+  - `{scorer, within}`: the mean is no more than `within` under the baseline's, so a variant not clearly worse than the baseline goes on.
+  - `{keep_top: n, by: scorer}`: the variant is among the `n` best, not counting the baseline.
+- The baseline always goes on, so the later stages have something to compare against. It is the variant marked `baseline: true`, else the one that changes nothing, else the first.
+- Each stage's runs are a row of their own on the scorecard, labelled with the stage, and the page has a **Stage** filter. **Stage gates** lists each gate with every variant, the means it read, and why each dropped variant was dropped. `legato eval show` lists the stages and their gates, and each trial in Recent trials names its stage.
+- Cancelling a staged eval's trials stops it: no later stage starts after a stage with a cancelled trial.
+- A staged eval cannot have a `schedule` yet.
+
 ### Review loops in a pure trial
 
 When a pure eval's subject is `review-loop` (or a workflow that calls it), each trial's loop reviews the case's fixture `pulls` with the variant's review preset, and nothing reaches GitHub:
