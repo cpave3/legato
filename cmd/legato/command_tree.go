@@ -445,6 +445,10 @@ func commandTree() *commandDef {
 			[]argumentDef{optionalArg("eval", "Pure eval name; leave out with --tag")},
 			[]commandFlag{valueFlag("tag", "tag", "Run every pure eval with this tag"), jsonFlag},
 			"legato eval run follows-instructions", "legato eval run --tag nightly --json"),
+		leaf("cancel", "Cancel an eval's trials: each pending one skipped as cancelled, never to start, and each running one's run cancelled, the trial unscored as cancelled and its world removed", runEvalCancelContract,
+			[]argumentDef{arg("eval", "Eval name")},
+			[]commandFlag{{Name: "trial", Value: "id", Description: "Cancel only this trial; repeat for more. Every pending and running trial when left out", Repeatable: true}, jsonFlag},
+			"legato eval cancel review-presets", "legato eval cancel review-presets --trial et-1a2b3c --trial et-4d5e6f --json"),
 	)
 	configureSwarmCommands(swarm)
 	configureWorkflowCommands(workflow)

@@ -1,10 +1,13 @@
 // An eval's recent trials (LEG-914): each trial it started or changed, the
 // newest first, with its mode, variant, state, the reason it was skipped
-// or not scored, and its run.
+// or not scored, and its run; Cancel beside a pending or running one.
+import { useState } from "react"
 import { Link } from "react-router-dom"
-import type { EvalTrial } from "../../lib/evalScorecard"
+import { trialCancellable, type EvalTrial } from "../../lib/evalScorecard"
 import { trialReason } from "../../lib/evalTrials"
+import { Button } from "../ui/Button"
 import { Chip, type ChipTone } from "../ui/Chip"
+import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "../ui/Dialog"
 import { EmptyLine, ListRow, ListRows, ListSection } from "../shell/ListParts"
 
 const states: Record<string, { label: string; tone: ChipTone }> = {
@@ -15,7 +18,10 @@ const states: Record<string, { label: string; tone: ChipTone }> = {
   unscored: { label: "Unscored", tone: "error" },
 }
 
-function TrialRow({ trial, now }: { trial: EvalTrial; now: number }) {
+// onCancel cancels one trial; the caller reports how it went.
+type CancelTrial = (trial: EvalTrial) => Promise<void>
+
+function TrialRow({ trial, now, onCancel }: { trial: EvalTrial; now: number; onCancel?: (trial: EvalTrial) => void }) {
   const state = states[trial.status] ?? { label: trial.status, tone: "idle" as ChipTone }
   const minutes = Math.max(0, Math.round((now - trial.created_ms) / 60_000))
   const when = minutes < 1 ? "just now" : minutes < 60 ? `${minutes}m ago` : minutes < 1440 ? `${Math.floor(minutes / 60)}h ago` : `${Math.floor(minutes / 1440)}d ago`
@@ -23,7 +29,10 @@ function TrialRow({ trial, now }: { trial: EvalTrial; now: number }) {
     meta={<><Chip>{trial.mode}</Chip><Chip tone={state.tone}>{state.label}</Chip><span title={new Date(trial.created_ms).toLocaleString()}>{when}</span></>}
     title={trial.case ? <>{trial.case} · {trial.variant || "no variant"} · repeat {trial.repeat}</> : <>Variant {trial.variant}</>}
     summary={trial.reason && <ReasonLine reason={trial.reason} />}
-    actions={trial.run_id && <Link to={`/workflows/runs/${encodeURIComponent(trial.run_id)}`} className="px-4 font-lw-mono text-xs text-lw-link hover:underline">Run {trial.run_id}</Link>}
+    actions={(trial.run_id || onCancel && trialCancellable(trial)) && <div className="flex items-center gap-2 px-4">
+      {trial.run_id && <Link to={`/workflows/runs/${encodeURIComponent(trial.run_id)}`} className="font-lw-mono text-xs text-lw-link hover:underline">Run {trial.run_id}</Link>}
+      {onCancel && trialCancellable(trial) && <Button type="button" variant="danger-outline" size="sm" aria-label={`Cancel trial ${trial.id}`} onClick={() => onCancel(trial)}>Cancel</Button>}
+    </div>}
     footer={trial.primary_run_id && <p className="m-0 px-4 pb-3 text-xs text-lw-text-2">Beside <Link to={`/workflows/runs/${encodeURIComponent(trial.primary_run_id)}`} className="font-lw-mono text-lw-link hover:underline">{trial.primary_run_id}</Link></p>} />
 }
 
@@ -35,11 +44,43 @@ function ReasonLine({ reason }: { reason: string }) {
   return <span>{words}{details && <>: {details}</>} <span className="font-lw-mono text-xs text-lw-faint">{code}</span></span>
 }
 
-export function EvalTrials({ trials, error, now }: { trials: EvalTrial[] | null; error: string | null; now: number }) {
+export function EvalTrials({ trials, error, now, onCancel }: { trials: EvalTrial[] | null; error: string | null; now: number; onCancel?: CancelTrial }) {
   const list = trials ?? []
+  const [asking, setAsking] = useState<EvalTrial | null>(null)
   return <ListSection title="Recent trials" count={list.length} aside="Newest first">
     {error && <EmptyLine>Could not read the trials: {error}</EmptyLine>}
     {!error && list.length === 0 && <EmptyLine>No trials yet. A live eval scores its subject's runs without trials; shadow, rotate and pure evals make them.</EmptyLine>}
-    {list.length > 0 && <ListRows label="Recent trials">{list.map(trial => <TrialRow key={trial.id} trial={trial} now={now} />)}</ListRows>}
+    {list.length > 0 && <ListRows label="Recent trials">{list.map(trial => <TrialRow key={trial.id} trial={trial} now={now} onCancel={onCancel && setAsking} />)}</ListRows>}
+    {asking && onCancel && <CancelDialog trial={asking} onCancel={onCancel} onClose={() => setAsking(null)} />}
   </ListSection>
+}
+
+// CancelDialog says what cancelling a trial does before it does it.
+function CancelDialog({ trial, onCancel, onClose }: { trial: EvalTrial; onCancel: CancelTrial; onClose: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const pending = trial.status === "pending"
+  const cancel = async () => {
+    setBusy(true)
+    try {
+      await onCancel(trial)
+    } finally {
+      setBusy(false)
+      onClose()
+    }
+  }
+  return <Dialog open onClose={onClose}>
+    <DialogPanel className="max-w-sm">
+      <DialogHeader><DialogTitle>Cancel trial {trial.id}</DialogTitle></DialogHeader>
+      <DialogBody className="flex flex-col gap-2 text-sm text-lw-text">
+        {pending
+          ? <p className="m-0">It is skipped as cancelled and never starts.</p>
+          : <p className="m-0">Its run is cancelled, and the trial ends unscored as cancelled, so it never counts on the scorecard. Its fixture is removed.</p>}
+        <p className="m-0 text-lw-text-2">The eval's other trials go on. To stop them all, run legato eval cancel {trial.eval}.</p>
+      </DialogBody>
+      <DialogFooter>
+        <Button type="button" variant="ghost" size="sm" onClick={onClose}>Keep it</Button>
+        <Button type="button" variant="danger-outline" size="sm" disabled={busy} aria-busy={busy} onClick={() => void cancel()}>Cancel trial</Button>
+      </DialogFooter>
+    </DialogPanel>
+  </Dialog>
 }

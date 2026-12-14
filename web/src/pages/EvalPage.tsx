@@ -3,7 +3,8 @@ import { Link, useParams } from "react-router-dom"
 import { AlertTriangle, CircleX } from "lucide-react"
 import { useEval, useEvalScorecard, useEvalTrials } from "../hooks/useEvalPage"
 import { useNow } from "../hooks/useNow"
-import { MIN_N, pureCells, rescoreSummary, shortDigest, type EvalScorecard, type ScorecardFilter } from "../lib/evalScorecard"
+import { useServer } from "../hooks/useServer"
+import { cancelEvalTrials, cancelSummary, MIN_N, pureCells, rescoreSummary, shortDigest, type EvalScorecard, type EvalTrial, type ScorecardFilter } from "../lib/evalScorecard"
 import { CostTable, NotCounted, ScorecardTable, ShadowReviewTable, VersionTable } from "../components/evals/Scorecard"
 import { EvalRescore, type RescoreOutcome } from "../components/evals/EvalRescore"
 import { EvalRun, runSummary, type RunOutcome } from "../components/evals/EvalRun"
@@ -37,11 +38,12 @@ const with_ = (values: string[], chosen: string) => chosen && !values.includes(c
 // EvalPage is one eval's page under Workflows (LEG-914), a detail page:
 // its scorecard by observed variant at each scorer's current digest, the
 // cost medians beside it, the runs shown and not counted, a table by
-// subject version, its recent trials, Re-score, and Run
+// subject version, its recent trials with Cancel, Re-score, and Run
 // eval (a pure eval, LEG-927). An eval no folder has
 // any more keeps its page, marked definition missing.
 export function EvalPage() {
   const { evalName = "" } = useParams()
+  const { baseUrl } = useServer()
   const now = useNow(60_000)
   const [subject, setSubject] = useState("newest")
   const [toolVersion, setToolVersion] = useState("")
@@ -63,6 +65,16 @@ export function EvalPage() {
   const onRan = (result: RunOutcome) => {
     setRan(result)
     if ("run" in result) void trials.refresh()
+  }
+  const [cancelled, setCancelled] = useState<{ done: string } | { error: string } | null>(null)
+  const onCancel = async (trial: EvalTrial) => {
+    try {
+      const result = await cancelEvalTrials(baseUrl, evalName, [trial.id])
+      setCancelled({ done: cancelSummary(trial.id, result) })
+    } catch (error) {
+      setCancelled({ error: `Could not cancel trial ${trial.id}: ${error instanceof Error ? error.message : String(error)}` })
+    }
+    void trials.refresh()
   }
   const workflow = card?.workflow || eval_?.subject.workflow
   const header = <PageHeader title="Workflows" updatedAt={scorecard.updatedAt || undefined} onRefresh={() => void scorecard.refresh()} refreshing={scorecard.refreshing}
@@ -92,6 +104,8 @@ export function EvalPage() {
     {outcome && "result" in outcome && <InlineNotice variant="success">{rescoreSummary(outcome.result)}</InlineNotice>}
     {ran && "error" in ran && <InlineNotice variant="error">{ran.error}</InlineNotice>}
     {ran && "run" in ran && <InlineNotice variant="success">{runSummary(ran.run)}</InlineNotice>}
+    {cancelled && "error" in cancelled && <InlineNotice variant="error">{cancelled.error}</InlineNotice>}
+    {cancelled && "done" in cancelled && <InlineNotice variant="success">{cancelled.done}</InlineNotice>}
   </>}>
     <div className="flex flex-col gap-8">
       <FilterBar label="Scorecard filters">
@@ -106,7 +120,7 @@ export function EvalPage() {
         empty="No version has scored runs in this period.">
         {card.versions.length > 0 && <VersionTable card={card} onPick={setSubject} />}
       </ListSection>
-      <EvalTrials trials={trials.data} error={trials.error} now={now} />
+      <EvalTrials trials={trials.data} error={trials.error} now={now} onCancel={onCancel} />
     </div>
   </DetailPage>
 }

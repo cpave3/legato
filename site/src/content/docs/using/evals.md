@@ -271,7 +271,7 @@ Each eval on the **Evals** tab opens its own page under Workflows. It shows:
 
 Filter it by subject version (the newest with runs unless you choose), tool version, mode (live runs, shadow, rotate, pure) and period (the last 30 days unless you choose). It updates as runs are scored, whichever Legato process scores them.
 
-**Re-score** scores the period's runs again, as `legato eval score` does: it first says how many runs and scores it will make, and starts only when you confirm. A pure eval's page has **Run eval** in its place: it says how many trials it will make, and makes them when you confirm (see [Running a pure eval](#running-a-pure-eval)). The API has it too: `POST /api/evals/{name}/run`.
+**Re-score** scores the period's runs again, as `legato eval score` does: it first says how many runs and scores it will make, and starts only when you confirm. A pure eval's page has **Run eval** in its place: it says how many trials it will make, and makes them when you confirm (see [Running a pure eval](#running-a-pure-eval)). The API has it too: `POST /api/evals/{name}/run`. Its recent trials have **Cancel** beside each one that is pending or running (see [Cancelling an eval's trials](#cancelling-an-evals-trials)).
 
 A deleted eval keeps its page and scorecard, marked **Definition missing**; it starts no trials. A workflow's own page has a folded **Evals** card with each eval that measures it and its pass rates.
 
@@ -413,6 +413,16 @@ Run a pure eval with `legato eval run <eval>`, `legato eval run --tag <tag>` for
 - A review loop reviews the fixture's pull requests and never GitHub's (see below).
 - When the run ends, Legato keeps what the trial left: the diff against the fixture's commit, the changed files (2 MiB in all at most), the knowledge pages it wrote and the questions it asked the Reeve. Then its `skill_check` scorers run on the kept files, and its other scores are written. Then the fixture's task is archived, its plans withdrawn, and its folder, knowledge base and engram copy removed.
 - A trial that infrastructure stopped is unscored (`infra`), with the cause beside it, and never counts against the agent: a fixture that could not be cloned (`clone_failed`), an agent Legato refused to start (`spawn_refused`), an agent with no broker (`no_broker`), or an agent that was running when Legato or the machine stopped (`interrupted`). Its place goes to the next trial at once. An eval trial is never resumed after a restart, unlike an ordinary workflow step: the trial ends and the next one starts.
+
+### Cancelling an eval's trials
+
+To stop an eval, cancel its trials with `legato eval cancel <eval>`, or **Cancel** beside a pending or running trial on the eval's page. Name trials with `--trial <id>` (once for each) to cancel only those.
+
+- A pending trial, waiting its turn or held by the budget, is skipped with the reason `cancelled` and never starts.
+- A running trial's run is cancelled, as **Cancel** on its run page would. The trial ends unscored with the reason `cancelled`, so it never counts on the scorecard, and its fixture is removed as for any trial that ended.
+- Trials that already ended are left as they are. Trials made later, by another `legato eval run` or a schedule, are not cancelled.
+
+The API has it too: `POST /api/evals/{name}/cancel`, with `{"trials": [...]}` to name trials.
 
 ### Review loops in a pure trial
 

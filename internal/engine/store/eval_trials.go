@@ -6,6 +6,8 @@ import (
 	"errors"
 	"slices"
 	"time"
+
+	"github.com/jmoiron/sqlx"
 )
 
 // Eval trials (LEG-919, spec LEG-905 § Variants and rotate): one row per
@@ -82,6 +84,9 @@ type EvalTrial struct {
 	// ReviewLoopID is the real review loop a shadow review rides along
 	// with (mode EvalTrialReviewShadow, LEG-1091); "" otherwise.
 	ReviewLoopID string `db:"review_loop_id" json:"review_loop_id,omitempty"`
+	// RunStatus is its run's status as ListEvalTrials read it ("" for no
+	// run): whether a trial with a run still runs.
+	RunStatus string `db:"run_status" json:"run_status,omitempty"`
 }
 
 const evalTrialColumns = `id, eval_name, eval_json, eval_digest, mode, variant_name, variant_json, primary_run_id,
@@ -135,9 +140,11 @@ type EvalTrialFilter struct {
 	Limit    int
 }
 
-// ListEvalTrials lists trials, the newest first.
+// ListEvalTrials lists trials, the newest first, each with its run's
+// status.
 func (s *Store) ListEvalTrials(ctx context.Context, filter EvalTrialFilter) ([]EvalTrial, error) {
-	query := `SELECT ` + evalTrialColumns + ` FROM eval_trials WHERE (? = '' OR eval_name = ?) AND (? = '' OR status = ?)
+	query := `SELECT ` + evalTrialColumns + `, COALESCE((SELECT r.status FROM workflow_runs r WHERE r.id = eval_trials.run_id), '') AS run_status
+		FROM eval_trials WHERE (? = '' OR eval_name = ?) AND (? = '' OR status = ?)
 		ORDER BY created_ms DESC, id DESC`
 	args := []any{filter.EvalName, filter.EvalName, filter.Status, filter.Status}
 	if filter.Limit > 0 {
@@ -361,4 +368,42 @@ func (s *Store) PickRotateEvalTrial(ctx context.Context, evalName, runID string,
 		}
 	}
 	return choice, tx.Commit()
+}
+
+// SkipPendingEvalTrials skips an eval's trials whose run has not started,
+// with the reason given: every one of them, or only those named. A trial
+// whose run started meanwhile (SetEvalTrialRun) is left as it is. It
+// returns the trials it skipped, as they are now.
+func (s *Store) SkipPendingEvalTrials(ctx context.Context, evalName string, ids []string, reason string) ([]EvalTrial, error) {
+	query := `SELECT ` + evalTrialColumns + ` FROM eval_trials WHERE eval_name = ? AND status = 'pending' AND run_id IS NULL`
+	args := []any{evalName}
+	if len(ids) > 0 {
+		in, inArgs, err := sqlx.In(` AND id IN (?)`, ids)
+		if err != nil {
+			return nil, err
+		}
+		query += in
+		args = append(args, inArgs...)
+	}
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var pending []EvalTrial
+	if err := tx.SelectContext(ctx, &pending, tx.Rebind(query+` ORDER BY created_ms, id`), args...); err != nil {
+		return nil, err
+	}
+	if len(pending) == 0 {
+		return nil, nil
+	}
+	now := time.Now().UnixMilli()
+	for i := range pending {
+		if _, err := tx.ExecContext(ctx, `UPDATE eval_trials SET status = 'skipped', reason = ?, updated_ms = ?
+			WHERE id = ? AND status = 'pending' AND run_id IS NULL`, reason, now, pending[i].ID); err != nil {
+			return nil, err
+		}
+		pending[i].Status, pending[i].Reason, pending[i].UpdatedMs = EvalTrialSkipped, reason, now
+	}
+	return pending, tx.Commit()
 }

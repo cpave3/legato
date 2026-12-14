@@ -172,6 +172,8 @@ export interface EvalTrial {
   due_at?: string
   run_id?: string
   status: "pending" | "applied" | "mixed" | "skipped" | "unscored" | string
+  // run_status is its run's status, absent for a trial with no run.
+  run_status?: string
   reason?: string
   created_ms: number
   updated_ms: number
@@ -252,6 +254,38 @@ export interface EvalRun {
 
 export const runEval = (baseUrl: string, name: string) =>
   apiFetch(baseUrl, `${evalPath(name)}/run`, { method: "POST" }).then(response => okJSON<EvalRun>(response))
+
+// EvalCancelResult is what a cancel did: trials skipped before they
+// started, running trials whose run was cancelled, and named trials that
+// had already ended, left as they were.
+export interface EvalCancelResult {
+  eval: string
+  skipped: EvalTrial[]
+  cancelled: EvalTrial[]
+  left?: EvalTrial[]
+}
+
+// cancelEvalTrials cancels an eval's trials: those named, or every pending
+// and running one.
+export const cancelEvalTrials = (baseUrl: string, name: string, trials?: string[]) =>
+  apiFetch(baseUrl, `${evalPath(name)}/cancel`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(trials ? { trials } : {}) })
+    .then(response => okJSON<EvalCancelResult>(response))
+
+// cancelSummary says what cancelling one trial did.
+export function cancelSummary(id: string, result: EvalCancelResult): string {
+  if (result.skipped.some(t => t.id === id)) return `Cancelled trial ${id}: it will not start.`
+  if (result.cancelled.some(t => t.id === id)) return `Cancelled trial ${id}: its run is cancelled and the trial is unscored.`
+  return `Trial ${id} had already ended, so nothing changed.`
+}
+
+// A trial runs while its run has not ended.
+const runEnded = new Set(["succeeded", "failed", "cancelled", "stopped"])
+
+// trialCancellable says whether Cancel applies to a trial: it is pending,
+// or its run has not ended.
+export const trialCancellable = (trial: EvalTrial) =>
+  trial.status === "pending" && !trial.run_id ||
+  (trial.status === "applied" || trial.status === "mixed") && !!trial.run_id && !!trial.run_status && !runEnded.has(trial.run_status)
 
 // pureCells is how many cells a run of a pure eval makes: each case ×
 // variant × repeat.

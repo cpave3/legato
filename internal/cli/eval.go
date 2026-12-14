@@ -312,3 +312,50 @@ func EvalRunText(runs []service.EvalPureRun) string {
 	b.WriteString("Legato starts them one per eval, evals.max_concurrent in all; legato eval show <eval> lists where each stands.\n")
 	return b.String()
 }
+
+// EvalCancelText is `legato eval cancel`'s answer: the trials skipped, the
+// running ones whose run was cancelled, and the named ones already ended.
+func EvalCancelText(result service.EvalCancelResult) string {
+	var b strings.Builder
+	if len(result.Skipped)+len(result.Cancelled)+len(result.Left) == 0 {
+		fmt.Fprintf(&b, "%s: no trial was pending or running\n", result.Eval)
+		return b.String()
+	}
+	line := func(t store.EvalTrial) {
+		variant := t.VariantName
+		if variant == "" {
+			variant = "(no variant)"
+		}
+		what := t.Mode
+		if t.CaseName != "" {
+			what = fmt.Sprintf("%s #%d", t.CaseName, t.Repeat)
+		}
+		fmt.Fprintf(&b, "  %s  %s · %s\n", t.ID, what, variant)
+	}
+	if n := len(result.Skipped); n > 0 {
+		fmt.Fprintf(&b, "%s: %s skipped as cancelled, never to start\n", result.Eval, trialCount(n))
+		for _, t := range result.Skipped {
+			line(t)
+		}
+	}
+	if n := len(result.Cancelled); n > 0 {
+		fmt.Fprintf(&b, "%s: %s running, its run cancelled and the trial unscored as cancelled\n", result.Eval, trialCount(n))
+		for _, t := range result.Cancelled {
+			line(t)
+		}
+	}
+	if n := len(result.Left); n > 0 {
+		fmt.Fprintf(&b, "%s: %s already ended, unchanged\n", result.Eval, trialCount(n))
+		for _, t := range result.Left {
+			fmt.Fprintf(&b, "  %s  %s %s\n", t.ID, t.Status, t.Reason)
+		}
+	}
+	return b.String()
+}
+
+func trialCount(n int) string {
+	if n == 1 {
+		return "1 trial"
+	}
+	return fmt.Sprintf("%d trials", n)
+}
