@@ -48,7 +48,7 @@ func (s *agentSpawn) buildSandbox(ctx context.Context) error {
 		taskID: s.taskID, attributionTaskID: s.execution.TaskID, executionID: s.executionID, agentKind: s.agentKind,
 		workDir: s.workDir, env: s.env, resources: mounts,
 		readOnly: opt.ReadOnlyCheckout, throwaway: opt.ThrowawayCheckout, dockerHostNetwork: opt.DockerHostNetwork,
-		engram: engram, blind: blind,
+		engram: engram, blind: blind, evalTrial: opt.EvalMark != "",
 	})
 	if err != nil {
 		return fmt.Errorf("Legato's sandbox: %w", err)

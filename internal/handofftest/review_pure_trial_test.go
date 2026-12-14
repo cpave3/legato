@@ -187,6 +187,54 @@ func TestAPureTrialOfReviewLoopReviewsItsFixtureCapturingEveryReviewAndCallingNo
 	}
 }
 
+// A scripted push is made whether or not the pass before it approved: a
+// case whose pass 1 is clean still has its push reviewed by pass 2, as a
+// steward would review a push after an approval.
+func TestAPureTrialsPushAfterACleanPassIsReviewedByTheNextPass(t *testing.T) {
+	t.Parallel()
+	r := newReviewRun(t, ReviewPassOptions{})
+	r.worker.Checkout.File("a.go", 11)
+	r.worker.Checkout.File("b.go", 11)
+	world := pureWorld(t)
+	view, _ := startPureReview(t, r, world)
+	runID, host := view.Run.ID, view.Run.TaskID
+	r.tick()
+	r.tick()
+	r.submit(t, host, service.ReviewSubmission{Summary: "Looks right."})
+	for range 4 {
+		r.tick()
+	}
+	if got := r.show(t, runID); got.Run.Status != "running" {
+		t.Fatalf("after a clean pass 1 the run is %s (%s): the push after it was never reviewed", got.Run.Status, got.Run.OutputsJSON)
+	}
+	r.submit(t, host, service.ReviewSubmission{Summary: "The fix is fine too."})
+	for range 4 {
+		r.tick()
+	}
+	got := r.show(t, runID)
+	var out struct {
+		Outcome string `json:"outcome"`
+		Passes  int    `json:"passes"`
+	}
+	if err := json.Unmarshal([]byte(got.Run.OutputsJSON), &out); got.Run.Status != "succeeded" || err != nil || out.Outcome != service.ReviewOutcomeApproved || out.Passes != 2 {
+		t.Fatalf("run %s, outputs %s (%v); want approved after 2 passes", got.Run.Status, got.Run.OutputsJSON, err)
+	}
+	pins, err := r.worker.Store.ListHandoffReviewPRs(context.Background(), host, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out7, err := exec.Command("git", "-C", world, "rev-parse", "pr-7-fix").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fix := strings.TrimSpace(string(out7))
+	for _, pin := range pins {
+		if pin.Number == 7 && pin.HeadSHA != fix {
+			t.Fatalf("pass 2 reviewed #7 at %s, want the pushed head %s", pin.HeadSHA, fix)
+		}
+	}
+}
+
 func TestOnlyATrialsOwnRunOpensALoopOnItsTrialRepository(t *testing.T) {
 	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})

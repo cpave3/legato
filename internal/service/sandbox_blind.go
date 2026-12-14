@@ -237,14 +237,14 @@ func prepareBlind(in SandboxPlanInput, blind SandboxBlind) (SandboxBlind, error)
 		if in.ClaudeConfigExplicit {
 			at = filepath.Join(in.ClaudeConfigDir, ".claude.json")
 		}
-		copied, err := blindCopy(in, at, "claude.json", stripClaudeJSON)
+		copied, err := blindCopy(in, at, "blind", "claude.json", stripClaudeJSON)
 		if copied != "" {
 			blind.ClaudeJSONCopy, blind.ClaudeJSONAt = copied, at
 		}
 		return blind, err
 	case "codex":
 		at := filepath.Join(blindToolRoot(in), "config.toml")
-		copied, err := blindCopy(in, at, "config.toml", stripCodexConfig)
+		copied, err := blindCopy(in, at, "blind", "config.toml", stripCodexConfig)
 		if copied != "" {
 			blind.CodexConfigCopy, blind.CodexConfigAt = copied, at
 		}
@@ -253,10 +253,10 @@ func prepareBlind(in SandboxPlanInput, blind SandboxBlind) (SandboxBlind, error)
 	return blind, nil
 }
 
-// blindCopy writes a stripped copy of a file of the tool's into the
-// execution's scratch folder, and says where; "" when the file is not
-// there.
-func blindCopy(in SandboxPlanInput, from, name string, strip func([]byte) ([]byte, error)) (string, error) {
+// blindCopy writes a stripped copy of a file of the tool's into a folder
+// (sub) of the execution's scratch folder, and says where; "" when the
+// file is not there.
+func blindCopy(in SandboxPlanInput, from, sub, name string, strip func([]byte) ([]byte, error)) (string, error) {
 	raw, err := os.ReadFile(from)
 	if errors.Is(err, os.ErrNotExist) {
 		return "", nil
@@ -268,7 +268,7 @@ func blindCopy(in SandboxPlanInput, from, name string, strip func([]byte) ([]byt
 	if err != nil {
 		return "", fmt.Errorf("reading %s: %w", from, err)
 	}
-	dir := filepath.Join(scratchFor(in).Dir(in.ExecutionID), "blind")
+	dir := filepath.Join(scratchFor(in).Dir(in.ExecutionID), sub)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}

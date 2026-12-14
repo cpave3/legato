@@ -50,7 +50,9 @@ func TestReviewPublisherRefusesATrialRepositoryBeforeAnyRequest(t *testing.T) {
 	}
 }
 
-func TestAFixturePullsHeadMovesOnlyAfterAPostedPassWithBlockingFindings(t *testing.T) {
+// A push follows its pass whatever the verdict: a clean pass's push moves
+// the head too, so the confirm sees it moved and a new pass reviews it.
+func TestAFixturePullsHeadMovesAfterEachPostedPass(t *testing.T) {
 	t.Parallel()
 	x := &trialFixture{commits: map[string]string{"head": "h0", "fix-1": "h1", "fix-2": "h2"},
 		fixture: workflowengine.Fixture{Pushes: []workflowengine.FixturePush{{AfterPass: 2, Pull: 7, HeadRef: "fix-2"}, {AfterPass: 1, Pull: 7, HeadRef: "fix-1"}}}}
@@ -60,9 +62,9 @@ func TestAFixturePullsHeadMovesOnlyAfterAPostedPassWithBlockingFindings(t *testi
 		want   string
 	}{
 		{map[int]string{}, "h0"},
-		{map[int]string{1: VerdictClean}, "h0"},
+		{map[int]string{1: VerdictClean}, "h1"},
 		{map[int]string{1: VerdictChanges}, "h1"},
-		{map[int]string{1: VerdictChanges, 2: VerdictChanges}, "h2"},
+		{map[int]string{1: VerdictChanges, 2: VerdictClean}, "h2"},
 	} {
 		if got := x.head(pull, c.posted); got != c.want {
 			t.Fatalf("posted %v: head %s, want %s", c.posted, got, c.want)
@@ -74,7 +76,7 @@ func TestAFixturePullsHeadMovesOnlyAfterAPostedPassWithBlockingFindings(t *testi
 }
 
 // A push with a base_ref is a rebase (LEG-1102): the pull's base moves
-// with its head, once the pass before it asked for changes.
+// with its head, once the pass before it is posted.
 func TestAFixturePushWithABaseRefMovesThePullsBase(t *testing.T) {
 	t.Parallel()
 	x := &trialFixture{commits: map[string]string{"main": "m0", "main-2": "m2", "head": "h0", "rebased": "h1"},
@@ -85,7 +87,7 @@ func TestAFixturePushWithABaseRefMovesThePullsBase(t *testing.T) {
 		base, head string
 	}{
 		{map[int]string{}, "m0", "h0"},
-		{map[int]string{1: VerdictClean}, "m0", "h0"},
+		{map[int]string{1: VerdictClean}, "m2", "h1"},
 		{map[int]string{1: VerdictChanges}, "m2", "h1"},
 	} {
 		if base, head := x.base(pull, c.posted), x.head(pull, c.posted); base != c.base || head != c.head {

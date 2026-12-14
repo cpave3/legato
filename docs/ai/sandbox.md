@@ -127,6 +127,10 @@ Not done: registry logins (`~/.docker` stays hidden; public images pull), Chimer
 
 Each sandbox has its own namespaces, `/tmp`, ssh copies and mounts; nothing is kept from one to the next. What two sandboxes see in common is what both are given from the host: the person's toolchains and caches, the system, and each tool's own state. All Claude Code agents share `~/.claude` read-write (their login, and every project's transcripts), as all Codex agents share `~/.codex`. The sandbox keeps secrets from agents; it does not keep agents of one tool from each other's state, except a blind session's (see Blind sessions).
 
+## Trial agents' MCP servers
+
+A trial's agent (an execution with an eval mark, pure or shadow) gets its tool's usual state, but not the operator's own MCP servers: `prepareEvalTrial` (`internal/service/sandbox_eval_trial.go`) writes a copy of `~/.claude.json` without `mcpServers`, `projects` and `githubRepoPaths`, or of Codex's `config.toml` without `mcp_servers`, into the execution's scratch folder (`eval/`), and `evalTrialMounts` mounts it in place of the real file (Claude Code's, read-write) or over it (Codex's, read-only, deeper than `~/.codex` so mounted after it), and sets `ENABLE_CLAUDEAI_MCP_SERVERS=false`. A blind trial keeps its blind copies. See [Evals](evals.md) § The eval MCP policy layer.
+
 ## Blind sessions
 
 A blind session (`AgentSpawnOptions.Blind`, LEG-762) sees only what it is given: the goldfish critic of the refine workflow (see [Workflows internals](workflows.md) § Refining an artifact). Its isolation is enforced, never asked of it in a prompt (`internal/service/sandbox_blind.go`):

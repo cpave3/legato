@@ -175,7 +175,11 @@ type SandboxPlanInput struct {
 	// Blind, for a blind session (LEG-762), shows it only what it was
 	// given: see sandbox_blind.go. nil for any other session.
 	Blind *SandboxBlind
-	FS    FSProbe
+	// EvalTrial, for a trial's agent (an eval mark), holds the copies of
+	// its tool's MCP configuration without the operator's servers: see
+	// sandbox_eval_trial.go. nil for any other session.
+	EvalTrial *SandboxEvalTrial
+	FS        FSProbe
 }
 
 // SandboxEngram is what an engram session needs inside the sandbox: the
@@ -579,6 +583,7 @@ func withRealPaths(in SandboxPlanInput) SandboxPlanInput {
 	in.GH.Overlays = realPaths(in.GH.Overlays, real)
 	in.Engram.Binary, in.Engram.Store = real(in.Engram.Binary), real(in.Engram.Store)
 	in.Blind = in.Blind.resolved(real)
+	in.EvalTrial = in.EvalTrial.resolved(real)
 	extra := make([]SandboxPath, len(in.Extra))
 	for i, e := range in.Extra {
 		extra[i] = SandboxPath{Path: real(e.Path), Access: e.Access}
@@ -721,6 +726,7 @@ func (b *planBuilder) stateMounts() error {
 	for _, path := range chimeraProtectedDirs(in) {
 		b.add(path, sandbox.ReadOnly)
 	}
+	b.evalTrialMounts()
 	return nil
 }
 

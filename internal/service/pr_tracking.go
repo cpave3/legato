@@ -400,8 +400,15 @@ func (p *prTrackingService) pollInternal(ctx context.Context, skipResolved bool)
 	if err != nil {
 		return err
 	}
+	marks, err := ReadEvalMarks(ctx, p.store)
+	if err != nil {
+		return err
+	}
 	for i := range tasks {
 		t := &tasks[i]
+		if evalWorld(marks, t) {
+			continue
+		}
 		meta, err := store.ParsePRMeta(t.PRMeta)
 		if err != nil {
 			continue
@@ -761,6 +768,21 @@ func splitRepo(repo string) (owner, name string, ok bool) {
 		return "", "", false
 	}
 	return repo[:i], repo[i+1:], true
+}
+
+// evalWorld says a task is an eval's (a trial's world, LEG-926): no one's
+// work, its repository a fixture's or a trial's stand-in (TrialReviewRepo),
+// never GitHub's, so PR tracking leaves it alone.
+func evalWorld(marks EvalMarks, t *store.Task) bool {
+	if marks.IsEval(t.ID) {
+		return true
+	}
+	codeContext, err := store.ParseCodeContext(t.CodeContext)
+	if err != nil || codeContext == nil {
+		return false
+	}
+	_, trial := TrialReviewRun(codeContext.Repo)
+	return trial
 }
 
 func (p *prTrackingService) StartPolling(ctx context.Context) func() {
