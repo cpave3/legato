@@ -344,6 +344,15 @@ A shadow over budget is skipped at once, with its reason. Work that can wait (a 
 
 `legato eval score --over-budget` lifts the eval's own token and trial caps, never `meter_ceiling` or a latched usage rule. `legato eval show <name>` prints what the eval spent of each cap. Legato warns when an eval's `meter_ceiling` is not below a usage rule's threshold, since that rule would switch your work first.
 
+### Your own budget settings
+
+An eval's budget is in its file, and a trial keeps the eval as it was when the trial was made, so editing the file does not free trials it already holds. Three settings, in Settings › Agents › Evals, sit over every eval's budget and apply at once:
+
+- `evals.budgets`: `enforce` (the default) or `off`. Off lifts every eval's own caps and the two caps below. `meter_ceiling` and a latched usage rule still hold: they guard the quota you share with your own work.
+- `evals.trials_per_day` and `evals.tokens_per_day`: caps on the trials and tokens of every eval together in a local day, on top of each eval's own. 0 (the default) is no cap.
+
+For one run, `legato eval run <eval> --over-budget` makes trials that start whatever the eval's own trial and token caps say; each trial records it. To free trials a budget already holds, `legato eval release <eval>` (or **Release** on the eval's page) marks every held trial over budget and puts it back in the queue; name trials with `--trial <id>` to release only those. Neither lifts `evals.budgets`, the global caps or `meter_ceiling`, so a trial one of them holds is held again. The API has both: `POST /api/evals/{name}/run/over-budget` and `POST /api/evals/{name}/release` (with `{"trials": [...]}` to name trials).
+
 ## Shadow agents
 
 A shadow run does the real run's work again, and sends nothing. Its agents may only read:

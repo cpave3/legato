@@ -788,6 +788,7 @@ func runServeCmd(args []string) int {
 	if servePure != nil {
 		srv.SetEvalRunner(servePure)
 		srv.SetEvalCanceller(servePure)
+		srv.SetEvalReleaser(servePure)
 	}
 	approvalsRT.attach(srv)
 	updates := newUpdateService(cfg, db, bus, agentSvc, serveRestarter())
@@ -1263,6 +1264,7 @@ func runTUI() int {
 				if tuiPure != nil {
 					webSrv.SetEvalRunner(tuiPure)
 					webSrv.SetEvalCanceller(tuiPure)
+					webSrv.SetEvalReleaser(tuiPure)
 				}
 				webSrv.SetTraceReader(service.NewTraceReader(db))
 				wireEvalScores(webSrv, cfg, db, bus)

@@ -356,7 +356,7 @@ func runEvalRunContract(args []string) int {
 	}
 	tag := parsed.Values["tag"]
 	if (len(parsed.Positionals) == 1) == (tag != "") || len(parsed.Positionals) > 1 {
-		return renderCommandError(command, usageError("usage", "usage: legato eval run <eval> | legato eval run --tag <tag>"), jsonMode)
+		return renderCommandError(command, usageError("usage", "usage: legato eval run <eval> | legato eval run --tag <tag> [--over-budget]"), jsonMode)
 	}
 	if sandboxed() {
 		return renderCommandError(command, &commandError{Code: "host_only", Message: "eval run runs on the host: the sandbox cannot reach the database", Exit: exitEnvironment}, jsonMode)
@@ -374,11 +374,12 @@ func runEvalRunContract(args []string) int {
 	pure := service.NewEvalPure(db, nil, service.EvalPureOptions{Evals: evalServiceFor(cfg, db).List, Workflows: evalWorkflowsFor(cfg, db)})
 	ctx := context.Background()
 	var runs []service.EvalPureRun
+	req := service.EvalPureRunRequest{OverBudget: parsed.Present["over-budget"]}
 	if tag != "" {
-		runs, err = pure.RunTagged(ctx, tag, service.EvalPureRunRequest{})
+		runs, err = pure.RunTagged(ctx, tag, req)
 	} else {
 		var run service.EvalPureRun
-		run, err = pure.Run(ctx, parsed.Positionals[0], service.EvalPureRunRequest{})
+		run, err = pure.Run(ctx, parsed.Positionals[0], req)
 		runs = []service.EvalPureRun{run}
 	}
 	switch {
@@ -443,6 +444,45 @@ func evalCancelError(err error) *commandError {
 		return usageError("trial_not_found", err.Error())
 	}
 	return &commandError{Code: "cancel_failed", Message: err.Error(), Exit: exitInternal}
+}
+
+// runEvalReleaseContract is `legato eval release <eval> [--trial <id>]...`:
+// the eval's trials a budget holds (or those named) marked over budget and
+// queued again; the Legato that serves the broker asks again within
+// EvalShadowStartEvery.
+func runEvalReleaseContract(args []string) int {
+	const command = "eval.release"
+	parsed, parseErr := parseCommandArgs(args, commandFlagSpecs("eval", "release"))
+	jsonMode := parsed.Present["json"]
+	if parseErr != nil {
+		return renderCommandError(command, parseErr, jsonMode)
+	}
+	if len(parsed.Positionals) != 1 {
+		return renderCommandError(command, usageError("usage", "usage: legato eval release <eval> [--trial <id>]..."), jsonMode)
+	}
+	if sandboxed() {
+		return renderCommandError(command, &commandError{Code: "host_only", Message: "eval release runs on the host: the sandbox cannot reach the database", Exit: exitEnvironment}, jsonMode)
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return renderCommandError(command, &commandError{Code: "config_invalid", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
+	}
+	db, err := openStore(cfg)
+	if err != nil {
+		return renderCommandError(command, &commandError{Code: "database_unavailable", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
+	}
+	defer db.Close()
+	pure := service.NewEvalPure(db, nil, service.EvalPureOptions{Evals: evalServiceFor(cfg, db).List, Workflows: evalWorkflowsFor(cfg, db)})
+	result, err := pure.Release(context.Background(), parsed.Positionals[0], service.EvalReleaseRequest{Trials: repeatedValues(parsed.Values["trial"])})
+	switch {
+	case errors.Is(err, service.ErrEvalNotFound):
+		return renderCommandError(command, &commandError{Code: "eval_not_found", Message: err.Error(), Exit: exitNotFound}, jsonMode)
+	case errors.Is(err, service.ErrEvalReleaseRequest):
+		return renderCommandError(command, usageError("trial_not_found", err.Error()), jsonMode)
+	case err != nil:
+		return renderCommandError(command, &commandError{Code: "release_failed", Message: err.Error(), Exit: exitInternal}, jsonMode)
+	}
+	return writeCommandSuccess(command, result, cli.EvalReleaseText(result), jsonMode)
 }
 
 // repeatedValues are a repeatable flag's values, none when it was not given.

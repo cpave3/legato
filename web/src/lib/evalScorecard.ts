@@ -180,6 +180,9 @@ export interface EvalTrial {
   // A pure trial's case and repeat (LEG-927).
   case?: string
   repeat?: number
+  // over_budget: the eval's own trial and token caps do not hold it (run
+  // with --over-budget, or released).
+  over_budget?: boolean
 }
 
 // EvalRescorePlan is what a re-score will write, counted first.
@@ -286,6 +289,35 @@ const runEnded = new Set(["succeeded", "failed", "cancelled", "stopped"])
 export const trialCancellable = (trial: EvalTrial) =>
   trial.status === "pending" && !trial.run_id ||
   (trial.status === "applied" || trial.status === "mixed") && !!trial.run_id && !!trial.run_status && !runEnded.has(trial.run_status)
+
+// EvalReleaseResult is what a release did: trials a budget held, queued
+// again over budget, and named trials that had already started.
+export interface EvalReleaseResult {
+  eval: string
+  released: EvalTrial[]
+  left?: EvalTrial[]
+}
+
+// releaseEvalTrials releases an eval's trials its budget holds: those
+// named, or every one.
+export const releaseEvalTrials = (baseUrl: string, name: string, trials?: string[]) =>
+  apiFetch(baseUrl, `${evalPath(name)}/release`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(trials ? { trials } : {}) })
+    .then(response => okJSON<EvalReleaseResult>(response))
+
+// releaseSummary says what releasing one trial did.
+export function releaseSummary(id: string, result: EvalReleaseResult): string {
+  if (result.released.some(t => t.id === id)) return `Released trial ${id}: it starts when its turn comes, whatever the eval's own budget says.`
+  return `Trial ${id} had already started, so nothing changed.`
+}
+
+// The reason codes of a trial a budget holds (internal/service
+// eval_budget.go evalBudgetWaits).
+const budgetHolds = new Set(["budget", "meter_ceiling", "usage_rule_latched"])
+
+// trialReleasable says whether Release applies to a trial: it is pending,
+// with no run, and a budget holds it.
+export const trialReleasable = (trial: EvalTrial) =>
+  trial.status === "pending" && !trial.run_id && budgetHolds.has((trial.reason ?? "").split(":")[0].trim())
 
 // pureCells is how many cells a run of a pure eval makes: each case ×
 // variant × repeat.

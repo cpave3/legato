@@ -172,8 +172,10 @@ func (s *Server) SetEvalRunner(runner EvalRunner) { s.evalRunner = runner }
 
 // evalRunHandler serves POST /api/evals/{name}/run: every case × variant ×
 // repeat of a pure eval as a pending cell, which it answers with
-// (LEG-927).
-func (s *Server) evalRunHandler() http.HandlerFunc {
+// (LEG-927); and, with overBudget, POST /api/evals/{name}/run/over-budget,
+// whose cells the eval's own trial and token caps do not hold (a risky
+// route of its own, as `legato eval run --over-budget`).
+func (s *Server) evalRunHandler(overBudget bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			s.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -183,7 +185,7 @@ func (s *Server) evalRunHandler() http.HandlerFunc {
 			s.writeError(w, http.StatusServiceUnavailable, "running evals is unavailable")
 			return
 		}
-		run, err := s.evalRunner.Run(r.Context(), r.PathValue("name"), service.EvalPureRunRequest{})
+		run, err := s.evalRunner.Run(r.Context(), r.PathValue("name"), service.EvalPureRunRequest{OverBudget: overBudget})
 		switch {
 		case errors.Is(err, service.ErrEvalNotFound):
 			s.writeError(w, http.StatusNotFound, err.Error())
@@ -258,6 +260,50 @@ func (s *Server) notifyCancelledRuns(result service.EvalCancelResult) {
 	for _, trial := range result.Cancelled {
 		if trial.RunID != nil {
 			s.NotifyWorkflowChanged(*trial.RunID, "")
+		}
+	}
+}
+
+// EvalReleaser releases an eval's trials its budget holds
+// (service.EvalPure.Release).
+type EvalReleaser interface {
+	Release(ctx context.Context, name string, req service.EvalReleaseRequest) (service.EvalReleaseResult, error)
+}
+
+// SetEvalReleaser enables POST /api/evals/{name}/release.
+func (s *Server) SetEvalReleaser(releaser EvalReleaser) { s.evalReleaser = releaser }
+
+// evalReleaseHandler serves POST /api/evals/{name}/release: the eval's
+// trials a budget holds, or those its body names ({"trials": [...]}),
+// marked over budget and queued again, so the starter asks again with the
+// eval's own caps lifted. It answers what it did.
+func (s *Server) evalReleaseHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			s.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		if s.evalReleaser == nil {
+			s.writeError(w, http.StatusServiceUnavailable, "releasing eval trials is unavailable")
+			return
+		}
+		var req service.EvalReleaseRequest
+		if r.Body != nil {
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+				s.writeError(w, http.StatusBadRequest, "the body is not a release request: "+err.Error())
+				return
+			}
+		}
+		result, err := s.evalReleaser.Release(r.Context(), r.PathValue("name"), req)
+		switch {
+		case errors.Is(err, service.ErrEvalNotFound):
+			s.writeError(w, http.StatusNotFound, err.Error())
+		case errors.Is(err, service.ErrEvalReleaseRequest):
+			s.writeError(w, http.StatusBadRequest, err.Error())
+		case err != nil:
+			s.writeError(w, http.StatusInternalServerError, err.Error())
+		default:
+			s.writeJSON(w, http.StatusOK, result)
 		}
 	}
 }

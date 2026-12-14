@@ -87,12 +87,16 @@ type EvalTrial struct {
 	// RunStatus is its run's status as ListEvalTrials read it ("" for no
 	// run): whether a trial with a run still runs.
 	RunStatus string `db:"run_status" json:"run_status,omitempty"`
+	// OverBudget: the eval's own trial and token caps do not hold this
+	// trial (a cell of `legato eval run --over-budget`, or one released
+	// with `legato eval release`).
+	OverBudget bool `db:"over_budget" json:"over_budget,omitempty"`
 }
 
 const evalTrialColumns = `id, eval_name, eval_json, eval_digest, mode, variant_name, variant_json, primary_run_id,
 	inputs_json, due_at, run_id, status, reason, created_ms, updated_ms,
 	case_name, repeat_n, definition_json, world_dir, world_task_id, waiting_since_ms,
-	review_preset, review_preset_digest, review_loop_id`
+	review_preset, review_preset_digest, review_loop_id, over_budget`
 
 // InsertEvalTrial records a trial; ErrEvalTrialExists when its eval already
 // has a shadow trial of the same primary run.
@@ -109,7 +113,7 @@ func (s *Store) InsertEvalTrial(ctx context.Context, trial EvalTrial) error {
 		VALUES (:id, :eval_name, :eval_json, :eval_digest, :mode, :variant_name, :variant_json, :primary_run_id,
 			:inputs_json, :due_at, :run_id, :status, :reason, :created_ms, :updated_ms,
 			:case_name, :repeat_n, :definition_json, :world_dir, :world_task_id, :waiting_since_ms,
-			:review_preset, :review_preset_digest, :review_loop_id)
+			:review_preset, :review_preset_digest, :review_loop_id, :over_budget)
 		ON CONFLICT DO NOTHING`, trial)
 	if err != nil {
 		return err
@@ -352,7 +356,7 @@ func (s *Store) PickRotateEvalTrial(ctx context.Context, evalName, runID string,
 			VALUES (:id, :eval_name, :eval_json, :eval_digest, :mode, :variant_name, :variant_json, :primary_run_id,
 				:inputs_json, :due_at, :run_id, :status, :reason, :created_ms, :updated_ms,
 			:case_name, :repeat_n, :definition_json, :world_dir, :world_task_id, :waiting_since_ms,
-			:review_preset, :review_preset_digest, :review_loop_id)`, trial); err != nil {
+			:review_preset, :review_preset_digest, :review_loop_id, :over_budget)`, trial); err != nil {
 			return RotateEvalChoice{}, err
 		}
 	}
@@ -404,6 +408,47 @@ func (s *Store) SkipPendingEvalTrials(ctx context.Context, evalName string, ids 
 			return nil, err
 		}
 		pending[i].Status, pending[i].Reason, pending[i].UpdatedMs = EvalTrialSkipped, reason, now
+	}
+	return pending, tx.Commit()
+}
+
+// ReleaseEvalTrials marks an eval's pending trials over budget (their
+// eval's own caps no longer hold them) and clears a budget hold's reason
+// back to queued, so the starter asks again: those named, or, when none
+// is named, every pending one whose reason is one of holdCodes. A trial
+// whose run started meanwhile is left as it is. It returns the trials it
+// released, as they are now.
+func (s *Store) ReleaseEvalTrials(ctx context.Context, evalName string, ids []string, holdCodes []string, queued string) ([]EvalTrial, error) {
+	query := `SELECT ` + evalTrialColumns + ` FROM eval_trials WHERE eval_name = ? AND status = 'pending' AND run_id IS NULL`
+	args := []any{evalName}
+	if len(ids) > 0 {
+		in, inArgs, err := sqlx.In(` AND id IN (?)`, ids)
+		if err != nil {
+			return nil, err
+		}
+		query += in
+		args = append(args, inArgs...)
+	} else {
+		cond, condArgs := reasonsLike("reason", holdCodes)
+		query += ` AND ` + cond
+		args = append(args, condArgs...)
+	}
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var pending []EvalTrial
+	if err := tx.SelectContext(ctx, &pending, tx.Rebind(query+` ORDER BY created_ms, id`), args...); err != nil {
+		return nil, err
+	}
+	now := time.Now().UnixMilli()
+	for i := range pending {
+		if _, err := tx.ExecContext(ctx, `UPDATE eval_trials SET over_budget = 1, reason = ?, updated_ms = ?
+			WHERE id = ? AND status = 'pending' AND run_id IS NULL`, queued, now, pending[i].ID); err != nil {
+			return nil, err
+		}
+		pending[i].OverBudget, pending[i].Reason, pending[i].UpdatedMs = true, queued, now
 	}
 	return pending, tx.Commit()
 }

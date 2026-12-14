@@ -4,7 +4,7 @@ import { AlertTriangle, CircleX } from "lucide-react"
 import { useEval, useEvalScorecard, useEvalTrials } from "../hooks/useEvalPage"
 import { useNow } from "../hooks/useNow"
 import { useServer } from "../hooks/useServer"
-import { useTrialCancel, type CancelOutcome } from "../hooks/useTrialCancel"
+import { useTrialCancel, useTrialRelease, type CancelOutcome } from "../hooks/useTrialCancel"
 import { MIN_N, pureCells, rescoreSummary, shortDigest, type EvalScorecard, type ScorecardFilter } from "../lib/evalScorecard"
 import { CostTable, NotCounted, ScorecardTable, ShadowReviewTable, VersionTable } from "../components/evals/Scorecard"
 import { EvalRescore, type RescoreOutcome } from "../components/evals/EvalRescore"
@@ -32,7 +32,8 @@ function localDate(daysAgo: number, now: number): string {
   return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`
 }
 
-// CancelNotice says what cancelling a trial did, or why it could not.
+// CancelNotice says what cancelling or releasing a trial did, or why it
+// could not.
 function CancelNotice({ outcome }: { outcome: CancelOutcome | null }) {
   if (!outcome) return null
   if ("error" in outcome) return <InlineNotice variant="error">{outcome.error}</InlineNotice>
@@ -46,7 +47,7 @@ const with_ = (values: string[], chosen: string) => chosen && !values.includes(c
 // EvalPage is one eval's page under Workflows (LEG-914), a detail page:
 // its scorecard by observed variant at each scorer's current digest, the
 // cost medians beside it, the runs shown and not counted, a table by
-// subject version, its recent trials with Cancel, Re-score, and Run
+// subject version, its recent trials with Cancel and Release, Re-score, and Run
 // eval (a pure eval, LEG-927). An eval no folder has
 // any more keeps its page, marked definition missing.
 export function EvalPage() {
@@ -75,6 +76,7 @@ export function EvalPage() {
     if ("run" in result) void trials.refresh()
   }
   const cancelling = useTrialCancel(baseUrl, evalName, trials.refresh)
+  const releasing = useTrialRelease(baseUrl, evalName, trials.refresh)
   const workflow = card?.workflow || eval_?.subject.workflow
   const header = <PageHeader title="Workflows" updatedAt={scorecard.updatedAt || undefined} onRefresh={() => void scorecard.refresh()} refreshing={scorecard.refreshing}
     actions={(live || pure) && <>
@@ -104,6 +106,7 @@ export function EvalPage() {
     {ran && "error" in ran && <InlineNotice variant="error">{ran.error}</InlineNotice>}
     {ran && "run" in ran && <InlineNotice variant="success">{runSummary(ran.run)}</InlineNotice>}
     <CancelNotice outcome={cancelling.outcome} />
+    <CancelNotice outcome={releasing.outcome} />
   </>}>
     <div className="flex flex-col gap-8">
       <FilterBar label="Scorecard filters">
@@ -118,7 +121,7 @@ export function EvalPage() {
         empty="No version has scored runs in this period.">
         {card.versions.length > 0 && <VersionTable card={card} onPick={setSubject} />}
       </ListSection>
-      <EvalTrials trials={trials.data} error={trials.error} now={now} onCancel={cancelling.cancel} />
+      <EvalTrials trials={trials.data} error={trials.error} now={now} onCancel={cancelling.cancel} onRelease={releasing.release} />
     </div>
   </DetailPage>
 }

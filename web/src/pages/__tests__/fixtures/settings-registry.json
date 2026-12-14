@@ -2192,6 +2192,44 @@
       "mode": "live"
     },
     {
+      "key": "evals.budgets",
+      "title": "Eval budgets",
+      "section": "agents",
+      "group": "Evals",
+      "help": "enforce holds a trial back when its eval's own caps or the caps below are spent; off lifts them all. The meter ceiling still holds.",
+      "description": "enforce holds a trial back when its eval's own caps or the caps below are spent; off lifts them all. The meter ceiling still holds.",
+      "default_label": "enforce",
+      "kind": "enum",
+      "enum": [
+        "enforce",
+        "off"
+      ],
+      "class": "change",
+      "mode": "live"
+    },
+    {
+      "key": "evals.trials_per_day",
+      "title": "Eval trials a day",
+      "section": "agents",
+      "group": "Evals",
+      "help": "Trials of every eval together in a local day, on top of each eval's own budget. 0 is no cap.",
+      "description": "Trials of every eval together in a local day, on top of each eval's own budget. 0 is no cap.",
+      "kind": "int",
+      "class": "change",
+      "mode": "live"
+    },
+    {
+      "key": "evals.tokens_per_day",
+      "title": "Eval tokens a day",
+      "section": "agents",
+      "group": "Evals",
+      "help": "Tokens of every eval's trials together in a local day, on top of each eval's own budget. 0 is no cap.",
+      "description": "Tokens of every eval's trials together in a local day, on top of each eval's own budget. 0 is no cap.",
+      "kind": "int",
+      "class": "change",
+      "mode": "live"
+    },
+    {
       "key": "review_passes.review_column",
       "title": "Review column",
       "section": "review-passes",

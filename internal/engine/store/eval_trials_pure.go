@@ -36,7 +36,7 @@ func (s *Store) InsertPureEvalTrials(ctx context.Context, trials []EvalTrial) ([
 			VALUES (:id, :eval_name, :eval_json, :eval_digest, :mode, :variant_name, :variant_json, :primary_run_id,
 				:inputs_json, :due_at, :run_id, :status, :reason, :created_ms, :updated_ms,
 				:case_name, :repeat_n, :definition_json, :world_dir, :world_task_id, :waiting_since_ms,
-				:review_preset, :review_preset_digest, :review_loop_id)
+				:review_preset, :review_preset_digest, :review_loop_id, :over_budget)
 			ON CONFLICT DO NOTHING`, trial)
 		if err != nil {
 			return nil, err
