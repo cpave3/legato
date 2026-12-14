@@ -76,6 +76,8 @@ func credentialGuidance(credentials []service.CredentialSummary, sources []servi
 			fmt.Fprintf(&b, "- %s (Azure, for the az command): in Legato's sandbox, run az as usual. The first az command that needs an account signs in as the credential's app by itself, once the operator allows it; do not run az login yourself. If az says Legato did not give the credential, carry on with other work or end your turn, and run the command again after the [legato approvals] message. The app's roles limit what az can do. Outside Legato's sandbox, az is the operator's own: do not sign it in with %s.\n", c.Name, c.Name)
 		case c.Profile == service.JiraProfile && len(c.Env) == 3:
 			b.WriteString(jiraGuidance(c))
+		case c.Profile == service.ConfluenceProfile && len(c.Env) == 3:
+			b.WriteString(confluenceGuidance(c))
 		case has(c.Channels, service.ChannelHTTPProxy):
 			key, base := "its key variable", "its base URL variable"
 			if len(c.Env) > 0 {
@@ -98,6 +100,16 @@ func jiraGuidance(c service.CredentialSummary) string {
 	token, base, email := "$"+c.Env[0], "$"+c.Env[1], "$"+c.Env[2]
 	auth := fmt.Sprintf(`curl -su "%s:%s"`, email, token)
 	return fmt.Sprintf("- %s (Jira Cloud's REST API, through Legato's proxy): send requests to %s with HTTP Basic, as %s. %s is a placeholder that works only through that address and only for you; Legato signs each request the rules allow with the real token. Search with %s \"%s/rest/api/3/search/jql?jql=<JQL, URL-encoded>&fields=summary,status,created\" (or POST the same address with a JSON body), and read an issue with %s \"%s/rest/api/3/issue/<KEY>?fields=summary,description,status,comment\"; searching and reading usually need no approval. A comment, a create (name the project by key: fields.project.key), a transition or any other change asks the operator: a 403 with \"status\": \"pending\" names an approval, so carry on with other work or end your turn until the [legato approvals] message, then send the request again. A 403 without it is refused; do not try around it.\n",
+		c.Name, base, auth, token, auth, base, auth, base)
+}
+
+// confluenceGuidance says how to read and search Confluence through Legato's
+// proxy. A confluence credential's variables are its token, then its base
+// URL and email.
+func confluenceGuidance(c service.CredentialSummary) string {
+	token, base, email := "$"+c.Env[0], "$"+c.Env[1], "$"+c.Env[2]
+	auth := fmt.Sprintf(`curl -su "%s:%s"`, email, token)
+	return fmt.Sprintf("- %s (Confluence Cloud's REST API, through Legato's proxy): send requests to %s with HTTP Basic, as %s. %s is a placeholder that works only through that address and only for you; Legato signs each request the rules allow with the real token. A page's link (/wiki/spaces/<SPACE>/pages/<ID>/...) names its ID: read the page with %s \"%s/wiki/api/v2/pages/<ID>?body-format=storage\" (or body-format=atlas_doc_format), and its child pages at /wiki/api/v2/pages/<ID>/children. Search with %s \"%s/wiki/rest/api/search?cql=<CQL, URL-encoded>\", such as cql=space%%3DAGENTX%%20AND%%20title~%%22checkout%%22. The site's own pages under /wiki/spaces/ are not the API: use the API. Searching and reading usually need no approval. Any change asks the operator: a 403 with \"status\": \"pending\" names an approval, so carry on with other work or end your turn until the [legato approvals] message, then send the request again. A 403 without it is refused; do not try around it.\n",
 		c.Name, base, auth, token, auth, base, auth, base)
 }
 

@@ -204,3 +204,53 @@ func TestEveryJiraRouteIsClassified(t *testing.T) {
 		}
 	}
 }
+
+func TestEveryConfluenceRouteIsClassified(t *testing.T) {
+	t.Parallel()
+	confluence := shipped(t)["confluence"]
+	if confluence.Key.Scheme != credential.SchemeBasic || confluence.Key.Header != "Authorization" || !listHas(confluence.Channels, ChannelHTTPProxy) || confluence.Inspector != "rest" {
+		t.Fatalf("confluence = %+v", confluence)
+	}
+	if confluence.Env["{NAME}_API_TOKEN"] != "{placeholder}" || confluence.Env["{NAME}_BASE_URL"] != "{base_url}" || confluence.Env["{NAME}_EMAIL"] != "{username}" {
+		t.Fatalf("confluence env = %v", confluence.Env)
+	}
+	inspector := credential.RestInspector{Host: "x.atlassian.net", Routes: confluence.Routes}
+	for _, tc := range []struct{ method, path, operation, resource string }{
+		{"GET", "/wiki/rest/api/search", "search", "x.atlassian.net/wiki/rest/api/search"},
+		{"GET", "/wiki/rest/api/content/search", "search", "x.atlassian.net/wiki/rest/api/content/search"},
+		{"GET", "/wiki/api/v2/pages/941359136", "read", "x.atlassian.net/page/941359136"},
+		{"GET", "/wiki/api/v2/pages/941359136/children", "read", "x.atlassian.net/page/941359136"},
+		{"GET", "/wiki/api/v2/pages", "read", "x.atlassian.net/wiki/api/v2/pages"},
+		{"GET", "/wiki/api/v2/spaces", "read", "x.atlassian.net/wiki/api/v2/spaces"},
+		{"GET", "/wiki/rest/api/content/941359136", "read", "x.atlassian.net/content/941359136"},
+		{"GET", "/wiki/rest/api/content/941359136/child/page", "read", "x.atlassian.net/content/941359136"},
+		{"GET", "/wiki/rest/api/space/AGENTX", "read", "x.atlassian.net/wiki/rest/api/space/AGENTX"},
+		{"POST", "/wiki/api/v2/pages", "write", "x.atlassian.net/wiki/api/v2/pages"},
+		{"PUT", "/wiki/api/v2/pages/941359136", "write", "x.atlassian.net/wiki/api/v2/pages/941359136"},
+		{"DELETE", "/wiki/rest/api/content/941359136", "write", "x.atlassian.net/wiki/rest/api/content/941359136"},
+		{"POST", "/wiki/rest/api/search", "write", "x.atlassian.net/wiki/rest/api/search"},
+		// Jira is not Confluence: a confluence credential reads no Jira.
+		{"GET", "/rest/api/3/issue/AG-12", "write", "x.atlassian.net/rest/api/3/issue/AG-12"},
+		// The site's own pages are not the API.
+		{"GET", "/wiki/spaces/AGENTX/pages/941359136", "write", "x.atlassian.net/wiki/spaces/AGENTX/pages/941359136"},
+	} {
+		route, _, ok := inspector.Match(tc.method, tc.path)
+		if !ok || route.Operation != tc.operation {
+			t.Errorf("%s %s: route %+v, %v; want %s", tc.method, tc.path, route, ok, tc.operation)
+			continue
+		}
+		got, err := inspector.Classify(nil, credential.Call{Fields: map[string]string{"method": tc.method, "path": tc.path}})
+		if err != nil || got.Resource != tc.resource {
+			t.Errorf("%s %s: resource %q, %v; want %q", tc.method, tc.path, got.Resource, err, tc.resource)
+		}
+	}
+	rules := map[string]string{}
+	for _, rule := range confluence.Policy {
+		for _, op := range rule.Operation {
+			rules[op] = rule.Approve
+		}
+	}
+	if rules["search"] != "auto" || rules["read"] != "auto" || rules["write"] != "request" {
+		t.Fatalf("confluence policy = %+v", confluence.Policy)
+	}
+}

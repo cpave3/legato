@@ -603,13 +603,13 @@ func (b *CredentialBroker) all() []brokerCredential {
 
 // proxySettings works out where the proxy sends a credential's requests,
 // where the key goes and who a basic key signs in as: the credential's
-// settings, else its profile's, else (a jira credential) the Jira
+// settings, else its profile's, else (a jira or confluence credential) the Jira
 // integration's.
 func (bc *brokerCredential) proxySettings(jira JiraDefaults) error {
 	jiraUpstream, jiraUser := jira.defaults(bc.profile.Name)
 	upstream := firstNonEmpty(bc.config.Settings.Upstream, bc.profile.Upstream, jiraUpstream)
-	if upstream == "" && bc.profile.Name == JiraProfile {
-		return fmt.Errorf("profile jira needs settings.upstream or jira.base_url, the Jira site")
+	if upstream == "" && atlassianProfile(bc.profile.Name) {
+		return fmt.Errorf("profile %s needs settings.upstream or jira.base_url, the Atlassian site", bc.profile.Name)
 	}
 	if upstream == "" {
 		return fmt.Errorf("profile %s needs settings.upstream", bc.profile.Name)
@@ -628,8 +628,8 @@ func (bc *brokerCredential) proxySettings(jira JiraDefaults) error {
 	}
 	bc.username = firstNonEmpty(bc.config.Settings.Username, jiraUser)
 	if bc.key.Scheme == credential.SchemeBasic && bc.username == "" {
-		if bc.profile.Name == JiraProfile {
-			return fmt.Errorf("profile jira needs settings.username or jira.email, the Atlassian account's email")
+		if atlassianProfile(bc.profile.Name) {
+			return fmt.Errorf("profile %s needs settings.username or jira.email, the Atlassian account's email", bc.profile.Name)
 		}
 		return fmt.Errorf("profile %s: a basic key needs settings.username", bc.profile.Name)
 	}
