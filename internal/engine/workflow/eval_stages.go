@@ -197,119 +197,163 @@ func (e *Eval) StageRepeats(s EvalStage) int {
 
 // stageProblems are what a pure eval's stages say wrong on their own.
 func (e *Eval) stageProblems() []*PathError {
-	var problems []*PathError
-	add := func(path string, format string, args ...any) {
-		problems = append(problems, within(path, fmt.Errorf(format, args...)))
-	}
 	if len(e.Stages) == 0 {
 		return nil
 	}
+	p := &stageChecks{e: e}
 	if e.Kind != EvalPure {
-		add("stages", "stages are a pure eval's: a live eval scores real runs")
-		return problems
+		p.add("stages", "stages are a pure eval's: a live eval scores real runs")
+		return p.problems
 	}
 	if e.Schedule != nil {
-		add("stages", "a staged eval has no schedule yet: run it with legato eval run")
+		p.add("stages", "a staged eval has no schedule yet: run it with legato eval run")
 	}
-	baselines := 0
-	for i, v := range e.Variants {
-		if v.Baseline {
-			if baselines++; baselines > 1 {
-				add(fmt.Sprintf("variants[%d].baseline", i), "only one variant is the baseline")
-			}
-		}
-	}
-	cases := map[string]bool{}
+	p.baselines()
+	p.cases, p.scorers = map[string]bool{}, map[string]Scorer{}
 	for _, c := range e.Cases {
-		cases[c.Name] = true
+		p.cases[c.Name] = true
 	}
-	scorers := map[string]Scorer{}
 	for _, s := range e.Scorers {
-		scorers[s.Name] = s
+		p.scorers[s.Name] = s
 	}
 	names := map[string]bool{}
 	for i, stage := range e.Stages {
 		at := fmt.Sprintf("stages[%d]", i)
-		switch {
-		case !evalNamePattern.MatchString(stage.Name):
-			add(at+".name", "%q is not a stage name: use lower-case letters, digits, '.', '-' and '_'", stage.Name)
-		case names[stage.Name]:
-			add(at+".name", "stage %q is named twice", stage.Name)
-		}
-		names[stage.Name] = true
-		switch {
-		case i == 0 && stage.After != "":
-			add(at+".after", "the first stage runs first: it comes after none")
-		case i > 0 && stage.After != e.Stages[i-1].Name:
-			add(at+".after", "stage %q must name the stage before it, %q, in after: stages run in the order they are listed", stage.Name, e.Stages[i-1].Name)
-		}
-		for j, name := range stage.Cases {
-			if !cases[name] {
-				add(fmt.Sprintf("%s.cases[%d]", at, j), "the eval has no case %q", name)
-			}
-		}
-		if stage.Repeats < 0 || stage.Repeats > MaxEvalRepeats {
-			add(at+".repeats", "repeats must be 1 to %d", MaxEvalRepeats)
-		}
-		if v := stage.Variant; v != nil {
-			switch {
-			case v.Model != "" && v.Tier != "":
-				add(at+".variant.model", "a stage gives a model or a tier, not both")
-			case strings.ContainsFunc(v.Model, func(r rune) bool { return r == ' ' || r == '\t' }):
-				add(at+".variant.model", "%q is not a model", v.Model)
-			}
-		}
-		switch {
-		case i == 0 && len(stage.Gate) > 0:
-			add(at+".gate", "the first stage has nothing before it to gate on")
-		case i > 0 && len(stage.Gate) == 0:
-			add(at+".gate", "stage %q needs a gate: which variants of %q go on", stage.Name, e.Stages[i-1].Name)
-		}
-		for j, rule := range stage.Gate {
-			problems = append(problems, gateRuleProblems(fmt.Sprintf("%s.gate[%d]", at, j), rule, scorers)...)
-		}
+		p.name(at, stage.Name, names)
+		p.order(at, i, stage)
+		p.shape(at, stage)
+		p.gate(at, i, stage)
 	}
-	return problems
+	return p.problems
 }
 
-func gateRuleProblems(at string, r GateRule, scorers map[string]Scorer) []*PathError {
-	var problems []*PathError
-	add := func(path string, format string, args ...any) {
-		problems = append(problems, within(path, fmt.Errorf(format, args...)))
+// stageChecks gathers a staged eval's problems.
+type stageChecks struct {
+	e        *Eval
+	cases    map[string]bool
+	scorers  map[string]Scorer
+	problems []*PathError
+}
+
+func (p *stageChecks) add(path string, format string, args ...any) {
+	p.problems = append(p.problems, within(path, fmt.Errorf(format, args...)))
+}
+
+// baselines refuses more than one variant marked baseline.
+func (p *stageChecks) baselines() {
+	seen := false
+	for i, v := range p.e.Variants {
+		if v.Baseline && seen {
+			p.add(fmt.Sprintf("variants[%d].baseline", i), "only one variant is the baseline")
+		}
+		seen = seen || v.Baseline
 	}
+}
+
+func (p *stageChecks) name(at, name string, names map[string]bool) {
+	if !evalNamePattern.MatchString(name) {
+		p.add(at+".name", "%q is not a stage name: use lower-case letters, digits, '.', '-' and '_'", name)
+	} else if names[name] {
+		p.add(at+".name", "stage %q is named twice", name)
+	}
+	names[name] = true
+}
+
+// order holds the stages to the order they are listed in.
+func (p *stageChecks) order(at string, i int, stage EvalStage) {
+	if i == 0 {
+		if stage.After != "" {
+			p.add(at+".after", "the first stage runs first: it comes after none")
+		}
+		return
+	}
+	if before := p.e.Stages[i-1].Name; stage.After != before {
+		p.add(at+".after", "stage %q must name the stage before it, %q, in after: stages run in the order they are listed", stage.Name, before)
+	}
+}
+
+// shape checks a stage's cases, repeats and variant.
+func (p *stageChecks) shape(at string, stage EvalStage) {
+	for j, name := range stage.Cases {
+		if !p.cases[name] {
+			p.add(fmt.Sprintf("%s.cases[%d]", at, j), "the eval has no case %q", name)
+		}
+	}
+	if stage.Repeats < 0 || stage.Repeats > MaxEvalRepeats {
+		p.add(at+".repeats", "repeats must be 1 to %d", MaxEvalRepeats)
+	}
+	v := stage.Variant
+	if v == nil {
+		return
+	}
+	if v.Model != "" && v.Tier != "" {
+		p.add(at+".variant.model", "a stage gives a model or a tier, not both")
+	} else if strings.ContainsAny(v.Model, " \t") {
+		p.add(at+".variant.model", "%q is not a model", v.Model)
+	}
+}
+
+// gate checks that only a later stage has a gate, and its rules.
+func (p *stageChecks) gate(at string, i int, stage EvalStage) {
+	if i == 0 && len(stage.Gate) > 0 {
+		p.add(at+".gate", "the first stage has nothing before it to gate on")
+	}
+	if i > 0 && len(stage.Gate) == 0 {
+		p.add(at+".gate", "stage %q needs a gate: which variants of %q go on", stage.Name, p.e.Stages[i-1].Name)
+	}
+	for j, rule := range stage.Gate {
+		p.problems = append(p.problems, gateRuleProblems(fmt.Sprintf("%s.gate[%d]", at, j), rule, p.scorers)...)
+	}
+}
+
+// gateRuleProblems are a gate rule's problems: its form, then its scorer.
+func gateRuleProblems(at string, r GateRule, scorers map[string]Scorer) []*PathError {
+	if err := gateRuleForm(r); err != nil {
+		return []*PathError{within(at, err)}
+	}
+	if r.Within != nil && *r.Within < 0 {
+		return []*PathError{within(at+".within", fmt.Errorf("within is how far under the baseline's mean a variant may be: 0 or more"))}
+	}
+	if err := gateScorerProblem(r.ScorerName(), scorers); err != nil {
+		return []*PathError{within(at, err)}
+	}
+	return nil
+}
+
+// gateRuleForm says what is wrong with a rule's form: exactly one kind, and
+// the scorer named as that kind names it.
+func gateRuleForm(r GateRule) error {
 	kinds := 0
 	for _, set := range []bool{r.MinMean != nil, r.MaxMean != nil, r.Within != nil, r.KeepTop != 0} {
 		if set {
 			kinds++
 		}
 	}
-	if kinds != 1 {
-		add(at, "a gate rule gives one of min_mean, max_mean, within or keep_top")
-		return problems
-	}
 	switch {
+	case kinds != 1:
+		return fmt.Errorf("a gate rule gives one of min_mean, max_mean, within or keep_top")
 	case r.KeepTop != 0 && (r.KeepTop < 0 || r.By == "" || r.Scorer != ""):
-		add(at, "keep_top is a number of variants above 0, with by naming the scorer")
-		return problems
+		return fmt.Errorf("keep_top is a number of variants above 0, with by naming the scorer")
 	case r.KeepTop == 0 && (r.Scorer == "" || r.By != ""):
-		add(at+".scorer", "a gate rule names its scorer")
-		return problems
-	case r.Within != nil && *r.Within < 0:
-		add(at+".within", "within is how far under the baseline's mean a variant may be: 0 or more")
+		return fmt.Errorf("a gate rule names its scorer")
 	}
-	name := r.ScorerName()
+	return nil
+}
+
+// gateScorerProblem says why a gate cannot read a scorer, nil when it can.
+func gateScorerProblem(name string, scorers map[string]Scorer) error {
 	s, ok := scorers[name]
 	switch {
 	case !ok:
-		add(at, "the eval has no scorer %q", name)
+		return fmt.Errorf("the eval has no scorer %q", name)
 	case !s.At.Run:
-		add(at, "scorer %q scores at %s: a gate reads a scorer at run", name, s.At)
+		return fmt.Errorf("scorer %q scores at %s: a gate reads a scorer at run", name, s.At)
 	case s.Type != ScorePass && s.Type != ScoreRatio && s.Type != ScoreAmount:
-		add(at, "scorer %q is a %s: a gate reads a mean, of a pass, ratio or amount", name, s.Type)
+		return fmt.Errorf("scorer %q is a %s: a gate reads a mean, of a pass, ratio or amount", name, s.Type)
 	case s.Kind == ScorerKindHuman:
-		add(at, "scorer %q is the operator's: a gate needs a score Legato makes when a trial ends", name)
+		return fmt.Errorf("scorer %q is the operator's: a gate needs a score Legato makes when a trial ends", name)
 	}
-	return problems
+	return nil
 }
 
 // GateScore is one variant's mean over the stage before, for a gate: N
@@ -366,42 +410,45 @@ func DecideGate(gate StageGate, variants []string, baseline string, scores map[s
 func passesRule(rule GateRule, variant, baseline string, variants []string, scores map[string]map[string]GateScore) (bool, string) {
 	name := rule.ScorerName()
 	mean := scores[variant][name].Mean
-	if mean == nil {
-		return false, fmt.Sprintf("no %s score", name)
-	}
 	switch {
-	case rule.MinMean != nil:
-		if *mean < *rule.MinMean {
-			return false, fmt.Sprintf("%s mean %s is under %g", name, formatMean(*mean), *rule.MinMean)
-		}
-	case rule.MaxMean != nil:
-		if *mean > *rule.MaxMean {
-			return false, fmt.Sprintf("%s mean %s is over %g", name, formatMean(*mean), *rule.MaxMean)
-		}
+	case mean == nil:
+		return false, fmt.Sprintf("no %s score", name)
+	case rule.MinMean != nil && *mean < *rule.MinMean:
+		return false, fmt.Sprintf("%s mean %s is under %g", name, formatMean(*mean), *rule.MinMean)
+	case rule.MaxMean != nil && *mean > *rule.MaxMean:
+		return false, fmt.Sprintf("%s mean %s is over %g", name, formatMean(*mean), *rule.MaxMean)
 	case rule.Within != nil:
-		base := scores[baseline][name].Mean
-		if base == nil {
-			return true, "" // nothing to compare against: not clearly worse
-		}
-		if *mean < *base-*rule.Within-1e-9 {
-			return false, fmt.Sprintf("%s mean %s is more than %g under the baseline's %s", name, formatMean(*mean), *rule.Within, formatMean(*base))
-		}
+		return withinBaseline(*mean, *rule.Within, name, scores[baseline][name].Mean)
 	case rule.KeepTop > 0:
-		var others []float64
-		for _, v := range variants {
-			if v == baseline {
-				continue
-			}
-			if m := scores[v][name].Mean; m != nil {
-				others = append(others, *m)
-			}
-		}
-		sort.Sort(sort.Reverse(sort.Float64Slice(others)))
-		if len(others) > rule.KeepTop && *mean < others[rule.KeepTop-1]-1e-9 {
-			return false, fmt.Sprintf("%s mean %s is not in the top %d", name, formatMean(*mean), rule.KeepTop)
-		}
+		return inTop(*mean, rule.KeepTop, name, baseline, variants, scores)
 	}
 	return true, ""
+}
+
+// withinBaseline says whether a mean is no more than within under the
+// baseline's; with no baseline mean there is nothing to compare against,
+// so it is not clearly worse.
+func withinBaseline(mean, within float64, name string, base *float64) (bool, string) {
+	if base == nil || mean >= *base-within-1e-9 {
+		return true, ""
+	}
+	return false, fmt.Sprintf("%s mean %s is more than %g under the baseline's %s", name, formatMean(mean), within, formatMean(*base))
+}
+
+// inTop says whether a mean is among the n best of the variants other
+// than the baseline (ties kept).
+func inTop(mean float64, n int, name, baseline string, variants []string, scores map[string]map[string]GateScore) (bool, string) {
+	var others []float64
+	for _, v := range variants {
+		if m := scores[v][name].Mean; v != baseline && m != nil {
+			others = append(others, *m)
+		}
+	}
+	sort.Sort(sort.Reverse(sort.Float64Slice(others)))
+	if len(others) <= n || mean >= others[n-1]-1e-9 {
+		return true, ""
+	}
+	return false, fmt.Sprintf("%s mean %s is not in the top %d", name, formatMean(mean), n)
 }
 
 func formatMean(v float64) string {

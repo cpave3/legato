@@ -61,39 +61,67 @@ func (p *EvalPure) advance(ctx context.Context, evalName, dueAt, stageName strin
 	if err != nil || len(cells) == 0 {
 		return 0, err
 	}
+	e, next, due, err := p.nextStageDue(ctx, cells, stageName)
+	if err != nil || !due {
+		return 0, err
+	}
+	verdicts, ready, err := p.decideStage(ctx, e, next, cells)
+	if err != nil || !ready {
+		return 0, err
+	}
+	return p.recordStage(ctx, e, next, stageName, cells, verdicts)
+}
+
+// nextStageDue is the cells' eval and the stage after theirs, and whether
+// its gate is still to decide: false after the last stage, or once
+// decided.
+func (p *EvalPure) nextStageDue(ctx context.Context, cells []store.EvalTrial, stageName string) (*workflowengine.Eval, workflowengine.EvalStage, bool, error) {
 	var e workflowengine.Eval
 	if err := json.Unmarshal([]byte(cells[0].EvalJSON), &e); err != nil {
-		return 0, fmt.Errorf("the eval's snapshot: %w", err)
+		return nil, workflowengine.EvalStage{}, false, fmt.Errorf("the eval's snapshot: %w", err)
 	}
 	_, at := e.StageNamed(stageName)
 	if at < 0 || at+1 >= len(e.Stages) {
-		return 0, nil // the last stage: nothing after it
+		return nil, workflowengine.EvalStage{}, false, nil // the last stage: nothing after it
 	}
 	next := e.Stages[at+1]
-	if decided, err := p.db.EvalStageGateDecided(ctx, evalName, dueAt, next.Name); err != nil || decided {
-		return 0, err
-	}
+	decided, err := p.db.EvalStageGateDecided(ctx, cells[0].EvalName, cells[0].DueAt, next.Name)
+	return &e, next, err == nil && !decided, err
+}
+
+// decideStage is the next stage's gate over a stage's cells, once they
+// have all ended and their scores are in (or waited for long enough);
+// ready is false until then. A cancelled stage drops every variant.
+func (p *EvalPure) decideStage(ctx context.Context, e *workflowengine.Eval, next workflowengine.EvalStage, cells []store.EvalTrial) ([]workflowengine.GateVerdict, bool, error) {
 	ended, cancelled, lastEnd := stageEnded(cells)
-	if !ended {
-		return 0, nil
+	switch {
+	case !ended:
+		return nil, false, nil
+	case cancelled:
+		return stoppedVerdicts(variantNames(e)), true, nil
 	}
-	variants := variantNames(&e)
-	baseline := e.BaselineVariant()
-	var verdicts []workflowengine.GateVerdict
-	if cancelled {
-		for _, v := range variants {
-			verdicts = append(verdicts, workflowengine.GateVerdict{Variant: v, Reason: EvalStageStopped})
-		}
-	} else {
-		means, waiting, err := p.stageMeans(ctx, &e, next.Gate, cells)
-		if err != nil {
-			return 0, err
-		}
-		if waiting && p.opts.Now().Before(time.UnixMilli(lastEnd).Add(EvalStageScoreWait)) {
-			return 0, nil
-		}
-		verdicts = workflowengine.DecideGate(next.Gate, variants, baseline, means)
+	means, waiting, err := p.stageMeans(ctx, e, next.Gate, cells)
+	if err != nil {
+		return nil, false, err
 	}
+	if waiting && p.opts.Now().Before(time.UnixMilli(lastEnd).Add(EvalStageScoreWait)) {
+		return nil, false, nil
+	}
+	return workflowengine.DecideGate(next.Gate, variantNames(e), e.BaselineVariant(), means), true, nil
+}
+
+// stoppedVerdicts drop every variant: the stage before was cancelled.
+func stoppedVerdicts(variants []string) []workflowengine.GateVerdict {
+	out := make([]workflowengine.GateVerdict, 0, len(variants))
+	for _, v := range variants {
+		out = append(out, workflowengine.GateVerdict{Variant: v, Reason: EvalStageStopped})
+	}
+	return out
+}
+
+// recordStage writes the gate and the passing variants' cells of the next
+// stage, once; it returns how many cells it made.
+func (p *EvalPure) recordStage(ctx context.Context, e *workflowengine.Eval, next workflowengine.EvalStage, stageName string, cells []store.EvalTrial, verdicts []workflowengine.GateVerdict) (int, error) {
 	var passed []string
 	for _, v := range verdicts {
 		if v.Passed {
@@ -104,15 +132,16 @@ func (p *EvalPure) advance(ctx context.Context, evalName, dueAt, stageName strin
 	if err != nil {
 		return 0, err
 	}
+	first := cells[0]
 	var nextCells []store.EvalTrial
 	if len(passed) > 0 {
-		cellsOf := pureCellsOf{eval: &e, name: evalName, digest: cells[0].EvalDigest, snapshot: cells[0].EvalJSON,
-			definition: cells[0].DefinitionJSON, dueAt: dueAt, overBudget: cells[0].OverBudget, made: p.opts.Now().UnixMilli()}
+		cellsOf := pureCellsOf{eval: e, name: first.EvalName, digest: first.EvalDigest, snapshot: first.EvalJSON,
+			definition: first.DefinitionJSON, dueAt: first.DueAt, overBudget: first.OverBudget, made: p.opts.Now().UnixMilli()}
 		if nextCells, err = cellsOf.stage(next, passed); err != nil {
 			return 0, err
 		}
 	}
-	written, err := p.db.DecideEvalStageGate(ctx, store.EvalStageGate{EvalName: evalName, DueAt: dueAt, Stage: next.Name, AfterStage: stageName,
+	written, err := p.db.DecideEvalStageGate(ctx, store.EvalStageGate{EvalName: first.EvalName, DueAt: first.DueAt, Stage: next.Name, AfterStage: stageName,
 		DecisionsJSON: string(decisions), DecidedMs: p.opts.Now().UnixMilli()}, nextCells)
 	if errors.Is(err, store.ErrEvalStageGateExists) {
 		return 0, nil
@@ -120,7 +149,7 @@ func (p *EvalPure) advance(ctx context.Context, evalName, dueAt, stageName strin
 	if err != nil {
 		return 0, err
 	}
-	log.Printf("evals: %s (due %s): stage %s goes on with %v after %s", evalName, dueAt, next.Name, passed, stageName)
+	log.Printf("evals: %s (due %s): stage %s goes on with %v after %s", first.EvalName, first.DueAt, next.Name, passed, stageName)
 	return len(written), nil
 }
 
@@ -171,7 +200,7 @@ func (p *EvalPure) stageMeans(ctx context.Context, e *workflowengine.Eval, gate 
 		total float64
 		n     int
 	}
-	sums := map[string]map[string]*sum{}
+	sums := map[[2]string]sum{}
 	waiting := false
 	for _, c := range cells {
 		if c.Status != store.EvalTrialApplied || c.RunID == nil {
@@ -187,24 +216,18 @@ func (p *EvalPure) stageMeans(ctx context.Context, e *workflowengine.Eval, gate 
 			case workflowengine.ScorePending, "":
 				waiting = true
 			case workflowengine.ScoreScored:
-				if sums[c.VariantName] == nil {
-					sums[c.VariantName] = map[string]*sum{}
-				}
-				if sums[c.VariantName][name] == nil {
-					sums[c.VariantName][name] = &sum{}
-				}
-				sums[c.VariantName][name].total += value
-				sums[c.VariantName][name].n++
+				key := [2]string{c.VariantName, name}
+				sums[key] = sum{total: sums[key].total + value, n: sums[key].n + 1}
 			}
 		}
 	}
 	out := map[string]map[string]workflowengine.GateScore{}
-	for variant, byScorer := range sums {
-		out[variant] = map[string]workflowengine.GateScore{}
-		for name, s := range byScorer {
-			mean := s.total / float64(s.n)
-			out[variant][name] = workflowengine.GateScore{Mean: &mean, N: s.n}
+	for key, s := range sums {
+		if out[key[0]] == nil {
+			out[key[0]] = map[string]workflowengine.GateScore{}
 		}
+		mean := s.total / float64(s.n)
+		out[key[0]][key[1]] = workflowengine.GateScore{Mean: &mean, N: s.n}
 	}
 	return out, waiting, nil
 }
