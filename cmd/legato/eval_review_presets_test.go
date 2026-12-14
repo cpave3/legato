@@ -286,6 +286,13 @@ func TestTheRepositorysReviewEvalFixturesResolve(t *testing.T) {
 			for _, path := range strings.Fields(fixtureGit(t, "diff", "--name-only", p.BaseRef, p.HeadRef)) {
 				changed[c.Name+" "+path] = true
 			}
+			// No pull's history points at a seeded line: an injected bug
+			// (a head that is not in main's history) is squashed into its
+			// real commit, so the pull is one commit as it looked, never a
+			// one-line commit of its own that git log would show.
+			if fixtureGit(t, "rev-list", "-n1", "HEAD.."+p.HeadRef) != "" && fixtureGit(t, "rev-list", "--count", p.BaseRef+".."+p.HeadRef) != "1" {
+				t.Errorf("case %s: pull %d's injected head is not one commit on its base", c.Name, p.Number)
+			}
 		}
 		for _, p := range c.Fixture.Pushes {
 			pull := pullNumbered(t, c.Fixture.Pulls, p.Pull)

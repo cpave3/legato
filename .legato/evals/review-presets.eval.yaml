@@ -137,7 +137,7 @@ cases:
         - number: 1
           title: "feat(leaf): replaystream, the bridges' replay stream in one place"
           base_ref: 8b418a6a0eb83c4e33ca5b101697e08958f205b1
-          head_ref: ea8ea3b4926ad516f1dfa01b45b612327a28f62f
+          head_ref: 9c342650461fd2d189c43ff5422cf5a08427d854
   # b3dcb07d1 (PR #418) with an inverted condition: a merged lower layer's
   # restack item names the layers above it that are not open.
   - name: restack-inverted
@@ -150,7 +150,7 @@ cases:
         - number: 1
           title: "feat(review): a merged lower layer routes restack the rest; every layer merged ends merged"
           base_ref: 59155d4278073b05018530f81e30f3ca07335736
-          head_ref: 85ea251e235cffc56fc6828a3a0b93e84cee5e3c
+          head_ref: a7f257d56e415fee913bb26504873b7f529704d4
   # 6ac9257d1 (PR #447) with a dropped error check: a resume whose saved
   # conversation cannot be read is refused as having none.
   - name: resume-dropped-error
@@ -163,7 +163,7 @@ cases:
         - number: 1
           title: "refactor(service): split prepareTaskResume by responsibility"
           base_ref: af697f4305d997d40743590062e3e0f49eef4782
-          head_ref: ece9ad5b15fc15c65fb345f4208e31d77fc797a7
+          head_ref: 4d0107fe88a0b80cc7fb2ace191f9ece145f5394
   # Clean commits with nothing seeded: any blocking finding is a false one.
   - name: clean-usage-reasons
     inputs: { repo: cpave3/legato, pr_number: 1, max_passes: 2 }
