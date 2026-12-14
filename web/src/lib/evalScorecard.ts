@@ -270,9 +270,13 @@ export interface EvalCancelResult {
 
 // cancelEvalTrials cancels an eval's trials: those named, or every pending
 // and running one.
-export const cancelEvalTrials = (baseUrl: string, name: string, trials?: string[]) =>
-  apiFetch(baseUrl, `${evalPath(name)}/cancel`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(trials ? { trials } : {}) })
-    .then(response => okJSON<EvalCancelResult>(response))
+export const cancelEvalTrials = (baseUrl: string, name: string, trials?: string[]) => postTrials<EvalCancelResult>(baseUrl, name, "cancel", trials)
+
+// postTrials posts a trial action of an eval: on those named, or on every
+// trial it applies to.
+const postTrials = <R,>(baseUrl: string, name: string, action: string, trials?: string[]) =>
+  apiFetch(baseUrl, `${evalPath(name)}/${action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(trials ? { trials } : {}) })
+    .then(response => okJSON<R>(response))
 
 // cancelSummary says what cancelling one trial did.
 export function cancelSummary(id: string, result: EvalCancelResult): string {
@@ -300,9 +304,7 @@ export interface EvalReleaseResult {
 
 // releaseEvalTrials releases an eval's trials its budget holds: those
 // named, or every one.
-export const releaseEvalTrials = (baseUrl: string, name: string, trials?: string[]) =>
-  apiFetch(baseUrl, `${evalPath(name)}/release`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(trials ? { trials } : {}) })
-    .then(response => okJSON<EvalReleaseResult>(response))
+export const releaseEvalTrials = (baseUrl: string, name: string, trials?: string[]) => postTrials<EvalReleaseResult>(baseUrl, name, "release", trials)
 
 // releaseSummary says what releasing one trial did.
 export function releaseSummary(id: string, result: EvalReleaseResult): string {

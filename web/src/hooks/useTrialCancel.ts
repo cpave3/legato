@@ -5,32 +5,30 @@ import { cancelEvalTrials, cancelSummary, releaseEvalTrials, releaseSummary, typ
 
 export type CancelOutcome = { done: string } | { error: string }
 
-// useTrialCancel cancels one of an eval's trials, keeps what came of it
-// for the page to show, and reads the trials again.
-export function useTrialCancel(baseUrl: string, evalName: string, refresh: () => unknown) {
+// useTrialAction runs one action on one of an eval's trials, keeps what
+// came of it (summary) or why it failed for the page to show, and reads
+// the trials again.
+function useTrialAction<R>(act: (trial: EvalTrial) => Promise<R>, summary: (id: string, result: R) => string, verb: string, refresh: () => unknown) {
   const [outcome, setOutcome] = useState<CancelOutcome | null>(null)
-  const cancel = async (trial: EvalTrial) => {
+  const run = async (trial: EvalTrial) => {
     try {
-      setOutcome({ done: cancelSummary(trial.id, await cancelEvalTrials(baseUrl, evalName, [trial.id])) })
+      setOutcome({ done: summary(trial.id, await act(trial)) })
     } catch (error) {
-      setOutcome({ error: `Could not cancel trial ${trial.id}: ${error instanceof Error ? error.message : String(error)}` })
+      setOutcome({ error: `Could not ${verb} trial ${trial.id}: ${error instanceof Error ? error.message : String(error)}` })
     }
     void refresh()
   }
-  return { outcome, cancel }
+  return { outcome, run }
 }
 
-// useTrialRelease releases one of an eval's trials its budget holds,
-// keeps what came of it for the page to show, and reads the trials again.
+// useTrialCancel cancels one of an eval's trials.
+export function useTrialCancel(baseUrl: string, evalName: string, refresh: () => unknown) {
+  const { outcome, run } = useTrialAction(trial => cancelEvalTrials(baseUrl, evalName, [trial.id]), cancelSummary, "cancel", refresh)
+  return { outcome, cancel: run }
+}
+
+// useTrialRelease releases one of an eval's trials its budget holds.
 export function useTrialRelease(baseUrl: string, evalName: string, refresh: () => unknown) {
-  const [outcome, setOutcome] = useState<CancelOutcome | null>(null)
-  const release = async (trial: EvalTrial) => {
-    try {
-      setOutcome({ done: releaseSummary(trial.id, await releaseEvalTrials(baseUrl, evalName, [trial.id])) })
-    } catch (error) {
-      setOutcome({ error: `Could not release trial ${trial.id}: ${error instanceof Error ? error.message : String(error)}` })
-    }
-    void refresh()
-  }
-  return { outcome, release }
+  const { outcome, run } = useTrialAction(trial => releaseEvalTrials(baseUrl, evalName, [trial.id]), releaseSummary, "release", refresh)
+  return { outcome, release: run }
 }
