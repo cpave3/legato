@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -316,41 +317,38 @@ func EvalRunText(runs []service.EvalPureRun) string {
 // EvalCancelText is `legato eval cancel`'s answer: the trials skipped, the
 // running ones whose run was cancelled, and the named ones already ended.
 func EvalCancelText(result service.EvalCancelResult) string {
-	var b strings.Builder
 	if len(result.Skipped)+len(result.Cancelled)+len(result.Left) == 0 {
-		fmt.Fprintf(&b, "%s: no trial was pending or running\n", result.Eval)
-		return b.String()
+		return result.Eval + ": no trial was pending or running\n"
 	}
-	line := func(t store.EvalTrial) {
-		variant := t.VariantName
-		if variant == "" {
-			variant = "(no variant)"
-		}
-		what := t.Mode
-		if t.CaseName != "" {
-			what = fmt.Sprintf("%s #%d", t.CaseName, t.Repeat)
-		}
-		fmt.Fprintf(&b, "  %s  %s · %s\n", t.ID, what, variant)
-	}
-	if n := len(result.Skipped); n > 0 {
-		fmt.Fprintf(&b, "%s: %s skipped as cancelled, never to start\n", result.Eval, trialCount(n))
-		for _, t := range result.Skipped {
-			line(t)
-		}
-	}
-	if n := len(result.Cancelled); n > 0 {
-		fmt.Fprintf(&b, "%s: %s running, its run cancelled and the trial unscored as cancelled\n", result.Eval, trialCount(n))
-		for _, t := range result.Cancelled {
-			line(t)
-		}
-	}
-	if n := len(result.Left); n > 0 {
-		fmt.Fprintf(&b, "%s: %s already ended, unchanged\n", result.Eval, trialCount(n))
-		for _, t := range result.Left {
-			fmt.Fprintf(&b, "  %s  %s %s\n", t.ID, t.Status, t.Reason)
-		}
-	}
+	var b strings.Builder
+	cancelSection(&b, result.Eval, result.Skipped, "skipped as cancelled, never to start", trialLine)
+	cancelSection(&b, result.Eval, result.Cancelled, "running, its run cancelled and the trial unscored as cancelled", trialLine)
+	cancelSection(&b, result.Eval, result.Left, "already ended, unchanged", func(t store.EvalTrial) string {
+		return fmt.Sprintf("%s  %s %s", t.ID, t.Status, t.Reason)
+	})
 	return b.String()
+}
+
+// cancelSection writes one kind of trial a cancel touched, if any.
+func cancelSection(b *strings.Builder, eval string, trials []store.EvalTrial, what string, line func(store.EvalTrial) string) {
+	if len(trials) == 0 {
+		return
+	}
+	fmt.Fprintf(b, "%s: %s %s\n", eval, trialCount(len(trials)), what)
+	for _, t := range trials {
+		fmt.Fprintf(b, "  %s\n", line(t))
+	}
+}
+
+// trialLine is a trial as a cancel lists it: its case and repeat (or
+// mode), and its variant.
+func trialLine(t store.EvalTrial) string {
+	variant := cmp.Or(t.VariantName, "(no variant)")
+	what := t.Mode
+	if t.CaseName != "" {
+		what = fmt.Sprintf("%s #%d", t.CaseName, t.Repeat)
+	}
+	return fmt.Sprintf("%s  %s · %s", t.ID, what, variant)
 }
 
 func trialCount(n int) string {

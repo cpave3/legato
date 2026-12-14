@@ -29,11 +29,19 @@ function TrialRow({ trial, now, onCancel }: { trial: EvalTrial; now: number; onC
     meta={<><Chip>{trial.mode}</Chip><Chip tone={state.tone}>{state.label}</Chip><span title={new Date(trial.created_ms).toLocaleString()}>{when}</span></>}
     title={trial.case ? <>{trial.case} · {trial.variant || "no variant"} · repeat {trial.repeat}</> : <>Variant {trial.variant}</>}
     summary={trial.reason && <ReasonLine reason={trial.reason} />}
-    actions={(trial.run_id || onCancel && trialCancellable(trial)) && <div className="flex items-center gap-2 px-4">
-      {trial.run_id && <Link to={`/workflows/runs/${encodeURIComponent(trial.run_id)}`} className="font-lw-mono text-xs text-lw-link hover:underline">Run {trial.run_id}</Link>}
-      {onCancel && trialCancellable(trial) && <Button type="button" variant="danger-outline" size="sm" aria-label={`Cancel trial ${trial.id}`} onClick={() => onCancel(trial)}>Cancel</Button>}
-    </div>}
+    actions={<TrialActions trial={trial} onCancel={onCancel} />}
     footer={trial.primary_run_id && <p className="m-0 px-4 pb-3 text-xs text-lw-text-2">Beside <Link to={`/workflows/runs/${encodeURIComponent(trial.primary_run_id)}`} className="font-lw-mono text-lw-link hover:underline">{trial.primary_run_id}</Link></p>} />
+}
+
+// TrialActions are a trial's run link and, while it is pending or
+// running, its Cancel.
+function TrialActions({ trial, onCancel }: { trial: EvalTrial; onCancel?: (trial: EvalTrial) => void }) {
+  const cancel = onCancel && trialCancellable(trial)
+  if (!trial.run_id && !cancel) return null
+  return <div className="flex items-center gap-2 px-4">
+    {trial.run_id && <Link to={`/workflows/runs/${encodeURIComponent(trial.run_id)}`} className="font-lw-mono text-xs text-lw-link hover:underline">Run {trial.run_id}</Link>}
+    {cancel && <Button type="button" variant="danger-outline" size="sm" aria-label={`Cancel trial ${trial.id}`} onClick={() => onCancel(trial)}>Cancel</Button>}
+  </div>
 }
 
 // ReasonLine says why a trial was skipped, waits or was not scored, in

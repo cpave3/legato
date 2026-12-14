@@ -4,7 +4,8 @@ import { AlertTriangle, CircleX } from "lucide-react"
 import { useEval, useEvalScorecard, useEvalTrials } from "../hooks/useEvalPage"
 import { useNow } from "../hooks/useNow"
 import { useServer } from "../hooks/useServer"
-import { cancelEvalTrials, cancelSummary, MIN_N, pureCells, rescoreSummary, shortDigest, type EvalScorecard, type EvalTrial, type ScorecardFilter } from "../lib/evalScorecard"
+import { useTrialCancel, type CancelOutcome } from "../hooks/useTrialCancel"
+import { MIN_N, pureCells, rescoreSummary, shortDigest, type EvalScorecard, type ScorecardFilter } from "../lib/evalScorecard"
 import { CostTable, NotCounted, ScorecardTable, ShadowReviewTable, VersionTable } from "../components/evals/Scorecard"
 import { EvalRescore, type RescoreOutcome } from "../components/evals/EvalRescore"
 import { EvalRun, runSummary, type RunOutcome } from "../components/evals/EvalRun"
@@ -29,6 +30,13 @@ function localDate(daysAgo: number, now: number): string {
   day.setDate(day.getDate() - daysAgo)
   const pad = (n: number) => String(n).padStart(2, "0")
   return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`
+}
+
+// CancelNotice says what cancelling a trial did, or why it could not.
+function CancelNotice({ outcome }: { outcome: CancelOutcome | null }) {
+  if (!outcome) return null
+  if ("error" in outcome) return <InlineNotice variant="error">{outcome.error}</InlineNotice>
+  return <InlineNotice variant="success">{outcome.done}</InlineNotice>
 }
 
 // with keeps a chosen value among a select's options while the scorecard
@@ -66,16 +74,7 @@ export function EvalPage() {
     setRan(result)
     if ("run" in result) void trials.refresh()
   }
-  const [cancelled, setCancelled] = useState<{ done: string } | { error: string } | null>(null)
-  const onCancel = async (trial: EvalTrial) => {
-    try {
-      const result = await cancelEvalTrials(baseUrl, evalName, [trial.id])
-      setCancelled({ done: cancelSummary(trial.id, result) })
-    } catch (error) {
-      setCancelled({ error: `Could not cancel trial ${trial.id}: ${error instanceof Error ? error.message : String(error)}` })
-    }
-    void trials.refresh()
-  }
+  const cancelling = useTrialCancel(baseUrl, evalName, trials.refresh)
   const workflow = card?.workflow || eval_?.subject.workflow
   const header = <PageHeader title="Workflows" updatedAt={scorecard.updatedAt || undefined} onRefresh={() => void scorecard.refresh()} refreshing={scorecard.refreshing}
     actions={(live || pure) && <>
@@ -104,8 +103,7 @@ export function EvalPage() {
     {outcome && "result" in outcome && <InlineNotice variant="success">{rescoreSummary(outcome.result)}</InlineNotice>}
     {ran && "error" in ran && <InlineNotice variant="error">{ran.error}</InlineNotice>}
     {ran && "run" in ran && <InlineNotice variant="success">{runSummary(ran.run)}</InlineNotice>}
-    {cancelled && "error" in cancelled && <InlineNotice variant="error">{cancelled.error}</InlineNotice>}
-    {cancelled && "done" in cancelled && <InlineNotice variant="success">{cancelled.done}</InlineNotice>}
+    <CancelNotice outcome={cancelling.outcome} />
   </>}>
     <div className="flex flex-col gap-8">
       <FilterBar label="Scorecard filters">
@@ -120,7 +118,7 @@ export function EvalPage() {
         empty="No version has scored runs in this period.">
         {card.versions.length > 0 && <VersionTable card={card} onPick={setSubject} />}
       </ListSection>
-      <EvalTrials trials={trials.data} error={trials.error} now={now} onCancel={onCancel} />
+      <EvalTrials trials={trials.data} error={trials.error} now={now} onCancel={cancelling.cancel} />
     </div>
   </DetailPage>
 }

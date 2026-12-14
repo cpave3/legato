@@ -407,10 +407,7 @@ func runEvalCancelContract(args []string) int {
 	if len(parsed.Positionals) != 1 {
 		return renderCommandError(command, usageError("usage", "usage: legato eval cancel <eval> [--trial <id>]..."), jsonMode)
 	}
-	var trials []string
-	if value := parsed.Values["trial"]; value != "" {
-		trials = strings.Split(value, "\x00")
-	}
+	trials := repeatedValues(parsed.Values["trial"])
 	if sandboxed() {
 		return renderCommandError(command, &commandError{Code: "host_only", Message: "eval cancel runs on the host: the sandbox cannot reach the database", Exit: exitEnvironment}, jsonMode)
 	}
@@ -431,13 +428,27 @@ func runEvalCancelContract(args []string) int {
 	}
 	pure := service.NewEvalPure(db, workflows, service.EvalPureOptions{Evals: evalServiceFor(cfg, db).List, Workflows: evalWorkflowsFor(cfg, db)})
 	result, err := pure.Cancel(context.Background(), parsed.Positionals[0], service.EvalCancelRequest{Trials: trials})
-	switch {
-	case errors.Is(err, service.ErrEvalNotFound):
-		return renderCommandError(command, &commandError{Code: "eval_not_found", Message: err.Error(), Exit: exitNotFound}, jsonMode)
-	case errors.Is(err, service.ErrEvalCancelRequest):
-		return renderCommandError(command, usageError("trial_not_found", err.Error()), jsonMode)
-	case err != nil:
-		return renderCommandError(command, &commandError{Code: "cancel_failed", Message: err.Error(), Exit: exitInternal}, jsonMode)
+	if err != nil {
+		return renderCommandError(command, evalCancelError(err), jsonMode)
 	}
 	return writeCommandSuccess(command, result, cli.EvalCancelText(result), jsonMode)
+}
+
+// evalCancelError is a cancel's refusal as the command reports it.
+func evalCancelError(err error) *commandError {
+	switch {
+	case errors.Is(err, service.ErrEvalNotFound):
+		return &commandError{Code: "eval_not_found", Message: err.Error(), Exit: exitNotFound}
+	case errors.Is(err, service.ErrEvalCancelRequest):
+		return usageError("trial_not_found", err.Error())
+	}
+	return &commandError{Code: "cancel_failed", Message: err.Error(), Exit: exitInternal}
+}
+
+// repeatedValues are a repeatable flag's values, none when it was not given.
+func repeatedValues(value string) []string {
+	if value == "" {
+		return nil
+	}
+	return strings.Split(value, "\x00")
 }

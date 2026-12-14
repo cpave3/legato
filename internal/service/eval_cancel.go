@@ -50,56 +50,87 @@ type EvalCancelResult struct {
 // review (no run of its own) is left as it is.
 func (p *EvalPure) Cancel(ctx context.Context, name string, req EvalCancelRequest) (EvalCancelResult, error) {
 	result := EvalCancelResult{Eval: name, Skipped: []store.EvalTrial{}, Cancelled: []store.EvalTrial{}}
-	trials, err := p.db.ListEvalTrials(ctx, store.EvalTrialFilter{EvalName: name})
-	if err != nil {
+	if err := p.checkCancel(ctx, name, req.Trials); err != nil {
 		return result, err
-	}
-	if len(trials) == 0 && !slices.ContainsFunc(p.evals(ctx), func(l workflowengine.LoadedEval) bool { return l.Name == name }) {
-		return result, fmt.Errorf("%w: %s", ErrEvalNotFound, name)
-	}
-	for _, id := range req.Trials {
-		if !slices.ContainsFunc(trials, func(t store.EvalTrial) bool { return t.ID == id }) {
-			return result, fmt.Errorf("%w: eval %s has no trial %s", ErrEvalCancelRequest, name, id)
-		}
 	}
 	skipped, err := p.db.SkipPendingEvalTrials(ctx, name, req.Trials, EvalTrialCancelled)
 	if err != nil {
 		return result, err
 	}
 	result.Skipped = append(result.Skipped, skipped...)
-	// Read again: a trial the starter started meanwhile is running now.
-	trials, err = p.db.ListEvalTrials(ctx, store.EvalTrialFilter{EvalName: name})
-	if err != nil {
+	if err := p.cancelRunningTrials(ctx, &result, req.Trials); err != nil {
 		return result, err
-	}
-	slices.Reverse(trials) // the oldest first
-	for _, trial := range trials {
-		if len(req.Trials) > 0 && !slices.Contains(req.Trials, trial.ID) ||
-			slices.ContainsFunc(skipped, func(s store.EvalTrial) bool { return s.ID == trial.ID }) {
-			continue
-		}
-		running, err := p.trialRunning(ctx, trial)
-		if err != nil {
-			return result, err
-		}
-		if !running {
-			if len(req.Trials) > 0 {
-				result.Left = append(result.Left, trial)
-			}
-			continue
-		}
-		if err := p.cancelRunning(ctx, trial); err != nil {
-			return result, fmt.Errorf("cancelling trial %s: %w", trial.ID, err)
-		}
-		if now, err := p.db.GetEvalTrial(ctx, trial.ID); err == nil {
-			trial = now
-		}
-		result.Cancelled = append(result.Cancelled, trial)
 	}
 	if p.opts.Queued != nil && len(result.Cancelled) > 0 {
 		p.opts.Queued()
 	}
 	return result, nil
+}
+
+// checkCancel refuses a cancel of an eval that neither loads nor has
+// trials, or one naming a trial the eval does not have.
+func (p *EvalPure) checkCancel(ctx context.Context, name string, named []string) error {
+	trials, err := p.db.ListEvalTrials(ctx, store.EvalTrialFilter{EvalName: name})
+	if err != nil {
+		return err
+	}
+	if len(trials) == 0 && !slices.ContainsFunc(p.evals(ctx), func(l workflowengine.LoadedEval) bool { return l.Name == name }) {
+		return fmt.Errorf("%w: %s", ErrEvalNotFound, name)
+	}
+	for _, id := range named {
+		if !slices.ContainsFunc(trials, func(t store.EvalTrial) bool { return t.ID == id }) {
+			return fmt.Errorf("%w: eval %s has no trial %s", ErrEvalCancelRequest, name, id)
+		}
+	}
+	return nil
+}
+
+// cancelRunningTrials cancels the eval's running trials (those named, when
+// any are), read after the skip: a trial the starter started meanwhile is
+// running now. Named trials that had ended go to Left.
+func (p *EvalPure) cancelRunningTrials(ctx context.Context, result *EvalCancelResult, named []string) error {
+	trials, err := p.db.ListEvalTrials(ctx, store.EvalTrialFilter{EvalName: result.Eval})
+	if err != nil {
+		return err
+	}
+	slices.Reverse(trials) // the oldest first
+	for _, trial := range trials {
+		if !cancelConsiders(trial, named, result.Skipped) {
+			continue
+		}
+		running, err := p.trialRunning(ctx, trial)
+		if err != nil {
+			return err
+		}
+		if !running {
+			if len(named) > 0 {
+				result.Left = append(result.Left, trial)
+			}
+			continue
+		}
+		if err := p.cancelRunning(ctx, trial); err != nil {
+			return fmt.Errorf("cancelling trial %s: %w", trial.ID, err)
+		}
+		result.Cancelled = append(result.Cancelled, p.reread(ctx, trial))
+	}
+	return nil
+}
+
+// cancelConsiders says whether a cancel looks at a trial after its skip:
+// one named (or any, when none is) that it did not just skip.
+func cancelConsiders(trial store.EvalTrial, named []string, skipped []store.EvalTrial) bool {
+	if len(named) > 0 && !slices.Contains(named, trial.ID) {
+		return false
+	}
+	return !slices.ContainsFunc(skipped, func(s store.EvalTrial) bool { return s.ID == trial.ID })
+}
+
+// reread is a trial as it is now, or as it was when it cannot be read.
+func (p *EvalPure) reread(ctx context.Context, trial store.EvalTrial) store.EvalTrial {
+	if now, err := p.db.GetEvalTrial(ctx, trial.ID); err == nil {
+		return now
+	}
+	return trial
 }
 
 // trialRunning says whether a trial's own run has not ended.
@@ -137,6 +168,7 @@ func (p *EvalPure) cancelRunning(ctx context.Context, trial store.EvalTrial) err
 	return nil
 }
 
+// codeeval-ignore judgement/thin-wrapper: the name says why end leaves the trial alone; a bare status check would not
 // cancelledMeanwhile says whether a trial was cancelled while the starter
 // made its world or its run: its start then fails on the claim, and the
 // cancel, not the failure, says what the trial is.
