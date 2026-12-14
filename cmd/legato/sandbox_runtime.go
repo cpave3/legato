@@ -57,6 +57,7 @@ func sandboxSettings(cfg *config.Config, db *store.Store) *service.SandboxSettin
 	for kind, command := range map[string]string{"claude-code": claude, "codex": "codex", "chimera": "chimera", "antigravity": antigravityCommand(cfg)} {
 		installs[kind] = toolInstallPaths([]string{command})
 	}
+	miseData, miseConfig := service.MiseDirs(home, os.Getenv)
 	return &service.SandboxSettings{
 		Backend:     sandboxBackend(cfg),
 		ClaudeToken: sandboxClaudeToken(cfg, db),
@@ -70,6 +71,7 @@ func sandboxSettings(cfg *config.Config, db *store.Store) *service.SandboxSettin
 			SkillsDir:       skillsDir(cfg),
 			ManagedHooksDir: managedHooksDir(cfg),
 			PluginsDir:      pluginsDir(cfg),
+			MiseDataDir:     miseData, MiseConfigDir: miseConfig,
 		},
 		Docker: sandboxDocker(cfg),
 	}

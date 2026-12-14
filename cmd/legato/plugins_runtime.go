@@ -76,12 +76,14 @@ func pluginSandbox(cfg *config.Config) service.PluginSandbox {
 			state = append(state, dir)
 		}
 	}
+	miseData, miseConfig := service.MiseDirs(home, os.Getenv)
 	return service.PluginSandbox{
 		Backend: sandboxBackend(cfg), AgentState: state,
 		Base: service.SandboxPlanInput{
 			Home: home, RuntimeDir: ipc.SocketDir(), ScratchDir: config.ResolveSandboxScratchDir(cfg),
 			DataDir: config.ResolveDataDir(cfg), ConfigPath: config.ResolveConfigPath(), XDGConfigHome: os.Getenv("XDG_CONFIG_HOME"),
 			SkillsDir: skillsDir(cfg), ManagedHooksDir: managedHooksDir(cfg),
+			MiseDataDir: miseData, MiseConfigDir: miseConfig,
 		},
 	}
 }

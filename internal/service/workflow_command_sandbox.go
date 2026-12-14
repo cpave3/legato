@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/gitrepo"
+	"github.com/cpave3/legato/internal/engine/sandbox"
 )
 
 // A command.run step's command (LEG-1033) runs in a plugin action's
@@ -28,10 +29,6 @@ const CommandStepOut = "/tmp/legato-step-out"
 
 // commandScratchPrefix starts the scratch folder of a command's sandbox.
 const commandScratchPrefix = "command-"
-
-// commandToolchainBins are the toolchain folders of the home folder a
-// command finds programs in, before the system's.
-var commandToolchainBins = []string{".local/bin", "go/bin", ".cargo/bin"}
 
 // SandboxedCommand is one command to run in a sandbox.
 type SandboxedCommand struct {
@@ -134,7 +131,7 @@ func (s PluginSandbox) commandArgv(in SandboxPlanInput, command SandboxedCommand
 	if err != nil {
 		return nil, err
 	}
-	plan.Setenv["HOME"], plan.Setenv["GIT_OPTIONAL_LOCKS"], plan.Setenv["PATH"] = in.Home, "0", commandPath(in.Home)
+	plan.Setenv["HOME"], plan.Setenv["GIT_OPTIONAL_LOCKS"], plan.Setenv["PATH"] = in.Home, "0", commandPath(plan)
 	maps.Copy(plan.Setenv, command.Env)
 	plan.Setenv["LEGATO_STEP_OUT"] = CommandStepOut
 	return s.Backend.Wrap(plan, []string{"/bin/sh", "-c", command.Script})
@@ -153,12 +150,12 @@ func keepCommandOut(scratch SandboxScratch, executionID, out string) (string, er
 	return filepath.Join(kept, "out"), nil
 }
 
-// commandPath is a command's PATH: the toolchains it is shown, then the
-// system's folders.
-func commandPath(home string) string {
+// commandPath is a command's PATH: the toolchain folders its sandbox
+// shows (toolchainBins, mise's shims among them), then the system's.
+func commandPath(plan sandbox.Plan) string {
 	var dirs []string
-	for _, rel := range commandToolchainBins {
-		dirs = append(dirs, filepath.Join(home, rel))
+	if bins := plan.Setenv[ToolchainPathVar]; bins != "" {
+		dirs = strings.Split(bins, string(os.PathListSeparator))
 	}
 	for _, dir := range systemToolchains {
 		dirs = append(dirs, filepath.Join(dir, "bin"))
@@ -178,6 +175,7 @@ func (s PluginSandbox) commandInput(command SandboxedCommand) (SandboxPlanInput,
 	in := SandboxPlanInput{
 		Home: base.Home, DataDir: base.DataDir, ConfigPath: base.ConfigPath, XDGConfigHome: base.XDGConfigHome, RuntimeDir: base.RuntimeDir, ScratchDir: base.ScratchDir,
 		SkillsDir: base.SkillsDir, ManagedHooksDir: base.ManagedHooksDir, PluginsDir: base.PluginsDir,
+		MiseDataDir: base.MiseDataDir, MiseConfigDir: base.MiseConfigDir,
 		AgentState: s.agentState(), FS: base.FS,
 		ExecutionID: id, WorkDir: command.Dir, ReadOnlyCheckout: command.ReadOnly, Action: true, JobDir: command.JobDir, RepoCache: command.RepoCache,
 	}
@@ -189,8 +187,7 @@ func (s PluginSandbox) commandInput(command SandboxedCommand) (SandboxPlanInput,
 	if within(home, HostFS{}.Real(command.Dir)) {
 		return SandboxPlanInput{}, fmt.Errorf("%s holds the home folder: a command may not run there", command.Dir)
 	}
-	for _, rel := range toolchainsRO {
-		path := filepath.Join(in.Home, rel)
+	for _, path := range toolchainMounts(in) {
 		if _, err := os.Stat(path); err == nil {
 			in.Extra = append(in.Extra, SandboxPath{Path: path, Access: "read"})
 		}

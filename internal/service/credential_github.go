@@ -686,7 +686,7 @@ func ShellStartup(dir string) (map[string]string, error) {
 			script += "LEGATO_USER_ZDOTDIR=$ZDOTDIR\n"
 		}
 		script += "ZDOTDIR=$_legato_zdotdir\n" +
-			"unset _legato_zdotdir\n" +
+			"unset _legato_zdotdir\n" + zshToolchainLines(first) +
 			"[[ $path[1] == " + first + " ]] || path=(" + first + " $path)\n"
 		if err := writeIfChanged(filepath.Join(zdot, name), script, 0o600); err != nil {
 			return nil, err
@@ -695,6 +695,7 @@ func ShellStartup(dir string) (map[string]string, error) {
 	bashEnv := filepath.Join(root, "bash_env")
 	script := "# Legato: bash runs this after its startup files; it puts Legato's gh wrapper first on PATH.\n" +
 		"if [ -n \"${LEGATO_USER_BASH_ENV:-}\" ] && [ -r \"$LEGATO_USER_BASH_ENV\" ]; then . \"$LEGATO_USER_BASH_ENV\"; fi\n" +
+		shToolchainLines(first) +
 		"case $PATH in " + first + "|" + first + ":*) ;; *) PATH=" + first + ":$PATH; export PATH ;; esac\n"
 	if err := writeIfChanged(bashEnv, script, 0o600); err != nil {
 		return nil, err
@@ -707,6 +708,33 @@ func ShellStartup(dir string) (map[string]string, error) {
 		env["LEGATO_USER_BASH_ENV"] = own
 	}
 	return env, nil
+}
+
+// zshToolchainLines put back on PATH, after Legato's gh wrapper when it is
+// first, each folder of ToolchainPathVar that PATH lacks: a sandbox's
+// toolchain folders (mise's shims) that the operator's startup files left
+// out. The folders PATH has keep their place.
+func zshToolchainLines(first string) string {
+	return "if [[ -n ${" + ToolchainPathVar + ":-} ]]; then\n" +
+		"  _legato_add=()\n" +
+		"  for _legato_dir in ${(s.:.)" + ToolchainPathVar + "}; do (( ${path[(Ie)$_legato_dir]} )) || _legato_add+=($_legato_dir); done\n" +
+		"  if [[ $path[1] == " + first + " ]]; then path=($path[1] $_legato_add $path[2,-1]); else path=($_legato_add $path); fi\n" +
+		"  unset _legato_add _legato_dir\n" +
+		"fi\n"
+}
+
+// shToolchainLines are zshToolchainLines for bash (BASH_ENV).
+func shToolchainLines(first string) string {
+	return "if [ -n \"${" + ToolchainPathVar + ":-}\" ]; then\n" +
+		"  _legato_rest=$" + ToolchainPathVar + "; _legato_add=\n" +
+		"  while [ -n \"$_legato_rest\" ]; do\n" +
+		"    _legato_dir=${_legato_rest%%:*}\n" +
+		"    case $_legato_rest in *:*) _legato_rest=${_legato_rest#*:} ;; *) _legato_rest= ;; esac\n" +
+		"    case \":$PATH:\" in *\":$_legato_dir:\"*) ;; *) _legato_add=$_legato_add$_legato_dir: ;; esac\n" +
+		"  done\n" +
+		"  case $PATH in \"\") PATH=${_legato_add%:} ;; " + first + ":*) PATH=" + first + ":$_legato_add${PATH#" + first + ":} ;; *) PATH=$_legato_add$PATH ;; esac\n" +
+		"  export PATH; unset _legato_rest _legato_add _legato_dir\n" +
+		"fi\n"
 }
 
 // writeIfChanged writes a file through a rename, and not at all when it
