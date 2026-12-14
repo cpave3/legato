@@ -236,30 +236,41 @@ func (p *EvalPure) stageMeans(ctx context.Context, e *workflowengine.Eval, gate 
 // newest live row: its value (a pass as 1 or 0) and its status; "" when
 // there is no row yet.
 func runScoreValue(scores []store.EvalScore, scorer string) (float64, string) {
-	var newest *store.EvalScore
-	for i := range scores {
-		s := &scores[i]
-		if s.ScorerName != scorer || s.StepPath != "" {
-			continue
-		}
-		if newest == nil || s.UpdatedMs > newest.UpdatedMs || s.UpdatedMs == newest.UpdatedMs && s.ID > newest.ID {
-			newest = s
-		}
-	}
-	if newest == nil {
-		return 0, ""
-	}
-	if newest.Status != workflowengine.ScoreScored {
-		return 0, newest.Status
-	}
+	newest := newestRunScore(scores, scorer)
 	switch {
-	case newest.Pass != nil && newest.Type == workflowengine.ScorePass:
-		if *newest.Pass {
-			return 1, newest.Status
-		}
+	case newest == nil:
+		return 0, ""
+	case newest.Status != workflowengine.ScoreScored:
 		return 0, newest.Status
+	case newest.Type == workflowengine.ScorePass && newest.Pass != nil:
+		return passValue(*newest.Pass), newest.Status
 	case newest.Value != nil:
 		return *newest.Value, newest.Status
 	}
 	return 0, workflowengine.ScoreUnknown
+}
+
+// newestRunScore is a run's newest live score of a scorer at run (no step
+// path), nil when there is none.
+func newestRunScore(scores []store.EvalScore, scorer string) *store.EvalScore {
+	var newest *store.EvalScore
+	for i := range scores {
+		s := &scores[i]
+		if s.ScorerName == scorer && s.StepPath == "" && (newest == nil || newerScore(s, newest)) {
+			newest = s
+		}
+	}
+	return newest
+}
+
+func newerScore(a, b *store.EvalScore) bool {
+	return a.UpdatedMs > b.UpdatedMs || a.UpdatedMs == b.UpdatedMs && a.ID > b.ID
+}
+
+// passValue is a pass as a gate's mean counts it.
+func passValue(pass bool) float64 {
+	if pass {
+		return 1
+	}
+	return 0
 }

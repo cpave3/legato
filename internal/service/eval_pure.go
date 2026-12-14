@@ -257,6 +257,9 @@ func (c pureCellsOf) stage(stage workflowengine.EvalStage, only []string) ([]sto
 	if stage.Name != "" {
 		cases, repeats = e.StageCases(stage), e.StageRepeats(stage)
 	}
+	if only != nil {
+		variants = slices.DeleteFunc(slices.Clone(variants), func(v workflowengine.Variant) bool { return !slices.Contains(only, v.Name) })
+	}
 	var cells []store.EvalTrial
 	for repeat := 1; repeat <= repeats; repeat++ {
 		for _, ec := range cases {
@@ -265,25 +268,32 @@ func (c pureCellsOf) stage(stage workflowengine.EvalStage, only []string) ([]sto
 				return nil, err
 			}
 			for _, v := range variants {
-				if only != nil && !slices.Contains(only, v.Name) {
-					continue
-				}
-				cell := store.EvalTrial{ID: workflowID("et-"), EvalName: c.name, EvalJSON: c.snapshot, EvalDigest: c.digest,
-					Mode: store.TrialPure, VariantName: v.Name, InputsJSON: string(inputs), DueAt: c.dueAt,
-					Status: store.EvalTrialPending, Reason: EvalPendingQueued, CaseName: ec.Name, Repeat: repeat, DefinitionJSON: c.definition,
-					CreatedMs: c.made + int64(len(cells)), OverBudget: c.overBudget, Stage: stage.Name}
-				if len(e.Variants) > 0 {
-					bound, err := json.Marshal(RunVariantFor(e, stage.Variant.Apply(v)))
-					if err != nil {
-						return nil, err
-					}
-					cell.VariantJSON = string(bound)
+				cell, err := c.cell(stage, ec.Name, string(inputs), v, repeat, len(cells))
+				if err != nil {
+					return nil, err
 				}
 				cells = append(cells, cell)
 			}
 		}
 	}
 	return cells, nil
+}
+
+// cell is one cell: a case's inputs under a variant (with the stage's
+// fields laid over it), in a repeat; n is how many cells came before it.
+func (c pureCellsOf) cell(stage workflowengine.EvalStage, caseName, inputs string, v workflowengine.Variant, repeat, n int) (store.EvalTrial, error) {
+	cell := store.EvalTrial{ID: workflowID("et-"), EvalName: c.name, EvalJSON: c.snapshot, EvalDigest: c.digest,
+		Mode: store.TrialPure, VariantName: v.Name, InputsJSON: inputs, DueAt: c.dueAt,
+		Status: store.EvalTrialPending, Reason: EvalPendingQueued, CaseName: caseName, Repeat: repeat, DefinitionJSON: c.definition,
+		CreatedMs: c.made + int64(n), OverBudget: c.overBudget, Stage: stage.Name}
+	if len(c.eval.Variants) > 0 {
+		bound, err := json.Marshal(RunVariantFor(c.eval, stage.Variant.Apply(v)))
+		if err != nil {
+			return store.EvalTrial{}, err
+		}
+		cell.VariantJSON = string(bound)
+	}
+	return cell, nil
 }
 
 // caseInputs are a case's inputs as trigger values: a string as it is,
