@@ -36,12 +36,13 @@ const detail: EvalDetail = {
 }
 const trials: EvalTrial[] = [
   { id: "t2", eval: "prod-errors", eval_digest: "d", mode: "shadow", variant: "deep-b", status: "skipped", reason: "sandbox_off", created_ms: Date.now(), updated_ms: Date.now() },
-  { id: "t1", eval: "prod-errors", eval_digest: "d", mode: "shadow", variant: "deep-b", status: "applied", run_id: "wr-shadow", created_ms: Date.now(), updated_ms: Date.now() },
+  { id: "t1", eval: "prod-errors", eval_digest: "d", mode: "shadow", variant: "deep-b", status: "applied", run_id: "wr-shadow", run_status: "succeeded", created_ms: Date.now(), updated_ms: Date.now() },
+  { id: "t0", eval: "prod-errors", eval_digest: "d", mode: "pure", variant: "thrifty", status: "pending", reason: "queued", created_ms: Date.now(), updated_ms: Date.now() },
 ]
 
 const { state, api } = vi.hoisted(() => ({
   state: { card: null as EvalScorecard | null, detail: null as EvalDetail | null, detailError: null as string | null, filters: [] as unknown[] },
-  api: { preview: vi.fn(), rescore: vi.fn(), run: vi.fn(), refreshTrials: vi.fn() },
+  api: { preview: vi.fn(), rescore: vi.fn(), run: vi.fn(), cancel: vi.fn(), refreshTrials: vi.fn() },
 }))
 
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
@@ -58,6 +59,7 @@ vi.mock("../../lib/evalScorecard", async importOriginal => ({
   previewEvalRescore: api.preview,
   runEvalRescore: api.rescore,
   runEval: api.run,
+  cancelEvalTrials: api.cancel,
 }))
 
 function open() {
@@ -73,6 +75,7 @@ afterEach(() => {
   api.preview.mockReset()
   api.rescore.mockReset()
   api.run.mockReset()
+  api.cancel.mockReset()
   api.refreshTrials.mockReset()
 })
 state.card = card
@@ -186,6 +189,25 @@ describe("the eval page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Run eval" }))
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Run 1 trial" }))
     expect(await screen.findByText(/Could not run prod-errors: this eval cannot be run/)).toBeTruthy()
+  })
+
+  it("cancels a pending trial and says what it did", async () => {
+    api.cancel.mockResolvedValue({ eval: "prod-errors", skipped: [{ ...trials[2], status: "skipped", reason: "cancelled" }], cancelled: [] })
+    open()
+    fireEvent.click(screen.getByRole("button", { name: "Cancel trial t0" }))
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel trial" }))
+    await waitFor(() => expect(api.cancel).toHaveBeenCalledTimes(1))
+    expect(api.cancel.mock.calls[0].slice(1)).toEqual(["prod-errors", ["t0"]])
+    expect(await screen.findByText(/Cancelled trial t0: it will not start/)).toBeTruthy()
+    expect(api.refreshTrials).toHaveBeenCalled()
+  })
+
+  it("says why a trial could not be cancelled", async () => {
+    api.cancel.mockRejectedValue(new Error("eval prod-errors has no trial t0"))
+    open()
+    fireEvent.click(screen.getByRole("button", { name: "Cancel trial t0" }))
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel trial" }))
+    expect(await screen.findByText(/Could not cancel trial t0: eval prod-errors has no trial t0/)).toBeTruthy()
   })
 
   it("offers no Run eval on a live eval", () => {

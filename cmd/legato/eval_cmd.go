@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/cli"
@@ -389,4 +390,65 @@ func runEvalRunContract(args []string) int {
 		return renderCommandError(command, &commandError{Code: "run_failed", Message: err.Error(), Exit: exitInternal}, jsonMode)
 	}
 	return writeCommandSuccess(command, map[string]any{"runs": runs}, cli.EvalRunText(runs), jsonMode)
+}
+
+// runEvalCancelContract is `legato eval cancel <eval> [--trial <id>]...`:
+// the eval's pending trials (or those named) skipped as cancelled, and the
+// running ones' runs cancelled, each trial then unscored as cancelled. The
+// Legato that serves the broker tears down a cancelled trial's world when
+// it sees its run ended.
+func runEvalCancelContract(args []string) int {
+	const command = "eval.cancel"
+	parsed, parseErr := parseCommandArgs(args, commandFlagSpecs("eval", "cancel"))
+	jsonMode := parsed.Present["json"]
+	if parseErr != nil {
+		return renderCommandError(command, parseErr, jsonMode)
+	}
+	if len(parsed.Positionals) != 1 {
+		return renderCommandError(command, usageError("usage", "usage: legato eval cancel <eval> [--trial <id>]..."), jsonMode)
+	}
+	trials := repeatedValues(parsed.Values["trial"])
+	if sandboxed() {
+		return renderCommandError(command, &commandError{Code: "host_only", Message: "eval cancel runs on the host: the sandbox cannot reach the database", Exit: exitEnvironment}, jsonMode)
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return renderCommandError(command, &commandError{Code: "config_invalid", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
+	}
+	db, err := openStore(cfg)
+	if err != nil {
+		return renderCommandError(command, &commandError{Code: "database_unavailable", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
+	}
+	defer db.Close()
+	// A running trial's run is cancelled through the workflow service, as
+	// `legato workflow cancel` cancels one.
+	workflows, err := workflowServiceFactory(db, cfg)
+	if err != nil {
+		return renderCommandError(command, workflowCommandError(err), jsonMode)
+	}
+	pure := service.NewEvalPure(db, workflows, service.EvalPureOptions{Evals: evalServiceFor(cfg, db).List, Workflows: evalWorkflowsFor(cfg, db)})
+	result, err := pure.Cancel(context.Background(), parsed.Positionals[0], service.EvalCancelRequest{Trials: trials})
+	if err != nil {
+		return renderCommandError(command, evalCancelError(err), jsonMode)
+	}
+	return writeCommandSuccess(command, result, cli.EvalCancelText(result), jsonMode)
+}
+
+// evalCancelError is a cancel's refusal as the command reports it.
+func evalCancelError(err error) *commandError {
+	switch {
+	case errors.Is(err, service.ErrEvalNotFound):
+		return &commandError{Code: "eval_not_found", Message: err.Error(), Exit: exitNotFound}
+	case errors.Is(err, service.ErrEvalCancelRequest):
+		return usageError("trial_not_found", err.Error())
+	}
+	return &commandError{Code: "cancel_failed", Message: err.Error(), Exit: exitInternal}
+}
+
+// repeatedValues are a repeatable flag's values, none when it was not given.
+func repeatedValues(value string) []string {
+	if value == "" {
+		return nil
+	}
+	return strings.Split(value, "\x00")
 }

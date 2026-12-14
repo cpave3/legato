@@ -205,3 +205,39 @@ func TestAnEvalSessionsRefusedToolsAreAudited(t *testing.T) {
 		t.Errorf("an audited refusal names %q", entries[0].Operation)
 	}
 }
+
+// A pure trial's reviewer (LEG-1088: a review pass's reviewer, marked eval)
+// is offered submit_review besides the trial set, and its submission goes
+// to Legato's review pass like any reviewer's. Its parts' reviewers too.
+func TestAnEvalReviewerIsOfferedSubmitReview(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	evalAgent(t, s)
+	ctx := context.Background()
+	reviewer := seedReviewer(t, s, "task1")
+	if err := s.SetExecutionEvalMark(ctx, reviewer, store.ExecutionEvalTrial); err != nil {
+		t.Fatal(err)
+	}
+	reviews := &recordingReviews{}
+	opts := evalOptions(t, s, reviewer, configuredKnowledge{}, &standInDelivery{})
+	opts.Reviews = reviews
+	names := toolNames(t, opts)
+	if !strings.Contains(names, "submit_review") {
+		t.Fatalf("a trial's reviewer is offered %s", names)
+	}
+	for _, kept := range []string{"for_operator", "message_peer", "declare_block", "request_access", "submit_brief"} {
+		if strings.Contains(names, kept) {
+			t.Fatalf("a trial's reviewer is offered %s: %s", kept, names)
+		}
+	}
+	result := callMCP(t, connectMCP(t, opts), "submit_review", map[string]any{"summary": "Clean."})
+	if result.IsError || reviews.executionID != reviewer || reviews.got.Summary != "Clean." {
+		t.Fatalf("submit_review = %q (error %v), submitted %+v by %s", mcpText(result), result.IsError, reviews.got, reviews.executionID)
+	}
+
+	// The trial's other agents are not.
+	author, _ := s.GetAgentSessionByTaskID(ctx, "task1")
+	if names := toolNames(t, evalOptions(t, s, author.ExecutionID, configuredKnowledge{}, &standInDelivery{})); strings.Contains(names, "submit_review") {
+		t.Fatalf("a trial's author is offered submit_review: %s", names)
+	}
+}

@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
@@ -191,6 +193,71 @@ func (s *Server) evalRunHandler() http.HandlerFunc {
 			s.writeError(w, http.StatusInternalServerError, err.Error())
 		default:
 			s.writeJSON(w, http.StatusOK, run)
+		}
+	}
+}
+
+// EvalCanceller cancels an eval's pending and running trials
+// (service.EvalPure.Cancel).
+type EvalCanceller interface {
+	Cancel(ctx context.Context, name string, req service.EvalCancelRequest) (service.EvalCancelResult, error)
+}
+
+// SetEvalCanceller enables POST /api/evals/{name}/cancel.
+func (s *Server) SetEvalCanceller(canceller EvalCanceller) { s.evalCanceller = canceller }
+
+// evalCancelHandler serves POST /api/evals/{name}/cancel: the eval's
+// pending trials, or those its body names ({"trials": [...]}), skipped as
+// cancelled, and its running ones' runs cancelled, each trial then
+// unscored as cancelled. It answers what it did.
+func (s *Server) evalCancelHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			s.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		if s.evalCanceller == nil {
+			s.writeError(w, http.StatusServiceUnavailable, "cancelling evals is unavailable")
+			return
+		}
+		req, err := decodeEvalCancel(r)
+		if err != nil {
+			s.writeError(w, http.StatusBadRequest, "the body is not a cancel request: "+err.Error())
+			return
+		}
+		result, err := s.evalCanceller.Cancel(r.Context(), r.PathValue("name"), req)
+		switch {
+		case errors.Is(err, service.ErrEvalNotFound):
+			s.writeError(w, http.StatusNotFound, err.Error())
+		case errors.Is(err, service.ErrEvalCancelRequest):
+			s.writeError(w, http.StatusBadRequest, err.Error())
+		case err != nil:
+			s.writeError(w, http.StatusInternalServerError, err.Error())
+		default:
+			s.notifyCancelledRuns(result)
+			s.writeJSON(w, http.StatusOK, result)
+		}
+	}
+}
+
+// decodeEvalCancel reads a cancel's body; an empty one cancels every
+// pending and running trial.
+func decodeEvalCancel(r *http.Request) (service.EvalCancelRequest, error) {
+	var req service.EvalCancelRequest
+	if r.Body == nil {
+		return req, nil
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		return req, err
+	}
+	return req, nil
+}
+
+// notifyCancelledRuns tells the web UI of each run a cancel ended.
+func (s *Server) notifyCancelledRuns(result service.EvalCancelResult) {
+	for _, trial := range result.Cancelled {
+		if trial.RunID != nil {
+			s.NotifyWorkflowChanged(*trial.RunID, "")
 		}
 	}
 }

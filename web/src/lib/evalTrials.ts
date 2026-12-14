@@ -14,6 +14,7 @@ const reasons: Record<string, string> = {
   infra: "Infrastructure failed its run",
   engram_copy_failed: "Its engram could not be copied",
   queued: "Waiting for its turn: one per eval, evals.max_concurrent in all",
+  cancelled: "The operator cancelled it",
 }
 
 export interface TrialReason {

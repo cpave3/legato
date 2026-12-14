@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -311,4 +312,48 @@ func EvalRunText(runs []service.EvalPureRun) string {
 	}
 	b.WriteString("Legato starts them one per eval, evals.max_concurrent in all; legato eval show <eval> lists where each stands.\n")
 	return b.String()
+}
+
+// EvalCancelText is `legato eval cancel`'s answer: the trials skipped, the
+// running ones whose run was cancelled, and the named ones already ended.
+func EvalCancelText(result service.EvalCancelResult) string {
+	if len(result.Skipped)+len(result.Cancelled)+len(result.Left) == 0 {
+		return result.Eval + ": no trial was pending or running\n"
+	}
+	var b strings.Builder
+	cancelSection(&b, result.Eval, result.Skipped, "skipped as cancelled, never to start", trialLine)
+	cancelSection(&b, result.Eval, result.Cancelled, "running, its run cancelled and the trial unscored as cancelled", trialLine)
+	cancelSection(&b, result.Eval, result.Left, "already ended, unchanged", func(t store.EvalTrial) string {
+		return fmt.Sprintf("%s  %s %s", t.ID, t.Status, t.Reason)
+	})
+	return b.String()
+}
+
+// cancelSection writes one kind of trial a cancel touched, if any.
+func cancelSection(b *strings.Builder, eval string, trials []store.EvalTrial, what string, line func(store.EvalTrial) string) {
+	if len(trials) == 0 {
+		return
+	}
+	fmt.Fprintf(b, "%s: %s %s\n", eval, trialCount(len(trials)), what)
+	for _, t := range trials {
+		fmt.Fprintf(b, "  %s\n", line(t))
+	}
+}
+
+// trialLine is a trial as a cancel lists it: its case and repeat (or
+// mode), and its variant.
+func trialLine(t store.EvalTrial) string {
+	variant := cmp.Or(t.VariantName, "(no variant)")
+	what := t.Mode
+	if t.CaseName != "" {
+		what = fmt.Sprintf("%s #%d", t.CaseName, t.Repeat)
+	}
+	return fmt.Sprintf("%s  %s · %s", t.ID, what, variant)
+}
+
+func trialCount(n int) string {
+	if n == 1 {
+		return "1 trial"
+	}
+	return fmt.Sprintf("%d trials", n)
 }

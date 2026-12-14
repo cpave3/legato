@@ -166,6 +166,7 @@ var legatoCommandClasses = map[string]legatoCommandClass{
 	"eval trace":             {"read", "Show a workflow run's trace"},
 	"eval score":             {"change", "Re-score a live eval's runs over a window of time"},
 	"eval run":               {"change", "Run a pure eval on its cases"},
+	"eval cancel":            {"risky", "Cancel an eval's pending and running trials"},
 
 	// Swarms.
 	"swarm validate-plan": {"read", "Validate a swarm plan"},

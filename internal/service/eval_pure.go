@@ -475,9 +475,13 @@ func (p *EvalPure) skip(ctx context.Context, cell store.EvalTrial, reason string
 }
 
 // end ends a cell whose world or run could not be made unscored, and
-// removes what it made.
+// removes what it made. A cell cancelled while it started stays skipped as
+// cancelled: its run's claim failed because of the cancel.
 func (p *EvalPure) end(ctx context.Context, cell store.EvalTrial, reason string) bool {
 	p.tearDown(ctx, cell.ID)
+	if p.cancelledMeanwhile(ctx, cell.ID) {
+		return false
+	}
 	if err := p.db.SetEvalTrialStatus(ctx, cell.ID, store.EvalTrialUnscored, reason); err != nil {
 		log.Printf("evals: ending cell %s: %v", cell.ID, err)
 	}
