@@ -167,6 +167,9 @@ type sandboxLaunch struct {
 	dockerHostNetwork   bool          // the agent's containers may use the host's network
 	engram              SandboxEngram // zero for a session with no engram
 	blind               *SandboxBlind // nil for any session but a blind one
+	// evalTrial: a trial's agent (an eval mark), which sees none of its
+	// tool's own MCP servers (sandbox_eval_trial.go).
+	evalTrial bool
 }
 
 // sandboxPrefix is the command line that starts an agent's launch command
@@ -220,6 +223,12 @@ func (a *agentService) sandboxPrefix(ctx context.Context, l sandboxLaunch) (stri
 			return "", nil, fmt.Errorf("a blind agent's sandbox: %w", err)
 		}
 		in.Blind = &prepared
+	} else if l.evalTrial {
+		prepared, err := prepareEvalTrial(in)
+		if err != nil {
+			return "", nil, fmt.Errorf("a trial agent's sandbox: %w", err)
+		}
+		in.EvalTrial = &prepared
 	}
 	for _, dir := range in.ToolState {
 		// Made when missing, so what the tool writes there lands on the host

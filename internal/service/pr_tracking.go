@@ -400,8 +400,17 @@ func (p *prTrackingService) pollInternal(ctx context.Context, skipResolved bool)
 	if err != nil {
 		return err
 	}
+	// An eval's tasks (a trial's world, LEG-926) are no one's work: their
+	// repository is a fixture's or a trial's stand-in, never GitHub's.
+	marks, err := ReadEvalMarks(ctx, p.store)
+	if err != nil {
+		return err
+	}
 	for i := range tasks {
 		t := &tasks[i]
+		if marks.IsEval(t.ID) {
+			continue
+		}
 		meta, err := store.ParsePRMeta(t.PRMeta)
 		if err != nil {
 			continue
@@ -409,6 +418,11 @@ func (p *prTrackingService) pollInternal(ctx context.Context, skipResolved bool)
 		codeContext, err := store.ParseCodeContext(t.CodeContext)
 		if err != nil {
 			continue
+		}
+		if codeContext != nil {
+			if _, trial := TrialReviewRun(codeContext.Repo); trial {
+				continue
+			}
 		}
 		if codeContext == nil || codeContext.Repo == "" {
 			codeContext = p.contextFromWorktree(ctx, t)

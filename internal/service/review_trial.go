@@ -266,8 +266,10 @@ func (x *trialFixture) passes(ctx context.Context, db *store.Store) (map[int]str
 }
 
 // head is a pull request's head now: its head_ref, moved by each scripted
-// push of a posted pass with blocking findings (verdict changes), in pass
-// order.
+// push of a posted pass, in pass order. A push follows its pass whatever
+// the verdict: after a clean pass the confirm finds the head moved and a
+// new pass reviews it, as a steward would after a push, so a case whose
+// pass 1 approves still tests what its push brings.
 func (x *trialFixture) head(p workflowengine.FixturePull, posted map[int]string) string {
 	head := x.commits[p.HeadRef]
 	for _, push := range x.pushesMade(p, posted) {
@@ -289,12 +291,13 @@ func (x *trialFixture) base(p workflowengine.FixturePull, posted map[int]string)
 }
 
 // pushesMade are the scripted pushes to p made so far: each after a posted
-// pass with blocking findings, in pass order.
+// pass, whatever its verdict, in pass order.
 func (x *trialFixture) pushesMade(p workflowengine.FixturePull, posted map[int]string) []workflowengine.FixturePush {
 	pushes := slices.Clone(x.fixture.Pushes)
 	slices.SortStableFunc(pushes, func(a, b workflowengine.FixturePush) int { return a.AfterPass - b.AfterPass })
 	return slices.DeleteFunc(pushes, func(push workflowengine.FixturePush) bool {
-		return push.Pull != p.Number || posted[push.AfterPass] != VerdictChanges
+		_, made := posted[push.AfterPass]
+		return push.Pull != p.Number || !made
 	})
 }
 
