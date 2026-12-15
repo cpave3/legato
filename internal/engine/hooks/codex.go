@@ -28,6 +28,7 @@ type CodexAdapter struct {
 	reviewsOff    bool
 	legatoBin     string
 	roleOverrides RolePromptOverrides
+	roleSource    RolePromptSource
 	launchArgs    []string
 	// tiers maps tier names to extra launch args (typically the model
 	// selector). Layered after launchArgs at LaunchCommand time so tier
@@ -129,7 +130,7 @@ func (a *CodexAdapter) BindsNativeEndpoint() bool {
 
 // RoleSystemPrompt returns the system prompt for a swarm role.
 func (a *CodexAdapter) RoleSystemPrompt(role string) string {
-	return resolveRolePrompt(a.roleOverrides, role, !a.reviewsOff)
+	return resolveRolePrompt(a.roleSource.or(a.roleOverrides), role, !a.reviewsOff)
 }
 
 // InterruptKeys implements the InterruptAdapter interface. Sending Escape
@@ -406,3 +407,10 @@ func agentStateScript(legatoBin, activity string) string {
 // does not pass the server's instructions to its model, so a session with
 // Legato's tools is told of the knowledge base in its launch prompt.
 func (a *CodexAdapter) KnowledgeInLaunchPrompt() bool { return a.mcpTools }
+
+// SetRoleOverrideSource makes the adapter read its role prompt overrides
+// from source at each launch, in place of SetRoleOverrides: overrides
+// changed in Settings reach the next agent with no restart.
+func (a *CodexAdapter) SetRoleOverrideSource(source RolePromptSource) {
+	a.roleSource = source
+}

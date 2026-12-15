@@ -350,23 +350,29 @@ func TestASecretsStartedValueIsNeverShown(t *testing.T) {
 func TestListEntriesChangedSinceStartWaitForARestart(t *testing.T) {
 	settings, _ := newSettingsFixture(t, "")
 	ctx := context.Background()
-	settings.SetEntry(ctx, "workspaces", "infra", json.RawMessage(`{"color":"blue"}`), "web")
+	if err := settings.SetEntry(ctx, "adapters", "codex", json.RawMessage(`{"launch_args":["--a"]}`), "web"); err != nil {
+		t.Fatal(err)
+	}
 	settings.MarkStarted(ctx)
-	settings.SetEntry(ctx, "workspaces", "web", json.RawMessage(`{"color":"green"}`), "web")
-	settings.DeleteEntry(ctx, "workspaces", "infra")
+	if err := settings.SetEntry(ctx, "adapters", "chimera", json.RawMessage(`{"launch_args":["--b"]}`), "web"); err != nil {
+		t.Fatal(err)
+	}
+	if err := settings.DeleteEntry(ctx, "adapters", "codex"); err != nil {
+		t.Fatal(err)
+	}
 	lists, err := settings.Lists(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, l := range lists {
-		if l.Key != "workspaces" {
+		if l.Key != "adapters" {
 			if len(l.PendingEntries) != 0 {
 				t.Errorf("%s waits: %v", l.Key, l.PendingEntries)
 			}
 			continue
 		}
-		if got := strings.Join(l.PendingEntries, ","); got != "infra,web" {
-			t.Fatalf("pending entries = %q, want infra,web", got)
+		if got := strings.Join(l.PendingEntries, ","); got != "chimera,codex" {
+			t.Fatalf("pending entries = %q, want chimera,codex", got)
 		}
 	}
 }

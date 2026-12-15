@@ -40,7 +40,7 @@ var entryListDefs = []EntryList{
 	{Key: "usage.profiles", Title: "Usage profiles", Class: ClassChange, Mode: ModeLive, NameField: "name"},
 	{Key: "usage.rules", Title: "Usage rules", Class: ClassChange, Mode: ModeLive, NameField: "name"},
 	{Key: "usage.repositories", Title: "Repository defaults", Class: ClassChange, Mode: ModeLive, NameField: "repository"},
-	{Key: "workspaces", Title: "Workspaces", Class: ClassChange, Mode: ModeRestart, NameField: "name"},
+	{Key: "workspaces", Title: "Workspaces", Class: ClassChange, Mode: ModeLive, NameField: "name"},
 	{Key: "macros", Title: "Macros", Class: ClassChange, Mode: ModeLive, NameField: "name"},
 	{Key: "adapters", Title: "Claude Code, Codex and Chimera", Class: ClassChange, Mode: ModeRestart},
 	{Key: "credentials", Title: "Credentials", Class: ClassRisky, Mode: ModeLive, NameField: "name"},
@@ -50,7 +50,7 @@ var entryListDefs = []EntryList{
 	{Key: "agents.sandbox.mounts", Title: "Extra folders", Class: ClassRisky, Mode: ModeRestart, NameField: "path"},
 	{Key: "pull_requests.rules", Title: "Pull requests", Class: ClassRisky, Mode: ModeLive, NameField: "match"},
 	{Key: "review_passes.presets", Title: "Review presets", Class: ClassChange, Mode: ModeLive, NameField: "name"},
-	{Key: "swarm.prompts", Title: "Role prompts", Class: ClassChange, Mode: ModeRestart},
+	{Key: "swarm.prompts", Title: "Role prompts", Class: ClassChange, Mode: ModeNewAgents},
 	{Key: "reeve.rules", Title: "The Reeve's rules", Class: ClassRisky, Mode: ModeLive, NameField: "pattern", OwnRule: true, Ordered: true},
 }
 

@@ -60,7 +60,8 @@ func (s *Server) configSettingsHandler() http.HandlerFunc {
 }
 
 // configSettingHandler serves PUT /api/config/settings/{key} {value} and
-// DELETE (reset to the default).
+// DELETE (reset to the default). It answers the setting with effects: what
+// the change did, as a list save answers.
 func (s *Server) configSettingHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if s.settingsRegistry == nil {
@@ -110,8 +111,23 @@ func (s *Server) configSettingHandler() http.HandlerFunc {
 			s.writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		s.writeJSON(w, http.StatusOK, value)
+		// The setting, and what the change did (LEG-1106).
+		s.writeJSON(w, http.StatusOK, struct {
+			service.SettingValue
+			Effects []service.SettingEffect `json:"effects"`
+		}{value, []service.SettingEffect{s.settingEffect(value)}})
 	}
+}
+
+// settingEffect is what a saved setting does, as the settings service
+// says, else by its mode.
+func (s *Server) settingEffect(v service.SettingValue) service.SettingEffect {
+	if e, ok := s.settingsRegistry.(interface {
+		ChangeEffect(service.SettingValue) service.SettingEffect
+	}); ok {
+		return e.ChangeEffect(v)
+	}
+	return service.ModeEffect(v.Key, "", service.ChangeChanged, v.Mode)
 }
 
 // broadcastSettingsChanged tells every web UI that settings changed.

@@ -248,3 +248,24 @@ func TestBuiltInAdaptersApplyDirectModelBeforeTier(t *testing.T) {
 		})
 	}
 }
+
+// Role prompts changed in Settings reach the next agent: an adapter with a
+// source reads it at each launch.
+func TestARoleOverrideSourceIsReadAtEachLaunch(t *testing.T) {
+	prompt := "first"
+	source := func() RolePromptOverrides { return RolePromptOverrides{"conductor": prompt} }
+	for _, a := range []interface {
+		RoleSystemPrompt(string) string
+		SetRoleOverrideSource(RolePromptSource)
+	}{NewClaudeCodeAdapter("legato"), NewChimeraAdapter("legato"), NewCodexAdapter("legato"), NewAntigravityAdapter("legato", "agy")} {
+		prompt = "first"
+		a.SetRoleOverrideSource(source)
+		if got := a.RoleSystemPrompt("conductor"); got != "first" {
+			t.Fatalf("%T: %q", a, got)
+		}
+		prompt = "second"
+		if got := a.RoleSystemPrompt("conductor"); got != "second" {
+			t.Fatalf("%T after the change: %q", a, got)
+		}
+	}
+}

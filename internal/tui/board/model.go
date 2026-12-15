@@ -146,20 +146,26 @@ func (m Model) loadData() Model {
 		}
 		m.cards[col.Name] = cardData
 	}
+	// Workspaces change while Legato runs (Settings › Workspaces): the
+	// switcher offers those the board has now.
+	if workspaces, err := m.svc.ListWorkspaces(ctx); err == nil {
+		m.workspaces = workspaces
+	}
 	return m
 }
 
 // DataLoadedMsg carries loaded board data.
 type DataLoadedMsg struct {
-	columns []string
-	cards   map[string][]CardData
+	columns    []string
+	cards      map[string][]CardData
+	workspaces []service.Workspace
 }
 
 // Init returns the initial command to load data.
 func (m Model) Init() tea.Cmd {
 	return func() tea.Msg {
 		loaded := m.loadData()
-		return DataLoadedMsg{columns: loaded.columns, cards: loaded.cards}
+		return DataLoadedMsg{columns: loaded.columns, cards: loaded.cards, workspaces: loaded.workspaces}
 	}
 }
 
@@ -208,6 +214,9 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	case DataLoadedMsg:
 		m.columns = msg.columns
 		m.cards = msg.cards
+		if msg.workspaces != nil {
+			m.workspaces = msg.workspaces
+		}
 		m.computeMaxVisible()
 		m.clampRow()
 		// The selected task may have changed with the data.

@@ -25,6 +25,17 @@ var rolePromptsFS embed.FS
 // falling back to the embedded built-in prompt.
 type RolePromptOverrides map[string]string
 
+// RolePromptSource gives the overrides as they are now.
+type RolePromptSource func() RolePromptOverrides
+
+// or is the source's overrides, or fixed when there is no source.
+func (s RolePromptSource) or(fixed RolePromptOverrides) RolePromptOverrides {
+	if s == nil {
+		return fixed
+	}
+	return s()
+}
+
 // builtinRolePrompt returns the embedded role prompt for known role labels.
 //   - "conductor" → the swarm conductor's operational manual.
 //   - any other label (workers' free-form roles like "backend", "frontend",

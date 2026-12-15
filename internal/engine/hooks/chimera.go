@@ -40,6 +40,7 @@ type ChimeraAdapter struct {
 	legatoBin     string
 	modDir        string
 	roleOverrides RolePromptOverrides
+	roleSource    RolePromptSource
 	launchArgs    []string
 	// modes maps swarm role labels to Chimera mode names. nil or empty
 	// means "no mode injection" — Chimera launches in its own default
@@ -283,7 +284,7 @@ func (a *ChimeraAdapter) resolveMode(role string) string {
 
 // RoleSystemPrompt returns the system prompt for a swarm role.
 func (a *ChimeraAdapter) RoleSystemPrompt(role string) string {
-	return resolveRolePrompt(a.roleOverrides, role, !a.reviewsOff)
+	return resolveRolePrompt(a.roleSource.or(a.roleOverrides), role, !a.reviewsOff)
 }
 
 // LaunchIsSelfKickoff reports that Chimera's `--prompt` flag treats its value
@@ -701,3 +702,10 @@ func (a *ChimeraAdapter) SetReviews(on bool) { a.reviewsOff = !on }
 // the knowledge base in its launch prompt. A mod-enabled one reads the
 // server's instructions, and one without the flag has no knowledge tools.
 func (a *ChimeraAdapter) KnowledgeInLaunchPrompt() bool { return a.mcpConfigFlag() != "" }
+
+// SetRoleOverrideSource makes the adapter read its role prompt overrides
+// from source at each launch, in place of SetRoleOverrides: overrides
+// changed in Settings reach the next agent with no restart.
+func (a *ChimeraAdapter) SetRoleOverrideSource(source RolePromptSource) {
+	a.roleSource = source
+}

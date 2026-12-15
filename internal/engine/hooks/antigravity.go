@@ -14,6 +14,7 @@ type AntigravityAdapter struct {
 	legatoBin     string
 	command       string
 	roleOverrides RolePromptOverrides
+	roleSource    RolePromptSource
 	launchArgs    []string
 	tiers         map[string][]string
 	// mcpTools gives sessions Legato's MCP server among their mcpServers.
@@ -93,7 +94,7 @@ func (a *AntigravityAdapter) BindsNativeEndpoint() bool { return true }
 
 // RoleSystemPrompt returns the system prompt for a swarm role.
 func (a *AntigravityAdapter) RoleSystemPrompt(role string) string {
-	return resolveRolePrompt(a.roleOverrides, role, !a.reviewsOff)
+	return resolveRolePrompt(a.roleSource.or(a.roleOverrides), role, !a.reviewsOff)
 }
 
 // PromptsOffArgs launches agy without asking for permission, for an agent
@@ -168,4 +169,11 @@ func (a *AntigravityAdapter) LaunchCommand(env map[string]string, brief, model, 
 		cmd += " " + shellQuote(arg)
 	}
 	return cmd
+}
+
+// SetRoleOverrideSource makes the adapter read its role prompt overrides
+// from source at each launch, in place of SetRoleOverrides: overrides
+// changed in Settings reach the next agent with no restart.
+func (a *AntigravityAdapter) SetRoleOverrideSource(source RolePromptSource) {
+	a.roleSource = source
 }

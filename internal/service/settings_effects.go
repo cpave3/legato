@@ -41,10 +41,18 @@ type SettingEffect struct {
 	Detail string `json:"detail,omitempty"`
 }
 
+// EntryChange is one saved change of a list's entry.
+type EntryChange struct {
+	List, Name string
+	// Change is ChangeChanged (an entry saved, new or not) or ChangeRemoved.
+	Change string
+	By     string
+}
+
 // EntryApplier applies a saved change of a list in this process, from the
 // effective configuration with the change in it, and says what each change
 // did. An error leaves what runs as it was.
-type EntryApplier func(ctx context.Context, effective *config.Config, by string) ([]SettingEffect, error)
+type EntryApplier func(ctx context.Context, effective *config.Config, change EntryChange) ([]SettingEffect, error)
 
 // SetEntryApplier makes f apply each saved change of list, in place of the
 // list's mode.
@@ -95,7 +103,7 @@ func (s *SettingsService) entryEffects(ctx context.Context, list, name, change, 
 		cfg, err := s.EffectiveStrict(ctx)
 		if err == nil {
 			var effects []SettingEffect
-			effects, err = apply(ctx, cfg, by)
+			effects, err = apply(ctx, cfg, EntryChange{List: list, Name: name, Change: change, By: by})
 			if err == nil {
 				if len(effects) == 0 {
 					return []SettingEffect{{Setting: list, Name: name, Change: change, Applies: AppliesNow, Detail: "nothing that runs changed"}}
@@ -111,7 +119,11 @@ func (s *SettingsService) entryEffects(ctx context.Context, list, name, change, 
 	return []SettingEffect{modeEffect(list, name, change, l.Mode)}
 }
 
-// modeEffect is what a change does by its setting's mode alone.
+// ModeEffect is what a change does by its setting's mode alone.
+func ModeEffect(setting, name, change string, mode config.SettingMode) SettingEffect {
+	return modeEffect(setting, name, change, mode)
+}
+
 func modeEffect(setting, name, change string, mode config.SettingMode) SettingEffect {
 	e := SettingEffect{Setting: setting, Name: name, Change: change}
 	switch mode {
@@ -164,4 +176,18 @@ func (s *SettingsService) entryCheck(list string) func(*config.Config) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.checks[list]
+}
+
+// ChangeEffect is what a saved change of a registry setting does: its
+// mode's effect. A restart setting whose value is back to what this
+// process started with waits for nothing.
+func (s *SettingsService) ChangeEffect(v SettingValue) SettingEffect {
+	e := modeEffect(v.Key, "", ChangeChanged, v.Mode)
+	s.mu.Lock()
+	_, known := s.started[v.Key]
+	s.mu.Unlock()
+	if v.Mode == config.ModeRestart && known && !v.PendingRestart {
+		e.Applies, e.Detail = AppliesNow, "it is back to the value Legato runs with"
+	}
+	return e
 }

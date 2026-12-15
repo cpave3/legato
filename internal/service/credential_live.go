@@ -550,8 +550,8 @@ func (b *CredentialBroker) Check(list []config.CredentialConfig) error {
 // once, audit each change, and say which wait for a restart.
 func ApplyCredentialChanges(settings *SettingsService, broker *CredentialBroker) {
 	settings.SetEntryCheck("credentials", func(cfg *config.Config) error { return broker.Check(cfg.Credentials) })
-	settings.SetEntryApplier("credentials", func(ctx context.Context, effective *config.Config, by string) ([]SettingEffect, error) {
-		return broker.Apply(ctx, effective.Credentials, by)
+	settings.SetEntryApplier("credentials", func(ctx context.Context, effective *config.Config, change EntryChange) ([]SettingEffect, error) {
+		return broker.Apply(ctx, effective.Credentials, change.By)
 	})
 	settings.SetWaitingEntries("credentials", broker.WaitingForRestart)
 }

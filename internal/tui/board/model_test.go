@@ -17,6 +17,8 @@ import (
 type fakeBoardService struct {
 	// descriptions holds what GetCard answers, by task ID.
 	descriptions map[string]string
+	// workspaces is what ListWorkspaces answers.
+	workspaces []service.Workspace
 }
 
 func (f *fakeBoardService) ListColumns(_ context.Context) ([]service.Column, error) {
@@ -78,7 +80,7 @@ func (f *fakeBoardService) UpdateTaskWorkspace(_ context.Context, _ string, _ *i
 	return nil
 }
 func (f *fakeBoardService) ListWorkspaces(_ context.Context) ([]service.Workspace, error) {
-	return nil, nil
+	return f.workspaces, nil
 }
 func (f *fakeBoardService) ArchiveDoneCards(_ context.Context) (int, error) { return 0, nil }
 func (f *fakeBoardService) ArchiveTask(_ context.Context, _ string) error   { return nil }
@@ -96,6 +98,22 @@ func newTestModel() Model {
 	m.height = 40
 	m.maxVisible = 100 // large enough that all cards are visible for existing tests
 	return m
+}
+
+// A workspace added in Settings while the TUI runs is offered at the next
+// reload of the board, with no restart.
+func TestAReloadOfTheBoardPicksUpWorkspacesAddedSinceStart(t *testing.T) {
+	svc := &fakeBoardService{}
+	m := New(svc, theme.NewIcons("unicode"))
+	m, _ = m.Update(m.Init()())
+	if len(m.Workspaces()) != 0 {
+		t.Fatalf("workspaces = %+v", m.Workspaces())
+	}
+	svc.workspaces = []service.Workspace{{ID: 1, Name: "Side"}}
+	m, _ = m.Update(m.Init()())
+	if got := m.Workspaces(); len(got) != 1 || got[0].Name != "Side" {
+		t.Fatalf("workspaces after the reload = %+v", got)
+	}
 }
 
 func TestWorkspaceMoveKeyEmitsSelectedTask(t *testing.T) {

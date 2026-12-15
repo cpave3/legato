@@ -69,7 +69,7 @@
       "key": "workspaces",
       "title": "Workspaces",
       "class": "change",
-      "mode": "restart",
+      "mode": "live",
       "name_field": "name"
     },
     {
@@ -137,7 +137,7 @@
       "key": "swarm.prompts",
       "title": "Role prompts",
       "class": "change",
-      "mode": "restart"
+      "mode": "new_agents"
     },
     {
       "key": "reeve.rules",
