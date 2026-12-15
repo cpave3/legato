@@ -1,8 +1,10 @@
 package main
 
 import (
+	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/engine/tmux"
 	"github.com/cpave3/legato/internal/server"
+	"github.com/cpave3/legato/internal/service"
 )
 
 type ptyAttacher interface {
@@ -23,4 +25,13 @@ func terminalAttacher(m any) server.TerminalAttacher {
 		}
 		return p, nil
 	}
+}
+
+// operatorShells are the operator's own shells beside agents (LEG-1112),
+// started on this machine's tmux; none without tmux.
+func operatorShells(db *store.Store, m service.TmuxManager) server.OperatorShells {
+	if m == nil {
+		return nil
+	}
+	return service.NewOperatorShells(db, m)
 }
