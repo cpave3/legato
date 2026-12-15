@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"github.com/cpave3/legato/internal/service"
 	"net/http"
 )
 
@@ -73,6 +74,14 @@ func (s *Server) voiceTranscribeHandler() http.HandlerFunc {
 			return
 		}
 
+		// The operator's own shell takes only what the operator types in its
+		// terminal; this route is open to the Reeve (LEG-1112).
+		if service.IsOperatorShell(req.AgentID) {
+			resp.Text = ""
+			resp.Error = "dictation goes to agents, not to your shell"
+			s.writeJSON(w, http.StatusOK, resp)
+			return
+		}
 		session := "legato-" + req.AgentID
 		if err := s.voiceSvc.Deliver(r.Context(), req.AgentID, session, req.AgentKind, text, s.voiceAutoSend); err != nil {
 			resp.Text = ""

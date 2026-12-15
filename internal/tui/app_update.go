@@ -242,6 +242,10 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.openAgentView(msg.TaskID)
 	case agents.AttachSessionMsg:
 		return a.handleAttachSession(msg)
+	case agents.OpenShellMsg:
+		return a.handleOpenShell(msg)
+	case shellOpenedMsg:
+		return a.attachShell(msg)
 	case agents.ReloadAgentMsg:
 		return a.handleReloadAgent(msg)
 	case agents.KillAgentMsg:

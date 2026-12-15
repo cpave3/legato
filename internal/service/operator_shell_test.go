@@ -302,3 +302,21 @@ func TestIsOperatorShell(t *testing.T) {
 		}
 	}
 }
+
+// The operator's keys from the web UI (its key row, its message box) reach
+// the shell through tmux's delivery guard, which refuses any other session
+// that is not a running agent's.
+func TestTheDeliveryGuardLetsTheOperatorTypeIntoTheShell(t *testing.T) {
+	t.Parallel()
+	f := newShellFixture(t)
+	if _, _, err := f.shells.Open(context.Background(), "T1", 80, 24); err != nil {
+		t.Fatal(err)
+	}
+	guard := f.agents.(*agentService)
+	if err := guard.verifyPaneCommand("legato-T1_shell", "nvim"); err != nil {
+		t.Fatalf("the operator's keys were refused: %v", err)
+	}
+	if err := guard.verifyPaneCommand("legato-T9_other", "zsh"); err == nil {
+		t.Fatal("a session with no agent took keys")
+	}
+}

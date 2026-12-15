@@ -5,6 +5,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/tmux"
 	"github.com/cpave3/legato/internal/server"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/tui"
 )
 
 type ptyAttacher interface {
@@ -28,8 +29,16 @@ func terminalAttacher(m any) server.TerminalAttacher {
 }
 
 // operatorShells are the operator's own shells beside agents (LEG-1112),
-// started on this machine's tmux; none without tmux.
+// started on this machine's tmux, for the web server; none without tmux.
 func operatorShells(db *store.Store, m service.TmuxManager) server.OperatorShells {
+	if m == nil {
+		return nil
+	}
+	return service.NewOperatorShells(db, m)
+}
+
+// tuiOperatorShells are the same shells for the TUI's $ key.
+func tuiOperatorShells(db *store.Store, m service.TmuxManager) tui.OperatorShells {
 	if m == nil {
 		return nil
 	}

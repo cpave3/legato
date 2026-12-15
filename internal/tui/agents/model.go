@@ -618,6 +618,15 @@ func (m Model) HandleAction(action hotkey.ActionID) (Model, tea.Cmd) {
 			return m, func() tea.Msg { return AttachSessionMsg{TmuxSession: session} }
 		}
 		return m, nil
+	case hotkey.ActionAgentsShell:
+		if _, ok := m.selectedInterrupted(); ok {
+			return m, nil
+		}
+		if a := m.SelectedAgent(); a != nil {
+			msg := OpenShellMsg{AgentID: a.TaskID}
+			return m, func() tea.Msg { return msg }
+		}
+		return m, nil
 	case hotkey.ActionBack:
 		return m, func() tea.Msg { return ReturnToBoardMsg{} }
 	case hotkey.ActionAgentsMacro:

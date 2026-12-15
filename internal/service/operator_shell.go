@@ -170,6 +170,12 @@ func (s *OperatorShells) List(ctx context.Context) ([]OperatorShell, error) {
 	return shells, nil
 }
 
+// isOperatorShellSession says whether a tmux session is a card's shell.
+func isOperatorShellSession(name string) bool {
+	key, ok := strings.CutPrefix(name, "legato-")
+	return ok && IsOperatorShell(key)
+}
+
 func (s *OperatorShells) shellOf(ctx context.Context, taskID string) OperatorShell {
 	shell := OperatorShell{AgentID: AgentSlotKey(taskID, SlotShell), TaskID: taskID, TmuxSession: AgentTmuxSession(taskID, SlotShell)}
 	if task, err := s.db.GetTask(ctx, taskID); err == nil {

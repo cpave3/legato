@@ -165,6 +165,8 @@ type taskWorkflowStartedMsg struct {
 
 // App is the root Bubbletea model.
 type App struct {
+	// shells opens the operator's own shell beside an agent; nil for none.
+	shells OperatorShells
 	// agentsOff is why agents cannot run here, with the fix (SetAgentsOff).
 	agentsOff string
 	// starterTask is the task setup made, which the board selects once it
@@ -427,6 +429,15 @@ type AppOptions struct {
 	Swarm  service.SwarmService
 	Macros []config.Macro
 	Review review.Service
+	// Shells opens the operator's own shell beside an agent ($); nil
+	// without tmux.
+	Shells OperatorShells
+}
+
+// OperatorShells opens the operator's own shell in the folder an agent
+// works in (service.OperatorShells, LEG-1112).
+type OperatorShells interface {
+	Open(ctx context.Context, agentID string, cols, rows int) (service.OperatorShell, bool, error)
 }
 
 // NewApp creates a new root application model.
@@ -454,6 +465,7 @@ func NewApp(opts AppOptions) App {
 		swarmSvc:     opts.Swarm,
 		macros:       opts.Macros,
 		hotkeys:      hotkey.DefaultRegistry(),
+		shells:       opts.Shells,
 	}
 	if opts.Review != nil {
 		app.SetReviewService(opts.Review)

@@ -1402,7 +1402,7 @@ func runTUI() int {
 	// Load workspaces for TUI
 	workspaces, _ := boardSvc.ListWorkspaces(context.Background())
 
-	app := tui.NewApp(tui.AppOptions{Board: boardSvc, Sync: syncSvc, Agents: agentSvc, PRs: prSvc, Reports: reportSvc, Icons: icons, Events: bus, Editor: editor, Workspaces: workspaces, Tmux: tmuxMgr, WorkDir: wd, Swarm: swarmSvc, Macros: cfg.Macros, Review: reviewSvc})
+	app := tui.NewApp(tui.AppOptions{Board: boardSvc, Sync: syncSvc, Agents: agentSvc, PRs: prSvc, Reports: reportSvc, Icons: icons, Events: bus, Editor: editor, Workspaces: workspaces, Tmux: tmuxMgr, WorkDir: wd, Swarm: swarmSvc, Macros: cfg.Macros, Review: reviewSvc, Shells: tuiOperatorShells(db, tmuxMgr)})
 	app.SetClaudeAccounts(cfg.ClaudeAccounts)
 	app.SetAgentsOff(agentsOff)
 	app.SetStarterTask(starterTask)

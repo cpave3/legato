@@ -112,6 +112,7 @@ In the TUI, press `?` to see these keys. The help shows only the keys that work 
 | `U` | Reload agent out of the sandbox, or back into it, resuming its conversation |
 | `A` | Resume every interrupted agent |
 | `enter/tab` | Attach to agent session |
+| `$` | Open your own shell in the agent's folder |
 | `m` | Send macro |
 | `g` | Set task group |
 | `M` | Open swarm agent actions |
