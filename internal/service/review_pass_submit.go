@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
@@ -633,12 +634,19 @@ func (s *ReviewPassService) layerPost(ctx context.Context, l ReviewLoop, loop *s
 			clean, summary = false, ReviewOutsideAuthor+"\n\n"+pass.Summary
 		}
 	}
+	// nothing: a clean pass that says nothing new of the pull request after
+	// an earlier approval, which only says so (LEG-1113).
+	var nothing *store.HandoffReviewPR
 	if clean {
 		event = ReviewApprove
 		// An approval that stands: the head has not moved and the pass
 		// says nothing new of it. No second approval.
 		if before, ok := previous[pr.Number]; ok && (before.Event == ReviewApprove || before.Event == ReviewKept) && before.HeadSHA == pr.HeadSHA &&
 			!saysAnything(pass.Pass, pr.Number, all) {
+			return layerPost{pr: pr, kept: true}, nil
+		}
+		var kept bool
+		if kept, nothing = s.nothingNew(ctx, l, pass, pr, all); kept {
 			return layerPost{pr: pr, kept: true}, nil
 		}
 	}
@@ -648,6 +656,11 @@ func (s *ReviewPassService) layerPost(ctx context.Context, l ReviewLoop, loop *s
 	}
 	layer := layerPost{pr: pr, post: ReviewPost{Repo: pr.Repo, Number: pr.Number, CommitID: pr.HeadSHA, Event: event, Summary: summary,
 		BodyLines: passBodyLines(*pass, pr.Number), Footer: footer, Marker: passReviewMarker(*pass, pr.Number)}}
+	if nothing != nil {
+		// The detail stays in Legato: the pass's summary is on its page.
+		layer.post.Summary = fmt.Sprintf("No new issues since pass %d.", nothing.Pass)
+		layer.post.BodyLines, layer.post.Footer = nil, ""
+	}
 	for _, f := range all {
 		switch {
 		case f.Pass == pass.Pass && f.PR == pr.Number:
@@ -662,6 +675,74 @@ func (s *ReviewPassService) layerPost(ctx context.Context, l ReviewLoop, loop *s
 		}
 	}
 	return layer, nil
+}
+
+// nothingNew is what a clean pass that found nothing new on a pull request
+// whose head moved makes of its earlier approval: kept while GitHub still
+// counts it, else that approval, for a new one that says only so. Neither
+// when the pass says something of it, or nothing approved it before.
+func (s *ReviewPassService) nothingNew(ctx context.Context, l ReviewLoop, pass *store.HandoffReviewPass, pr store.HandoffReviewPR,
+	all []store.HandoffReviewFinding) (bool, *store.HandoffReviewPR) {
+	if carriedPass(pass) || saysAnything(pass.Pass, pr.Number, all) {
+		return false, nil
+	}
+	earlier, ok := s.earlierApproval(ctx, l.TaskID, pass.Pass, pr.Number)
+	if !ok {
+		return false, nil
+	}
+	if s.approvalStands(ctx, l, pr, earlier) {
+		return true, nil
+	}
+	return false, &earlier
+}
+
+// earlierApproval is legato-reviews' newest APPROVE of a pull request
+// before a pass, through the passes that kept it: false when a pass since
+// commented instead, or none approved it.
+func (s *ReviewPassService) earlierApproval(ctx context.Context, taskID string, pass, number int) (store.HandoffReviewPR, bool) {
+	for p := pass - 1; p > 0; p-- {
+		pins, err := s.db.ListHandoffReviewPRs(ctx, taskID, p)
+		if err != nil {
+			return store.HandoffReviewPR{}, false
+		}
+		for _, pin := range pins {
+			if pin.Number != number {
+				continue
+			}
+			switch {
+			case pin.Event == ReviewApprove && pin.ReviewID != 0:
+				return pin, true
+			case pin.Event != ReviewKept:
+				return store.HandoffReviewPR{}, false
+			}
+		}
+	}
+	return store.HandoffReviewPR{}, false
+}
+
+// approvalStands says whether GitHub still counts an earlier approval of a
+// pull request at the head a pass reviewed: read now, at that head, the
+// approval among those that stand (not dismissed, as branch protection
+// dismisses stale approvals on a push), and no review required again or
+// changes requested. A read that fails says no: a new approval is posted
+// rather than leaving the pull request without one.
+func (s *ReviewPassService) approvalStands(ctx context.Context, l ReviewLoop, pr store.HandoffReviewPR, approval store.HandoffReviewPR) bool {
+	gh, ok := s.github(ctx, pr.Repo).(ReviewWatchGitHub)
+	if !ok || gh == nil {
+		return false
+	}
+	session := gh.WatchSession(pr.Repo)
+	defer session.Close()
+	layers, err := session.Watch(ctx, []int{pr.Number})
+	if err != nil || len(layers) != 1 {
+		if err != nil {
+			log.Printf("review passes: %s: reading whether #%d's approval stands: %v", l.TaskID, pr.Number, err)
+		}
+		return false
+	}
+	w := layers[0]
+	return w.HeadSHA == pr.HeadSHA && slices.Contains(w.ApprovalIDs, approval.ReviewID) && !slices.Contains(w.DismissedReviews, approval.ReviewID) &&
+		w.ReviewDecision != "REVIEW_REQUIRED" && w.ReviewDecision != "CHANGES_REQUESTED"
 }
 
 // posted records a layer's review, posted or found by its marker: its ID,

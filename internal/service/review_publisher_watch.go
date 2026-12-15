@@ -61,7 +61,9 @@ type PRWatch struct {
 	// RequiredApprovals how many the base's rulesets ask for, and
 	// RequiredChecks the checks they require (0 and none when they ask for
 	// none or the credential may not read them).
-	Approvals         []string
+	Approvals []string
+	// ApprovalIDs are the review IDs of the approvals that stand.
+	ApprovalIDs       []int64
 	RequiredApprovals int
 	RequiredChecks    []string
 }
@@ -72,7 +74,7 @@ type WatchCheck struct {
 	// Group is the workflow and event that run the check: two workflows may
 	// have a job of one name, and each stands for itself.
 	Group string
-	// State is CheckPending, CheckPassing or CheckFailing.
+	// State is CheckPending, CheckPassing, CheckFailing or CheckNotRun.
 	State string
 	// Conclusion is GitHub's: a check run's conclusion, a status's state;
 	// "" while a check run has not completed.
@@ -244,6 +246,9 @@ func readApprovals(w *PRWatch, pull github.Pull) {
 			continue
 		}
 		w.Approvals = append(w.Approvals, opinion.Commit.Oid)
+		if id, err := strconv.ParseInt(opinion.FullDatabaseID, 10, 64); err == nil {
+			w.ApprovalIDs = append(w.ApprovalIDs, id)
+		}
 		if login := pullAuthor(opinion.Author); login != "" && opinion.Commit.Oid == pull.HeadRefOid {
 			w.ApprovedBy = append(w.ApprovedBy, login)
 		}
@@ -285,8 +290,8 @@ func watchChecks(contexts []github.PullCheck) []WatchCheck {
 }
 
 // toWatchCheck is the check the steward keeps of a context: a check run is
-// pending until it completes with a conclusion, then passing (SUCCESS,
-// NEUTRAL, SKIPPED) or failing; a commit status takes its state. false for
+// pending until it completes with a conclusion, then as completedCheckState
+// says; a commit status takes its state. false for
 // a kind of context the watch does not know.
 func toWatchCheck(c github.PullCheck) (WatchCheck, bool) {
 	check := WatchCheck{Required: c.IsRequired}
@@ -302,12 +307,7 @@ func toWatchCheck(c github.PullCheck) (WatchCheck, bool) {
 		}
 		if c.Status == "COMPLETED" && c.Conclusion != nil {
 			check.Conclusion = *c.Conclusion
-			switch check.Conclusion {
-			case "SUCCESS", "NEUTRAL", "SKIPPED":
-				check.State = CheckPassing
-			default:
-				check.State = CheckFailing
-			}
+			check.State = completedCheckState(check.Conclusion)
 		}
 	case "StatusContext":
 		check.Name, check.URL, check.Conclusion = c.Context, c.TargetURL, c.State

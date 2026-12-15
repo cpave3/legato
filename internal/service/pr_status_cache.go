@@ -209,10 +209,12 @@ type PRStatusView struct {
 	// Tone is the verdict's: done, live, error, needs or muted.
 	Tone string `json:"tone"`
 	// Checks is the head's checks in one word (PRStatus.ChecksState).
-	Checks         string   `json:"checks,omitempty"`
-	Failing        []string `json:"failing,omitempty"`
-	Pending        []string `json:"pending,omitempty"`
-	OnBase         []string `json:"on_base,omitempty"`
+	Checks  string   `json:"checks,omitempty"`
+	Failing []string `json:"failing,omitempty"`
+	Pending []string `json:"pending,omitempty"`
+	OnBase  []string `json:"on_base,omitempty"`
+	// NotRun are the checks that did not run (CheckNotRun).
+	NotRun         []string `json:"not_run,omitempty"`
 	ReviewDecision string   `json:"review_decision,omitempty"`
 	ApprovedAtHead bool     `json:"approved_at_head,omitempty"`
 	MergeState     string   `json:"merge_state,omitempty"`
@@ -240,6 +242,7 @@ func (s PRStatus) View() PRStatusView {
 		return view // its checks and reviews are of another head
 	}
 	view.Checks, view.Failing, view.Pending, view.OnBase = s.ChecksState(), s.named(CheckFailing, false), s.named(CheckPending, false), s.named(CheckFailingOnBase, false)
+	view.NotRun = s.named(CheckNotRun, false)
 	view.ReviewDecision, view.ApprovedAtHead, view.MergeState, view.Head = s.ReviewDecision, s.ApprovedAtHead, s.MergeState, s.Head
 	return view
 }
@@ -263,7 +266,7 @@ func (v PRStatusView) CheckWord() string {
 		return "pass"
 	case CheckFailing:
 		return "fail"
-	case CheckPending, CheckCancelled:
+	case CheckPending, CheckCancelled, CheckNotRun:
 		return "pending"
 	}
 	return ""

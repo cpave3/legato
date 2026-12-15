@@ -23,29 +23,29 @@ func TestAnAnswerIsPostedOnceAcrossACrashBetweenItsPostAndItsMark(t *testing.T) 
 	r.answer(t, finding, service.AnswerFixed, "bounded the retries")
 	r.answer(t, nit, service.AnswerSkipped, "")
 
-	// GitHub takes both answers, but Legato never hears back.
-	r.worker.ReviewGitHub.LoseAnswers(2)
+	// GitHub takes the answer, but Legato never hears back. The nit had no
+	// thread: its answer is Legato's own and never posted (LEG-1113).
+	r.worker.ReviewGitHub.LoseAnswers(1)
 	r.tick()
-	if replies, comments := r.worker.ReviewGitHub.Replies(), r.worker.ReviewGitHub.Comments(); len(replies) != 1 || len(comments) != 1 {
+	if replies, comments := r.worker.ReviewGitHub.Replies(), r.worker.ReviewGitHub.Comments(); len(replies) != 1 || len(comments) != 0 {
 		t.Fatalf("replies %v, comments %v", replies, comments)
 	}
-	for _, id := range []string{finding, nit} {
-		if item, _ := r.worker.Store.GetHandoffReviewItem(context.Background(), r.card, id); item == nil || item.Posted {
-			t.Fatalf("%s marked posted with no answer from GitHub: %+v", id, item)
-		}
+	if item, _ := r.worker.Store.GetHandoffReviewItem(context.Background(), r.card, finding); item == nil || item.Posted {
+		t.Fatalf("marked posted with no answer from GitHub: %+v", item)
 	}
 
 	r.worker.Restart()
 	r.tick()
 	r.tick()
-	if replies, comments := r.worker.ReviewGitHub.Replies(), r.worker.ReviewGitHub.Comments(); len(replies) != 1 || len(comments) != 1 ||
+	if replies, comments := r.worker.ReviewGitHub.Replies(), r.worker.ReviewGitHub.Comments(); len(replies) != 1 || len(comments) != 0 ||
 		!strings.Contains(replies[0], "bounded the retries") {
 		t.Fatalf("after the restart: replies %v, comments %v", replies, comments)
 	}
-	for _, id := range []string{finding, nit} {
-		if item, _ := r.worker.Store.GetHandoffReviewItem(context.Background(), r.card, id); item == nil || !item.Posted {
-			t.Fatalf("%s not marked posted after the restart: %+v", id, item)
-		}
+	if item, _ := r.worker.Store.GetHandoffReviewItem(context.Background(), r.card, finding); item == nil || !item.Posted {
+		t.Fatalf("not marked posted after the restart: %+v", item)
+	}
+	if item, _ := r.worker.Store.GetHandoffReviewItem(context.Background(), r.card, nit); item == nil || item.Posted {
+		t.Fatalf("the nit's answer went to GitHub: %+v", item)
 	}
 }
 

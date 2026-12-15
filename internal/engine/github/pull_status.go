@@ -104,9 +104,11 @@ type PullAuthor struct {
 // CanPush says the reviewer may write to the repository, so that branch
 // protection counts the review.
 type PullOpinion struct {
-	State   string      `json:"state"`
-	CanPush bool        `json:"authorCanPushToRepository"`
-	Commit  *PullCommit `json:"commit"`
+	// FullDatabaseID is the review's ID, as REST names it.
+	FullDatabaseID string      `json:"fullDatabaseId"`
+	State          string      `json:"state"`
+	CanPush        bool        `json:"authorCanPushToRepository"`
+	Commit         *PullCommit `json:"commit"`
 	// Author is nil for an account that is gone.
 	Author *PullAuthor `json:"author"`
 }
@@ -206,7 +208,7 @@ func pullsQuery(n, asks int) string {
 		fields = append(fields, fmt.Sprintf(`p%d: pullRequest(number: $%s) { number title url state isDraft headRefOid headRefName baseRefName
 mergeable mergeStateStatus reviewDecision updatedAt mergedAt mergeCommit { oid } author { __typename login } %s
 reviews(last: 50, states: [DISMISSED]) { nodes { fullDatabaseId } }
-latestOpinionatedReviews(first: 50) { nodes { state authorCanPushToRepository author { __typename login } commit { oid } } }
+latestOpinionatedReviews(first: 50) { nodes { fullDatabaseId state authorCanPushToRepository author { __typename login } commit { oid } } }
 baseRef { %s target { ... on Commit { history(first: %d) { nodes { statusCheckRollup { contexts(first: 100) { nodes { %s } } } } } } } }
 commits(last: 1) { nodes { commit { oid statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage endCursor }
 nodes { %s } } } } } } }`, i, number, merges, ruleset, baseHistoryDepth, baseCheckFields, fmt.Sprintf(checkFields, number)))

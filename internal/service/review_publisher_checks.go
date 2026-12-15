@@ -14,7 +14,25 @@ const (
 	CheckPending = "pending"
 	CheckPassing = "passing"
 	CheckFailing = "failing"
+	// CheckNotRun is a check run that completed without running: GitHub
+	// held its workflow (action_required, as for a branch that conflicts
+	// with its base or a workflow waiting for approval) or marked it stale.
+	// It neither passes nor fails, and never makes a check item (LEG-1113).
+	CheckNotRun = "not_run"
 )
+
+// completedCheckState is the state of a check run that completed with a
+// conclusion, in REST's or GraphQL's spelling: passing (success, neutral,
+// skipped), not run (action_required, stale), else failing.
+func completedCheckState(conclusion string) string {
+	switch strings.ToLower(conclusion) {
+	case "success", "neutral", "skipped":
+		return CheckPassing
+	case "action_required", "stale":
+		return CheckNotRun
+	}
+	return CheckFailing
+}
 
 // CheckResult is one counted check on a pull request's head.
 type CheckResult struct {
@@ -122,8 +140,7 @@ type checkRun struct {
 
 // commitChecks are the check runs and commit statuses of a commit (or a
 // branch's head), as checks, with the runs by ID: a run is pending until it
-// completes, then passing (success, neutral, skipped) or failing; a status
-// takes its state.
+// completes, then as completedCheckState says; a status takes its state.
 func (p *ReviewPublisher) commitChecks(ctx context.Context, call *githubCall, repo, ref string) ([]WatchCheck, map[int64]checkRun, error) {
 	var runs struct {
 		CheckRuns []checkRun `json:"check_runs"`
@@ -151,12 +168,7 @@ func (p *ReviewPublisher) commitChecks(ctx context.Context, call *githubCall, re
 		c := WatchCheck{Name: run.Name, URL: run.HTMLURL, RunID: run.ID, SuiteID: run.CheckSuite.ID, State: CheckPending}
 		if run.Status == "completed" {
 			c.Conclusion = run.Conclusion
-			switch run.Conclusion {
-			case "success", "neutral", "skipped":
-				c.State = CheckPassing
-			default:
-				c.State = CheckFailing
-			}
+			c.State = completedCheckState(run.Conclusion)
 		}
 		checks = append(checks, c)
 	}

@@ -65,8 +65,8 @@ func (r reviewRun) reviewAgain(t *testing.T, view *store.WorkflowRunView) string
 	return brief
 }
 
-// readyAt requires #12 marked ready once, after an APPROVE at head, with no
-// step ever paused.
+// readyAt requires #12 marked ready once, approved at head (pass 1's
+// APPROVE kept, as it stands on GitHub), with no step ever paused.
 func (r reviewRun) readyAt(t *testing.T, view *store.WorkflowRunView, head string) {
 	t.Helper()
 	view = r.show(t, view.Run.ID)
@@ -75,10 +75,10 @@ func (r reviewRun) readyAt(t *testing.T, view *store.WorkflowRunView, head strin
 			t.Fatalf("%s %s: %s", a.Path, a.Status, a.Error)
 		}
 	}
-	posted := r.worker.ReviewGitHub.Posted()
-	if len(posted) != 2 || posted[1].Event != service.ReviewApprove || posted[1].CommitID != head {
-		t.Fatalf("posted %+v; want pass 2's APPROVE at %s", posted, head)
+	if posted := r.worker.ReviewGitHub.Posted(); len(posted) != 1 {
+		t.Fatalf("posted %+v; want pass 1's APPROVE kept", posted)
 	}
+	approvedAt(t, r.worker, view.Run.TaskID, 12, head)
 	if got := r.worker.ReviewGitHub.Readied(); len(got) != 1 || got[0] != 12 {
 		t.Fatalf("readied %v; %s", got, stepStates(view))
 	}

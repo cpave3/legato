@@ -42,10 +42,7 @@ func (r reviewRun) reenterClean(t *testing.T, task, head string) {
 	r.submit(t, task, service.ReviewSubmission{Summary: "Still right."})
 	r.tick()
 	r.tick()
-	posted := r.worker.ReviewGitHub.Posted()
-	if last := posted[len(posted)-1]; last.Event != service.ReviewApprove || last.CommitID != head {
-		t.Fatalf("posted %+v; want an APPROVE at %s", last, head)
-	}
+	approvedAt(t, r.worker, task, 12, head)
 }
 
 func TestTheSixthReEntryMakesTheStewardStuckAndWatchAgainAllowsExactlyOneMore(t *testing.T) {

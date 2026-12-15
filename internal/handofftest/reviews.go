@@ -1402,6 +1402,9 @@ func (s *fakeWatchSession) Watch(_ context.Context, numbers []int) ([]service.PR
 				w.DismissedReviews = append(w.DismissedReviews, int64(i+1))
 			}
 		}
+		if head, id := f.standingApproval(n); id != 0 {
+			w.Approvals, w.ApprovalIDs = []string{head}, []int64{id}
+		}
 		if base, ok := f.baseChecks[pr.Base]; ok {
 			var history []service.WatchCheck
 			for _, c := range base {
@@ -1427,6 +1430,22 @@ func (s *fakeWatchSession) Watch(_ context.Context, numbers []int) ([]service.PR
 		out = append(out, w)
 	}
 	return out, nil
+}
+
+// standingApproval is the head and ID of legato-reviews' latest approval of
+// a pull request, unless it was dismissed. Call with f.mu held.
+func (f *FakeReviewGitHub) standingApproval(number int) (string, int64) {
+	for i := len(f.posted) - 1; i >= 0; i-- {
+		post := f.posted[i]
+		if post.Number != number || post.Event != service.ReviewApprove {
+			continue
+		}
+		if f.dismissed[int64(i+1)] {
+			return "", 0
+		}
+		return post.CommitID, int64(i + 1)
+	}
+	return "", 0
 }
 
 func (s *fakeWatchSession) PollComments(ctx context.Context, number int, pages service.PollPages) (service.CommentPoll, error) {

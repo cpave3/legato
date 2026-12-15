@@ -16,10 +16,12 @@ export interface PullStatus {
   reasons?: { kind: PullState; text: string }[]
   // Worth knowing, and holding nothing up: "Also failing on main: docs".
   notes?: string[]
-  checks?: "passing" | "failing" | "pending" | "cancelled"
+  checks?: "passing" | "failing" | "pending" | "cancelled" | "not_run"
   failing?: string[]
   pending?: string[]
   on_base?: string[]
+  // Checks GitHub held without running them (action_required, stale).
+  not_run?: string[]
   review_decision?: string
   approved_at_head?: boolean
   merge_state?: string

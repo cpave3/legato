@@ -47,7 +47,7 @@ const (
 const CheckCancelled = "cancelled"
 
 // PRCheck is one check of a pull request's head: CheckPassing, CheckFailing,
-// CheckFailingOnBase, CheckPending or CheckCancelled.
+// CheckFailingOnBase, CheckPending, CheckCancelled or CheckNotRun.
 type PRCheck struct {
 	Name     string `json:"name"`
 	State    string `json:"state"`
@@ -164,7 +164,8 @@ func (s PRStatus) named(state string, required bool) []string {
 }
 
 // ChecksState is the head's checks in one word: CheckFailing, CheckPending,
-// CheckCancelled (one that is required), CheckPassing, or "" with none.
+// CheckCancelled (one that is required), CheckNotRun (one that did not
+// run), CheckPassing, or "" with none.
 func (s PRStatus) ChecksState() string {
 	switch {
 	case len(s.named(CheckFailing, false)) > 0:
@@ -173,6 +174,8 @@ func (s PRStatus) ChecksState() string {
 		return CheckPending
 	case len(s.named(CheckCancelled, true)) > 0:
 		return CheckCancelled
+	case len(s.named(CheckNotRun, false)) > 0:
+		return CheckNotRun
 	case len(s.Checks) > 0:
 		return CheckPassing
 	}
@@ -267,7 +270,7 @@ func (s PRStatus) reasons() []PRReason {
 	if s.Draft {
 		add(PRDraft, "Draft")
 	}
-	if s.Mergeable == githubConflicting || s.MergeState == "DIRTY" {
+	if s.conflicts() {
 		add(PRConflicts, "Conflicts")
 	}
 	if names := s.named(CheckFailing, false); len(names) > 0 {
@@ -281,6 +284,9 @@ func (s PRStatus) reasons() []PRReason {
 	}
 	if names := s.named(CheckPending, false); len(names) > 0 {
 		add(PRRunning, "Checks running ("+someNames(names)+")")
+	}
+	if names := s.named(CheckNotRun, true); len(names) > 0 && !s.conflicts() {
+		add(PRBlocked, "Required check did not run: "+someNames(names)+" ("+s.whyNotRun()+")")
 	}
 	if !s.Draft && s.needsReview() {
 		add(PRNeedsReview, "Blocked: needs a required review")
@@ -308,6 +314,38 @@ func (s PRStatus) reasons() []PRReason {
 	return out
 }
 
+// conflicts says the branch conflicts with its base.
+func (s PRStatus) conflicts() bool {
+	return s.Mergeable == githubConflicting || s.MergeState == "DIRTY"
+}
+
+// whyNotRun says why a head's checks did not run, as far as a read tells:
+// GitHub holds a pull request's workflows while it conflicts with its base;
+// otherwise a workflow waits for approval to run, or GitHub marked a run
+// stale (LEG-1113).
+func (s PRStatus) whyNotRun() string {
+	if s.conflicts() {
+		return "GitHub held them while the branch conflicts with " + firstNonEmpty(s.BaseBranch, "its base")
+	}
+	return "GitHub held them: a workflow waits for approval, or they are stale"
+}
+
+// notRunNote says once which checks did not run and why (LEG-1113): a
+// required one is a reason instead, unless the conflict is the reason. ""
+// when every check ran.
+func (s PRStatus) notRunNote() string {
+	var names []string
+	for _, c := range s.Checks {
+		if c.State == CheckNotRun && (!c.Required || s.conflicts()) {
+			names = append(names, c.Name)
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return "Checks did not run: " + someNames(names) + " (" + s.whyNotRun() + ")"
+}
+
 // needsReview says branch protection asks for a review the pull request
 // does not have. GitHub's decision may be empty while a ruleset asks for an
 // approval that those given do not satisfy (#2202).
@@ -319,7 +357,7 @@ func (s PRStatus) needsReview() bool {
 // blockExplained says whether another reason is why GitHub says BLOCKED.
 func (s PRStatus) blockExplained() bool {
 	return s.needsReview() || s.ReviewDecision == "CHANGES_REQUESTED" ||
-		len(s.named(CheckFailing, true))+len(s.named(CheckPending, true))+len(s.named(CheckCancelled, true)) > 0
+		len(s.named(CheckFailing, true))+len(s.named(CheckPending, true))+len(s.named(CheckCancelled, true))+len(s.named(CheckNotRun, true)) > 0
 }
 
 // unsettledMerge says GitHub has yet to say whether it merges.
@@ -333,6 +371,9 @@ func (s PRStatus) notes() []string {
 	var out []string
 	if names := s.named(CheckFailingOnBase, false); len(names) > 0 {
 		out = append(out, fmt.Sprintf("Also failing on %s: %s", firstNonEmpty(s.BaseBranch, "its base"), someNames(names)))
+	}
+	if note := s.notRunNote(); note != "" {
+		out = append(out, note)
 	}
 	var dropped []string
 	for _, c := range s.Checks {

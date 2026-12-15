@@ -57,7 +57,9 @@ func (r reviewRun) reenterWithFailingBottom(t *testing.T, view *store.WorkflowRu
 	r.tick()
 	r.submit(t, view.Run.TaskID, service.ReviewSubmission{Summary: "#21 is unchanged."})
 	r.settle()
-	if got := postedEvents(r.worker.ReviewGitHub.Posted()); strings.Join(got, " ") != "#21 APPROVE #22 APPROVE #21 COMMENT #22 APPROVE" {
+	// #22's pass 1 APPROVE still stands on GitHub, so pass 2, which found
+	// nothing new in it, keeps it (LEG-1113).
+	if got := postedEvents(r.worker.ReviewGitHub.Posted()); strings.Join(got, " ") != "#21 APPROVE #22 APPROVE #21 COMMENT" {
 		t.Fatalf("posted %v", got)
 	}
 }
