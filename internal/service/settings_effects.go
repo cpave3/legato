@@ -48,6 +48,7 @@ type EntryApplier func(ctx context.Context, effective *config.Config, by string)
 
 // SetEntryApplier makes f apply each saved change of list, in place of the
 // list's mode.
+// codeeval-ignore duplication: a three-line setter under the service lock; nothing to share with a test fake.
 func (s *SettingsService) SetEntryApplier(list string, f EntryApplier) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

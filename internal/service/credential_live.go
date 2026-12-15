@@ -95,32 +95,36 @@ func (b *CredentialBroker) Apply(ctx context.Context, list []config.CredentialCo
 	if err != nil {
 		return nil, err
 	}
-	var effects []SettingEffect
-	if old != nil {
-		effects = credentialEffects(old, next, b.startChannels)
-		for _, e := range effects {
-			if e.Applies == AppliesRestart && e.Change == ChangeChanged {
-				// The profile waits for a restart: keep the credential
-				// as it runs, but remember the new configuration.
-				keep := old.byName[e.Name]
-				next.byName[e.Name] = keep
-			}
-		}
-		// A credential whose configuration did not change keeps its
-		// entry, with the tokens its issuer has cached.
-		for name, c := range next.configs {
-			if was, ok := old.configs[name]; ok && reflect.DeepEqual(was, c) {
-				next.byName[name] = old.byName[name]
-			}
-		}
+	if old == nil {
+		b.configured.Store(next)
+		return nil, nil
 	}
+	effects := credentialEffects(old, next, b.startChannels)
+	keepRunning(old, next, effects)
 	b.configured.Store(next)
-	if b.db != nil && old != nil {
+	if b.db != nil {
 		for _, e := range effects {
 			b.endDisallowedGrants(ctx, e, by)
 		}
 	}
 	return effects, nil
+}
+
+// keepRunning puts old's entries into next where what runs stays: a
+// credential whose profile waits for a restart (its new configuration is
+// remembered), and one whose configuration did not change, which keeps
+// the tokens its issuer has cached.
+func keepRunning(old, next *credentialSet, effects []SettingEffect) {
+	for _, e := range effects {
+		if e.Applies == AppliesRestart && e.Change == ChangeChanged {
+			next.byName[e.Name] = old.byName[e.Name]
+		}
+	}
+	for name, c := range next.configs {
+		if was, ok := old.configs[name]; ok && reflect.DeepEqual(was, c) {
+			next.byName[name] = old.byName[name]
+		}
+	}
 }
 
 // sameConfigs reports whether a list holds exactly the configurations a
@@ -146,44 +150,9 @@ func (b *CredentialBroker) buildSet(profiles map[string]CredentialProfile, list 
 		if _, dup := set.byName[c.Name]; dup {
 			return nil, fmt.Errorf("credentials %q: two credentials have this name", c.Name)
 		}
-		profile, ok := profiles[c.Profile]
-		if !ok {
-			return nil, fmt.Errorf("credentials %q: no profile %q", c.Name, c.Profile)
-		}
-		ref, err := credential.ParseRef(c.Secret)
+		bc, err := b.buildCredential(profiles, c)
 		if err != nil {
 			return nil, fmt.Errorf("credentials %q: %w", c.Name, err)
-		}
-		if ref.Scheme == "legato" && isMCPOAuthRecord(ref.Path) {
-			return nil, fmt.Errorf("credentials %q: %s is an MCP OAuth record that only Legato uses; agents reach MCP servers through the broker", c.Name, ref)
-		}
-		if c.Type != "" && !listHas(profile.Accepts, c.Type) {
-			return nil, fmt.Errorf("credentials %q: profile %s does not take secrets of type %s", c.Name, profile.Name, c.Type)
-		}
-		rules := c.Policy
-		if len(rules) == 0 {
-			rules = profile.Policy
-		}
-		bc := brokerCredential{config: c, ref: ref, profile: profile, rules: expandRepositories(rules, c.Settings.Repositories), issuer: credential.StaticIssuer{}}
-		if profile.Issuer == "jwt-exchange" {
-			bc.jwt = &credential.JWTExchange{Template: *profile.JWTExchange, Settings: map[string]string{"client_id": c.Settings.ClientID}, Client: b.httpClient, Now: b.now}
-			bc.issuer = bc.jwt
-		}
-		if listHas(profile.Channels, ChannelHTTPProxy) {
-			if err := bc.proxySettings(b.jira); err != nil {
-				return nil, fmt.Errorf("credentials %q: %w", c.Name, err)
-			}
-		} else if upstream := firstNonEmpty(c.Settings.Upstream, profile.Upstream); upstream != "" {
-			// A credential Legato uses itself (the reviewer App) still
-			// has an API to call.
-			u, err := url.Parse(upstream)
-			if err != nil || u.Scheme != "https" || u.Host == "" {
-				return nil, fmt.Errorf("credentials %q: upstream %q: want an https address", c.Name, upstream)
-			}
-			bc.upstream = u
-		}
-		if listHas(profile.Channels, ChannelSSHAgent) && c.Type != "" && c.Type != credential.TypeKeyPair {
-			return nil, fmt.Errorf("credentials %q: profile ssh takes a keypair secret", c.Name)
 		}
 		set.byName[c.Name] = bc
 		set.configs[c.Name] = c
@@ -191,6 +160,70 @@ func (b *CredentialBroker) buildSet(profiles map[string]CredentialProfile, list 
 	}
 	sort.Strings(set.names)
 	return set, nil
+}
+
+// buildCredential checks one configured credential against its profile
+// and builds it.
+func (b *CredentialBroker) buildCredential(profiles map[string]CredentialProfile, c config.CredentialConfig) (brokerCredential, error) {
+	profile, ok := profiles[c.Profile]
+	if !ok {
+		return brokerCredential{}, fmt.Errorf("no profile %q", c.Profile)
+	}
+	ref, err := checkCredentialSecret(profile, c)
+	if err != nil {
+		return brokerCredential{}, err
+	}
+	rules := c.Policy
+	if len(rules) == 0 {
+		rules = profile.Policy
+	}
+	bc := brokerCredential{config: c, ref: ref, profile: profile, rules: expandRepositories(rules, c.Settings.Repositories), issuer: credential.StaticIssuer{}}
+	if profile.Issuer == "jwt-exchange" {
+		bc.jwt = &credential.JWTExchange{Template: *profile.JWTExchange, Settings: map[string]string{"client_id": c.Settings.ClientID}, Client: b.httpClient, Now: b.now}
+		bc.issuer = bc.jwt
+	}
+	if err := b.credentialUpstream(&bc); err != nil {
+		return brokerCredential{}, err
+	}
+	return bc, nil
+}
+
+// checkCredentialSecret reads a credential's secret reference and checks
+// its type against the profile.
+func checkCredentialSecret(profile CredentialProfile, c config.CredentialConfig) (credential.Ref, error) {
+	ref, err := credential.ParseRef(c.Secret)
+	if err != nil {
+		return ref, err
+	}
+	if ref.Scheme == "legato" && isMCPOAuthRecord(ref.Path) {
+		return ref, fmt.Errorf("%s is an MCP OAuth record that only Legato uses; agents reach MCP servers through the broker", ref)
+	}
+	if c.Type != "" && !listHas(profile.Accepts, c.Type) {
+		return ref, fmt.Errorf("profile %s does not take secrets of type %s", profile.Name, c.Type)
+	}
+	if listHas(profile.Channels, ChannelSSHAgent) && c.Type != "" && c.Type != credential.TypeKeyPair {
+		return ref, fmt.Errorf("profile ssh takes a keypair secret")
+	}
+	return ref, nil
+}
+
+// credentialUpstream sets where a credential's requests go: the proxy's
+// settings, or for a credential Legato uses itself (the reviewer App) the
+// API it calls.
+func (b *CredentialBroker) credentialUpstream(bc *brokerCredential) error {
+	if listHas(bc.profile.Channels, ChannelHTTPProxy) {
+		return bc.proxySettings(b.jira)
+	}
+	upstream := firstNonEmpty(bc.config.Settings.Upstream, bc.profile.Upstream)
+	if upstream == "" {
+		return nil
+	}
+	u, err := url.Parse(upstream)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return fmt.Errorf("upstream %q: want an https address", upstream)
+	}
+	bc.upstream = u
+	return nil
 }
 
 // channelsOf are the channels a set's credentials use.
@@ -286,6 +319,7 @@ func (b *CredentialBroker) endDisallowedGrants(ctx context.Context, e SettingEff
 		return
 	}
 	c, known := b.configured.Load().byName[e.Name]
+	removed := !known || e.Change == ChangeRemoved
 	for _, g := range grants {
 		if g.Credential != e.Name {
 			continue
@@ -293,30 +327,37 @@ func (b *CredentialBroker) endDisallowedGrants(ctx context.Context, e SettingEff
 		var ops, resources []string
 		_ = json.Unmarshal([]byte(g.OperationsJSON), &ops)
 		_ = json.Unmarshal([]byte(g.ResourcesJSON), &resources)
-		reason := ""
-		if !known || e.Change == ChangeRemoved {
-			reason = "the credential was removed"
-		} else {
-			for _, p := range pairs(ops, resources) {
-				r := ruleFor(c, p)
-				if r == nil || r.Approve == "deny" {
-					reason = fmt.Sprintf("its rules no longer allow %s on %s", p.operation, orAll(p.resource))
-					break
-				}
-			}
+		if reason := disallowedBecause(c, removed, ops, resources); reason != "" {
+			b.endGrant(ctx, g, ops, resources, by, reason)
 		}
-		if reason == "" {
-			continue
-		}
-		if err := b.db.EndCredentialGrant(ctx, g.ID); err != nil {
-			if err != store.ErrNotFound {
-				log.Printf("credentials: ending grant %s: %v", g.ID, err)
-			}
-			continue
-		}
-		b.audit(ctx, g.TaskID, g.ExecutionID, store.CredentialAuditEntry{Event: "revoke", Credential: g.Credential, Operation: strings.Join(ops, ","),
-			Resource: strings.Join(resources, " "), ApprovalID: g.ApprovalID, DecidedBy: by, Detail: "settings changed: " + reason})
 	}
+}
+
+// disallowedBecause is why a grant of ops on resources no longer stands,
+// "" while c's rules still allow it.
+func disallowedBecause(c brokerCredential, removed bool, ops, resources []string) string {
+	if removed {
+		return "the credential was removed"
+	}
+	for _, p := range pairs(ops, resources) {
+		if r := ruleFor(c, p); r == nil || r.Approve == "deny" {
+			return fmt.Sprintf("its rules no longer allow %s on %s", p.operation, orAll(p.resource))
+		}
+	}
+	return ""
+}
+
+// endGrant ends a standing grant a settings change no longer allows, and
+// audits it.
+func (b *CredentialBroker) endGrant(ctx context.Context, g store.CredentialGrant, ops, resources []string, by, reason string) {
+	if err := b.db.EndCredentialGrant(ctx, g.ID); err != nil {
+		if err != store.ErrNotFound {
+			log.Printf("credentials: ending grant %s: %v", g.ID, err)
+		}
+		return
+	}
+	b.audit(ctx, g.TaskID, g.ExecutionID, store.CredentialAuditEntry{Event: "revoke", Credential: g.Credential, Operation: strings.Join(ops, ","),
+		Resource: strings.Join(resources, " "), ApprovalID: g.ApprovalID, DecidedBy: by, Detail: "settings changed: " + reason})
 }
 
 // ruleFor is the most specific rule that matches a use, its limits aside:
