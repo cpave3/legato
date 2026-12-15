@@ -131,6 +131,7 @@ func (w ConfigFileWatcher) Check(ctx context.Context) []SettingEffect {
 	}
 	w.Settings.setFileProblem("")
 	effects := w.Settings.ApplyAll(ctx, "config.yaml")
+	w.Settings.record(ctx, append([]SettingEffect{{Setting: "config.yaml", Change: ChangeChanged, Applies: AppliesNow, Detail: "edited; applied"}}, effects...), "config.yaml")
 	log.Printf("settings: config.yaml changed; applied %d change(s)", len(effects))
 	if w.Changed != nil {
 		w.Changed()
@@ -140,7 +141,9 @@ func (w ConfigFileWatcher) Check(ctx context.Context) []SettingEffect {
 
 func (w ConfigFileWatcher) refuse(err error) []SettingEffect {
 	log.Printf("settings: config.yaml is not used as it is now: %v", err)
-	w.Settings.setFileProblem(err.Error())
+	if w.Settings.setFileProblem(err.Error()) {
+		w.Settings.record(context.Background(), []SettingEffect{{Setting: "config.yaml", Change: ChangeChanged, Applies: AppliesRestart, Detail: "edited; not used: " + err.Error()}}, "config.yaml")
+	}
 	if w.Changed != nil {
 		w.Changed()
 	}

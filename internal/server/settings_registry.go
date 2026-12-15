@@ -115,19 +115,23 @@ func (s *Server) configSettingHandler() http.HandlerFunc {
 		s.writeJSON(w, http.StatusOK, struct {
 			service.SettingValue
 			Effects []service.SettingEffect `json:"effects"`
-		}{value, []service.SettingEffect{s.settingEffect(value)}})
+		}{value, []service.SettingEffect{s.settingEffect(r.Context(), value, r.Method == http.MethodDelete)}})
 	}
 }
 
 // settingEffect is what a saved setting does, as the settings service
-// says, else by its mode.
-func (s *Server) settingEffect(v service.SettingValue) service.SettingEffect {
-	if e, ok := s.settingsRegistry.(interface {
-		ChangeEffect(service.SettingValue) service.SettingEffect
-	}); ok {
-		return e.ChangeEffect(v)
+// says (keeping its audit row), else by its mode.
+func (s *Server) settingEffect(ctx context.Context, v service.SettingValue, reset bool) service.SettingEffect {
+	change := service.ChangeChanged
+	if reset {
+		change = service.ChangeRemoved
 	}
-	return service.ModeEffect(v.Key, "", service.ChangeChanged, v.Mode)
+	if e, ok := s.settingsRegistry.(interface {
+		AppliedSetting(context.Context, service.SettingValue, string, string) service.SettingEffect
+	}); ok {
+		return e.AppliedSetting(ctx, v, change, "web")
+	}
+	return service.ModeEffect(v.Key, "", change, v.Mode)
 }
 
 // broadcastSettingsChanged tells every web UI that settings changed.

@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"log"
+	"strings"
 
 	"github.com/cpave3/legato/config"
+	"github.com/cpave3/legato/internal/engine/store"
 )
 
 // How a saved settings change applies (LEG-1106). Every save result names,
@@ -82,7 +84,9 @@ func (s *SettingsService) SaveEntry(ctx context.Context, list, name string, raw 
 	if err := s.SetEntry(ctx, list, name, raw, by); err != nil {
 		return nil, err
 	}
-	return s.entryEffects(ctx, list, name, ChangeChanged, by), nil
+	effects := s.entryEffects(ctx, list, name, ChangeChanged, by)
+	s.record(ctx, effects, by)
+	return effects, nil
 }
 
 // RemoveEntry is DeleteEntry, and says what the change did.
@@ -90,7 +94,9 @@ func (s *SettingsService) RemoveEntry(ctx context.Context, list, name, by string
 	if err := s.DeleteEntry(ctx, list, name); err != nil {
 		return nil, err
 	}
-	return s.entryEffects(ctx, list, name, ChangeRemoved, by), nil
+	effects := s.entryEffects(ctx, list, name, ChangeRemoved, by)
+	s.record(ctx, effects, by)
+	return effects, nil
 }
 
 // entryEffects applies a saved change of a list where an applier does,
@@ -189,5 +195,28 @@ func (s *SettingsService) ChangeEffect(v SettingValue) SettingEffect {
 	if v.Mode == config.ModeRestart && known && !v.PendingRestart {
 		e.Applies, e.Detail = AppliesNow, "it is back to the value Legato runs with"
 	}
+	return e
+}
+
+// record keeps an audit row for each applied change (LEG-1106). A failure
+// to keep it is logged: the change has been applied.
+func (s *SettingsService) record(ctx context.Context, effects []SettingEffect, by string) {
+	rows := make([]store.SettingChangeRow, 0, len(effects))
+	for _, e := range effects {
+		rows = append(rows, store.SettingChangeRow{Setting: e.Setting, Name: e.Name, Change: e.Change,
+			Fields: strings.Join(e.Fields, ","), Applies: e.Applies, Detail: e.Detail, ChangedBy: by})
+	}
+	if err := s.db.RecordSettingChanges(ctx, rows); err != nil {
+		// codeeval-ignore silent-catch: the change is applied; only its audit row is lost, and the log says so.
+		log.Printf("settings: keeping the audit of %d change(s): %v", len(rows), err)
+	}
+}
+
+// AppliedSetting is ChangeEffect for a registry setting just saved, with
+// its audit row kept.
+func (s *SettingsService) AppliedSetting(ctx context.Context, v SettingValue, change, by string) SettingEffect {
+	e := s.ChangeEffect(v)
+	e.Change = change
+	s.record(ctx, []SettingEffect{e}, by)
 	return e
 }

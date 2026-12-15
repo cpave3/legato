@@ -306,6 +306,10 @@ Migration 097 adds `agent_sessions.native_off`: set by **Downgrade to tmux** (`K
 
 Migration 101 adds `tasks.kind` (`""`, or `reeve` for a Reeve session's hidden task) and `reeve_sessions` (one row per session: state, agent tool, model, launch arguments, the API token and its hash, `active_at`). Migration 167 adds `reeve_sessions.tier`, the tier a session launched with from the usage profile, which a resume launches with again. See [The Reeve](reeve.md).
 
+### Settings changes
+
+`settings_changes` (LEG-1106, migration `20261215T045330_settings_changes`) is the audit of every settings change Legato applied, one row per change: `at`, `setting` (a registry key, a list's key, or `config.yaml` for an edit of the file), `name` (a list entry's), `change` (`added`, `changed`, `removed`), `fields` (comma-separated, a credential's changed fields), `applies` (`now`, `new_sessions`, `restart`), `detail` (why), `changed_by` (`web`, `reeve`, `config.yaml`, ...). Never a value: a value may name or hold a secret. `RecordSettingChanges` (one transaction), `ListSettingChanges` (newest first). `SettingsService.record` writes it from `SaveEntry`, `RemoveEntry`, `AppliedSetting` (the registry route) and the config.yaml watcher. A credential's change is also in `credential_audit` (event `settings`). See [Settings](settings.md) § Changes while Legato runs
+
 ### Directory presets
 
 Migration 067 adds `directory_presets`: the directories the person saved from a spawn dialog (`path`, the identity and absolute; `name`; `created_at`). Saving a path again renames it and keeps its place. The spawn dialogs list them after the `repositories` of the configuration, through `service.DirectoryService`; a saved directory that the configuration also names is listed once, as the configured one.
