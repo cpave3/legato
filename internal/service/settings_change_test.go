@@ -54,17 +54,22 @@ func TestPlanChangeSendsWhatConfigYAMLPinsToAConfigEdit(t *testing.T) {
 	t.Parallel()
 	s := newLookupFixture(t, lookupConfig+"usage:\n  profiles:\n    - name: Pinned\n      agent: codex\n")
 	ctx := context.Background()
-	for _, tc := range []struct{ ref, value, key string }{
-		{"review_passes.reviewer.agent", `"codex"`, "review_passes.reviewer.agent"},
-		{"usage.profiles/Pinned", `{"agent":"chimera"}`, "usage.profiles[name=Pinned]"},
-		{"usage.profiles/Pinned.reviewer", `{"agent":"chimera"}`, "usage.profiles[name=Pinned].reviewer"},
-		{"web.port", `"4000"`, "web.port"},
+	// A restart is offered only for a key read at start: usage profiles
+	// apply while Legato runs (LEG-1106).
+	for _, tc := range []struct {
+		ref, value, key string
+		restart         bool
+	}{
+		{"review_passes.reviewer.agent", `"codex"`, "review_passes.reviewer.agent", true},
+		{"usage.profiles/Pinned", `{"agent":"chimera"}`, "usage.profiles[name=Pinned]", false},
+		{"usage.profiles/Pinned.reviewer", `{"agent":"chimera"}`, "usage.profiles[name=Pinned].reviewer", false},
+		{"web.port", `"4000"`, "web.port", true},
 	} {
 		plan, err := s.PlanChange(ctx, tc.ref, json.RawMessage(tc.value), SettingActionSet)
 		if err != nil {
 			t.Fatalf("%s: %v", tc.ref, err)
 		}
-		if !plan.ConfigEdit || plan.Why == "" || plan.Calls[0].Kind != CallConfigEdit || plan.Calls[0].Edits[0].Key != tc.key || plan.Calls[len(plan.Calls)-1].Kind != CallRestart {
+		if !plan.ConfigEdit || plan.Why == "" || plan.Calls[0].Kind != CallConfigEdit || plan.Calls[0].Edits[0].Key != tc.key || (plan.Calls[len(plan.Calls)-1].Kind == CallRestart) != tc.restart {
 			t.Fatalf("%s: %+v", tc.ref, plan)
 		}
 	}
@@ -129,7 +134,8 @@ func TestPlanChangeDeletesAPinnedEntryOnlyWhereTheEditKeepsIt(t *testing.T) {
 	s := newLookupFixture(t, "usage:\n  profiles:\n    - name: Pinned\n      agent: codex\nreeve:\n  rules:\n    - pattern: z.file\n      level: approve\n")
 	ctx := context.Background()
 	moved, err := s.PlanChange(ctx, "usage.profiles/Pinned", nil, SettingActionDelete)
-	if err != nil || len(moved.Calls) != 3 || moved.Calls[1].Method != "DELETE" {
+	// No restart: usage profiles apply while Legato runs.
+	if err != nil || len(moved.Calls) != 2 || moved.Calls[1].Method != "DELETE" {
 		t.Fatalf("pinned profile: %+v, %v", moved.Calls, err)
 	}
 	ordered, err := s.PlanChange(ctx, "reeve.rules/z.file", nil, SettingActionDelete)
@@ -141,7 +147,7 @@ func TestPlanChangeDeletesAPinnedEntryOnlyWhereTheEditKeepsIt(t *testing.T) {
 			t.Fatalf("an ordered list's pinned entry plans a delete that would answer 404: %+v", ordered.Calls)
 		}
 	}
-	if len(ordered.Calls) != 2 || !ordered.Calls[0].Edits[0].Remove {
+	if len(ordered.Calls) != 1 || !ordered.Calls[0].Edits[0].Remove {
 		t.Fatalf("ordered: %+v", ordered.Calls)
 	}
 }

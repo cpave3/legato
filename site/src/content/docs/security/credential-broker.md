@@ -255,7 +255,7 @@ A credential you add, change or remove in **Settings › Credentials** (or the R
 
 A change that is not valid, such as an unknown profile, is refused when you save it, and the credential keeps working as it was. Each change is in the audit log, with who made it; never the secret.
 
-Changes to `config.yaml` itself are still read when Legato starts.
+An edit of the `credentials` in `config.yaml` applies the same way, a couple of seconds after you save the file. See [When a change takes effect](/legato/reference/configuration/#when-a-change-takes-effect).
 
 ## The audit log
 

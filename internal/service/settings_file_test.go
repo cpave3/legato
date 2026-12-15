@@ -67,6 +67,7 @@ func TestAConfigEditNeedsARestartOnlyForKeysReadAtStart(t *testing.T) {
 		{[]string{"agents.reviews", "web.tint"}, "agents.reviews"},
 		{[]string{"web.tint"}, ""},
 		{[]string{"something.unknown"}, "something.unknown"},
+		{[]string{"credentials[name=jira].profile"}, "credentials[name=jira].profile"},
 	} {
 		var edits []ConfigEdit
 		for _, k := range c.keys {
@@ -75,5 +76,15 @@ func TestAConfigEditNeedsARestartOnlyForKeysReadAtStart(t *testing.T) {
 		if got := strings.Join(ConfigEditNeedsRestart(edits), ","); got != c.want {
 			t.Errorf("%v: %q, want %q", c.keys, got, c.want)
 		}
+	}
+}
+
+// A load error is kept without the values it quotes: one may be a secret
+// typed into the file.
+func TestAConfigYamlLoadErrorKeepsNoValue(t *testing.T) {
+	t.Parallel()
+	got := withoutQuotedValues("yaml: unmarshal errors:\n  line 3: cannot unmarshal !!str `sk-live-123` into bool; credentials \"jira\": no profile \"x\"")
+	if strings.Contains(got, "sk-live") || strings.Contains(got, "jira") || !strings.Contains(got, "line 3") {
+		t.Fatalf("problem = %q", got)
 	}
 }

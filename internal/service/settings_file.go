@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"os"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -15,8 +16,8 @@ import (
 // at each use reads the file then (Effective, EffectiveStrict, liveConfig),
 // so an edit reaches it at once. A list with an applier (credentials,
 // workspaces) also needs the applier run, which ApplyAll does; the
-// ConfigFileWatcher runs it when the file changes, and a change set that
-// edits the file runs it after the edit.
+// ConfigFileWatcher runs it when the file changes, whoever edited it (a
+// change set's edit included, at the watcher's next look).
 
 // ApplyAll runs every list's applier against the configuration as it is
 // now, as if each list had just been saved, and says what each did. A list
@@ -140,14 +141,27 @@ func (w ConfigFileWatcher) Check(ctx context.Context) []SettingEffect {
 }
 
 func (w ConfigFileWatcher) refuse(err error) []SettingEffect {
-	log.Printf("settings: config.yaml is not used as it is now: %v", err)
-	if w.Settings.setFileProblem(err.Error()) {
-		w.Settings.record(context.Background(), []SettingEffect{{Setting: "config.yaml", Change: ChangeChanged, Applies: AppliesRestart, Detail: "edited; not used: " + err.Error()}}, "config.yaml")
+	problem := withoutQuotedValues(err.Error())
+	log.Printf("settings: config.yaml is not used as it is now: %s", problem)
+	if w.Settings.setFileProblem(problem) {
+		w.Settings.record(context.Background(), []SettingEffect{{Setting: "config.yaml", Change: ChangeChanged, Applies: AppliesRestart, Detail: "edited; not used: " + problem}}, "config.yaml")
 	}
 	if w.Changed != nil {
 		w.Changed()
 	}
 	return nil
+}
+
+// quotedValue is a value a YAML or validation error quotes: yaml.v3 puts
+// the scalar it could not read in backquotes, and Legato's checks put
+// values in double quotes.
+var quotedValue = regexp.MustCompile("`[^`]*`|\"[^\"]*\"")
+
+// withoutQuotedValues is a load error with every value it quotes taken
+// out, since a value may be a secret typed into the file: what is wrong,
+// and on which line, is enough to fix it.
+func withoutQuotedValues(problem string) string {
+	return quotedValue.ReplaceAllString(problem, "…")
 }
 
 // ConfigEditNeedsRestart names the keys of edits to config.yaml that apply
@@ -166,8 +180,12 @@ func ConfigEditNeedsRestart(edits []ConfigEdit) []string {
 
 // configKeyApplies reports whether a plain dotted key applies without a
 // restart: a setting, or one inside it, or a list's entry, whose mode is
-// not restart.
+// not restart. A credential's profile waits for a restart (the broker
+// keeps the profile it runs with).
 func configKeyApplies(key string) bool {
+	if key == "credentials.profile" {
+		return false
+	}
 	parts := strings.Split(key, ".")
 	for n := len(parts); n > 0; n-- {
 		prefix := strings.Join(parts[:n], ".")
