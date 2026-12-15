@@ -29,6 +29,9 @@ func (s *Server) SetOperatorShells(shells OperatorShells) { s.shells = shells }
 // so the agent lists drop it once the operator exits it.
 var shellWatchInterval = 2 * time.Second
 
+// shellWatchFailures is how many failed checks in a row end a watch.
+const shellWatchFailures = 5
+
 // operatorShellHandler serves /api/agents/{task_id}/shell. POST opens the
 // shell of the card the agent works on, in that agent's working folder, or
 // answers with the one open already (existing): {agent_id, task_id,
@@ -140,13 +143,19 @@ func (s *Server) watchShell(name string) {
 		defer s.shellWatches.Delete(name)
 		ticker := time.NewTicker(shellWatchInterval)
 		defer ticker.Stop()
+		failures := 0
 		for range ticker.C {
 			alive, err := s.tmux.IsAlive(name)
 			if err != nil {
+				failures++
 				log.Printf("shell %s: checking it is open: %v", name, err)
-				continue
+			} else {
+				failures = 0
 			}
-			if !alive {
+			// tmux that keeps failing (its server gone, Legato stopping) ends
+			// the watch: the lists read tmux again, and opening it again
+			// watches it again.
+			if (err == nil && !alive) || failures >= shellWatchFailures {
 				s.hub.Broadcast(WSMessage{Type: MsgAgentsChanged})
 				return
 			}
@@ -179,15 +188,16 @@ func (s *Server) shellResponses(ctx context.Context) []AgentResponse {
 		out = append(out, AgentResponse{
 			TaskID: shell.AgentID, CardTaskID: shell.TaskID, AttributionTaskID: shell.TaskID, Slot: service.SlotShell,
 			Title: title, TmuxSession: shell.TmuxSession, Command: command, AgentKind: "shell", Status: "running",
-			WorkingDir: shell.WorkingDir, AgentStageFields: AgentStageFields{Glance: service.GlanceYourTurn},
+			WorkingDir: shell.WorkingDir,
 		})
 	}
 	return out
 }
 
-// listsShells says whether an agents request lists the shells too: the
-// whole list only, never one filtered or compact.
+// listsShells says whether an agents request lists the shells too: only
+// the agents page's whole list asks (shells=1). Everything else that reads
+// the list (the Stream Deck, the palette, the glasses) counts agents in it.
 func listsShells(r *http.Request) bool {
 	q := r.URL.Query()
-	return q.Get("task") == "" && q.Get("status") == "" && q.Get("workspace") == "" && q.Get("view") == ""
+	return q.Get("shells") == "1" && q.Get("task") == "" && q.Get("status") == "" && q.Get("workspace") == "" && q.Get("view") == ""
 }

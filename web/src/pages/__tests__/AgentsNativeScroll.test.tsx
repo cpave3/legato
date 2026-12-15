@@ -107,7 +107,7 @@ it("opens a newly selected native agent at the latest activity", async () => {
 
   mockFetch.mockImplementation(async (input: RequestInfo | URL) => {
     const path = String(input)
-    if (path === "/api/agents") return new Response(JSON.stringify(agents), { status: 200 })
+    if (path.replace("?shells=1", "") === "/api/agents") return new Response(JSON.stringify(agents), { status: 200 })
     if (path.includes("/agent-a/chimera/snapshot")) {
       return new Response(JSON.stringify(snapshot("session-a", "Agent A latest reply")), { status: 200 })
     }

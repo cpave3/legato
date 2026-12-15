@@ -147,7 +147,7 @@ func TestAgentListsShowTheShellBesideItsCardsAgents(t *testing.T) {
 	srv.SetOperatorShells(shells)
 	shellRequest(t, srv, http.MethodPost, "T-1", "")
 
-	req := httptest.NewRequest(http.MethodGet, "/api/agents", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/agents?shells=1", nil)
 	rec := httptest.NewRecorder()
 	srv.agentsHandler().ServeHTTP(rec, req)
 	var agents []AgentResponse
@@ -164,16 +164,18 @@ func TestAgentListsShowTheShellBesideItsCardsAgents(t *testing.T) {
 		t.Fatalf("agents = %+v, want the two agents and the shell", agents)
 	}
 	if shell.CardTaskID != "T-1" || shell.Slot != "shell" || shell.AgentKind != "shell" || shell.Status != "running" ||
-		shell.WorkingDir != "/jobs/ex-1/repo" || shell.Glance == service.GlanceNeedsYou || shell.TmuxSession != "legato-T-1_shell" {
+		shell.WorkingDir != "/jobs/ex-1/repo" || shell.Glance != "" || shell.Activity != "" || shell.TmuxSession != "legato-T-1_shell" {
 		t.Fatalf("shell row = %+v", *shell)
 	}
 
-	// A filtered or compact list is of agents: no shell.
-	req = httptest.NewRequest(http.MethodGet, "/api/agents?task=T-1", nil)
-	rec = httptest.NewRecorder()
-	srv.agentsHandler().ServeHTTP(rec, req)
-	if strings.Contains(rec.Body.String(), "T-1_shell") {
-		t.Fatalf("filtered list has the shell: %s", rec.Body.String())
+	// Every other list is of agents only: the Stream Deck, the palette and
+	// the glasses read the plain list and count what is in it.
+	for _, path := range []string{"/api/agents", "/api/agents?task=T-1", "/api/agents?shells=1&status=running", "/api/agents?view=compact"} {
+		rec = httptest.NewRecorder()
+		srv.agentsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if strings.Contains(rec.Body.String(), "T-1_shell") {
+			t.Fatalf("%s has the shell: %s", path, rec.Body.String())
+		}
 	}
 }
 

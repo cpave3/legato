@@ -81,7 +81,7 @@ it("manually downgrades a native panel and replaces it with the terminal", async
   let agentFetches = 0
   mockFetch.mockImplementation((input: RequestInfo | URL) => {
     const path = String(input)
-    if (path === "/api/agents") {
+    if (path.replace("?shells=1", "") === "/api/agents") {
       agentFetches += 1
       return Promise.resolve({
         ok: true,
@@ -115,7 +115,7 @@ it("rescans Chimera and replaces the terminal with the native panel", async () =
   let agentFetches = 0
   mockFetch.mockImplementation((input: RequestInfo | URL) => {
     const path = String(input)
-    if (path === "/api/agents") {
+    if (path.replace("?shells=1", "") === "/api/agents") {
       agentFetches += 1
       return Promise.resolve({
         ok: true,
@@ -150,7 +150,7 @@ it("reconnects a Claude Code terminal to its native panel", async () => {
   let agentFetches = 0
   mockFetch.mockImplementation((input: RequestInfo | URL) => {
     const path = String(input)
-    if (path === "/api/agents") {
+    if (path.replace("?shells=1", "") === "/api/agents") {
       agentFetches += 1
       return Promise.resolve({
         ok: true,
