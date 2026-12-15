@@ -85,8 +85,53 @@ func TestPageKindsListGitHubsAndEachProviders(t *testing.T) {
 	for _, kind := range PageKinds(testProviders) {
 		ids = append(ids, kind.ID)
 	}
-	want := []string{"github.pr", "github.issue", "github.repo", "jira.issue", "burnlite.task"}
+	want := []string{"github.pr", "github.issue", "github.repo", "jira.issue", "burnlite.task", "confluence.page"}
 	if !reflect.DeepEqual(ids, want) {
 		t.Fatalf("kinds = %v, want %v", ids, want)
+	}
+}
+
+func TestReadPageKnowsConfluencePagesOnAJiraSite(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		url, key, id string
+		values       []PageValue
+	}{
+		"a page with its title": {"https://acme.atlassian.net/wiki/spaces/AGENTX/pages/941359136/Agency+-+Default+Team+Roles?focusedCommentId=1#top", "", "Agency - Default Team Roles · Confluence", []PageValue{
+			{Name: "page_url", Type: "string", Value: "https://acme.atlassian.net/wiki/spaces/AGENTX/pages/941359136/Agency+-+Default+Team+Roles"},
+			{Name: "page_id", Type: "string", Value: "941359136"},
+			{Name: "space", Type: "string", Value: "AGENTX"}}},
+		"a page with no title": {"https://acme.atlassian.net/wiki/spaces/~5f2a/pages/12", "", "Page 12 · Confluence", []PageValue{
+			{Name: "page_url", Type: "string", Value: "https://acme.atlassian.net/wiki/spaces/~5f2a/pages/12"},
+			{Name: "page_id", Type: "string", Value: "12"},
+			{Name: "space", Type: "string", Value: "~5f2a"}}},
+		"an edit address": {"https://acme.atlassian.net/wiki/spaces/AGENTX/pages/edit-v2/941359136", "", "Page 941359136 · Confluence", []PageValue{
+			{Name: "page_url", Type: "string", Value: "https://acme.atlassian.net/wiki/spaces/AGENTX/pages/941359136"},
+			{Name: "page_id", Type: "string", Value: "941359136"},
+			{Name: "space", Type: "string", Value: "AGENTX"}}},
+		"a short link the extension read": {"https://acme.atlassian.net/wiki/x/AbCdEf", "941359136", "Page 941359136 · Confluence", []PageValue{
+			{Name: "page_url", Type: "string", Value: "https://acme.atlassian.net/wiki/x/AbCdEf"},
+			{Name: "page_id", Type: "string", Value: "941359136"}}},
+	} {
+		got := ReadPage(tc.url, tc.key, testProviders)
+		if got.Kind.ID != "confluence.page" || got.Kind.Site != "Confluence" || got.ID != tc.id || !reflect.DeepEqual(got.Values, tc.values) || got.Ticket != nil {
+			t.Errorf("%s: got %s %q %v %+v, want confluence.page %q %v", name, got.Kind.ID, got.ID, got.Values, got.Ticket, tc.id, tc.values)
+		}
+	}
+}
+
+func TestReadPageReadsConfluenceOnlyOnAJiraSite(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ url, key, kind string }{
+		"another site":              {"https://other.atlassian.net/wiki/spaces/AGENTX/pages/941359136/Roles", "", "site:other.atlassian.net"},
+		"a burnlite site":           {"https://burnlite.dev/wiki/spaces/AGENTX/pages/941359136", "", "site:burnlite.dev"},
+		"a space's home":            {"https://acme.atlassian.net/wiki/spaces/AGENTX/overview", "", "site:acme.atlassian.net"},
+		"an id outside the wiki":    {"https://acme.atlassian.net/jira/your-work", "941359136", "site:acme.atlassian.net"},
+		"a jira issue on the site":  {"https://acme.atlassian.net/browse/AG-1", "", "jira.issue"},
+		"a page id that is no page": {"https://acme.atlassian.net/wiki/spaces/AGENTX/pages/0", "", "site:acme.atlassian.net"},
+	} {
+		if got := ReadPage(tc.url, tc.key, testProviders); got.Kind.ID != tc.kind {
+			t.Errorf("%s: kind %s, want %s", name, got.Kind.ID, tc.kind)
+		}
 	}
 }

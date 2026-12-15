@@ -85,7 +85,7 @@ func TestPageFavoritesAreSetPerKindAndListedWithEveryKind(t *testing.T) {
 	for _, kind := range listed.Kinds {
 		ids = append(ids, kind.ID)
 	}
-	if strings.Join(ids, ",") != "github.pr,github.issue,github.repo,jira.issue,site:localhost:5173" {
+	if strings.Join(ids, ",") != "github.pr,github.issue,github.repo,jira.issue,confluence.page,site:localhost:5173" {
 		t.Fatalf("kinds = %v", ids)
 	}
 	pr := listed.Kinds[0].Favorites
@@ -93,7 +93,7 @@ func TestPageFavoritesAreSetPerKindAndListedWithEveryKind(t *testing.T) {
 	if len(pr) != 2 || pr[0].Name != "review-loop" || !pr[1].Missing {
 		t.Fatalf("github.pr favourites = %+v", pr)
 	}
-	if listed.Kinds[4].Site != "localhost:5173" {
-		t.Fatalf("site kind = %+v", listed.Kinds[4])
+	if listed.Kinds[5].Site != "localhost:5173" {
+		t.Fatalf("site kind = %+v", listed.Kinds[5])
 	}
 }

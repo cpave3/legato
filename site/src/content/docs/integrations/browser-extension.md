@@ -15,7 +15,7 @@ The Legato extension for Chrome is a sidebar: Chrome's side panel, with Legato i
 
 From top to bottom:
 
-- **The page.** What kind of page it is (a pull request, an issue, a repository, a Jira or Burnlite ticket, or any other page), its title, and the values Legato read from it, such as `repo`, `pr_number`, `ticket` and `task`. A `task` is the card the page's work is on: the card that tracks a pull request, or a ticket's card. A ticket that is not on the board yet shows its `task` as **not on the board**.
+- **The page.** What kind of page it is (a pull request, an issue, a repository, a Jira or Burnlite ticket, a Confluence page, or any other page), its title, and the values Legato read from it, such as `repo`, `pr_number`, `ticket` and `task`. A `task` is the card the page's work is on: the card that tracks a pull request, or a ticket's card. A ticket that is not on the board yet shows its `task` as **not on the board**.
 - **In Legato.** The card, and the workflow runs on the page's work, newest first. Runs still going always show. Of the finished ones, only the newest shows; **N more finished** shows the rest. A review loop that holds the pull request shows here too. Click a card to open it on the board, and a run to open it in the sidebar.
 - **Start a workflow.** The workflows that can take the page, in groups:
   - **Favourites on** this kind of page, in your order. See [Favourite workflows](#favourite-workflows).
@@ -61,7 +61,7 @@ Legato keeps them, so every browser connected to it shows the same ones. To reor
 
 ## Which workflows fit a page
 
-Legato decides, not the extension. A value from the page fills a workflow input of the same name and type: `repo` and `pr_number` on a pull request, `repo` and `issue_number` on an issue, `repo` on a repository, `ticket` and `provider` on a ticket. Inputs of type `task` and `repository` are filled by their type, whatever their names: `task` by the page's card, and `repository` by the one [repository preset](/legato/reference/configuration/) whose `repo` is the page's.
+Legato decides, not the extension. A value from the page fills a workflow input of the same name and type: `repo` and `pr_number` on a pull request, `repo` and `issue_number` on an issue, `repo` on a repository, `ticket` and `provider` on a ticket, `page_url`, `page_id` and `space` on a Confluence page. Inputs of type `task` and `repository` are filled by their type, whatever their names: `task` by the page's card, and `repository` by the one [repository preset](/legato/reference/configuration/) whose `repo` is the page's.
 
 A workflow can limit the pages that offer it with `page:`. See [Workflows](/legato/using/workflows/#which-pages-offer-a-workflow).
 
@@ -125,6 +125,14 @@ If you use the [desktop app](/legato/running/desktop-app/) with several servers,
 2. Select **Open ticket imports in the Legato desktop app**, then **Save and test connection**.
 
 **Import to Legato** then opens the desktop app, which asks which of its servers to import the ticket into. The first time, Chrome asks whether to open the Legato desktop app. The app must be installed and opened once, so that your system knows it opens these links.
+
+## Confluence pages
+
+On your Jira site, the sidebar also reads Confluence pages: `/wiki/spaces/<space>/pages/<id>/<title>`. Short links (`/wiki/x/…`) work too, once you have allowed the Jira site under **Ticket sites**, because the extension then reads the page's ID from the page itself. A Confluence page is a document, not a ticket, so the sidebar does not import it.
+
+The sidebar offers the built-in workflow **Work from a Confluence page** (`confluence-page`) there. Its form takes the page's address, ID and space from the page and asks for your instruction, such as "Make a Jira ticket from this page". It can also take a repository or a directory when the work needs code. **Start** starts an agent with the page's link and your instruction. The agent reads the page itself with the Atlassian access it has, so it works from the page as it is now. See [Work from a Confluence page](/legato/using/workflows/#work-from-a-confluence-page).
+
+Confluence is read only on the site of the Jira that Legato is set up with. Confluence on another site is any other page.
 
 ## Troubleshooting
 
