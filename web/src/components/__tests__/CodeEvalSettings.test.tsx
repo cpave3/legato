@@ -75,6 +75,12 @@ describe("CodeEvalSettings", () => {
     expect(JSON.parse(bodies[0])).toEqual({ version: "0.11.0" })
   })
 
+  it("names no version in a failed install that has none", async () => {
+    status = { ...managed(), available: false, error: "403 rate limit exceeded", error_version: "" }
+    renderWithQueryClient(<CodeEvalSettings baseUrl="" />)
+    expect((await screen.findByRole("alert")).textContent).toBe("Installing CodeEval failed: 403 rate limit exceeded")
+  })
+
   it("shows a failed check as an alert, and Check now asks again", async () => {
     status = { ...managed(), available: false, check_error: "403 rate limit exceeded" }
     renderWithQueryClient(<CodeEvalSettings baseUrl="" />)

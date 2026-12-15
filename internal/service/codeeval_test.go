@@ -797,6 +797,31 @@ func TestCodeEvalStartAnswersAtOnceAndKeepsEveryFailure(t *testing.T) {
 	}
 }
 
+// A status polled while an install ends never says it is over before it
+// has the install's outcome: each round's failure names its round.
+func TestCodeEvalStatusNeverSaysInstallingIsOverWithoutItsOutcome(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	fx := newCodeEvalFixture(t, "0.11.0")
+	for round := range 200 {
+		want := fmt.Sprintf("refused round %d", round)
+		fx.releases.mu.Lock()
+		fx.releases.latestErr = errors.New(want)
+		fx.releases.mu.Unlock()
+		if _, err := fx.svc.Start(ctx, "", false); err != nil {
+			t.Fatalf("round %d: Start: %v", round, err)
+		}
+		for st := fx.svc.Status(ctx); ; st = fx.svc.Status(ctx) {
+			if !st.Installing {
+				if st.Error != want {
+					t.Fatalf("round %d: not installing, but the error is %q", round, st.Error)
+				}
+				break
+			}
+		}
+	}
+}
+
 // Start refuses at once what an install would refuse without a download,
 // and a second install while one runs.
 func TestCodeEvalStartRefusesAtOnce(t *testing.T) {
