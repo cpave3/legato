@@ -80,3 +80,42 @@ describe("parseTicketKey for a Burnlite milestone", () => {
     expect(parseTicketKey(burnlite, "https://burnlite.test:8443/project/0b7c6c1e", document)).toBe("EST-3")
   })
 })
+
+describe("parseTicketKey for a Confluence page on the Jira site", () => {
+  beforeEach(() => { document.head.innerHTML = ""; document.body.innerHTML = "<main></main>" })
+
+  it.each([
+    ["https://example.atlassian.net/wiki/spaces/AGENTX/pages/941359136/Agency+-+Default+Team+Roles", "941359136"],
+    ["https://example.atlassian.net/wiki/spaces/AGENTX/pages/941359136", "941359136"],
+    ["https://example.atlassian.net/wiki/spaces/~5f2a/pages/12/Notes?focusedCommentId=3#c", "12"],
+    ["https://example.atlassian.net/wiki/spaces/AGENTX/pages/edit-v2/941359136", "941359136"],
+  ])("reads the page ID from %s", (url, id) => {
+    expect(parseTicketKey(jira, url, document)).toBe(id)
+  })
+
+  it("reads the page ID the page names when the address has none, as a short link", () => {
+    document.head.innerHTML = `<meta name="ajs-page-id" content="941359136">`
+    expect(parseTicketKey(jira, "https://example.atlassian.net/wiki/x/AbCdEf", document)).toBe("941359136")
+  })
+
+  it("prefers the address's page ID to the page's", () => {
+    document.head.innerHTML = `<meta name="ajs-page-id" content="1">`
+    expect(parseTicketKey(jira, "https://example.atlassian.net/wiki/spaces/AGENTX/pages/941359136/Roles", document)).toBe("941359136")
+  })
+
+  it.each([
+    "https://example.atlassian.net/wiki/spaces/AGENTX/overview",
+    "https://example.atlassian.net/wiki/spaces/AGENTX/pages/0",
+    "https://example.atlassian.net/wiki/home",
+    "https://other.atlassian.net/wiki/spaces/AGENTX/pages/941359136/Roles",
+  ])("finds no page in %s", (url) => expect(parseTicketKey(jira, url, document)).toBeNull())
+
+  it("ignores a page ID that is not one", () => {
+    document.head.innerHTML = `<meta name="ajs-page-id" content="<script>">`
+    expect(parseTicketKey(jira, "https://example.atlassian.net/wiki/x/AbCdEf", document)).toBeNull()
+  })
+
+  it("reads no Confluence page on a Burnlite site", () => {
+    expect(parseTicketKey(burnlite, "https://burnlite.test:8443/wiki/spaces/AGENTX/pages/941359136", document)).toBeNull()
+  })
+})

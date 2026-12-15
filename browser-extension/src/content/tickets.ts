@@ -5,10 +5,26 @@ import { warnFailure } from "../log"
 // Legato reports (ticket-sites.ts). It draws nothing (LEG-795): the sidebar
 // shows the ticket and imports it. It tells the sidebar which ticket the
 // page shows when the address cannot (Burnlite's drawer), and when that
-// changes.
+// changes. On a Jira site it also names the Confluence page shown under
+// /wiki/ by its page ID (LEG-1104), which a short link's address lacks;
+// Legato reads such a page as a document to work from, not a ticket.
 
 // How each provider's pages name a ticket.
 type ProviderPages = { keyIn: (url: URL, doc: Document) => string | null }
+
+const CONFLUENCE_PAGE = /^\/wiki\/spaces\/[^/]+\/pages\/(?:edit-v2\/)?(\d+)(?:\/|$)/
+const PAGE_ID = /^[1-9]\d*$/
+
+// The ID of the Confluence page a Jira site shows under /wiki/: the
+// address's (/wiki/spaces/<space>/pages/<id>/<title>), else the one the page
+// names in its ajs-page-id meta (a short link, /wiki/x/<code>).
+export function confluencePageId(url: URL, doc: Document): string | null {
+  if (!url.pathname.startsWith("/wiki/")) return null
+  const match = url.pathname.match(CONFLUENCE_PAGE)
+  if (match) return PAGE_ID.test(match[1]) ? match[1] : null
+  const named = doc.querySelector('meta[name="ajs-page-id"]')?.getAttribute("content")?.trim() ?? ""
+  return PAGE_ID.test(named) ? named : null
+}
 
 const pages: Record<string, ProviderPages> = {
   // https://<site>/browse/AG-9804
@@ -37,7 +53,8 @@ export function providerForOrigin(providers: TicketProvider[], origin: string): 
 }
 
 // The key of the ticket the page shows, when it is the provider's page and
-// the key is one of the provider's.
+// the key is one of the provider's; on a Jira site's Confluence page, the
+// page's ID.
 export function parseTicketKey(provider: TicketProvider, href: string, doc: Document): string | null {
   const reader = pages[provider.name]
   if (!reader) return null
@@ -45,6 +62,7 @@ export function parseTicketKey(provider: TicketProvider, href: string, doc: Docu
   // codeeval-ignore lost-errors/error-to-success: what is not an address names no ticket
   try { url = new URL(href) } catch { return null }
   if (url.origin !== provider.web_origin) return null
+  if (provider.name === "jira" && url.pathname.startsWith("/wiki/")) return confluencePageId(url, doc)
   const key = reader.keyIn(url, doc)
   return key && matchesKeyPattern(provider, key) ? key : null
 }

@@ -471,7 +471,7 @@ Declared defaults and unambiguous repository context are prefilled. The form col
 
 ### Which pages offer a workflow
 
-The [browser extension](/legato/integrations/browser-extension/)'s sidebar offers your workflows on the page you are reading. A value from the page fills an input of the same name and type: `repo` and `pr_number` on a GitHub pull request, `repo` and `issue_number` on an issue, `repo` on a repository, `ticket` and `provider` on a Jira or Burnlite ticket. An input of type `task` is filled by the page's card, and one of type `repository` by the repository preset of the page's `repo`, whatever their names. A workflow the page fills is offered as ready, or as needing more input when it still asks for some; the rest are listed apart.
+The [browser extension](/legato/integrations/browser-extension/)'s sidebar offers your workflows on the page you are reading. A value from the page fills an input of the same name and type: `repo` and `pr_number` on a GitHub pull request, `repo` and `issue_number` on an issue, `repo` on a repository, `ticket` and `provider` on a Jira or Burnlite ticket, `page_url`, `page_id` and `space` on a Confluence page. An input of type `task` is filled by the page's card, and one of type `repository` by the repository preset of the page's `repo`, whatever their names. A workflow the page fills is offered as ready, or as needing more input when it still asks for some; the rest are listed apart.
 
 `page:` at the top of a workflow changes where it is offered:
 
@@ -1008,7 +1008,7 @@ steps:
 
 ## The agent job workflow
 
-Legato ships one workflow of its own, `legato-job`: one agent on one prompt, with a durable run record. It is listed with the workflows on disk; a definition of yours named `legato-job` replaces it.
+Legato ships a workflow of its own, `legato-job`: one agent on one prompt, with a durable run record. It is listed with the workflows on disk; a definition of yours named `legato-job` replaces it. (Legato also ships `confluence-page`, which the browser extension offers on a Confluence page; see [Work from a Confluence page](#work-from-a-confluence-page).)
 
 | Input | Required | Meaning |
 | --- | --- | --- |
@@ -1027,6 +1027,20 @@ legato workflow run legato-job --input prompt="Find why the sync test is flaky" 
 ```
 
 Another program can start it through the web server's API too; see the internals linked at the foot of this page.
+
+### Work from a Confluence page
+
+`confluence-page` ("Work from a Confluence page") is a built-in workflow like `legato-job`. It starts an agent on a Confluence page with your instruction, such as "make a Jira ticket from this page". The [browser extension](/legato/integrations/browser-extension/#confluence-pages) offers it on a Confluence page, with the page's values already filled. A definition of yours with the same name replaces it.
+
+| Input | Required | Meaning |
+| --- | --- | --- |
+| `page_url` | yes | The page's address |
+| `instruction` | yes | What the agent is to do with the page |
+| `page_id`, `space` | no | The page's ID and space key, when known |
+| `repo`, `working_dir` | no | A GitHub repository to clone for the agent, or a directory to work in, when the work needs code |
+| `agent` | no | The agent tool; the default agent tool when empty |
+
+Legato does not fetch the page or keep a copy of it. The agent reads the page itself, with the Atlassian access it has, such as an Atlassian MCP server or Confluence's REST API. If it cannot read the page, it says so and stops. As with `legato-job`, the agent completes the step with a `summary` and stays running.
 
 The check on `agent` applies to every workflow: an `agent.run` step whose `agent` is known from the inputs alone and names no configured agent tool is refused when the run starts.
 

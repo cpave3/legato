@@ -11,7 +11,9 @@ import (
 // values it gives, for the browser extension's sidebar. GitHub's pages are
 // read here; a ticket provider's from the site and key pattern it reports
 // (TicketProviders), so a provider that reports a site is read with no
-// change here. Any other page is its site, site:<host>.
+// change here. Confluence pages are read on a Jira site, where Atlassian
+// Cloud serves them under /wiki/ (LEG-1104). Any other page is its site,
+// site:<host>.
 
 // PageKind is a kind of page the sidebar reads. Favourite workflows are kept
 // per kind.
@@ -60,7 +62,17 @@ var (
 	githubPR    = PageKind{ID: "github.pr", Site: "GitHub", Label: "Pull request", Plural: "pull requests"}
 	githubIssue = PageKind{ID: "github.issue", Site: "GitHub", Label: "Issue", Plural: "issues"}
 	githubRepo  = PageKind{ID: "github.repo", Site: "GitHub", Label: "Repository", Plural: "repositories"}
+	// confluencePage is a Confluence page: a document, not a ticket, so it
+	// is never imported; workflows are given its address and ID.
+	confluencePage = PageKind{ID: "confluence.page", Site: "Confluence", Label: "Confluence page", Plural: "Confluence pages"}
 )
+
+// confluencePath is a Confluence page's address: its space, the page ID
+// (after edit-v2/ while it is edited) and the title's slug.
+var confluencePath = regexp.MustCompile(`^/wiki/spaces/([^/]+)/pages/(?:edit-v2/)?([0-9]+)(?:/([^/]*))?`)
+
+// confluencePageID is a page ID the extension read from the page itself.
+var confluencePageID = regexp.MustCompile(`^[1-9][0-9]*$`)
 
 // ticketNouns are what each provider calls one of its tickets, where it is
 // not "ticket".
@@ -82,8 +94,13 @@ var githubName = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
 // provider's that has a site.
 func PageKinds(providers []TicketProviderInfo) []PageKind {
 	kinds := []PageKind{githubPR, githubIssue, githubRepo}
+	confluence := false
 	for _, provider := range providers {
 		kinds = append(kinds, ticketKind(provider))
+		confluence = confluence || provider.Name == "jira"
+	}
+	if confluence {
+		kinds = append(kinds, confluencePage)
 	}
 	return kinds
 }
@@ -118,6 +135,11 @@ func ReadPage(raw, key string, providers []TicketProviderInfo) ReadPageResult {
 	for _, provider := range providers {
 		if strings.TrimRight(strings.ToLower(provider.WebOrigin), "/") != origin {
 			continue
+		}
+		if provider.Name == "jira" {
+			if read, ok := readConfluence(u, origin, key); ok {
+				return read
+			}
 		}
 		if ticket := ticketKey(provider, u, key); ticket != "" {
 			return ReadPageResult{
@@ -178,4 +200,38 @@ func ticketKey(provider TicketProviderInfo, u *url.URL, key string) string {
 		}
 	}
 	return ""
+}
+
+// readConfluence reads a Confluence page on a Jira site: its ID, space and
+// title from a page's address, or for any other address under /wiki/ (a
+// short link) the page ID the extension read from the page.
+func readConfluence(u *url.URL, origin, key string) (ReadPageResult, bool) {
+	if !strings.HasPrefix(u.EscapedPath(), "/wiki/") {
+		return ReadPageResult{}, false
+	}
+	pageURL := origin + u.EscapedPath()
+	var id, space, title string
+	if match := confluencePath.FindStringSubmatch(u.EscapedPath()); match != nil && confluencePageID.MatchString(match[2]) {
+		space, _ = url.PathUnescape(match[1])
+		id = match[2]
+		pageURL = origin + "/wiki/spaces/" + match[1] + "/pages/" + id
+		if match[3] != "" && !strings.Contains(u.EscapedPath(), "/edit-v2/") {
+			pageURL += "/" + match[3]
+			title, _ = url.QueryUnescape(match[3])
+			title = strings.TrimSpace(title)
+		}
+	} else if key = strings.TrimSpace(key); confluencePageID.MatchString(key) {
+		id = key
+	} else {
+		return ReadPageResult{}, false
+	}
+	name := title
+	if name == "" {
+		name = "Page " + id
+	}
+	values := []PageValue{{Name: "page_url", Type: "string", Value: pageURL}, {Name: "page_id", Type: "string", Value: id}}
+	if space != "" {
+		values = append(values, PageValue{Name: "space", Type: "string", Value: space})
+	}
+	return ReadPageResult{Kind: confluencePage, ID: name + " · " + confluencePage.Site, Values: values}, true
 }

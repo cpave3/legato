@@ -2,7 +2,7 @@
 
 A local Manifest V3 extension. Its one home is a **sidebar** (Chrome's side panel), which the toolbar button opens on every page (LEG-795). The sidebar:
 
-- shows what the page is (a GitHub pull request, issue or repository, a Jira or Burnlite ticket, or any other page) and the values Legato read from it;
+- shows what the page is (a GitHub pull request, issue or repository, a Jira or Burnlite ticket, a Confluence page, or any other page) and the values Legato read from it;
 - lists what Legato has for it: the card its work is on, the runs on that work, and the review loop holding a pull request;
 - offers the workflows that can take the page, as Legato matches them (`GET /api/page`), favourites first, and starts them from a form that fills the page's values;
 - opens a run with its steps, its Markdown review and a conversation with its agent;
@@ -95,10 +95,10 @@ The options page lists the sites under **Ticket sites** with **Allowed** or **No
 
 On a page, `tickets.js` (`src/content/tickets.ts`) finds the provider whose `web_origin` is the page's origin and reads the key; it draws nothing. It answers the sidebar's `legato:pageKey` with it and sends `legato:pageKeyChanged` when it changes. Legato reads the same keys from the address itself (`service.ReadPage`); the script's key matters where the address has none:
 
-- **Jira**: `/browse/<KEY>`, uppercased.
+- **Jira**: `/browse/<KEY>`, uppercased. Under `/wiki/` on a Jira site, the Confluence page's ID instead (`confluencePageId`, LEG-1104): from `/wiki/spaces/<space>/pages/[edit-v2/]<id>/…`, else from the page's `<meta name="ajs-page-id">` (a short link, `/wiki/x/<code>`). It is not checked against `key_pattern`. Legato reads such a page as `confluence.page`, a document that is never imported, and offers it the built-in `confluence-page` workflow.
 - **Burnlite**: the open task or milestone drawer's `[data-testid="task-drawer"] [data-testid="item-key"]` or `[data-testid="milestone-drawer"] [data-testid="item-key"]` (a key link `/<KEY>` redirects to a project page with the drawer open). A milestone's key is from the same series as task keys, and Legato imports it as a card that lists the milestone's tasks. The sidebar is its own document, so using it never closes Burnlite's drawer, which is a Radix modal that closes on a press outside it.
 
-A key counts only when it matches the provider's `key_pattern`.
+A key counts only when it matches the provider's `key_pattern` (a Confluence page ID excepted).
 
 On a ticket that is not on the board, the sidebar's **Import to Legato** imports it through `POST /api/remote/import` with `{ticket_id, provider}`, in place: no tab opens. The request omits `workspace_id`, so the Legato server's configured default import workspace applies. The sidebar asks Legato for the page again (and `cards_changed` would make it), so the card shows under **In Legato**; a notice offers **Open on board** (`/board?highlight_task=<id>`). Legato answers `503` when that provider is not connected and `409` when the key is already a task from another provider; the sidebar shows Legato's message, and for `409` a link to that task.
 
@@ -196,7 +196,7 @@ Without the extension, Stream Deck links remain valid ordinary Legato URLs; Lega
 ## Manual acceptance checklist
 
 1. Configure URL/token and confirm the connection test succeeds.
-2. Click the toolbar button on a GitHub PR, an issue, a repository, a Jira ticket, a Burnlite task with its drawer open, and a page of any other site: check the sidebar names each page and its values, and that no bubble appears on any of them. Switch tabs and navigate client-side on GitHub: check the sidebar follows.
+2. Click the toolbar button on a GitHub PR, an issue, a repository, a Jira ticket, a Confluence page on the Jira site (by its address and by a short link), a Burnlite task with its drawer open, and a page of any other site: check the sidebar names each page and its values, and that no bubble appears on any of them. Switch tabs and navigate client-side on GitHub: check the sidebar follows.
 3. On a PR, check **In Legato** lists its card and runs, **Start a workflow** lists your favourites on pull requests first, then Ready and Needs more input; star and unstar a workflow, and check the Options page's **Favourite workflows** follows. Reorder and remove one there and check the sidebar.
 4. Open **Review loop** on a PR, check `repo` and `pr_number` come from the page, start it, and check the run opens in the sidebar; start it again and check Legato's refusal shows with a link to the loop.
 5. Open a run with a Markdown review and check **Review** renders it; click a cited file and check the PR scrolls to it. Open a running discussion and check **Conversation** picks the agent up, answers a question typed there, and lets you allow or deny what it asks.
