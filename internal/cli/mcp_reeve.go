@@ -504,7 +504,7 @@ type configEditInput struct {
 func (m *mcpTools) proposeConfigEdit() mcpserver.Tool {
 	return mcpserver.NewTool(mcpserver.Definition{
 		Name: "propose_config_edit", Title: "Propose an edit to config.yaml",
-		Description: "Proposes an edit to this instance's config.yaml (for a file-only setting, or one config.yaml pins): Legato checks the edited copy loads, shows the operator a diff, and writes it with its comments kept and a backup, then restarts. The operator may leave the restart out; the edit then waits for the next one. Removing a setting the file pins (or a whole list entry) moves it: the file's value is kept in the database, replacing any older value there, and the approval says so. To move many settings out of config.yaml, prefer POST /api/config/move. To change a value, set it; to go back to a default, remove it here and then reset it with DELETE /api/config/settings/{key}.",
+		Description: "Proposes an edit to this instance's config.yaml (for a file-only setting, or one config.yaml pins): Legato checks the edited copy loads, shows the operator a diff, and writes it with its comments kept and a backup. Legato applies an edit of the file while it runs; only when a key it edits is read at start (a setting of mode restart, or one Legato does not know) is a restart added, which the operator may leave out, and the edit then waits for the next one. Removing a setting the file pins (or a whole list entry) moves it: the file's value is kept in the database, replacing any older value there, and the approval says so. To move many settings out of config.yaml, prefer POST /api/config/move. To change a value, set it; to go back to a default, remove it here and then reset it with DELETE /api/config/settings/{key}.",
 	}, func(ctx context.Context, in configEditInput) (mcpserver.Result, error) {
 		if err := m.mustBeReeve(ctx); err != nil {
 			return mcpserver.Result{}, err
@@ -524,7 +524,13 @@ func (m *mcpTools) proposeConfigEdit() mcpserver.Tool {
 		if len(edits) == 0 {
 			return mcpserver.Result{}, fmt.Errorf("give keys to set or remove")
 		}
-		return m.propose(ctx, in.Reason, []service.ChangeCall{{Kind: service.CallConfigEdit, Edits: edits}, {Kind: service.CallRestart, Optional: true}})
+		calls := []service.ChangeCall{{Kind: service.CallConfigEdit, Edits: edits}}
+		// Legato reads config.yaml again when it changes: a restart only
+		// for a key it reads at start (LEG-1106).
+		if len(service.ConfigEditNeedsRestart(edits)) > 0 {
+			calls = append(calls, service.ChangeCall{Kind: service.CallRestart, Optional: true})
+		}
+		return m.propose(ctx, in.Reason, calls)
 	})
 }
 

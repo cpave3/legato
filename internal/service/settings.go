@@ -158,6 +158,8 @@ type SettingsService struct {
 	appliers map[string]EntryApplier
 	waiting  map[string]func() []string
 	checks   map[string]func(*config.Config) error
+	// fileProblem is why config.yaml as edited is not used (settings_file.go).
+	fileProblem string
 }
 
 // NewSettingsService keeps settings in db; load reads config.yaml

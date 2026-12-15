@@ -135,3 +135,16 @@ func settingsExplainer(cfg *config.Config, db *store.Store, live bool) *service.
 		},
 	})
 }
+
+// startConfigWatch applies edits to config.yaml while Legato runs
+// (LEG-1106), in the one host process on the data directory that holds
+// config-watch.lock: a valid edit is applied as a save is, an invalid one
+// is refused with an Attention item. The returned function stops it.
+func startConfigWatch(cfg *config.Config, db *store.Store, bus *events.Bus) func() {
+	settings := settingsFor(db)
+	return whileHoldingDataDirLock(config.ResolveDataDir(cfg), "config-watch.lock", 10*time.Second, func(ctx context.Context) {
+		service.ConfigFileWatcher{Settings: settings, Path: config.ResolveConfigPath(), Changed: func() {
+			bus.Publish(events.Event{Type: events.EventSettingsChanged, At: time.Now()})
+		}}.Run(ctx)
+	})
+}

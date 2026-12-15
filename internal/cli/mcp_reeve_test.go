@@ -187,6 +187,29 @@ func TestTheReeveProposesAChangeSet(t *testing.T) {
 	}
 }
 
+// A config.yaml edit adds a restart only when a key it edits is read at
+// start (LEG-1106).
+func TestAConfigEditProposesARestartOnlyWhenOneIsNeeded(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	taskID, executionID := seedReeve(t, s)
+	for _, c := range []struct {
+		set   map[string]any
+		calls int
+	}{
+		{map[string]any{"web.tint": "teal"}, 1},
+		{map[string]any{"credentials[name=gh].policy[0].operation": "repo.read"}, 1},
+		{map[string]any{"agents.reviews": false}, 2},
+	} {
+		sets := &fakeChangeSets{}
+		session := connectMCP(t, cli.MCPOptions{Store: s, TaskID: taskID, ExecutionID: executionID, Reeve: &cli.MCPReeve{ChangeSets: sets}})
+		callMCP(t, session, "propose_config_edit", map[string]any{"reason": "edit", "set": c.set})
+		if len(sets.calls) != c.calls || sets.calls[0].Kind != service.CallConfigEdit || (c.calls == 2 && sets.calls[1].Kind != service.CallRestart) {
+			t.Errorf("%v: proposed %+v", c.set, sets.calls)
+		}
+	}
+}
+
 // A change made with legato_api is refused to the Reeve's token and becomes
 // a change set of one.
 func TestAChangeThroughTheAPIToolBecomesASetOfOne(t *testing.T) {

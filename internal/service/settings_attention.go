@@ -12,6 +12,10 @@ import (
 // that apply only when it restarts.
 const AttentionSignalSettingsRestart = "settings_restart"
 
+// AttentionSignalSettingsFileInvalid is config.yaml edited into a file
+// Legato cannot use: the settings in use stay as they were (LEG-1106).
+const AttentionSignalSettingsFileInvalid = "settings_file_invalid"
+
 // SettingsAttentionAdapter says when changed settings wait for a restart,
 // with an action that restarts Legato.
 type SettingsAttentionAdapter struct {
@@ -26,9 +30,26 @@ func NewSettingsAttentionAdapter(settings *SettingsService, restart func()) *Set
 func (a *SettingsAttentionAdapter) Producer() string { return "settings" }
 
 func (a *SettingsAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInput, error) {
+	var out []AttentionInput
+	if problem := a.settings.FileProblem(); problem != "" {
+		out = append(out, AttentionInput{
+			SignalKind: AttentionSignalSettingsFileInvalid, SourceKey: "settings-file-invalid", SourceRevision: problem,
+			Category: "maintenance", Urgency: "high",
+			Navigation: AttentionNavigation{Kind: "settings", Target: "settings"},
+			Title:      "config.yaml has an error",
+			Reason:     "Legato did not use the edit, and the settings in use stay as they were. Fix the file and save it again.",
+			Detail:     problem,
+			Actions:    []AttentionAction{{ID: "open", Label: "Open settings", Kind: "navigate"}},
+		})
+	}
 	keys, err := a.settings.PendingRestart(ctx)
+	if err != nil && len(out) > 0 {
+		// The file does not load, which the item above says: what waits
+		// for a restart is read again once it is fixed.
+		return out, nil
+	}
 	if err != nil || len(keys) == 0 {
-		return nil, err
+		return out, err
 	}
 	title := fmt.Sprintf("Restart to apply %d changes", len(keys))
 	if len(keys) == 1 {
@@ -46,7 +67,7 @@ func (a *SettingsAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInp
 	if a.restart != nil {
 		item.Actions = append([]AttentionAction{{ID: "restart", Label: "Restart Legato", Kind: "execute", Intent: "primary"}}, item.Actions...)
 	}
-	return []AttentionInput{item}, nil
+	return append(out, item), nil
 }
 
 // Execute runs the restart action.
