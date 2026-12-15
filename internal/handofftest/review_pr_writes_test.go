@@ -149,6 +149,12 @@ func TestACleanPassWithNothingNewPostsNoReviewWhileTheApprovalStands(t *testing.
 				if len(posted) != 1 {
 					t.Fatalf("posted %+v; want no second review while the approval stands", posted)
 				}
+				// The kept pin names the approval it keeps, so its
+				// dismissal is seen at the new head.
+				pins, err := r.worker.Store.ListHandoffReviewPRs(context.Background(), r.card, 2)
+				if err != nil || len(pins) != 1 || pins[0].Event != service.ReviewKept || pins[0].ReviewID != 1 {
+					t.Fatalf("pass 2's pins %+v, %v; want pass 1's approval kept by its ID", pins, err)
+				}
 				if state := r.handoffState(t); state != "done" {
 					t.Fatalf("handoff %s; want done on the standing approval", state)
 				}

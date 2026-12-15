@@ -533,7 +533,7 @@ func (s *ReviewPassService) post(ctx context.Context, taskID string) error {
 			return nil
 		}
 		if layer.kept {
-			if err := s.db.SetHandoffReviewPRPosted(ctx, taskID, pass.Pass, layer.pr.Number, 0, "", ReviewKept); err != nil {
+			if err := s.db.SetHandoffReviewPRPosted(ctx, taskID, pass.Pass, layer.pr.Number, layer.keptID, layer.keptURL, ReviewKept); err != nil {
 				return err
 			}
 			continue
@@ -612,8 +612,12 @@ type layerPost struct {
 	post ReviewPost
 	// mine are the pass's findings on it, in the order of post.Findings.
 	mine []store.HandoffReviewFinding
-	// kept: an earlier approval stands, and nothing is posted.
-	kept bool
+	// kept: an earlier approval stands, and nothing is posted. keptID and
+	// keptURL are that approval's when the head moved since it, so the
+	// pin names the approval GitHub counts at the new head (LEG-1113).
+	kept    bool
+	keptID  int64
+	keptURL string
 }
 
 // layerPost is a pull request's review of a pass: APPROVE when the pass
@@ -645,9 +649,9 @@ func (s *ReviewPassService) layerPost(ctx context.Context, l ReviewLoop, loop *s
 			!saysAnything(pass.Pass, pr.Number, all) {
 			return layerPost{pr: pr, kept: true}, nil
 		}
-		var kept bool
-		if kept, nothing = s.nothingNew(ctx, l, pass, pr, all); kept {
-			return layerPost{pr: pr, kept: true}, nil
+		var kept *store.HandoffReviewPR
+		if kept, nothing = s.nothingNew(ctx, l, pass, pr, all); kept != nil {
+			return layerPost{pr: pr, kept: true, keptID: kept.ReviewID, keptURL: kept.ReviewURL}, nil
 		}
 	}
 	footer := reviewFooter(settings, pass.Pass)
@@ -678,22 +682,23 @@ func (s *ReviewPassService) layerPost(ctx context.Context, l ReviewLoop, loop *s
 }
 
 // nothingNew is what a clean pass that found nothing new on a pull request
-// whose head moved makes of its earlier approval: kept while GitHub still
-// counts it, else that approval, for a new one that says only so. Neither
-// when the pass says something of it, or nothing approved it before.
+// whose head moved makes of its earlier approval: the approval to keep,
+// while GitHub still counts it, else the approval a new one that says only
+// so follows. Neither when the pass says something of it, or nothing
+// approved it before.
 func (s *ReviewPassService) nothingNew(ctx context.Context, l ReviewLoop, pass *store.HandoffReviewPass, pr store.HandoffReviewPR,
-	all []store.HandoffReviewFinding) (bool, *store.HandoffReviewPR) {
+	all []store.HandoffReviewFinding) (kept, follows *store.HandoffReviewPR) {
 	if carriedPass(pass) || saysAnything(pass.Pass, pr.Number, all) {
-		return false, nil
+		return nil, nil
 	}
 	earlier, ok := s.earlierApproval(ctx, l.TaskID, pass.Pass, pr.Number)
 	if !ok {
-		return false, nil
+		return nil, nil
 	}
 	if s.approvalStands(ctx, l, pr, earlier) {
-		return true, nil
+		return &earlier, nil
 	}
-	return false, &earlier
+	return nil, &earlier
 }
 
 // earlierApproval is legato-reviews' newest APPROVE of a pull request

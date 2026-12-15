@@ -308,3 +308,19 @@ func TestAChecksThatDidNotRunIsPendingWhenExplicitElseLeftOut(t *testing.T) {
 		t.Fatalf("counted %v, want %v", got, want)
 	}
 }
+
+// A pass that kept an earlier approval across a push records that
+// approval's ID on its pin, so the ready check counts, and its dismissal
+// is seen, at the new head (LEG-1113).
+func TestAKeptApprovalAtAMovedHeadIsTheCountedApproval(t *testing.T) {
+	t.Parallel()
+	reviews := []readyReview{{Pass: 2, Head: "bbb", Event: ReviewKept, ReviewID: 41}, {Pass: 1, Head: "aaa", Event: ReviewApprove, ReviewID: 41}}
+	if got := countedApproval(reviews, "bbb"); got != 41 {
+		t.Fatalf("counted %d; want the kept approval 41", got)
+	}
+	// Kept at an unmoved head: the APPROVE at that head below it counts.
+	same := []readyReview{{Pass: 2, Head: "aaa", Event: ReviewKept}, {Pass: 1, Head: "aaa", Event: ReviewApprove, ReviewID: 40}}
+	if got := countedApproval(same, "aaa"); got != 40 {
+		t.Fatalf("counted %d; want 40", got)
+	}
+}

@@ -164,8 +164,8 @@ func (s PRStatus) named(state string, required bool) []string {
 }
 
 // ChecksState is the head's checks in one word: CheckFailing, CheckPending,
-// CheckCancelled (one that is required), CheckNotRun (one that did not
-// run), CheckPassing, or "" with none.
+// CheckCancelled (one that is required), CheckNotRun (a required one that
+// did not run), CheckPassing, or "" with none.
 func (s PRStatus) ChecksState() string {
 	switch {
 	case len(s.named(CheckFailing, false)) > 0:
@@ -174,7 +174,7 @@ func (s PRStatus) ChecksState() string {
 		return CheckPending
 	case len(s.named(CheckCancelled, true)) > 0:
 		return CheckCancelled
-	case len(s.named(CheckNotRun, false)) > 0:
+	case len(s.named(CheckNotRun, true)) > 0:
 		return CheckNotRun
 	case len(s.Checks) > 0:
 		return CheckPassing

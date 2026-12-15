@@ -336,3 +336,46 @@ func TestWithoutOnMovedAPushBeforeReadyFailsTheStep(t *testing.T) {
 		t.Fatalf("ready %q (%s): %s", ready.Status, ready.ErrorCode, ready.Error)
 	}
 }
+
+// An approval a pass kept across a push (LEG-1113) is the one the ready
+// check counts: dismissed on GitHub, it marks nothing ready.
+func TestAKeptApprovalDismissedAfterAPushMarksNothingReady(t *testing.T) {
+	t.Parallel()
+	r, view, brief := gated(t, nil)
+	r.acknowledge(t, brief, "One")
+	r.push("ccc333")
+	r.settle()
+	r.submit(t, view.Run.TaskID, service.ReviewSubmission{Summary: "Still right."})
+	for i := 0; i < 4 && r.briefer(t, view.Run.TaskID) == nil; i++ {
+		r.tick()
+	}
+	approvedAt(t, r.worker, view.Run.TaskID, 12, "ccc333")
+	if posted := r.worker.ReviewGitHub.Posted(); len(posted) != 1 {
+		t.Fatalf("posted %+v; want pass 1's APPROVE kept", posted)
+	}
+	// A new item, so the gate waits for it.
+	result, err := r.submitBrief(t, view.Run.TaskID, service.BriefSubmission{Items: []service.SubmittedBriefItem{briefItem(service.BriefKindDecision, "Two", "q2", 1)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	if got := r.worker.ReviewGitHub.Readied(); len(got) != 0 {
+		t.Fatalf("readied %v before the gate", got)
+	}
+	// Dismissed while the gate waits, when the watch reads the loop.
+	if id := r.worker.ReviewGitHub.DismissApproval(12); id != 1 {
+		t.Fatalf("dismissed %d; want pass 1's APPROVE", id)
+	}
+	r.watchTick()
+	if layer := r.layerRecord(t, view, 12); !layer.ApprovalDismissed || layer.ReviewID != 1 {
+		t.Fatalf("the kept approval's dismissal not recorded: %+v", layer)
+	}
+	r.acknowledge(t, result.BriefID, "Two")
+	r.settle()
+	if got := r.worker.ReviewGitHub.Readied(); len(got) != 0 {
+		t.Fatalf("readied %v on a dismissed approval; %s", got, stepStates(r.show(t, view.Run.ID)))
+	}
+	if ready := stepByPath(t, r.show(t, view.Run.ID), "review/1/ready"); ready.Status != service.WorkflowStepPaused || ready.ErrorCode != service.ReviewRefusalNotApprovedAtHeads {
+		t.Fatalf("ready %q (%s): %s", ready.Status, ready.ErrorCode, ready.Error)
+	}
+}

@@ -257,7 +257,14 @@ func TestAStatusNamesTheChecksThatDidNotRun(t *testing.T) {
 	pull := pullFixture(t, map[string]string{"mergeable": `"CONFLICTING"`, "mergeStateStatus": `"DIRTY"`,
 		"checks": ghRun("Maintenance Mode", "ACTION_REQUIRED", 1, false) + "," + ghRun("go", "SUCCESS", 2, false)})
 	view := newPRStatus("a/b", watchOf(pull), time.Now()).View()
-	if len(view.Failing) != 0 || !slices.Equal(view.NotRun, []string{"Maintenance Mode"}) || view.Checks != CheckNotRun || view.CheckWord() != "pending" {
+	// Optional, it holds nothing up: CI reads as passing, as with an
+	// optional cancelled check.
+	if len(view.Failing) != 0 || !slices.Equal(view.NotRun, []string{"Maintenance Mode"}) || view.Checks != CheckPassing || view.CheckWord() != "pass" {
 		t.Fatalf("view %+v (word %q)", view, view.CheckWord())
+	}
+	// Required, CI waits for it to run.
+	required := pullFixture(t, map[string]string{"checks": ghRun("go", "ACTION_REQUIRED", 1, true)})
+	if view := newPRStatus("a/b", watchOf(required), time.Now()).View(); view.Checks != CheckNotRun || view.CheckWord() != "pending" {
+		t.Fatalf("required: view %+v (word %q)", view, view.CheckWord())
 	}
 }
