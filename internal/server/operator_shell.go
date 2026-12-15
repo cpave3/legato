@@ -52,16 +52,25 @@ func (s *Server) operatorShellHandler() http.HandlerFunc {
 		case http.MethodPost:
 			s.openShell(w, r, id)
 		case http.MethodDelete:
-			if err := s.shells.Close(r.Context(), id); err != nil {
-				s.writeError(w, shellErrorStatus(err), err.Error())
-				return
-			}
-			s.hub.Broadcast(WSMessage{Type: MsgAgentsChanged})
-			s.writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+			s.closeShell(w, r.Context(), id)
 		default:
 			s.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		}
 	}
+}
+
+// closeShell ends the card's shell for the shell route and for kill.
+func (s *Server) closeShell(w http.ResponseWriter, ctx context.Context, id string) {
+	if s.shells == nil {
+		s.writeError(w, http.StatusServiceUnavailable, "shells are not available here")
+		return
+	}
+	if err := s.shells.Close(ctx, id); err != nil {
+		s.writeError(w, shellErrorStatus(err), err.Error())
+		return
+	}
+	s.hub.Broadcast(WSMessage{Type: MsgAgentsChanged})
+	s.writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 func (s *Server) openShell(w http.ResponseWriter, r *http.Request, id string) {

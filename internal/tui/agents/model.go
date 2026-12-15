@@ -541,6 +541,20 @@ func (m Model) handleKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	return m.HandleAction(binding.ID)
 }
 
+// openShell asks for the operator's shell in the selected agent's folder;
+// nothing for an interrupted agent or none.
+func (m Model) openShell() tea.Cmd {
+	if _, ok := m.selectedInterrupted(); ok {
+		return nil
+	}
+	a := m.SelectedAgent()
+	if a == nil {
+		return nil
+	}
+	msg := OpenShellMsg{AgentID: a.TaskID}
+	return func() tea.Msg { return msg }
+}
+
 // HandleAction executes a registry action owned by the agents model.
 func (m Model) HandleAction(action hotkey.ActionID) (Model, tea.Cmd) {
 	switch action {
@@ -619,14 +633,7 @@ func (m Model) HandleAction(action hotkey.ActionID) (Model, tea.Cmd) {
 		}
 		return m, nil
 	case hotkey.ActionAgentsShell:
-		if _, ok := m.selectedInterrupted(); ok {
-			return m, nil
-		}
-		if a := m.SelectedAgent(); a != nil {
-			msg := OpenShellMsg{AgentID: a.TaskID}
-			return m, func() tea.Msg { return msg }
-		}
-		return m, nil
+		return m, m.openShell()
 	case hotkey.ActionBack:
 		return m, func() tea.Msg { return ReturnToBoardMsg{} }
 	case hotkey.ActionAgentsMacro:

@@ -388,17 +388,7 @@ func (s *Server) killAgentHandler() http.HandlerFunc {
 		ctx := r.Context()
 		// The operator's shell is closed, not killed as an agent is.
 		if req.Slot == service.SlotShell || service.IsOperatorShell(req.TaskID) {
-			if s.shells == nil {
-				http.Error(w, "shells are not available here", http.StatusServiceUnavailable)
-				return
-			}
-			if err := s.shells.Close(ctx, req.TaskID); err != nil {
-				http.Error(w, err.Error(), shellErrorStatus(err))
-				return
-			}
-			s.hub.Broadcast(WSMessage{Type: MsgAgentsChanged})
-			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+			s.closeShell(w, ctx, req.TaskID)
 			return
 		}
 		// Stopping the Reeve's agent ends its session, as End does.
