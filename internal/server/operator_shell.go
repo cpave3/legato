@@ -59,6 +59,12 @@ func (s *Server) operatorShellHandler() http.HandlerFunc {
 	}
 }
 
+// killsShell says whether a kill names the operator's shell, which is
+// closed, not killed as an agent is.
+func killsShell(agentID, slot string) bool {
+	return slot == service.SlotShell || service.IsOperatorShell(agentID)
+}
+
 // closeShell ends the card's shell for the shell route and for kill.
 func (s *Server) closeShell(w http.ResponseWriter, ctx context.Context, id string) {
 	if s.shells == nil {
@@ -101,12 +107,22 @@ func (s *Server) openShell(w http.ResponseWriter, r *http.Request, id string) {
 	})
 }
 
+// shellErrorStatuses are the statuses of the shells' refusals; any other
+// error is a 500.
+var shellErrorStatuses = []struct {
+	err    error
+	status int
+}{
+	{service.ErrShellNoFolder, http.StatusConflict},
+	{service.ErrShellNoAgent, http.StatusNotFound},
+	{service.ErrShellNotOpen, http.StatusNotFound},
+}
+
 func shellErrorStatus(err error) int {
-	switch {
-	case errors.Is(err, service.ErrShellNoFolder):
-		return http.StatusConflict
-	case errors.Is(err, service.ErrShellNoAgent), errors.Is(err, service.ErrShellNotOpen):
-		return http.StatusNotFound
+	for _, known := range shellErrorStatuses {
+		if errors.Is(err, known.err) {
+			return known.status
+		}
 	}
 	return http.StatusInternalServerError
 }

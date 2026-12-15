@@ -387,7 +387,7 @@ func (s *Server) killAgentHandler() http.HandlerFunc {
 
 		ctx := r.Context()
 		// The operator's shell is closed, not killed as an agent is.
-		if req.Slot == service.SlotShell || service.IsOperatorShell(req.TaskID) {
+		if killsShell(req.TaskID, req.Slot) {
 			s.closeShell(w, ctx, req.TaskID)
 			return
 		}
