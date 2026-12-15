@@ -374,7 +374,9 @@ func (c *CredentialChannels) Keys(ctx context.Context) ([]credential.SSHKey, err
 	var keys []credential.SSHKey
 	for _, bc := range c.withChannel(ChannelSSHAgent) {
 		name := bc.config.Name
-		cacheKey := name
+		// The secret reference is part of the key: a credential whose
+		// secret changes while Legato runs offers its new key.
+		cacheKey := name + "\x00" + bc.config.Secret
 		if bc.item != nil {
 			cacheKey = fmt.Sprintf("%s@%s/%d", name, bc.item.ID, bc.item.Version)
 		}

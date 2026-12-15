@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/store"
 )
 
@@ -172,4 +173,29 @@ func TestABranchGrantOnARepositoryNoCredentialListsGrantsNothing(t *testing.T) {
 	if grants, _ := f.broker.Grants(context.Background()); len(grants) != 0 {
 		t.Fatalf("grants = %+v", grants)
 	}
+}
+
+// A handoff's branch grant is given whatever the rules ask: a settings
+// change to the credential, even one that makes its rules stricter, keeps
+// it, unless a rule now denies it.
+func TestAHandoffGrantOutlivesAChangeToItsCredential(t *testing.T) {
+	f := newGitHubFixture(t)
+	grantHandoffBranches(t, f, "")
+	ctx := context.Background()
+	set := f.broker.configured.Load()
+	cred := set.configs["gh"]
+	// Every rule that gave for a session now asks each time.
+	for _, r := range set.byName["gh"].profile.Policy {
+		if r.Approve == "session" || r.Approve == "auto" {
+			r.Approve = "request"
+		}
+		cred.Policy = append(cred.Policy, r)
+	}
+	if _, err := f.broker.Apply(ctx, []config.CredentialConfig{cred}, "web"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := f.push(t, "HEAD:refs/heads/legato/k7q2"); err != nil {
+		t.Fatalf("push after the change: %v\n%s", err, out)
+	}
+	f.noApprovals(t)
 }

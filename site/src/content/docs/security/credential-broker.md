@@ -248,10 +248,10 @@ The TUI and Attention cannot allow a signed approval; they tell you to use your 
 
 A credential you add, change or remove in **Settings › Credentials** (or the Reeve does) takes effect without a restart. After each save, Settings says which of these it did:
 
-- **It applies now, for running agents too.** A change to a credential's rules, its `secret`, or its `settings`. The next request any agent makes is decided with it. When a rule no longer allows a standing grant (you changed it to `deny`, say), the grant ends at once and leaves **Standing grants**; a grant the new rules still allow stays.
+- **It applies now, for running agents too.** A change to a credential's rules, its `secret`, or its `settings`. The next request any agent makes is decided with it. When a rule no longer gives a standing grant (you changed it to `deny`, or from `session` to `request`, or it now needs a signed approval the grant did not have), the grant ends at once and leaves **Standing grants**; a grant the new rules still give stays. A handoff's branch grant stays unless a rule now denies it.
 - **Removed: it applies now.** No agent can use the credential any more, running ones included, and its grants end.
 - **New agents get it now; running agents get it when they are resumed or reloaded.** A new credential. Its variables are given to an agent when it starts.
-- **It applies when Legato restarts.** A changed `profile`, which changes how agents get the credential; until the restart it works as before and is marked **Restart to apply**. The first credential of a kind Legato does not yet serve (the first one through the proxy, or the first SSH key) also waits for a restart.
+- **It applies when Legato restarts.** A changed `profile`, which changes how agents get the credential; until the restart it works as before and is marked **Restart to apply**. Further changes to that credential wait for the same restart. The first credential of a kind Legato does not yet serve (the first one through the proxy, or the first SSH key) also waits for a restart, and no agent is given it until then.
 
 A change that is not valid, such as an unknown profile, is refused when you save it, and the credential keeps working as it was. Each change is in the audit log, with who made it; never the secret.
 

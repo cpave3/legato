@@ -56,7 +56,7 @@ func (b *CredentialBroker) set(ctx context.Context) *credentialSet {
 		b.liveMu.Unlock()
 		if due {
 			// codeeval-ignore lost-errors/log-and-continue: the credentials in use stay as they were; the next read tries again, and the save that made the bad list was refused at save time
-			if _, err := b.Reload(ctx, "settings"); err != nil {
+			if _, err := b.Reload(ctx, reloadedBy); err != nil {
 				log.Printf("credentials: the changed credentials are not applied: %v", err)
 			}
 		}
@@ -85,7 +85,7 @@ func (b *CredentialBroker) Apply(ctx context.Context, list []config.CredentialCo
 	defer b.applyMu.Unlock()
 	old := b.configured.Load()
 	if old != nil && sameConfigs(old.configs, list) {
-		return nil, nil
+		return b.takeReloaded(by), nil
 	}
 	profiles, err := LoadCredentialProfiles(b.profileDirs...)
 	if err != nil {
@@ -105,26 +105,66 @@ func (b *CredentialBroker) Apply(ctx context.Context, list []config.CredentialCo
 	if b.db != nil {
 		for _, e := range effects {
 			b.endDisallowedGrants(ctx, e, by)
+			b.AuditSettingsChange(ctx, e, by)
 		}
+	}
+	if by == reloadedBy {
+		b.reloaded, b.reloadedAt = effects, b.now()
+	} else {
+		b.reloaded = nil
 	}
 	return effects, nil
 }
 
-// keepRunning puts old's entries into next where what runs stays: a
-// credential whose profile waits for a restart (its new configuration is
-// remembered), and one whose configuration did not change, which keeps
-// the tokens its issuer has cached.
+// reloadedBy is who a reload before a use names: the settings, read
+// again, whoever saved them.
+const reloadedBy = "settings"
+
+// reloadedKeep is how long a reload's effects wait for the save that made
+// them: a reload before a use may apply a save before its own applier
+// runs, which then finds nothing to apply (the config.yaml watcher, up to
+// its 2-second poll later).
+const reloadedKeep = 10 * time.Second
+
+// takeReloaded gives the effects of the last reload to the save that made
+// them, once, when they are recent; they were applied and audited then.
+// Called under applyMu.
+func (b *CredentialBroker) takeReloaded(by string) []SettingEffect {
+	if by == reloadedBy || b.reloaded == nil || b.now().Sub(b.reloadedAt) > reloadedKeep {
+		return nil
+	}
+	effects := b.reloaded
+	b.reloaded = nil
+	return effects
+}
+
+// keepRunning makes next run what old ran wherever a credential's change
+// waits for a restart (its new configuration is remembered), and keeps the
+// entry of one whose configuration did not change, with the tokens its
+// issuer has cached. A credential that waits and has never run (a channel
+// Legato does not serve yet) is left out of what runs: no agent is given
+// it, nor a socket or proxy address for it, until the restart.
 func keepRunning(old, next *credentialSet, effects []SettingEffect) {
+	waits := map[string]bool{}
 	for _, e := range effects {
-		if e.Applies == AppliesRestart && e.Change == ChangeChanged {
-			next.byName[e.Name] = old.byName[e.Name]
-		}
+		waits[e.Name] = e.Applies == AppliesRestart
 	}
 	for name, c := range next.configs {
-		if was, ok := old.configs[name]; ok && reflect.DeepEqual(was, c) {
-			next.byName[name] = old.byName[name]
+		was, existed := old.configs[name]
+		if !waits[name] && !(existed && reflect.DeepEqual(was, c)) {
+			continue
+		}
+		if running, ok := old.byName[name]; ok {
+			next.byName[name] = running
+		} else {
+			delete(next.byName, name)
 		}
 	}
+	next.names = next.names[:0]
+	for name := range next.byName {
+		next.names = append(next.names, name)
+	}
+	sort.Strings(next.names)
 }
 
 // sameConfigs reports whether a list holds exactly the configurations a
@@ -243,39 +283,62 @@ func channelsOf(set *credentialSet) map[string]bool {
 func credentialEffects(old, next *credentialSet, served map[string]bool) []SettingEffect {
 	var effects []SettingEffect
 	for _, name := range next.names {
-		c := next.configs[name]
-		was, existed := old.configs[name]
-		if !existed {
-			e := SettingEffect{Setting: "credentials", Name: name, Change: ChangeAdded, Applies: AppliesNewSessions,
-				Detail: "new agents get it now; running agents get it when they are resumed or reloaded"}
-			for _, ch := range next.byName[name].profile.Channels {
-				if (ch == ChannelHTTPProxy || ch == ChannelSSHAgent) && !served[ch] {
-					e.Applies = AppliesRestart
-					e.Detail = fmt.Sprintf("Legato serves no %s yet: it starts with the next restart, and agents get the credential after it", channelPhrase(ch))
-				}
-			}
+		if e, ok := credentialEffect(old, next, served, name); ok {
 			effects = append(effects, e)
-			continue
 		}
-		fields := changedCredentialFields(was, c)
-		if len(fields) == 0 {
-			continue
-		}
-		e := SettingEffect{Setting: "credentials", Name: name, Change: ChangeChanged, Fields: fields, Applies: AppliesNow,
-			Detail: "applied now: the next use, by running agents too, is decided with it"}
-		if listHas(fields, "profile") {
-			e.Applies = AppliesRestart
-			e.Detail = "a changed profile changes how agents get the credential: it applies at the next restart, and until then the credential works as before"
-		}
-		effects = append(effects, e)
 	}
-	for _, name := range old.names {
+	for _, name := range sortedNames(old.configs) {
 		if _, ok := next.configs[name]; !ok {
 			effects = append(effects, SettingEffect{Setting: "credentials", Name: name, Change: ChangeRemoved, Applies: AppliesNow,
 				Detail: "applied now: no agent can use it, running agents included, and its grants have ended"})
 		}
 	}
 	return effects
+}
+
+// credentialEffect is what saving next's credential name does; false when
+// nothing of it changed. A credential waits for a restart while what runs
+// cannot take it: a profile other than the one it runs with, or a channel
+// Legato does not serve yet.
+func credentialEffect(old, next *credentialSet, served map[string]bool, name string) (SettingEffect, bool) {
+	c := next.configs[name]
+	e := SettingEffect{Setting: "credentials", Name: name, Change: ChangeAdded, Applies: AppliesNewSessions,
+		Detail: "new agents get it now; running agents get it when they are resumed or reloaded"}
+	if was, existed := old.configs[name]; existed {
+		e.Fields = changedCredentialFields(was, c)
+		if len(e.Fields) == 0 {
+			return e, false
+		}
+		e.Change, e.Applies, e.Detail = ChangeChanged, AppliesNow, "applied now: the next use, by running agents too, is decided with it"
+	}
+	if running, ok := old.byName[name]; ok && running.profile.Name != c.Profile {
+		e.Applies = AppliesRestart
+		e.Detail = "a changed profile changes how agents get the credential: it applies at the next restart, and until then the credential works as before"
+	}
+	if ch := unservedChannel(next.byName[name].profile, served); ch != "" {
+		e.Applies = AppliesRestart
+		e.Detail = fmt.Sprintf("Legato serves no %s yet: it starts with the next restart, and agents get the credential after it", channelPhrase(ch))
+	}
+	return e, true
+}
+
+// unservedChannel is a channel of profile that Legato does not serve, "".
+func unservedChannel(profile CredentialProfile, served map[string]bool) string {
+	for _, ch := range profile.Channels {
+		if (ch == ChannelHTTPProxy || ch == ChannelSSHAgent) && !served[ch] {
+			return ch
+		}
+	}
+	return ""
+}
+
+func sortedNames(configs map[string]config.CredentialConfig) []string {
+	names := make([]string, 0, len(configs))
+	for name := range configs {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
 }
 
 func channelPhrase(channel string) string {
@@ -320,31 +383,80 @@ func (b *CredentialBroker) endDisallowedGrants(ctx context.Context, e SettingEff
 	}
 	c, known := b.configured.Load().byName[e.Name]
 	removed := !known || e.Change == ChangeRemoved
+	enrolled := b.devicesEnrolled(ctx)
 	for _, g := range grants {
 		if g.Credential != e.Name {
 			continue
 		}
-		var ops, resources []string
-		_ = json.Unmarshal([]byte(g.OperationsJSON), &ops)
-		_ = json.Unmarshal([]byte(g.ResourcesJSON), &resources)
-		if reason := disallowedBecause(c, removed, ops, resources); reason != "" {
+		ops, resources, err := grantScope(g)
+		if err != nil {
+			// codeeval-ignore silent-catch: a grant whose scope cannot be read cannot be checked against the rules; it is ended rather than kept.
+			log.Printf("credentials: grant %s: %v", g.ID, err)
+		}
+		reason := ""
+		switch {
+		case removed:
+			reason = "the credential was removed"
+		case err != nil:
+			reason = "its scope cannot be read"
+		default:
+			reason = b.disallowedBecause(ctx, c, g, ops, resources, enrolled)
+		}
+		if reason != "" {
 			b.endGrant(ctx, g, ops, resources, by, reason)
 		}
 	}
 }
 
-// disallowedBecause is why a grant of ops on resources no longer stands,
-// "" while c's rules still allow it.
-func disallowedBecause(c brokerCredential, removed bool, ops, resources []string) string {
-	if removed {
-		return "the credential was removed"
+// grantScope reads a grant's operations and resources.
+func grantScope(g store.CredentialGrant) (ops, resources []string, err error) {
+	if err := json.Unmarshal([]byte(g.OperationsJSON), &ops); err != nil {
+		return nil, nil, fmt.Errorf("operations: %w", err)
 	}
+	if err := json.Unmarshal([]byte(g.ResourcesJSON), &resources); err != nil {
+		return nil, nil, fmt.Errorf("resources: %w", err)
+	}
+	return ops, resources, nil
+}
+
+// grantStrictness is how strict a rule a grant's kind needs at most: a
+// once grant fits a request rule, the others their own mode.
+var grantStrictness = map[string]int{grantAuto: strictness["auto"], grantSession: strictness["session"], grantWindow: strictness["window"], grantOnce: strictness["request"]}
+
+// handedGrant reports whether a grant was given with no decision and no
+// rule: a handoff's branch grant (GrantBranches), which the operator gave
+// whatever the rules ask. Only a deny, or no rule, ends it.
+func handedGrant(g store.CredentialGrant) bool {
+	return g.ApprovalID == "" && g.Mode == grantSession
+}
+
+// disallowedBecause is why a grant of ops on resources no longer stands,
+// "" while c's rules still give it: each pair still matches a rule that is
+// not deny, no stricter than the grant's kind, and that needs no signature
+// the grant's decision lacked.
+func (b *CredentialBroker) disallowedBecause(ctx context.Context, c brokerCredential, g store.CredentialGrant, ops, resources []string, enrolled bool) string {
 	for _, p := range pairs(ops, resources) {
-		if r := ruleFor(c, p); r == nil || r.Approve == "deny" {
+		r := ruleFor(c, p)
+		switch {
+		case r == nil || r.Approve == "deny":
 			return fmt.Sprintf("its rules no longer allow %s on %s", p.operation, orAll(p.resource))
+		case handedGrant(g):
+		case strictness[r.Approve] > grantStrictness[g.Mode]:
+			return fmt.Sprintf("%s on %s now needs approval %s", p.operation, orAll(p.resource), r.Approve)
+		case needsSignature(*r, enrolled) && !b.signedGrant(ctx, g):
+			return fmt.Sprintf("%s on %s now needs a signed approval", p.operation, orAll(p.resource))
 		}
 	}
 	return ""
+}
+
+// signedGrant reports whether a grant came from a decision a device signed.
+func (b *CredentialBroker) signedGrant(ctx context.Context, g store.CredentialGrant) bool {
+	if g.ApprovalID == "" {
+		return false
+	}
+	a, err := b.db.GetApproval(ctx, g.ApprovalID)
+	return err == nil && a != nil && a.DecidedDevice != ""
 }
 
 // endGrant ends a standing grant a settings change no longer allows, and
@@ -409,13 +521,9 @@ const liveCheckEvery = time.Second
 func (b *CredentialBroker) WaitingForRestart() []string {
 	set := b.set(context.Background())
 	var out []string
-	for _, name := range set.names {
-		bc := set.byName[name]
-		waiting := set.configs[name].Profile != bc.profile.Name
-		for _, ch := range bc.profile.Channels {
-			waiting = waiting || ((ch == ChannelHTTPProxy || ch == ChannelSSHAgent) && !b.startChannels[ch])
-		}
-		if waiting {
+	for _, name := range sortedNames(set.configs) {
+		bc, running := set.byName[name]
+		if !running || set.configs[name].Profile != bc.profile.Name || unservedChannel(bc.profile, b.startChannels) != "" {
 			out = append(out, name)
 		}
 	}
@@ -443,14 +551,7 @@ func (b *CredentialBroker) Check(list []config.CredentialConfig) error {
 func ApplyCredentialChanges(settings *SettingsService, broker *CredentialBroker) {
 	settings.SetEntryCheck("credentials", func(cfg *config.Config) error { return broker.Check(cfg.Credentials) })
 	settings.SetEntryApplier("credentials", func(ctx context.Context, effective *config.Config, by string) ([]SettingEffect, error) {
-		effects, err := broker.Apply(ctx, effective.Credentials, by)
-		if err != nil {
-			return nil, err
-		}
-		for _, e := range effects {
-			broker.AuditSettingsChange(ctx, e, by)
-		}
-		return effects, nil
+		return broker.Apply(ctx, effective.Credentials, by)
 	})
 	settings.SetWaitingEntries("credentials", broker.WaitingForRestart)
 }

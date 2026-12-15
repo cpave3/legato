@@ -153,6 +153,10 @@ type CredentialBroker struct {
 	liveMu    sync.Mutex
 	liveAt    time.Time
 	applyMu   sync.Mutex
+	// reloaded are the effects of the last reload before a use, kept
+	// for the save that made them (takeReloaded); under applyMu.
+	reloaded   []SettingEffect
+	reloadedAt time.Time
 	// startChannels are the channels the credentials used at start: the
 	// proxy and the SSH agent are served only when one did.
 	startChannels map[string]bool

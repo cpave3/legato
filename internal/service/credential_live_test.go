@@ -118,7 +118,7 @@ func TestAGrantARuleStillAllowsStays(t *testing.T) {
 	ctx := context.Background()
 	allowReadForSession(t, f)
 
-	if _, err := f.broker.Apply(ctx, []config.CredentialConfig{eleven(rule("request", "read"), rule("deny", "admin"))}, "web"); err != nil {
+	if _, err := f.broker.Apply(ctx, []config.CredentialConfig{eleven(rule("session", "read"), rule("deny", "admin"))}, "web"); err != nil {
 		t.Fatal(err)
 	}
 	if grants := liveGrants(t, f); len(grants) != 1 {
@@ -126,6 +126,42 @@ func TestAGrantARuleStillAllowsStays(t *testing.T) {
 	}
 	if d, _ := f.broker.Authorize(ctx, use("read", "")); !d.Allowed {
 		t.Fatalf("use = %+v", d)
+	}
+}
+
+// A rule tightened short of deny ends the grants it would no longer give:
+// a request rule grants once, never for a session.
+func TestARuleTightenedToRequestEndsASessionGrant(t *testing.T) {
+	f := newBrokerFixture(t, eleven(rule("session", "read")))
+	ctx := context.Background()
+	allowReadForSession(t, f)
+
+	if _, err := f.broker.Apply(ctx, []config.CredentialConfig{eleven(rule("request", "read"))}, "web"); err != nil {
+		t.Fatal(err)
+	}
+	if grants := liveGrants(t, f); len(grants) != 0 {
+		t.Fatalf("standing grants = %+v", grants)
+	}
+	if d, _ := f.broker.Authorize(ctx, use("read", "")); d.Allowed || d.ApprovalID == "" {
+		t.Fatalf("the next use is not asked: %+v", d)
+	}
+}
+
+// A rule that now needs a signature ends the grants no signed decision
+// gave.
+func TestARuleThatNowNeedsASignatureEndsAnUnsignedGrant(t *testing.T) {
+	f := newBrokerFixture(t, eleven(rule("session", "read")))
+	ctx := context.Background()
+	allowReadForSession(t, f)
+
+	signed := true
+	r := rule("session", "read")
+	r.Signed = &signed
+	if _, err := f.broker.Apply(ctx, []config.CredentialConfig{eleven(r)}, "web"); err != nil {
+		t.Fatal(err)
+	}
+	if grants := liveGrants(t, f); len(grants) != 0 {
+		t.Fatalf("standing grants = %+v", grants)
 	}
 }
 
@@ -177,6 +213,51 @@ func TestAChangedProfileWaitsForARestart(t *testing.T) {
 	// Saved again unchanged, it is not a change again.
 	if effects, err := f.broker.Apply(ctx, []config.CredentialConfig{changed}, "web"); err != nil || len(effects) != 0 {
 		t.Fatalf("second apply = %+v, %v", effects, err)
+	}
+	// Another change to it still waits: the profile it runs with is the
+	// old one until the restart.
+	changed.Policy = []config.CredentialRule{rule("session", "read")}
+	e = onlyEffect(t)(f.broker.Apply(ctx, []config.CredentialConfig{changed}, "web"))
+	if e.Applies != AppliesRestart {
+		t.Fatalf("a later change = %+v", e)
+	}
+	if got := f.broker.Credentials()[0].Profile; got != "secret" {
+		t.Fatalf("profile after a later change = %s", got)
+	}
+	if got := f.broker.WaitingForRestart(); len(got) != 1 || got[0] != "eleven" {
+		t.Fatalf("waiting = %v", got)
+	}
+}
+
+// The first SSH credential, when Legato serves no SSH agent, waits for the
+// restart: new agents keep the SSH agent they would otherwise have, and
+// are given no socket nothing serves.
+func TestTheFirstSSHCredentialAddedLiveGivesNoSocketUntilTheRestart(t *testing.T) {
+	_, channels := channelsFixture(t, eleven(rule("auto", "read")))
+	f := brokerFixture{broker: channels.broker}
+	ctx := context.Background()
+	e := onlyEffect(t)(f.broker.Apply(ctx, []config.CredentialConfig{eleven(rule("auto", "read")), sshCredential()}, "web"))
+	if e.Applies != AppliesRestart || !strings.Contains(e.Detail, "SSH agent") {
+		t.Fatalf("effect = %+v", e)
+	}
+	if channels.HasSSH() {
+		t.Fatal("HasSSH before the restart")
+	}
+	env, err := channels.SessionEnv(ctx, "task-1", "ex-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := env["SSH_AUTH_SOCK"]; ok {
+		t.Fatalf("env = %v", env)
+	}
+	if got := f.broker.WaitingForRestart(); len(got) != 1 || got[0] != "homelab" {
+		t.Fatalf("waiting = %v", got)
+	}
+	// Changed again before the restart, it still waits.
+	again := sshCredential()
+	again.Policy = []config.CredentialRule{rule("request", "login")}
+	if e := onlyEffect(t)(f.broker.Apply(ctx, []config.CredentialConfig{eleven(rule("auto", "read")), again}, "web")); e.Applies != AppliesRestart || channels.HasSSH() {
+		t.Fatalf("changed again = %+v", e)
 	}
 }
 
@@ -273,4 +354,61 @@ func elevenProxiedNamed(name string) config.CredentialConfig {
 	c := elevenProxied()
 	c.Name = name
 	return c
+}
+
+// An SSH credential's secret changed while Legato runs: the agent offers
+// the new key, which signing reads.
+func TestARotatedSSHSecretOffersTheNewKey(t *testing.T) {
+	oldPEM, oldPublic := sshKeyPEM(t)
+	newPEM, newPublic := sshKeyPEM(t)
+	t.Setenv("BROKER_SSH_KEY", oldPEM)
+	t.Setenv("BROKER_SSH_KEY_NEW", newPEM)
+	f, channels := channelsFixture(t, sshCredential())
+	ctx := context.Background()
+	keys, err := channels.Keys(ctx)
+	if err != nil || len(keys) != 1 || string(keys[0].Public.Marshal()) != string(oldPublic.Marshal()) {
+		t.Fatalf("keys before = %+v, %v", keys, err)
+	}
+	rotated := sshCredential()
+	rotated.Secret = "env://BROKER_SSH_KEY_NEW"
+	if e := onlyEffect(t)(f.broker.Apply(ctx, []config.CredentialConfig{rotated}, "web")); e.Applies != AppliesNow {
+		t.Fatalf("effect = %+v", e)
+	}
+	keys, err = channels.Keys(ctx)
+	if err != nil || len(keys) != 1 || string(keys[0].Public.Marshal()) != string(newPublic.Marshal()) {
+		t.Fatalf("keys after the rotation offer the old key: %+v, %v", keys, err)
+	}
+}
+
+// A use that reads the settings again between a save and its applier
+// applies the change first; the save still reports what it did, and the
+// change is audited once.
+func TestASaveAppliedFirstByAReloadStillReportsItsEffects(t *testing.T) {
+	var mu sync.Mutex
+	list := []config.CredentialConfig{eleven(rule("deny", "read"))}
+	f := newBrokerFixtureWith(t, CredentialBrokerOptions{Live: func(context.Context) ([]config.CredentialConfig, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return list, nil
+	}}, list...)
+	ctx := context.Background()
+
+	mu.Lock()
+	list = []config.CredentialConfig{eleven(rule("auto", "read"))}
+	saved := list
+	mu.Unlock()
+	if d, _ := f.broker.Authorize(ctx, use("read", "")); !d.Allowed {
+		t.Fatalf("the reload did not apply: %+v", d)
+	}
+	e := onlyEffect(t)(f.broker.Apply(ctx, saved, "web"))
+	if e.Change != ChangeChanged || e.Applies != AppliesNow || !listHas(e.Fields, "policy") {
+		t.Fatalf("the save's effect = %+v", e)
+	}
+	if effects, err := f.broker.Apply(ctx, saved, "web"); err != nil || len(effects) != 0 {
+		t.Fatalf("saved again = %+v, %v", effects, err)
+	}
+	rows, _ := f.store.ListCredentialAudit(ctx, store.CredentialAuditFilter{Event: "settings"})
+	if len(rows) != 1 {
+		t.Fatalf("settings audit rows = %+v", rows)
+	}
 }
