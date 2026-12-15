@@ -267,13 +267,22 @@ func hashPlaceholder(placeholder string) string {
 }
 
 // Proxy is the http-proxy channel's handler, nil with no proxied credential.
+// It looks each request's credential up in the broker as it is then, so a
+// credential's upstream, key place or username changed in the settings is
+// served at once, and a removed one is served no more.
 func (c *CredentialChannels) Proxy() *credential.HTTPProxy {
-	proxied := c.withChannel(ChannelHTTPProxy)
-	if len(proxied) == 0 {
+	if len(c.withChannel(ChannelHTTPProxy)) == 0 {
 		return nil
 	}
-	p := &credential.HTTPProxy{Credentials: map[string]credential.ProxyCredential{}, Backend: c}
-	for _, bc := range proxied {
+	return &credential.HTTPProxy{Backend: c, Lookup: c.proxyCredential}
+}
+
+// proxyCredential is a proxied credential as the proxy serves it now.
+func (c *CredentialChannels) proxyCredential(name string) (credential.ProxyCredential, bool) {
+	for _, bc := range c.withChannel(ChannelHTTPProxy) {
+		if bc.config.Name != name || bc.upstream == nil {
+			continue
+		}
 		upstream := *bc.upstream
 		pc := credential.ProxyCredential{
 			Name: bc.config.Name, Upstream: &upstream, Username: bc.username, Key: bc.key, APIPrefix: bc.profile.APIPrefix,
@@ -284,9 +293,9 @@ func (c *CredentialChannels) Proxy() *credential.HTTPProxy {
 				pc.Git, pc.Tokens = git, true
 			}
 		}
-		p.Credentials[bc.config.Name] = pc
+		return pc, true
 	}
-	return p
+	return credential.ProxyCredential{}, false
 }
 
 // ResolvePlaceholder says whose a placeholder is, while its session runs.

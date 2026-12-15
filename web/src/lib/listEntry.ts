@@ -1,4 +1,4 @@
-import type { ConfigList, ConfigListEntry } from "./configSettings"
+import type { ConfigList, ConfigListEntry, SettingEffect } from "./configSettings"
 import { fieldApplies, type FormField, type ListForm } from "./listForms"
 
 // Reading and writing the value of a Settings list entry through its form:
@@ -120,6 +120,21 @@ export function sortedEntries(list: ConfigList): ConfigListEntry[] {
 }
 
 // savedNotice says when a saved entry takes effect.
+// appliesSentence says when a change takes effect.
+function appliesSentence(effect: SettingEffect): string {
+  if (effect.applies === "restart") return effect.detail ? `${effect.detail.charAt(0).toUpperCase()}${effect.detail.slice(1)}.` : "It applies when Legato restarts."
+  if (effect.applies === "new_sessions") return "New agents get it now; running agents get it when they are resumed or reloaded."
+  return "It applies now, for running agents too."
+}
+
+// effectsNotice says what a save or a removal did, change by change, from
+// the server's answer; without one, what the list's mode does.
+export function effectsNotice(verb: "Saved" | "Removed", effects: SettingEffect[] | undefined, mode: ConfigList["mode"]): string {
+  if (!effects || effects.length === 0) return verb === "Saved" ? savedNotice(mode) : "Removed."
+  if (effects.length === 1) return `${verb}. ${appliesSentence(effects[0])}`
+  return `${verb}. ` + effects.map((e) => `${e.name ?? e.setting} (${e.change}): ${appliesSentence(e)}`).join(" ")
+}
+
 export function savedNotice(mode: ConfigList["mode"]): string {
   if (mode === "restart") return "Saved. It applies when Legato restarts."
   if (mode === "new_agents") return "Saved. It applies to agents started from now on."

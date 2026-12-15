@@ -783,7 +783,7 @@ func TestAProfileThatNamesNoAppCannotPostAndTheErrorNamesItsFileAndTheLine(t *te
 	if err == nil {
 		t.Fatal("posted without knowing the App")
 	}
-	path := f.broker.credentials["gh"].profile.Source
+	path := f.broker.configured.Load().byName["gh"].profile.Source
 	for _, want := range []string{"github", path, `actor: "$.app_slug"`, "jwt_exchange.lookup"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error lacks %q: %v", want, err)

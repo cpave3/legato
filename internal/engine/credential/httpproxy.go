@@ -138,7 +138,11 @@ func openedBranch(use ProxyUse) (repo, branch string, ok bool) {
 // upstream over TLS. It never follows a redirect.
 type HTTPProxy struct {
 	Credentials map[string]ProxyCredential
-	Backend     ProxyBackend
+	// Lookup, when set, finds a credential for each request in place of
+	// Credentials, so a credential changed or removed while the proxy runs
+	// is served as it is now.
+	Lookup  func(name string) (ProxyCredential, bool)
+	Backend ProxyBackend
 	// Transport reaches the upstreams. Nil: http.DefaultTransport, which
 	// checks certificates against the system's roots.
 	Transport http.RoundTripper
@@ -163,7 +167,13 @@ func (p *HTTPProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name, rest, ok := strings.Cut(strings.TrimPrefix(r.URL.Path, "/c/"), "/")
-	c, known := p.Credentials[name]
+	var c ProxyCredential
+	var known bool
+	if p.Lookup != nil {
+		c, known = p.Lookup(name)
+	} else {
+		c, known = p.Credentials[name]
+	}
 	if !strings.HasPrefix(r.URL.Path, "/c/") || !ok || !known {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "no credential is served at " + r.URL.Path})
 		return

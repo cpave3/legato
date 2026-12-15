@@ -21,6 +21,10 @@ type SettingsRegistry interface {
 	Lists(ctx context.Context) ([]service.SettingList, error)
 	SetEntry(ctx context.Context, list, name string, raw json.RawMessage, by string) error
 	DeleteEntry(ctx context.Context, list, name string) error
+	// SaveEntry and RemoveEntry are SetEntry and DeleteEntry, saying what
+	// each change did: applied now, for new sessions, or at a restart.
+	SaveEntry(ctx context.Context, list, name string, raw json.RawMessage, by string) ([]service.SettingEffect, error)
+	RemoveEntry(ctx context.Context, list, name, by string) ([]service.SettingEffect, error)
 	Export(ctx context.Context, pinned bool) ([]byte, error)
 	FileOnlyValues(ctx context.Context) (map[string]string, error)
 }
@@ -137,7 +141,8 @@ func (s *Server) configListsHandler() http.HandlerFunc {
 }
 
 // configListEntryHandler serves PUT /api/config/lists/{list}/{name}
-// {value} and DELETE.
+// {value} and DELETE. It answers {status: "ok", effects}: for each change,
+// whether it applied now, applies to new sessions, or needs a restart.
 func (s *Server) configListEntryHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if s.settingsRegistry == nil {
@@ -146,6 +151,7 @@ func (s *Server) configListEntryHandler() http.HandlerFunc {
 		}
 		list, name := r.PathValue("list"), r.PathValue("name")
 		var err error
+		var effects []service.SettingEffect
 		switch r.Method {
 		case http.MethodPut:
 			var req struct {
@@ -155,13 +161,13 @@ func (s *Server) configListEntryHandler() http.HandlerFunc {
 				s.writeError(w, http.StatusBadRequest, "want {\"value\": {…}}")
 				return
 			}
-			err = s.settingsRegistry.SetEntry(r.Context(), list, name, req.Value, "web")
+			effects, err = s.settingsRegistry.SaveEntry(r.Context(), list, name, req.Value, "web")
 			if errors.Is(err, service.ErrOwnRule) {
 				s.proposeOwnRule(w, r, service.RuleChange{Key: list, Name: name, Value: req.Value})
 				return
 			}
 		case http.MethodDelete:
-			err = s.settingsRegistry.DeleteEntry(r.Context(), list, name)
+			effects, err = s.settingsRegistry.RemoveEntry(r.Context(), list, name, "web")
 			if errors.Is(err, service.ErrOwnRule) {
 				s.proposeOwnRule(w, r, service.RuleChange{Key: list, Name: name, Delete: true})
 				return
@@ -179,7 +185,10 @@ func (s *Server) configListEntryHandler() http.HandlerFunc {
 			s.writeError(w, http.StatusBadRequest, err.Error())
 		default:
 			s.broadcastSettingsChanged()
-			s.writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+			if effects == nil {
+				effects = []service.SettingEffect{}
+			}
+			s.writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "effects": effects})
 		}
 	}
 }

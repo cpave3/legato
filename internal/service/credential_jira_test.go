@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/cpave3/legato/config"
+	"github.com/cpave3/legato/internal/engine/credential"
 	"github.com/cpave3/legato/internal/engine/store"
 )
 
@@ -68,9 +69,14 @@ func proxyFor(t *testing.T, channels *CredentialChannels, name string, upstream 
 	t.Helper()
 	p := channels.Proxy()
 	u, _ := url.Parse(upstream.URL)
-	c := p.Credentials[name]
-	c.Upstream = u
-	p.Credentials[name] = c
+	live := p.Lookup
+	p.Lookup = func(n string) (credential.ProxyCredential, bool) {
+		c, ok := live(n)
+		if ok && n == name {
+			c.Upstream = u
+		}
+		return c, ok
+	}
 	p.Transport = upstream.Client().Transport
 	srv := httptest.NewServer(p)
 	t.Cleanup(srv.Close)
@@ -190,7 +196,7 @@ func TestAJiraCredentialTakesItsSiteAndEmailFromTheJiraIntegration(t *testing.T)
 	if env["JIRA_EMAIL"] != "me@acme.com" {
 		t.Fatalf("JIRA_EMAIL = %q", env["JIRA_EMAIL"])
 	}
-	c := channels.Proxy().Credentials["jira"]
+	c, _ := channels.Proxy().Lookup("jira")
 	if c.Upstream.String() != "https://acme.atlassian.net" || c.Username != "me@acme.com" || c.Inspector.Host != "acme.atlassian.net" {
 		t.Fatalf("proxy credential = %+v", c)
 	}
@@ -198,7 +204,7 @@ func TestAJiraCredentialTakesItsSiteAndEmailFromTheJiraIntegration(t *testing.T)
 	// The credential's own settings win.
 	_, channels = jiraFixture(t, JiraDefaults{BaseURL: "https://acme.atlassian.net", Email: "me@acme.com"},
 		jiraCredential(config.CredentialSettings{Upstream: "https://other.atlassian.net", Username: "bot@other.com"}))
-	c = channels.Proxy().Credentials["jira"]
+	c, _ = channels.Proxy().Lookup("jira")
 	if c.Upstream.Host != "other.atlassian.net" || c.Username != "bot@other.com" {
 		t.Fatalf("proxy credential = %+v", c)
 	}
@@ -255,7 +261,7 @@ func TestAJiraCredentialSavedInTheSettingsListUsesTheJiraIntegration(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := NewCredentialChannels(broker, CredentialChannelsOptions{ProxyURL: func() string { return "http://127.0.0.1:7788" }}).Proxy().Credentials["jira"]
+	c, _ := NewCredentialChannels(broker, CredentialChannelsOptions{ProxyURL: func() string { return "http://127.0.0.1:7788" }}).Proxy().Lookup("jira")
 	if c.Upstream.String() != "https://acme.atlassian.net" || c.Username != "me@acme.com" {
 		t.Fatalf("proxy credential = %+v", c)
 	}

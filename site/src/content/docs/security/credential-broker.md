@@ -91,7 +91,7 @@ credentials:
     secret: legato://jira-api-token     # the token the Jira integration already uses
 ```
 
-The credential signs in to `jira.base_url` as `jira.email`. To use another site or account, set `settings.upstream` and `settings.username` on the credential. You can also add the credential in the `credentials` settings list instead of `config.yaml`. Either way, Legato reads it when it starts.
+The credential signs in to `jira.base_url` as `jira.email`. To use another site or account, set `settings.upstream` and `settings.username` on the credential. You can also add the credential in the `credentials` settings list instead of `config.yaml`, and change it there while Legato runs (see [Changing a credential](#changing-a-credential)).
 
 The agent gets `JIRA_BASE_URL`, `JIRA_EMAIL` and `JIRA_API_TOKEN`, after the credential's name in capitals. `JIRA_API_TOKEN` is a placeholder, not your token. The agent sends it as the password of HTTP Basic, for example `curl -u "$JIRA_EMAIL:$JIRA_API_TOKEN" "$JIRA_BASE_URL/rest/api/3/search/jql?jql=project%3DAG"`. Legato signs each request it allows with the real token.
 
@@ -243,6 +243,19 @@ Some decisions should need you in person, not just someone who has the web token
 A rule asks for a signature with `signed: true`. Once you enroll any device, rules with `approve: request` ask for one by default. Adding or removing a device always needs one. Denying never does.
 
 The TUI and Attention cannot allow a signed approval; they tell you to use your phone or passkey. The first device you enroll is accepted at once, and each later one needs a signature from an enrolled device. If you lose your phone, run `legato device reset` on the machine Legato runs on to remove every device.
+
+## Changing a credential
+
+A credential you add, change or remove in **Settings › Credentials** (or the Reeve does) takes effect without a restart. After each save, Settings says which of these it did:
+
+- **It applies now, for running agents too.** A change to a credential's rules, its `secret`, or its `settings`. The next request any agent makes is decided with it. When a rule no longer allows a standing grant (you changed it to `deny`, say), the grant ends at once and leaves **Standing grants**; a grant the new rules still allow stays.
+- **Removed: it applies now.** No agent can use the credential any more, running ones included, and its grants end.
+- **New agents get it now; running agents get it when they are resumed or reloaded.** A new credential. Its variables are given to an agent when it starts.
+- **It applies when Legato restarts.** A changed `profile`, which changes how agents get the credential; until the restart it works as before and is marked **Restart to apply**. The first credential of a kind Legato does not yet serve (the first one through the proxy, or the first SSH key) also waits for a restart.
+
+A change that is not valid, such as an unknown profile, is refused when you save it, and the credential keeps working as it was. Each change is in the audit log, with who made it; never the secret.
+
+Changes to `config.yaml` itself are still read when Legato starts.
 
 ## The audit log
 

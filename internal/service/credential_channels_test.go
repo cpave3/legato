@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -87,7 +86,7 @@ func TestAnAPIKeyCredentialGetsVariablesNamedAfterIt(t *testing.T) {
 		t.Fatalf("env = %v", env)
 	}
 	proxy := channels.Proxy()
-	c := proxy.Credentials["open-ai"]
+	c, _ := proxy.Lookup("open-ai")
 	if c.Upstream.String() != "https://api.openai.com/v1" || c.Key.Format != "Bearer {secret}" || c.Inspector.Host != "api.openai.com" {
 		t.Fatalf("proxy credential = %+v", c)
 	}
@@ -106,15 +105,7 @@ func TestAnAPIKeyCredentialWithNoUpstreamIsRefused(t *testing.T) {
 // local TLS server.
 func proxyAgainst(t *testing.T, channels *CredentialChannels, upstream *httptest.Server) *httptest.Server {
 	t.Helper()
-	p := channels.Proxy()
-	u, _ := url.Parse(upstream.URL)
-	c := p.Credentials["eleven"]
-	c.Upstream = u
-	p.Credentials["eleven"] = c
-	p.Transport = upstream.Client().Transport
-	srv := httptest.NewServer(p)
-	t.Cleanup(srv.Close)
-	return srv
+	return proxyFor(t, channels, "eleven", upstream)
 }
 
 func elevenUpstream(t *testing.T, calls *int) *httptest.Server {
