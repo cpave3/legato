@@ -31,15 +31,21 @@ func (s *Server) SetUpdateService(updates UpdateService) { s.updates = updates }
 
 // updatesHandler serves GET /api/updates: where updates stand.
 func (s *Server) updatesHandler() http.HandlerFunc {
+	return statusHandler(s, s.haveUpdates, func(ctx context.Context) any { return s.updates.Status(ctx) })
+}
+
+// statusHandler serves a GET of where a service stands: 405 for another
+// method, what have writes when the service is missing, else its status.
+func statusHandler(s *Server, have func(http.ResponseWriter) bool, status func(context.Context) any) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			s.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 			return
 		}
-		if !s.haveUpdates(w) {
+		if !have(w) {
 			return
 		}
-		s.writeJSON(w, http.StatusOK, s.updates.Status(r.Context()))
+		s.writeJSON(w, http.StatusOK, status(r.Context()))
 	}
 }
 

@@ -13,7 +13,7 @@ v1 is deliberately small: skills are folders on disk, Settings lists them and tu
   - no `name`, or a `name` other than the folder's (Chimera skips such a skill, and Claude Code calls a plugin's skill by its folder);
   - no `description` (Chimera skips it; an agent decides when to use a skill by it).
 - **Finding changes**: a rescan, not a watch. `SkillService.List` scans the folder at every ask, and so does every spawn, so a folder added, changed or removed shows at the next list and reaches the next agent without a restart. Settings asks every 10 s and when the window gets focus. Scanning reads one `SKILL.md` per folder; there is no fsnotify in the module.
-- **Legato never writes into the skills folder.**
+- **Legato writes into the skills folder only CodeEval's skill link** (`<name>` → `~/.local/share/codeeval/current/legato-skill`, a folder holding only the release's `SKILL.md`) while it manages CodeEval; see [Releases and updates](updates.md) § CodeEval.
 
 ## On and off
 

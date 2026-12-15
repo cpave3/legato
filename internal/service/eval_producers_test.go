@@ -43,6 +43,7 @@ var evalExempt = map[string]string{
 	"internal/service/settings_attention.go:ReevePeerAttentionAdapter.Snapshot":             "its items are the Reeve's peer settings, of no task",
 	"internal/service/usage_attention.go:UsageAttentionAdapter.Snapshot":                    "its items are subscription usage profiles, of no task",
 	"internal/service/restart_attention.go:RestartAttentionAdapter.Snapshot":                "its item is Legato's own restart, of no task",
+	"internal/service/codeeval_attention.go:CodeEvalAttentionAdapter.Snapshot":              "its items are CodeEval's install on this machine, of no task",
 	"internal/service/update_attention.go:UpdateAttentionAdapter.Snapshot":                  "its items are Legato's updates, of no task",
 	"internal/service/knowledge_sync_attention.go:KnowledgeSyncAttentionAdapter.Snapshot":   "its one item is Obsidian Sync of the operator's vault, which Legato runs on this machine, of no task; a trial's knowledge root is never synced",
 	"internal/service/attention_devices.go:DeviceAttentionAdapter.Snapshot":                 "its items are enrolled devices, of no task",

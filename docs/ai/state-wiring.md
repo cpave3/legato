@@ -71,9 +71,9 @@ Which part of Legato owns each fact, what else holds a copy or a view of it, and
 | `EventPluginRecordsChanged` | Plugin service (a store tool's record), IPC `plugin_records_changed` | Web (`plugin_records_changed`: the Plugins menu's badges, an open plugin page's `legato.on("records")`) | View | wired |
 | `EventApprovalChanged` | Approval service (with IPC), IPC | Approval, device and native-security Attention, links, MQTT, web, TUI | Sweeps | wired |
 | `EventDelegationChanged` | Delegations, case replies | Integration Attention, links | Sweeps | wired |
-| `EventUpdateChanged` | Update service | Update Attention, web | Sweep | wired |
+| `EventUpdateChanged` | Update service, CodeEval service (and IPC `codeeval_changed` from `legato codeeval`) | Update Attention, CodeEval Attention, web | Sweep | wired |
 | `EventHandoffChanged` | Handoff worker, drop, return, workflow, review caller | Handoff pull, review prompt, links | Sweeps | wired |
-| `EventSettingsChanged` | Settings | Settings Attention, usage poller | Sweep; not sent over IPC | wired |
+| `EventSettingsChanged` | Settings | Settings Attention, CodeEval Attention, usage poller | Sweep; not sent over IPC | wired |
 | `EventReeveSpoke` | Reeve voice | Web | View | wired |
 | `EventMQTTInvalidated` | IPC | MQTT publisher | Snapshot re-read | wired |
 | `EventServerThemeChanged` | Theme preference | Theme runtime, MQTT, web | Re-read | wired |

@@ -79,6 +79,7 @@ func TestARefusedCommandNamesItsAlternative(t *testing.T) {
 		"task":                {"task list (read)", "task create (change)"},
 		"no-such-command":     {"legato_api", "reference/api"},
 		"agent state working": {"hooks"},
+		"codeeval pin /tmp/x": {"legato codeeval pin", "on the host"},
 	} {
 		class, description := classifyLegatoCommand(strings.Fields(args))
 		if class != "never" {

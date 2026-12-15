@@ -20,6 +20,10 @@ type AttentionNavigation struct {
 	Target string `json:"target"`
 }
 
+// AttentionActionUpdate is the action that installs an update (Legato's, a
+// tool's or CodeEval's): as risky as the install routes it stands for.
+const AttentionActionUpdate = "update"
+
 type AttentionAction struct {
 	ID              string `json:"id"`
 	Label           string `json:"label"`

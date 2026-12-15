@@ -32,6 +32,7 @@ Run scripts/collect.sh, then …
 - The `name` is the folder's name: lowercase letters, digits and hyphens, at most 64 characters.
 - The `description` tells the agent when to use the skill.
 - A link to a skill elsewhere, such as a checkout of a skills repository, works too.
+- CodeEval's skill (`codeeval-complexity`) is linked in by Legato when it manages CodeEval, and follows CodeEval's updates. See [CodeEval](/legato/agent-tools/codeeval/).
 
 Legato reads the folder each time it lists skills and each time it starts an agent, so a skill you add, change or remove counts at once: no restart.
 

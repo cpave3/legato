@@ -19,7 +19,7 @@ Put a folder in `~/.legato/plugins` with a `PLUGIN.yaml`, the page, and the prog
     run.sh
 ```
 
-A link to a folder elsewhere works too. Legato reads the folder each time it lists plugins, so no restart is needed. **Settings › Agents › Plugins** lists each one, with a switch to turn it off, or the mistake in its `PLUGIN.yaml`.
+A link to a folder elsewhere works too. Legato reads the folder each time it lists plugins, so no restart is needed. CodeEval's plugin is linked in as `codeeval` by Legato, which keeps it current with CodeEval: see [CodeEval](/legato/agent-tools/codeeval/). **Settings › Agents › Plugins** lists each one, with a switch to turn it off, or the mistake in its `PLUGIN.yaml`.
 
 Legato also ships plugins of its own, such as [Proof](/legato/agent-tools/proof/). Settings marks them **Built in**, and they start off: turn one on with its switch. A folder in `~/.legato/plugins` with the same name hides the built-in one, and Settings says so.
 

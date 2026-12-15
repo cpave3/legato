@@ -98,21 +98,20 @@ Go tests use real SQLite databases in temporary folders, not mocks. Each test bi
 
 A change to the database's schema is a new migration: `task migration NAME=review_loop_draft` makes the file. See [Architecture](/legato/contributing/architecture/).
 
-## CodeEval hooks for Claude Code
+## CodeEval
 
-The repository runs [CodeEval](https://github.com/cpave3/code-analyzer) as Claude Code hooks, so a Claude Code session in a checkout gets them, including an agent that Legato starts in a job clone. CodeEval measures the structure of a change. It does not run code.
+[CodeEval](https://github.com/cpave3/code-analyzer) measures the structure of a change; it does not run code. Agents that Legato starts get it as a [managed hook](/legato/agent-tools/managed-hooks/), which checks what the agent changed when it ends a turn and sends it back once with the findings. Legato installs and updates CodeEval itself: see [CodeEval](/legato/agent-tools/codeeval/).
 
-- **When a session starts,** the hook records the commit it started from, in `.git/codeeval/<session>/`. Each Claude session keeps its own, so two sessions in one checkout do not disturb each other. The hook also tells Claude the quick check to run before it pushes.
-- **When Claude stops,** the hook checks what the session changed, committed or not, since its last stop that passed (or since it started). Work an earlier stop passed, and work merged from others, is not checked again. A quick check of the changed files runs in about a second. A broad check of the cross-file rules runs in the background, and the next stop reports its result.
-- **When the check fails,** the hook blocks the stop once and gives Claude the findings. A change may add up to 10 points of debt before it fails; set `CODEEVAL_DEBT_BUDGET` to change that. Once the branch's pull request is approved, the hook only reports a finding to you and does not block.
+The hook looks for the binary in this order:
 
-The hooks look for CodeEval in this order: `$CODEEVAL_BIN`, then `~/.local/share/codeeval/current/codeeval`, then `codeeval` on `PATH`. When they find none, they do nothing and print nothing. You do not need CodeEval to work on Legato.
+1. the path its `HOOK.yaml` requires, `~/.local/share/codeeval/current`, as it led when the agent started (Legato passes it as `LEGATO_HOOK_PATH_CODEEVAL`, already resolved to the version's folder, such as `~/.local/share/codeeval/0.11.0`);
+2. the `codeeval` resource, on a Legato too old for `requires.paths`;
+3. `$CODEEVAL_BIN`;
+4. `codeeval` on `PATH`.
 
-To turn the Stop check off, set `CODEEVAL_HOOK=off`, or `CODEEVAL_BIN=/bin/false`, in the environment you start Claude Code from. For a false positive, add a `codeeval-ignore <rule-id>: <reason>` comment on or above the line.
+When it finds none, the hook reports that it could not check, and Legato lets the turn end. You do not need CodeEval to work on Legato.
 
-:::caution
-The hook scripts are CodeEval 0.9.1's, unchanged. Running `codeeval hook install` in the repository updates them, and it also writes your machine's CodeEval path into `.claude/settings.json`. Commit the scripts if you mean to update them, but put back the two commands in `.claude/settings.json`.
-:::
+The repository commits no CodeEval hooks of its own. In a Claude Code session that Legato did not start, install CodeEval's hooks yourself with `codeeval hook install --tool claude-code`. For a false positive, add a `codeeval-ignore <rule-id>: <reason>` comment on or above the line.
 
 ## Pull requests and CI
 

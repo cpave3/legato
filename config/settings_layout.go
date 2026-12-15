@@ -102,6 +102,7 @@ var settingLayout = map[string]settingPlace{
 	"skills.dir":                  {SectionAgents, "Skills", ""},
 	"managed_hooks.dir":           {SectionAgents, "Managed hooks", ""},
 	"plugins.dir":                 {SectionAgents, "Plugins", ""},
+	"codeeval.":                   {SectionAgents, "CodeEval", ""},
 	"engram.":                     {SectionAgents, "Engrams", ""},
 	"evals.":                      {SectionAgents, "Evals", ""},
 
