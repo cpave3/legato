@@ -11,7 +11,7 @@ There are three ways an agent gets a credential, set by its profile's channel:
 | Channel | The agent gets | Profiles |
 | --- | --- | --- |
 | `helper` | The value itself, from `legato credential get` or `exec` | `secret` |
-| `http-proxy` | A placeholder key and Legato's proxy address; Legato puts the real key in each request it allows | `elevenlabs`, `api-key`, `jira` |
+| `http-proxy` | A placeholder key and Legato's proxy address; Legato puts the real key in each request it allows | `elevenlabs`, `api-key`, `jira`, `confluence` |
 | `ssh-agent` | An SSH agent socket of its own; Legato signs each login it allows | `ssh` |
 | `http-proxy` with `git` | Read tokens from git's credential helper; pushes and pull requests through the proxy | `github` |
 | `helper`, through the sandbox's `az` | Nothing itself: in the sandbox, `az` signs in as the app before its first command | `azure` |
@@ -125,6 +125,18 @@ Jira Cloud's REST API, signed with an Atlassian account's email and API token. T
 | `write` | anything else, of any method | `request` |
 
 The agent's guidance for a `jira` credential (`jiraGuidance` in `internal/cli/mcp_credential_guidance.go`) gives the `curl -su` lines for a search and an issue read. Jira Data Center (personal access tokens) and OAuth apps are not covered.
+
+### `confluence`
+
+Confluence Cloud's REST API (LEG-1103), a profile of its own so that a site's Jira and Confluence rules stay apart (`internal/service/credential_profiles/confluence.yaml`). Everything about the key, the variables and the defaults is as `jira`'s: `{header: Authorization, scheme: basic}`, `<NAME>_API_TOKEN`, `<NAME>_BASE_URL`, `<NAME>_EMAIL`, and `settings.upstream` and `settings.username` defaulting to `jira.base_url` and `jira.email` (`JiraDefaults.defaults` covers both profiles through `atlassianProfile`; the refusal at start names the profile), since Atlassian Cloud serves Confluence on the Jira site to the same account and token. The token must be a classic, unscoped API token, or a scoped one with Confluence's read scopes (`read:page:confluence`, `read:content:confluence`, `search:confluence` and the like); one scoped to Jira alone gets `401`. Saved in the settings list as `PUT /api/config/lists/credentials/confluence` with `{"value": {"profile": "confluence", "secret": "legato://jira-api-token"}}`.
+
+| `confluence` operation | Routes | Default rule |
+| --- | --- | --- |
+| `search` | `GET /wiki/rest/api/search`, `GET /wiki/rest/api/content/search` (CQL) | `auto` |
+| `read` | `GET /wiki/api/v2/pages/{id}` and `/wiki/api/v2/pages/{id}/**`, resource `page/{id}`; `GET /wiki/rest/api/content/{id}` and `/**`, resource `content/{id}`; any other `GET` under `/wiki/api/v2/` and `/wiki/rest/api/` | `auto` |
+| `write` | anything else, of any method: a change, and also a `GET` of the site's HTML (`/wiki/spaces/...`) or of Jira's API | `request` |
+
+The agent's guidance (`confluenceGuidance` in `internal/cli/mcp_credential_guidance.go`) says to take the ID from a page's link and read `/wiki/api/v2/pages/<ID>?body-format=storage` (or `atlas_doc_format`), and to search with `/wiki/rest/api/search?cql=`. Writing to Confluence has no operations of its own yet; it is all `write`.
 
 A tool uses the proxy only when it takes a base address. libretto does not yet: it calls `https://api.elevenlabs.io` directly and reads only `ELEVENLABS_API_KEY`, so a credential with the `elevenlabs` profile gives it a placeholder it cannot use until it reads `ELEVENLABS_BASE_URL`.
 

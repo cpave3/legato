@@ -16,7 +16,7 @@ Each credential reaches agents through one channel. Most channels keep the secre
 | Credential | The agent gets | The agent sees the secret |
 | --- | --- | --- |
 | An SSH key | An SSH agent socket of its own. Legato signs each login you allow. | No |
-| An API key with a proxied profile (`elevenlabs`, `api-key`, `jira`) | A placeholder key and the address of Legato's proxy. Legato puts the real key into each request it allows. | No |
+| An API key with a proxied profile (`elevenlabs`, `api-key`, `jira`, `confluence`) | A placeholder key and the address of Legato's proxy. Legato puts the real key into each request it allows. | No |
 | GitHub, through a GitHub App you create | Short-lived tokens for one repository, given to `git` and `gh`. Pushes go through Legato's proxy. | Read tokens only |
 | An Azure app's client secret (profile `azure`) | In Legato's sandbox, an `az` already signed in as the app, after you allow it | Only `az login` gets it |
 | Any other secret (profile `secret`) | The value, through `legato credential exec`, after you allow it | Yes |
@@ -116,6 +116,35 @@ Only Jira Cloud with an email and API token is supported. Jira Data Center token
 
 A shadow run's agent (see [Evals](/legato/using/evals/#shadow-agents)) reads Jira only when the rule for `search` or `read` is `auto`, as the default rules are. Under a rule that asks, Legato refuses the read without asking you, and the run says so. Whether to change that rule is your call.
 
+### Confluence
+
+With a `confluence` credential, agents can read and search your Confluence Cloud pages through Legato's proxy, for example to read a spec page before they raise a Jira ticket from it. It is a credential of its own, so Confluence and Jira keep separate rules. Atlassian Cloud serves Confluence on your Jira site, to the same account and token, so with the [Jira integration](/legato/integrations/jira/) set up it needs only the token:
+
+```yaml
+credentials:
+  - name: confluence
+    profile: confluence
+    secret: legato://jira-api-token     # the token the Jira integration already uses
+```
+
+As with `jira`, the credential signs in to `jira.base_url` as `jira.email` unless you set `settings.upstream` and `settings.username`. The token must be a classic API token, which has no scopes, or a scoped one that includes Confluence's read scopes. A token scoped to Jira alone gets `401` from Confluence.
+
+The agent gets `CONFLUENCE_BASE_URL`, `CONFLUENCE_EMAIL` and `CONFLUENCE_API_TOKEN`, after the credential's name in capitals; `CONFLUENCE_API_TOKEN` is a placeholder. A page's link names its ID (`/wiki/spaces/AGENTX/pages/941359136/...`), and the agent reads it with `curl -u "$CONFLUENCE_EMAIL:$CONFLUENCE_API_TOKEN" "$CONFLUENCE_BASE_URL/wiki/api/v2/pages/941359136?body-format=storage"`.
+
+| Operation | What it covers | Default rule |
+| --- | --- | --- |
+| `search` | CQL search (`/wiki/rest/api/search`, `/wiki/rest/api/content/search`) | `auto` |
+| `read` | A page with its children, labels and versions, and any other `GET` of the REST API (spaces, content) | `auto` |
+| `write` | Anything else: a change to Confluence, or a request outside its REST API | `request` |
+
+To let agents read and never write, replace the default rules:
+
+```yaml
+    policy:
+      - { operation: [search, read], approve: auto }
+      - { operation: [write], approve: deny }
+```
+
 ### Secrets handed over
 
 For a credential with the `secret` profile, the agent runs one command with the value in an environment variable:
@@ -124,7 +153,7 @@ For a credential with the `secret` profile, the agent runs one command with the 
 legato credential exec openai --env OPENAI_API_KEY -- ./script.sh
 ```
 
-The value never passes through the agent's own output. `legato credential get <name>` prints it. Both check the use against your rules first, and wait for you when they need to. Neither gives the value of a credential that agents use through the proxy or the SSH agent (`elevenlabs`, `api-key`, `jira`, `github`, `ssh`), whatever your rules allow: that would let the agent go around the proxy's checks.
+The value never passes through the agent's own output. `legato credential get <name>` prints it. Both check the use against your rules first, and wait for you when they need to. Neither gives the value of a credential that agents use through the proxy or the SSH agent (`elevenlabs`, `api-key`, `jira`, `confluence`, `github`, `ssh`), whatever your rules allow: that would let the agent go around the proxy's checks.
 
 ## Asking for access
 

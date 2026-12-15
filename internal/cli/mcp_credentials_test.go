@@ -136,6 +136,20 @@ func TestTheGuidanceSaysHowToSearchAndReadJira(t *testing.T) {
 	}
 }
 
+func TestTheGuidanceSaysHowToSearchAndReadConfluence(t *testing.T) {
+	t.Parallel()
+	text := cli.CredentialGuidance([]service.CredentialSummary{{Name: "confluence", Profile: "confluence", Channels: []string{"http-proxy"},
+		Env: []string{"CONFLUENCE_API_TOKEN", "CONFLUENCE_BASE_URL", "CONFLUENCE_EMAIL"}}})
+	for _, want := range []string{
+		"confluence", `curl -su "$CONFLUENCE_EMAIL:$CONFLUENCE_API_TOKEN"`, "$CONFLUENCE_BASE_URL/wiki/api/v2/pages/<ID>?body-format=storage",
+		"/wiki/spaces/<SPACE>/pages/<ID>", "$CONFLUENCE_BASE_URL/wiki/rest/api/search?cql=", `"status": "pending"`, "[legato approvals]", "placeholder",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the guidance does not say %q:\n%s", want, text)
+		}
+	}
+}
+
 func TestTheServersInstructionsIncludeTheCredentials(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

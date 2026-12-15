@@ -1,0 +1,37 @@
+# Confluence Cloud's REST API through Legato's proxy, signed with an
+# Atlassian account's email and API token (HTTP Basic), as the jira profile
+# signs Jira. A credential of its own, so Jira and Confluence keep their own
+# rules. The agent sends its placeholder as Basic's password
+# (curl -u "$CONFLUENCE_EMAIL:$CONFLUENCE_API_TOKEN") and Legato puts the
+# real token in each request it allows. The upstream and the email default
+# to the Jira integration's jira.base_url and jira.email: Atlassian Cloud
+# serves Confluence on the same site, to the same account and token.
+# Searches and reads go without asking; anything else is asked each time.
+name: confluence
+description: Confluence Cloud's REST API, through Legato's proxy
+issuer: static
+channels: [http-proxy]
+accepts: [value]
+inspector: rest
+key: { header: Authorization, scheme: basic }
+env:
+  "{NAME}_API_TOKEN": "{placeholder}"
+  "{NAME}_BASE_URL": "{base_url}"
+  "{NAME}_EMAIL": "{username}"
+routes:
+  # Searches, by CQL.
+  - { method: GET, path: "/wiki/rest/api/search", operation: search }
+  - { method: GET, path: "/wiki/rest/api/content/search", operation: search }
+  # Reads: a page (v2) or a piece of content (v1) with what hangs off it,
+  # then anything else either API gives with GET (spaces, labels).
+  - { method: GET, path: "/wiki/api/v2/pages/{id}", operation: read, resource: "page/{id}" }
+  - { method: GET, path: "/wiki/api/v2/pages/{id}/**", operation: read, resource: "page/{id}" }
+  - { method: GET, path: "/wiki/rest/api/content/{id}", operation: read, resource: "content/{id}" }
+  - { method: GET, path: "/wiki/rest/api/content/{id}/**", operation: read, resource: "content/{id}" }
+  - { method: GET, path: "/wiki/api/v2/**", operation: read }
+  - { method: GET, path: "/wiki/rest/api/**", operation: read }
+  # Anything else changes Confluence, or is not its API.
+  - { method: "*", path: "/**", operation: write }
+policy:
+  - { operation: [search, read], approve: auto }
+  - { operation: [write], approve: request }
