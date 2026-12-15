@@ -36,6 +36,7 @@ func (s *Store) RecordSettingChanges(ctx context.Context, rows []SettingChangeRo
 }
 
 // ListSettingChanges lists the newest limit changes, newest first.
+// codeeval-ignore duplication: the store's one-query list shape; each names its own table and columns.
 func (s *Store) ListSettingChanges(ctx context.Context, limit int) ([]SettingChangeRow, error) {
 	rows := []SettingChangeRow{}
 	err := s.db.SelectContext(ctx, &rows, `SELECT id, at, setting, name, change, fields, applies, detail, changed_by FROM settings_changes ORDER BY id DESC LIMIT ?`, limit)
