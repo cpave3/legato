@@ -274,3 +274,53 @@ func TestASkippedOrCancelledRunIsNoResultOverARealOne(t *testing.T) {
 		t.Fatalf("a check only ever skipped counted %v", got)
 	}
 }
+
+// A check run's conclusion says whether it ran: action_required (GitHub
+// held the workflow, for a conflict or an approval) and stale did not, so
+// they neither pass nor fail; skipped and neutral pass; everything else that
+// completed failed (LEG-1113).
+func TestACompletedCheckRunsStateFollowsWhetherItRan(t *testing.T) {
+	t.Parallel()
+	for conclusion, want := range map[string]string{
+		"success": CheckPassing, "SUCCESS": CheckPassing, "neutral": CheckPassing, "skipped": CheckPassing, "SKIPPED": CheckPassing,
+		"action_required": CheckNotRun, "ACTION_REQUIRED": CheckNotRun, "stale": CheckNotRun, "STALE": CheckNotRun,
+		"failure": CheckFailing, "timed_out": CheckFailing, "TIMED_OUT": CheckFailing, "startup_failure": CheckFailing, "cancelled": CheckFailing,
+	} {
+		if got := completedCheckState(conclusion); got != want {
+			t.Errorf("%s: %q, want %q", conclusion, got, want)
+		}
+	}
+}
+
+// A check that did not run is never failing: an explicit one waits to run,
+// pending, and any other is left out, as a cancelled one is (LEG-1113).
+func TestAChecksThatDidNotRunIsPendingWhenExplicitElseLeftOut(t *testing.T) {
+	t.Parallel()
+	head := []WatchCheck{
+		{Name: "build", State: CheckNotRun, Conclusion: "action_required", RunID: 1, Required: true},
+		{Name: "maintenance-mode", State: CheckNotRun, Conclusion: "action_required", RunID: 2},
+		{Name: "lint", State: CheckNotRun, Conclusion: "stale", RunID: 3},
+		{Name: "web", State: CheckPassing, Conclusion: "success", RunID: 4},
+	}
+	got := checkStates(countChecks(head, []string{"build"}, true, neverOnBase))
+	want := map[string]string{"build": CheckPending, "web": CheckPassing}
+	if len(got) != len(want) || got["build"] != want["build"] || got["web"] != want["web"] {
+		t.Fatalf("counted %v, want %v", got, want)
+	}
+}
+
+// A pass that kept an earlier approval across a push records that
+// approval's ID on its pin, so the ready check counts, and its dismissal
+// is seen, at the new head (LEG-1113).
+func TestAKeptApprovalAtAMovedHeadIsTheCountedApproval(t *testing.T) {
+	t.Parallel()
+	reviews := []readyReview{{Pass: 2, Head: "bbb", Event: ReviewKept, ReviewID: 41}, {Pass: 1, Head: "aaa", Event: ReviewApprove, ReviewID: 41}}
+	if got := countedApproval(reviews, "bbb"); got != 41 {
+		t.Fatalf("counted %d; want the kept approval 41", got)
+	}
+	// Kept at an unmoved head: the APPROVE at that head below it counts.
+	same := []readyReview{{Pass: 2, Head: "aaa", Event: ReviewKept}, {Pass: 1, Head: "aaa", Event: ReviewApprove, ReviewID: 40}}
+	if got := countedApproval(same, "aaa"); got != 40 {
+		t.Fatalf("counted %d; want 40", got)
+	}
+}

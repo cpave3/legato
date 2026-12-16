@@ -113,7 +113,9 @@ func (s *ReviewPassService) layerReviews(ctx context.Context, rec *store.ReviewL
 
 // countedApproval is the ID of the APPROVE the ready check counts for a
 // layer (readyLayerRefusal): the newest of the loop's at its clean head, a
-// kept one being the earlier APPROVE it kept. 0 when there is none. Its
+// kept one being the earlier APPROVE it kept: the one its pin names when
+// it kept it across a push (LEG-1113), else the APPROVE below it at the
+// same head. 0 when there is none. Its
 // dismissal, not that of the layer's newest review (a later COMMENT,
 // say), is the layer's approval_dismissed.
 func countedApproval(reviews []readyReview, head string) int64 {
@@ -121,7 +123,7 @@ func countedApproval(reviews []readyReview, head string) int64 {
 		if r.Head != head {
 			return 0
 		}
-		if r.Event == ReviewApprove && r.ReviewID != 0 {
+		if (r.Event == ReviewApprove || r.Event == ReviewKept) && r.ReviewID != 0 {
 			return r.ReviewID
 		}
 	}

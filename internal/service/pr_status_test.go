@@ -183,6 +183,20 @@ func TestPRVerdict(t *testing.T) {
 				"latestOpinionatedReviews": `{"nodes":[{"state":"APPROVED","authorCanPushToRepository":true,"commit":{"oid":"older"}}]}`},
 			state: PRReady, notes: []string{"Approved at an older commit"},
 		},
+		"#2772: checks held while the branch conflicts did not fail": {
+			pull: map[string]string{"mergeable": `"CONFLICTING"`, "mergeStateStatus": `"DIRTY"`,
+				"checks": ghRun("Maintenance Mode", "ACTION_REQUIRED", 1, false) + "," + ghRun("lint", "ACTION_REQUIRED", 2, false) + "," + ghRun("go", "SUCCESS", 3, false)},
+			state: PRConflicts, reasons: []string{"Conflicts"},
+			notes: []string{"Checks did not run: Maintenance Mode, lint (GitHub held them while the branch conflicts with main)"},
+		},
+		"a check waiting for approval to run": {
+			pull:  map[string]string{"checks": ghRun("deploy", "ACTION_REQUIRED", 1, false) + "," + ghRun("go", "SUCCESS", 2, false)},
+			state: PRReady, notes: []string{"Checks did not run: deploy (GitHub held them: a workflow waits for approval, or they are stale)"},
+		},
+		"a required check that did not run": {
+			pull:  map[string]string{"checks": ghRun("go", "STALE", 1, true), "mergeStateStatus": `"BLOCKED"`, "reviewDecision": `"APPROVED"`},
+			state: PRBlocked, reasons: []string{"Required check did not run: go (GitHub held them: a workflow waits for approval, or they are stale)"},
+		},
 		"merged": {pull: map[string]string{"state": `"MERGED"`, "checks": ghRun("go", "FAILURE", 1, true)}, state: PRMerged},
 		"closed": {pull: map[string]string{"state": `"CLOSED"`, "mergeable": `"CONFLICTING"`}, state: PRClosed},
 	} {
@@ -233,5 +247,24 @@ func TestAReadNamesItsAuthorAsRESTDoes(t *testing.T) {
 		if got := watchOf(pullFixture(t, map[string]string{"author": raw})).Author; got != want {
 			t.Errorf("%s: author = %q, want %q", raw, got, want)
 		}
+	}
+}
+
+// A head whose checks did not run reports them as such, never failing or
+// passing (LEG-1113).
+func TestAStatusNamesTheChecksThatDidNotRun(t *testing.T) {
+	t.Parallel()
+	pull := pullFixture(t, map[string]string{"mergeable": `"CONFLICTING"`, "mergeStateStatus": `"DIRTY"`,
+		"checks": ghRun("Maintenance Mode", "ACTION_REQUIRED", 1, false) + "," + ghRun("go", "SUCCESS", 2, false)})
+	view := newPRStatus("a/b", watchOf(pull), time.Now()).View()
+	// Optional, it holds nothing up: CI reads as passing, as with an
+	// optional cancelled check.
+	if len(view.Failing) != 0 || !slices.Equal(view.NotRun, []string{"Maintenance Mode"}) || view.Checks != CheckPassing || view.CheckWord() != "pass" {
+		t.Fatalf("view %+v (word %q)", view, view.CheckWord())
+	}
+	// Required, CI waits for it to run.
+	required := pullFixture(t, map[string]string{"checks": ghRun("go", "ACTION_REQUIRED", 1, true)})
+	if view := newPRStatus("a/b", watchOf(required), time.Now()).View(); view.Checks != CheckNotRun || view.CheckWord() != "pending" {
+		t.Fatalf("required: view %+v (word %q)", view, view.CheckWord())
 	}
 }

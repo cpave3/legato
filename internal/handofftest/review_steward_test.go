@@ -179,10 +179,12 @@ func TestAPushReEntersReviewAndIsApprovedAgainAtTheNewHeads(t *testing.T) {
 	r.tick()
 	r.tick()
 
-	posted := r.worker.ReviewGitHub.Posted()
-	if len(posted) != 2 || posted[1].Event != service.ReviewApprove || posted[1].CommitID != "ccc333" {
-		t.Fatalf("posted %+v; want a fresh APPROVE at ccc333", posted)
+	// Pass 1's APPROVE still stands on GitHub, and pass 2 found nothing
+	// new: it is kept, and nothing is posted (LEG-1113).
+	if posted := r.worker.ReviewGitHub.Posted(); len(posted) != 1 {
+		t.Fatalf("posted %+v; want pass 1's APPROVE kept", posted)
 	}
+	approvedAt(t, r.worker, task, 12, "ccc333")
 	view = r.show(t, view.Run.ID)
 	confirms := stewardSteps(view, "confirm")
 	if len(confirms) != 1 || stepOutputs(t, confirms[0])["state"] != "approved" {

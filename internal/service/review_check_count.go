@@ -38,10 +38,11 @@ func explicitChecks(head []WatchCheck, configured []string) []string {
 
 // countChecks are the checks of a pull request's head that count (LEG-711):
 // every one, each name once (latestRun). The explicit ones come first, in
-// their order, and count as they stand, a cancelled one pending a re-run
-// (with missingPending, one the head lacks is pending too). Every other
-// check follows in the head's order: a cancelled one is left out, and a
-// failing one the base fails too (onBase) is CheckFailingOnBase.
+// their order, and count as they stand, a cancelled one or one that did not
+// run (CheckNotRun) pending a run (with missingPending, one the head lacks
+// is pending too). Every other check follows in the head's order: a
+// cancelled one or one that did not run is left out, and a failing one the
+// base fails too (onBase) is CheckFailingOnBase.
 func countChecks(head []WatchCheck, explicit []string, missingPending bool, onBase func(name string) bool) []WatchCheck {
 	out := countExplicit(head, explicit, missingPending)
 	var seen []string
@@ -69,7 +70,7 @@ func countExplicit(head []WatchCheck, explicit []string, missingPending bool) []
 		if !ok {
 			continue
 		}
-		if cancelled(c) {
+		if cancelled(c) || c.State == CheckNotRun {
 			c.State = CheckPending
 		}
 		out = append(out, c)
@@ -78,10 +79,11 @@ func countExplicit(head []WatchCheck, explicit []string, missingPending bool) []
 }
 
 // countOther is a check that is not explicit, if it counts: a cancelled one
-// does not, and a failing one the base fails too is CheckFailingOnBase.
+// or one that did not run does not, and a failing one the base fails too is
+// CheckFailingOnBase.
 func countOther(head []WatchCheck, name string, onBase func(name string) bool) (WatchCheck, bool) {
 	c, _ := latestRun(head, name)
-	if cancelled(c) {
+	if cancelled(c) || c.State == CheckNotRun {
 		return c, false
 	}
 	if c.State == CheckFailing && onBase(name) {
@@ -92,8 +94,9 @@ func countOther(head []WatchCheck, name string, onBase func(name string) bool) (
 
 // latestRun is what stands for a check among its runs: of each workflow
 // and event that runs it the latest (latestOfGroup), and of those the one
-// that says most against it (failing, pending, passing, then cancelled), so
-// two workflows with a job of one name never hide each other.
+// that says most against it (failing, pending or not run, passing, then
+// cancelled), so two workflows with a job of one name never hide each
+// other.
 func latestRun(checks []WatchCheck, name string) (WatchCheck, bool) {
 	var best WatchCheck
 	found, required := false, false
@@ -123,7 +126,7 @@ func checkWeight(c WatchCheck) int {
 		return 0
 	case c.State == CheckFailing:
 		return 3
-	case c.State == CheckPending:
+	case c.State == CheckPending, c.State == CheckNotRun:
 		return 2
 	}
 	return 1

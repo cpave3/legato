@@ -60,7 +60,9 @@ func TestFeedbackFixedAndPushedIsReviewedAgainAndACleanPassFinishesIt(t *testing
 	if len(replies) != 1 || !strings.HasPrefix(replies[0], "author ") || !strings.Contains(replies[0], "Fixed in bbb222: bounded the retries") {
 		t.Fatalf("replies = %v", replies)
 	}
-	if comments := r.worker.ReviewGitHub.Comments(); len(comments) != 1 || !strings.HasPrefix(comments[0], "author: ") {
+	// The nit had no thread: it was the reviewer's own, so its answer stays
+	// in Legato (LEG-1113).
+	if comments := r.worker.ReviewGitHub.Comments(); len(comments) != 0 {
 		t.Fatalf("comments = %v", comments)
 	}
 

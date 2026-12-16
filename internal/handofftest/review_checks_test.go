@@ -122,8 +122,10 @@ func TestAReplyHandlesAFlakyCheck(t *testing.T) {
 	if block := r.worker.Reviews.ReviewBlock(context.Background(), r.card); block.ChecksReplied != 1 || !strings.Contains(block.Summary(), "1 check answered by reply") {
 		t.Fatalf("the main is not shown the reply: %+v %q", block, block.Summary())
 	}
-	if comments := r.worker.ReviewGitHub.Comments(); len(comments) != 1 || !strings.Contains(comments[0], "runner ran out of disk") {
-		t.Fatalf("the reply on GitHub: %v", comments)
+	// The answer is Legato's: CI shows on the pull request already, and
+	// nothing is posted there (LEG-1113).
+	if comments, replies := r.worker.ReviewGitHub.Comments(), r.worker.ReviewGitHub.Replies(); len(comments) != 0 || len(replies) != 0 {
+		t.Fatalf("the answer to a check posted on GitHub: comments %v, replies %v", comments, replies)
 	}
 }
 

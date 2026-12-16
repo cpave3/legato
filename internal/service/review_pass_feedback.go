@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
@@ -472,8 +474,12 @@ func (s *ReviewPassService) pushedSince(ctx context.Context, l ReviewLoop, loop 
 }
 
 // postAnswers posts the author's answers that are not on GitHub yet, as the
-// author App: a reply in the item's thread, else a comment on the pull
-// request. Call with s.mu held.
+// author App, where a reader on GitHub needs them (LEG-1113): an answer to
+// an item with a thread (a finding posted inline, a review comment) is a
+// reply in that thread; the answers to top-level comments people made on a
+// pull request are one comment, posted once each of them is answered; and
+// an answer to an item Legato made (a check, a finding with no thread) is
+// never posted, as it stays in Legato's feedback. Call with s.mu held.
 func (s *ReviewPassService) postAnswers(ctx context.Context, l ReviewLoop) {
 	if rec := s.stewardRecord(ctx, l.TaskID); rec != nil && s.stewardHolds(ctx, rec) {
 		return // a held or stuck steward posts nothing; its answers wait (LEG-592)
@@ -486,36 +492,27 @@ func (s *ReviewPassService) postAnswers(ctx context.Context, l ReviewLoop) {
 	if err != nil {
 		return
 	}
-	// pinned are the heads the round's pass reviewed, by pull request.
-	pinned := map[int]string{}
-	if list, err := s.db.ListHandoffReviewPRs(ctx, l.TaskID, loop.Pass); err == nil {
-		for _, pr := range list {
-			pinned[pr.Number] = pr.HeadSHA
-		}
-	}
-	var pushed map[int]string
+	answers := answerBodies{s: s, l: l, loop: loop}
+	conversation := map[int][]store.HandoffReviewItem{}
 	for _, item := range items {
 		if item.Answer == "" || item.Posted || item.Closed || item.PR == 0 {
 			continue
 		}
-		if item.Kind == ItemMergeability || item.Kind == ItemMergedLayer || item.Kind == ItemBrief {
-			// Nothing on GitHub to answer: the steward read these from
-			// the pull requests' state.
+		switch {
+		case item.ThreadCommentID != 0:
+		case conversationItem(item):
+			conversation[item.PR] = append(conversation[item.PR], item)
+			continue
+		default:
+			// Legato's own item (a check, a finding with no thread, the
+			// steward's reads of a pull request's state): its answer
+			// stays in Legato.
 			continue
 		}
-		body := answerText(item)
-		if item.Answer == AnswerFixed {
-			if pushed == nil {
-				pushed = s.pushedHeads(ctx, l)
-			}
-			if tip := pushed[item.PR]; tip != "" && tip != pinned[item.PR] {
-				body = strings.Replace(body, "Fixed", "Fixed in "+short(tip), 1)
-			}
-		}
+		body := answers.of(ctx, item)
 		// The same marker on every try: an answer GitHub took before it
 		// was marked posted (a crash, a lost answer) is found, not posted
 		// again.
-		marker := answerMarker(loop.MarkerKey, item)
 		if ok, err := s.mayWrite(ctx, l, 0); !ok {
 			// codeeval-ignore lost-errors/log-and-continue: it returns, posting nothing: the answers stay unposted and the next tick tries them again
 			if err != nil {
@@ -523,17 +520,100 @@ func (s *ReviewPassService) postAnswers(ctx context.Context, l ReviewLoop) {
 			}
 			return
 		}
-		if item.ThreadCommentID != 0 {
-			err = s.github(ctx, item.Repo).Reply(ctx, AsAuthor, item.Repo, item.PR, item.ThreadCommentID, body, marker)
-		} else {
-			_, err = s.github(ctx, item.Repo).PostIssueComment(ctx, AsAuthor, item.Repo, item.PR, quoteItem(item)+body, marker)
-		}
+		err := s.github(ctx, item.Repo).Reply(ctx, AsAuthor, item.Repo, item.PR, item.ThreadCommentID, body, answerMarker(loop.MarkerKey, item))
 		if err != nil {
 			log.Printf("review passes: posting the answer to %s: %v", item.ID, err)
 			continue
 		}
 		_ = s.db.MarkHandoffReviewItemPosted(ctx, l.TaskID, item.ID)
 	}
+	numbers := make([]int, 0, len(conversation))
+	for number := range conversation {
+		numbers = append(numbers, number)
+	}
+	slices.Sort(numbers)
+	for _, number := range numbers {
+		if unansweredConversation(items, number) {
+			continue // one comment, once every top-level comment is answered
+		}
+		if !s.postConversation(ctx, l, loop, conversation[number], answers) {
+			return
+		}
+	}
+}
+
+// conversationItem says whether an item is a top-level comment someone
+// made on a pull request (an issue comment, a review's body): answered in
+// the pull request's conversation, as it has no thread.
+func conversationItem(item store.HandoffReviewItem) bool {
+	return item.Kind == ItemComment && item.ThreadCommentID == 0
+}
+
+// unansweredConversation says whether a top-level comment on a pull
+// request still waits for its answer.
+func unansweredConversation(items []store.HandoffReviewItem, number int) bool {
+	return slices.ContainsFunc(items, func(item store.HandoffReviewItem) bool {
+		return item.PR == number && !item.Closed && item.Answer == "" && conversationItem(item)
+	})
+}
+
+// postConversation posts the answers to a pull request's top-level
+// comments as one comment, each quoting what it answers, and marks them
+// posted. It says whether to go on: false when the loop may not write.
+func (s *ReviewPassService) postConversation(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, group []store.HandoffReviewItem, answers answerBodies) bool {
+	parts := make([]string, 0, len(group))
+	for _, item := range group {
+		parts = append(parts, quoteItem(item)+answers.of(ctx, item))
+	}
+	first := group[0]
+	if ok, err := s.mayWrite(ctx, l, 0); !ok {
+		// codeeval-ignore lost-errors/log-and-continue: it returns, posting nothing: the answers stay unposted and the next tick tries them again
+		if err != nil {
+			log.Printf("review passes: posting the answers on %s#%d: %v", first.Repo, first.PR, err)
+		}
+		return false
+	}
+	if _, err := s.github(ctx, first.Repo).PostIssueComment(ctx, AsAuthor, first.Repo, first.PR, strings.Join(parts, "\n\n---\n\n"),
+		conversationMarker(loop.MarkerKey, group)); err != nil {
+		log.Printf("review passes: posting the answers on %s#%d: %v", first.Repo, first.PR, err)
+		return true
+	}
+	for _, item := range group {
+		_ = s.db.MarkHandoffReviewItemPosted(ctx, l.TaskID, item.ID)
+	}
+	return true
+}
+
+// answerBodies writes answers as they are posted, reading the heads GitHub
+// has now once, for a --fixed answer to name the commit that fixed it.
+type answerBodies struct {
+	s      *ReviewPassService
+	l      ReviewLoop
+	loop   *store.HandoffReview
+	pinned map[int]string
+	pushed map[int]string
+}
+
+// of is an item's answer as posted.
+func (a *answerBodies) of(ctx context.Context, item store.HandoffReviewItem) string {
+	body := answerText(item)
+	if item.Answer != AnswerFixed {
+		return body
+	}
+	if a.pushed == nil {
+		// pinned are the heads the round's pass reviewed, by pull request.
+		a.pinned = map[int]string{}
+		if list, err := a.s.db.ListHandoffReviewPRs(ctx, a.l.TaskID, a.loop.Pass); err == nil {
+			for _, pr := range list {
+				a.pinned[pr.Number] = pr.HeadSHA
+			}
+		}
+		a.pushed = a.s.pushedHeads(ctx, a.l)
+	}
+	if tip := a.pushed[item.PR]; tip != "" && tip != a.pinned[item.PR] {
+		body = strings.Replace(body, "Fixed", "Fixed in "+short(tip), 1)
+	}
+	return body
 }
 
 // pushedHeads are the heads GitHub has now for a loop's open pull requests:
@@ -553,6 +633,19 @@ func (s *ReviewPassService) pushedHeads(ctx context.Context, l ReviewLoop) map[i
 		heads[pr.Number] = pr.HeadSHA
 	}
 	return heads
+}
+
+// conversationMarker names the one comment that answers a group of
+// top-level comments: the loop, and each item with its answer's marker, so
+// a retry of the same answers finds the comment GitHub took.
+func conversationMarker(markerKey string, group []store.HandoffReviewItem) CommentMarker {
+	keys := make([]string, 0, len(group))
+	for _, item := range group {
+		keys = append(keys, item.ID+"/"+item.AnswerMarker)
+	}
+	slices.Sort(keys)
+	sum := sha256.Sum256([]byte(strings.Join(keys, "\n")))
+	return CommentMarker{Kind: MarkerAnswer, Key: markerKey + "/conversation/" + hex.EncodeToString(sum[:8])}
 }
 
 // answerMarker names an answer on GitHub: the loop (its marker key), the

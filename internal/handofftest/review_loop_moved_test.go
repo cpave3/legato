@@ -65,8 +65,8 @@ func (r reviewRun) reviewAgain(t *testing.T, view *store.WorkflowRunView) string
 	return brief
 }
 
-// readyAt requires #12 marked ready once, after an APPROVE at head, with no
-// step ever paused.
+// readyAt requires #12 marked ready once, approved at head (pass 1's
+// APPROVE kept, as it stands on GitHub), with no step ever paused.
 func (r reviewRun) readyAt(t *testing.T, view *store.WorkflowRunView, head string) {
 	t.Helper()
 	view = r.show(t, view.Run.ID)
@@ -75,10 +75,10 @@ func (r reviewRun) readyAt(t *testing.T, view *store.WorkflowRunView, head strin
 			t.Fatalf("%s %s: %s", a.Path, a.Status, a.Error)
 		}
 	}
-	posted := r.worker.ReviewGitHub.Posted()
-	if len(posted) != 2 || posted[1].Event != service.ReviewApprove || posted[1].CommitID != head {
-		t.Fatalf("posted %+v; want pass 2's APPROVE at %s", posted, head)
+	if posted := r.worker.ReviewGitHub.Posted(); len(posted) != 1 {
+		t.Fatalf("posted %+v; want pass 1's APPROVE kept", posted)
 	}
+	approvedAt(t, r.worker, view.Run.TaskID, 12, head)
 	if got := r.worker.ReviewGitHub.Readied(); len(got) != 1 || got[0] != 12 {
 		t.Fatalf("readied %v; %s", got, stepStates(view))
 	}
@@ -333,6 +333,49 @@ func TestWithoutOnMovedAPushBeforeReadyFailsTheStep(t *testing.T) {
 	r.oneItemBrief(t, view)
 	r.settle()
 	if ready := stepOf(t, r.show(t, view.Run.ID), "ready"); ready.ErrorCode != service.ReviewRefusalNotApprovedAtHeads || len(r.worker.ReviewGitHub.Readied()) != 0 {
+		t.Fatalf("ready %q (%s): %s", ready.Status, ready.ErrorCode, ready.Error)
+	}
+}
+
+// An approval a pass kept across a push (LEG-1113) is the one the ready
+// check counts: dismissed on GitHub, it marks nothing ready.
+func TestAKeptApprovalDismissedAfterAPushMarksNothingReady(t *testing.T) {
+	t.Parallel()
+	r, view, brief := gated(t, nil)
+	r.acknowledge(t, brief, "One")
+	r.push("ccc333")
+	r.settle()
+	r.submit(t, view.Run.TaskID, service.ReviewSubmission{Summary: "Still right."})
+	for i := 0; i < 4 && r.briefer(t, view.Run.TaskID) == nil; i++ {
+		r.tick()
+	}
+	approvedAt(t, r.worker, view.Run.TaskID, 12, "ccc333")
+	if posted := r.worker.ReviewGitHub.Posted(); len(posted) != 1 {
+		t.Fatalf("posted %+v; want pass 1's APPROVE kept", posted)
+	}
+	// A new item, so the gate waits for it.
+	result, err := r.submitBrief(t, view.Run.TaskID, service.BriefSubmission{Items: []service.SubmittedBriefItem{briefItem(service.BriefKindDecision, "Two", "q2", 1)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	if got := r.worker.ReviewGitHub.Readied(); len(got) != 0 {
+		t.Fatalf("readied %v before the gate", got)
+	}
+	// Dismissed while the gate waits, when the watch reads the loop.
+	if id := r.worker.ReviewGitHub.DismissApproval(12); id != 1 {
+		t.Fatalf("dismissed %d; want pass 1's APPROVE", id)
+	}
+	r.watchTick()
+	if layer := r.layerRecord(t, view, 12); !layer.ApprovalDismissed || layer.ReviewID != 1 {
+		t.Fatalf("the kept approval's dismissal not recorded: %+v", layer)
+	}
+	r.acknowledge(t, result.BriefID, "Two")
+	r.settle()
+	if got := r.worker.ReviewGitHub.Readied(); len(got) != 0 {
+		t.Fatalf("readied %v on a dismissed approval; %s", got, stepStates(r.show(t, view.Run.ID)))
+	}
+	if ready := stepByPath(t, r.show(t, view.Run.ID), "review/1/ready"); ready.Status != service.WorkflowStepPaused || ready.ErrorCode != service.ReviewRefusalNotApprovedAtHeads {
 		t.Fatalf("ready %q (%s): %s", ready.Status, ready.ErrorCode, ready.Error)
 	}
 }
