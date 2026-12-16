@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest"
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest"
 import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { effectsNotice } from "../../lib/listEntry"
 import type { ConfigList } from "../../lib/configSettings"
 
 const mockFetch = vi.fn()
@@ -572,6 +573,23 @@ describe("A list card", () => {
     mockRemove.mockReset(); mockRemove.mockResolvedValue(undefined)
   })
   afterEach(() => cleanup())
+
+  it("says what the server answers a save did, not what the list's mode would", async () => {
+    mockSave.mockResolvedValueOnce({ status: "ok", effects: [{ setting: "workspaces", name: "Home", change: "changed", applies: "now" }] })
+    show([workspaces])
+    fireEvent.click(within(await screen.findByTestId("entry-workspaces-Home")).getByRole("button", { name: "Edit Home" }))
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    expect(await screen.findByText("Saved. It applies now, for running agents too.")).toBeTruthy()
+  })
+
+  it("words each kind of effect, and never says restart for one that applied now", () => {
+    expect(effectsNotice("Saved", [{ setting: "credentials", name: "confluence", change: "added", applies: "new_sessions" }], "live"))
+      .toBe("Saved. New agents get it now; running agents get it when they are resumed or reloaded.")
+    expect(effectsNotice("Saved", [{ setting: "credentials", name: "jira", change: "changed", applies: "restart", detail: "a changed profile applies at the next restart" }], "live"))
+      .toBe("Saved. A changed profile applies at the next restart.")
+    expect(effectsNotice("Removed", [{ setting: "credentials", name: "jira", change: "removed", applies: "now" }], "live")).not.toMatch(/restart/i)
+    expect(effectsNotice("Saved", undefined, "restart")).toBe("Saved. It applies when Legato restarts.")
+  })
 
   it("marks an entry that waits for a restart, and says Removed", async () => {
     show([{ ...workspaces, pending_entries: ["Home"] }])

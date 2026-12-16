@@ -6,7 +6,7 @@ import { queryKeys } from "../../lib/query"
 import { cn } from "../../lib/utils"
 import { agentLabel, entryYaml, fieldApplies, formFor, parseEntryYaml, type FormField, type ListForm } from "../../lib/listForms"
 import {
-  asObject, duplicate, entrySummary, entryValue, fieldValue, firstError, parsedValue, resolveField, savedNotice, setEntryField, sortedEntries, tierRows, tierRowsError, tiersOf,
+  asObject, duplicate, entrySummary, entryValue, fieldValue, firstError, parsedValue, resolveField, effectsNotice, setEntryField, sortedEntries, tierRows, tierRowsError, tiersOf,
   unusedName, type EntryValue, type TierRow,
 } from "../../lib/listEntry"
 import { couldNot } from "../../lib/couldNot"
@@ -340,7 +340,7 @@ function useListEntries(baseUrl: string, list: ConfigList, saved: () => void) {
       setNotice("Awaiting approval: approve this rule change on your phone or with a passkey.")
       return
     }
-    setNotice(savedNotice(list.mode))
+    setNotice(effectsNotice("Saved", result?.effects, list.mode))
     saved()
     await refresh()
   }
@@ -348,7 +348,7 @@ function useListEntries(baseUrl: string, list: ConfigList, saved: () => void) {
     setError("")
     try {
       const result = await removeConfigListEntry(baseUrl, list.key, name)
-      setNotice(result?.status === "needs_signature" ? "Awaiting approval: approve this removal on your phone or with a passkey." : "Removed.")
+      setNotice(result?.status === "needs_signature" ? "Awaiting approval: approve this removal on your phone or with a passkey." : effectsNotice("Removed", result?.effects, list.mode))
       await refresh()
     } catch (reason) {
       setError(couldNot(`remove ${name}`, reason))

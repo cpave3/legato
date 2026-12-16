@@ -93,6 +93,10 @@ func configuredCredentialBroker(cfg *config.Config, db *store.Store, approvals *
 		OnePasswordBackend:   cfg.Secrets.OnePassword.Backend,
 		Messenger:            messenger,
 		Jira:                 jiraDefaults(cfg),
+		// Credentials changed in Settings or the API apply while Legato
+		// runs (LEG-1106): read again before a use, at most every second.
+		Live:      liveCredentials(db),
+		LiveEvery: service.CredentialLiveCheckEvery,
 	})
 	if err != nil {
 		return nil, err
@@ -117,5 +121,22 @@ func startCredentials(ctx context.Context, cfg *config.Config, db *store.Store, 
 		return nil, func() {}
 	}
 	broker.RegisterResolver()
+	service.ApplyCredentialChanges(settingsFor(db), broker)
 	return broker, broker.StartEventLoop(ctx, bus)
+}
+
+// liveCredentials reads the configured credentials as the settings have
+// them now. A database entry that would make the configuration invalid is
+// an error, so the broker keeps what it runs with.
+func liveCredentials(db *store.Store) func(ctx context.Context) ([]config.CredentialConfig, error) {
+	if db == nil {
+		return nil
+	}
+	return func(ctx context.Context) ([]config.CredentialConfig, error) {
+		cfg, err := settingsFor(db).EffectiveStrict(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return cfg.Credentials, nil
+	}
 }

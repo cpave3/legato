@@ -93,7 +93,24 @@ export async function fetchConfigLists(baseUrl: string): Promise<ConfigList[]> {
   return body.lists ?? []
 }
 
-export async function saveConfigListEntry(baseUrl: string, list: string, name: string, value: unknown): Promise<{ status?: string }> {
+// What one saved change does (service.SettingEffect): applied now, for
+// agents started from now on, or at the next restart.
+export interface SettingEffect {
+  setting: string
+  name?: string
+  change: "added" | "changed" | "removed"
+  fields?: string[]
+  applies: "now" | "new_sessions" | "restart"
+  detail?: string
+}
+
+// The answer to a save or a removal of a list's entry.
+export interface SavedEntry {
+  status?: string
+  effects?: SettingEffect[]
+}
+
+export async function saveConfigListEntry(baseUrl: string, list: string, name: string, value: unknown): Promise<SavedEntry> {
   const response = await apiFetch(baseUrl, `/api/config/lists/${encodeURIComponent(list)}/${encodeURIComponent(name)}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
@@ -103,7 +120,7 @@ export async function saveConfigListEntry(baseUrl: string, list: string, name: s
   return response.json()
 }
 
-export async function removeConfigListEntry(baseUrl: string, list: string, name: string): Promise<{ status?: string }> {
+export async function removeConfigListEntry(baseUrl: string, list: string, name: string): Promise<SavedEntry> {
   const response = await apiFetch(baseUrl, `/api/config/lists/${encodeURIComponent(list)}/${encodeURIComponent(name)}`, { method: "DELETE" })
   if (!response.ok) throw await serverError(response)
   return response.json()

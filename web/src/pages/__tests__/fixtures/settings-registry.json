@@ -89,7 +89,7 @@
       "key": "credentials",
       "title": "Credentials",
       "class": "risky",
-      "mode": "restart",
+      "mode": "live",
       "name_field": "name"
     },
     {

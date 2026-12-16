@@ -152,6 +152,12 @@ type SettingsService struct {
 	resolve  SecretResolver
 	checked  map[string]secretCheck
 	onChange []func()
+	// appliers apply a saved change of a list in this process and say
+	// what it did; waiting names a live list's entries that still wait
+	// for a restart (settings_effects.go).
+	appliers map[string]EntryApplier
+	waiting  map[string]func() []string
+	checks   map[string]func(*config.Config) error
 }
 
 // NewSettingsService keeps settings in db; load reads config.yaml
@@ -312,6 +318,9 @@ func (s *SettingsService) MarkStarted(ctx context.Context) {
 func (s *SettingsService) pendingEntries(l config.EntryList, rows []store.SettingEntry) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if waiting := s.waiting[l.Key]; waiting != nil {
+		return waiting()
+	}
 	if l.Mode != config.ModeRestart || s.startedEntries == nil {
 		return nil
 	}
@@ -755,6 +764,11 @@ func (s *SettingsService) CheckEntry(ctx context.Context, list, name string, raw
 	}
 	if err := checkEditedReviewPresets(cfg, list, name); err != nil {
 		return nil, invalidEntry(err)
+	}
+	if check := s.entryCheck(list); check != nil {
+		if err := check(cfg); err != nil {
+			return nil, invalidEntry(err)
+		}
 	}
 	return raw, nil
 }

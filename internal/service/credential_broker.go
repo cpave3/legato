@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cpave3/legato/config"
@@ -127,16 +128,41 @@ type CredentialBrokerOptions struct {
 	// Jira is the Jira integration's site and account, which a jira
 	// credential signs in to when its settings name none.
 	Jira JiraDefaults
+	// Live reads the configured credentials as the settings have them now
+	// (credential_live.go). The broker reads it before a use when the last
+	// read is LiveEvery old (0: before every use) and applies a change it
+	// finds; Reload reads it at once. nil: Credentials, fixed.
+	Live      func(ctx context.Context) ([]config.CredentialConfig, error)
+	LiveEvery time.Duration
 }
 
 // CredentialBroker decides what an agent may do with a credential, keeps the
 // grants it holds, and records every request and use. Every Legato process
 // that acts for an agent builds one over the same database.
 type CredentialBroker struct {
-	db          *store.Store
-	approvals   *ApprovalService
-	credentials map[string]brokerCredential // configured; fixed after start
-	names       []string
+	db        *store.Store
+	approvals *ApprovalService
+	// configured is the configured credentials now: replaced whole when
+	// the settings change (credential_live.go), so a use is decided under
+	// the old set or the new one, never a mix.
+	configured atomic.Pointer[credentialSet]
+	// live reads the configured credentials as the settings have them now;
+	// nil keeps those the broker was built with.
+	live      func(ctx context.Context) ([]config.CredentialConfig, error)
+	liveEvery time.Duration
+	liveMu    sync.Mutex
+	liveAt    time.Time
+	applyMu   sync.Mutex
+	// reloaded are the effects of the last reload before a use, kept
+	// for the save that made them (takeReloaded); under applyMu.
+	reloaded   []SettingEffect
+	reloadedAt time.Time
+	// startChannels are the channels the credentials used at start: the
+	// proxy and the SSH agent are served only when one did.
+	startChannels map[string]bool
+	// profileDirs and jira rebuild the set from a changed list.
+	profileDirs []string
+	jira        JiraDefaults
 	stores      map[string]credential.Store
 
 	// Credentials from vaults change while Legato runs.
@@ -247,7 +273,8 @@ func NewCredentialBroker(db *store.Store, approvals *ApprovalService, opts Crede
 	if err != nil {
 		return nil, err
 	}
-	b := &CredentialBroker{db: db, approvals: approvals, credentials: map[string]brokerCredential{}, messenger: opts.Messenger, wait: opts.WaitTimeout, now: opts.Now, httpClient: opts.HTTPClient}
+	b := &CredentialBroker{db: db, approvals: approvals, messenger: opts.Messenger, wait: opts.WaitTimeout, now: opts.Now, httpClient: opts.HTTPClient,
+		live: opts.Live, liveEvery: opts.LiveEvery, profileDirs: opts.ProfileDirs, jira: opts.Jira}
 	if b.wait <= 0 {
 		b.wait = 60 * time.Second
 	}
@@ -261,50 +288,13 @@ func NewCredentialBroker(db *store.Store, approvals *ApprovalService, opts Crede
 	for scheme, s := range opts.Stores {
 		b.stores[scheme] = s
 	}
-	for _, c := range opts.Credentials {
-		profile, ok := profiles[c.Profile]
-		if !ok {
-			return nil, fmt.Errorf("credentials %q: no profile %q", c.Name, c.Profile)
-		}
-		ref, err := credential.ParseRef(c.Secret)
-		if err != nil {
-			return nil, fmt.Errorf("credentials %q: %w", c.Name, err)
-		}
-		if ref.Scheme == "legato" && isMCPOAuthRecord(ref.Path) {
-			return nil, fmt.Errorf("credentials %q: %s is an MCP OAuth record that only Legato uses; agents reach MCP servers through the broker", c.Name, ref)
-		}
-		if c.Type != "" && !listHas(profile.Accepts, c.Type) {
-			return nil, fmt.Errorf("credentials %q: profile %s does not take secrets of type %s", c.Name, profile.Name, c.Type)
-		}
-		rules := c.Policy
-		if len(rules) == 0 {
-			rules = profile.Policy
-		}
-		bc := brokerCredential{config: c, ref: ref, profile: profile, rules: expandRepositories(rules, c.Settings.Repositories), issuer: credential.StaticIssuer{}}
-		if profile.Issuer == "jwt-exchange" {
-			bc.jwt = &credential.JWTExchange{Template: *profile.JWTExchange, Settings: map[string]string{"client_id": c.Settings.ClientID}, Client: opts.HTTPClient, Now: b.now}
-			bc.issuer = bc.jwt
-		}
-		if listHas(profile.Channels, ChannelHTTPProxy) {
-			if err := bc.proxySettings(opts.Jira); err != nil {
-				return nil, fmt.Errorf("credentials %q: %w", c.Name, err)
-			}
-		} else if upstream := firstNonEmpty(c.Settings.Upstream, profile.Upstream); upstream != "" {
-			// A credential Legato uses itself (the reviewer App) still
-			// has an API to call.
-			u, err := url.Parse(upstream)
-			if err != nil || u.Scheme != "https" || u.Host == "" {
-				return nil, fmt.Errorf("credentials %q: upstream %q: want an https address", c.Name, upstream)
-			}
-			bc.upstream = u
-		}
-		if listHas(profile.Channels, ChannelSSHAgent) && c.Type != "" && c.Type != credential.TypeKeyPair {
-			return nil, fmt.Errorf("credentials %q: profile ssh takes a keypair secret", c.Name)
-		}
-		b.credentials[c.Name] = bc
-		b.names = append(b.names, c.Name)
+	set, err := b.buildSet(profiles, opts.Credentials)
+	if err != nil {
+		return nil, err
 	}
-	sort.Strings(b.names)
+	b.configured.Store(set)
+	b.liveAt = b.now()
+	b.startChannels = channelsOf(set)
 	for _, src := range opts.Sources {
 		if src.Profile != "" && src.Profile != "ssh" && src.Profile != "secret" {
 			return nil, fmt.Errorf("credential_sources %s: profile %q: a vault gives SSH keys (profile ssh) and secrets (profile secret)", src.Vault, src.Profile)
@@ -468,7 +458,7 @@ func (b *CredentialBroker) refreshLocked(ctx context.Context) error {
 				continue
 			}
 			name := itemCredentialName(item)
-			if _, configured := b.credentials[name]; configured {
+			if _, configured := b.set(ctx).byName[name]; configured {
 				continue
 			}
 			if _, taken := next[name]; taken {
@@ -513,7 +503,7 @@ func itemCredentialName(item credential.OnePasswordItem) string {
 // lookup finds a credential by name: a configured one, else one from a
 // vault, listing the vaults again once when it is not known.
 func (b *CredentialBroker) lookup(ctx context.Context, name string) (brokerCredential, bool) {
-	if c, ok := b.credentials[name]; ok {
+	if c, ok := b.set(ctx).byName[name]; ok {
 		return c, true
 	}
 	if strings.HasPrefix(name, mcpCredentialPrefix) {
@@ -583,9 +573,10 @@ func (b *CredentialBroker) GitHubRepositories() []string {
 
 // all lists every credential known now, by name.
 func (b *CredentialBroker) all() []brokerCredential {
-	out := make([]brokerCredential, 0, len(b.names))
-	for _, name := range b.names {
-		out = append(out, b.credentials[name])
+	set := b.set(context.Background())
+	out := make([]brokerCredential, 0, len(set.names))
+	for _, name := range set.names {
+		out = append(out, set.byName[name])
 	}
 	b.mu.RLock()
 	var extra []string
