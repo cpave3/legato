@@ -23,21 +23,29 @@ var processSettings sync.Map
 // this process wired settings for: the one liveConfig reads.
 var liveStore atomic.Pointer[store.Store]
 
+// lastLiveConfig is the last configuration liveConfig read that was valid.
+var lastLiveConfig atomic.Pointer[config.Config]
+
 // liveConfig is the effective configuration now, as this process's
 // settings read it from config.yaml and the database, for what reads a
-// setting at each use rather than once at start (LEG-1106). fallback when
-// the process has no settings yet, or they cannot be read as a valid
-// configuration: what runs keeps what it started with.
+// setting at each use rather than once at start (LEG-1106). When they
+// cannot be read as a valid configuration (config.yaml edited into one
+// that does not load), the last valid one: what runs stays as it was.
+// fallback when the process has no settings yet, or none was valid.
 func liveConfig(fallback *config.Config) *config.Config {
 	db := liveStore.Load()
 	if db == nil {
 		return fallback
 	}
 	cfg, err := settingsFor(db).EffectiveStrict(context.Background())
-	if err != nil {
-		return fallback
+	if err == nil {
+		lastLiveConfig.Store(cfg)
+		return cfg
 	}
-	return cfg
+	if last := lastLiveConfig.Load(); last != nil {
+		return last
+	}
+	return fallback
 }
 
 // settingsFor is this process's settings service over db.
@@ -133,5 +141,18 @@ func settingsExplainer(cfg *config.Config, db *store.Store, live bool) *service.
 		Selection: func(ctx context.Context, repo string) (service.UsageSelection, error) {
 			return usageSelection(ctx, db, repo)
 		},
+	})
+}
+
+// startConfigWatch applies edits to config.yaml while Legato runs
+// (LEG-1106), in the one host process on the data directory that holds
+// config-watch.lock: a valid edit is applied as a save is, an invalid one
+// is refused with an Attention item. The returned function stops it.
+func startConfigWatch(cfg *config.Config, db *store.Store, bus *events.Bus) func() {
+	settings := settingsFor(db)
+	return whileHoldingDataDirLock(config.ResolveDataDir(cfg), "config-watch.lock", 10*time.Second, func(ctx context.Context) {
+		service.ConfigFileWatcher{Settings: settings, Path: config.ResolveConfigPath(), Changed: func() {
+			bus.Publish(events.Event{Type: events.EventSettingsChanged, At: time.Now()})
+		}}.Run(ctx)
 	})
 }

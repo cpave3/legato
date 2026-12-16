@@ -87,6 +87,10 @@ func ApplyWorkspaceChanges(settings *SettingsService, db *store.Store, changed f
 		if changed != nil {
 			changed()
 		}
+		if change.Name == "" {
+			// ApplyAll: every workspace seeded again, none named.
+			return nil, nil
+		}
 		e := SettingEffect{Setting: "workspaces", Name: change.Name, Change: change.Change, Applies: AppliesNow, Detail: "applied now: the board shows it"}
 		if change.Change == ChangeRemoved {
 			e.Detail = "applied now: it is no longer configured, but it stays on the board with its cards until they move"

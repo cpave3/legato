@@ -104,7 +104,7 @@ func (s *SettingsService) planSetting(ctx context.Context, cfg *config.Config, k
 		plan.After = before.Default
 		if cfg.Pinned(key) {
 			plan.ConfigEdit, plan.Why = true, pinnedWhy+": removed from the file, then reset"
-			plan.Calls = []ChangeCall{{Kind: CallConfigEdit, Edits: []ConfigEdit{{Key: key, Remove: true}}}, {Kind: CallAPI, Method: http.MethodDelete, Path: path}, {Kind: CallRestart, Optional: true}}
+			plan.Calls = restartIfNeeded([]ChangeCall{{Kind: CallConfigEdit, Edits: []ConfigEdit{{Key: key, Remove: true}}}, {Kind: CallAPI, Method: http.MethodDelete, Path: path}})
 			return plan, nil
 		}
 		plan.Calls = []ChangeCall{{Kind: CallAPI, Method: http.MethodDelete, Path: path}}
@@ -117,7 +117,7 @@ func (s *SettingsService) planSetting(ctx context.Context, cfg *config.Config, k
 		}
 		plan.After = redactSettingValue(setting, decoded)
 		plan.ConfigEdit, plan.Why = true, pinnedWhy
-		plan.Calls = []ChangeCall{{Kind: CallConfigEdit, Edits: []ConfigEdit{{Key: key, Value: decoded}}}, {Kind: CallRestart, Optional: true}}
+		plan.Calls = restartIfNeeded([]ChangeCall{{Kind: CallConfigEdit, Edits: []ConfigEdit{{Key: key, Value: decoded}}}})
 		return plan, nil
 	}
 	canonical, err := s.Check(ctx, key, value)
@@ -135,7 +135,7 @@ func (s *SettingsService) planSetting(ctx context.Context, cfg *config.Config, k
 func planFileOnly(key string, value json.RawMessage, action string, before SettingDetail) (SettingChange, error) {
 	plan := SettingChange{Class: string(config.ClassRisky), Before: before.Value, ConfigEdit: true, Why: "a file-only setting lives only in config.yaml"}
 	if action != SettingActionSet {
-		plan.Calls = []ChangeCall{{Kind: CallConfigEdit, Edits: []ConfigEdit{{Key: key, Remove: true}}}, {Kind: CallRestart, Optional: true}}
+		plan.Calls = restartIfNeeded([]ChangeCall{{Kind: CallConfigEdit, Edits: []ConfigEdit{{Key: key, Remove: true}}}})
 		return plan, nil
 	}
 	var decoded any
@@ -146,7 +146,7 @@ func planFileOnly(key string, value json.RawMessage, action string, before Setti
 	if fileOnlySecret(key) {
 		plan.After = HiddenValue
 	}
-	plan.Calls = []ChangeCall{{Kind: CallConfigEdit, Edits: []ConfigEdit{{Key: key, Value: decoded}}}, {Kind: CallRestart, Optional: true}}
+	plan.Calls = restartIfNeeded([]ChangeCall{{Kind: CallConfigEdit, Edits: []ConfigEdit{{Key: key, Value: decoded}}}})
 	return plan, nil
 }
 
@@ -179,7 +179,7 @@ func (s *SettingsService) planEntry(ctx context.Context, cfg *config.Config, r s
 				plan.Why += ", then deleted from the database it is moved to"
 				plan.Calls = append(plan.Calls, ChangeCall{Kind: CallAPI, Method: http.MethodDelete, Path: entryPath(r.Key, r.Entry)})
 			}
-			plan.Calls = append(plan.Calls, ChangeCall{Kind: CallRestart, Optional: true})
+			plan.Calls = restartIfNeeded(plan.Calls)
 			return plan, nil
 		}
 		plan.Calls = []ChangeCall{{Kind: CallAPI, Method: http.MethodDelete, Path: entryPath(r.Key, r.Entry)}}
@@ -227,7 +227,7 @@ func (s *SettingsService) planEntryValue(ctx context.Context, cfg *config.Config
 	plan.After = RedactSecrets(decoded)
 	if cfg.PinnedEntry(r.Key, r.Entry) {
 		plan.ConfigEdit, plan.Why = true, pinnedWhy
-		plan.Calls = []ChangeCall{{Kind: CallConfigEdit, Edits: []ConfigEdit{{Key: entryConfigKey(r.List, r.Entry), Value: decoded}}}, {Kind: CallRestart, Optional: true}}
+		plan.Calls = restartIfNeeded([]ChangeCall{{Kind: CallConfigEdit, Edits: []ConfigEdit{{Key: entryConfigKey(r.List, r.Entry), Value: decoded}}}})
 		return plan, nil
 	}
 	canonical, err := s.CheckEntry(ctx, r.Key, r.Entry, value)
@@ -252,7 +252,7 @@ func (s *SettingsService) planField(ctx context.Context, cfg *config.Config, r s
 		key := entryConfigKey(r.List, r.Entry) + "." + r.Field
 		plan.ConfigEdit, plan.Why, plan.Before = true, pinnedWhy, detail.Value
 		if action != SettingActionSet {
-			plan.Calls = []ChangeCall{{Kind: CallConfigEdit, Edits: []ConfigEdit{{Key: key, Remove: true}}}, {Kind: CallRestart, Optional: true}}
+			plan.Calls = restartIfNeeded([]ChangeCall{{Kind: CallConfigEdit, Edits: []ConfigEdit{{Key: key, Remove: true}}}})
 			return plan, nil
 		}
 		var decoded any
@@ -260,7 +260,7 @@ func (s *SettingsService) planField(ctx context.Context, cfg *config.Config, r s
 			return SettingChange{}, fmt.Errorf("%s: invalid JSON: %w", r.Field, err)
 		}
 		plan.After = RedactSecrets(map[string]any{r.Field: decoded}).(map[string]any)[r.Field]
-		plan.Calls = []ChangeCall{{Kind: CallConfigEdit, Edits: []ConfigEdit{{Key: key, Value: decoded}}}, {Kind: CallRestart, Optional: true}}
+		plan.Calls = restartIfNeeded([]ChangeCall{{Kind: CallConfigEdit, Edits: []ConfigEdit{{Key: key, Value: decoded}}}})
 		return plan, nil
 	}
 	entries, err := s.db.SettingEntries(ctx)
@@ -353,4 +353,20 @@ func (c SettingChange) Shown() SettingChange {
 	}
 	c.Calls = calls
 	return c
+}
+
+// restartIfNeeded adds an optional restart to calls when a config.yaml
+// edit among them changes a key Legato reads at start (LEG-1106): Legato
+// applies an edit of the file while it runs.
+func restartIfNeeded(calls []ChangeCall) []ChangeCall {
+	var edits []ConfigEdit
+	for _, c := range calls {
+		if c.Kind == CallConfigEdit {
+			edits = append(edits, c.Edits...)
+		}
+	}
+	if len(ConfigEditNeedsRestart(edits)) == 0 {
+		return calls
+	}
+	return append(calls, ChangeCall{Kind: CallRestart, Optional: true})
 }

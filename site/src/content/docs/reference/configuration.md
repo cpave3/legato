@@ -36,7 +36,7 @@ Legato checks the file when it starts. A value it cannot use (an unknown option,
 
 Most settings can also be kept in Legato's database, and changed from the web UI without touching this file. The two layer:
 
-- **A value in `config.yaml` wins.** The setting is *pinned*: the web UI shows it locked, and only an edit to the file changes it. Remove it from the file and, at the next start, the database's value (or the default) applies again.
+- **A value in `config.yaml` wins.** The setting is *pinned*: the web UI shows it locked, and only an edit to the file changes it. Remove it from the file and the database's value (or the default) applies again, as [When a change takes effect](#when-a-change-takes-effect) says.
 - **Otherwise the database's value applies,** or the default when there is none.
 - **Lists are pinned entry by entry.** Workspaces, macros, agent tools (`adapters`), credentials, credential sources, tmux options, sandbox mounts and swarm prompts are each the file's entries plus those added in their Settings category, matched by name. An entry whose name the file has is locked, and the web UI will not add another of that name. Repositories, resources and repository guidance work the same way, in their own sections.
 - **Secrets are kept by name.** A setting that holds a secret (`jira.api_token`, `github.token`, `notifications.ntfy.token`, `manticore.api_key`) takes, in the database, only the name of a secret: `legato://<name>` in Legato's own store (`legato secret add`), or `op://<vault>/<item>/<field>` in 1Password. Legato reads the secret when it starts. In the file, `${ENV}` references work as before.
@@ -54,13 +54,32 @@ You can see what Legato runs with, and where each value comes from, with `legato
 
 ### When a change takes effect
 
-A running Legato (the TUI or `legato serve`) reads the file once, when it starts. Restart it after you change the file. Commands such as `legato task create` read the file each time they run.
+A running Legato (the TUI or `legato serve`) applies a change without a restart where it can, whether you make it in Settings, through the API, or by editing this file. Each setting says how it applies, and so does each save in Settings, in its notice:
+
+- **Now**: what runs uses the new value at its next use, running agents included.
+- **New agents**: agents started after the change get it. Running agents keep what they started with until they are resumed or reloaded.
+- **At restart**: Legato reads it once, when it starts. Settings shows it as waiting, and Attention offers **Restart Legato**.
+
+Legato looks at `config.yaml` every two seconds. A valid edit applies as a save in Settings does. If the edited file does not load, Legato uses none of the edit: the settings in use stay as they were, and Attention says what is wrong with the file until you fix it. An entry the file has stays locked whichever way it changes: a save in Settings never overrides it.
+
+| What you change | How it applies | Why it waits, when it does |
+| --- | --- | --- |
+| `credentials` | Now, for a rule, a secret, a setting or a removal. A new credential reaches new agents, and a running agent once it is resumed or reloaded. | A changed `profile`, and the first credential that needs the API-key proxy or the SSH agent when Legato serves neither yet. See [Changing a credential](/legato/security/credential-broker/#changing-a-credential). |
+| `workspaces` | Now: the board shows the change. A workspace you remove stays on the board with its cards. | |
+| `macros`, `reeve.rules`, `pull_requests.rules`, `usage.profiles`, `usage.rules`, `usage.repositories`, `agents.clone_hooks`, `review_passes.presets` | Now. | |
+| `swarm.prompts`, `agents.tmux_options` | New agents. | |
+| `adapters`, `claude_accounts`, `credential_sources`, `agents.sandbox.mounts` | At restart. | Each agent tool's launch line, accounts and the sandbox are built once when Legato starts. |
+| `web.tint`, `web.rail.*`, `updates.mode`, `updates.claude.channel`, `usage.fallback_profile`, `notifications.usage`, `agents.compact.auto_percent`, `review_passes.preset`, `burnlite.projects`, `work.stall_multiplier`, and the `reeve.*`, `knowledge.*`, `engram.*` and `evals.*` settings | Now. | |
+| Every other setting | At restart. Settings marks each one. | Legato builds what reads it (the Jira and GitHub clients, the chat bots, the sandbox, voice, Learn, the review engine's defaults) when it starts. |
+| File-only settings (`db.*`, `data_dir`, `web.port`, `secrets.*`, ...) | At restart. | Legato needs them before its database opens. |
+
+Commands such as `legato task create` read the file each time they run.
 
 Some things change without a restart, because they are not in this file:
 
 - The items of a 1Password vault listed in `credential_sources`. Legato lists the vault again every two minutes.
 - The 1Password token in `secrets.onepassword.token_file`. Legato reads the file each time it uses the token.
-- Repositories, directories and resources you add in the web UI, and the update mode, the tint and Burnlite's projects you set there. Legato keeps those in its database.
+- Repositories, directories and resources you add in the web UI. Legato keeps those in its database.
 
 Board columns live in the database too. After you change `board.columns`, run this to make the board match the file:
 
@@ -171,7 +190,7 @@ board:
 
 ## Workspaces
 
-Workspaces group tasks, such as work and personal. Legato adds the ones listed here to its database each time it starts. See [The board](/legato/using/board/).
+Workspaces group tasks, such as work and personal. Legato adds the ones listed here to its database when it starts, and when you change them while it runs. See [The board](/legato/using/board/).
 
 | Setting | Type | Default | What it does |
 | --- | --- | --- | --- |
