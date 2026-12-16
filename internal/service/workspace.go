@@ -72,3 +72,25 @@ func SeedWorkspaces(ctx context.Context, s *store.Store, workspaces []config.Wor
 	}
 	return nil
 }
+
+// ApplyWorkspaceChanges makes a workspace saved in the settings reach the
+// board at once (LEG-1106): it is seeded into the workspaces table, which
+// the web board reads on each request and the TUI with each reload of the
+// board, and changed tells them to reload. A workspace removed from the
+// settings stays on the board with its cards, as it does after a restart:
+// seeding adds and updates, and never deletes.
+func ApplyWorkspaceChanges(settings *SettingsService, db *store.Store, changed func()) {
+	settings.SetEntryApplier("workspaces", func(ctx context.Context, effective *config.Config, change EntryChange) ([]SettingEffect, error) {
+		if err := SeedWorkspaces(ctx, db, effective.Workspaces); err != nil {
+			return nil, err
+		}
+		if changed != nil {
+			changed()
+		}
+		e := SettingEffect{Setting: "workspaces", Name: change.Name, Change: change.Change, Applies: AppliesNow, Detail: "applied now: the board shows it"}
+		if change.Change == ChangeRemoved {
+			e.Detail = "applied now: it is no longer configured, but it stays on the board with its cards until they move"
+		}
+		return []SettingEffect{e}, nil
+	})
+}

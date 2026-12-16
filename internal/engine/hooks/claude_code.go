@@ -26,6 +26,7 @@ type ClaudeCodeAdapter struct {
 	reviewsOff    bool
 	legatoBin     string // absolute path to the legato binary
 	roleOverrides RolePromptOverrides
+	roleSource    RolePromptSource
 	launchArgs    []string            // appended to `claude` invocation in LaunchCommand
 	tiers         map[string][]string // tier name → extra launch args (typically `--model <id>`)
 	modDir        string              // installed Legato mod (see InstallClaudeMod); "" leaves sessions tmux-only
@@ -162,7 +163,7 @@ func (a *ClaudeCodeAdapter) BindsNativeEndpoint() bool {
 // RoleSystemPrompt returns the system prompt for a swarm role.
 // Adapters opt into prompt injection by implementing this method.
 func (a *ClaudeCodeAdapter) RoleSystemPrompt(role string) string {
-	return resolveRolePrompt(a.roleOverrides, role, !a.reviewsOff)
+	return resolveRolePrompt(a.roleSource.or(a.roleOverrides), role, !a.reviewsOff)
 }
 
 // InterruptKeys implements the InterruptAdapter interface. Sending Escape
@@ -390,4 +391,11 @@ func (a *ClaudeCodeAdapter) NeedsReviewsPrompt() bool { return true }
 // inside which an agent tool's own sandbox-exec cannot start.
 func ownSandboxCannotNest(env map[string]string) bool {
 	return env["LEGATO_SANDBOXED"] == "1" && env["LEGATO_SANDBOX_BACKEND"] == "seatbelt"
+}
+
+// SetRoleOverrideSource makes the adapter read its role prompt overrides
+// from source at each launch, in place of SetRoleOverrides: overrides
+// changed in Settings reach the next agent with no restart.
+func (a *ClaudeCodeAdapter) SetRoleOverrideSource(source RolePromptSource) {
+	a.roleSource = source
 }

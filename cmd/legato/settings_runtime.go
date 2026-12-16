@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cpave3/legato/config"
@@ -18,11 +19,33 @@ import (
 // started with (what waits for a restart).
 var processSettings sync.Map
 
+// liveStore is the store of the first host runtime (TUI, legato serve)
+// this process wired settings for: the one liveConfig reads.
+var liveStore atomic.Pointer[store.Store]
+
+// liveConfig is the effective configuration now, as this process's
+// settings read it from config.yaml and the database, for what reads a
+// setting at each use rather than once at start (LEG-1106). fallback when
+// the process has no settings yet, or they cannot be read as a valid
+// configuration: what runs keeps what it started with.
+func liveConfig(fallback *config.Config) *config.Config {
+	db := liveStore.Load()
+	if db == nil {
+		return fallback
+	}
+	cfg, err := settingsFor(db).EffectiveStrict(context.Background())
+	if err != nil {
+		return fallback
+	}
+	return cfg
+}
+
 // settingsFor is this process's settings service over db.
 func settingsFor(db *store.Store) *service.SettingsService {
 	if s, ok := processSettings.Load(db); ok {
 		return s.(*service.SettingsService)
 	}
+
 	s := service.NewSettingsService(db, nil)
 	s.MarkStarted(context.Background())
 	s.SetReference(configReferencePage())
@@ -38,12 +61,17 @@ func settingsFor(db *store.Store) *service.SettingsService {
 // changes waiting for a restart in Attention.
 func wireSettings(db *store.Store, bus *events.Bus, attention *service.AttentionService) *service.SettingsService {
 	settings := settingsFor(db)
+	liveStore.CompareAndSwap(nil, db)
 	if attention != nil {
 		mover := settingsMover(db)
 		_ = attention.RegisterProducerWithEvents(service.NewSettingsMoveAttentionAdapter(mover), events.EventSettingsChanged)
 	}
 	settings.OnChange(func() {
 		bus.Publish(events.Event{Type: events.EventSettingsChanged, At: time.Now()})
+	})
+	// A workspace saved in Settings is on the board at once (LEG-1106).
+	service.ApplyWorkspaceChanges(settings, db, func() {
+		bus.Publish(events.Event{Type: events.EventCardsRefreshed, At: time.Now()})
 	})
 	if attention != nil {
 		registerSettingsAttention(attention, settings)

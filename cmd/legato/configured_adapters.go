@@ -28,18 +28,12 @@ func configuredAdapters(cfg *config.Config, legatoBin string) (service.AIToolAda
 	chimera.SetReviews(cfg.Agents.Reviews)
 	codex.SetReviews(cfg.Agents.Reviews)
 
-	if overrides := buildAdapterRoleOverrides(cfg, claude.Name()); overrides != nil {
-		claude.SetRoleOverrides(overrides)
-	}
-	if overrides := buildAdapterRoleOverrides(cfg, chimera.Name()); overrides != nil {
-		chimera.SetRoleOverrides(overrides)
-	}
-	if overrides := buildAdapterRoleOverrides(cfg, codex.Name()); overrides != nil {
-		codex.SetRoleOverrides(overrides)
-	}
-	if overrides := buildAdapterRoleOverrides(cfg, antigravity.Name()); overrides != nil {
-		antigravity.SetRoleOverrides(overrides)
-	}
+	// swarm.prompts is read at each launch from the live settings, so a
+	// role prompt changed in Settings reaches the next agent (LEG-1106).
+	claude.SetRoleOverrideSource(liveRoleOverrides(cfg, claude.Name()))
+	chimera.SetRoleOverrideSource(liveRoleOverrides(cfg, chimera.Name()))
+	codex.SetRoleOverrideSource(liveRoleOverrides(cfg, codex.Name()))
+	antigravity.SetRoleOverrideSource(liveRoleOverrides(cfg, antigravity.Name()))
 	if configured, ok := cfg.Adapters[antigravity.Name()]; ok {
 		antigravity.SetLaunchArgs(configured.LaunchArgs)
 		antigravity.SetTiers(adapterTierLaunchArgs(configured))
@@ -234,4 +228,12 @@ func bareAdapters() map[string]service.AIToolAdapter {
 		adapters[adapter.Name()] = adapter
 	}
 	return adapters
+}
+
+// liveRoleOverrides is an adapter's role prompt overrides as the settings
+// have them now (liveConfig), else as cfg has them.
+func liveRoleOverrides(cfg *config.Config, adapterName string) hooks.RolePromptSource {
+	return func() hooks.RolePromptOverrides {
+		return buildAdapterRoleOverrides(liveConfig(cfg), adapterName)
+	}
 }

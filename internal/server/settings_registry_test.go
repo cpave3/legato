@@ -235,3 +235,24 @@ func TestUndoingAWaitingChangeThroughTheAPI(t *testing.T) {
 		}
 	}
 }
+
+// A setting's save says what it did, as a list's does.
+func TestASettingsSaveSaysWhenItApplies(t *testing.T) {
+	srv := settingsServer(t, "")
+	rec := callUpdates(srv, http.MethodPut, "/api/config/settings/agents.reviews", `{"value": false}`)
+	var got struct {
+		Key     string                  `json:"key"`
+		Effects []service.SettingEffect `json:"effects"`
+	}
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil || got.Key != "agents.reviews" {
+		t.Fatalf("PUT: %d %s", rec.Code, rec.Body)
+	}
+	if len(got.Effects) != 1 || got.Effects[0].Applies != service.AppliesRestart {
+		t.Fatalf("effects = %+v", got.Effects)
+	}
+	rec = callUpdates(srv, http.MethodPut, "/api/config/settings/web.tint", `{"value": "teal"}`)
+	_ = json.Unmarshal(rec.Body.Bytes(), &got)
+	if rec.Code != http.StatusOK || len(got.Effects) != 1 || got.Effects[0].Applies != service.AppliesNow {
+		t.Fatalf("a live setting: %d %s", rec.Code, rec.Body)
+	}
+}
