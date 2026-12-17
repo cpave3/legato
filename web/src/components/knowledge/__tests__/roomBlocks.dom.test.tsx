@@ -60,7 +60,7 @@ describe("a room's mermaid block", () => {
     const v = await mount(`intro\n\n${MERMAID}`)
 
     const alert = await screen.findByRole("alert")
-    expect(alert.textContent).toContain("Diagram could not be rendered: Parse error on line 2:")
+    expect(alert.textContent).toContain("Diagram could not be rendered: Parse error on line 2.")
 
     await act(async () => fireEvent.click(within(alert).getByRole("button", { name: "Edit source" })))
     expect(v.contentDOM.textContent).toContain("graph TD")

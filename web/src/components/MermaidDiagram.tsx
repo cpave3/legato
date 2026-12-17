@@ -40,10 +40,13 @@ export function MermaidMarkdownPre({ children, fallbackClassName = "my-3 overflo
     : <MermaidDiagram source={source}/>
 }
 
-// failureLine is the first line of why Mermaid could not draw a diagram.
+// failureLine is the first line of why Mermaid could not draw a diagram,
+// as a sentence: Mermaid ends a parse error's first line with a colon
+// before the context it quotes on the lines after.
 function failureLine(cause: unknown) {
   const message = cause instanceof Error ? cause.message : String(cause ?? "")
-  return message.split("\n")[0].trim() || "unknown error"
+  const line = message.split("\n")[0].trim().replace(/[:\s]+$/, "") || "unknown error"
+  return /[.!?]$/.test(line) ? line : `${line}.`
 }
 
 /**

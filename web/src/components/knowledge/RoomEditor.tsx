@@ -99,10 +99,15 @@ const theme = EditorView.theme({
   ".cm-room-caret-name": { position: "absolute", bottom: "100%", left: "-2px", padding: "0 4px", borderRadius: "4px", fontSize: "12px", lineHeight: "16px", whiteSpace: "nowrap", backgroundColor: "var(--color-lw-live)", color: "var(--color-lw-ground)" },
   ".cm-room-mark-outside": { backgroundColor: "var(--color-lw-notice-soft)" },
   ".cm-room-mark-operator": { backgroundColor: "var(--color-lw-accent-soft)" },
-  ".cm-room-block": { padding: "4px 0" },
+  // A block never sizes the editor: a wide table or diagram scrolls inside
+  // it, rather than widening the text past the pane.
+  ".cm-room-block": { padding: "4px 0", contain: "inline-size" },
   ".cm-room-block-table": { cursor: "text" },
   // MarkdownBody's tables are sized for side panels; a room's text is 16px.
-  ".cm-room-block-table table": { fontSize: "14px", lineHeight: "1.5" },
+  // A room's table keeps its own width, scrolling sideways when wider than
+  // the column, rather than squeezing short columns until words break.
+  ".cm-room-block-table table": { fontSize: "14px", lineHeight: "1.5", width: "max-content", minWidth: "100%" },
+  ".cm-room-block-table th, .cm-room-block-table td": { maxWidth: "40ch", overflowWrap: "normal", wordBreak: "normal" },
 })
 
 

@@ -200,7 +200,7 @@ describe("MermaidDiagram with onActivate (a room's diagram)", () => {
     render(<MermaidDiagram source="graph LR; A-->" onActivate={onActivate} />)
 
     const alert = await screen.findByRole("alert")
-    expect(alert.textContent).toContain("Diagram could not be rendered: Parse error on line 2:")
+    expect(alert.textContent).toContain("Diagram could not be rendered: Parse error on line 2.")
     expect(alert.textContent).not.toContain("-----^")
     expect(screen.queryByRole("button", { name: "Edit Mermaid diagram" })).toBeNull()
 
