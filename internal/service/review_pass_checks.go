@@ -299,7 +299,10 @@ func (s *ReviewPassService) checksHandled(ctx context.Context, loop *store.Hando
 
 // checksReopen sends a clean loop back to its author when a counted check
 // fails on the heads it reviewed: a check not answered, or answered
-// --fixed with nothing pushed (which alone does not handle it).
+// --fixed with nothing pushed (which alone does not handle it). A check
+// that failed on an older head and is not read failing at a reviewed head
+// yet (it still runs there) is waited for, not sent back: the author owes
+// nothing for it until it fails there (LEG-1115).
 func (s *ReviewPassService) checksReopen(ctx context.Context, l ReviewLoop, loop *store.HandoffReview) error {
 	pinned, err := s.db.ListHandoffReviewPRs(ctx, l.TaskID, loop.Pass)
 	if err != nil || loop.ChecksHeads != checkHeads(pinned) {
@@ -318,10 +321,10 @@ func (s *ReviewPassService) checksReopen(ctx context.Context, l ReviewLoop, loop
 		if item.Kind != ItemCheck || item.Closed || item.Answer == AnswerReplied {
 			continue
 		}
+		if !heads[item.SourceID] {
+			continue // failed on an older head: not read failing at this one
+		}
 		if item.Answer == AnswerFixed {
-			if !heads[item.SourceID] {
-				continue // the push is not read yet
-			}
 			item.Answer, item.AnswerNote, item.AnsweredAt, item.Posted, item.Delivered = "", "", "", false, false
 			if err := s.db.UpsertHandoffReviewItem(ctx, item); err != nil {
 				return err
@@ -417,4 +420,35 @@ func (s *ReviewPassService) approveOnceSettled(ctx context.Context, l ReviewLoop
 		return fmt.Errorf("approving %s#%d once its checks settled, trying again: %w", pr.Repo, pr.Number, err)
 	}
 	return s.db.SetHandoffReviewPRPosted(ctx, l.TaskID, loop.Pass, pr.Number, posted.ID, posted.URL, ReviewApprove)
+}
+
+// awaitedChecks names the counted checks a clean loop's approval waits on,
+// each as "<check> at <head>": an open check item not answered by a reply,
+// at the head its pass reviewed (LEG-1115). None when nothing is awaited.
+func (s *ReviewPassService) awaitedChecks(ctx context.Context, loop *store.HandoffReview) []string {
+	pinned, err := s.db.ListHandoffReviewPRs(ctx, loop.TaskID, loop.Pass)
+	if err != nil {
+		return nil
+	}
+	heads := map[int]string{}
+	for _, pr := range pinned {
+		heads[pr.Number] = pr.HeadSHA
+	}
+	items, err := s.db.ListHandoffReviewItems(ctx, loop.TaskID)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, item := range items {
+		if item.Kind != ItemCheck || item.Closed || item.Answer == AnswerReplied {
+			continue
+		}
+		head := heads[item.PR]
+		if head == "" {
+			head = item.SourceID
+		}
+		name := strings.TrimPrefix(item.ID, fmt.Sprintf("k-%d-", item.PR))
+		out = append(out, fmt.Sprintf("%s at %s", name, short(head)))
+	}
+	return out
 }

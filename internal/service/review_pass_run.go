@@ -2181,6 +2181,11 @@ func (c *ReviewRunCaller) details(ctx context.Context, taskID string) any {
 		if !approved {
 			// Clean, and not approved until GitHub confirms the heads.
 			d.Phase, d.Summary = ReviewPhaseReviewing, "Clean · waiting for GitHub to confirm the heads"
+			if checks := c.engine.awaitedChecks(ctx, loop); len(checks) > 0 {
+				// Held at a COMMENT for its checks: approved on GitHub once
+				// they settle (LEG-1115).
+				d.Summary = "Clean · waiting for check " + strings.Join(checks, ", ") + " before approving on GitHub"
+			}
 			break
 		}
 		d.Summary = "Approved"
