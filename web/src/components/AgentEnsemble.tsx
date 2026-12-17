@@ -17,6 +17,7 @@ import {
 import { agentToolLabel } from "../lib/agentKind"
 import { formatAgentTime, stateSeconds } from "../lib/agentList"
 import { AgentGraphView, type GraphFocus } from "./AgentGraphView"
+import { isOperatorShell } from "../lib/operatorShell"
 import { glanceSection, needsYouReason, stageLabel, unreadDone, workStages, type GlanceSection, type WorkStage } from "../lib/agentStage"
 import type { Approval, ApprovalDecision } from "../lib/approvals"
 import { showApproval } from "../lib/railState"
@@ -103,7 +104,9 @@ function stateOf(agent: AgentInfo): { label: string; glyph: string; chip: string
 
 // AgentEnsemble shows every running agent at once: a tile for each with what
 // it is at, the agents that need the person first, or by stage in bands.
-export function AgentEnsemble({ agents, contexts = {}, onOpen, onSpawn, onShowList, onSend, approvals = [], onDecide, focusNotice, layout: asked, onLayout, stageFilter, onStageFilter, graphFocus }: AgentEnsembleProps) {
+export function AgentEnsemble({ agents: listed, contexts = {}, onOpen, onSpawn, onShowList, onSend, approvals = [], onDecide, focusNotice, layout: asked, onLayout, stageFilter, onStageFilter, graphFocus }: AgentEnsembleProps) {
+  // The operator's own shell is not an agent: nothing to count or watch.
+  const agents = listed.filter((agent) => !isOperatorShell(agent))
   const ordered = orderForEnsemble(agents)
   // Below lg, By stage stacks its bands and leaves out empty stages.
   const phone = useMediaQuery("(max-width: 1023px)")

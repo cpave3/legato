@@ -386,6 +386,11 @@ func (s *Server) killAgentHandler() http.HandlerFunc {
 		}
 
 		ctx := r.Context()
+		// The operator's shell is closed, not killed as an agent is.
+		if killsShell(req.TaskID, req.Slot) {
+			s.closeShell(w, ctx, req.TaskID)
+			return
+		}
 		// Stopping the Reeve's agent ends its session, as End does.
 		if s.reeve != nil && !service.IsNamedSlot(req.Slot) {
 			handled, err := s.reeve.StopAgent(ctx, req.TaskID)
@@ -563,6 +568,9 @@ func (s *Server) agentsHandler() http.HandlerFunc {
 			resp[i] = r
 		}
 		s.agentContexts.Reconcile(native)
+		if listsShells(r) {
+			resp = append(resp, s.shellResponses(r.Context())...)
+		}
 
 		json.NewEncoder(w).Encode(resp)
 	}

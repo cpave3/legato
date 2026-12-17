@@ -108,7 +108,7 @@ beforeEach(() => {
   Object.defineProperty(window, "innerWidth", { value: 400, configurable: true })
   mockFetch.mockImplementation(async (input: RequestInfo | URL) => {
     const path = String(input)
-    if (path === "/api/agents") return new Response(JSON.stringify([agent]), { status: 200 })
+    if (path.replace("?shells=1", "") === "/api/agents") return new Response(JSON.stringify([agent]), { status: 200 })
     if (path === "/api/macros") return new Response(JSON.stringify({ macros: [] }), { status: 200 })
     return new Response("[]", { status: 200 })
   })

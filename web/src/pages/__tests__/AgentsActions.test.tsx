@@ -138,7 +138,7 @@ beforeEach(() => {
     const path = String(input)
     const answer = answers[path]
     if (answer) return answer()
-    if (path === "/api/agents") return new Response(JSON.stringify(agents))
+    if (path.replace("?shells=1", "") === "/api/agents") return new Response(JSON.stringify(agents))
     return new Response(JSON.stringify(init?.method ? {} : []))
   })
 })
@@ -168,7 +168,7 @@ function chooseInHeader(item: string) {
 }
 
 function requests(path: string) {
-  return mockFetch.mock.calls.filter(([input]) => String(input) === path).map(([, init]) => init as RequestInit | undefined)
+  return mockFetch.mock.calls.filter(([input]) => String(input).replace("?shells=1", "") === path).map(([, init]) => init as RequestInit | undefined)
 }
 
 function say(message: Partial<WSMessage>) {

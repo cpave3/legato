@@ -84,7 +84,7 @@ afterEach(() => {
 describe("AgentsPage sidebar context menu", () => {
   const withDirectories = (input: RequestInfo | URL) => {
     const path = String(input)
-    if (path === "/api/agents") {
+    if (path.replace("?shells=1", "") === "/api/agents") {
       return Promise.resolve({ ok: true, status: 200, json: async () => [
         { ...agent("TASK-1"), working_dir: "/home/me/one" },
         { ...agent("TASK-2"), working_dir: "/home/me/two", clone: { repo: "acme/two", branch: "legato/task-2" } },
@@ -128,7 +128,7 @@ describe("AgentsPage sidebar context menu", () => {
   it("kills the right-clicked agent rather than the selected agent", async () => {
     mockFetch.mockImplementation((input: RequestInfo | URL) => {
       const path = String(input)
-      if (path === "/api/agents") {
+      if (path.replace("?shells=1", "") === "/api/agents") {
         return Promise.resolve({ ok: true, status: 200, json: async () => [agent("TASK-1"), agent("TASK-2")] })
       }
       if (path === "/api/agents/kill") {
@@ -162,7 +162,7 @@ describe("AgentsPage sidebar context menu", () => {
   it("closes the menu without killing or clearing a draft when confirmation is cancelled", async () => {
     mockFetch.mockImplementation((input: RequestInfo | URL) => {
       const path = String(input)
-      if (path === "/api/agents") {
+      if (path.replace("?shells=1", "") === "/api/agents") {
         return Promise.resolve({ ok: true, status: 200, json: async () => [agent("TASK-1"), agent("TASK-2")] })
       }
       throw new Error(`unexpected request: ${path}`)
@@ -182,7 +182,7 @@ describe("AgentsPage sidebar context menu", () => {
   it("surfaces a failed kill request", async () => {
     mockFetch.mockImplementation((input: RequestInfo | URL) => {
       const path = String(input)
-      if (path === "/api/agents") {
+      if (path.replace("?shells=1", "") === "/api/agents") {
         return Promise.resolve({ ok: true, status: 200, json: async () => [agent("TASK-1"), agent("TASK-2")] })
       }
       if (path === "/api/agents/kill") {
@@ -201,7 +201,7 @@ describe("AgentsPage sidebar context menu", () => {
   it("cancels the swarm from the conductor right-click menu", async () => {
     mockFetch.mockImplementation((input: RequestInfo | URL) => {
       const path = String(input)
-      if (path === "/api/agents") {
+      if (path.replace("?shells=1", "") === "/api/agents") {
         return Promise.resolve({ ok: true, status: 200, json: async () => [agent("TASK-1"), agent("PARENT-1", "conductor")] })
       }
       if (path === "/api/agents/kill") {
@@ -225,7 +225,7 @@ describe("AgentsPage sidebar context menu", () => {
   it("cancels the swarm from the selected conductor dot menu action", async () => {
     mockFetch.mockImplementation((input: RequestInfo | URL) => {
       const path = String(input)
-      if (path === "/api/agents") {
+      if (path.replace("?shells=1", "") === "/api/agents") {
         return Promise.resolve({ ok: true, status: 200, json: async () => [agent("TASK-1", "conductor")] })
       }
       if (path === "/api/agents/kill") {
@@ -251,7 +251,7 @@ describe("AgentsPage sidebar context menu", () => {
   it("offers rename in the context menu and renames the right-clicked agent", async () => {
     mockFetch.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
       const path = String(input)
-      if (path === "/api/agents") {
+      if (path.replace("?shells=1", "") === "/api/agents") {
         return Promise.resolve({ ok: true, status: 200, json: async () => [agent("TASK-1"), agent("TASK-2")] })
       }
       if (path === "/api/tasks/TASK-2" && init?.method === "PATCH") {
@@ -275,7 +275,7 @@ describe("AgentsPage sidebar context menu", () => {
   it("moves the right-clicked agent to a group from its context menu", async () => {
     mockFetch.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
       const path = String(input)
-      if (path === "/api/agents") {
+      if (path.replace("?shells=1", "") === "/api/agents") {
         return Promise.resolve({ ok: true, status: 200, json: async () => [agent("TASK-1"), { ...agent("TASK-2"), group: "Tooling" }] })
       }
       if (path === "/api/agent-groups") {
@@ -300,7 +300,7 @@ describe("AgentsPage sidebar context menu", () => {
 
   it("gives the selected agent the same entries as its dot menu", async () => {
     mockFetch.mockImplementation((input: RequestInfo | URL) => {
-      if (String(input) === "/api/agents") {
+      if (String(input).replace("?shells=1", "") === "/api/agents") {
         return Promise.resolve({ ok: true, status: 200, json: async () => [agent("TASK-1"), agent("TASK-2")] })
       }
       throw new Error(`unexpected request: ${String(input)}`)

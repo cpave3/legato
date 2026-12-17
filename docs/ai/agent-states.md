@@ -299,6 +299,12 @@ launch that met one was abandoned, typed but never run. A launch tmux refuses
 fails the spawn: the session is killed, marked `dead`, and the execution
 `failed`, so a workflow step that started it fails and can be retried.
 
+## The operator's shell
+
+A card's `shell` slot holds the operator's own shell, not an agent (LEG-1112). `service.OperatorShells` (`internal/service/operator_shell.go`) starts it on this machine's tmux as session `legato-<card>_shell`, in the folder of the agent it was opened from (`GetAgentSessionInSlot`, else the slot's latest; `ErrShellNoFolder` when none is recorded or it is gone, `ErrShellNoAgent` with no agent), as a login shell through `env SHELL=<shell> <shell> -l` (tmux 3.4's `respawn-pane` keeps the server's `SHELL` whatever `-e` says) with Legato's own environment less `TMUX`, `TMUX_PANE` and every `LEGATO_*` but `LEGATO_HOME`, and no sandbox, prompt, MCP tools, hooks, broker or credential channels. The folder is kept as the session's `LEGATO_SHELL_DIR`. One per card: `Open` returns an open one (`existing`), from any slot's agent.
+
+Nothing records it but the tmux session: no `agent_sessions` row, no execution, no state intervals. So the work engine, Attention, the stall clock, workflows, review loops, `ReconcileSessions`, the interrupted sweep, the Reeve and `ListAgents` never see it; `TestAShellIsNoAgentToWhatReadsAgents` holds that. `ValidateAgentSlot` refuses an agent in the `shell` slot. Its end is the session's: `exit` in it, `Close` (the route's `DELETE`, or kill of its ID), never the card's agent stopping. The delivery guard (`verifyPaneCommand`) lets keys reach a shell session (`isOperatorShellSession`), since nothing resolves an agent to it and only the web UI's `/ws` key row (`ClassNever`) names its session; `/api/voice/transcribe`, which the Reeve may call, refuses a shell's ID; the operator's typing reaches it through the terminal route's PTY. A handed-off card's shell opens on the worker, through the worker's own server, as its agents do.
+
 ## Evidence
 
 The Claude Code sequences were recorded on 2026-11-12 from Claude Code 2.1.322,

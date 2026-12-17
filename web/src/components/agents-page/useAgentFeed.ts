@@ -29,7 +29,8 @@ export function useAgentFeed(selectedId: string | null, onMessage: (message: WSM
   const fetchAgents = useCallback(async () => {
     const read = ++asked.current
     try {
-      const res = await apiFetch(baseUrl, "/api/agents")
+      // shells=1: this page also lists the operator's own shells (LEG-1112).
+      const res = await apiFetch(baseUrl, "/api/agents?shells=1")
       if (res.status === 401) {
         window.location.reload()
         return
