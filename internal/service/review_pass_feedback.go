@@ -361,15 +361,7 @@ func (s *ReviewPassService) feedback(ctx context.Context, l ReviewLoop, loop *st
 		}
 	}
 	if !inDone {
-		if settled, err := s.cleanRoundSettled(ctx, l, loop); err != nil || !settled {
-			return err
-		}
-		loop.Phase, loop.ConfirmClean = ReviewPhaseClean, true
-		if err := s.saveChanged(ctx, loop); err != nil {
-			return err
-		}
-		s.fixed(ctx, loop, fmt.Sprintf("Pass %d was clean and nothing is left for its author: confirmed again, to approve it on GitHub", loop.Pass))
-		return s.confirmLoop(ctx, l, loop.LoopID)
+		return s.reconfirmSettled(ctx, l, loop)
 	}
 	steward := s.stewardRecord(ctx, l.TaskID) != nil
 	items, _ := currentItems(ctx, s.db, loop)
@@ -404,14 +396,29 @@ func (s *ReviewPassService) feedback(ctx context.Context, l ReviewLoop, loop *st
 		loop.Phase = ReviewPhaseReady
 		return s.ready(ctx, l, loop)
 	}
+	// Nothing to review again (failing checks answered by a reply, say):
+	// the loop is clean, as after a clean pass, once GitHub's heads are
+	// still the pass's.
+	return s.backToClean(ctx, l, loop)
+}
+
+// backToClean makes a loop clean again and runs Confirm on it.
+func (s *ReviewPassService) backToClean(ctx context.Context, l ReviewLoop, loop *store.HandoffReview) error {
 	loop.Phase, loop.ConfirmClean = ReviewPhaseClean, true
 	if err := s.saveChanged(ctx, loop); err != nil {
 		return err
 	}
-	// Nothing to review again (failing checks answered by a reply, say):
-	// the loop is clean, as after a clean pass, once GitHub's heads are
-	// still the pass's.
 	return s.confirmLoop(ctx, l, loop.LoopID)
+}
+
+// reconfirmSettled sends a loop whose clean round is settled
+// (cleanRoundSettled) back to clean and Confirm, noting the repair.
+func (s *ReviewPassService) reconfirmSettled(ctx context.Context, l ReviewLoop, loop *store.HandoffReview) error {
+	if settled, err := s.cleanRoundSettled(ctx, l, loop); err != nil || !settled {
+		return err
+	}
+	s.fixed(ctx, loop, fmt.Sprintf("Pass %d was clean and nothing is left for its author: confirmed again, to approve it on GitHub", loop.Pass))
+	return s.backToClean(ctx, l, loop)
 }
 
 // cleanRoundSettled says whether a loop waiting for its author after a

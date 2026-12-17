@@ -452,3 +452,13 @@ func (s *ReviewPassService) awaitedChecks(ctx context.Context, loop *store.Hando
 	}
 	return out
 }
+
+// unapprovedSummary is what a clean loop not approved yet waits on, for its
+// run page: the checks its approval waits for (held at a COMMENT for them,
+// approved on GitHub once they settle; LEG-1115), else GitHub's heads.
+func (s *ReviewPassService) unapprovedSummary(ctx context.Context, loop *store.HandoffReview) string {
+	if checks := s.awaitedChecks(ctx, loop); len(checks) > 0 {
+		return "Clean · waiting for check " + strings.Join(checks, ", ") + " before approving on GitHub"
+	}
+	return "Clean · waiting for GitHub to confirm the heads"
+}
