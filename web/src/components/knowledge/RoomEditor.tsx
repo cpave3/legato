@@ -3,13 +3,13 @@ import { Compartment, EditorState, StateEffect, StateField } from "@codemirror/s
 import { Decoration, EditorView, WidgetType, drawSelection, keymap, type DecorationSet, type ViewUpdate } from "@codemirror/view"
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands"
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language"
-import { markdown } from "@codemirror/lang-markdown"
 import { tags } from "@lezer/highlight"
 import { collab, getSyncedVersion } from "@codemirror/collab"
 import { markLabel, roomExists, roomSocketUrlFor, type KnowledgeRoom, type KnowledgeRoomState, type RoomConnection, type RoomVoice } from "../../lib/knowledgeRooms"
 import { Button } from "../ui/Button"
 import { useRoomMic } from "./roomHooks"
 import { RoomSocket } from "./roomSocket"
+import { roomBlocks } from "./roomBlocks"
 import { LastEdit, RoomSync } from "./roomSync"
 
 // How long another writer's change stays marked.
@@ -67,7 +67,9 @@ const marks = StateField.define<{ list: Mark[]; deco: DecorationSet }>({
 })
 
 // Markdown is styled in the source, as Obsidian's live preview styles it:
-// headings larger and bold, emphasis in place, code in the mono face.
+// headings larger and bold, emphasis in place, code in the mono face; and
+// tables and mermaid diagrams are drawn while the cursor is outside them
+// (roomBlocks).
 const markdownStyle = HighlightStyle.define([
   { tag: tags.heading1, fontSize: "1.6em", fontWeight: "600" },
   { tag: tags.heading2, fontSize: "1.35em", fontWeight: "600" },
@@ -97,6 +99,10 @@ const theme = EditorView.theme({
   ".cm-room-caret-name": { position: "absolute", bottom: "100%", left: "-2px", padding: "0 4px", borderRadius: "4px", fontSize: "12px", lineHeight: "16px", whiteSpace: "nowrap", backgroundColor: "var(--color-lw-live)", color: "var(--color-lw-ground)" },
   ".cm-room-mark-outside": { backgroundColor: "var(--color-lw-notice-soft)" },
   ".cm-room-mark-operator": { backgroundColor: "var(--color-lw-accent-soft)" },
+  ".cm-room-block": { padding: "4px 0" },
+  ".cm-room-block-table": { cursor: "text" },
+  // MarkdownBody's tables are sized for side panels; a room's text is 16px.
+  ".cm-room-block-table table": { fontSize: "14px", lineHeight: "1.5" },
 })
 
 
@@ -237,8 +243,8 @@ function editability(readOnly: boolean) {
 }
 
 // roomView is the room's CodeMirror: the room's text at its version, the
-// collab extension, Markdown styled in place, and the marks of other
-// writers' changes; listen hears each update.
+// collab extension, Markdown styled in place with its tables and diagrams
+// drawn, and the marks of other writers' changes; listen hears each update.
 function roomView(parent: HTMLElement, room: KnowledgeRoom, label: string, editable: Compartment, listen: (update: ViewUpdate) => void): EditorView {
   return new EditorView({
     parent,
@@ -247,7 +253,7 @@ function roomView(parent: HTMLElement, room: KnowledgeRoom, label: string, edita
       extensions: [
         collab({ startVersion: room.version }),
         history(), drawSelection(), keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
-        markdown(), syntaxHighlighting(markdownStyle), EditorView.lineWrapping, theme, marks,
+        roomBlocks, syntaxHighlighting(markdownStyle), EditorView.lineWrapping, theme, marks,
         editable.of(editability(Boolean(room.closing))),
         EditorView.contentAttributes.of({ "aria-label": label }),
         EditorView.updateListener.of(listen),

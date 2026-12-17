@@ -1,5 +1,5 @@
 import { Bot, Eye, Mic, MicOff, PenLine, X } from "lucide-react"
-import { useRef, type ReactNode } from "react"
+import { useRef, type MouseEvent, type ReactNode } from "react"
 import { useMediaQuery } from "../../hooks/useMediaQuery"
 import { useModalLayer } from "../ui/useModalLayer"
 import { MarkdownBody } from "../MarkdownBody"
@@ -35,6 +35,18 @@ export function RoomActions({ url, micOn, onTalk, talkOff, preview, onPreview, r
 // drawn as plans draw them.
 export function RoomPreview({ text }: { text: string }) {
   return <MarkdownBody body={text} skipHtml renderMermaid />
+}
+
+// RoomTable is a table of a room's page drawn in the editor, its cells'
+// Markdown included; a click (but not on a link in a cell) edits it.
+export function RoomTable({ source, onActivate }: { source: string; onActivate: () => void }) {
+  const click = (event: MouseEvent) => {
+    if ((event.target as Element).closest("a")) return
+    onActivate()
+  }
+  return <div title="Click to edit the table" onClick={click}>
+    <MarkdownBody body={source} skipHtml />
+  </div>
 }
 
 // RoomNotice is a notice across the room, under its header.
