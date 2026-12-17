@@ -2,6 +2,7 @@ import { Bot, Eye, Mic, MicOff, PenLine, X } from "lucide-react"
 import { useRef, type ReactNode } from "react"
 import { useMediaQuery } from "../../hooks/useMediaQuery"
 import { useModalLayer } from "../ui/useModalLayer"
+import { MarkdownBody } from "../MarkdownBody"
 import { Button } from "../ui/Button"
 import { Chip } from "../ui/Chip"
 import { InlineNotice } from "../ui/InlineNotice"
@@ -28,6 +29,12 @@ export function RoomActions({ url, micOn, onTalk, talkOff, preview, onPreview, r
     <Button variant="outline" size="sm" className="lg:hidden" onClick={onRail} aria-expanded={railOpen}><Bot size={14} aria-hidden="true" />Agent</Button>
     <Button variant="outline" size="sm" onClick={onClose} disabled={closing}>Close room</Button>
   </>
+}
+
+// RoomPreview is a room's page drawn as Markdown, its Mermaid diagrams
+// drawn as plans draw them.
+export function RoomPreview({ text }: { text: string }) {
+  return <MarkdownBody body={text} skipHtml renderMermaid />
 }
 
 // RoomNotice is a notice across the room, under its header.

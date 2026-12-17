@@ -1,8 +1,7 @@
 import { lazy, Suspense, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
-import { MarkdownBody } from "../components/MarkdownBody"
 import { RoomRail } from "../components/knowledge/RoomRail"
-import { AgentSide, MoveRoomQuestion, Properties, RoomActions, RoomNotice, VoiceLine } from "../components/knowledge/RoomParts"
+import { AgentSide, MoveRoomQuestion, Properties, RoomActions, RoomNotice, RoomPreview, VoiceLine } from "../components/knowledge/RoomParts"
 import { useOpenRoom, useRoomPairing, useRoomVoice } from "../components/knowledge/roomHooks"
 import { ItemHeading } from "../components/shell/ItemHeading"
 import { PageHeader } from "../components/shell/PageHeader"
@@ -89,7 +88,7 @@ function Room({ baseUrl, path }: { baseUrl: string; path: string }) {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <Properties room={room} />
         {preview && <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6">
-          <div className="mx-auto max-w-[72ch]"><MarkdownBody body={text} skipHtml /></div>
+          <div className="mx-auto max-w-[72ch]"><RoomPreview text={text} /></div>
         </div>}
         <div className={preview ? "hidden" : "min-h-0 flex-1 px-4 sm:px-6"}>
           <Suspense fallback={<LoadingState label="Loading the editor…" />}>
