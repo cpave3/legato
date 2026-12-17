@@ -91,7 +91,7 @@ var cleanPassInputs = map[string]string{"repo": "acme/widget", "pr_number": "12"
 // cleanPassBesideAnOldCheck runs #754's loop (LEG-1115) to its clean pass 2:
 // pass 1 had a finding and web failed at bbb222; the author answered only
 // the finding and pushed ccc333, where web still runs when pass 2 posts
-// clean. It returns the run and pass 1's finding.
+// clean. It returns the run.
 func cleanPassBesideAnOldCheck(t *testing.T) (reviewRun, *store.WorkflowRunView) {
 	t.Helper()
 	ctx := context.Background()
@@ -187,6 +187,23 @@ func TestACheckThatFailsAtTheCleanPassesHeadGoesBackToTheAuthor(t *testing.T) {
 	}
 	if posted := r.worker.ReviewGitHub.Posted(); len(posted) != 2 {
 		t.Fatalf("posted %+v; want no APPROVE", posted)
+	}
+
+	// Answered --fixed before the push, it still holds the loop with its
+	// author: the answer stands, and nothing is repaired.
+	if err := service.AnswerReviewItem(context.Background(), r.worker.Store, "board-1", "k-12-web", service.AnswerFixed, "Fixed the flaky test.", r.worker.Clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	r.tick()
+	r.tick()
+	if loop := r.loopPhase(t, task); loop.Phase != service.ReviewPhaseWaitingForAuthor {
+		t.Fatalf("phase %q after a --fixed answer with no push", loop.Phase)
+	}
+	if item, err := r.worker.Store.GetHandoffReviewItem(context.Background(), task, "k-12-web"); err != nil || item.Answer != service.AnswerFixed {
+		t.Fatalf("item %+v, %v; want the --fixed answer kept", item, err)
+	}
+	if fixes := r.pageDetails(t, view.Run.ID).Fixes; len(fixes) != 0 {
+		t.Fatalf("fixes %+v; nothing was repaired", fixes)
 	}
 }
 

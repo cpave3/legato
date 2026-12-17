@@ -417,8 +417,12 @@ func (s *ReviewPassService) reconfirmSettled(ctx context.Context, l ReviewLoop, 
 	if settled, err := s.cleanRoundSettled(ctx, l, loop); err != nil || !settled {
 		return err
 	}
+	loop.Phase, loop.ConfirmClean = ReviewPhaseClean, true
+	if err := s.saveChanged(ctx, loop); err != nil {
+		return err
+	}
 	s.fixed(ctx, loop, fmt.Sprintf("Pass %d was clean and nothing is left for its author: confirmed again, to approve it on GitHub", loop.Pass))
-	return s.backToClean(ctx, l, loop)
+	return s.confirmLoop(ctx, l, loop.LoopID)
 }
 
 // cleanRoundSettled says whether a loop waiting for its author after a
@@ -438,12 +442,14 @@ func (s *ReviewPassService) cleanRoundSettled(ctx context.Context, l ReviewLoop,
 	if err != nil || pass.State != ReviewPassPosted || pass.Verdict != VerdictClean {
 		return false, err
 	}
-	items, err := currentItems(ctx, s.db, loop)
+	// Every open item, not only this round's: a check or comment carried
+	// from an earlier pass and answered --fixed still waits for its push.
+	items, err := s.db.ListHandoffReviewItems(ctx, l.TaskID)
 	if err != nil {
 		return false, err
 	}
 	for _, item := range items {
-		if routedItem(item.Kind) || mustAnswer(item.Kind) {
+		if !item.Closed && ((routedItem(item.Kind) && item.Answer != AnswerReplied) || (mustAnswer(item.Kind) && item.Pass == loop.Pass)) {
 			return false, nil
 		}
 	}

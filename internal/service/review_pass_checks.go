@@ -308,9 +308,9 @@ func (s *ReviewPassService) checksReopen(ctx context.Context, l ReviewLoop, loop
 	if err != nil || loop.ChecksHeads != checkHeads(pinned) {
 		return err
 	}
-	heads := map[string]bool{}
+	heads := map[int]string{}
 	for _, pr := range pinned {
-		heads[pr.HeadSHA] = true
+		heads[pr.Number] = pr.HeadSHA
 	}
 	items, err := s.db.ListHandoffReviewItems(ctx, l.TaskID)
 	if err != nil {
@@ -321,7 +321,7 @@ func (s *ReviewPassService) checksReopen(ctx context.Context, l ReviewLoop, loop
 		if item.Kind != ItemCheck || item.Closed || item.Answer == AnswerReplied {
 			continue
 		}
-		if !heads[item.SourceID] {
+		if heads[item.PR] != item.SourceID {
 			continue // failed on an older head: not read failing at this one
 		}
 		if item.Answer == AnswerFixed {
@@ -458,7 +458,7 @@ func (s *ReviewPassService) awaitedChecks(ctx context.Context, loop *store.Hando
 // approved on GitHub once they settle; LEG-1115), else GitHub's heads.
 func (s *ReviewPassService) unapprovedSummary(ctx context.Context, loop *store.HandoffReview) string {
 	if checks := s.awaitedChecks(ctx, loop); len(checks) > 0 {
-		return "Clean · waiting for check " + strings.Join(checks, ", ") + " before approving on GitHub"
+		return "Clean · waiting for " + plural(len(checks), "check", "checks") + " " + strings.Join(checks, ", ") + " before approving on GitHub"
 	}
 	return "Clean · waiting for GitHub to confirm the heads"
 }

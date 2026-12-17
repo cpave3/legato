@@ -204,8 +204,8 @@ func TestNotAStall(t *testing.T) {
 			return f
 		},
 		"a failing check the author was not told of": func() WorkFacts { f := failingChecks(old); f.Loops[0].Told = nil; return f },
-		"a push since":               func() WorkFacts { f := failingChecks(old); f.PRs[0].Stale = true; return f },
-		"a held steward":             func() WorkFacts { f := failingChecks(old); f.Loops[0].Held = true; return f },
+		"a push since":   func() WorkFacts { f := failingChecks(old); f.PRs[0].Stale = true; return f },
+		"a held steward": func() WorkFacts { f := failingChecks(old); f.Loops[0].Held = true; return f },
 		"a clean pass that approved": func() WorkFacts {
 			f := unapprovedCleanPass(old)
 			f.Loops[0].Passes[1].Posted[0].Event = ReviewApprove
@@ -227,6 +227,11 @@ func TestNotAStall(t *testing.T) {
 		"a clean pass whose check fails": func() WorkFacts {
 			f := unapprovedCleanPass(old)
 			f.PRs[0].Failing = []string{"web"}
+			return f
+		},
+		"a clean pass back with its author, an answer open": func() WorkFacts {
+			f := unapprovedCleanPass(old)
+			f.Loops[0].Phase, f.Loops[0].OpenAnswers = ReviewPhaseWaitingForAuthor, 1
 			return f
 		},
 		"a pass after the clean one": func() WorkFacts {
@@ -303,6 +308,7 @@ func TestASourceBehindStallsNothing(t *testing.T) {
 	t.Parallel()
 	for name, facts := range map[string]WorkFacts{
 		"failing": failingChecks(workNow.Add(-time.Hour)), "running": runningCheck(0)(workNow.Add(-time.Hour)),
+		"approval missing": unapprovedCleanPass(workNow.Add(-6 * time.Minute)),
 	} {
 		fresh := Derive(facts, workNow)
 		if fresh.Stall == nil {
@@ -649,5 +655,27 @@ func TestACleanPassWaitingForItsApprovalSaysSo(t *testing.T) {
 				t.Errorf("reason %q", got.Reason)
 			}
 		})
+	}
+}
+
+// The wait for a missing approval starts again when a check settles, holds
+// back with the author too, and is not taken for an approval because Legato
+// confirmed the head (a steward's re-entry, a handoff) (LEG-1115).
+func TestAMissingApprovalsClock(t *testing.T) {
+	t.Parallel()
+	settled := unapprovedCleanPass(workNow.Add(-time.Hour))
+	settled.PRs[0].ChangedAt = workNow.Add(-4 * time.Minute)
+	if got := Derive(settled, workNow); got.Lane == WorkLaneStalled {
+		t.Errorf("4 minutes after a check settled: %s by %s", got.State, got.Rule)
+	}
+	authors := unapprovedCleanPass(workNow.Add(-6 * time.Minute))
+	authors.Loops[0].Phase = ReviewPhaseWaitingForAuthor
+	if got := Derive(authors, workNow); got.Rule != WorkRuleApprovalMissing {
+		t.Errorf("back with an author that owes nothing: %s by %s", got.State, got.Rule)
+	}
+	confirmed := unapprovedCleanPass(workNow.Add(-6 * time.Minute))
+	approvedAt(workHead)(&confirmed.Loops[0])
+	if got := Derive(confirmed, workNow); got.Rule != WorkRuleApprovalMissing {
+		t.Errorf("confirmed at the head, still a COMMENT on GitHub: %s by %s (%s)", got.State, got.Rule, got.Reason)
 	}
 }

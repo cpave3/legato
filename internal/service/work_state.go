@@ -432,7 +432,7 @@ func workInReview(f *WorkFacts, _ time.Time) *WorkState {
 }
 
 func (f *WorkFacts) reviewState(loop *WorkLoopFact) *WorkState {
-	if loop.Approved {
+	if loop.Approved && f.approvalMissing(loop) == nil {
 		if pr := f.movedLayer(loop); pr != nil {
 			return inWorkState(WorkInReview, WorkRuleHeadMoved, "%s was pushed to since the review approved it", pr.name())
 		}
@@ -685,7 +685,10 @@ func (f *WorkFacts) loopAllows(pr *WorkPRFact) bool {
 	if loop == nil {
 		return true
 	}
-	return loop.Approved && !pr.Stale && pr.Head != "" && loop.layer(pr).CleanHead == pr.Head
+	// Confirmed at the head is not approved while the clean pass stands on
+	// GitHub as a COMMENT with nothing holding its approval back (LEG-1115).
+	return loop.Approved && !pr.Stale && pr.Head != "" && loop.layer(pr).CleanHead == pr.Head &&
+		!(loop.cleanUnapproved() && loop.approvalMissingAt(pr))
 }
 
 // concerns says a loop is the item's own, or holds an open pull request of
