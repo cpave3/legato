@@ -104,13 +104,14 @@ While a knowledge base is set, every agent Legato starts has five [tools](/legat
 
 ## Editing a page in a room
 
-The **Knowledge** page of the web UI lists the newest pages of the knowledge base and finds pages by the words in them. Open a page to edit it in a **room**: a live editor for the page's Markdown, with headings and emphasis styled in place.
+The **Knowledge** page of the web UI lists the newest pages of the knowledge base and finds pages by the words in them. Open a page to edit it in a **room**: a live editor for the page's Markdown, with headings and emphasis styled in place, and tables and Mermaid diagrams drawn, as in Obsidian's Live Preview.
 
 - **Everyone sees every edit at once.** Open the same page in another tab or on another device and you join the same room: each edit shows in every editor as it is made. There is one room for each page.
 - **Legato saves for you.** The room saves the page to the vault 3 seconds after the edits stop, and at least every 30 seconds while they go on. The header says "Saving…", then when it was saved. A save that fails says why, and the room keeps your edits and tries again.
 - **Only the text is edited.** The page's properties show above the text, read only; edit them in Obsidian. A save keeps them, and sets `updated` as every write does.
 - **A change made outside the room is merged, not overwritten.** While a room is open, Legato looks at its file every second. When Obsidian, Obsidian Sync or an agent's `knowledge_edit` changes the page, the change is merged into the room beside any edits not saved yet, marked for a few seconds, and the header says "Changed outside the room · merged". Hover the marked text to see who changed it: Obsidian, or the agent that wrote it. When both sides changed the same words, both are kept next to each other, so nothing is lost; tidy the text up in the room.
-- **Preview** shows the page as it reads, Markdown drawn; **Edit** goes back to the text.
+- **Tables and Mermaid diagrams are drawn in place.** While the cursor is outside a table or a ` ```mermaid ` block, the room shows it drawn: a table with its header row and the Markdown in its cells, scrolling sideways when it is wide; a diagram in the app's colours. Click it, or move the cursor into it with the arrow keys, to edit its Markdown; it is drawn again when the cursor leaves. A diagram that cannot be drawn says why, with **Edit source**. A change merged from outside redraws the block; a change to a block you are editing merges into its text as any other does. Tables and diagrams inside a list, a quote or a callout stay as text, and so does a ` ```mermaid ` block until its closing fence is typed. A table is edited as text: there is no cell editor.
+- **Preview** shows the page as it reads, Markdown drawn, Mermaid diagrams included; **Edit** goes back to the text.
 - **Open in Obsidian** opens the page in the Obsidian app. A task's **Knowledge** tab has **Open in room** beside each page its agents wrote, paired with the task's agent.
 - **Close room** saves the page, closes the room and tells its agent. A page that cannot be saved as it is (a `---` block at the top of the text, say) stays open, so you can mend it. A room nobody has open, with nothing to save, closes by itself after a day.
 
