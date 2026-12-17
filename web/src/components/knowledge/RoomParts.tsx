@@ -32,20 +32,23 @@ export function RoomActions({ url, micOn, onTalk, talkOff, preview, onPreview, r
 }
 
 // RoomPreview is a room's page drawn as Markdown, its Mermaid diagrams
-// drawn as plans draw them.
+// drawn as plans draw them. Images are shown as their alt text: a knowledge
+// page has no attachments, and an image an agent or a vault edit names
+// must not make the operator's browser fetch an address.
 export function RoomPreview({ text }: { text: string }) {
-  return <MarkdownBody body={text} skipHtml renderMermaid />
+  return <MarkdownBody body={text} skipHtml disableImages renderMermaid />
 }
 
 // RoomTable is a table of a room's page drawn in the editor, its cells'
-// Markdown included; a click (but not on a link in a cell) edits it.
+// Markdown included (images as their alt text, as in RoomPreview); a click
+// (but not on a link in a cell) edits it.
 export function RoomTable({ source, onActivate }: { source: string; onActivate: () => void }) {
   const click = (event: MouseEvent) => {
     if ((event.target as Element).closest("a")) return
     onActivate()
   }
   return <div title="Click to edit the table" onClick={click}>
-    <MarkdownBody body={source} skipHtml />
+    <MarkdownBody body={source} skipHtml disableImages />
   </div>
 }
 

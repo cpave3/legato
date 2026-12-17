@@ -17,4 +17,10 @@ describe("RoomPreview", () => {
     expect(container.querySelector("table th")?.textContent).toBe("Option")
     expect(container.querySelector("table td strong")?.textContent).toBe("low")
   })
+  it("never fetches an image a page names, and keeps the copy button on other code", () => {
+    const { container } = render(<RoomPreview text={"![leak](https://attacker.example/x.png)\n\n| a |\n|---|\n| ![cell](https://attacker.example/y.png) |\n\n```go\nfunc main() {}\n```\n"} />)
+    expect(container.querySelector("img")).toBeNull()
+    expect(container.textContent).toContain("leak")
+    expect(screen.getByRole("button", { name: /copy/i })).toBeTruthy()
+  })
 })

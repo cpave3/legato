@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest"
 // those editors alone, and each editor only through a dynamic import, so
 // CodeMirror and the schema stay in their chunks.
 const src = join(__dirname, "..", "..", "..")
-const editorDirs = [join("components", "workflow-editor"), join("components", "knowledge", "RoomEditor.tsx"), join("components", "knowledge", "roomSync.ts")]
+const editorDirs = [join("components", "workflow-editor"), join("components", "knowledge", "RoomEditor.tsx"), join("components", "knowledge", "roomSync.ts"), join("components", "knowledge", "roomBlocks.tsx")]
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap(name => {
@@ -24,7 +24,7 @@ describe("the workflow editor chunk", () => {
   })
 
   it("is reached only through a dynamic import", () => {
-    const offenders = sources(src).filter(path => /^import\s+(?!type\b).*(workflow-editor\/(WorkflowYamlEditor|WorkflowBuilder|WorkflowOutline|WorkflowStart)|knowledge\/RoomEditor)["']/m.test(readFileSync(path, "utf8")))
+    const offenders = sources(src).filter(path => /^import\s+(?!type\b).*(workflow-editor\/(WorkflowYamlEditor|WorkflowBuilder|WorkflowOutline|WorkflowStart)|knowledge\/(RoomEditor|roomSync|roomBlocks))["']/m.test(readFileSync(path, "utf8")))
     expect(offenders.map(path => relative(src, path))).toEqual([])
   })
 

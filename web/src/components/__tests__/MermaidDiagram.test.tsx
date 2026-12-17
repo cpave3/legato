@@ -207,4 +207,24 @@ describe("MermaidDiagram with onActivate (a room's diagram)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit source" }))
     expect(onActivate).toHaveBeenCalledTimes(1)
   })
+
+  it("draws again once a fixed source renders", async () => {
+    renderDiagram.mockRejectedValueOnce(new Error("Parse error on line 1:")).mockResolvedValueOnce({ svg: "<svg><text>Fixed room flow</text></svg>" })
+    const { rerender } = render(<MermaidDiagram source="graph LR; A-->" onActivate={() => {}} />)
+    expect(await screen.findByRole("alert")).toBeTruthy()
+
+    rerender(<MermaidDiagram source="graph LR; A-->B" onActivate={() => {}} />)
+
+    expect(await screen.findByText("Fixed room flow")).toBeTruthy()
+    expect(screen.queryByRole("alert")).toBeNull()
+    expect(screen.getByRole("button", { name: "Edit Mermaid diagram" }).hidden).toBe(false)
+  })
+
+  it("keeps a long error line short", async () => {
+    renderDiagram.mockRejectedValue(new Error(`No diagram type detected matching given configuration for text: ${"x".repeat(2000)}`))
+    render(<MermaidDiagram source="x" onActivate={() => {}} />)
+    const alert = await screen.findByRole("alert")
+    expect(alert.textContent!.length).toBeLessThan(400)
+    expect(alert.textContent).toContain("No diagram type detected")
+  })
 })

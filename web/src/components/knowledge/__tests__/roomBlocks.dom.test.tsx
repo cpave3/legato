@@ -80,7 +80,31 @@ describe("a room's mermaid block", () => {
   })
 })
 
+describe("a room's drawn block under merges", () => {
+  it("keeps a drawn diagram when text above it changes, and a click finds where it moved to", async () => {
+    renderDiagram.mockResolvedValue({ svg: "<svg><text>Drawn flow</text></svg>" })
+    const doc = `intro\n\n${MERMAID}\n\nafter`
+    const v = await mount(doc)
+    await screen.findByText("Drawn flow")
+    const block = v.dom.querySelector(".cm-room-block-mermaid")
+    const renders = renderDiagram.mock.calls.length
+
+    await act(async () => { v.dispatch({ changes: { from: 0, insert: "A new first line\n" } }) })
+
+    expect(v.dom.querySelector(".cm-room-block-mermaid")).toBe(block)
+    expect(renderDiagram.mock.calls.length).toBe(renders)
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Edit Mermaid diagram" })))
+    expect(v.state.selection.main.head).toBe(v.state.doc.toString().indexOf("graph TD"))
+  })
+})
+
 describe("a room's table block", () => {
+  it("never fetches an image named in a cell", async () => {
+    const v = await mount("intro\n\n| a |\n|---|\n| ![leak](https://attacker.example/y.png) |\n\nafter")
+    expect(v.dom.querySelector(".cm-room-block-table img")).toBeNull()
+    expect(v.dom.querySelector(".cm-room-block-table td")?.textContent).toBe("leak")
+  })
+
   it("draws the table with its cells' Markdown, scrolling when wide", async () => {
     const v = await mount(`intro\n\n${TABLE}\n\nafter`)
 

@@ -21,11 +21,14 @@ const PARSE_FOR = 200
 // fences at the top level only. A block widget covers whole lines, so one
 // inside a list, a quote or a callout stays as text; and an unclosed
 // fence runs to the end of the page, so it stays as text while its
-// closing fence is still to be typed.
+// closing fence is still to be typed. An indented one stays as text too.
 export function findBlocks(state: EditorState): Block[] {
   const tree = ensureSyntaxTree(state, state.doc.length, PARSE_FOR) ?? syntaxTree(state)
   const blocks: Block[] = []
   for (let node = tree.topNode.firstChild; node; node = node.nextSibling) {
+    // An indented block starts inside its first line; drawing it would
+    // leave the indent as a line of its own above the block.
+    if (node.from !== state.doc.lineAt(node.from).from) continue
     if (node.name === "Table") {
       blocks.push({ kind: "table", from: node.from, to: node.to, source: state.doc.sliceString(node.from, node.to) })
     } else if (node.name === "FencedCode") {
@@ -39,7 +42,7 @@ export function findBlocks(state: EditorState): Block[] {
 // mermaidSource is a closed mermaid fence's diagram, else null.
 function mermaidSource(state: EditorState, fence: SyntaxNode): string | null {
   const info = fence.getChild("CodeInfo")
-  if (!info || !/^mermaid$/i.test(state.doc.sliceString(info.from, info.to))) return null
+  if (!info || !/^mermaid(?:\s|$)/i.test(state.doc.sliceString(info.from, info.to))) return null
   if (fence.getChildren("CodeMark").length < 2) return null
   const text = fence.getChild("CodeText")
   return text ? state.doc.sliceString(text.from, text.to) : ""

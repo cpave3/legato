@@ -30,8 +30,14 @@ describe("findBlocks", () => {
     expect(findBlocks(state(doc))).toEqual([])
   })
 
-  it("finds a fence named Mermaid in any case", () => {
+  it("finds a fence named Mermaid in any case, with or without more after the name", () => {
     expect(findBlocks(state("```Mermaid\ngraph TD\n```")).map(b => b.kind)).toEqual(["mermaid"])
+    expect(findBlocks(state("```mermaid title=\"Flow\"\ngraph TD\n```")).map(b => b.kind)).toEqual(["mermaid"])
+    expect(findBlocks(state("```mermaidish\ngraph TD\n```"))).toEqual([])
+  })
+
+  it("leaves an indented table or fence as text, since a drawn block covers whole lines", () => {
+    expect(findBlocks(state(`intro\n\n  ${TABLE.split("\n").join("\n  ")}\n\n ${MERMAID.split("\n").join("\n ")}`))).toEqual([])
   })
 })
 

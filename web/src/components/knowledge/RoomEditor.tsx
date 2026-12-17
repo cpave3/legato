@@ -100,8 +100,9 @@ const theme = EditorView.theme({
   ".cm-room-mark-outside": { backgroundColor: "var(--color-lw-notice-soft)" },
   ".cm-room-mark-operator": { backgroundColor: "var(--color-lw-accent-soft)" },
   // A block never sizes the editor: a wide table or diagram scrolls inside
-  // it, rather than widening the text past the pane.
-  ".cm-room-block": { padding: "4px 0", contain: "inline-size" },
+  // it, rather than widening the text past the pane. Its text is set as
+  // Markdown is, not by the editor's line-wrapping rules.
+  ".cm-room-block": { padding: "4px 0", contain: "inline-size", whiteSpace: "normal", wordBreak: "normal", overflowWrap: "normal" },
   ".cm-room-block-table": { cursor: "text" },
   // MarkdownBody's tables are sized for side panels; a room's text is 16px.
   // A room's table keeps its own width, scrolling sideways when wider than

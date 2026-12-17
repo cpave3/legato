@@ -45,7 +45,7 @@ export const MarkdownBody = memo(function MarkdownBody({ body, disableImages = f
           pre: ({ children }) => renderPlanVisuals
             ? <VisualMarkdownPre fallbackClassName={compactPreClassName}>{children}</VisualMarkdownPre>
             : renderMermaid
-              ? <MermaidMarkdownPre fallbackClassName={compactPreClassName}>{children}</MermaidMarkdownPre>
+              ? <MermaidMarkdownPre fallbackClassName={compactPreClassName} copyable>{children}</MermaidMarkdownPre>
               : <CopyablePre className={compactPreClassName}>{children}</CopyablePre>,
           code: ({ children, className, ...props }) => (
             <code {...props} className={cn(className, !className && "rounded bg-[var(--theme-surface,rgba(0,0,0,0.3))] px-1 py-0.5 font-mono text-[0.9em] text-zinc-100")}>{children}</code>

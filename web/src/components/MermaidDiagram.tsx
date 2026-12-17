@@ -2,6 +2,8 @@ import { isValidElement, useCallback, useSyncExternalStore, type ReactNode } fro
 
 import { appTheme, subscribeTheme } from "../lib/appTheme"
 import { mermaidConfig } from "../lib/agentUi"
+import { CopyablePre } from "./CopyablePre"
+import { InlineNotice } from "./ui/InlineNotice"
 import { useRenderedDiagram } from "./useRenderedDiagram"
 
 let nextDiagramID = 0
@@ -33,20 +35,31 @@ function mermaidCodeSource(children: ReactNode) {
   return typeof source === "string" ? source : null
 }
 
-export function MermaidMarkdownPre({ children, fallbackClassName = "my-3 overflow-x-auto rounded bg-[var(--theme-canvas,rgba(0,0,0,0.4))] p-3" }: { children?: ReactNode; fallbackClassName?: string }) {
+// MermaidMarkdownPre draws a mermaid code block as a diagram, and any other
+// as a code block: with a copy button when copyable.
+export function MermaidMarkdownPre({ children, fallbackClassName = "my-3 overflow-x-auto rounded bg-[var(--theme-canvas,rgba(0,0,0,0.4))] p-3", copyable = false }: { children?: ReactNode; fallbackClassName?: string; copyable?: boolean }) {
   const source = mermaidCodeSource(children)
-  return source === null
-    ? <pre className={fallbackClassName}>{children}</pre>
-    : <MermaidDiagram source={source}/>
+  if (source !== null) return <MermaidDiagram source={source}/>
+  return copyable
+    ? <CopyablePre className={fallbackClassName}>{children}</CopyablePre>
+    : <pre className={fallbackClassName}>{children}</pre>
 }
+
+// FAILURE_CHARS bounds the reason shown: Mermaid may quote a whole line of
+// the diagram in it.
+const FAILURE_CHARS = 240
 
 // failureLine is the first line of why Mermaid could not draw a diagram,
 // as a sentence: Mermaid ends a parse error's first line with a colon
 // before the context it quotes on the lines after.
 function failureLine(cause: unknown) {
   const message = cause instanceof Error ? cause.message : String(cause ?? "")
-  const line = message.split("\n")[0].trim().replace(/[:\s]+$/, "") || "unknown error"
-  return /[.!?]$/.test(line) ? line : `${line}.`
+  let line = message.split("\n", 1)[0].trim()
+  if (line.length > FAILURE_CHARS) line = `${line.slice(0, FAILURE_CHARS)}…`
+  let end = line.length
+  while (end > 0 && (line[end - 1] === ":" || /\s/.test(line[end - 1]))) end--
+  line = line.slice(0, end) || "unknown error"
+  return /[.!?…]$/.test(line) ? line : `${line}.`
 }
 
 /**
@@ -76,10 +89,10 @@ export function MermaidDiagram({ source, onActivate }: { source: string; onActiv
       >
         <div ref={containerRef} role="img" aria-label="Mermaid diagram" className="min-w-max [&_svg]:mx-auto [&_svg]:max-w-none" />
       </button>
-      {failed && <div role="alert" className="flex flex-wrap items-center gap-2 rounded border border-lw-danger-line bg-lw-error-soft px-3 py-2 text-sm text-lw-danger">
-        <span>Diagram could not be rendered: {failureLine(failure.cause)}</span>
+      {failed && <InlineNotice variant="error">
+        Diagram could not be rendered: {failureLine(failure.cause)}{" "}
         <button type="button" onClick={onActivate} className="underline underline-offset-2">Edit source</button>
-      </div>}
+      </InlineNotice>}
     </div>
   }
 
