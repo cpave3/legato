@@ -40,7 +40,18 @@ export function MermaidMarkdownPre({ children, fallbackClassName = "my-3 overflo
     : <MermaidDiagram source={source}/>
 }
 
-export function MermaidDiagram({ source }: { source: string }) {
+// failureLine is the first line of why Mermaid could not draw a diagram.
+function failureLine(cause: unknown) {
+  const message = cause instanceof Error ? cause.message : String(cause ?? "")
+  return message.split("\n")[0].trim() || "unknown error"
+}
+
+/**
+ * Draws a Mermaid diagram. A click expands it full screen; with
+ * onActivate (a knowledge room's diagram) a click asks to edit its source
+ * instead, and a diagram that fails says why, with Edit source.
+ */
+export function MermaidDiagram({ source, onActivate }: { source: string; onActivate?: () => void }) {
   const theme = useSyncExternalStore(subscribeTheme, () => appTheme().id)
   const { containerRef, failure, expanded, setExpanded } = useRenderedDiagram(useCallback(() => {
     const renderID = `mermaid-diagram-${++nextDiagramID}`
@@ -50,6 +61,24 @@ export function MermaidDiagram({ source }: { source: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- theme: loadMermaid reads the app theme, and a new one redraws the diagram
   }, [source, theme]))
   const failed = failure !== null
+
+  if (onActivate) {
+    return <div className="my-3 min-w-0 max-w-full">
+      <button
+        type="button"
+        aria-label="Edit Mermaid diagram"
+        hidden={failed}
+        onClick={onActivate}
+        className="block w-full max-w-full cursor-text overflow-x-auto rounded bg-[var(--theme-surface,rgba(0,0,0,0.6))] p-3 text-left"
+      >
+        <div ref={containerRef} role="img" aria-label="Mermaid diagram" className="min-w-max [&_svg]:mx-auto [&_svg]:max-w-none" />
+      </button>
+      {failed && <div role="alert" className="flex flex-wrap items-center gap-2 rounded border border-lw-danger-line bg-lw-error-soft px-3 py-2 text-sm text-lw-danger">
+        <span>Diagram could not be rendered: {failureLine(failure.cause)}</span>
+        <button type="button" onClick={onActivate} className="underline underline-offset-2">Edit source</button>
+      </div>}
+    </div>
+  }
 
   return <div
     role={expanded ? "dialog" : undefined}

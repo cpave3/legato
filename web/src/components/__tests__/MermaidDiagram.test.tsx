@@ -180,3 +180,31 @@ it("drops the failure when a later source renders", async () => {
   expect(await screen.findByText("Fixed")).toBeTruthy()
   expect(screen.queryByRole("alert")).toBeNull()
 })
+
+describe("MermaidDiagram with onActivate (a room's diagram)", () => {
+  it("asks to edit on click instead of expanding", async () => {
+    renderDiagram.mockResolvedValue({ svg: "<svg><text>Room flow</text></svg>" })
+    const onActivate = vi.fn()
+    render(<MermaidDiagram source="graph LR; A-->B" onActivate={onActivate} />)
+    await screen.findByText("Room flow")
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Mermaid diagram" }))
+
+    expect(onActivate).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
+  it("says why a diagram failed and offers its source to edit", async () => {
+    renderDiagram.mockRejectedValue(new Error("Parse error on line 2:\n...A-->\n-----^"))
+    const onActivate = vi.fn()
+    render(<MermaidDiagram source="graph LR; A-->" onActivate={onActivate} />)
+
+    const alert = await screen.findByRole("alert")
+    expect(alert.textContent).toContain("Diagram could not be rendered: Parse error on line 2:")
+    expect(alert.textContent).not.toContain("-----^")
+    expect(screen.queryByRole("button", { name: "Edit Mermaid diagram" })).toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit source" }))
+    expect(onActivate).toHaveBeenCalledTimes(1)
+  })
+})
