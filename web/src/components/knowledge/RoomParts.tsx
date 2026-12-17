@@ -1,7 +1,8 @@
 import { Bot, Eye, Mic, MicOff, PenLine, X } from "lucide-react"
-import { useRef, type ReactNode } from "react"
+import { useRef, type MouseEvent, type ReactNode } from "react"
 import { useMediaQuery } from "../../hooks/useMediaQuery"
 import { useModalLayer } from "../ui/useModalLayer"
+import { MarkdownBody } from "../MarkdownBody"
 import { Button } from "../ui/Button"
 import { Chip } from "../ui/Chip"
 import { InlineNotice } from "../ui/InlineNotice"
@@ -28,6 +29,27 @@ export function RoomActions({ url, micOn, onTalk, talkOff, preview, onPreview, r
     <Button variant="outline" size="sm" className="lg:hidden" onClick={onRail} aria-expanded={railOpen}><Bot size={14} aria-hidden="true" />Agent</Button>
     <Button variant="outline" size="sm" onClick={onClose} disabled={closing}>Close room</Button>
   </>
+}
+
+// RoomPreview is a room's page drawn as Markdown, its Mermaid diagrams
+// drawn as plans draw them. Images are shown as their alt text: a knowledge
+// page has no attachments, and an image an agent or a vault edit names
+// must not make the operator's browser fetch an address.
+export function RoomPreview({ text }: { text: string }) {
+  return <MarkdownBody body={text} skipHtml disableImages renderMermaid />
+}
+
+// RoomTable is a table of a room's page drawn in the editor, its cells'
+// Markdown included (images as their alt text, as in RoomPreview); a click
+// (but not on a link in a cell) edits it.
+export function RoomTable({ source, onActivate }: { source: string; onActivate: () => void }) {
+  const click = (event: MouseEvent) => {
+    if ((event.target as Element).closest("a")) return
+    onActivate()
+  }
+  return <div title="Click to edit the table" onClick={click}>
+    <MarkdownBody body={source} skipHtml disableImages />
+  </div>
 }
 
 // RoomNotice is a notice across the room, under its header.
