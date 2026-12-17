@@ -189,3 +189,84 @@ func TestACheckThatFailsAtTheCleanPassesHeadGoesBackToTheAuthor(t *testing.T) {
 		t.Fatalf("posted %+v; want no APPROVE", posted)
 	}
 }
+
+// parkAfterCleanPass puts a loop where #754's was before LEG-1115: back with
+// its author after a clean pass, told of nothing, while the check that
+// failed on the older head still runs at the reviewed one.
+func (r reviewRun) parkAfterCleanPass(t *testing.T, task string) {
+	t.Helper()
+	loop := r.loopPhase(t, task)
+	loop.Phase, loop.DeliveredPass, loop.ConfirmClean = service.ReviewPhaseWaitingForAuthor, loop.Pass, false
+	if err := r.worker.Store.SaveHandoffReview(context.Background(), loop); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A loop parked so heals once its check passes: the reconciler finds the
+// round empty, confirms the clean pass again and approves it once, as
+// the same pass (LEG-1115).
+func TestALoopParkedWithItsAuthorAfterACleanPassIsApprovedOnceItsCheckPasses(t *testing.T) {
+	t.Parallel()
+	r, view := cleanPassBesideAnOldCheck(t)
+	task := view.Run.TaskID
+	r.parkAfterCleanPass(t, task)
+
+	r.worker.ReviewGitHub.SetChecks("ccc333", passingWeb)
+	for range 3 {
+		r.worker.Clock.Advance(2 * time.Minute)
+		r.tick()
+	}
+
+	posted := r.worker.ReviewGitHub.Posted()
+	if len(posted) != 3 || posted[2].Event != service.ReviewApprove || posted[2].CommitID != "ccc333" {
+		t.Fatalf("posted %+v; want one APPROVE at ccc333", posted)
+	}
+	view = r.show(t, view.Run.ID)
+	if confirm := stepsOf(view, "confirm"); len(confirm) == 0 || confirm[0].Status != "succeeded" {
+		t.Fatalf("confirm did not finish: %s", stepStates(view))
+	}
+	if loop := r.loopPhase(t, task); loop.Pass != 2 {
+		t.Fatalf("pass %d; the approval is pass 2's", loop.Pass)
+	}
+	if fixes := r.pageDetails(t, view.Run.ID).Fixes; len(fixes) == 0 || !strings.Contains(fixes[len(fixes)-1].Text, "Pass 2 was clean") {
+		t.Fatalf("fixes %+v; want the repair noted", fixes)
+	}
+
+	for range 3 {
+		r.worker.Clock.Advance(2 * time.Minute)
+		r.tick()
+	}
+	if again := r.worker.ReviewGitHub.Posted(); len(again) != 3 {
+		t.Fatalf("posted again: %+v", again[3:])
+	}
+}
+
+// A parked loop whose head moved is reviewed again, not approved at the old
+// head (LEG-1115).
+func TestALoopParkedAfterACleanPassWhoseHeadMovedIsReviewedAgain(t *testing.T) {
+	t.Parallel()
+	r, view := cleanPassBesideAnOldCheck(t)
+	task := view.Run.TaskID
+	r.parkAfterCleanPass(t, task)
+
+	r.worker.ReviewGitHub.SetChecks("ccc333", passingWeb)
+	r.worker.ReviewGitHub.Push(12, "ddd444")
+	r.worker.Checkout.Change("ddd444", "greet.go", 3, 5)
+	for i := 0; i < 5 && r.loopPhase(t, task).Pass < 3; i++ {
+		r.worker.Clock.Advance(2 * time.Minute)
+		r.tick()
+	}
+
+	if loop := r.loopPhase(t, task); loop.Pass != 3 {
+		t.Fatalf("loop %+v; want pass 3 on ddd444", loop)
+	}
+	for _, p := range r.worker.ReviewGitHub.Posted() {
+		if p.Event == service.ReviewApprove {
+			t.Fatalf("approved %+v after the head moved", p)
+		}
+	}
+	view = r.show(t, view.Run.ID)
+	if confirm := stepsOf(view, "confirm"); len(confirm) == 0 || confirm[0].Status != "succeeded" || stepOutputs(t, confirm[0])["state"] != service.ReviewConfirmMoved {
+		t.Fatalf("confirm: %s", stepStates(view))
+	}
+}
