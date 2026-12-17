@@ -270,3 +270,27 @@ func TestALoopParkedAfterACleanPassWhoseHeadMovedIsReviewedAgain(t *testing.T) {
 		t.Fatalf("confirm: %s", stepStates(view))
 	}
 }
+
+// While its approval waits for a check, the work says so; once nothing
+// holds it back and GitHub still has no approval, the work stalls, healing,
+// with the reason (LEG-1115).
+func TestACleanPassGitHubHasNoApprovalForStallsWithTheReason(t *testing.T) {
+	t.Parallel()
+	r, _ := cleanPassBesideAnOldCheck(t)
+	if got := oneShippingLoop(t, r.shipping(t)).Work; got == nil || got.Reason != "Review pass 2 is clean: not approved on GitHub yet" {
+		t.Fatalf("while web runs: work %+v", got)
+	}
+
+	r.worker.ReviewGitHub.RefusePosts(100)
+	r.worker.ReviewGitHub.SetChecks("ccc333", passingWeb)
+	for range 4 {
+		r.worker.Clock.Advance(2 * time.Minute)
+		r.tick()
+	}
+
+	got := oneShippingLoop(t, r.shipping(t)).Work
+	if got == nil || got.State != service.WorkStalledHealing ||
+		!strings.Contains(got.Reason, "Approved in Legato, not on GitHub: pass 2 was clean at ccc333, but #12 has no approval from legato-reviews there") {
+		t.Fatalf("work %+v", got)
+	}
+}

@@ -175,7 +175,7 @@ func TestEveryRuleSaysWhatItIs(t *testing.T) {
 	rules := []string{WorkRulePRsEnded, WorkRuleDoneColumn, WorkRuleNothingLive, WorkRuleQuestion, WorkRuleApproval, WorkRuleAgentAsks, WorkRulePlan, WorkRuleGate, WorkRuleManualStep, WorkRuleBrief,
 		WorkRuleStuckLoop, WorkRuleCycle, WorkRuleCondition, WorkRuleMergeDespite, WorkRuleBringHome, WorkRuleParked, WorkRuleMergesItself, WorkRuleLayersReady, WorkRuleOnlyReviewLeft, WorkRuleHeadMoved,
 		WorkRuleLoopOpen, WorkRuleApproved, WorkRuleAgentRunning, WorkRuleStepRunning, WorkRuleOpenThread, WorkRuleAway, WorkRuleAgentQuiet, WorkRuleAgentStopped, WorkRuleAuthorQuiet, WorkRuleAuthorAway,
-		WorkRulePassSlow, WorkRulePassUnstarted, WorkRuleChecksSlow, WorkRuleChecksFailing, WorkRuleStepPaused, WorkRuleStalled}
+		WorkRulePassSlow, WorkRulePassUnstarted, WorkRuleChecksSlow, WorkRuleChecksFailing, WorkRuleApprovalMissing, WorkRuleStepPaused, WorkRuleStalled}
 	seen := map[string]string{}
 	for _, rule := range rules {
 		text := ruleText(rule)

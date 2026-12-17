@@ -242,8 +242,12 @@ func (r *workFactsReader) readPasses(ctx context.Context, loopIDs []string) (map
 	rows, err := r.db.ListWorkPassRows(ctx, loopIDs)
 	passes := map[string][]WorkPassFact{}
 	for _, p := range rows {
-		passes[p.LoopID] = append(passes[p.LoopID], WorkPassFact{Pass: p.Pass, State: p.State, Verdict: p.Verdict, Reason: p.Reason,
-			StartedAt: storeTime(p.StartedAt), EndedAt: storeTime(p.EndedAt)})
+		fact := WorkPassFact{Pass: p.Pass, State: p.State, Verdict: p.Verdict, Reason: p.Reason,
+			StartedAt: storeTime(p.StartedAt), EndedAt: storeTime(p.EndedAt)}
+		for _, pin := range p.Pins {
+			fact.Posted = append(fact.Posted, WorkPinFact{PR: pin.Number, Head: pin.HeadSHA, Event: pin.Event})
+		}
+		passes[p.LoopID] = append(passes[p.LoopID], fact)
 	}
 	return passes, err
 }
@@ -275,7 +279,7 @@ func (r *workFactsReader) loopFact(rec *store.ReviewLoop) WorkLoopFact {
 	// not sent back to review since.
 	stands := (rec.Phase == ReviewPhaseClean || rec.Phase == ReviewPhaseStuck) && !rec.ConfirmClean && approvedAtConfirm(rec)
 	fact := WorkLoopFact{ID: rec.ID, Owner: r.owners[rec.ID], Repo: rec.Repo, Open: rec.State == store.ReviewLoopOpenState, Phase: rec.Phase,
-		Outcome: rec.Outcome, Reason: rec.Reason, Approved: stands && rec.Phase == ReviewPhaseClean, ApprovalStands: stands, AuthorTask: rec.AuthorTask, HostTask: rec.HostTask, ReviewerTask: reviewerTaskFact(rec),
+		Outcome: rec.Outcome, Reason: rec.Reason, Approved: stands && rec.Phase == ReviewPhaseClean, ApprovalStands: stands, AgentAuthor: rec.AgentAuthor, AuthorTask: rec.AuthorTask, HostTask: rec.HostTask, ReviewerTask: reviewerTaskFact(rec),
 		RunID: rec.RunID, HandoffID: rec.HandoffID, Pass: rec.Pass, MaxPasses: rec.MaxPasses, Stewarding: stewarding(rec), Held: rec.Held,
 		LastWake: rec.LastWake, HumanGate: humanGate(rec), AuthorAway: rec.AwayWhy, LastWakeAt: storeTime(rec.LastWakeAt),
 		CreatedAt: storeTime(rec.CreatedAt), ConfirmedAt: storeTime(rec.ConfirmedAt), ClosedAt: storeTime(rec.ClosedAt), ReadAt: r.now}

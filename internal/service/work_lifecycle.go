@@ -159,7 +159,7 @@ func (loop *WorkLoopFact) standing() (status, detail string) {
 		return WorkStageNow, "stopped"
 	case loop.Phase == ReviewPhaseReviewing:
 		return WorkStageNow, "under way"
-	case loop.Phase == ReviewPhaseWaitingForAuthor && loop.AuthorAway == "":
+	case loop.Phase == ReviewPhaseWaitingForAuthor && loop.AuthorAway == "" && !loop.cleanUnapproved():
 		return WorkStageNow, "the author has its findings"
 	}
 	return WorkStageNow, loop.words()
