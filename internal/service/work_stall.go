@@ -24,6 +24,9 @@ const (
 	workStallFreeSlot     = 5 * time.Minute
 	workStallChecks       = 20 * time.Minute
 	workStallChecksFailed = 30 * time.Minute
+	// workStallApproval is how long a clean pass may stand on GitHub without
+	// its approval at an unchanged head, nothing running there (LEG-1115).
+	workStallApproval = 5 * time.Minute
 	// workStallAgain is the least time before a nudge is offered again, for
 	// what stalls at once.
 	workStallAgain = 5 * time.Minute
@@ -52,6 +55,9 @@ const (
 	WorkRuleChecksSlow    = "checks_slow"
 	WorkRuleChecksFailing = "checks_failing"
 	WorkRuleStepPaused    = "step_paused"
+	// WorkRuleApprovalMissing is a clean pass that is not an approval on
+	// GitHub at the head it reviewed (LEG-1115).
+	WorkRuleApprovalMissing = "approval_missing"
 	// WorkRuleStalled is the decision a stall makes that two nudges did not
 	// move, or that none can.
 	WorkRuleStalled = "stalled"
@@ -571,7 +577,8 @@ func (f *WorkFacts) stalledLoops(now time.Time) []workStalling {
 		if !loop.Open || loop.Owner != f.TaskID || loop.Held {
 			continue
 		}
-		for _, s := range []*workStalling{f.untoldAuthor(loop), f.quietAuthor(loop, now), f.failingChecks(loop, now), loop.slowPass(f.Limits, now), loop.unstartedPass(f.Limits)} {
+		for _, s := range []*workStalling{f.untoldAuthor(loop), f.quietAuthor(loop, now), f.failingChecks(loop, now), loop.slowPass(f.Limits, now), loop.unstartedPass(f.Limits),
+			f.missingApproval(loop)} {
 			if s != nil {
 				s.thread, s.on.LoopID, s.actions = loop.ID, loop.ID, append(slices.Clone(workLoopActions), loop.choices()...)
 				out = append(out, *s)
@@ -665,6 +672,51 @@ func (f *WorkFacts) failingChecks(loop *WorkLoopFact, now time.Time) *workStalli
 		return s
 	}
 	return nil
+}
+
+// missingApproval is a loop's clean pass that is not an approval on GitHub
+// with nothing holding the approval back (approvalMissingAt). The review
+// engine approves it again, as the same pass; past healing it is the
+// operator's decision (LEG-1115).
+func (f *WorkFacts) missingApproval(loop *WorkLoopFact) *workStalling {
+	pr := f.approvalMissing(loop)
+	if pr == nil {
+		return nil
+	}
+	pass := loop.Passes[len(loop.Passes)-1]
+	since := pass.EndedAt
+	if pr.ChangedAt.After(since) {
+		since = pr.ChangedAt // a check that settled since starts the wait again
+	}
+	head := pr.Head[:min(7, len(pr.Head))]
+	return &workStalling{rule: WorkRuleApprovalMissing, mark: fmt.Sprintf("%d.%s@%s", pass.Pass, pr.name(), pr.Head), since: since,
+		after: f.Limits.scaled(workStallApproval), github: true, heal: WorkActReconcile,
+		why: fmt.Sprintf("Approved in Legato, not on GitHub: pass %d was clean at %s, but %s has no approval from legato-reviews there", pass.Pass, head, pr.name())}
+}
+
+// approvalMissing is an open pull request of the item whose loop's clean
+// pass stands on GitHub as a COMMENT at its head, nothing running or failing
+// there, so nothing holds the approval back; nil for none.
+func (f *WorkFacts) approvalMissing(loop *WorkLoopFact) *WorkPRFact {
+	if !loop.cleanUnapproved() || loop.Passes[len(loop.Passes)-1].EndedAt.IsZero() {
+		return nil
+	}
+	for _, pr := range f.openPRs() {
+		if loop.layer(pr) != nil && loop.approvalMissingAt(pr) {
+			return pr
+		}
+	}
+	return nil
+}
+
+// approvalMissingAt says a loop's newest pass posted a COMMENT at a pull
+// request's head, which is still its head, with no check running or failing
+// there. Call once cleanUnapproved holds.
+func (loop *WorkLoopFact) approvalMissingAt(pr *WorkPRFact) bool {
+	pass := loop.Passes[len(loop.Passes)-1]
+	i := slices.IndexFunc(pass.Posted, func(pin WorkPinFact) bool { return pin.PR == pr.Number })
+	return i >= 0 && pass.Posted[i].Event == ReviewComment && pass.Posted[i].Head == pr.Head &&
+		!pr.Stale && len(pr.Running) == 0 && len(pr.Failing) == 0
 }
 
 // toldOf is since when a loop's author knows that checks of a layer fail at

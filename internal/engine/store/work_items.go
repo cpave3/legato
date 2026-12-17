@@ -307,11 +307,13 @@ type WorkPassRow struct {
 	Reason    string `db:"reason"`
 	StartedAt string `db:"started_at"`
 	EndedAt   string `db:"ended_at"`
+	// Pins are its layers as it pinned and posted them.
+	Pins ReviewLoopPins `db:"pins"`
 }
 
 // ListWorkPassRows are the passes of the given loops, in order.
 func (s *Store) ListWorkPassRows(ctx context.Context, loopIDs []string) ([]WorkPassRow, error) {
-	return selectWork[WorkPassRow](ctx, s, `SELECT loop_id, pass, state, verdict, reason, started_at, ended_at FROM review_loop_passes
+	return selectWork[WorkPassRow](ctx, s, `SELECT loop_id, pass, state, verdict, reason, started_at, ended_at, pins FROM review_loop_passes
 		WHERE loop_id IN (?) ORDER BY loop_id, pass`, loopIDs)
 }
 

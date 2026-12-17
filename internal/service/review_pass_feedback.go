@@ -361,7 +361,7 @@ func (s *ReviewPassService) feedback(ctx context.Context, l ReviewLoop, loop *st
 		}
 	}
 	if !inDone {
-		return nil
+		return s.reconfirmSettled(ctx, l, loop)
 	}
 	steward := s.stewardRecord(ctx, l.TaskID) != nil
 	items, _ := currentItems(ctx, s.db, loop)
@@ -396,14 +396,65 @@ func (s *ReviewPassService) feedback(ctx context.Context, l ReviewLoop, loop *st
 		loop.Phase = ReviewPhaseReady
 		return s.ready(ctx, l, loop)
 	}
+	// Nothing to review again (failing checks answered by a reply, say):
+	// the loop is clean, as after a clean pass, once GitHub's heads are
+	// still the pass's.
+	return s.backToClean(ctx, l, loop)
+}
+
+// backToClean makes a loop clean again and runs Confirm on it.
+func (s *ReviewPassService) backToClean(ctx context.Context, l ReviewLoop, loop *store.HandoffReview) error {
 	loop.Phase, loop.ConfirmClean = ReviewPhaseClean, true
 	if err := s.saveChanged(ctx, loop); err != nil {
 		return err
 	}
-	// Nothing to review again (failing checks answered by a reply, say):
-	// the loop is clean, as after a clean pass, once GitHub's heads are
-	// still the pass's.
 	return s.confirmLoop(ctx, l, loop.LoopID)
+}
+
+// reconfirmSettled sends a loop whose clean round is settled
+// (cleanRoundSettled) back to clean and Confirm, noting the repair.
+func (s *ReviewPassService) reconfirmSettled(ctx context.Context, l ReviewLoop, loop *store.HandoffReview) error {
+	if settled, err := s.cleanRoundSettled(ctx, l, loop); err != nil || !settled {
+		return err
+	}
+	loop.Phase, loop.ConfirmClean = ReviewPhaseClean, true
+	if err := s.saveChanged(ctx, loop); err != nil {
+		return err
+	}
+	s.fixed(ctx, loop, fmt.Sprintf("Pass %d was clean and nothing is left for its author: confirmed again, to approve it on GitHub", loop.Pass))
+	return s.confirmLoop(ctx, l, loop.LoopID)
+}
+
+// cleanRoundSettled says whether a loop waiting for its author after a
+// clean pass owes the author nothing: the pass posted clean, the author was
+// told of the round, no check or comment item is open for it, and nothing
+// was pushed since. Such a round never ends by the author's hand (no push,
+// no dispute), so the loop goes back to clean and Confirm, which approves
+// it on GitHub (LEG-1115: #754 waited for ever so).
+func (s *ReviewPassService) cleanRoundSettled(ctx context.Context, l ReviewLoop, loop *store.HandoffReview) (bool, error) {
+	if loop.Phase != ReviewPhaseWaitingForAuthor || loop.Pass == 0 || loop.DeliveredPass < loop.Pass {
+		return false, nil
+	}
+	pass, err := s.db.GetHandoffReviewPass(ctx, l.TaskID, loop.Pass)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil || pass.State != ReviewPassPosted || pass.Verdict != VerdictClean {
+		return false, err
+	}
+	// Every open item, not only this round's: a check or comment carried
+	// from an earlier pass and answered --fixed still waits for its push.
+	items, err := s.db.ListHandoffReviewItems(ctx, l.TaskID)
+	if err != nil {
+		return false, err
+	}
+	for _, item := range items {
+		if !item.Closed && ((routedItem(item.Kind) && item.Answer != AnswerReplied) || (mustAnswer(item.Kind) && item.Pass == loop.Pass)) {
+			return false, nil
+		}
+	}
+	pushed, err := s.pushedSince(ctx, l, loop)
+	return err == nil && !pushed, err
 }
 
 // deliver tells the author of a round: one tagged line naming the command

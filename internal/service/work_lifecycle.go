@@ -137,13 +137,15 @@ func (l *lifecycle) passRuns(loop *WorkLoopFact) []WorkStage {
 
 // runs are a loop's runs of passes that ended with an approval, and those
 // after the last; a discarded pass is in none.
+// A clean pass not yet an approval on GitHub ends none (LEG-1115).
 func (loop *WorkLoopFact) runs() (approved [][]WorkPassFact, rest []WorkPassFact) {
-	for _, pass := range loop.Passes {
+	unapproved := loop.cleanUnapproved()
+	for i, pass := range loop.Passes {
 		if pass.State == ReviewPassDiscarded {
 			continue
 		}
 		rest = append(rest, pass)
-		if pass.Verdict == VerdictClean && pass.State == ReviewPassPosted {
+		if pass.Verdict == VerdictClean && pass.State == ReviewPassPosted && !(unapproved && i == len(loop.Passes)-1) {
 			approved, rest = append(approved, rest), nil
 		}
 	}
@@ -159,7 +161,7 @@ func (loop *WorkLoopFact) standing() (status, detail string) {
 		return WorkStageNow, "stopped"
 	case loop.Phase == ReviewPhaseReviewing:
 		return WorkStageNow, "under way"
-	case loop.Phase == ReviewPhaseWaitingForAuthor && loop.AuthorAway == "":
+	case loop.Phase == ReviewPhaseWaitingForAuthor && loop.AuthorAway == "" && !loop.cleanUnapproved():
 		return WorkStageNow, "the author has its findings"
 	}
 	return WorkStageNow, loop.words()

@@ -127,6 +127,11 @@ func TestTheLifecycleByState(t *testing.T) {
 			[]string{"Built done #12@01:00", "Review pass 1 done approved@01:30", "Brief and ready now", "Merge ahead after the brief and ready"}},
 		"approved, with a brief to work through": {WorkFacts{PRs: []WorkPRFact{draft}, Loops: []WorkLoopFact{loop(clean)}, Briefs: []WorkBriefFact{{ID: "rb", LoopID: "rl-1", State: BriefReady, Pending: 2, HoldsGate: true, EndedAt: at("01:40")}}},
 			[]string{"Built done #12@01:00", "Review pass 1 done approved@01:30", "Brief and ready now 2 of the brief to work through@01:40", "Merge ahead after the brief and ready"}},
+		"clean, not approved on GitHub": {WorkFacts{PRs: []WorkPRFact{draft}, Loops: []WorkLoopFact{loop(func(l *WorkLoopFact) {
+			clean(l)
+			l.Approved, l.AgentAuthor, l.Passes[0].Posted = false, true, []WorkPinFact{{PR: 12, Head: "a", Event: ReviewComment}}
+		})}},
+			[]string{"Built done #12@01:00", "Review pass 1 now Review pass 1 is clean: not approved on GitHub yet@01:30", "Brief and ready ahead after an approval", "Merge ahead after the brief and ready"}},
 		"ready to merge": {WorkFacts{PRs: []WorkPRFact{open}, Loops: []WorkLoopFact{loop(clean)}},
 			[]string{"Built done #12@01:00", "Review pass 1 done approved@01:30", "Brief and ready done", "Merge now #12 is ready to merge"}},
 		"the operator's to merge despite checks that fail on its base": {WorkFacts{PRs: []WorkPRFact{func() WorkPRFact {
@@ -175,7 +180,7 @@ func TestEveryRuleSaysWhatItIs(t *testing.T) {
 	rules := []string{WorkRulePRsEnded, WorkRuleDoneColumn, WorkRuleNothingLive, WorkRuleQuestion, WorkRuleApproval, WorkRuleAgentAsks, WorkRulePlan, WorkRuleGate, WorkRuleManualStep, WorkRuleBrief,
 		WorkRuleStuckLoop, WorkRuleCycle, WorkRuleCondition, WorkRuleMergeDespite, WorkRuleBringHome, WorkRuleParked, WorkRuleMergesItself, WorkRuleLayersReady, WorkRuleOnlyReviewLeft, WorkRuleHeadMoved,
 		WorkRuleLoopOpen, WorkRuleApproved, WorkRuleAgentRunning, WorkRuleStepRunning, WorkRuleOpenThread, WorkRuleAway, WorkRuleAgentQuiet, WorkRuleAgentStopped, WorkRuleAuthorQuiet, WorkRuleAuthorAway,
-		WorkRulePassSlow, WorkRulePassUnstarted, WorkRuleChecksSlow, WorkRuleChecksFailing, WorkRuleStepPaused, WorkRuleStalled}
+		WorkRulePassSlow, WorkRulePassUnstarted, WorkRuleChecksSlow, WorkRuleChecksFailing, WorkRuleApprovalMissing, WorkRuleStepPaused, WorkRuleStalled}
 	seen := map[string]string{}
 	for _, rule := range rules {
 		text := ruleText(rule)

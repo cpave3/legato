@@ -62,6 +62,7 @@ var ruleTexts = map[string]string{
 	WorkRulePassUnstarted:   "A review pass that nothing holds back has not started",
 	WorkRuleChecksSlow:      "A check runs for much longer than it usually does",
 	WorkRuleChecksFailing:   "Its author was told of failing checks and is not at work on them",
+	WorkRuleApprovalMissing: "A clean review pass is not an approval on GitHub at the head it reviewed",
 	WorkRuleStepPaused:      "A step of its run is paused",
 }
 

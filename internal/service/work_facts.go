@@ -167,9 +167,12 @@ type WorkLoopFact struct {
 	Reason  string `json:"reason,omitempty"`
 	// Approved says a clean pass was confirmed at GitHub's heads, and no
 	// push has sent the loop back to review since.
-	Approved   bool   `json:"approved,omitempty"`
-	AuthorTask string `json:"author_task,omitempty"`
-	HostTask   string `json:"host_task,omitempty"`
+	Approved bool `json:"approved,omitempty"`
+	// AgentAuthor says an agent wrote its pull requests: its clean pass is
+	// an approval, never one withheld from an outsider.
+	AgentAuthor bool   `json:"agent_author,omitempty"`
+	AuthorTask  string `json:"author_task,omitempty"`
+	HostTask    string `json:"host_task,omitempty"`
 	// ReviewerTask is the card whose reviewer slot the loop's reviewer runs
 	// in, when it is not HostTask (LEG-774).
 	ReviewerTask string          `json:"reviewer_task,omitempty"`
@@ -270,6 +273,16 @@ type WorkPassFact struct {
 	Line      string    `json:"line,omitempty"`
 	StartedAt time.Time `json:"started_at,omitzero"`
 	EndedAt   time.Time `json:"ended_at,omitzero"`
+	// Posted is what it posted of each layer: at which head, and as what.
+	Posted []WorkPinFact `json:"posted,omitempty"`
+}
+
+// WorkPinFact is a pass's review of one layer: the head it pinned and the
+// event it stands as on GitHub (APPROVE, COMMENT, kept; "" before it posted).
+type WorkPinFact struct {
+	PR    int    `json:"pr"`
+	Head  string `json:"head"`
+	Event string `json:"event,omitempty"`
 }
 
 // WorkRunFact is a workflow run of the item. Live says it has not ended;

@@ -432,7 +432,7 @@ func workInReview(f *WorkFacts, _ time.Time) *WorkState {
 }
 
 func (f *WorkFacts) reviewState(loop *WorkLoopFact) *WorkState {
-	if loop.Approved {
+	if loop.Approved && f.approvalMissing(loop) == nil {
 		if pr := f.movedLayer(loop); pr != nil {
 			return inWorkState(WorkInReview, WorkRuleHeadMoved, "%s was pushed to since the review approved it", pr.name())
 		}
@@ -685,7 +685,10 @@ func (f *WorkFacts) loopAllows(pr *WorkPRFact) bool {
 	if loop == nil {
 		return true
 	}
-	return loop.Approved && !pr.Stale && pr.Head != "" && loop.layer(pr).CleanHead == pr.Head
+	// Confirmed at the head is not approved while the clean pass stands on
+	// GitHub as a COMMENT with nothing holding its approval back (LEG-1115).
+	return loop.Approved && !pr.Stale && pr.Head != "" && loop.layer(pr).CleanHead == pr.Head &&
+		!(loop.cleanUnapproved() && loop.approvalMissingAt(pr))
 }
 
 // concerns says a loop is the item's own, or holds an open pull request of
@@ -724,6 +727,9 @@ func (loop *WorkLoopFact) passAt() int {
 
 func (loop *WorkLoopFact) words() string {
 	pass := loop.passAt()
+	if loop.cleanUnapproved() {
+		return fmt.Sprintf("Review pass %d is clean: not approved on GitHub yet", pass)
+	}
 	switch loop.Phase {
 	case ReviewPhaseReviewing:
 		return fmt.Sprintf("Review pass %d is under way", pass)
@@ -740,6 +746,24 @@ func (loop *WorkLoopFact) words() string {
 		return "Its review stopped: " + nameOr(loop.Reason, "it needs a choice")
 	}
 	return fmt.Sprintf("Review pass %d is due", max(pass, 1))
+}
+
+// cleanUnapproved says an agent's loop's newest pass posted clean and stands
+// on GitHub as a COMMENT at a layer, with nothing for its author to answer:
+// its approval waits for checks to settle, or is missing (LEG-1115). A
+// person's loop is left out: there the COMMENT is an approval withheld.
+func (loop *WorkLoopFact) cleanUnapproved() bool {
+	switch {
+	case !loop.AgentAuthor || len(loop.Passes) == 0:
+		return false
+	case loop.Phase == ReviewPhaseWaitingForAuthor && loop.OpenAnswers > 0:
+		return false // the author has something to answer
+	case loop.Phase != ReviewPhaseClean && loop.Phase != ReviewPhaseWaitingForAuthor:
+		return false
+	}
+	pass := loop.Passes[len(loop.Passes)-1]
+	return pass.Pass == loop.Pass && pass.State == ReviewPassPosted && pass.Verdict == VerdictClean &&
+		slices.ContainsFunc(pass.Posted, func(pin WorkPinFact) bool { return pin.Event == ReviewComment })
 }
 
 func (agent *WorkAgentFact) running() bool { return agent.Status == "running" }

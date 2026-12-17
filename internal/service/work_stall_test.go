@@ -68,6 +68,17 @@ func failingChecks(at time.Time) WorkFacts {
 	return WorkFacts{TaskID: "card", PRs: []WorkPRFact{pr}, Loops: []WorkLoopFact{loop}}
 }
 
+// unapprovedCleanPass is #754's loop (LEG-1115): pass 2 posted clean at the
+// head as a COMMENT, nothing runs or fails there, and no approval followed.
+func unapprovedCleanPass(at time.Time) WorkFacts {
+	loop := workLoop(ReviewPhaseClean)
+	loop.AgentAuthor = true
+	loop.Passes = []WorkPassFact{{Pass: 1, State: ReviewPassPosted, Verdict: VerdictChanges, EndedAt: at.Add(-time.Hour)},
+		{Pass: 2, State: ReviewPassPosted, Verdict: VerdictClean, StartedAt: at.Add(-10 * time.Minute), EndedAt: at,
+			Posted: []WorkPinFact{{PR: 7, Head: workHead, Event: ReviewComment}}}}
+	return WorkFacts{TaskID: "card", PRs: []WorkPRFact{workPR(PRReady)}, Loops: []WorkLoopFact{loop}}
+}
+
 func pausedStep(at time.Time) WorkFacts {
 	step := workStep("git.push", "paused")
 	step.EndedAt = at
@@ -94,6 +105,7 @@ func TestStallThresholds(t *testing.T) {
 		{"a quick check runs", runningCheck(3 * time.Minute), 20 * time.Minute, WorkRuleChecksSlow, WorkStalledNudge},
 		{"a long check runs", runningCheck(25 * time.Minute), 50 * time.Minute, WorkRuleChecksSlow, WorkStalledNudge},
 		{"checks fail", failingChecks, 30 * time.Minute, WorkRuleChecksFailing, WorkStalledNudge},
+		{"a clean pass is not an approval on GitHub", unapprovedCleanPass, 5 * time.Minute, WorkRuleApprovalMissing, WorkStalledHealing},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -192,8 +204,41 @@ func TestNotAStall(t *testing.T) {
 			return f
 		},
 		"a failing check the author was not told of": func() WorkFacts { f := failingChecks(old); f.Loops[0].Told = nil; return f },
-		"a push since":               func() WorkFacts { f := failingChecks(old); f.PRs[0].Stale = true; return f },
-		"a held steward":             func() WorkFacts { f := failingChecks(old); f.Loops[0].Held = true; return f },
+		"a push since":   func() WorkFacts { f := failingChecks(old); f.PRs[0].Stale = true; return f },
+		"a held steward": func() WorkFacts { f := failingChecks(old); f.Loops[0].Held = true; return f },
+		"a clean pass that approved": func() WorkFacts {
+			f := unapprovedCleanPass(old)
+			f.Loops[0].Passes[1].Posted[0].Event = ReviewApprove
+			return f
+		},
+		"a clean pass that kept its approval": func() WorkFacts {
+			f := unapprovedCleanPass(old)
+			f.Loops[0].Passes[1].Posted[0].Event = ReviewKept
+			return f
+		},
+		"a clean pass whose head moved":  func() WorkFacts { f := unapprovedCleanPass(old); f.PRs[0].Head = "sha-2"; return f },
+		"a clean pass pushed on since":   func() WorkFacts { f := unapprovedCleanPass(old); f.PRs[0].Stale = true; return f },
+		"a clean pass an outsider wrote": func() WorkFacts { f := unapprovedCleanPass(old); f.Loops[0].AgentAuthor = false; return f },
+		"a clean pass whose check runs": func() WorkFacts {
+			f := unapprovedCleanPass(old)
+			f.PRs[0].Running = []WorkCheckFact{{Name: "web", StartedAt: workNow.Add(-time.Minute)}}
+			return f
+		},
+		"a clean pass whose check fails": func() WorkFacts {
+			f := unapprovedCleanPass(old)
+			f.PRs[0].Failing = []string{"web"}
+			return f
+		},
+		"a clean pass back with its author, an answer open": func() WorkFacts {
+			f := unapprovedCleanPass(old)
+			f.Loops[0].Phase, f.Loops[0].OpenAnswers = ReviewPhaseWaitingForAuthor, 1
+			return f
+		},
+		"a pass after the clean one": func() WorkFacts {
+			f := unapprovedCleanPass(old)
+			f.Loops[0].Pass, f.Loops[0].Phase = 3, ReviewPhaseReviewing
+			return f
+		},
 		"a paused step that is moot": func() WorkFacts { f := pausedStep(old); f.Runs[0].Steps[0].Moot = true; return f },
 		"a ready step whose loop reviews on": func() WorkFacts {
 			f := pausedStep(old)
@@ -263,6 +308,7 @@ func TestASourceBehindStallsNothing(t *testing.T) {
 	t.Parallel()
 	for name, facts := range map[string]WorkFacts{
 		"failing": failingChecks(workNow.Add(-time.Hour)), "running": runningCheck(0)(workNow.Add(-time.Hour)),
+		"approval missing": unapprovedCleanPass(workNow.Add(-6 * time.Minute)),
 	} {
 		fresh := Derive(facts, workNow)
 		if fresh.Stall == nil {
@@ -577,5 +623,59 @@ func TestAnUnstartedPassNamesWhatRefusedItsStart(t *testing.T) {
 	facts.Loops[0].Reason = "Legato could not start pass 3: disk I/O error"
 	if got := Derive(facts, workNow); got.Rule != WorkRulePassUnstarted || got.Reason != "Review pass 3 hasn't started: Legato could not start pass 3: disk I/O error" {
 		t.Fatalf("%s: %q", got.Rule, got.Reason)
+	}
+}
+
+// A clean pass that is not an approval on GitHub says so, heals by the
+// reconciler for ten minutes, then is the operator's decision (LEG-1115).
+func TestACleanPassNotApprovedOnGitHubHealsThenIsTheOperatorsDecision(t *testing.T) {
+	t.Parallel()
+	got := Derive(unapprovedCleanPass(workNow.Add(-6*time.Minute)), workNow)
+	if got.State != WorkStalledHealing || got.Stall.Healing.Act != WorkActReconcile ||
+		!strings.Contains(got.Reason, "Approved in Legato, not on GitHub: pass 2 was clean at sha-1, but #7 has no approval from legato-reviews there") {
+		t.Errorf("%s by %s: %q %+v", got.State, got.Rule, got.Reason, got.Stall)
+	}
+	if got := Derive(unapprovedCleanPass(workNow.Add(-16*time.Minute)), workNow); got.Rule != WorkRuleStalled {
+		t.Errorf("past healing: %s by %s, want the operator's decision", got.State, got.Rule)
+	}
+}
+
+// A loop whose clean pass is not yet an approval on GitHub never says the
+// author has findings: in #754 the author owed nothing (LEG-1115).
+func TestACleanPassWaitingForItsApprovalSaysSo(t *testing.T) {
+	t.Parallel()
+	for name, phase := range map[string]string{"clean": ReviewPhaseClean, "back with the author": ReviewPhaseWaitingForAuthor} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := unapprovedCleanPass(workNow)
+			f.Loops[0].Phase = phase
+			f.PRs[0].Running = []WorkCheckFact{{Name: "web", StartedAt: workNow}}
+			got := Derive(f, workNow.Add(time.Minute))
+			if got.Reason != "Review pass 2 is clean: not approved on GitHub yet" {
+				t.Errorf("reason %q", got.Reason)
+			}
+		})
+	}
+}
+
+// The wait for a missing approval starts again when a check settles, holds
+// back with the author too, and is not taken for an approval because Legato
+// confirmed the head (a steward's re-entry, a handoff) (LEG-1115).
+func TestAMissingApprovalsClock(t *testing.T) {
+	t.Parallel()
+	settled := unapprovedCleanPass(workNow.Add(-time.Hour))
+	settled.PRs[0].ChangedAt = workNow.Add(-4 * time.Minute)
+	if got := Derive(settled, workNow); got.Lane == WorkLaneStalled {
+		t.Errorf("4 minutes after a check settled: %s by %s", got.State, got.Rule)
+	}
+	authors := unapprovedCleanPass(workNow.Add(-6 * time.Minute))
+	authors.Loops[0].Phase = ReviewPhaseWaitingForAuthor
+	if got := Derive(authors, workNow); got.Rule != WorkRuleApprovalMissing {
+		t.Errorf("back with an author that owes nothing: %s by %s", got.State, got.Rule)
+	}
+	confirmed := unapprovedCleanPass(workNow.Add(-6 * time.Minute))
+	approvedAt(workHead)(&confirmed.Loops[0])
+	if got := Derive(confirmed, workNow); got.Rule != WorkRuleApprovalMissing {
+		t.Errorf("confirmed at the head, still a COMMENT on GitHub: %s by %s (%s)", got.State, got.Rule, got.Reason)
 	}
 }

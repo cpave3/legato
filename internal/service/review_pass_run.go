@@ -2180,7 +2180,7 @@ func (c *ReviewRunCaller) details(ctx context.Context, taskID string) any {
 		}
 		if !approved {
 			// Clean, and not approved until GitHub confirms the heads.
-			d.Phase, d.Summary = ReviewPhaseReviewing, "Clean · waiting for GitHub to confirm the heads"
+			d.Phase, d.Summary = ReviewPhaseReviewing, c.engine.unapprovedSummary(ctx, loop)
 			break
 		}
 		d.Summary = "Approved"
