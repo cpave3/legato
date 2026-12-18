@@ -437,17 +437,55 @@ func handedGrant(g store.CredentialGrant) bool {
 func (b *CredentialBroker) disallowedBecause(ctx context.Context, c brokerCredential, g store.CredentialGrant, ops, resources []string, enrolled bool) string {
 	for _, p := range pairs(ops, resources) {
 		r := ruleFor(c, p)
-		switch {
-		case r == nil || r.Approve == "deny":
+		switch b.grantMisfit(ctx, r, g, enrolled) {
+		case misfitRefused:
 			return fmt.Sprintf("its rules no longer allow %s on %s", p.operation, orAll(p.resource))
-		case handedGrant(g):
-		case strictness[r.Approve] > grantStrictness[g.Mode]:
+		case misfitStricter:
 			return fmt.Sprintf("%s on %s now needs approval %s", p.operation, orAll(p.resource), r.Approve)
-		case needsSignature(*r, enrolled) && !b.signedGrant(ctx, g):
+		case misfitUnsigned:
 			return fmt.Sprintf("%s on %s now needs a signed approval", p.operation, orAll(p.resource))
 		}
 	}
 	return ""
+}
+
+// The ways a grant does not fit the rule that decides a use.
+const (
+	misfitNone     = ""
+	misfitRefused  = "refused"  // no rule, or a deny rule
+	misfitStricter = "stricter" // the rule asks more often than the grant's kind allows
+	misfitUnsigned = "unsigned" // the rule needs a signature the grant's decision lacked
+)
+
+// grantMisfit is why a grant may not allow a use that rule r decides, or
+// misfitNone: a grant allows a use only where the use's rule is not deny, is
+// no stricter than the grant's kind, and needs no signature the grant's
+// decision lacked. It is checked at every use and when rules change, so a
+// grant on a pattern never reaches past the rule it was approved under.
+func (b *CredentialBroker) grantMisfit(ctx context.Context, r *config.CredentialRule, g store.CredentialGrant, enrolled bool) string {
+	switch {
+	case r == nil || r.Approve == "deny":
+		return misfitRefused
+	case handedGrant(g):
+		return misfitNone
+	case strictness[r.Approve] > grantStrictness[g.Mode]:
+		return misfitStricter
+	case needsSignature(*r, enrolled) && !b.signedGrant(ctx, g):
+		return misfitUnsigned
+	}
+	return misfitNone
+}
+
+// fittingGrants are the grants that may allow a use rule r decides.
+func (b *CredentialBroker) fittingGrants(ctx context.Context, grants []store.CredentialGrant, r *config.CredentialRule) []store.CredentialGrant {
+	enrolled := b.devicesEnrolled(ctx)
+	out := grants[:0:0]
+	for _, g := range grants {
+		if b.grantMisfit(ctx, r, g, enrolled) == misfitNone {
+			out = append(out, g)
+		}
+	}
+	return out
 }
 
 // signedGrant reports whether a grant came from a decision a device signed.

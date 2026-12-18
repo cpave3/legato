@@ -885,6 +885,7 @@ func (b *CredentialBroker) Request(ctx context.Context, req AccessRequest) (Acce
 	}
 	ps := pairs(req.Operations, req.Resources)
 	var strictest *config.CredentialRule
+	rules := make([]*config.CredentialRule, 0, len(ps))
 	for _, p := range ps {
 		r := b.selectRule(ctx, c, p, req.amounts)
 		if r == nil {
@@ -899,8 +900,9 @@ func (b *CredentialBroker) Request(ctx context.Context, req AccessRequest) (Acce
 		if strictest == nil || strictness[r.Approve] > strictness[strictest.Approve] {
 			strictest = r
 		}
+		rules = append(rules, r)
 	}
-	if b.covered(ctx, req.ExecutionID, req.Credential, ps) {
+	if b.covered(ctx, req.ExecutionID, req.Credential, ps, rules) {
 		return AccessResult{Status: AccessGranted, Grant: "already granted"}, nil
 	}
 	if strictest.Approve == "auto" {
@@ -976,14 +978,15 @@ func (b *CredentialBroker) refuse(ctx context.Context, req AccessRequest, reason
 	return AccessResult{Status: AccessDenied, Reason: reason}
 }
 
-// covered reports whether live grants of the execution cover every pair.
-func (b *CredentialBroker) covered(ctx context.Context, executionID, name string, ps []pair) bool {
+// covered reports whether live grants of the execution cover every pair,
+// each by a grant that fits the pair's rule (rules[i] decides ps[i]).
+func (b *CredentialBroker) covered(ctx context.Context, executionID, name string, ps []pair, rules []*config.CredentialRule) bool {
 	grants, err := b.db.LiveCredentialGrants(ctx, executionID, name, b.now())
 	if err != nil {
 		return false
 	}
-	for _, p := range ps {
-		if findGrant(grants, p) == nil {
+	for i, p := range ps {
+		if findGrant(b.fittingGrants(ctx, grants, rules[i]), p) == nil {
 			return false
 		}
 	}
@@ -1185,7 +1188,7 @@ func (b *CredentialBroker) Authorize(ctx context.Context, use CredentialUse) (Us
 		b.meter(ctx, use.Credential, use.Amounts)
 		return UseDecision{Allowed: true}, nil
 	}
-	if ok, err := b.useGrant(ctx, use, entry); ok || err != nil {
+	if ok, err := b.useGrant(ctx, use, r, entry); ok || err != nil {
 		return UseDecision{Allowed: ok}, err
 	}
 	result, err := b.Request(ctx, AccessRequest{TaskID: use.TaskID, ExecutionID: use.ExecutionID, Credential: use.Credential,
@@ -1194,7 +1197,7 @@ func (b *CredentialBroker) Authorize(ctx context.Context, use CredentialUse) (Us
 		return UseDecision{}, err
 	}
 	if result.Status == AccessGranted {
-		if ok, err := b.useGrant(ctx, use, entry); ok || err != nil {
+		if ok, err := b.useGrant(ctx, use, r, entry); ok || err != nil {
 			return UseDecision{Allowed: ok, ApprovalID: result.ApprovalID}, err
 		}
 	}
@@ -1217,7 +1220,7 @@ func (b *CredentialBroker) CheckUse(ctx context.Context, use CredentialUse) (Use
 	if err != nil {
 		return UseDecision{}, err
 	}
-	if findGrant(personGrants(grants), pair{use.Operation, use.Resource}) != nil {
+	if findGrant(b.fittingGrants(ctx, personGrants(grants), r), pair{use.Operation, use.Resource}) != nil {
 		return UseDecision{Allowed: true}, nil
 	}
 	result, err := b.Request(ctx, AccessRequest{TaskID: use.TaskID, ExecutionID: use.ExecutionID, Credential: use.Credential,
@@ -1296,13 +1299,14 @@ func unaskedReason(use CredentialUse) string {
 	return "used without asking first"
 }
 
-// useGrant spends a live grant that covers the use, if there is one.
-func (b *CredentialBroker) useGrant(ctx context.Context, use CredentialUse, entry store.CredentialAuditEntry) (bool, error) {
+// useGrant spends a live grant that covers the use and fits r, the rule
+// that decides it, if there is one.
+func (b *CredentialBroker) useGrant(ctx context.Context, use CredentialUse, r *config.CredentialRule, entry store.CredentialAuditEntry) (bool, error) {
 	grants, err := b.db.LiveCredentialGrants(ctx, use.ExecutionID, use.Credential, b.now())
 	if err != nil {
 		return false, err
 	}
-	g := findGrant(personGrants(grants), pair{use.Operation, use.Resource})
+	g := findGrant(b.fittingGrants(ctx, personGrants(grants), r), pair{use.Operation, use.Resource})
 	if g == nil {
 		return false, nil
 	}
