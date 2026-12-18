@@ -1,4 +1,4 @@
-import type { Approval } from "./approvals"
+import type { Approval, ApprovalOption } from "./approvals"
 
 // What an approval card shows beside its options, by the kind of approval.
 // A credential, a Reeve change set and a Reeve secret draw their own body,
@@ -18,4 +18,18 @@ export function approvalRunText(approval: Approval): string | undefined {
 export function approvalReason(approval: Approval): string | undefined {
   if (approval.source === "credential" || approval.source === "reeve_change_set") return undefined
   return approval.details.reason || undefined
+}
+
+// A credential approval's allow options by the scope they grant: narrow are
+// those on what was asked, wide the same durations on the rule's whole
+// scope (IDs ending "-wide"), each under its narrow twin's label, since the
+// scope is chosen apart from the time. No wide options: wide is empty.
+export function allowsByScope(allows: ApprovalOption[]): { narrow: ApprovalOption[]; wide: ApprovalOption[] } {
+  const suffix = "-wide"
+  const narrow = allows.filter((option) => !option.id.endsWith(suffix))
+  const wide = allows.filter((option) => option.id.endsWith(suffix)).map((option) => {
+    const twin = narrow.find((other) => other.id === option.id.slice(0, -suffix.length))
+    return twin ? { ...option, label: twin.label } : option
+  })
+  return { narrow, wide }
 }
