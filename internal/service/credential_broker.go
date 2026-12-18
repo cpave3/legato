@@ -911,7 +911,7 @@ func (b *CredentialBroker) Request(ctx context.Context, req AccessRequest) (Acce
 		}
 		return AccessResult{Status: AccessGranted, Grant: "this session"}, nil
 	}
-	approval, err := b.submit(ctx, req, c, *strictest)
+	approval, err := b.submit(ctx, req, c, *strictest, wideResource(c, req, rules))
 	if err != nil {
 		return AccessResult{}, err
 	}
@@ -936,6 +936,11 @@ func (b *CredentialBroker) Request(ctx context.Context, req AccessRequest) (Acce
 	case store.ApprovalPending:
 		return AccessResult{Status: AccessPending, ApprovalID: approval.ID}, nil
 	default:
+		// A request another approval's wide grant settled was withdrawn,
+		// not refused: it goes on under that grant.
+		if decided.Status == store.ApprovalWithdrawn && b.covered(ctx, req.ExecutionID, req.Credential, ps, rules) {
+			return AccessResult{Status: AccessGranted, ApprovalID: approval.ID, Grant: "already granted"}, nil
+		}
 		note := ""
 		if decided.Decision != nil {
 			note = decided.Decision.Feedback
@@ -1013,7 +1018,9 @@ func findGrant(grants []store.CredentialGrant, p pair) *store.CredentialGrant {
 	return nil
 }
 
-func (b *CredentialBroker) grant(ctx context.Context, req AccessRequest, kind string, window time.Duration, approvalID, decidedBy, verification string) error {
+// grant records a grant of req's scope. asked is what the request named when
+// the grant is wider than it (a wide option), for the audit row.
+func (b *CredentialBroker) grant(ctx context.Context, req AccessRequest, kind string, window time.Duration, approvalID, decidedBy, verification string, asked ...string) error {
 	ops, _ := json.Marshal(req.Operations)
 	resources := req.Resources
 	if resources == nil {
@@ -1037,6 +1044,9 @@ func (b *CredentialBroker) grant(ctx context.Context, req AccessRequest, kind st
 	if kind == grantWindow {
 		detail += " " + window.String()
 	}
+	if len(asked) > 0 {
+		detail += " · wide, asked for " + orAll(strings.Join(asked, " "))
+	}
 	b.audit(ctx, req.TaskID, req.ExecutionID, store.CredentialAuditEntry{Event: "grant", Credential: req.Credential, Operation: strings.Join(req.Operations, ","), Resource: strings.Join(req.Resources, " "), ApprovalID: approvalID, DecidedBy: decidedBy, Verification: verification, Detail: detail})
 	return nil
 }
@@ -1053,15 +1063,19 @@ type credentialRequestDetails struct {
 	WindowSeconds int      `json:"window_seconds,omitempty"`
 	Signed        bool     `json:"signed,omitempty"`
 	ScopeHash     string   `json:"scope_hash"`
-	TaskTitle     string   `json:"task_title,omitempty"`
-	AgentKind     string   `json:"agent_kind,omitempty"`
+	// WideResource is the scope the wide options grant in place of
+	// Resources: the matched rule's resource pattern, "**" when it names
+	// none. Empty when the approval offers no wide option.
+	WideResource string `json:"wide_resource,omitempty"`
+	TaskTitle    string `json:"task_title,omitempty"`
+	AgentKind    string `json:"agent_kind,omitempty"`
 	// NoWait says the requester did not wait for the decision (a push, which
 	// git cannot hold): the agent is told of it however soon it comes.
 	NoWait bool `json:"no_wait,omitempty"`
 }
 
 // submit asks the person, reusing a pending approval of the same scope.
-func (b *CredentialBroker) submit(ctx context.Context, req AccessRequest, c brokerCredential, r config.CredentialRule) (*Approval, error) {
+func (b *CredentialBroker) submit(ctx context.Context, req AccessRequest, c brokerCredential, r config.CredentialRule, wide string) (*Approval, error) {
 	scope := scopeHash(req)
 	pending, err := b.approvals.List(ctx, store.ApprovalFilter{Status: store.ApprovalPending, ExecutionID: req.ExecutionID, Source: ApprovalSourceCredential})
 	if err == nil {
@@ -1085,6 +1099,9 @@ func (b *CredentialBroker) submit(ctx context.Context, req AccessRequest, c brok
 		Reason: clip(req.Reason, 500), Broader: broader, Mode: r.Approve, WindowSeconds: int(window.Seconds()), Signed: needsSignature(r, b.devicesEnrolled(ctx)), ScopeHash: scope,
 		NoWait: req.noWait,
 	}
+	if r.Approve != "request" {
+		details.WideResource = wide
+	}
 	if task, err := b.db.GetTask(ctx, req.TaskID); err == nil {
 		details.TaskTitle = task.Title
 	}
@@ -1096,7 +1113,7 @@ func (b *CredentialBroker) submit(ctx context.Context, req AccessRequest, c brok
 		TaskID: req.TaskID, ExecutionID: req.ExecutionID,
 		Title:   "Use " + req.Credential,
 		Summary: strings.Join(req.Operations, ", ") + " on " + orAll(strings.Join(req.Resources, ", ")),
-		Details: details, Options: grantOptions(r.Approve, window), Blocking: req.Blocking, Signed: details.Signed,
+		Details: details, Options: grantOptions(r.Approve, window, wideScope{resource: details.WideResource, credential: req.Credential, operations: req.Operations}), Blocking: req.Blocking, Signed: details.Signed,
 	})
 	return approval, err
 }
@@ -1125,18 +1142,86 @@ func (b *CredentialBroker) devicesEnrolled(ctx context.Context) bool {
 	return err == nil && len(devices) > 0
 }
 
-// grantOptions are the rule's mode and every stricter one, then deny.
-func grantOptions(mode string, window time.Duration) []ApprovalOption {
-	var options []ApprovalOption
+// The wide options: a session or window grant on the rule's whole resource
+// scope, not only the resources asked for.
+const (
+	optionSessionWide = grantSession + "-wide"
+	optionWindowWide  = grantWindow + "-wide"
+)
+
+// grantKind is the kind of grant an allow option gives, and whether it is
+// on the approval's wide resource.
+func grantKind(option string) (kind string, wide bool) {
+	switch option {
+	case optionSessionWide:
+		return grantSession, true
+	case optionWindowWide:
+		return grantWindow, true
+	}
+	return option, false
+}
+
+// wideScope is what an approval's wide options would grant. No resource: no
+// wide options.
+type wideScope struct {
+	resource   string
+	credential string
+	operations []string
+}
+
+func (w wideScope) option(id, duration string) ApprovalOption {
+	ops := strings.Join(w.operations, ", ")
+	description := "Any " + ops + " with " + w.credential + " on any resource"
+	if w.resource != "**" {
+		description = "Any " + ops + " with " + w.credential + " within " + w.resource
+	}
+	return ApprovalOption{ID: id, Label: duration + ", any " + ops, Kind: ApprovalAllow, Description: description}
+}
+
+// wideResource is the scope a wide grant of req would have, "" when it is
+// offered none: the resource pattern of the one rule that decides every
+// pair, "**" when that rule names none. Only for a credential an agent uses
+// through the HTTP proxy, and not a Git host's, whose grants are per branch
+// on purpose; and not when the request already names that scope.
+func wideResource(c brokerCredential, req AccessRequest, rules []*config.CredentialRule) string {
+	if c.profile.Git != "" || !listHas(c.profile.Channels, ChannelHTTPProxy) || len(rules) == 0 {
+		return ""
+	}
+	for _, r := range rules[1:] {
+		if r != rules[0] {
+			return ""
+		}
+	}
+	wide := rules[0].Resource
+	if wide == "" {
+		wide = "**"
+	}
+	if len(req.Resources) == 1 && req.Resources[0] == wide {
+		return ""
+	}
+	return wide
+}
+
+// grantOptions are the rule's mode and every stricter one, then the wide
+// forms of those that last (a session, a window) when the approval has a
+// wide scope, then deny. The narrow options come first, so an allow that
+// names no option stays narrow.
+func grantOptions(mode string, window time.Duration, wide wideScope) []ApprovalOption {
+	var options, wider []ApprovalOption
 	switch mode {
 	case "session":
 		options = append(options, ApprovalOption{ID: grantSession, Label: "For this session", Kind: ApprovalAllow})
+		wider = append(wider, wide.option(optionSessionWide, "For this session"))
 		fallthrough
 	case "window":
 		options = append(options, ApprovalOption{ID: grantWindow, Label: "For " + humanDuration(window), Kind: ApprovalAllow})
+		wider = append(wider, wide.option(optionWindowWide, "For "+humanDuration(window)))
 		fallthrough
 	case "request":
 		options = append(options, ApprovalOption{ID: grantOnce, Label: "Once", Kind: ApprovalAllow})
+	}
+	if wide.resource != "" {
+		options = append(options, wider...)
 	}
 	return append(options, ApprovalOption{ID: "deny", Label: "Deny", Kind: ApprovalDeny})
 }
@@ -1468,16 +1553,36 @@ func (r credentialResolver) Resolve(ctx context.Context, approval Approval, deci
 	req := AccessRequest{TaskID: approval.TaskID, ExecutionID: approval.ExecutionID, Credential: d.Credential, Operations: d.Operations, Resources: d.Resources}
 	scope := strings.Join(d.Operations, ", ") + " on " + orAll(strings.Join(d.Resources, ", "))
 	var message string
+	var settled []string
 	switch decision.Decision {
 	case ApprovalAllow:
 		window := time.Duration(d.WindowSeconds) * time.Second
-		if err := r.b.grant(ctx, req, decision.Option, window, approval.ID, decidedBy(decision), decision.Verification); err != nil {
+		kind, wide := grantKind(decision.Option)
+		var asked []string
+		if wide {
+			if d.WideResource == "" {
+				return fmt.Errorf("%s offers no wider scope", approval.ID)
+			}
+			asked = append([]string{}, d.Resources...)
+			if len(asked) == 0 {
+				asked = []string{""}
+			}
+			req.Resources = []string{d.WideResource}
+			scope = strings.Join(d.Operations, ", ") + " on " + wideWords(d.WideResource)
+		}
+		if err := r.b.grant(ctx, req, kind, window, approval.ID, decidedBy(decision), decision.Verification, asked...); err != nil {
 			return err
 		}
-		phrase := map[string]string{grantSession: "for this session", grantWindow: "for " + humanDuration(window), grantOnce: "once"}[decision.Option]
+		if wide {
+			settled = r.b.settleCovered(ctx, approval, d.Credential)
+		}
+		phrase := map[string]string{grantSession: "for this session", grantWindow: "for " + humanDuration(window), grantOnce: "once"}[kind]
 		message = fmt.Sprintf("[legato approvals] %s approved: %s with %s %s. Carry on with what needed it.", approval.ID, scope, d.Credential, phrase)
 		if d.NoWait {
 			message = fmt.Sprintf("[legato approvals] %s approved: %s with %s %s. It was refused while it waited for the operator, so run it again now.", approval.ID, scope, d.Credential, phrase)
+		}
+		if len(settled) > 0 {
+			message += fmt.Sprintf(" It also settles %s: run what they were for again.", strings.Join(settled, ", "))
 		}
 	default:
 		r.b.audit(ctx, approval.TaskID, approval.ExecutionID, store.CredentialAuditEntry{Event: "deny", Credential: d.Credential, Operation: strings.Join(d.Operations, ","), Resource: strings.Join(d.Resources, " "), ApprovalID: approval.ID, DecidedBy: decidedBy(decision), Verification: decision.Verification, Detail: clip(decision.Feedback, 500)})
@@ -1486,12 +1591,60 @@ func (r credentialResolver) Resolve(ctx context.Context, approval Approval, deci
 	}
 	// A decision made while the requester still waited reached it directly;
 	// a requester that did not wait hears every decision.
-	if r.b.messenger != nil && (d.NoWait || r.b.now().Sub(parseApprovalTime(approval.CreatedAt)) >= r.b.wait) {
+	if r.b.messenger != nil && (d.NoWait || len(settled) > 0 || r.b.now().Sub(parseApprovalTime(approval.CreatedAt)) >= r.b.wait) {
 		if err := r.b.messenger.QueueMessage(ctx, approval.TaskID, message); err != nil {
 			log.Printf("credentials: telling %s of %s: %v", approval.TaskID, approval.ID, err)
 		}
 	}
 	return nil
+}
+
+// wideWords says a wide grant's resource scope in words.
+func wideWords(resource string) string {
+	if resource == "**" {
+		return "any resource"
+	}
+	return "any resource within " + resource
+}
+
+// settleCovered withdraws the other pending approvals of by's execution for
+// the credential name that its live grants now cover (after by's wide
+// grant), so one approval answers every request it covers. A request that
+// still waits goes on under the grant (Request). It returns the withdrawn
+// approvals whose requesters no longer wait, which the agent must be told of.
+func (b *CredentialBroker) settleCovered(ctx context.Context, by Approval, name string) []string {
+	c, ok := b.lookup(ctx, name)
+	if !ok {
+		return nil
+	}
+	pending, err := b.approvals.List(ctx, store.ApprovalFilter{Status: store.ApprovalPending, ExecutionID: by.ExecutionID, Source: ApprovalSourceCredential})
+	if err != nil {
+		log.Printf("credentials: the approvals %s also settles: %v", by.ID, err)
+		return nil
+	}
+	var told []string
+	for _, other := range pending {
+		var d credentialRequestDetails
+		if other.ID == by.ID || json.Unmarshal(other.Details, &d) != nil || d.Credential != name {
+			continue
+		}
+		ps := pairs(d.Operations, d.Resources)
+		rules := make([]*config.CredentialRule, len(ps))
+		for i, p := range ps {
+			rules[i] = b.selectRule(ctx, c, p, nil)
+		}
+		if !b.covered(ctx, by.ExecutionID, name, ps, rules) {
+			continue
+		}
+		if err := b.approvals.Withdraw(ctx, ApprovalSourceCredential, other.SourceKey, "covered by "+by.ID); err != nil {
+			log.Printf("credentials: withdrawing %s, which %s covers: %v", other.ID, by.ID, err)
+			continue
+		}
+		if d.NoWait || b.now().Sub(parseApprovalTime(other.CreatedAt)) >= b.wait {
+			told = append(told, other.ID)
+		}
+	}
+	return told
 }
 
 func parseApprovalTime(s string) time.Time {
@@ -1507,7 +1660,8 @@ func grantPhrase(approval *Approval) string {
 	if approval.Decision == nil {
 		return ""
 	}
-	switch approval.Decision.Option {
+	kind, _ := grantKind(approval.Decision.Option)
+	switch kind {
 	case grantSession:
 		return "this session"
 	case grantWindow:
@@ -1602,6 +1756,9 @@ type GrantInfo struct {
 	ExpiresAt   *string  `json:"expires_at,omitempty"`
 	ApprovalID  string   `json:"approval_id,omitempty"`
 	CreatedAt   string   `json:"created_at"`
+	// Broader: a resource is a pattern, so the grant covers every resource
+	// within it, not one.
+	Broader bool `json:"broader,omitempty"`
 }
 
 // Grants lists every live grant.
@@ -1618,6 +1775,9 @@ func (b *CredentialBroker) Grants(ctx context.Context) ([]GrantInfo, error) {
 			UsesLeft: g.UsesLeft, ExpiresAt: g.ExpiresAt, ApprovalID: g.ApprovalID, CreatedAt: g.CreatedAt, Operations: []string{}, Resources: []string{}}
 		_ = json.Unmarshal([]byte(g.OperationsJSON), &info.Operations)
 		_ = json.Unmarshal([]byte(g.ResourcesJSON), &info.Resources)
+		for _, resource := range info.Resources {
+			info.Broader = info.Broader || credential.IsPattern(resource)
+		}
 		title, known := titles[g.TaskID]
 		if !known {
 			if task, err := b.db.GetTask(ctx, g.TaskID); err == nil {
