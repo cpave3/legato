@@ -1,7 +1,7 @@
 import { Button } from "../ui/Button"
 import { Link } from "react-router-dom"
 import { LoadingState } from "../ui/LoadingState"
-import { grantLasts, type CredentialGrant } from "../../lib/credentials"
+import { grantCovers, grantLasts, type CredentialGrant } from "../../lib/credentials"
 import { useStandingGrants } from "./useStandingGrants"
 
 // StandingGrants lists what the operator allowed and an agent may still do
@@ -38,7 +38,7 @@ function GrantRow({ grant, ending, onRevoke }: { grant: CredentialGrant; ending:
       </span>
       <span className="min-w-0 flex-1 break-all font-lw-mono text-body-dense">
         {grant.credential}: {grant.operations.join(", ")}
-        {grant.resources.length > 0 && <span className="text-lw-text-2"> on {grant.resources.join(", ")}</span>}
+        <span className="text-lw-text-2">{grantCovers(grant)}</span>
       </span>
       <span className="rounded bg-lw-accent/15 px-1.5 py-0.5 text-xs font-medium text-lw-accent">{grantLasts(grant)}</span>
       <Button variant="danger-outline" size="sm" disabled={ending} onClick={onRevoke}>Revoke</Button>

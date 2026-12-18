@@ -8,7 +8,7 @@ import { SectionLabel } from "./ui/SectionLabel"
 import { KeyRound } from "lucide-react"
 import { couldNot } from "../lib/couldNot"
 import { InlineNotice } from "./ui/InlineNotice"
-import { endCredentialGrant, grantLasts, listCredentialAudit, listCredentialGrants, listCredentials, type Credential, type CredentialAuditEntry, type CredentialGrant } from "../lib/credentials"
+import { endCredentialGrant, grantCovers, grantLasts, listCredentialAudit, listCredentialGrants, listCredentials, type Credential, type CredentialAuditEntry, type CredentialGrant } from "../lib/credentials"
 
 // CredentialsSettings shows the credentials Legato holds for agents (named
 // in config.yaml), what each agent session may do with them now, and the
@@ -86,7 +86,7 @@ export function CredentialsSettings({ baseUrl, editors }: { baseUrl: string; edi
                 <li key={g.id} className="flex items-center gap-2 px-3 py-2 text-xs">
                   <span className="min-w-0 flex-1">
                     <span className="text-lw-text">{g.credential}</span>
-                    <span className="text-lw-text-2">: {g.operations.join(", ")}{g.resources.length > 0 ? " on " + g.resources.join(", ") : ""}, for {g.task_id}</span>
+                    <span className="text-lw-text-2">: {g.operations.join(", ")}{grantCovers(g)}, for {g.task_id}</span>
                     <span className="block text-lw-text-2">{grantLasts(g)}</span>
                   </span>
                   <Button variant="danger-outline" size="sm" aria-label={`End grant of ${g.credential} for ${g.task_id}`} onClick={() => void end(g.id)}>End</Button>
