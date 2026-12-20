@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -72,6 +73,83 @@ func codexSessionArgs(args []string) []string {
 // the session's app server instead of starting a private one.
 func codexAttachArgs(serverURL string, args []string) []string {
 	return append([]string{"--remote", serverURL, "--remote-auth-token-env", codexRemoteTokenEnv}, args...)
+}
+
+// codexResumes says whether a Codex command line resumes a saved thread:
+// its first argument that is not an option is the resume subcommand, which
+// is where CodexAdapter.LaunchCommand writes it.
+func codexResumes(args []string) bool {
+	for index := 0; index < len(args); index++ {
+		switch arg := args[index]; {
+		case arg == "-c" || arg == "--config" || arg == "--enable" || arg == "--disable":
+			index++
+		case strings.HasPrefix(arg, "-"):
+		default:
+			return arg == "resume"
+		}
+	}
+	return false
+}
+
+// codexPermissionKeys are the configuration keys Codex counts as a
+// permission choice (its ResumePermissions, checked against 0.179.0), alone
+// or as the head of a dotted path.
+var codexPermissionKeys = []string{"approval_policy", "approvals_reviewer", "default_permissions", "sandbox_mode", "sandbox_workspace_write", "permissions", "network"}
+
+// codexPermissionFlags are Codex's permission options, with whether each
+// takes a value.
+var codexPermissionFlags = map[string]bool{
+	"-s": true, "--sandbox": true, "-a": true, "--ask-for-approval": true,
+	"--approve-for-me": false, "--dangerously-bypass-approvals-and-sandbox": false,
+}
+
+// codexPermissionKey is the key of a -c override when it is a permission
+// choice, else "".
+func codexPermissionKey(override string) string {
+	key, _, _ := strings.Cut(override, "=")
+	key = strings.TrimSpace(key)
+	head, _, _ := strings.Cut(key, ".")
+	if slices.Contains(codexPermissionKeys, head) {
+		return key
+	}
+	return ""
+}
+
+// codexTerminalArgs is the command line of a terminal UI that attaches to
+// the session's app server, and what it leaves out of args. Since 0.179,
+// Codex ends a terminal that resumes a thread on a remote server with a
+// permission choice of its own ("Permission overrides are not supported when
+// resuming a remote task"): the thread keeps the permissions it was saved
+// with. So a resume carries none; the app server still gets the -c ones
+// (codexServerArgs), for a thread opened later. A new thread takes them.
+func codexTerminalArgs(args []string) (terminal, left []string) {
+	if !codexResumes(args) {
+		return args, nil
+	}
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
+		name, _, joined := strings.Cut(arg, "=")
+		takesValue, isFlag := codexPermissionFlags[name]
+		switch {
+		case (arg == "-c" || arg == "--config") && index+1 < len(args):
+			if key := codexPermissionKey(args[index+1]); key != "" {
+				left = append(left, key)
+			} else {
+				terminal = append(terminal, arg, args[index+1])
+			}
+			index++
+		case strings.HasPrefix(arg, "--config=") && codexPermissionKey(strings.TrimPrefix(arg, "--config=")) != "":
+			left = append(left, codexPermissionKey(strings.TrimPrefix(arg, "--config=")))
+		case isFlag:
+			left = append(left, name)
+			if takesValue && !joined {
+				index++
+			}
+		default:
+			terminal = append(terminal, arg)
+		}
+	}
+	return terminal, left
 }
 
 // codexCanBeBridged reads `codex --help` for what the bridge depends on: an
@@ -171,8 +249,12 @@ func runAgentCodexContract(args []string) int {
 			return plain("its bridge exited (see " + logPath + ")")
 		}
 		env := append(os.Environ(), codexRemoteTokenEnv+"="+said.Token)
+		terminalArgs, left := codexTerminalArgs(codexArgs)
+		if len(left) > 0 {
+			fmt.Fprintf(os.Stderr, "legato: Codex takes no permission overrides when it resumes on the bridge's app server, so these were left out: %s. The conversation keeps the permissions it was saved with.\n", strings.Join(left, ", "))
+		}
 		// From here the bridge's parent is Codex itself: it ends when Codex does.
-		return execReplacing(command, codexBin, append([]string{"codex"}, codexAttachArgs(said.URL, codexArgs)...), env)
+		return execReplacing(command, codexBin, append([]string{"codex"}, codexAttachArgs(said.URL, terminalArgs)...), env)
 	case <-time.After(codexBridgeReadyTimeout):
 		_ = bridge.Process.Kill()
 		return plain("its bridge was not ready in time (see " + logPath + ")")
