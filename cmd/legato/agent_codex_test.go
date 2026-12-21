@@ -2,6 +2,7 @@ package main
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -65,14 +66,88 @@ func TestRemoteTerminalResumesTheExactSavedThread(t *testing.T) {
 	t.Parallel()
 	_, args := splitCodexLaunch([]string{"--", "resume", "saved-thread", "--model", "selected-model", "-c", "sandbox_mode=workspace-write"})
 	args = codexSessionArgs(args)
-	got := codexAttachArgs("ws://127.0.0.1:41875", args)
-	want := []string{"--remote", "ws://127.0.0.1:41875", "--remote-auth-token-env", "LEGATO_CODEX_REMOTE_TOKEN", "-c", "check_for_update_on_startup=false", "resume", "saved-thread", "--model", "selected-model", "-c", "sandbox_mode=workspace-write"}
+	terminal, _ := codexTerminalArgs(args)
+	got := codexAttachArgs("ws://127.0.0.1:41875", terminal)
+	want := []string{"--remote", "ws://127.0.0.1:41875", "--remote-auth-token-env", "LEGATO_CODEX_REMOTE_TOKEN", "-c", "check_for_update_on_startup=false", "resume", "saved-thread", "--model", "selected-model"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("resume terminal args = %q, want %q", got, want)
 	}
 	serverArgs := codexServerArgs(args)
 	if !reflect.DeepEqual(serverArgs, []string{"-c", "check_for_update_on_startup=false", "-c", "sandbox_mode=workspace-write"}) {
 		t.Fatalf("resume leaked terminal arguments to app-server: %q", serverArgs)
+	}
+}
+
+func TestARemoteResumeCarriesNoPermissionOverrides(t *testing.T) {
+	t.Parallel()
+	// Codex 0.179 ends a terminal that resumes on a remote app server with a
+	// permission choice on its command line: "Permission overrides are not
+	// supported when resuming a remote task." The thread keeps the
+	// permissions it was saved with.
+	args := codexSessionArgs([]string{
+		"resume", "saved-thread",
+		"-c", `mcp_servers.legato.command="/usr/bin/legato"`,
+		"-c", `approval_policy="never"`,
+		"-c", `sandbox_mode="danger-full-access"`,
+		"--config", "sandbox_workspace_write.network_access=true",
+		"--config=approvals_reviewer=user",
+		"-c", "default_permissions=:workspace",
+		"-c", "permissions.mine.filesystem.read=[]",
+		"-c", `model_reasoning_summary="detailed"`,
+		"--dangerously-bypass-approvals-and-sandbox",
+		"--approve-for-me",
+		"-s", "read-only",
+		"--sandbox=workspace-write",
+		"-a", "never",
+		"--ask-for-approval", "on-request",
+		"--model", "gpt-6-sol",
+		"--search",
+	})
+
+	terminal, left := codexTerminalArgs(args)
+
+	want := []string{
+		"-c", "check_for_update_on_startup=false",
+		"resume", "saved-thread",
+		"-c", `mcp_servers.legato.command="/usr/bin/legato"`,
+		"-c", `model_reasoning_summary="detailed"`,
+		"--model", "gpt-6-sol",
+		"--search",
+	}
+	if !reflect.DeepEqual(terminal, want) {
+		t.Fatalf("terminal args = %q\nwant          %q", terminal, want)
+	}
+	wantLeft := []string{
+		"approval_policy", "sandbox_mode", "sandbox_workspace_write.network_access", "approvals_reviewer",
+		"default_permissions", "permissions.mine.filesystem.read",
+		"--dangerously-bypass-approvals-and-sandbox", "--approve-for-me", "-s", "--sandbox", "-a", "--ask-for-approval",
+	}
+	if !reflect.DeepEqual(left, wantLeft) {
+		t.Fatalf("left out = %q\nwant       %q", left, wantLeft)
+	}
+	// The app server still has the configuration: a thread opened later in
+	// the terminal (/new) starts with it.
+	server := codexServerArgs(args)
+	for _, override := range []string{`approval_policy="never"`, `sandbox_mode="danger-full-access"`} {
+		if !slices.Contains(server, override) {
+			t.Fatalf("the app server lost %s: %q", override, server)
+		}
+	}
+}
+
+func TestANewRemoteSessionKeepsItsPermissionOverrides(t *testing.T) {
+	t.Parallel()
+	// Codex takes them when the terminal opens a new thread, and an
+	// unattended agent's first launch depends on them.
+	args := codexSessionArgs([]string{"-c", `approval_policy="never"`, "-c", `sandbox_mode="danger-full-access"`, "--dangerously-bypass-approvals-and-sandbox"})
+	terminal, left := codexTerminalArgs(args)
+	if !reflect.DeepEqual(terminal, args) || len(left) != 0 {
+		t.Fatalf("terminal args = %q, left out %q", terminal, left)
+	}
+	// A key that only starts like a permission key is not one.
+	args = []string{"resume", "saved-thread", "-c", "sandbox_mode_note=1", "-c", "permissionsx.a=1"}
+	if terminal, left = codexTerminalArgs(args); !reflect.DeepEqual(terminal, args) || len(left) != 0 {
+		t.Fatalf("terminal args = %q, left out %q", terminal, left)
 	}
 }
 

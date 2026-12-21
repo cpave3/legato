@@ -97,13 +97,7 @@ Codex sends a summary of its reasoning only when you ask for one. Without it, th
 model_reasoning_summary = "detailed"   # or "concise"
 ```
 
-Or only for the sessions Legato starts:
-
-```yaml
-adapters:
-  codex:
-    launch_args: ["-c", "model_reasoning_summary=\"detailed\""]
-```
+Set it there and not in `launch_args`: Codex 0.179 warns at each start that `-c` is deprecated for this setting.
 
 ### Turn the panel off
 
@@ -125,6 +119,10 @@ Type `/compact` in the panel. Legato starts Codex's own compaction (`thread/comp
 
 Legato saves the Codex conversation ID and folder of each task's agent. When you start an agent on a task that has a saved conversation, the web dialog and the TUI offer to resume it or start a new one. Resume starts `codex resume <id>` in the saved folder, and does not send the launch prompt again.
 
+A resumed conversation keeps the permissions it was saved with. From version 0.179, Codex refuses to resume a conversation in the panel when its command line changes permissions, and ends with `Permission overrides are not supported when resuming a remote task`. So when Legato resumes, it leaves out permission arguments from `launch_args`, a tier, or its own settings for an unattended agent: `--dangerously-bypass-approvals-and-sandbox`, `--sandbox`, `--ask-for-approval`, `--approve-for-me`, and `-c` for `approval_policy`, `sandbox_mode` and the other permission settings. The terminal says which it left out. To change the permissions of a saved conversation, use `/permissions` in its terminal, or start a new conversation. Permissions set in a `config.toml` of Codex do not stop a resume.
+
+If a resume still ends with that message on a newer Codex, start a new conversation.
+
 If the transcript is gone, Codex says so in the terminal. Legato does not start a fresh conversation in its place: start a new session yourself.
 
 **Reload agent** in the web UI, or `R` in the TUI's agents view, stops an agent and starts it again with the same folder and resources, resuming its conversation.
@@ -141,7 +139,7 @@ Not yet: Codex agents get no [managed hooks](/legato/agent-tools/managed-hooks/)
 
 ## Limits
 
-- The app-server interface of Codex is experimental and changes between releases. Legato was checked against Codex 0.157.1.
+- The app-server interface of Codex is experimental and changes between releases. Legato was checked against Codex 0.157.1, and resuming a conversation against 0.179.0.
 - A model or effort chosen in the panel applies from the next turn Legato starts, not at once.
 - The panel does not show subagent conversations.
 - Requests for wider permissions and MCP servers' questions are answered in the terminal.
