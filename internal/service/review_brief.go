@@ -119,9 +119,12 @@ const (
 	BriefSourcePathRule = "path_rule"
 	BriefSourceTest     = "test"
 	BriefSourceDiff     = "diff"
+	// BriefSourceRequirements is a pass's word that the task's
+	// requirements changed, or could not be read (LEG-1119).
+	BriefSourceRequirements = "requirements"
 )
 
-var briefSourceTypes = []string{BriefSourceFinding, BriefSourceTriage, BriefSourcePlan, BriefSourcePathRule, BriefSourceTest, BriefSourceDiff}
+var briefSourceTypes = []string{BriefSourceFinding, BriefSourceTriage, BriefSourcePlan, BriefSourcePathRule, BriefSourceTest, BriefSourceDiff, BriefSourceRequirements}
 
 // BriefSource is what a brief item came from: a finding's ID, a triage open
 // question, a plan line, a path rule, a test file, or the changed file.
