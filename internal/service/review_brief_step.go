@@ -244,6 +244,11 @@ func (c *ReviewRunCaller) briefInputs(ctx context.Context, rec *store.ReviewLoop
 	if in.Items, err = db.ListReviewLoopItems(ctx, rec.ID); err != nil {
 		note("the author's answers", err)
 	}
+	if passes, err := db.ListReviewLoopPasses(ctx, rec.ID); err != nil {
+		note("the loop's passes", err)
+	} else {
+		in.Requirements = briefRequirements(passes)
+	}
 	if card := briefCard(rec, layers); card != "" {
 		if in.Task, err = db.GetTask(ctx, card); err != nil {
 			note("the task", err)

@@ -50,6 +50,20 @@ A review runs at most `review_passes.max_passes` passes per approval window (3 b
 
 A finding is blocking only when it must be fixed before the change merges, and the reviewer can say how it fails: what happens, and what goes wrong. Legato posts that with the finding. Blocking is a bug ordinary use reaches or an agent can trigger, data lost or corrupted, a security or sandbox boundary an agent can cross, the task not done, or the build or tests broken. A problem you would meet only by choosing a setting on purpose, hardening beyond the task, a race with no realistic order of events, and style are nits.
 
+### What the reviewer checks against
+
+Each pass judges the pull requests against the task as it is **now**, not as it was when the work started. Before every pass, Legato reads the task's requirements again from where they live:
+
+- **A Jira card**: the issue's summary and description, through the Jira connection. Acceptance criteria are read from the description; a separate acceptance-criteria field is not read.
+- **A Burnlite card**: the task's name, Description, Plan and Checklist items. Ticking a Checklist item off is not a change.
+- **A Legato task**: the card's title and description, read again.
+
+The card's own Legato details are part of the requirements in every case. Notes on the task are not: they are mostly what agents and workflows wrote. When the ticket changed, the card takes the new version, so the board and later passes see it too.
+
+Legato compares what it read with the version the author was given: on the first pass, the task as the workflow run took it when it started (or the card's copy, for a review with no such run); on a later pass, the version the last pass used. When they differ, the reviewer gets the diff, and each changed requirement the pull requests do not meet is a blocking finding that cites the change (on a later pass, a critical one, since it may be on lines that did not change). The pass's review on GitHub says "Requirements: the ticket changed since …", and the [review brief](#the-review-brief) lists the change for you. The author fixes or answers these findings like any other. Legato does not re-plan the work: you and the author decide.
+
+If Legato cannot read the ticket (Jira is down, the connection was refused), the pass still runs, on the card's copy, the last version Legato knew, and its review says so. A worker reviewing a handed-off task has no connection to the main's Jira or Burnlite: it uses the copy the main handed off, and only the reviewer is told. When nothing changed, the review is as it would be without this check.
+
 ### Comments and checks
 
 The review is not only the reviewer's. While the task is away, the worker polls its pull requests:

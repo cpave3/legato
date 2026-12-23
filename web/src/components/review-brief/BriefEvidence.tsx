@@ -10,7 +10,7 @@ import type { ReviewBriefAnchor, ReviewBriefItem } from "../../lib/review"
 const excerptCap = 12
 
 const sourceWord: Record<string, string> = {
-  diff: "From the diff", finding: "Finding", triage: "Triage", plan: "Plan", path_rule: "Path rule", test: "Test", check: "Check",
+  diff: "From the diff", finding: "Finding", triage: "Triage", plan: "Plan", path_rule: "Path rule", test: "Test", requirements: "Requirements", check: "Check",
 }
 
 function sourceLabel(source: ReviewBriefItem["source"]): string {

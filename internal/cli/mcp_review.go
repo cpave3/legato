@@ -106,7 +106,7 @@ func (m *mcpTools) shadowReviewerSession() bool {
 }
 
 type briefSourceInput struct {
-	Type string `json:"type" jsonschema:"finding, triage, plan, path_rule, test or diff"`
+	Type string `json:"type" jsonschema:"finding, triage, plan, path_rule, test, diff or requirements"`
 	Ref  string `json:"ref,omitempty" jsonschema:"the finding's ID, the open question, the plan line, the path rule's label, the test file or the changed file"`
 	Text string `json:"text,omitempty" jsonschema:"the source's own words, when they help"`
 }

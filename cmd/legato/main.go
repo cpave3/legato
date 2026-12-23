@@ -899,7 +899,7 @@ func runServeCmd(args []string) int {
 	defer wireAgentUI(srv, cfg, db, bus)()
 	wireWorkStages(srv, db, bus)
 	wireSessionHistory(srv, cfg, db, agentSvc, boardSvc, serveReeve)
-	serveIntegrations := integrationDeps{cfg: cfg, db: db, bus: bus, agents: agentSvc, board: boardSvc, approvals: approvalsRT, repos: repos, workflows: workflowSvc, reviewPrompt: serveReviewPrompt, prs: prSvc}
+	serveIntegrations := integrationDeps{cfg: cfg, db: db, bus: bus, agents: agentSvc, board: boardSvc, approvals: approvalsRT, repos: repos, workflows: workflowSvc, reviewPrompt: serveReviewPrompt, prs: prSvc, sync: syncSvc}
 	serveIntegrations.engine = startReviewEngine(serveIntegrations)
 	defer serveIntegrations.engine.stop()
 	defer wireIntegrations(srv, serveIntegrations)()
@@ -1232,7 +1232,7 @@ func runTUI() int {
 	defer stopPure()
 	// The review-pass engine, whether or not this TUI serves the web UI: it
 	// ticks while the TUI serves the broker (spec LEG-559 D9).
-	tuiReviewEngine := startReviewEngine(integrationDeps{cfg: cfg, db: db, bus: bus, agents: agentSvc, board: boardSvc, approvals: approvalsRT, repos: repos, workflows: tuiWorkflowSvc, reviewPrompt: reviewPrompt, prs: prSvc})
+	tuiReviewEngine := startReviewEngine(integrationDeps{cfg: cfg, db: db, bus: bus, agents: agentSvc, board: boardSvc, approvals: approvalsRT, repos: repos, workflows: tuiWorkflowSvc, reviewPrompt: reviewPrompt, prs: prSvc, sync: syncSvc})
 	defer tuiReviewEngine.stop()
 
 	// Auto-start web server if configured and port is free.

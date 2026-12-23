@@ -35,6 +35,7 @@ type mockProvider struct {
 	doTransEvents chan doTransCall
 	downloads     map[string]string
 	downloadCalls []string
+	getErr        error
 }
 
 type doTransCall struct {
@@ -54,6 +55,9 @@ func (m *mockProvider) Search(_ context.Context, query string) ([]RemoteTicket, 
 }
 
 func (m *mockProvider) GetTicket(_ context.Context, id string) (*RemoteTicket, error) {
+	if m.getErr != nil {
+		return nil, m.getErr
+	}
 	for _, t := range m.tickets {
 		if t.ID == id {
 			return &t, nil
