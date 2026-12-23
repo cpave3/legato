@@ -175,7 +175,13 @@ func (s *ReviewPassService) passRequirements(ctx context.Context, l ReviewLoop, 
 	}
 	r := &ReviewRequirements{TaskID: card.ID, Source: provider, Key: cardKey(card), Title: now.Title,
 		Text: taskDescriptionMD(now.Provider, now.RemoteDescriptionMD, now.DescriptionMD), Unread: unread, NoSource: noSource}
-	givenTitle, givenText, since, ok := s.givenRequirements(ctx, l.TaskID, pass, card.ID, run)
+	// The version the author was given: the newest earlier pass's, else
+	// the run's task snapshot, else the card's copy before the refresh.
+	givenTitle, givenText, since, ok := s.lastPassRequirements(ctx, l.TaskID, pass, card.ID)
+	if !ok && run != nil {
+		givenTitle, givenText, ok = s.runTaskSnapshot(ctx, run.RunID, card.ID)
+		since = "the build started"
+	}
 	if !ok {
 		givenTitle, givenText, since = before.Title, taskDescriptionMD(before.Provider, before.RemoteDescriptionMD, before.DescriptionMD), "the build started"
 	}
@@ -192,11 +198,10 @@ func (s *ReviewPassService) readTicket(ctx context.Context, taskID string, save 
 	return s.opts.Tickets.RefreshTicket(ctx, taskID, save)
 }
 
-// givenRequirements is the version of card's requirements the author was
-// given, and what to call it: the newest earlier pass's of the loop's
-// task, else the task the loop's workflow run (or the run that called it)
-// took when it was made. ok is false when neither is known.
-func (s *ReviewPassService) givenRequirements(ctx context.Context, taskID string, pass int, card string, run *reviewRun) (title, text, since string, ok bool) {
+// lastPassRequirements are the requirements of card the newest pass of
+// the loop's task before pass used, and what to call them ("pass N"); ok
+// is false when no earlier pass recorded them.
+func (s *ReviewPassService) lastPassRequirements(ctx context.Context, taskID string, pass int, card string) (title, text, since string, ok bool) {
 	for p := pass - 1; p >= 1; p-- {
 		rec, err := s.db.GetHandoffReviewPass(ctx, taskID, p)
 		if err != nil {
@@ -205,12 +210,6 @@ func (s *ReviewPassService) givenRequirements(ctx context.Context, taskID string
 		if used := passRequirementsOf(*rec); used != nil && used.TaskID == card {
 			return used.Title, used.Text, fmt.Sprintf("pass %d", p), true
 		}
-	}
-	if run == nil || run.RunID == "" {
-		return "", "", "", false
-	}
-	if title, text, found := s.runTaskSnapshot(ctx, run.RunID, card); found {
-		return title, text, "the build started", true
 	}
 	return "", "", "", false
 }

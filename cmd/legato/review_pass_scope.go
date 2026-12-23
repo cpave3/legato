@@ -49,9 +49,7 @@ var newReviewScopePreviewer = func(cfg *config.Config, db *store.Store) (reviewS
 	opts.Overlay = func() bool { return overlay }
 	// The preview reads the card's ticket as the pass would, saving
 	// nothing (LEG-1119).
-	if refresher, ok := newTicketSync(cfg, db, events.New(), nil).(service.TicketRefresher); ok {
-		opts.Tickets = refresher
-	}
+	opts.Tickets = ticketRefresher(newTicketSync(cfg, db, events.New(), nil))
 	engine := service.NewReviewPassService(db, opts)
 	service.NewReviewRunCaller(engine, service.ReviewRunOptions{GitHub: github, Clones: service.ReviewRunRepositories{Repos: repos, Checkout: checkout}})
 	service.NewHandoffReviewCaller(engine, service.HandoffReviewCallerOptions{FetchPR: repos.PullHead})
