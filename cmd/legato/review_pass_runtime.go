@@ -126,6 +126,10 @@ func startReviewEngine(deps integrationDeps) *reviewEngine {
 	if prober, ok := deps.agents.(service.CheckoutOverlayProber); ok {
 		opts.Overlay = prober.CheckoutOverlayAvailable
 	}
+	// Each pass reads its card's ticket from its source first (LEG-1119).
+	if refresher, ok := deps.sync.(service.TicketRefresher); ok {
+		opts.Tickets = refresher
+	}
 	reviews := service.NewReviewPassService(deps.db, opts)
 	engine.reviews = reviews
 	engine.runs = attachReviewRuns(deps, reviews)
