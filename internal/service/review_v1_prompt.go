@@ -78,19 +78,25 @@ func v1PullRequests(in ReviewPromptInput) string {
 
 // v1Task gives the task: a run's card when it has one (a run's loop is
 // kept on the run's own task, whose description says only which run it
-// is: the card is the work), else the loop's own task.
+// is: the card is the work), else the loop's own task. Its title and text
+// are the requirements the pass read (LEG-1119), with what changed since
+// the author was given them; a pass from before reads the card's copy.
 func v1Task(in ReviewPromptInput) string {
 	var b strings.Builder
 	b.WriteString("## The task\n\n")
 	title, description := "", ""
 	if in.Task != nil {
-		title, description = in.Task.Title, in.Task.DescriptionMD
+		title, description = in.Task.Title, taskDescriptionMD(in.Task.Provider, in.Task.RemoteDescriptionMD, in.Task.DescriptionMD)
 	}
 	if in.Card != nil {
 		fmt.Fprintf(&b, "Card %s, reviewed by workflow run %s (its task %s, %s).\n\n", cardKey(in.Card), in.Run, in.Loop.TaskID, title)
-		title, description = in.Card.Title, in.Card.DescriptionMD
+		title, description = in.Card.Title, taskDescriptionMD(in.Card.Provider, in.Card.RemoteDescriptionMD, in.Card.DescriptionMD)
+	}
+	if in.Requirements != nil {
+		title, description = in.Requirements.Title, in.Requirements.Text
 	}
 	b.WriteString("<task-details>\n" + fenced("# "+title+"\n\n"+strings.TrimSpace(description), "task-details") + "\n</task-details>\n\n")
+	requirementsBrief(&b, in)
 	return b.String()
 }
 

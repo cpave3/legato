@@ -518,6 +518,10 @@ type ReviewPromptInput struct {
 	// for a handoff's loop or a run's with no card.
 	Card *store.Task
 	Run  string
+	// Requirements are the task's requirements as the pass read them at
+	// its start (LEG-1119), which the task section gives in the card's
+	// place; nil for a pass that read none (the card's copy is given).
+	Requirements *ReviewRequirements
 	// Subject is what the loop reviews, in its caller's words.
 	Subject string
 	// Overlay says the reviewer's checkout takes writes it throws away;

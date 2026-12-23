@@ -35,6 +35,10 @@ type passStart struct {
 	// Record is the pass's row, not written: its baseline, configuration
 	// fingerprint and manifest set.
 	Record store.HandoffReviewPass
+	// Requirements are the task's requirements read at the start
+	// (LEG-1119), recorded in the manifest and given to the brief; nil for
+	// a loop with no task.
+	Requirements *ReviewRequirements
 }
 
 // passStartError is a start the loop cannot make: startPass makes the
@@ -93,6 +97,10 @@ func (s *ReviewPassService) decidePassStart(ctx context.Context, l ReviewLoop, l
 	if st.ReadFirst = baselineReadsFingerprints(st.Preset); st.ReadFirst {
 		st.Fingerprints, st.Fingerprinted = s.pinFingerprints(ctx, l, dir, st.Pass, st.Layers)
 	}
+	// The requirements are read from their source now, before each pass:
+	// a real start saves a changed ticket to the card, the preview (which
+	// pins nothing) only reads it.
+	st.Requirements = s.passRequirements(ctx, l, st.Pass, pin != nil)
 	baseline, err := s.decideBaseline(ctx, st.Preset, st.Input, st.Fingerprints)
 	if err != nil {
 		return passStart{}, startRefusal("Legato could not start the review pass: ", err)
@@ -123,6 +131,7 @@ func (s *ReviewPassService) decideStages(ctx context.Context, l ReviewLoop, st p
 		return passStart{}, startRefusal("Legato could not read the baseline pass's review parts: ", err)
 	}
 	st.Manifest = s.startManifest(ctx, st.Preset, l.TaskID, skip, st.Plan)
+	st.Manifest.Requirements = st.Requirements
 	if st.Record.Manifest, err = encodeManifest(st.Manifest); err != nil {
 		return passStart{}, err
 	}
@@ -143,5 +152,6 @@ func (s *ReviewPassService) startBrief(ctx context.Context, l ReviewLoop, st pas
 		in.Group = st.Plan.Groups[0]
 	}
 	in.Files = st.Plan.Files
+	in.Requirements = st.Requirements
 	return joinReviewPromptSections(ctx, st.Preset, in)
 }

@@ -242,6 +242,10 @@ type ReviewPassOptions struct {
 	// passes that ride along with it (review_shadow_start.go, LEG-1091);
 	// nil rides none.
 	Shadows ReviewPassShadows
+	// Tickets reads a card's ticket from its source when a pass starts
+	// (the sync service, LEG-1119); nil reads none, and a ticket's card
+	// copy is used, said so.
+	Tickets TicketRefresher
 }
 
 // ReviewPassService is the review-pass engine. For each review loop its
