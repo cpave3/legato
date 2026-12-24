@@ -147,7 +147,7 @@ func claudeHostOps(db *store.Store, deps BrokerDeps) map[string]BrokerOp {
 				go func(b *hostClaudeBridge) {
 					err := RunClaudeBridge(runCtx, db, ClaudeBridgeOptions{
 						TaskID: caller.TaskID, ExecutionID: caller.ExecutionID, Stdout: b, RuntimeDir: deps.ClaudeRuntimeDir, Models: deps.ClaudeModels, ShellRoot: shellRoot,
-						OnReady: b.setEndpoint,
+						OnReady: b.setEndpoint, Type: deps.TypeOperatorMessage,
 					})
 					b.mu.Lock()
 					b.err = err

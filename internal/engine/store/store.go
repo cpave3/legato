@@ -481,6 +481,7 @@ var agentSessionMigrations = []string{
 	"175_agent_sessions_hook_gate.sql",
 	"178_agent_sessions_turn_ended.sql",
 	"20261130T130942_agent_session_progress.sql",
+	"20261224T124006_agent_held_messages.sql",
 }
 
 // prepareMigration is a migration as it runs on the database it meets: the

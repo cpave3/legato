@@ -35,10 +35,12 @@ type restartableClaude struct {
 	deps    cli.BrokerDeps
 	server  *broker.Server
 	ready   chan string
+	// lines are the commands the relay wrote for the mod, but ready.
+	lines   chan map[string]any
 	session *store.AgentSession
 }
 
-func newRestartableClaude(t *testing.T, taskID string) *restartableClaude {
+func newRestartableClaude(t *testing.T, taskID string, change ...func(*cli.BrokerDeps)) *restartableClaude {
 	t.Helper()
 	s := newTestStore(t)
 	session := seedRunningClaudeAgent(t, s, taskID)
@@ -52,6 +54,10 @@ func newRestartableClaude(t *testing.T, taskID string) *restartableClaude {
 		socket: filepath.Join(t.TempDir(), "broker.sock"),
 		deps:   cli.BrokerDeps{ClaudeRuntimeDir: t.TempDir()},
 		ready:  make(chan string, 8),
+		lines:  make(chan map[string]any, 64),
+	}
+	for _, configure := range change {
+		configure(&c.deps)
 	}
 	c.start()
 	t.Cleanup(func() {
@@ -73,6 +79,14 @@ func newRestartableClaude(t *testing.T, taskID string) *restartableClaude {
 			var command struct{ Type, URL string }
 			if json.Unmarshal(scanner.Bytes(), &command) == nil && command.Type == "ready" {
 				c.ready <- command.URL
+				continue
+			}
+			var line map[string]any
+			if json.Unmarshal(scanner.Bytes(), &line) == nil {
+				select {
+				case c.lines <- line:
+				default:
+				}
 			}
 		}
 	}()

@@ -1815,7 +1815,7 @@ func (a App) handleMacroSelected(msg overlay.MacroSelectedMsg) (tea.Model, tea.C
 	text := strings.TrimRight(msg.Macro.Keys, "\n")
 	agentSvc := a.agentSvc
 	return a, func() tea.Msg {
-		if err := agentSvc.SendMessage(context.Background(), taskID, text); err != nil {
+		if err := agentSvc.SendMessage(service.WithOperatorWords(context.Background()), taskID, text); err != nil {
 			return statusbar.ErrorMsg{Text: "macro send failed: " + err.Error()}
 		}
 		// A macro is the operator's own words: it closes what the agent

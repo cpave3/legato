@@ -326,14 +326,14 @@ func (s *Server) chimeraSendHandler() http.HandlerFunc {
 			return
 		}
 
-		endpoint, sessionID, err := s.getChimeraEndpoint(r, taskID)
+		session, err := s.nativeSession(r, taskID)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusServiceUnavailable)
 			return
 		}
 
-		client := chimera.NewClient(endpoint)
-		if err := client.PostMessage(r.Context(), sessionID, req.Content); err != nil {
+		client := chimera.NewClient(*session.ChimeraEndpoint)
+		if err := service.PostNativeMessage(operatorContext(r), client, session.AgentKind, *session.ChimeraSessionID, req.Content); err != nil {
 			if err == chimera.ErrBusy {
 				http.Error(w, `{"error":"busy"}`, http.StatusConflict)
 				return
@@ -595,11 +595,20 @@ func (s *Server) chimeraModelsHandler() http.HandlerFunc {
 // for the given task from the agent service. Returns an error if the agent
 // doesn't have a discovered Chimera endpoint.
 func (s *Server) getChimeraEndpoint(r *http.Request, taskID string) (endpoint, sessionID string, err error) {
+	session, err := s.nativeSession(r, taskID)
+	if err != nil {
+		return "", "", err
+	}
+	return *session.ChimeraEndpoint, *session.ChimeraSessionID, nil
+}
+
+// nativeSession is a task's agent session, with a native endpoint.
+func (s *Server) nativeSession(r *http.Request, taskID string) (*store.AgentSession, error) {
 	if s.agents == nil {
-		return "", "", &chimeraError{msg: "agent service not available", code: http.StatusServiceUnavailable}
+		return nil, &chimeraError{msg: "agent service not available", code: http.StatusServiceUnavailable}
 	}
 	if !s.agents.HasChimeraEndpoint(r.Context(), taskID) {
-		return "", "", &chimeraError{msg: "no chimera endpoint discovered for " + taskID, code: http.StatusNotFound}
+		return nil, &chimeraError{msg: "no chimera endpoint discovered for " + taskID, code: http.StatusNotFound}
 	}
 	// We need the raw session row. Use the store directly via the service
 	// interface — but since AgentService doesn't expose the store, we
@@ -612,12 +621,12 @@ func (s *Server) getChimeraEndpoint(r *http.Request, taskID string) (endpoint, s
 	// for the snapshot proxy we need the raw endpoint URL. Let's add a method.
 	session, err := s.agents.GetAgentSession(r.Context(), taskID)
 	if err != nil {
-		return "", "", err
+		return nil, err
 	}
 	if session.ChimeraEndpoint == nil || session.ChimeraSessionID == nil {
-		return "", "", &chimeraError{msg: "no chimera endpoint", code: http.StatusNotFound}
+		return nil, &chimeraError{msg: "no chimera endpoint", code: http.StatusNotFound}
 	}
-	return *session.ChimeraEndpoint, *session.ChimeraSessionID, nil
+	return session, nil
 }
 
 type chimeraError struct {

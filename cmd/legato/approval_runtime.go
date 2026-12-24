@@ -329,6 +329,9 @@ func (rt *approvalRuntime) reviewPasses() cli.MCPReviews {
 func hostBrokerDeps(cfg *config.Config, db *store.Store, agents service.AgentService, credentials *service.CredentialBroker, caseReplies *service.CaseReplyService, reviews func() cli.MCPReviews, upstream cli.MCPUpstream, scope cli.MCPScope, work *service.WorkEngine) cli.BrokerDeps {
 	deps := cli.BrokerDeps{Push: agentPushNotifier(cfg), OS: agentOSNotifier(cfg), ClaudeModels: cfg.Adapters["claude-code"].Models}
 	deps.ClaudeTmpDir = func(executionID string) string { return sandboxScratch(cfg).Tmp(executionID) }
+	if typer, ok := agents.(service.OperatorTyper); ok && agents != nil {
+		deps.TypeOperatorMessage = typer.TypeOperatorMessage
+	}
 	// The knowledge base is read from the live settings on every listing
 	// and call, not from cfg, so one saved while Legato runs is offered.
 	knowledge := knowledgeFor(cfg, db)

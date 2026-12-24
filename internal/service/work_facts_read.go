@@ -409,7 +409,7 @@ func (r *workFactsReader) readAgents(ctx context.Context, _ []string) error {
 		fact := WorkAgentFact{ExecutionID: s.ExecutionID, TaskID: s.TaskID, Slot: s.Slot, Kind: s.AgentKind, Status: s.Status, Activity: s.Activity,
 			Stage: s.WorkStage, StageReason: s.WorkStageReason, StageSince: storeTime(s.WorkStageSince), StartKind: s.StartKind,
 			RunID: s.WorkflowRunID, StartedAt: storeTime(s.StartedAt), ReadAt: r.now,
-			ActivityAt: storeTime(s.ActivityAt), WorkToolFact: toolFact(s),
+			ActivityAt: storeTime(s.ActivityAt), Held: s.HeldMessages, WorkToolFact: toolFact(s),
 			Glance: Glance(GlanceInput{Status: s.Status, Activity: s.Activity, NeedsItems: s.OpenItems - s.OpenDoneItems,
 				PlanPending: s.PlanPending, Stage: s.WorkStage, ReeveWait: wait})}
 		f.Agents = append(f.Agents, fact)

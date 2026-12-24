@@ -388,15 +388,16 @@ func (s *Server) handleAgentMessage(client *wsClient, msg WSMessage) {
 		return
 	}
 	var err error
+	ctx := service.WithOperatorWords(context.Background())
 	if msg.Queue {
 		queuer, ok := s.agents.(service.AgentMessageQueuer)
 		if !ok {
 			sendError("agent does not support queued messages")
 			return
 		}
-		err = queuer.QueueMessage(context.Background(), msg.AgentID, msg.Content)
+		err = queuer.QueueMessage(ctx, msg.AgentID, msg.Content)
 	} else {
-		err = s.agents.SendMessage(context.Background(), msg.AgentID, msg.Content)
+		err = s.agents.SendMessage(ctx, msg.AgentID, msg.Content)
 	}
 	if err == nil {
 		service.NoteOperatorMessage(context.Background(), s.agents, msg.AgentID, msg.Content)
@@ -512,7 +513,7 @@ func (s *Server) handleSendKeys(client *wsClient, msg WSMessage) {
 	if s.agents != nil && s.agents.HasChimeraEndpoint(context.Background(), msg.AgentID) {
 		var err error
 		if strings.HasSuffix(msg.Keys, "\n") {
-			err = s.agents.SendMessage(context.Background(), msg.AgentID, strings.TrimSuffix(msg.Keys, "\n"))
+			err = s.agents.SendMessage(service.WithOperatorWords(context.Background()), msg.AgentID, strings.TrimSuffix(msg.Keys, "\n"))
 			if err == nil {
 				service.NoteOperatorMessage(context.Background(), s.agents, msg.AgentID, strings.TrimSuffix(msg.Keys, "\n"))
 			}

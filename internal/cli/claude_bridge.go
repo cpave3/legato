@@ -46,6 +46,10 @@ type ClaudeBridgeOptions struct {
 	// OnReady is told the bridge's public endpoint once the mod has been
 	// told it: the keyless /mod surface, never the control endpoint.
 	OnReady func(publicEndpoint string)
+	// Type types a message the operator wrote into the terminal of an
+	// execution's agent (BrokerDeps.TypeOperatorMessage); nil when this host
+	// cannot, and the operator's messages then wait with the others.
+	Type func(ctx context.Context, taskID, executionID, text string) error
 }
 
 // bridgeLivenessTimeout bounds the probe of an endpoint already bound to the task.
@@ -175,7 +179,10 @@ func RunClaudeBridge(ctx context.Context, s *store.Store, opts ClaudeBridgeOptio
 		Commands: trace.commands(opts.Stdout),
 		// The mod stopped reading: its Claude session is gone.
 		OnDisconnect: cancel,
-		OnTools:      reportToolCalls(runCtx, host, "claude"),
+
+		TypeOperatorMessage: typeOperatorMessage(runCtx, opts, agentSession.ExecutionID),
+		OnHeld:              recordHeld(runCtx, s, agentSession),
+		OnTools:             reportToolCalls(runCtx, host, "claude"),
 		// No hook fires for an interrupted turn: the state moves on here.
 		OnTurnEnded: func(reason string) {
 			reportCtx, stop := context.WithTimeout(context.WithoutCancel(runCtx), 10*time.Second)
@@ -240,6 +247,31 @@ func RunClaudeBridge(ctx context.Context, s *store.Store, opts ClaudeBridgeOptio
 		}
 		return fmt.Errorf("serving the bridge: %w", err)
 	}
+}
+
+// recordHeld records how many messages a stopped session holds, and tells the
+// running Legatos when that changed.
+func recordHeld(ctx context.Context, s *store.Store, session *store.AgentSession) func(int) error {
+	return func(held int) error {
+		saveCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer stop()
+		changed, err := s.SetAgentHeldMessages(saveCtx, session.ID, held)
+		if err != nil || !changed {
+			return err
+		}
+		log.Printf("agent %s: %d messages held since its session was stopped from its terminal", session.TaskID, held)
+		ipc.Broadcast(ipc.Message{Type: "agents_changed", TaskID: session.TaskID})
+		return nil
+	}
+}
+
+// typeOperatorMessage types into the terminal of the session this bridge
+// serves, nil when its host cannot.
+func typeOperatorMessage(ctx context.Context, opts ClaudeBridgeOptions, executionID string) func(string) error {
+	if opts.Type == nil {
+		return nil
+	}
+	return func(text string) error { return opts.Type(ctx, opts.TaskID, executionID, text) }
 }
 
 func nativeIdentityRecorder(ctx context.Context, host BridgeHost, taskID string, session BridgeSession, kind, storageDir string) func(string, string) error {
