@@ -188,9 +188,13 @@ func TestEveryJiraRouteIsClassified(t *testing.T) {
 		{"POST", "/rest/api/3/issue/AG-12/transitions", "transition", "x.atlassian.net/issue/AG-12"},
 		{"POST", "/rest/api/3/issue", "create", "x.atlassian.net/project/AG"},
 		{"POST", "/rest/api/3/issue/bulk", "create", "x.atlassian.net/rest/api/3/issue/bulk"},
-		{"PUT", "/rest/api/3/issue/AG-12", "write", "x.atlassian.net/rest/api/3/issue/AG-12"},
-		{"DELETE", "/rest/api/3/issue/AG-12", "write", "x.atlassian.net/rest/api/3/issue/AG-12"},
-		{"PUT", "/rest/api/3/issue/AG-12/assignee", "write", "x.atlassian.net/rest/api/3/issue/AG-12/assignee"},
+		// An issue's other writes are named as its reads are (LEG-1116).
+		{"PUT", "/rest/api/3/issue/AG-12", "write", "x.atlassian.net/issue/AG-12"},
+		{"DELETE", "/rest/api/3/issue/AG-12", "write", "x.atlassian.net/issue/AG-12"},
+		{"PUT", "/rest/api/3/issue/AG-12/assignee", "write", "x.atlassian.net/issue/AG-12"},
+		{"POST", "/rest/api/3/issue/AG-12/worklog", "write", "x.atlassian.net/issue/AG-12"},
+		{"PUT", "/rest/api/3/issue/AG-12/comment/10001", "write", "x.atlassian.net/issue/AG-12"},
+		{"PUT", "/rest/api/3/project/AG", "write", "x.atlassian.net/rest/api/3/project/AG"},
 		{"POST", "/rest/servicedeskapi/request", "write", "x.atlassian.net/rest/servicedeskapi/request"},
 	} {
 		route, _, ok := inspector.Match(tc.method, tc.path)

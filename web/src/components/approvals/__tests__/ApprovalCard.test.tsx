@@ -97,6 +97,49 @@ describe("ApprovalCard", () => {
     expect(screen.queryByText(/All of/)).toBeNull()
   })
 
+  const wideOptions = [
+    { id: "session", label: "For this session", kind: "allow" },
+    { id: "window", label: "For 30 minutes", kind: "allow" },
+    { id: "once", label: "Once", kind: "allow" },
+    { id: "session-wide", label: "For this session, any write", kind: "allow", description: "Any write with jira within acme.atlassian.net/**" },
+    { id: "window-wide", label: "For 30 minutes, any write", kind: "allow", description: "Any write with jira within acme.atlassian.net/**" },
+    { id: "deny", label: "Deny", kind: "deny" },
+  ] as Approval["options"]
+  const wideDetails = { credential: "jira", operations: ["write"], resources: ["acme.atlassian.net/issue/AG-1"], wide_resource: "acme.atlassian.net/**" }
+
+  it("grants only what a credential request asked for unless the wider scope is chosen", async () => {
+    const { card } = renderCard(approval({ source: "credential", options: wideOptions }, wideDetails))
+    const scope = within(card).getByRole("group", { name: "What the grant covers" })
+    expect(within(scope).getByRole("button", { name: "This request" }).getAttribute("aria-pressed")).toBe("true")
+    expect(within(scope).getByRole("button", { name: "Any write" }).getAttribute("aria-pressed")).toBe("false")
+    // The wide options are not listed as buttons of their own.
+    expect(within(card).queryByRole("button", { name: /any write$/ })).toBeNull()
+    expect(within(card).getByRole("button", { name: "Once" })).toBeTruthy()
+    expect(within(card).queryByText(/Any write with jira/)).toBeNull()
+    mockDecide.mockResolvedValueOnce({})
+    fireEvent.click(within(card).getByRole("button", { name: "For 30 minutes" }))
+    await waitFor(() => expect(mockDecide).toHaveBeenCalledWith("http://legato", "ap-1", { decision: "allow", option: "window" }))
+  })
+
+  it("grants a credential request's wider scope for the time chosen", async () => {
+    const { card } = renderCard(approval({ source: "credential", options: wideOptions }, wideDetails))
+    fireEvent.click(within(card).getByRole("button", { name: "Any write" }))
+    expect(within(card).getByRole("button", { name: "Any write" }).getAttribute("aria-pressed")).toBe("true")
+    expect(within(card).getByText("Any write with jira within acme.atlassian.net/**")).toBeTruthy()
+    expect(within(card).getByRole("button", { name: "For this session" }).className).toContain("bg-lw-accent")
+    // Once is one use of one resource: it has no wider form.
+    expect(within(card).queryByRole("button", { name: "Once" })).toBeNull()
+    mockDecide.mockResolvedValueOnce({})
+    fireEvent.click(within(card).getByRole("button", { name: "For 30 minutes" }))
+    await waitFor(() => expect(mockDecide).toHaveBeenCalledWith("http://legato", "ap-1", { decision: "allow", option: "window-wide" }))
+  })
+
+  it("offers no scope choice when an approval has no wider scope", () => {
+    const { card } = renderCard(approval({ source: "credential", options: wideOptions.filter((o) => !o.id.endsWith("-wide")) }, { ...wideDetails, wide_resource: undefined }))
+    expect(within(card).queryByRole("group", { name: "What the grant covers" })).toBeNull()
+    expect(within(card).getByRole("button", { name: "For this session" })).toBeTruthy()
+  })
+
   it("shows a Reeve change set without its summary or reason", () => {
     const { card } = renderCard(approval({ source: "reeve_change_set", summary: "Two calls", task_id: undefined }, { reason: "Tidy", calls: [] }))
     expect(within(card).getByText("Change set")).toBeTruthy()

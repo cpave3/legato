@@ -34,6 +34,11 @@ routes:
   - { method: GET, path: "/rest/api/3/issue/{key}/**", operation: read, resource: "issue/{key}" }
   - { method: GET, path: "/rest/api/3/**", operation: read }
   - { method: GET, path: "/rest/agile/1.0/**", operation: read }
+  # An issue's other writes (edit, delete, worklog, links, a comment's
+  # edit) are named as its reads are, so a rule or a grant can name
+  # issue/** for both.
+  - { method: "*", path: "/rest/api/3/issue/{key}", operation: write, resource: "issue/{key}" }
+  - { method: "*", path: "/rest/api/3/issue/{key}/**", operation: write, resource: "issue/{key}" }
   # Anything else changes Jira.
   - { method: "*", path: "/**", operation: write }
 policy:
