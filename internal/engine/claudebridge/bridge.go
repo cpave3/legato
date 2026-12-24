@@ -62,8 +62,9 @@ type Options struct {
 	// waits for someone to type there.
 	TypeOperatorMessage func(text string) error
 	// OnHeld is told how many messages the session holds after a stop, each
-	// time that changes, in order. It must not block for long.
-	OnHeld func(held int)
+	// time that changes, in order. It must not block for long. When it fails
+	// it is told again with the mod's next events.
+	OnHeld func(held int) error
 	// OnTools is told when the agent last called a tool, and since when a
 	// call runs, at most every 30 seconds. It must not block; nil for nobody.
 	OnTools func(toolclock.Report)
@@ -115,7 +116,7 @@ type Bridge struct {
 	shellRoot string
 
 	typeOperatorMessage func(text string) error
-	onHeld              func(held int)
+	onHeld              func(held int) error
 	// heldReported is what OnHeld was last told, -1 before the first time.
 	// Held under eventMu.
 	heldReported int
@@ -306,9 +307,7 @@ func (b *Bridge) handleModEvents(w http.ResponseWriter, r *http.Request) {
 			ended = true
 			continue
 		}
-		if event.Type == "type_message" {
-			b.typeMessage(event)
-		}
+		b.typeMessage(event)
 		b.publish(toolclock.Follow(b.tools, b.session.apply(event, b.now()), b.now()))
 		if event.Type == "turn_complete" && event.AgentID == "" {
 			if reason := runFinishReason(event.Reason); reason != "stop" {

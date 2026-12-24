@@ -939,6 +939,16 @@ const retryWaiting = async ($: EngineInterface): Promise<void> => {
   }
 }
 
+// What waited for this session when it starts, or its mod is loaded afresh.
+const takeUpWaiting = async ($: EngineInterface): Promise<void> => {
+  await loadWaiting($, await $.session.id())
+
+  if (waiting.length > 0) {
+    void retryWaiting($)
+    await saveWaiting($)
+  }
+}
+
 // Has the bridge type the operator's message into the terminal, which is what
 // ends the stop. The message box is emptied for it: a stopped turn can leave
 // its prompt there. A dialog over the box would take the message as its answer.
@@ -1355,15 +1365,7 @@ export const register: Register = on => {
       return started
     }
 
-    await $.session
-      .id()
-      .then(sessionId => loadWaiting($, sessionId))
-      .catch(report($, 'reading the waiting messages'))
-
-    if (waiting.length > 0) {
-      void retryWaiting($)
-      await saveWaiting($)
-    }
+    await takeUpWaiting($).catch(report($, 'reading the waiting messages'))
 
     const described = await describe($, true)
     transitionRun += 1

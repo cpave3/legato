@@ -49,8 +49,12 @@ func (b *Bridge) keepOperatorMessage(text string) string {
 	return id
 }
 
-// typeMessage answers the mod's type_message. The caller holds b.mu.
+// typeMessage answers the mod's type_message, and passes any other event over.
+// The caller holds b.mu.
 func (b *Bridge) typeMessage(event modEvent) {
+	if event.Type != "type_message" {
+		return
+	}
 	kept, ok := b.operatorMessages[event.ID]
 	delete(b.operatorMessages, event.ID)
 	switch {
@@ -91,8 +95,11 @@ func (b *Bridge) reportHeld() {
 	if b.onHeld == nil || !described || held == b.heldReported {
 		return
 	}
+	if err := b.onHeld(held); err != nil {
+		log.Printf("claude bridge: the held messages of %s were not recorded, trying again with its next events: %v", b.taskID, err)
+		return
+	}
 	b.heldReported = held
-	b.onHeld(held)
 }
 
 func shownHeld(texts []string) []string {

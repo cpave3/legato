@@ -21,7 +21,7 @@ func stoppedHarness(t *testing.T, typeErr error) (h *harness, typed chan string,
 		DecisionKey: "test-host-decision-key", TaskID: "task-1", Commands: commands,
 		Now:                 func() time.Time { at := <-now; now <- at; return at },
 		TypeOperatorMessage: func(text string) error { typed <- text; return typeErr },
-		OnHeld:              func(n int) { held <- n },
+		OnHeld:              func(n int) error { held <- n; return nil },
 	})
 	server := httptest.NewServer(bridge.Handler())
 	private, _ := url.Parse(server.URL)
@@ -181,5 +181,24 @@ func TestHeldMessagesAreInTheSnapshotAndReported(t *testing.T) {
 	h.mod(map[string]any{"type": "messages_held", "held": []string{}})
 	if got := heldNow(); len(got) != 0 || receive(t, held) != 0 {
 		t.Fatalf("held = %v, want none", got)
+	}
+}
+
+func TestAHeldCountThatWasNotRecordedIsReportedAgain(t *testing.T) {
+	t.Parallel()
+	var told []int
+	bridge := New(Options{TaskID: "task-1", OnHeld: func(n int) error {
+		told = append(told, n)
+		if len(told) == 1 {
+			return errors.New("the database is locked")
+		}
+		return nil
+	}})
+	bridge.session.apply(modEvent{Type: "hello"}, time.Now())
+	for range 3 {
+		bridge.reportHeld()
+	}
+	if !reflect.DeepEqual(told, []int{0, 0}) {
+		t.Fatalf("told %v, want the first again and no more", told)
 	}
 }
