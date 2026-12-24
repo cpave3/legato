@@ -43,7 +43,7 @@ export function NativeTerminalPrompt({ prompt, askedBy, onChoose, pending = fals
       {prompt.context && (
         <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-[var(--theme-canvas,rgba(0,0,0,0.3))] p-2 font-mono text-xs text-zinc-100">{prompt.context}</pre>
       )}
-      {notice && <div role="status" className="mt-2 text-xs text-amber-300">{notice}</div>}
+      {notice && <div role="alert" className="mt-2 text-xs text-amber-300">{notice}</div>}
       <div className="mt-3 flex flex-col items-start gap-1.5">
         {actions.map((action, index) => action.takes_text
           ? <TextAnswer key={`${index}-${action.keys}`} action={action} disabled={pending} onAnswer={(text) => onChoose(action.keys, text)} />

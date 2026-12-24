@@ -94,6 +94,31 @@ describe("terminalAnswerReducer", () => {
     expect(state.notice).toBeUndefined()
   })
 
+  // The screen is read every two seconds; a redraw of the same question
+  // must not take away why its answer failed before the operator reads it
+  // (LEG-874).
+  it("keeps a notice while the screen asks the same question", () => {
+    const refused = terminalAnswerReducer(answering(), { type: "failed", requestId, error: "Legato did not type this answer" })
+    const redrawn = { ...firstTab, context: `${firstTab.context}\n(esc to cancel)` }
+    const state = terminalAnswerReducer(refused, { type: "read", prompt: redrawn })
+
+    expect(state.prompt).toEqual(redrawn)
+    expect(state.notice).toBe("Legato did not type this answer")
+  })
+
+  it("clears a notice once nothing is asked", () => {
+    const refused = terminalAnswerReducer(answering(), { type: "failed", requestId, error: "nope" })
+
+    expect(terminalAnswerReducer(refused, { type: "read", prompt: null }).notice).toBeUndefined()
+    expect(terminalAnswerReducer(refused, { type: "read", prompt: idle }).notice).toBeUndefined()
+  })
+
+  it("clears a notice when the answer is tried again", () => {
+    const refused = terminalAnswerReducer(answering(), { type: "failed", requestId, error: "nope" })
+
+    expect(terminalAnswerReducer(refused, { type: "sent", requestId: `${TERMINAL_ANSWER_REQUEST}2` }).notice).toBeUndefined()
+  })
+
   it("starts over for another agent", () => {
     expect(terminalAnswerReducer(answering(), { type: "reset" })).toEqual(initialTerminalAnswer)
   })
