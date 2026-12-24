@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"sync"
 	"time"
 
@@ -59,8 +60,10 @@ type ApprovalInput struct {
 	// (fingerprint, PIN) may allow it; a touch alone is refused. It
 	// implies Signed.
 	Verified bool
-	// Quiet: nobody is notified that it was made (Created is not called),
-	// since it is decided at once (a Reeve change set at the auto level).
+	// Quiet: nobody is told that it was made (Created is not called and no
+	// change is announced), since it is decided at once (a Reeve change set
+	// at the auto level). Whoever submits it calls announceWaiting should
+	// the decision fail.
 	Quiet bool
 }
 
@@ -230,9 +233,9 @@ func (s *ApprovalService) Submit(ctx context.Context, in ApprovalInput) (*Approv
 		return nil, false, err
 	}
 	approval := decodeApproval(*row)
-	if created {
+	if created && !in.Quiet {
 		s.changed(approval, "created")
-		if s.opts.Created != nil && !in.Quiet {
+		if s.opts.Created != nil {
 			// An eval task's approval is told of nowhere (IsEval): no ntfy.
 			// One whose mark cannot be read is not told either; it is
 			// stored all the same.
@@ -439,6 +442,19 @@ func (s *ApprovalService) closeQuietly(ctx context.Context, id, status, reason s
 	}
 	s.changed(decodeApproval(*row), status)
 	return nil
+}
+
+// announceWaiting says an approval submitted Quiet waits after all, unless it
+// was decided. It works after ctx is cancelled, which may be why it waits.
+func (s *ApprovalService) announceWaiting(ctx context.Context, id string) {
+	approval, err := s.Get(context.WithoutCancel(ctx), id)
+	if err != nil {
+		log.Printf("approvals: %s could not be read to say it waits: %v", id, err)
+		return
+	}
+	if approval.Status == store.ApprovalPending {
+		s.changed(*approval, "created")
+	}
 }
 
 func (s *ApprovalService) changed(approval Approval, kind string) {

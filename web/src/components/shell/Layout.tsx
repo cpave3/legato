@@ -158,7 +158,8 @@ export function Layout() {
       )}
       {!updateRequired && <UpdateNotice status={settings?.updates} baseUrl={baseUrl} />}
       {((summary?.approvals ?? 0) > 0 || focusMode) && <ApprovalFocus />}
-      <AutoRunNotice />
+      {/* A toast in all but name, so a phone shows none (ToastProvider). */}
+      {!phone && <AutoRunNotice />}
       {notificationsSupported() && <ApprovalNotifier />}
       <OfflineDialog />
       <PlanApprovalModal />

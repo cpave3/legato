@@ -3,9 +3,11 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -217,5 +219,38 @@ func TestAChangeSetsMessageIsSummedUpInOneLine(t *testing.T) {
 	}
 	if _, _, ok := LegatoEvent("please run " + ChangeSetTag); ok {
 		t.Error("what the operator typed is not an event")
+	}
+}
+
+// approvalKinds submits an auto set and gives what it announced of approvals.
+func (f *changeSetFixture) approvalKinds(t *testing.T) (kinds []string, proposeErr error) {
+	t.Helper()
+	f.setting(t, "reeve.levels.change", `"auto"`)
+	f.devices.approvals.opts.Broadcast = func(_, _, kind string) { kinds = append(kinds, kind) }
+	_, proposeErr = f.svc.Propose(context.Background(), f.reeve, "Rename the task", []ChangeCall{{Kind: CallAPI, Method: "PATCH", Path: "/api/tasks/T-1", Body: json.RawMessage(`{"title":"x"}`)}})
+	return kinds, proposeErr
+}
+
+// Announced as created, a set nobody has to decide would be listed as waiting
+// until it is decided, and open the phone's Attention sheet (LEG-1121).
+func TestAnAutoSetIsNeverAnnouncedAsWaiting(t *testing.T) {
+	f := newChangeSetFixture(t)
+	kinds, err := f.approvalKinds(t)
+	if err != nil || !slices.Equal(kinds, []string{store.ApprovalApproved}) {
+		t.Fatalf("announced %v, err %v; want only approved", kinds, err)
+	}
+}
+
+// refusingResolver refuses every decision before it is recorded.
+type refusingResolver struct{ recordingResolver }
+
+func (refusingResolver) Validate(Approval, ApprovalDecision) error { return errors.New("not now") }
+
+func TestAnAutoSetThatCouldNotBeDecidedIsAnnouncedAsWaiting(t *testing.T) {
+	f := newChangeSetFixture(t)
+	f.devices.approvals.RegisterResolver(ApprovalSourceReeveChangeSet, &refusingResolver{})
+	kinds, err := f.approvalKinds(t)
+	if err == nil || !slices.Equal(kinds, []string{"created"}) {
+		t.Fatalf("announced %v, err %v; want an error and created", kinds, err)
 	}
 }
