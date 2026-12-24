@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log"
@@ -171,47 +172,15 @@ func (s *Server) chimeraSnapshotHandler() http.HandlerFunc {
 		client := chimera.NewClient(endpoint)
 		snap, err := client.GetSession(r.Context(), sessionID)
 		if err != nil {
-			class := chimera.FailureClass(err)
-			if !chimera.IsSessionGone(err) {
-				// The endpoint may be alive and failing for the moment (busy,
-				// slow, a broken body, a refused credential): keep its binding.
-				// Only the class is logged; the error may carry what it sent.
-				if r.URL.Query().Get("initial") == "true" {
-					log.Printf("native binding for %s kept: snapshot failed (%s)", agentSession.TaskID, class)
-				}
-				http.Error(w, "chimera: unavailable ("+class+"): "+err.Error(), http.StatusBadGateway)
-				return
-			}
-			if r.URL.Query().Get("initial") == "true" {
-				invalidator, ok := s.agents.(service.ChimeraBindingInvalidator)
-				if !ok {
-					http.Error(w, "chimera: "+err.Error()+"; invalidating binding: unsupported agent service", http.StatusBadGateway)
-					return
-				}
-				cleared, clearErr := invalidator.InvalidateChimeraBinding(r.Context(), agentSession.ID, sessionID, endpoint)
-				if clearErr != nil {
-					http.Error(w, "chimera: "+err.Error()+"; invalidating binding: "+clearErr.Error(), http.StatusBadGateway)
-					return
-				}
-				if cleared {
-					log.Printf("native binding for %s cleared: snapshot_%s", agentSession.TaskID, class)
-					s.NotifyAgentsChanged()
-				}
-			}
-			http.Error(w, "chimera: "+err.Error(), http.StatusBadGateway)
+			s.nativeSnapshotFailed(w, r, agentSession, err)
 			return
 		}
-		sessionContext, err := client.GetSessionContext(r.Context(), sessionID)
-		if err != nil {
+		if err := addSessionContext(r.Context(), client, sessionID, snap); err != nil {
 			http.Error(w, "chimera context: "+err.Error(), http.StatusBadGateway)
 			return
 		}
-		snap.ContextWindow = sessionContext.ContextWindow
-		if (len(snap.SubagentStates) == 0 || string(snap.SubagentStates) == "null") && agentSession.ChimeraSubagents != "" && agentSession.ChimeraSubagents != "[]" && sessionID == snap.ID {
-			snap.SubagentStates = json.RawMessage(agentSession.ChimeraSubagents)
-		}
-		if sessionContext.LastPromptTokens != nil {
-			snap.UsedContextTokens = *sessionContext.LastPromptTokens
+		if len(snap.SubagentStates) == 0 || string(snap.SubagentStates) == "null" {
+			addRecordedSubagents(snap, agentSession)
 		}
 		if err := snap.Window(window); err != nil {
 			status := http.StatusBadGateway
@@ -223,6 +192,68 @@ func (s *Server) chimeraSnapshotHandler() http.HandlerFunc {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(snap)
+	}
+}
+
+// nativeSnapshotFailed answers for a snapshot the endpoint did not give. When
+// the panel opens on a session that is gone, the binding to it is cleared.
+func (s *Server) nativeSnapshotFailed(w http.ResponseWriter, r *http.Request, session *store.AgentSession, err error) {
+	class := chimera.FailureClass(err)
+	initial := r.URL.Query().Get("initial") == "true"
+	if !chimera.IsSessionGone(err) {
+		// The endpoint may be alive and failing for the moment (busy,
+		// slow, a broken body, a refused credential): keep its binding.
+		// Only the class is logged; the error may carry what it sent.
+		if initial {
+			log.Printf("native binding for %s kept: snapshot failed (%s)", session.TaskID, class)
+		}
+		http.Error(w, "chimera: unavailable ("+class+"): "+err.Error(), http.StatusBadGateway)
+		return
+	}
+	if initial {
+		if clearErr := s.clearGoneBinding(r.Context(), session, class); clearErr != nil {
+			http.Error(w, "chimera: "+err.Error()+"; invalidating binding: "+clearErr.Error(), http.StatusBadGateway)
+			return
+		}
+	}
+	http.Error(w, "chimera: "+err.Error(), http.StatusBadGateway)
+}
+
+func (s *Server) clearGoneBinding(ctx context.Context, session *store.AgentSession, class string) error {
+	invalidator, ok := s.agents.(service.ChimeraBindingInvalidator)
+	if !ok {
+		return errors.New("unsupported agent service")
+	}
+	cleared, err := invalidator.InvalidateChimeraBinding(ctx, session.ID, *session.ChimeraSessionID, *session.ChimeraEndpoint)
+	if err != nil {
+		return err
+	}
+	if cleared {
+		log.Printf("native binding for %s cleared: snapshot_%s", session.TaskID, class)
+		s.NotifyAgentsChanged()
+	}
+	return nil
+}
+
+// addSessionContext puts how full the session's context is into its snapshot.
+func addSessionContext(ctx context.Context, client *chimera.Client, sessionID string, snap *chimera.SessionSnapshot) error {
+	sessionContext, err := client.GetSessionContext(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	snap.ContextWindow = sessionContext.ContextWindow
+	if sessionContext.LastPromptTokens != nil {
+		snap.UsedContextTokens = *sessionContext.LastPromptTokens
+	}
+	return nil
+}
+
+// addRecordedSubagents gives a snapshot that lists no subagents those Legato
+// recorded of the same session.
+func addRecordedSubagents(snap *chimera.SessionSnapshot, session *store.AgentSession) {
+	recorded := session.ChimeraSubagents
+	if recorded != "" && recorded != "[]" && *session.ChimeraSessionID == snap.ID {
+		snap.SubagentStates = json.RawMessage(recorded)
 	}
 }
 

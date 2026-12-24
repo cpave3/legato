@@ -374,6 +374,16 @@ function toolConversationItem(call: NativeSnapshotToolCall, key: string): Native
   }
 }
 
+// placeInWindow marks the items that a window's messages made with the place
+// of each message, and the first of them when older messages exist.
+function placeInWindow(items: NativeConversationItem[], from: number, ends: number[], firstMessage: number) {
+  if (firstMessage > 0 && items.length > from) items[from].startsWindow = true
+  for (const [offset, end] of ends.entries()) {
+    for (const item of items.slice(from, end)) item.messageIndex = firstMessage + offset
+    from = end
+  }
+}
+
 export function stateFromNativeSnapshot(snapshot: NativeSnapshot): NativeSyncState {
   const items: NativeConversationItem[] = []
   const firstMessage = snapshot.window?.start ?? 0
@@ -468,19 +478,13 @@ export function stateFromNativeSnapshot(snapshot: NativeSnapshot): NativeSyncSta
       if (call && !renderedCalls.has(call.callId)) appendCall(call, callIndices.get(call)!)
     }
   }
-  if (snapshot.window) {
-    messageEnds.push(items.length)
-    let from = messagesFrom
-    messageEnds.forEach((end, offset) => {
-      for (; from < end; from++) items[from].messageIndex = firstMessage + offset
-    })
-  }
+  messageEnds.push(items.length)
+  if (snapshot.window) placeInWindow(items, messagesFrom, messageEnds, firstMessage)
   // Only the active SDK step may legitimately lead committed history. Older
   // busy hosts lack that marker; preserve their existing uncommitted-tool repair.
   const unmatched = canonical ? calls.filter(call => call.pendingMessage) : legacyCalls.slice(legacyIndex)
   for (const call of unmatched) if (!renderedCalls.has(call.callId)) appendCall(call, callIndices.get(call)!)
   applySnapshotSubagents(items, snapshot)
-  if (snapshot.window && firstMessage > 0 && items.length > messagesFrom) items[messagesFrom].startsWindow = true
   for (const permission of snapshot.pendingPermissions ?? []) {
     items.push(permissionConversationItem(permission))
   }
@@ -655,8 +659,13 @@ function withHeldKeys(items: NativeConversationItem[], replaced: NativeConversat
 // the server to report beside the next window.
 export function unsettledCalls(state: NativeSyncState, limit = 50): string[] {
   const after = Number.parseInt(state.history?.after ?? "", 10)
-  return state.items.flatMap(({ tool, messageIndex }) =>
-    tool && (messageIndex === undefined || messageIndex < after) && ((!tool.result && !tool.error) || tool.subagent?.status === "running") ? [tool.key] : []).slice(-limit)
+  return state.items.flatMap(({ tool, messageIndex }) => {
+    if (!tool) return []
+    const inNextWindow = messageIndex !== undefined && messageIndex >= after
+    const answered = Boolean(tool.result || tool.error)
+    const runs = tool.subagent?.status === "running"
+    return !inNextWindow && (runs || !answered) ? [tool.key] : []
+  }).slice(-limit)
 }
 
 // prependOlderMessages puts a window of older messages before those the
@@ -1017,37 +1026,45 @@ function updateSubagent(
   }
 }
 
+type SnapshotChild = NonNullable<NativeSnapshot["subagentStates"]>[number]
+
+// snapshotChildren finds the first subagent a snapshot lists for a call: by
+// the subagent's ID, or by the call that spawned it.
+function snapshotChildren(snapshot: NativeSnapshot): ((tool: NativeToolItem) => SnapshotChild | undefined) | null {
+  const own = (snapshot.subagentStates ?? []).filter((child) => child.sessionId === snapshot.id)
+  if (own.length === 0) return null
+  // Read backwards, so the first listed of a key is the one that stays.
+  const last = own.length - 1
+  const byID = new Map<unknown, number>(own.toReversed().map((child, index) => [child.subagentId, last - index]))
+  const byParent = new Map<unknown, number>(own.toReversed().map((child, index) => [child.parentCallId, last - index]))
+  return (tool) => {
+    const id = tool.subagent?.subagentId ?? tool.result?.subagent_id
+    return own[Math.min(byID.get(id) ?? Infinity, byParent.get(tool.key) ?? Infinity)]
+  }
+}
+
 // Brings the subagents among items up to date with those the snapshot lists.
 function applySnapshotSubagents(items: NativeConversationItem[], snapshot: NativeSnapshot) {
-  type Child = NonNullable<NativeSnapshot["subagentStates"]>[number]
-  // The first listed for an ID, and for a parent call, with its place.
-  const byID = new Map<unknown, [number, Child]>()
-  const byParent = new Map<unknown, [number, Child]>()
-  for (const [index, child] of (snapshot.subagentStates ?? []).entries()) {
-    if (child.sessionId !== snapshot.id) continue
-    if (!byID.has(child.subagentId)) byID.set(child.subagentId, [index, child])
-    if (!byParent.has(child.parentCallId)) byParent.set(child.parentCallId, [index, child])
-  }
-  if (byID.size === 0) return
+  const childOf = snapshotChildren(snapshot)
+  if (!childOf) return
   for (const [index, item] of items.entries()) {
-    const tool = item.tool
-    if (!tool) continue
-    const matches = [byID.get(tool.subagent?.subagentId ?? tool.result?.subagent_id), byParent.get(tool.key)]
-      .filter((match) => match !== undefined).sort(([a], [b]) => a - b)
-    const child = matches[0]?.[1]
-    if (!child || (child.status === "running" && tool.subagent && tool.subagent.status !== "running")) continue
-    items[index] = {
-      ...item,
-      tool: {
-        ...tool,
-        subagent: {
-          ...subagentFromSnapshot(child, tool.args),
-          childSessionId: child.childSessionId ?? tool.subagent?.childSessionId,
-          startedAt: child.startedAt ?? tool.subagent?.startedAt,
-          activities: tool.subagent?.activities ?? [],
-        },
-      },
-    }
+    const child = item.tool && childOf(item.tool)
+    if (item.tool && child) items[index] = { ...item, tool: withSnapshotChild(item.tool, child) }
+  }
+}
+
+function withSnapshotChild(tool: NativeToolItem, child: SnapshotChild): NativeToolItem {
+  const known = tool.subagent
+  // One known to have ended does not run again.
+  if (child.status === "running" && known && known.status !== "running") return tool
+  return {
+    ...tool,
+    subagent: {
+      ...subagentFromSnapshot(child, tool.args),
+      childSessionId: child.childSessionId ?? known?.childSessionId,
+      startedAt: child.startedAt ?? known?.startedAt,
+      activities: known?.activities ?? [],
+    },
   }
 }
 

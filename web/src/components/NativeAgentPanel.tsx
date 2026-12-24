@@ -528,6 +528,17 @@ function blockHeight(block: ConversationBlock): number {
   return 38 + 20 * Math.min(40, Math.ceil(item.text.length / 100))
 }
 
+type FeedRow = ConversationRow & { block?: ConversationBlock }
+
+// The rows of the conversation: the hook runs before every block (key ""),
+// the blocks, and what the terminal asks.
+function feedRows(blocks: ConversationBlock[], runsFirst: boolean, asksInTerminal: boolean): FeedRow[] {
+  const rows: FeedRow[] = blocks.map((block) => ({ key: block.key, estimate: blockHeight(block), always: waitsForOperator(block), block }))
+  if (runsFirst) rows.unshift({ key: "", estimate: 40 })
+  if (asksInTerminal) rows.push({ key: "terminal", estimate: 160, always: true })
+  return rows
+}
+
 // ConversationFeed is the conversation's viewport: the messages and steps,
 // a prompt only the terminal shows, and the way back to the latest. Of a
 // long conversation only the rows near the viewport are mounted, and those
@@ -553,11 +564,7 @@ function ConversationFeed({ scrollRef, onScroll, items, blocks, hookRuns, termin
   // last.
   const asksInTerminal = terminal !== null
   const runsFirst = hookRuns.has("")
-  const rows = useMemo((): (ConversationRow & { block?: ConversationBlock })[] => [
-    ...(runsFirst ? [{ key: "", estimate: 40 }] : []),
-    ...blocks.map((block) => ({ key: block.key, estimate: blockHeight(block), always: waitsForOperator(block), block })),
-    ...(asksInTerminal ? [{ key: "terminal", estimate: 160, always: true }] : []),
-  ], [blocks, runsFirst, asksInTerminal])
+  const rows = useMemo(() => feedRows(blocks, runsFirst, asksInTerminal), [blocks, runsFirst, asksInTerminal])
   const { virtual, mounted, endGap, measure, noteScroll, holdPlace } = useConversationRows(scrollRef, rows, older.hasOlder)
 
   return (
@@ -580,22 +587,17 @@ function ConversationFeed({ scrollRef, onScroll, items, blocks, hookRuns, termin
         )}
         <div data-conversation-column className="mx-auto w-full max-w-[820px] py-3 md:px-2">
           <FeedContext value={feed}>
-            {mounted.map(({ index, gap }) => {
-              const { key, block } = rows[index]
-              return (
-                <Fragment key={key}>
-                  {gap > 0 && <div aria-hidden="true" style={{ height: gap }} />}
-                  {/* A row's margins are part of the height measured. */}
-                  <div data-index={index} ref={measure} className={virtual ? "flow-root" : undefined}>
-                    {block && <BlockRow {...row} block={block} />}
-                    <HookRunRows runs={hookRuns.get(key)} />
-                    {key === "terminal" && terminal}
-                  </div>
-                </Fragment>
-              )
-            })}
+            {mounted.map(({ index, gap }) => (
+              <Fragment key={rows[index].key}>
+                <Spacer height={gap} />
+                {/* A row's margins are part of the height measured. */}
+                <div data-index={index} ref={measure} className={virtual ? "flow-root" : undefined}>
+                  <FeedRowContent {...row} row={rows[index]} hookRuns={hookRuns} terminal={terminal} />
+                </div>
+              </Fragment>
+            ))}
           </FeedContext>
-          {endGap > 0 && <div aria-hidden="true" style={{ height: endGap }} />}
+          <Spacer height={endGap} />
         </div>
         </div>
         <OlderMessages older={older} />
@@ -624,6 +626,21 @@ function OlderMessages({ older }: { older: ReturnType<typeof useOlderMessages> }
       <span className="min-w-0 flex-1 break-words">Could not load earlier messages: {older.error}</span>
       <Button size="sm" variant="outline" onClick={() => { void older.load() }}>Try again</Button>
     </div>
+  )
+}
+
+// The room of rows that are not mounted.
+function Spacer({ height }: { height: number }) {
+  return height > 0 ? <div aria-hidden="true" style={{ height }} /> : null
+}
+
+function FeedRowContent({ row, hookRuns, terminal, ...props }: FeedRowProps & { row: FeedRow; hookRuns: Map<string, AgentManagedHookRun[]>; terminal: ReactNode }) {
+  if (row.key === "terminal") return terminal
+  return (
+    <>
+      {row.block && <BlockRow {...props} block={row.block} />}
+      <HookRunRows runs={hookRuns.get(row.key)} />
+    </>
   )
 }
 

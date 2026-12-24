@@ -76,6 +76,12 @@ export function waitsForOperator(block: ConversationBlock): boolean {
   return status === "pending" || status === "submitting"
 }
 
+// When the oldest call among the loaded messages started, 0 when none says.
+function firstCallTime(items: NativeConversationItem[]): number {
+  const first = items.find((item) => item.messageIndex !== undefined && item.tool?.startedAt)
+  return first?.tool?.startedAt ?? 0
+}
+
 // hookRunsByBlock is where each run goes: after the block holding the item
 // placeHookRuns puts it after, by the block's key ("" before them all). When
 // older messages are not loaded, runs from before the oldest loaded call are
@@ -83,12 +89,10 @@ export function waitsForOperator(block: ConversationBlock): boolean {
 export function hookRunsByBlock(items: NativeConversationItem[], blocks: ConversationBlock[], runs: AgentManagedHookRun[], hasOlder: boolean): Map<string, AgentManagedHookRun[]> {
   const out = new Map<string, AgentManagedHookRun[]>()
   if (runs.length === 0) return out
-  const oldest = hasOlder ? items.find((item) => item.messageIndex !== undefined && item.tool?.startedAt)?.tool?.startedAt ?? 0 : 0
-  const blockOf = new Map<string, string>()
-  for (const block of blocks) {
-    if (block.kind === "steps") for (const row of block.rows) blockOf.set(row.key, block.key)
-    else blockOf.set(block.key, block.key)
-  }
+  const oldest = hasOlder ? firstCallTime(items) : 0
+  const blockOf = new Map(blocks.flatMap((block) => block.kind === "steps"
+    ? block.rows.map((row) => [row.key, block.key] as const)
+    : [[block.key, block.key] as const]))
   const shown = runs.filter((run) => !(Date.parse(run.at) < oldest))
   for (const [index, placed] of placeHookRuns(items, shown)) {
     const key = index < 0 ? "" : blockOf.get(items[index]?.key ?? "") ?? ""

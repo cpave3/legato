@@ -87,6 +87,16 @@ type windowCall struct {
 func (c windowCall) pending() bool   { return c.PendingMessage != nil && *c.PendingMessage }
 func (c windowCall) committed() bool { return c.MessageCommitted != nil && *c.MessageCommitted }
 
+// legacy is a call from a host that does not say which message holds it.
+func (c windowCall) legacy() bool { return c.MessageCommitted == nil && !c.pending() }
+
+// identified is a call its message's part names by the provider's ID.
+func (c windowCall) identified() bool {
+	return c.ToolCallID != "" && c.committed() && !c.pending()
+}
+
+func (c windowCall) subagentRuns() bool { return c.Subagent != nil && c.Subagent.Status == "running" }
+
 // windowMessage is what the window needs to know of a message.
 type windowMessage struct {
 	// items is how many entries of the conversation it draws as.
@@ -122,100 +132,63 @@ func readWindowMessage(raw json.RawMessage) (windowMessage, error) {
 	return out, nil
 }
 
+// windowSource is a snapshot's conversation, read as far as a window needs.
+type windowSource struct {
+	rawMessages []json.RawMessage
+	messages    []windowMessage
+	rawCalls    []json.RawMessage
+	calls       []windowCall
+}
+
+func (s *SessionSnapshot) windowSource() (windowSource, bool) {
+	var source windowSource
+	if json.Unmarshal(s.Messages, &source.rawMessages) != nil || source.rawMessages == nil {
+		return source, false
+	}
+	if len(s.ToolCalls) > 0 && (json.Unmarshal(s.ToolCalls, &source.rawCalls) != nil || json.Unmarshal(s.ToolCalls, &source.calls) != nil) {
+		return source, false
+	}
+	source.messages = make([]windowMessage, len(source.rawMessages))
+	for index, raw := range source.rawMessages {
+		message, err := readWindowMessage(raw)
+		if err != nil {
+			return source, false
+		}
+		source.messages[index] = message
+	}
+	return source, true
+}
+
 // Window cuts the snapshot to the part of its conversation req asks for, and
 // long strings in its tool calls to their beginning. A snapshot whose
 // messages are not a list is left whole. It fails with ErrWindowMoved when
 // Before is a cursor of another conversation; an After that is gives the
 // newest window instead.
 func (s *SessionSnapshot) Window(req WindowRequest) error {
-	var raw []json.RawMessage
-	if json.Unmarshal(s.Messages, &raw) != nil || raw == nil {
+	source, ok := s.windowSource()
+	if !ok {
 		return nil
 	}
-	var rawCalls []json.RawMessage
-	if len(s.ToolCalls) > 0 && json.Unmarshal(s.ToolCalls, &rawCalls) != nil {
-		return nil
+	window, end, err := source.place(req)
+	if err != nil {
+		return err
 	}
-	messages := make([]windowMessage, len(raw))
-	for index := range raw {
-		message, err := readWindowMessage(raw[index])
-		if err != nil {
-			return nil
-		}
-		messages[index] = message
-	}
-	calls := make([]windowCall, len(rawCalls))
-	for index := range rawCalls {
-		if json.Unmarshal(rawCalls[index], &calls[index]) != nil {
-			return nil
-		}
-	}
-
-	prefixes := prefixHashes{messages: raw}
-	limit := req.Limit
-	if limit <= 0 {
-		limit = DefaultWindowItems
-	}
-	limit = min(limit, MaxWindowItems)
-	window := &SnapshotWindow{Total: len(raw)}
-	end := len(raw)
-	if req.Before != "" {
-		at, ok := prefixes.resolve(req.Before)
-		if !ok {
-			return ErrWindowMoved
-		}
-		end = at
-		window.Start = windowStart(messages, end, limit)
-	} else {
-		after, ok := 0, false
-		if req.After != "" {
-			after, ok = prefixes.resolve(req.After)
-		}
-		if ok && itemsBetween(messages, after, end) <= maxCatchUpItems {
-			window.Start, window.Continues = after, true
-		} else {
-			window.Start = windowStart(messages, end, limit)
-		}
-		// The last message can still grow, so the place to go on from is
-		// before it.
-		window.After = prefixes.cursor(max(0, end-1))
-	}
-	if window.Start > 0 {
-		window.Before = prefixes.cursor(window.Start)
-	}
-
-	pairing := pairCalls(messages, calls, s.Status)
-	keep := make([]bool, len(calls))
-	for message := window.Start; message < end; message++ {
-		for _, call := range pairing.byMessage[message] {
-			keep[call] = true
-		}
+	pairing := pairCalls(source.messages, source.calls, s.Status)
+	keep := make([]bool, len(source.calls))
+	for _, calls := range pairing.byMessage[window.Start:end] {
+		mark(keep, calls)
 	}
 	if req.Before == "" {
-		for _, call := range pairing.trailing {
-			keep[call] = true
-		}
-		running := s.runningParents()
-		asked := map[string]bool{}
-		for _, id := range req.Calls[:min(len(req.Calls), maxWindowCalls)] {
-			asked[id] = true
-		}
-		for index, call := range calls {
-			live := running[call.CallID] || (call.Subagent != nil && call.Subagent.Status == "running")
-			if !keep[index] && call.CallID != "" && (asked[call.CallID] || (live && pairing.shown[index])) {
-				window.EarlierCalls = append(window.EarlierCalls, inlineCall(rawCalls[index], call.Name))
-			}
-		}
+		mark(keep, pairing.trailing)
+		window.EarlierCalls = source.earlierCalls(keep, pairing.shown, s.runningParents(), req.Calls)
 	}
 	kept := []json.RawMessage{}
-	for index, call := range calls {
+	for index, call := range source.calls {
 		if keep[index] {
-			kept = append(kept, inlineCall(rawCalls[index], call.Name))
+			kept = append(kept, inlineCall(source.rawCalls[index], call.Name))
 		}
 	}
-
-	var err error
-	if s.Messages, err = json.Marshal(raw[window.Start:end]); err != nil {
+	if s.Messages, err = json.Marshal(source.rawMessages[window.Start:end]); err != nil {
 		return err
 	}
 	if s.ToolCalls, err = json.Marshal(kept); err != nil {
@@ -223,6 +196,69 @@ func (s *SessionSnapshot) Window(req WindowRequest) error {
 	}
 	s.WindowOf = window
 	return nil
+}
+
+func mark(marks []bool, indexes []int) {
+	for _, index := range indexes {
+		marks[index] = true
+	}
+}
+
+// place says where the window req asks for starts, with its cursors, and
+// where it ends.
+func (c windowSource) place(req WindowRequest) (window *SnapshotWindow, end int, err error) {
+	prefixes := prefixHashes{messages: c.rawMessages}
+	limit := req.Limit
+	if limit <= 0 {
+		limit = DefaultWindowItems
+	}
+	limit = min(limit, MaxWindowItems)
+	end = len(c.messages)
+	window = &SnapshotWindow{Total: end}
+	if req.Before == "" {
+		var after int
+		if after, window.Continues = prefixes.resolve(req.After); window.Continues {
+			window.Continues = itemsBetween(c.messages, after, end) <= maxCatchUpItems
+		}
+		if window.Continues {
+			window.Start = after
+		}
+		// The last message can still grow, so the place to go on from is
+		// before it.
+		window.After = prefixes.cursor(max(0, end-1))
+	} else {
+		known := false
+		if end, known = prefixes.resolve(req.Before); !known {
+			return nil, 0, ErrWindowMoved
+		}
+	}
+	if !window.Continues {
+		window.Start = windowStart(c.messages, end, limit)
+	}
+	if window.Start > 0 {
+		window.Before = prefixes.cursor(window.Start)
+	}
+	return window, end, nil
+}
+
+// earlierCalls are the calls a window does not keep that it reports beside
+// its own: those whose subagent runs, and those asked after by ID.
+func (c windowSource) earlierCalls(keep, shown []bool, running map[string]bool, ids []string) []json.RawMessage {
+	asked := map[string]bool{"": false}
+	for _, id := range ids[:min(len(ids), maxWindowCalls)] {
+		asked[id] = id != ""
+	}
+	var out []json.RawMessage
+	for index, call := range c.calls {
+		if keep[index] {
+			continue
+		}
+		live := shown[index] && (running[call.CallID] || call.subagentRuns())
+		if live || asked[call.CallID] {
+			out = append(out, inlineCall(c.rawCalls[index], call.Name))
+		}
+	}
+	return out
 }
 
 // ToolCall is one tool call of the snapshot in full, by its ID.
@@ -296,81 +332,99 @@ type callPairing struct {
 // a whole snapshot. The window's own list then holds exactly the calls of
 // its messages, which that function pairs again to the same result.
 func pairCalls(messages []windowMessage, calls []windowCall, status string) callPairing {
-	occurrences, slots := map[string]int{}, 0
-	for _, message := range messages {
-		for _, id := range message.slots {
-			slots++
-			if id != "" {
-				occurrences[id]++
-			}
-		}
-	}
-	identified := map[string][]int{}
-	var legacy []int
-	canonical := false
-	for index, call := range calls {
-		if call.ToolCallID != "" && call.committed() && !call.pending() {
-			identified[call.ToolCallID] = append(identified[call.ToolCallID], index)
-		}
-		if call.MessageCommitted == nil && !call.pending() {
-			legacy = append(legacy, index)
-		}
-		canonical = canonical || call.MessageCommitted != nil || call.PendingMessage != nil
-	}
-	// A provider may reuse its ID, and compaction removes the oldest
-	// occurrences, so the newest records go with the parts that are left.
-	legacyFirst, identifiedSlots := map[string]int{}, 0
-	for id, matches := range identified {
-		count := occurrences[id]
-		identifiedSlots += min(count, len(matches))
-		if count > len(matches) {
-			legacyFirst[id] = count - len(matches)
-		}
-		identified[id] = matches[len(matches)-min(count, len(matches)):]
-	}
-	next := 0
-	if status == "idle" || canonical {
-		next = max(0, len(legacy)-(slots-identifiedSlots))
-	}
+	queue, canonical := newCallQueue(messages, calls, status)
 	out := callPairing{byMessage: make([][]int, len(messages)), shown: make([]bool, len(calls))}
-	for _, index := range legacy[:next] {
-		out.shown[index] = true
-	}
+	mark(out.shown, queue.legacy[:queue.next])
 	for index, call := range calls {
 		out.shown[index] = out.shown[index] || call.committed()
 	}
 	for at, message := range messages {
 		for _, id := range message.slots {
-			call := -1
-			if matches, ok := identified[id]; ok && id != "" && legacyFirst[id] == 0 {
-				if len(matches) > 0 {
-					call, identified[id] = matches[0], matches[1:]
-				}
-			} else {
-				if next < len(legacy) {
-					call = legacy[next]
-				}
-				next++
-				if legacyFirst[id] > 0 {
-					legacyFirst[id]--
-				}
-			}
-			if call >= 0 {
+			if call, ok := queue.take(id); ok {
 				out.byMessage[at] = append(out.byMessage[at], call)
-				out.shown[call] = true
 			}
 		}
+		mark(out.shown, out.byMessage[at])
 	}
 	if canonical {
-		for index, call := range calls {
-			if call.pending() {
-				out.trailing = append(out.trailing, index)
-			}
-		}
-	} else if next < len(legacy) {
-		out.trailing = legacy[next:]
+		out.trailing = callsWhere(calls, windowCall.pending)
+	} else {
+		out.trailing = queue.legacy[min(queue.next, len(queue.legacy)):]
 	}
 	return out
+}
+
+func callsWhere(calls []windowCall, is func(windowCall) bool) []int {
+	var out []int
+	for index, call := range calls {
+		if is(call) {
+			out = append(out, index)
+		}
+	}
+	return out
+}
+
+// callQueue gives out the calls in the order the messages' parts take them.
+type callQueue struct {
+	// identified are the calls left for each provider ID, and legacyFirst
+	// how many parts with that ID take a legacy call before them.
+	identified  map[string][]int
+	legacyFirst map[string]int
+	// legacy are the calls taken by order alone, next the one up next.
+	legacy []int
+	next   int
+}
+
+// newCallQueue also says whether the host marks which calls its messages
+// hold.
+func newCallQueue(messages []windowMessage, calls []windowCall, status string) (callQueue, bool) {
+	queue := callQueue{identified: map[string][]int{}, legacyFirst: map[string]int{}, legacy: callsWhere(calls, windowCall.legacy)}
+	for _, index := range callsWhere(calls, windowCall.identified) {
+		id := calls[index].ToolCallID
+		queue.identified[id] = append(queue.identified[id], index)
+	}
+	occurrences, legacySlots := map[string]int{}, 0
+	for _, message := range messages {
+		legacySlots += len(message.slots)
+		for _, id := range message.slots {
+			occurrences[id]++
+		}
+	}
+	// A provider may reuse its ID, and compaction removes the oldest
+	// occurrences, so the newest records go with the parts that are left.
+	for id, matches := range queue.identified {
+		joined := min(occurrences[id], len(matches))
+		legacySlots -= joined
+		queue.legacyFirst[id] = occurrences[id] - joined
+		queue.identified[id] = matches[len(matches)-joined:]
+	}
+	canonical := slices.ContainsFunc(calls, func(call windowCall) bool {
+		return call.MessageCommitted != nil || call.PendingMessage != nil
+	})
+	if status == "idle" || canonical {
+		queue.next = max(0, len(queue.legacy)-legacySlots)
+	}
+	return queue, canonical
+}
+
+// take gives the call that a part with this provider ID stands for.
+func (q *callQueue) take(id string) (call int, ok bool) {
+	matches, identified := q.identified[id]
+	if identified && q.legacyFirst[id] == 0 {
+		if len(matches) == 0 {
+			return 0, false
+		}
+		q.identified[id] = matches[1:]
+		return matches[0], true
+	}
+	if identified {
+		q.legacyFirst[id]--
+	}
+	q.next++
+	if q.next > len(q.legacy) {
+		return 0, false
+	}
+	return q.legacy[q.next-1], true
 }
 
 // prefixHashes makes and reads cursors. A cursor is a place among the
@@ -422,25 +476,9 @@ func inlineCall(raw json.RawMessage, name string) json.RawMessage {
 	}
 	trimmed := false
 	for _, field := range []string{"args", "result", "error"} {
-		if len(call[field]) <= inlineTextLimit {
-			continue
+		if value, cut := trimField(call[field]); cut {
+			call[field], trimmed = value, true
 		}
-		decoder := json.NewDecoder(bytes.NewReader(call[field]))
-		decoder.UseNumber()
-		var value any
-		if decoder.Decode(&value) != nil {
-			continue
-		}
-		cut := false
-		value = trimValue(value, &cut)
-		if !cut {
-			continue
-		}
-		encoded, err := json.Marshal(value)
-		if err != nil {
-			continue
-		}
-		call[field], trimmed = encoded, true
 	}
 	if !trimmed {
 		return raw
@@ -451,6 +489,23 @@ func inlineCall(raw json.RawMessage, name string) json.RawMessage {
 		return raw
 	}
 	return out
+}
+
+// trimField is one field of a call with what is too long in it cut, and
+// whether anything was.
+func trimField(raw json.RawMessage) (json.RawMessage, bool) {
+	if len(raw) <= inlineTextLimit {
+		return raw, false
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var value any
+	if decoder.Decode(&value) != nil {
+		return raw, false
+	}
+	cut := false
+	out, err := json.Marshal(trimValue(value, &cut))
+	return out, cut && err == nil
 }
 
 func trimValue(value any, cut *bool) any {
