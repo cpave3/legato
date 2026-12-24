@@ -130,7 +130,7 @@ If you use the [desktop app](/legato/running/desktop-app/) with several servers,
 
 On your Jira site, the sidebar also reads Confluence pages: `/wiki/spaces/<space>/pages/<id>/<title>`. Short links (`/wiki/x/…`) work too, once you have allowed the Jira site under **Ticket sites**, because the extension then reads the page's ID from the page itself. A Confluence page is a document, not a ticket, so the sidebar does not import it.
 
-The sidebar offers the built-in workflow **Work from a Confluence page** (`confluence-page`) there. Its form takes the page's address, ID and space from the page and asks for your instruction, such as "Make a Jira ticket from this page". It can also take a repository or a directory when the work needs code. **Start** starts an agent with the page's link and your instruction. The agent reads the page itself with the Atlassian access it has, so it works from the page as it is now. See [Work from a Confluence page](/legato/using/workflows/#work-from-a-confluence-page).
+Legato ships no workflow for Confluence pages. Write one of your own and declare `page: {kinds: [confluence.page]}` in it: the sidebar then offers it on a Confluence page, and fills its inputs named `page_url`, `page_id` and `space` from the page. See [Which pages offer a workflow](/legato/using/workflows/#which-pages-offer-a-workflow).
 
 Confluence is read only on the site of the Jira that Legato is set up with. Confluence on another site is any other page.
 
