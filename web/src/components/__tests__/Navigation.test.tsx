@@ -4,7 +4,9 @@ import { useEffect } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { Layout } from "../shell/Layout"
-import { openNeedsYou } from "../../lib/railState"
+import { ToastProvider } from "../ToastProvider"
+import { useToast } from "../../hooks/useToast"
+import { openNeedsYou, resetRailState, showApproval } from "../../lib/railState"
 
 const { state } = vi.hoisted(() => ({
   state: {
@@ -17,7 +19,16 @@ const { state } = vi.hoisted(() => ({
 }))
 
 vi.mock("../../hooks/useNavigationSummary", () => ({ useNavigationSummary: () => ({ data: state.summary }) }))
-vi.mock("../../hooks/useWebSocket", () => ({ useWebSocket: () => ({ connected: state.connected, lost: state.lost }) }))
+const socket = vi.hoisted(() => {
+  const handlers = new Set<(message: Record<string, string>) => void>()
+  return { handlers, subscribe: (handler: (message: Record<string, string>) => void) => { handlers.add(handler); return () => { handlers.delete(handler) } } }
+})
+vi.mock("../../hooks/useWebSocket", () => ({ useWebSocket: () => ({ connected: state.connected, lost: state.lost, subscribe: socket.subscribe }) }))
+const ranSet = { id: "cs-1", approval_id: "ap-1", task_id: "R1", reason: "Rename the task", state: "done", by: "auto: reeve.levels.change", at: "2026-12-24T10:00:00Z" }
+vi.mock("../../lib/reeve", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../lib/reeve")>()),
+  fetchReeveAuto: () => Promise.resolve({ recent: [ranSet] }),
+}))
 // The tint comes from the settings; these pages are not tinted.
 vi.mock("../../hooks/useSettings", () => ({ useSettings: () => ({ data: undefined }) }))
 vi.mock("../../hooks/useServer", () => ({
@@ -247,5 +258,93 @@ describe("the Attention sheet by itself", () => {
     at(1280)
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(screen.queryByRole("dialog", { name: "Attention" })).toBeNull()
+  })
+})
+
+describe("toasts and the Attention sheet", () => {
+  const waiting = { id: "a1", producer: "agents", signal_kind: "agent_waiting", source_key: "ex-1", source_revision: "1", title: "Waiting", reason: "", category: "agent", urgency: "normal", task_id: "task-9" }
+  let client: QueryClient
+  function Page() {
+    const { addToast } = useToast()
+    return (
+      <>
+        {(["success", "error", "info"] as const).map((kind) => <button key={kind} onClick={() => addToast(`A ${kind} toast`, kind)}>{kind}</button>)}
+        <button onClick={() => showApproval("ap-7")}>Answer</button>
+      </>
+    )
+  }
+  async function at(width: number, entry = "/board") {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 767px)" && width < 768, media: query,
+      addEventListener: () => {}, removeEventListener: () => {},
+    }))
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <ToastProvider>
+          <MemoryRouter initialEntries={[entry]}>
+            <Routes><Route element={<Layout />}><Route path="*" element={<Page />} /></Route></Routes>
+          </MemoryRouter>
+        </ToastProvider>
+      </QueryClientProvider>,
+    )
+    await settle()
+  }
+  const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+  const sheet = () => screen.queryByRole("dialog", { name: "Attention" })
+  const toast = (kind: string) => fireEvent.click(screen.getByRole("button", { name: kind }))
+  // A Reeve change set that ran without asking, as the server says it.
+  const ran = async () => {
+    act(() => socket.handlers.forEach((handler) => handler({ type: "approvals_changed", kind: "approved", item_id: "ap-1" })))
+    await settle()
+  }
+
+  beforeEach(() => {
+    resetRailState()
+    railView.current = { items: [], hidden: 0, hiddenNames: [] }
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each(["success", "error", "info"])("a phone shows no %s toast, and the sheet stays closed", async (kind) => {
+    await at(390)
+    toast(kind)
+    await settle()
+    expect(screen.queryByText(`A ${kind} toast`)).toBeNull()
+    expect(sheet()).toBeNull()
+  })
+
+  it("a phone shows no notice of a change set that ran without asking, and the sheet stays closed", async () => {
+    await at(390)
+    await ran()
+    expect(screen.queryByText("Rename the task")).toBeNull()
+    expect(sheet()).toBeNull()
+  })
+
+  it("on a phone a new item opens the sheet", async () => {
+    await at(390)
+    expect(sheet()).toBeNull()
+    railView.current = { ...railView.current, items: [waiting] }
+    await act(async () => { await client.invalidateQueries() })
+    await waitFor(() => expect(sheet()).not.toBeNull())
+  })
+
+  it("on a phone a card's Answer opens the sheet", async () => {
+    await at(390)
+    fireEvent.click(screen.getByRole("button", { name: "Answer" }))
+    expect(sheet()).not.toBeNull()
+  })
+
+  it("on a phone a link to an approval opens the sheet", async () => {
+    await at(390, "/board?approval=ap-7")
+    expect(sheet()).not.toBeNull()
+  })
+
+  it("a wider screen shows both, and no sheet", async () => {
+    await at(1280)
+    toast("error")
+    await ran()
+    expect(screen.getByText("A error toast")).toBeTruthy()
+    expect(screen.getByText("Rename the task")).toBeTruthy()
+    expect(sheet()).toBeNull()
   })
 })

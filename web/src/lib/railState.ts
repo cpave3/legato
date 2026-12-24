@@ -64,8 +64,8 @@ export function setRailPresent(present: boolean) {
   if (state.present !== present) set({ present })
 }
 
-// railEdgeStyle is the style that keeps a toast or banner on the right edge
-// clear of the rail from md up, as the class md:right-[var(--lw-rail-offset)].
+// railEdgeStyle is the style that keeps a toast on the right edge clear of
+// the rail, as the class right-[var(--lw-rail-offset)].
 export function railEdgeStyle(rail: RailState): Record<string, string> {
   return { "--lw-rail-offset": rail.present ? railOffset(rail.folded) : "1rem" }
 }
