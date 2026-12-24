@@ -58,7 +58,7 @@ Which part of Legato owns each fact, what else holds a copy or a view of it, and
 | `EventAgentActivityChanged` | Agent service, IPC `agent_state` | Held steps, conversation text, Reeve, MQTT, handoffs, links | Held steps: the 30 s advance tick | wired |
 | `EventPRStatusUpdated` | The `pr_status` cache, PR branches, IPC `pr_linked` | Merge waits, steward schedule, Attention, links, web, TUI | Merge waits: 2 min; links: sweep | wired |
 | `EventAgentDied` | Agent service (the broker owner's reconcile) | `agent_ended` steps, advance waits, swarm, credential broker, Scope, stacks, session recovery, approval watcher, Attention, web, TUI | Swarm and `agent_ended`: nothing (start only). Not sent over IPC | **gap** (swarm sub-tasks, `agent_ended`) |
-| `EventAgentChimeraDiscovered` | Agent service, bridges, IPC | Approval watcher, web | Watcher's 15 s reconcile | wired |
+| `EventAgentChimeraDiscovered` | Agent service, bridges (binding, held messages), IPC `agents_changed` | Approval watcher, links and work items, web | Watcher's 15 s reconcile; links: sweep | wired |
 | `EventSwarmChanged` | Swarm service, swarm server, TUI, IPC `swarm_changed` | Web, TUI | View | wired (LEG-780: `legato serve` now passes the IPC message on) |
 | `EventPlanProposed` | IPC `plan_proposed` | Web, TUI, stage milestone | The pending plan is read on load | wired (LEG-780: `legato serve` now passes it on) |
 | `EventReviewChanged` | Review service, IPC | Review Attention, stage milestone, links, web, TUI | Sweeps | wired |

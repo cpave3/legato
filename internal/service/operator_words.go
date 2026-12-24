@@ -56,7 +56,7 @@ type OperatorTyper interface {
 }
 
 type messageTyper interface {
-	TypeMessage(name, text string, ready func(screen string) error) error
+	TypeMessage(name, text string, ready func(command, screen string) error) error
 }
 
 // TypeOperatorMessage types a message the operator wrote into the terminal of
@@ -75,7 +75,11 @@ func (a *agentService) TypeOperatorMessage(ctx context.Context, taskID, executio
 	if !ok {
 		return errors.New("this Legato cannot type into the agent's terminal")
 	}
-	return typer.TypeMessage(session.TmuxSession, text, func(screen string) error {
+	return typer.TypeMessage(session.TmuxSession, text, func(command, screen string) error {
+		// tmux sees a sandboxed agent as the sandbox it runs in.
+		if command != "claude" && !(session.Sandboxed && command == "bwrap") {
+			return fmt.Errorf("its terminal shows %q, not Claude Code", command)
+		}
 		if !prompt.AtMessageBox(screen) {
 			return ErrNotAtMessageBox
 		}

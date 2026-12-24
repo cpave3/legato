@@ -255,26 +255,24 @@ func (m *Manager) AnswerPrompt(name string, keys []string, text string, submit b
 
 // TypeMessage types a message into the session's pane as a person would paste
 // it, and presses Enter: one bracketed paste, so new lines and quotes arrive as
-// they are and only the Enter submits. The answer guard decides whether the
-// pane may take it, and ready, given the pane's screen, whether the tool is at
-// its message box: a menu or a dialog would take the Enter as its answer.
-func (m *Manager) TypeMessage(name, text string, ready func(screen string) error) error {
+// they are and only the Enter submits. ready decides whether the pane may take
+// it, given the command in its foreground and its screen: a shell would run the
+// text, and a menu or a dialog take the Enter as its answer.
+func (m *Manager) TypeMessage(name, text string, ready func(command, screen string) error) error {
 	text = pasteable(text)
 	if text == "" {
 		return errors.New("there is no text to type")
 	}
-	m.guardMu.RLock()
-	guard := m.answerGuard
-	m.guardMu.RUnlock()
-	pane, err := m.checkDeliveryWith(name, guard)
+	// Pin the pane: a later focus change must not redirect the text.
+	pane, command, err := m.foregroundPane(name)
 	if err != nil {
-		return err
+		return fmt.Errorf("typing into %s: %w", name, err)
 	}
 	screen, err := m.Capture(pane)
 	if err != nil {
 		return err
 	}
-	if err := ready(screen); err != nil {
+	if err := ready(command, screen); err != nil {
 		return err
 	}
 	// Someone scrolling back in the pane is in copy mode, which would take

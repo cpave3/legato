@@ -9,7 +9,8 @@ import (
 // Claude Code refuses every message a plugin submits once its session was
 // stopped from the terminal, until a person types there (LEG-1122). The mod
 // then holds what it was sent, and reports it (messages_held); for a message
-// the operator wrote it asks this bridge to have it typed (type_message).
+// the operator wrote it asks this bridge to have it typed (type_message), as it
+// does for one that opens with a slash, which the engine takes from no plugin.
 //
 // Typed words are a person's to Claude Code, and end the stop. So the bridge
 // types only its own copy of a message that came marked as the operator's
@@ -25,7 +26,7 @@ const typeWithin = time.Minute
 const heldTextLimit = 500
 
 var (
-	errNotTyped = errors.New("the session was stopped, and the message could not be typed into its terminal: send it again")
+	errNotTyped = errors.New("the message could not be typed into the agent's terminal: send it again")
 	errAtWork   = errors.New("the session is at work or asks something: send the message again")
 )
 

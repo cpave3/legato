@@ -87,6 +87,15 @@ With the mod loaded, the web UI shows a Claude Code agent in the same native pan
 
 The terminal stays live beside the panel. Anything you do in the terminal shows in the panel, and the other way round.
 
+### After you stop it in the terminal
+
+When you press Escape in the terminal to stop Claude, Claude Code takes no more messages from other programs until a person types. Legato keeps to that:
+
+- **Your next message starts it again.** Legato types what you write in the panel into the terminal for you, new lines and `/commands` included. A draft you left in the terminal's message box is put back afterwards.
+- **Messages from other agents and from Legato are held.** The panel says "Held: this session was stopped. Your next message will start it again." and lists them, and the agent's work item says so too. They go to Claude in order once you have written, or typed anything in the terminal, and they are kept when Legato restarts.
+
+If the terminal shows a menu or a dialog, your message is marked **not sent**, with the reason: finish what the terminal shows, then send it again. Interrupting from the panel does not hold messages.
+
 ### Permissions, plans and questions
 
 When Claude Code asks for a permission, Legato raises it as an approval: in the web UI's rail, in [Attention](/legato/using/attention/), in the TUI (press `!`), and on your phone. Claude Code's own dialog stays open in the terminal. The first answer, from either side, settles it.

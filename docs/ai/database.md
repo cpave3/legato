@@ -308,6 +308,8 @@ Migration 101 adds `tasks.kind` (`""`, or `reeve` for a Reeve session's hidden t
 
 ### Settings changes
 
+`agent_sessions.held_messages` (LEG-1122, migration `20261224T124006_agent_held_messages`, among `agentSessionMigrations`) counts the messages a Claude Code session stopped from its terminal holds; the mod keeps the messages themselves. Its bridge writes it (`SetAgentHeldMessages`) and broadcasts `agents_changed`.
+
 `settings_changes` (LEG-1106, migration `20261215T045330_settings_changes`) is the audit of every settings change Legato applied, one row per change: `at`, `setting` (a registry key, a list's key, or `config.yaml` for an edit of the file), `name` (a list entry's), `change` (`added`, `changed`, `removed`), `fields` (comma-separated, a credential's changed fields), `applies` (`now`, `new_sessions`, `restart`), `detail` (why), `changed_by` (`web`, `reeve`, `config.yaml`, ...). Never a value: a value may name or hold a secret. `RecordSettingChanges` (one transaction), `ListSettingChanges` (newest first). `SettingsService.record` writes it from `SaveEntry`, `RemoveEntry`, `AppliedSetting` (the registry route) and the config.yaml watcher. A credential's change is also in `credential_audit` (event `settings`). See [Settings](settings.md) § Changes while Legato runs
 
 ### Directory presets

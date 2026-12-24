@@ -189,7 +189,7 @@ func RunClaudeBridge(ctx context.Context, s *store.Store, opts ClaudeBridgeOptio
 				log.Printf("claude bridge: the held messages of %s were not recorded: %v", opts.TaskID, err)
 			}
 			if changed {
-				log.Printf("agent %s: stopped from its terminal, %d messages held until someone types", opts.TaskID, held)
+				log.Printf("agent %s: %d messages held since its session was stopped from its terminal", opts.TaskID, held)
 				ipc.Broadcast(ipc.Message{Type: "agents_changed", TaskID: opts.TaskID})
 			}
 		},

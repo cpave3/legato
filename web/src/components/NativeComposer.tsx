@@ -4,6 +4,7 @@ import { ContextGauge, ContextNotice, DictateButton, DictationBar, QueuedList, S
 import { ComposerModelMenu } from "./ComposerModelMenu"
 import { NativeModelSettingsForm } from "./NativeModelSettings"
 import { NativeSlashMenu } from "./NativeSlashMenu"
+import { HeldMessages } from "./HeldMessages"
 import { PastedImageStrip } from "./PastedImageStrip"
 import { AttachImageButton } from "./AttachImageButton"
 import { ResourcesButton } from "./ResourcesButton"
@@ -48,6 +49,8 @@ export interface NativeComposerProps {
   contextUsage: ContextUsage | null
   compaction?: Compaction
   sendError: string | null
+  // What the agent's stopped session holds until the operator writes to it.
+  heldMessages: string[]
   queuedEntries: QueuedEntry[]
   draft: string
   setDraft: (draft: string) => void
@@ -109,6 +112,7 @@ export function NativeComposer(props: NativeComposerProps) {
             Commands and skills
           </button>}
           <ComposerNotices {...props} />
+          <HeldMessages messages={props.heldMessages} />
           <QueuedList entries={props.queuedEntries} />
           <PastedImageStrip pasted={pasted} />
           {enabled && <MessageBox {...props} />}

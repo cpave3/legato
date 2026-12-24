@@ -1805,6 +1805,26 @@ test('the operator\'s message to a stopped session is typed, into an empty box, 
   await clock.settle()
 })
 
+// /cost and a path at the start: the engine takes neither from a plugin, and
+// says so before it says the session was stopped.
+test('the operator\'s text that opens with a slash is typed, and an agent\'s is not', async ($, on) => {
+  const clock = mock.clock(on)
+  mock.env(on, LEGATO_SESSION)
+  const { events, say, exit } = world(on, { lines: [READY], drop: 'a text beginning with / would run a command as the user' })
+
+  await $.session.start(INTERACTIVE)
+  await clock.settle()
+  say({ type: 'submit', text: '/cost', id: 'op-1' })
+  say({ type: 'submit', text: '/exit' })
+  await clock.settle()
+
+  expect(events().filter(event => event.type === 'type_message')).toEqual([expect.objectContaining({ id: 'op-1', text: '/cost' })])
+  expect(events().filter(event => event.type === 'message_failed')).toEqual([expect.objectContaining({ text: '/exit' })])
+
+  exit()
+  await clock.settle()
+})
+
 test('the operator\'s message is not typed into something drawn over the message box', async ($, on) => {
   const clock = mock.clock(on)
   mock.env(on, LEGATO_SESSION)

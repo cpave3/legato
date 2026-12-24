@@ -163,6 +163,10 @@ let savedDraft = ''
 
 // How the engine words that refusal.
 const STOPPED = 'the session was stopped'
+// And its refusal of a prompt that opens with a slash and names no command the
+// session lists (/cost, /tmp/a.png …), stopped or not: only a person's typing
+// may be read as a command.
+const SLASHED = 'a text beginning with /'
 // How often waiting messages are tried again: a command typed into the terminal
 // (/cost) ends the stop with no turn, and nothing says so.
 const RETRY_DELAY = 5_000
@@ -948,7 +952,7 @@ const askToType = async ($: EngineInterface, text: string, id: string): Promise<
   if (!isFilled) {
     asked.delete(id)
     notSent($, [text], 'emptying the message box')(
-      'the session was stopped, and its terminal shows something else than the message box: finish that there, then send the message again',
+      'the agent\'s terminal shows something else than its message box: finish that there, then send the message again',
     )
 
     return
@@ -977,7 +981,8 @@ const restoreDraft = async ($: EngineInterface): Promise<void> => {
 }
 
 // The messages a prompt stood for were refused. A stopped session's wait, but
-// one the operator wrote since goes in as typed.
+// one the operator wrote since goes in as typed; so does the operator's text
+// that opens with a slash, unless a turn runs.
 const refused = async (
   $: EngineInterface,
   texts: readonly string[],
@@ -987,10 +992,13 @@ const refused = async (
 ): Promise<void> => {
   const [text] = texts
 
-  if (!reason.includes(STOPPED)) {
-    notSent($, texts, what)(reason)
-  } else if (from.id !== undefined && text !== undefined) {
+  const isStopped = reason.includes(STOPPED)
+  const isTypable = isStopped || (reason.includes(SLASHED) && turnId === undefined)
+
+  if (from.id !== undefined && text !== undefined && isTypable) {
     await askToType($, text, from.id)
+  } else if (!isStopped) {
+    notSent($, texts, what)(reason)
   } else {
     await hold($, texts, from.isOlder === true)
   }

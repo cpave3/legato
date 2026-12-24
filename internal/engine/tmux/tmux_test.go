@@ -833,13 +833,12 @@ func TestTypeMessagePastesTheWholeMessageAndSubmitsIt(t *testing.T) {
 	}
 	awaitFile(t, up)
 	time.Sleep(100 * time.Millisecond)
-	m.SetAnswerGuard(func(string, string) error { return nil })
 	if out, err := exec.Command(m.tmuxPath, "copy-mode", "-t", name).CombinedOutput(); err != nil {
 		t.Fatalf("copy-mode: %v: %s", err, out)
 	}
 
 	message := "first \"quoted\" $HOME `x`\r\nEnter\n/last\x1b[201~ line\n"
-	if err := m.TypeMessage(name, message, func(string) error { return nil }); err != nil {
+	if err := m.TypeMessage(name, message, func(string, string) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 
@@ -867,18 +866,12 @@ func TestTypeMessageTypesNothingUnlessThePaneMayTakeIt(t *testing.T) {
 	t.Cleanup(func() { m.Kill(name) })
 	awaitShellPane(t, m, name)
 	refused := errors.New("refused")
-	yes := func(string) error { return nil }
-
-	if err := m.TypeMessage(name, "zebra", yes); err == nil {
-		t.Fatal("typed with no guard")
+	front := ""
+	if err := m.TypeMessage(name, "zebra", func(command, _ string) error { front = command; return refused }); !errors.Is(err, refused) {
+		t.Fatalf("TypeMessage = %v, want the refusal", err)
 	}
-	m.SetAnswerGuard(func(string, string) error { return refused })
-	if err := m.TypeMessage(name, "zebra", yes); !errors.Is(err, refused) {
-		t.Fatalf("guard refused, got %v", err)
-	}
-	m.SetAnswerGuard(func(string, string) error { return nil })
-	if err := m.TypeMessage(name, "zebra", func(string) error { return refused }); !errors.Is(err, refused) {
-		t.Fatalf("screen not ready, got %v", err)
+	if !IsShellCommand(front) {
+		t.Fatalf("told that %q is in front, want the shell", front)
 	}
 	if screen, err := m.Capture(name); err != nil || strings.Contains(screen, "zebra") {
 		t.Fatalf("screen = %q, %v; want nothing typed", screen, err)

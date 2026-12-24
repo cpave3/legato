@@ -14,12 +14,13 @@ import (
 // typingTmux shows a screen and records what is typed on it.
 type typingTmux struct {
 	*mockTmux
+	front  string
 	screen string
 	typed  []string
 }
 
-func (m *typingTmux) TypeMessage(name, text string, ready func(string) error) error {
-	if err := ready(m.screen); err != nil {
+func (m *typingTmux) TypeMessage(name, text string, ready func(string, string) error) error {
+	if err := ready(m.front, m.screen); err != nil {
 		return err
 	}
 	m.typed = append(m.typed, name+": "+text)
@@ -31,7 +32,8 @@ func TestTheOperatorsMessageIsTypedOnlyAtAClaudeMessageBox(t *testing.T) {
 	ctx := context.Background()
 	s := storetest.New(t)
 	rule := strings.Repeat("─", 40)
-	tmux := &typingTmux{mockTmux: newMockTmux(), screen: "Interrupted\n" + rule + "\n❯ \n" + rule + "\n  auto mode on\n"}
+	box := "Interrupted\n" + rule + "\n❯ \n" + rule + "\n  auto mode on\n"
+	tmux := &typingTmux{mockTmux: newMockTmux(), front: "claude", screen: box}
 	typer := NewAgentService(s, tmux, t.TempDir()).(OperatorTyper)
 	for id, kind := range map[string]string{"card": "claude-code", "other": "codex"} {
 		createTask(t, s, id)
@@ -56,11 +58,26 @@ func TestTheOperatorsMessageIsTypedOnlyAtAClaudeMessageBox(t *testing.T) {
 	if err := typer.TypeOperatorMessage(ctx, "other", "ex-other", "go on"); err == nil {
 		t.Error("typed into another agent tool")
 	}
+	for _, front := range []string{"zsh", "bwrap"} {
+		tmux.front = front
+		if err := typer.TypeOperatorMessage(ctx, "card", "ex-card", "go on"); err == nil {
+			t.Errorf("typed with %s in front of an agent outside the sandbox", front)
+		}
+	}
+	tmux.front = "claude"
 	tmux.screen = rule + "\n Allow this read?\n ❯ 1. Yes\n Esc to cancel\n"
 	if err := typer.TypeOperatorMessage(ctx, "card", "ex-card", "go on"); !errors.Is(err, ErrNotAtMessageBox) {
 		t.Errorf("at a dialog: %v, want ErrNotAtMessageBox", err)
 	}
-	if len(tmux.typed) != 1 || tmux.typed[0] != "legato-card: go on" {
+	// Inside it, tmux sees the sandbox.
+	if _, err := s.DB().Exec(`UPDATE agent_sessions SET sandboxed = 1`); err != nil {
+		t.Fatal(err)
+	}
+	tmux.front, tmux.screen = "bwrap", box
+	if err := typer.TypeOperatorMessage(ctx, "card", "ex-card", "sandboxed"); err != nil {
+		t.Error(err)
+	}
+	if len(tmux.typed) != 2 || tmux.typed[0] != "legato-card: go on" || tmux.typed[1] != "legato-card: sandboxed" {
 		t.Fatalf("typed %q", tmux.typed)
 	}
 }
