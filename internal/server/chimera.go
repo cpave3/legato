@@ -5,7 +5,9 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/cpave3/legato/internal/engine/chimera"
@@ -123,6 +125,11 @@ func (s *Server) chimeraDowngradeHandler() http.HandlerFunc {
 // server to the browser. The endpoint and session ID are resolved from
 // the agent session row (populated by lockfile discovery), not exposed
 // directly to the client.
+//
+// The answer holds a window of the conversation (chimera.WindowRequest): the
+// newest entries, those before the cursor in ?before=, or those from the one
+// in ?after=. ?limit= sizes it and each ?call= names an earlier tool call to
+// report too. 409 says the conversation before ?before= has changed.
 func (s *Server) chimeraSnapshotHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -154,6 +161,12 @@ func (s *Server) chimeraSnapshotHandler() http.HandlerFunc {
 		}
 		endpoint := *agentSession.ChimeraEndpoint
 		sessionID := *agentSession.ChimeraSessionID
+
+		window, err := snapshotWindowRequest(r.URL.Query())
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 
 		client := chimera.NewClient(endpoint)
 		snap, err := client.GetSession(r.Context(), sessionID)
@@ -200,8 +213,56 @@ func (s *Server) chimeraSnapshotHandler() http.HandlerFunc {
 		if sessionContext.LastPromptTokens != nil {
 			snap.UsedContextTokens = *sessionContext.LastPromptTokens
 		}
+		if err := snap.Window(window); err != nil {
+			status := http.StatusBadGateway
+			if errors.Is(err, chimera.ErrWindowMoved) {
+				status = http.StatusConflict
+			}
+			http.Error(w, err.Error(), status)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(snap)
+	}
+}
+
+func snapshotWindowRequest(query url.Values) (chimera.WindowRequest, error) {
+	request := chimera.WindowRequest{Before: query.Get("before"), After: query.Get("after"), Calls: query["call"]}
+	if raw := query.Get("limit"); raw != "" {
+		limit, err := strconv.Atoi(raw)
+		if err != nil || limit < 1 {
+			return request, errors.New("limit must be a positive number")
+		}
+		request.Limit = limit
+	}
+	return request, nil
+}
+
+// chimeraToolCallHandler returns one tool call of the session in full: a
+// window of the conversation carries only the beginning of a long one.
+func (s *Server) chimeraToolCallHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		endpoint, sessionID, err := s.getChimeraEndpoint(r, r.PathValue("task_id"))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusServiceUnavailable)
+			return
+		}
+		snap, err := chimera.NewClient(endpoint).GetSession(r.Context(), sessionID)
+		if err != nil {
+			http.Error(w, "chimera: "+err.Error(), http.StatusBadGateway)
+			return
+		}
+		call, ok := snap.ToolCall(r.PathValue("call_id"))
+		if !ok {
+			http.Error(w, "the session no longer has this tool call", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(call)
 	}
 }
 

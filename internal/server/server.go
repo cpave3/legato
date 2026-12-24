@@ -538,6 +538,7 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/agents/{task_id}/chimera/discover", s.chimeraDiscoverHandler())
 	mux.HandleFunc("/api/agents/{task_id}/chimera/downgrade", s.chimeraDowngradeHandler())
 	mux.HandleFunc("/api/agents/{task_id}/chimera/snapshot", s.chimeraSnapshotHandler())
+	mux.HandleFunc("/api/agents/{task_id}/chimera/tool-calls/{call_id}", s.chimeraToolCallHandler())
 	mux.HandleFunc("/api/agents/{task_id}/chimera/send", s.chimeraSendHandler())
 	mux.HandleFunc("/api/agents/{task_id}/chimera/interrupt", s.chimeraInterruptHandler())
 	mux.HandleFunc("/api/agents/{task_id}/chimera/permission", s.chimeraPermissionHandler())
