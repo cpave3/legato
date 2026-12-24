@@ -190,6 +190,8 @@ agents:
 
 In the web UI, open an agent from the Agents page. A native agent shows as a conversation; another agent shows its terminal. See [The web UI](/legato/using/web-ui/).
 
+A long conversation opens at its newest messages, and earlier ones load as you scroll up. Only the part near what you are reading is on the page, so the browser's find-in-page does not find words further away. A long tool result shows in full once you open its row.
+
 ## A task with more than one agent
 
 A task has one agent of its own, and Legato may run others beside it: a reviewer that checks a handoff's pull requests, a refine run's critic, a workflow step's agent. The TUI's agents view lists each as its own row, the reviewer as "Task title · reviewer". The web UI lists them together under the task; see [Agents of one task](/legato/using/web-ui/#agents-of-one-task). Attaching, messages and stopping act on that row's agent only. You cannot start an agent in the reviewer's place yourself, and Legato refuses to reload it, since it starts the reviewer with the settings its review needs.

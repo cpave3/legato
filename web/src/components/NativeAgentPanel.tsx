@@ -26,7 +26,9 @@ import type { QueuedEntry } from "./Composer"
 import { currentStep } from "../lib/composer"
 import { useTurnClock } from "../hooks/useTurnClock"
 import { usePageInView } from "../hooks/usePageInView"
-import { legatoUICall, forOperatorCall, knowledgePageCall, speakFailed, speakText } from "../lib/agentUi"
+import { forOperatorCall, speakFailed, speakText } from "../lib/agentUi"
+import { conversationBlocker, hookRunsByBlock, shownPageCall, shownUICall, waitsForOperator, type ConversationBlock } from "../lib/conversationBlocks"
+import { fetchToolCall } from "../lib/nativeAgentApi"
 import { KnowledgePageCard } from "./KnowledgePageCard"
 import { SaidBubble } from "./SaidBubble"
 import { usePastedImages } from "../hooks/usePastedImages"
@@ -48,6 +50,8 @@ import { SubagentLink } from "./tiles/SubagentParts"
 import { shellTileForCall } from "./tiles/shellTiles"
 import type { StoredBackgroundShell } from "../lib/backgroundShells"
 import type { BackgroundJob, PromptState } from "../lib/agentWire"
+import { FeedContext, useKeptState, type Feed } from "./feedContext"
+import { useConversationRows, type ConversationRow } from "./useConversationRows"
 import { useConversationScroll } from "./useConversationScroll"
 import { useDraft } from "./useDraft"
 import { useAgentCatalog } from "./useAgentCatalog"
@@ -60,11 +64,11 @@ import { useQueuedMessages } from "./useQueuedMessages"
 import { useTerminalPrompt } from "./useTerminalPrompt"
 import { useRequestAnswers } from "./useRequestAnswers"
 import { useMessageSending } from "./useMessageSending"
-import { useNativeSyncState, useSnapshotResync } from "./useNativeAgentSync"
+import { useNativeSyncState, useOlderMessages, useSnapshotResync } from "./useNativeAgentSync"
 import { useNativeAgentFeed } from "./useNativeAgentFeed"
 import { useSubagentTiles, type FeedTiles } from "./useSubagentTiles"
 import { NativeComposer } from "./NativeComposer"
-import { hookRunLine, placeHookRuns, type AgentManagedHookRun } from "../lib/agentManagedHooks"
+import { hookRunLine, type AgentManagedHookRun } from "../lib/agentManagedHooks"
 import { sentenceCase } from "../lib/sentenceCase"
 import { useAgentManagedHooks } from "../hooks/useAgentManagedHooks"
 
@@ -252,11 +256,13 @@ export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, 
   const { modes, models, macros, catalogKey, catalog, slashItems, retryCatalog, refreshCatalog } = useAgentCatalog(agentId, baseUrl)
   const { isScrolledUp, scrollToBottom, scrollToBottomAfterRender, followLatest, restartInitialScroll } = scroll
   const { items, busy, error, contextUsage, model } = syncState
-  const blocks = useMemo(() => conversationBlocks(items), [items])
+  const hasOlder = Boolean(syncState.history?.before)
+  const [blocksOf] = useState(conversationBlocker)
+  const blocks = useMemo(() => blocksOf(items), [blocksOf, items])
   // The agent's managed hook runs that did not pass, each a row where it
   // happened among the conversation's items.
   const { view: hookView } = useAgentManagedHooks(agentId, baseUrl, subscribe, undefined, connectionGeneration)
-  const runsByBlock = useMemo(() => hookRunsByBlock(items, blocks, hookView?.runs ?? []), [items, blocks, hookView])
+  const runsByBlock = useMemo(() => hookRunsByBlock(items, blocks, hookView?.runs ?? [], hasOlder), [items, blocks, hookView, hasOlder])
   const subagents = useSubagentTiles(items, syncState.backgroundShells, backgroundShells, backgroundJobs)
   const { panelRef, tiles } = subagents
   const step = useMemo(() => busy ? currentStep(items) : null, [busy, items])
@@ -294,6 +300,8 @@ export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, 
     })
   }, [refreshCatalog])
   const resync = useSnapshotResync(agentId, baseUrl, sync, scroll, resyncRef, handleResync)
+
+  const older = useOlderMessages(agentId, baseUrl, sync, scroll.scrollRef, resync)
 
   const bang = useBangCommands({ agentId, baseUrl, busy, resync, failWith, scrollToBottomAfterRender, setDraft, textareaRef })
   const { runOrQueue: runOrQueueBang, runNext: runNextBang } = bang
@@ -377,8 +385,11 @@ export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, 
       <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${subagents.show && subagents.beside ? "border-r border-lw-line" : ""}`}>
       {/* Conversation viewport owns both scrolling and its floating action. */}
       <ConversationFeed
+        key={agentId}
         scrollRef={scroll.scrollRef}
         onScroll={scroll.onScroll}
+        older={older}
+        baseUrl={baseUrl}
         items={items}
         blocks={blocks}
         hookRuns={runsByBlock}
@@ -388,7 +399,7 @@ export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, 
         onOpenUIItem={onOpenUIItem}
         onPermission={handlePermission}
         onQuestion={handleQuestion}
-        terminal={<TerminalPromptCard asking={terminalAsking} prompt={terminalPrompt} agentKind={agentKind} onChoose={terminal.choose} pending={terminal.pending} notice={terminal.notice} onDowngradeChimera={onDowngradeChimera} onDowngradeFailed={failWith} />}
+        terminal={terminalAsking ? <TerminalPromptCard asking={terminalAsking} prompt={terminalPrompt} agentKind={agentKind} onChoose={terminal.choose} pending={terminal.pending} notice={terminal.notice} onDowngradeChimera={onDowngradeChimera} onDowngradeFailed={failWith} /> : null}
         isScrolledUp={isScrolledUp}
         onScrollToBottom={scrollToBottom}
       />
@@ -509,9 +520,19 @@ interface FeedRowProps {
   onQuestion: (requestId: string, answers?: Record<string, string[]>) => void
 }
 
+// About how high a block is drawn, until it has been.
+function blockHeight(block: ConversationBlock): number {
+  if (block.kind === "steps") return 14 + 29 * Math.min(block.rows.length, VISIBLE_TOOL_CALLS + 1)
+  const { item } = block
+  if (item.tool || item.permission || item.question) return 160
+  return 38 + 20 * Math.min(40, Math.ceil(item.text.length / 100))
+}
+
 // ConversationFeed is the conversation's viewport: the messages and steps,
-// a prompt only the terminal shows, and the way back to the latest.
-function ConversationFeed({ scrollRef, onScroll, items, blocks, hookRuns, terminal, isScrolledUp, onScrollToBottom, ...row }: FeedRowProps & {
+// a prompt only the terminal shows, and the way back to the latest. Of a
+// long conversation only the rows near the viewport are mounted, and those
+// that wait for the operator.
+function ConversationFeed({ scrollRef, onScroll, items, blocks, hookRuns, terminal, isScrolledUp, onScrollToBottom, older, baseUrl, ...row }: FeedRowProps & {
   scrollRef: React.RefObject<HTMLDivElement | null>
   onScroll: (event: React.UIEvent<HTMLDivElement>) => void
   items: NativeConversationItem[]
@@ -522,10 +543,34 @@ function ConversationFeed({ scrollRef, onScroll, items, blocks, hookRuns, termin
   terminal: ReactNode
   isScrolledUp: boolean
   onScrollToBottom: () => void
+  older: ReturnType<typeof useOlderMessages>
+  baseUrl: string
 }) {
+  const { agentId } = row
+  const [kept] = useState(() => new Map<string, unknown>())
+  const feed = useMemo((): Feed => ({ kept, loadCall: (callId) => fetchToolCall(baseUrl, agentId, callId) }), [kept, baseUrl, agentId])
+  // The hook runs before every block come first, and what the terminal asks
+  // last.
+  const asksInTerminal = terminal !== null
+  const runsFirst = hookRuns.has("")
+  const rows = useMemo((): (ConversationRow & { block?: ConversationBlock })[] => [
+    ...(runsFirst ? [{ key: "", estimate: 40 }] : []),
+    ...blocks.map((block) => ({ key: block.key, estimate: blockHeight(block), always: waitsForOperator(block), block })),
+    ...(asksInTerminal ? [{ key: "terminal", estimate: 160, always: true }] : []),
+  ], [blocks, runsFirst, asksInTerminal])
+  const { virtual, mounted, endGap, measure, noteScroll, holdPlace } = useConversationRows(scrollRef, rows, older.hasOlder)
+
   return (
       <div role="region" aria-label="Conversation" className="relative min-h-0 flex-1">
-        <div data-conversation-scroll ref={scrollRef} className="h-full overflow-y-auto overflow-x-hidden" onScroll={onScroll}>
+        <div
+          data-conversation-scroll
+          data-virtual={virtual ? "" : undefined}
+          ref={scrollRef}
+          className={`h-full overflow-y-auto overflow-x-hidden ${virtual ? "[overflow-anchor:none]" : ""}`}
+          onScrollCapture={(event) => { if (event.target === event.currentTarget) noteScroll(event.currentTarget) }}
+          onScroll={(event) => { onScroll(event); older.loadIfNear() }}
+          onClickCapture={(event) => { if (event.target instanceof Element && event.target.closest("[aria-expanded]")) holdPlace() }}
+        >
           {items.length === 0 && (
           <div className="flex h-full items-center justify-center">
             <p className="text-sm text-lw-text-2">
@@ -534,15 +579,26 @@ function ConversationFeed({ scrollRef, onScroll, items, blocks, hookRuns, termin
           </div>
         )}
         <div data-conversation-column className="mx-auto w-full max-w-[820px] py-3 md:px-2">
-        <HookRunRows runs={hookRuns.get("")} />
-        {blocks.map((block) => block.kind === "steps"
-          ? <Fragment key={block.key}><StepsBlock block={block} agentId={row.agentId} tiles={row.tiles} /><HookRunRows runs={hookRuns.get(block.key)} /></Fragment>
-          // One item of the conversation: something said, or something the
-          // agent did or asks.
-          : <Fragment key={block.item.key}>{messageRow({ ...row, item: block.item }) ?? actionRow({ ...row, item: block.item })}<HookRunRows runs={hookRuns.get(block.item.key)} /></Fragment>)}
-          {terminal}
+          <FeedContext value={feed}>
+            {mounted.map(({ index, gap }) => {
+              const { key, block } = rows[index]
+              return (
+                <Fragment key={key}>
+                  {gap > 0 && <div aria-hidden="true" style={{ height: gap }} />}
+                  {/* A row's margins are part of the height measured. */}
+                  <div data-index={index} ref={measure} className={virtual ? "flow-root" : undefined}>
+                    {block && <BlockRow {...row} block={block} />}
+                    <HookRunRows runs={hookRuns.get(key)} />
+                    {key === "terminal" && terminal}
+                  </div>
+                </Fragment>
+              )
+            })}
+          </FeedContext>
+          {endGap > 0 && <div aria-hidden="true" style={{ height: endGap }} />}
         </div>
         </div>
+        <OlderMessages older={older} />
 
         {/* Scroll to bottom button */}
         {isScrolledUp && (
@@ -556,6 +612,26 @@ function ConversationFeed({ scrollRef, onScroll, items, blocks, hookRuns, termin
         )}
       </div>
   )
+}
+
+// OlderMessages says that messages before those shown could not be loaded.
+// While they load nothing is said: they are asked for well before the
+// reader reaches them.
+function OlderMessages({ older }: { older: ReturnType<typeof useOlderMessages> }) {
+  if (older.error === null) return null
+  return (
+    <div role="alert" className="absolute inset-x-4 top-2 z-10 mx-auto flex max-w-md items-center gap-2 rounded-lg border border-lw-line-strong bg-lw-raised px-3 py-2 text-xs text-lw-text shadow-lg">
+      <span className="min-w-0 flex-1 break-words">Could not load earlier messages: {older.error}</span>
+      <Button size="sm" variant="outline" onClick={() => { void older.load() }}>Try again</Button>
+    </div>
+  )
+}
+
+// One block of the conversation: a run of steps, something said, or
+// something the agent did or asks.
+function BlockRow({ block, ...row }: FeedRowProps & { block: ConversationBlock }) {
+  if (block.kind === "steps") return <StepsBlock block={block} agentId={row.agentId} tiles={row.tiles} />
+  return messageRow({ ...row, item: block.item }) ?? actionRow({ ...row, item: block.item })
 }
 
 // A run of steps. A background shell's call stays in its group, with a way
@@ -580,7 +656,7 @@ function StepsBlock({ block, agentId, tiles }: { block: Extract<ConversationBloc
 // excerpt Chimera keeps.
 function messageRow({ item, agentKind }: FeedRowProps & { item: NativeConversationItem }): ReactNode {
   if (isRecoveryReply(item, agentKind)) return <ChimeraRecovery text={item.text} />
-  if (item.role === "user") return <UserMessage text={item.text} />
+  if (item.role === "user") return <UserMessage id={item.key} text={item.text} />
   if (item.role === "assistant") {
     return (
       <div className="flex justify-start px-4 py-2">
@@ -607,7 +683,7 @@ function actionRow({ item, agentKind, onPermission, onQuestion, ...row }: FeedRo
 
 // A user turn. Legato's own messages arrive as user turns; they are drawn
 // apart from what the person typed.
-function UserMessage({ text }: { text: string }) {
+function UserMessage({ id, text }: { id: string; text: string }) {
   const peerReeve = parseReeveMessage(text)
   // Another instance's Reeve wrote this: its own block, marked with the
   // Reeve's crown and the instance.
@@ -633,7 +709,7 @@ function UserMessage({ text }: { text: string }) {
   if (legato) {
     // Something that happened (a change set ran, Legato restarted): one line
     // among the steps, not a message anyone wrote.
-    if (legato.event) return <LegatoEventRow label={legato.label} body={legato.body} />
+    if (legato.event) return <LegatoEventRow id={id} label={legato.label} body={legato.body} />
     // Another agent wrote this and Legato only carried it, so it has a look
     // of its own, labelled with who sent it.
     const { peer } = legato
@@ -745,47 +821,6 @@ function NoEndpoint({ agentKind, error }: { agentKind?: string; error: string })
   )
 }
 
-// A step is something the agent did on its way to a reply: a tool call, or a
-// thought.
-type ConversationBlock =
-  | { kind: "item"; item: NativeConversationItem }
-  | { kind: "steps"; key: string; rows: NativeConversationItem[] }
-
-// shownUICall returns the call when a tool call asked Legato to show
-// something and has not failed: that call is drawn as what it shows. A failed
-// one stays an ordinary tool row, where its error can be read.
-function shownUICall(tool: ToolCallItem) {
-  const call = legatoUICall(tool)
-  return call && call.state !== "failed" ? call : null
-}
-
-// shownPageCall is a show_knowledge_page call that has not failed, drawn as
-// its page's card; a failed one stays a tool row with its error.
-function shownPageCall(tool: ToolCallItem) {
-  const call = knowledgePageCall(tool)
-  return call && call.state !== "failed" ? call : null
-}
-
-// Tool calls made back to back are drawn as one block, with what the agent
-// thought between them. A subagent spawn keeps its own card, and so does a
-// call that showed a card or an artifact or said something out loud, so each
-// also ends the run before it.
-function conversationBlocks(items: NativeConversationItem[]): ConversationBlock[] {
-  const blocks: ConversationBlock[] = []
-  for (const item of items) {
-    const step = item.role === "reasoning"
-      || (item.role === "tool" && item.tool && item.tool.toolName !== "spawn_agent" && !shownUICall(item.tool) && speakText(item.tool) === null && forOperatorCall(item.tool) === null && shownPageCall(item.tool) === null)
-    if (step) {
-      const last = blocks[blocks.length - 1]
-      if (last?.kind === "steps") last.rows.push(item)
-      else blocks.push({ kind: "steps", key: item.key, rows: [item] })
-      continue
-    }
-    blocks.push({ kind: "item", item })
-  }
-  return blocks
-}
-
 // How many calls of a long run stay in view; the ones before them fold behind a count.
 const VISIBLE_TOOL_CALLS = 5
 
@@ -800,7 +835,7 @@ function toolCounts(tools: ToolCallItem[]): string {
 }
 
 const StepGroup = memo(function StepGroup({ agentId, rows }: { agentId: string; rows: NativeConversationItem[] }) {
-  const [showEarlier, setShowEarlier] = useState(false)
+  const [showEarlier, setShowEarlier] = useKeptState(`${rows[0].key}:earlier`, false)
   const tools = rows.flatMap((row) => row.tool ? [row.tool] : [])
   // Several rows share one border. What a tool call does when it stands alone
   // depends on the other calls only: a thought beside it changes nothing.
@@ -846,7 +881,7 @@ const StepGroup = memo(function StepGroup({ agentId, rows }: { agentId: string; 
 // the thought is still arriving the line follows it; afterwards it shows how
 // the thought began.
 const ThinkingRow = memo(function ThinkingRow({ item, boxed }: { item: NativeConversationItem; boxed: boolean }) {
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useKeptState(`${item.key}:open`, false)
   const lines = plainText(item.text).split("\n")
   const line = item.isStreaming ? lines[lines.length - 1] : lines[0]
 
@@ -877,31 +912,14 @@ const ThinkingRow = memo(function ThinkingRow({ item, boxed }: { item: NativeCon
 function HookRunRows({ runs }: { runs?: AgentManagedHookRun[] }) {
   if (!runs?.length) return null
   return <>{runs.map((run, index) => (
-    <LegatoEventRow key={`${run.at}-${run.hook}-${index}`} label="hook" body={[hookRunLine(run), run.feedback && run.feedback !== hookRunLine(run) ? run.feedback : ""].filter(Boolean).join("\n\n")} />
+    <LegatoEventRow key={`${run.at}-${run.hook}-${index}`} id={`${run.at}-${run.hook}-${index}`} label="hook" body={[hookRunLine(run), run.feedback && run.feedback !== hookRunLine(run) ? run.feedback : ""].filter(Boolean).join("\n\n")} />
   ))}</>
-}
-
-// hookRunsByBlock is where each run goes: after the block holding the item
-// placeHookRuns puts it after, by the block's key ("" before them all).
-function hookRunsByBlock(items: NativeConversationItem[], blocks: ConversationBlock[], runs: AgentManagedHookRun[]): Map<string, AgentManagedHookRun[]> {
-  const out = new Map<string, AgentManagedHookRun[]>()
-  if (runs.length === 0) return out
-  const blockOf = new Map<string, string>()
-  for (const block of blocks) {
-    if (block.kind === "steps") for (const row of block.rows) blockOf.set(row.key, block.key)
-    else blockOf.set(block.item.key, block.item.key)
-  }
-  for (const [index, placed] of placeHookRuns(items, runs)) {
-    const key = index < 0 ? "" : blockOf.get(items[index]?.key ?? "") ?? ""
-    out.set(key, [...(out.get(key) ?? []), ...placed])
-  }
-  return out
 }
 
 // LegatoEventRow is an event Legato told the agent of, drawn as a tool call
 // is: one line with a summary, which opens to the whole text.
-function LegatoEventRow({ label, body }: { label: string; body: string }) {
-  const [expanded, setExpanded] = useState(false)
+function LegatoEventRow({ id, label, body }: { id: string; label: string; body: string }) {
+  const [expanded, setExpanded] = useKeptState(`${id}:open`, false)
   const summary = legatoEventSummary(label, body)
   const failed = /\b\d+ failed\b|denied|rolled back/.test(summary)
   return (
