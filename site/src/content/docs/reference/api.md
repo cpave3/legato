@@ -159,6 +159,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `POST` | `/api/agents/{task_id}/chimera/discover` | change | Connect to an agent's native session |  |
 | `POST` | `/api/agents/{task_id}/chimera/downgrade` | change | Switch an agent to its terminal |  |
 | `GET` | `/api/agents/{task_id}/chimera/snapshot` | read | Read an agent's conversation |  |
+| `GET` | `/api/agents/{task_id}/chimera/tool-calls/{call_id}` | read | Read one tool call of an agent's conversation in full |  |
 | `POST` | `/api/agents/{task_id}/chimera/send` | change | Send a message to an agent | `{"content": "…"}` |
 | `POST` | `/api/agents/{task_id}/chimera/interrupt` | risky | Interrupt an agent |  |
 | `POST` | `/api/agents/{task_id}/chimera/permission` | never | Answer an agent's permission request |  |

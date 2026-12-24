@@ -73,7 +73,9 @@ export function useConversationScroll(loading: boolean, items: unknown) {
       setIsScrolledUp(false)
       return
     }
-    if (anchor) requestAnimationFrame(() => scrollTo(scrollRef.current, anchor.top))
+    // A conversation that mounts only the rows near the viewport keeps the
+    // reader's row in place itself (useConversationRows).
+    if (anchor && scrollRef.current?.dataset.virtual === undefined) requestAnimationFrame(() => scrollTo(scrollRef.current, anchor.top))
   }, [])
 
   // Follows content that just arrived, once it is drawn.

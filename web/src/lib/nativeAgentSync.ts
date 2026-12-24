@@ -45,6 +45,9 @@ export interface NativeToolItem {
   skillName?: string
   skillSource?: "project" | "user" | "claude-compat"
   subagent?: NativeSubagentState
+  // Its arguments or result hold only the beginning of something long; the
+  // server has the rest (fetchToolCall).
+  trimmed?: boolean
 }
 
 export type NativePermissionFinding =
@@ -122,6 +125,14 @@ export interface NativeConversationItem {
   permission?: NativePermissionItem
   question?: NativeQuestionItem
   bang?: NativeBangItem
+  // Its message's place in the whole conversation, from a snapshot that is a
+  // window of one. An item without it arrived live, or stands for an earlier
+  // call.
+  messageIndex?: number
+  // The first item of a window that older ones may be put before. A run of
+  // steps does not join across it, so loading them leaves the rows below as
+  // they were.
+  startsWindow?: boolean
 }
 
 export interface NativeSnapshotMessage {
@@ -142,6 +153,19 @@ export interface NativeSnapshotToolCall {
   endedAt?: number
   display?: { summary?: string }
   subagent?: NativeSnapshotSubagent
+  trimmed?: boolean
+}
+
+// Which part of the conversation a snapshot holds (chimera.SnapshotWindow).
+export interface NativeSnapshotWindow {
+  start: number
+  total: number
+  // The messages follow on from the cursor asked for; otherwise they replace
+  // what the panel held.
+  continues?: boolean
+  before?: string
+  after?: string
+  earlierCalls?: NativeSnapshotToolCall[]
 }
 
 // A subagent as a snapshot carries it: events are the ones subagent_event
@@ -191,6 +215,7 @@ export interface NativeSnapshot {
   pendingQuestions?: NativeSnapshotQuestion[]
   contextWindow?: number
   usedContextTokens?: number
+  window?: NativeSnapshotWindow
 }
 
 export interface NativeEvent {
@@ -262,6 +287,10 @@ export interface NativeSyncState {
   model: string
   // The shells the agent runs in the background, as its endpoint reports them.
   backgroundShells: NativeBackgroundShell[]
+  // How far the items reach, once a windowed snapshot was read: the cursor
+  // of the messages before them (absent at the conversation's beginning),
+  // and the one to go on from.
+  history?: { before?: string; after: string }
 }
 
 export function createNativeSyncState(items: NativeConversationItem[] = [], callIds: Iterable<string> = []): NativeSyncState {
@@ -325,8 +354,39 @@ function questionConversationItem(question: NativeSnapshotQuestion): NativeConve
   }
 }
 
+function toolConversationItem(call: NativeSnapshotToolCall, key: string): NativeConversationItem {
+  return {
+    key,
+    role: "tool",
+    text: "",
+    tool: {
+      key,
+      toolName: call.name,
+      args: call.args,
+      result: call.result,
+      error: call.error,
+      summary: call.display?.summary,
+      startedAt: call.startedAt,
+      durationMs: call.startedAt && call.endedAt ? call.endedAt - call.startedAt : undefined,
+      subagent: call.subagent ? subagentFromSnapshot(call.subagent, call.args) : subagentFromResult(call.name, call.args, call.result),
+      ...(call.trimmed ? { trimmed: true } : {}),
+    },
+  }
+}
+
+// placeInWindow marks the items that a window's messages made with the place
+// of each message, and the first of them when older messages exist.
+function placeInWindow(items: NativeConversationItem[], from: number, ends: number[], firstMessage: number) {
+  if (firstMessage > 0 && items.length > from) items[from].startsWindow = true
+  for (const [offset, end] of ends.entries()) {
+    for (const item of items.slice(from, end)) item.messageIndex = firstMessage + offset
+    from = end
+  }
+}
+
 export function stateFromNativeSnapshot(snapshot: NativeSnapshot): NativeSyncState {
   const items: NativeConversationItem[] = []
+  const firstMessage = snapshot.window?.start ?? 0
   const calls = snapshot.toolCalls ?? []
   const slots = (snapshot.messages ?? []).flatMap(message => typeof message.content === "string"
     ? [] : message.content.filter(part => part.type === "tool-call"))
@@ -362,22 +422,7 @@ export function stateFromNativeSnapshot(snapshot: NativeSnapshot): NativeSyncSta
   const callIndices = new Map(calls.map((call, index) => [call, index]))
   function appendCall(call: NativeSnapshotToolCall, index: number) {
     renderedCalls.add(call.callId)
-    items.push({
-      key: call.callId || `snap-call-${index}`,
-      role: "tool",
-      text: "",
-      tool: {
-        key: call.callId || `snap-call-${index}`,
-        toolName: call.name,
-        args: call.args,
-        result: call.result,
-        error: call.error,
-        summary: call.display?.summary,
-        startedAt: call.startedAt,
-        durationMs: call.startedAt && call.endedAt ? call.endedAt - call.startedAt : undefined,
-        subagent: call.subagent ? subagentFromSnapshot(call.subagent, call.args) : subagentFromResult(call.name, call.args, call.result),
-      },
-    })
+    items.push(toolConversationItem(call, call.callId || `snap-call-${index}`))
   }
   const retainedCalls = new Set([
     ...[...identifiedCalls.values()].flat().map(call => call.callId),
@@ -392,8 +437,12 @@ export function stateFromNativeSnapshot(snapshot: NativeSnapshot): NativeSyncSta
       appendCall(call, callIndices.get(call)!)
     }
   }
-  for (let index = 0; index < (snapshot.messages ?? []).length; index++) {
-    const message = snapshot.messages![index]
+  // What the messages added to items, by the place of each.
+  const messageEnds: number[] = []
+  const messagesFrom = items.length
+  for (const [offset, message] of (snapshot.messages ?? []).entries()) {
+    if (offset > 0) messageEnds.push(items.length)
+    const index = firstMessage + offset
     if (index === 0 && message.role === "user") continue
     if (typeof message.content === "string") {
       // Render user messages that are bang command results as bang items
@@ -429,6 +478,8 @@ export function stateFromNativeSnapshot(snapshot: NativeSnapshot): NativeSyncSta
       if (call && !renderedCalls.has(call.callId)) appendCall(call, callIndices.get(call)!)
     }
   }
+  messageEnds.push(items.length)
+  if (snapshot.window) placeInWindow(items, messagesFrom, messageEnds, firstMessage)
   // Only the active SDK step may legitimately lead committed history. Older
   // busy hosts lack that marker; preserve their existing uncommitted-tool repair.
   const unmatched = canonical ? calls.filter(call => call.pendingMessage) : legacyCalls.slice(legacyIndex)
@@ -462,35 +513,19 @@ export function reconcileNativeSnapshot(
   queuedEvents: NativeEvent[],
 ): NativeSyncState {
   let next = stateFromNativeSnapshot(snapshot)
-  const previousToolState = new Map(previous.items.flatMap((item) => item.tool
-    ? [[item.tool.key, { skillName: item.tool.skillName, skillSource: item.tool.skillSource, subagent: item.tool.subagent }] as const]
-    : []))
-  next.items = next.items.map((item) => {
-    if (!item.tool) return item
-    const preserved = previousToolState.get(item.tool.key)
-    if (!preserved) return item
-    return {
-      ...item,
-      tool: {
-        ...item.tool,
-        ...(preserved.skillName ? { skillName: preserved.skillName, skillSource: preserved.skillSource } : {}),
-        ...(preserved.subagent ? {
-          subagent: {
-            ...preserved.subagent,
-            ...item.tool.subagent,
-            ...(preserved.subagent.status !== "running" && item.tool.subagent?.status === "running" ? { status: preserved.subagent.status, reason: preserved.subagent.reason, endedAt: preserved.subagent.endedAt } : {}),
-            activities: item.tool.subagent?.activities.length ? item.tool.subagent.activities : preserved.subagent.activities,
-            ...subagentCompletionFromResult(item.tool.result),
-          },
-        } : {}),
-      },
-    }
-  })
+  const held = new Map(previous.items.flatMap((item) => item.tool ? [[item.tool.key, item.tool] as const] : []))
+  next.items = next.items.map((item) => withHeldTool(item, held))
+  const freshItems = next.items.length
+  if (snapshot.window) next = joinWindow(next, snapshot.window, previous, held)
   applySnapshotSubagents(next.items, snapshot)
   // A snapshot lists only open approvals, so the panel keeps the ones it saw
   // settled, each in its place among the calls and messages around it.
-  next.items = withRetainedPermissions(next.items, previous.items, (permission) =>
-    snapshot.pendingPermissions === undefined || (permission.status !== "pending" && permission.status !== "submitting"))
+  const settled = (permission: NativePermissionItem) =>
+    snapshot.pendingPermissions === undefined || (permission.status !== "pending" && permission.status !== "submitting")
+  const open = new Set(snapshot.pendingPermissions?.map((permission) => permission.requestId))
+  next.items = withRetainedPermissions(
+    next.items.filter((item) => !item.permission || open.has(item.permission.requestId) || settled(item.permission)),
+    previous.items, settled)
   // A settled question is on record as the transcript's own tool call, so
   // only open ones are kept, and only when the snapshot cannot say which are.
   if (snapshot.pendingQuestions === undefined) {
@@ -500,12 +535,20 @@ export function reconcileNativeSnapshot(
   next.cursor = previous.cursor
   next.eventIds = new Set(previous.eventIds)
   next.eventOrder = [...previous.eventOrder]
-  const snapshotUserTexts = new Set(next.items.filter((item) => item.role === "user").map((item) => item.text))
-  const snapshotAssistantTexts = new Set(next.items.filter((item) => item.role === "assistant").map((item) => item.text))
+  // What a queued event may already be part of: the snapshot, and the end of
+  // what was held before a window of it.
+  const recent = next.items.slice(-(freshItems + 50))
+  const snapshotUserTexts = new Set(recent.filter((item) => item.role === "user").map((item) => item.text))
+  const snapshotAssistantTexts = new Set(recent.filter((item) => item.role === "assistant").map((item) => item.text))
   // A snapshot joins the thoughts of one message, so a replayed thought is
   // looked for inside its texts.
-  const snapshotReasoning = next.items.filter((item) => item.role === "reasoning").map((item) => item.text)
-  for (const event of queuedEvents) {
+  const snapshotReasoning = recent.filter((item) => item.role === "reasoning").map((item) => item.text)
+  const includedUntil = snapshot.window?.start ? lastEventBefore(snapshot, queuedEvents) : -1
+  for (const [index, event] of queuedEvents.entries()) {
+    if (index < includedUntil && rendersNew(event, next.callIds)) {
+      next = acceptWithoutRendering(next, event)
+      continue
+    }
     if (event.type === "user_message" && event.content && snapshotUserTexts.delete(event.content)) {
       next = acceptWithoutRendering(next, event)
       continue
@@ -535,6 +578,125 @@ export function reconcileNativeSnapshot(
   return next
 }
 
+// A call of a snapshot, with what the panel knew of it that the snapshot
+// does not say.
+function withHeldTool(item: NativeConversationItem, held: Map<string, NativeToolItem>): NativeConversationItem {
+  const preserved = item.tool && held.get(item.tool.key)
+  if (!item.tool || !preserved) return item
+  const whole = item.tool.trimmed && !preserved.trimmed && (preserved.result || preserved.error)
+  return {
+    ...item,
+    tool: {
+      ...item.tool,
+      ...(whole ? { args: preserved.args, result: preserved.result, error: preserved.error, trimmed: undefined } : {}),
+      ...(preserved.skillName ? { skillName: preserved.skillName, skillSource: preserved.skillSource } : {}),
+      ...(preserved.subagent ? {
+        subagent: {
+          ...preserved.subagent,
+          ...item.tool.subagent,
+          ...(preserved.subagent.status !== "running" && item.tool.subagent?.status === "running" ? { status: preserved.subagent.status, reason: preserved.subagent.reason, endedAt: preserved.subagent.endedAt } : {}),
+          activities: item.tool.subagent?.activities.length ? item.tool.subagent.activities : preserved.subagent.activities,
+          ...subagentCompletionFromResult(item.tool.result),
+        },
+      } : {}),
+    },
+  }
+}
+
+// joinWindow puts a window of the conversation after the part of it that
+// previous holds, when the window goes on from there, with the earlier calls
+// it reports brought up to date.
+function joinWindow(fresh: NativeSyncState, window: NativeSnapshotWindow, previous: NativeSyncState, held: Map<string, NativeToolItem>): NativeSyncState {
+  const continues = Boolean(window.continues && previous.history)
+  const inWindow = new Set(fresh.items.map((item) => item.key))
+  const kept = continues
+    ? previous.items.slice(0, previous.items.findLastIndex((item) => item.messageIndex !== undefined && item.messageIndex < window.start) + 1)
+      .filter((item) => !item.question && !(item.permission && inWindow.has(item.key)))
+    : []
+  const replaced = continues ? withHeldKeys(fresh.items, previous.items.slice(kept.length), window.start) : fresh.items
+  const earlier = new Map((window.earlierCalls ?? []).map((call) => [call.callId, withHeldTool(toolConversationItem(call, call.callId), held)]))
+  const before = kept.map((item) => {
+    const update = item.tool && earlier.get(item.key)
+    if (!update) return item
+    earlier.delete(item.key)
+    return { ...item, tool: update.tool }
+  })
+  for (const item of replaced) earlier.delete(item.key)
+  const items = [...earlier.values(), ...before, ...replaced]
+  return {
+    ...fresh,
+    items,
+    callIds: new Set([...fresh.callIds, ...items.flatMap((item) => item.tool ? [item.tool.key] : [])]),
+    history: { before: continues ? previous.history?.before : window.before, after: window.after ?? "" },
+  }
+}
+
+function pushTo<K, V>(lists: Map<K, V[]>, key: K, value: V) {
+  const list = lists.get(key)
+  if (list) list.push(value)
+  else lists.set(key, [value])
+}
+
+// The items of a window keep the keys the panel already drew them under,
+// live or from an earlier window, so their rows stay as they are.
+function withHeldKeys(items: NativeConversationItem[], replaced: NativeConversationItem[], start: number): NativeConversationItem[] {
+  const byPlace = new Map<string, NativeConversationItem>()
+  const live = new Map<string, NativeConversationItem[]>()
+  for (const item of replaced) {
+    if (item.tool || item.permission || item.question) continue
+    if (item.messageIndex !== undefined) byPlace.set(`${item.messageIndex} ${item.role}`, item)
+    else if (item.text) pushTo(live, `${item.role} ${item.text}`, item)
+  }
+  const startsWindow = replaced.some((item) => item.startsWindow && item.messageIndex === start)
+  return items.map((item, index) => {
+    const same = item.tool || item.permission || item.question ? undefined
+      : byPlace.get(`${item.messageIndex} ${item.role}`) ?? live.get(`${item.role} ${item.text}`)?.shift()
+    return { ...item, key: same?.key ?? item.key, startsWindow: index === 0 && startsWindow ? true : undefined }
+  })
+}
+
+// The newest calls before the window whose end the panel has not seen, for
+// the server to report beside the next window.
+export function unsettledCalls(state: NativeSyncState, limit = 50): string[] {
+  const after = Number.parseInt(state.history?.after ?? "", 10)
+  return state.items.flatMap(({ tool, messageIndex }) => {
+    if (!tool) return []
+    const inNextWindow = messageIndex !== undefined && messageIndex >= after
+    const answered = Boolean(tool.result || tool.error)
+    const runs = tool.subagent?.status === "running"
+    return !inNextWindow && (runs || !answered) ? [tool.key] : []
+  }).slice(-limit)
+}
+
+// prependOlderMessages puts a window of older messages before those the
+// panel holds. A call it holds already, because its subagent ran, stays
+// where it is drawn.
+export function prependOlderMessages(state: NativeSyncState, page: NativeSnapshot): NativeSyncState {
+  if (!page.window || !state.history) return state
+  const held = new Set(state.items.map((item) => item.key))
+  const older = stateFromNativeSnapshot({ id: page.id, messages: page.messages, toolCalls: page.toolCalls, window: page.window })
+    .items.filter((item) => !held.has(item.key))
+  return {
+    ...state,
+    items: [...older, ...state.items],
+    callIds: new Set([...state.callIds, ...older.flatMap((item) => item.tool ? [item.tool.key] : [])]),
+    history: { ...state.history, before: page.window.before },
+  }
+}
+
+// lastEventBefore is the last queued event that a window of the conversation
+// is known to include: one about a call it holds. Every event before that is
+// included too, though what it tells of may lie before the window.
+function lastEventBefore(snapshot: NativeSnapshot, events: NativeEvent[]): number {
+  const calls = new Set((snapshot.toolCalls ?? []).map((call) => call.callId))
+  return events.findLastIndex((event) => event.type === "tool_call_start" && event.callId !== undefined && calls.has(event.callId))
+}
+
+function rendersNew(event: NativeEvent, callIds: Set<string>): boolean {
+  if (event.type === "tool_call_start") return !callIds.has(event.callId ?? "")
+  return ["user_message", "assistant_text_delta", "assistant_text_done", "reasoning_text_delta", "reasoning_text_done", "skill_activated"].includes(event.type)
+}
+
 // withRetainedPermissions puts the approval cards of previous that keep says
 // to keep into items, a list rebuilt from a snapshot. Each goes after the
 // nearest item before it in previous that items also has (a tool call's key
@@ -546,23 +708,28 @@ function withRetainedPermissions(
   previous: NativeConversationItem[],
   keep: (permission: NativePermissionItem) => boolean,
 ): NativeConversationItem[] {
-  const result = [...items]
-  const present = new Set(result.map((item) => item.key))
-  for (let index = 0; index < previous.length; index++) {
-    const item = previous[index]
-    if (!item.permission || !keep(item.permission) || present.has(item.key)) continue
-    let at = -1
-    for (let before = index - 1; before >= 0 && at < 0; before--) {
-      if (present.has(previous[before].key)) at = result.findIndex((each) => each.key === previous[before].key) + 1
+  const present = new Set(items.map((item) => item.key))
+  const after = new Map<string, NativeConversationItem[]>()
+  // Cards before the first item both lists have, and that item.
+  const leading: NativeConversationItem[] = []
+  let first: string | undefined
+  let nearest: string | undefined
+  for (const item of previous) {
+    if (present.has(item.key)) {
+      nearest = item.key
+      first ??= item.key
+    } else if (item.permission && keep(item.permission)) {
+      if (nearest === undefined) leading.push(item)
+      else pushTo(after, nearest, item)
     }
-    for (let after = index + 1; after < previous.length && at < 0; after++) {
-      if (present.has(previous[after].key)) at = result.findIndex((each) => each.key === previous[after].key)
-    }
-    if (at < 0) at = result.length
-    result.splice(at, 0, item)
-    present.add(item.key)
   }
-  return result
+  if (leading.length === 0 && after.size === 0) return items
+  const result = items.flatMap((item) => [
+    ...(item.key === first ? leading : []),
+    item,
+    ...(after.get(item.key) ?? []),
+  ])
+  return first === undefined ? [...result, ...leading] : result
 }
 
 function acceptWithoutRendering(state: NativeSyncState, event: NativeEvent): NativeSyncState {
@@ -859,19 +1026,45 @@ function updateSubagent(
   }
 }
 
-function applySnapshotSubagents(items: NativeConversationItem[], snapshot: NativeSnapshot) {
-  for (const item of items) {
-    const tool = item.tool
-    if (!tool) continue
+type SnapshotChild = NonNullable<NativeSnapshot["subagentStates"]>[number]
+
+// snapshotChildren finds the first subagent a snapshot lists for a call: by
+// the subagent's ID, or by the call that spawned it.
+function snapshotChildren(snapshot: NativeSnapshot): ((tool: NativeToolItem) => SnapshotChild | undefined) | null {
+  const own = (snapshot.subagentStates ?? []).filter((child) => child.sessionId === snapshot.id)
+  if (own.length === 0) return null
+  // Read backwards, so the first listed of a key is the one that stays.
+  const last = own.length - 1
+  const byID = new Map<unknown, number>(own.toReversed().map((child, index) => [child.subagentId, last - index]))
+  const byParent = new Map<unknown, number>(own.toReversed().map((child, index) => [child.parentCallId, last - index]))
+  return (tool) => {
     const id = tool.subagent?.subagentId ?? tool.result?.subagent_id
-    const child = snapshot.subagentStates?.find(child => child.sessionId === snapshot.id && (child.subagentId === id || child.parentCallId === tool.key))
-    if (!child || (child.status === "running" && tool.subagent && tool.subagent.status !== "running")) continue
-    tool.subagent = {
+    return own[Math.min(byID.get(id) ?? Infinity, byParent.get(tool.key) ?? Infinity)]
+  }
+}
+
+// Brings the subagents among items up to date with those the snapshot lists.
+function applySnapshotSubagents(items: NativeConversationItem[], snapshot: NativeSnapshot) {
+  const childOf = snapshotChildren(snapshot)
+  if (!childOf) return
+  for (const [index, item] of items.entries()) {
+    const child = item.tool && childOf(item.tool)
+    if (item.tool && child) items[index] = { ...item, tool: withSnapshotChild(item.tool, child) }
+  }
+}
+
+function withSnapshotChild(tool: NativeToolItem, child: SnapshotChild): NativeToolItem {
+  const known = tool.subagent
+  // One known to have ended does not run again.
+  if (child.status === "running" && known && known.status !== "running") return tool
+  return {
+    ...tool,
+    subagent: {
       ...subagentFromSnapshot(child, tool.args),
-      childSessionId: child.childSessionId ?? tool.subagent?.childSessionId,
-      startedAt: child.startedAt ?? tool.subagent?.startedAt,
-      activities: tool.subagent?.activities ?? [],
-    }
+      childSessionId: child.childSessionId ?? known?.childSessionId,
+      startedAt: child.startedAt ?? known?.startedAt,
+      activities: known?.activities ?? [],
+    },
   }
 }
 
@@ -970,7 +1163,7 @@ function addEventID(state: NativeSyncState, eventID: string) {
 // when the stream has none yet.
 function upsertStream(items: NativeConversationItem[], role: "assistant" | "reasoning", streamID: string, text: string, streaming: boolean) {
   const key = `stream-${streamID}`
-  const index = items.findIndex((item) => item.key === key)
+  const index = items.findLastIndex((item) => item.key === key)
   if (index >= 0) {
     items[index] = { ...items[index], text, isStreaming: streaming }
   } else {

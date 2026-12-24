@@ -1,7 +1,8 @@
-import { memo, useState } from "react"
+import { memo } from "react"
 import type { SubagentNode } from "../lib/agentGlance"
 import type { NativeToolItem as ToolCallItem } from "../lib/nativeAgentSync"
 import { subagentCallView, subagentCounts, subagentNoActivity, subagentStatusClass } from "../lib/subagentCard"
+import { useKeptState } from "./feedContext"
 import { SubagentShells } from "./tiles/SubagentParts"
 import { Chip } from "./ui/Chip"
 import { DisclosureIcon } from "./ui/DisclosureIcon"
@@ -11,7 +12,7 @@ import { subagentLive, type SubagentLive } from "./tiles/subagentTiles"
 // the subagent among the agent's background jobs it is live, whatever the
 // conversation says: waiting on its shells once its own turn has ended.
 export const SubagentCard = memo(function SubagentCard({ tool, nodes }: { tool: ToolCallItem; nodes: SubagentNode[] }) {
-  const [expanded, setExpanded] = useState(true)
+  const [expanded, setExpanded] = useKeptState(`${tool.key}:open`, true)
   const view = subagentCallView(tool)
   const live = subagentLive(tool, nodes)
 

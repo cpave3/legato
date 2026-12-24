@@ -1,7 +1,9 @@
-import { memo, useState, type ReactNode } from "react"
+import { memo, type ReactNode } from "react"
 import { BookOpen, Plug } from "lucide-react"
+import { useKeptState, useWholeCall } from "./feedContext"
 import { ReadImageRow } from "./ReadImageRow"
 import { Chip } from "./ui/Chip"
+import { Button } from "./ui/Button"
 import { DisclosureIcon } from "./ui/DisclosureIcon"
 import { isImagePath } from "../lib/agentImage"
 import { mcpToolName } from "../lib/mcpToolName"
@@ -23,9 +25,21 @@ interface ToolCardProps {
 export const ToolCallCard = memo(function ToolCallCard({ agentId, tool, grouped }: { agentId: string; tool: ToolCallItem; grouped: boolean }) {
   // An edit opens its diff unasked only when it stands alone; in a group every
   // call starts as one line. A click overrides either default.
-  const [override, setExpanded] = useState<boolean | null>(null)
+  const [override, setExpanded] = useKeptState<boolean | null>(`${tool.key}:open`, null)
   const expanded = override ?? ((tool.toolName === "edit" || tool.toolName === "patch") && !grouped)
-  return toolCard({ agentId, tool, grouped, expanded, onToggle: () => setExpanded(!expanded) })
+  const whole = useWholeCall(tool, expanded)
+  return (
+    <>
+      {toolCard({ agentId, tool: whole.tool, grouped, expanded, onToggle: () => setExpanded(!expanded) })}
+      {whole.loading && <p role="status" className="px-3 pb-2 text-xs text-lw-text-2">Loading the rest…</p>}
+      {whole.error !== null && (
+        <div role="alert" className="flex flex-wrap items-center gap-2 px-3 pb-2 text-xs text-lw-error">
+          <span className="min-w-0 break-words">Could not load the rest: {whole.error}</span>
+          <Button size="sm" variant="outline" onClick={whole.retry}>Try again</Button>
+        </div>
+      )}
+    </>
+  )
 })
 
 // The card for a call's kind of tool.

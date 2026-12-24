@@ -105,6 +105,9 @@ type SessionSnapshot struct {
 	// every event after the snapshot and none before. "" from one that
 	// does not.
 	LastEventID string `json:"lastEventId,omitempty"`
+	// WindowOf says which part of the conversation Messages and ToolCalls
+	// hold, once Window has cut them; nil on a snapshot as it came.
+	WindowOf *SnapshotWindow `json:"window,omitempty"`
 }
 
 // PendingPermission is an unresolved permission request in a live Chimera session.
