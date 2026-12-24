@@ -511,6 +511,9 @@ type AgentSession struct {
 	// HookGate is what a held Stop waits on, for display ("checking
 	// codeeval"); "" when none is held. See PairPendingStop.
 	HookGate string `db:"hook_gate"`
+	// HeldMessages is how many messages wait for a stopped session to be
+	// started again (Claude Code's; see SetAgentHeldMessages).
+	HeldMessages int `db:"held_messages"`
 	// TurnEndedAt is when its turn last ended for good, "" before the
 	// first: a Stop its managed hooks blocked does not end one.
 	TurnEndedAt string `db:"turn_ended_at"`

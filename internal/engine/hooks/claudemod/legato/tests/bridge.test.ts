@@ -33,8 +33,11 @@ const world = (
     // The statuses the bridge answers successive event batches with, before
     // it answers 204 to every one.
     eventStatuses?: number[]
-    // Why the session drops every prompt submitted, when it does.
+    // Why the session drops every prompt submitted, when it does. A test may
+    // change it as it goes.
     drop?: string
+    // The message box: its draft, and whether something is drawn over it.
+    box?: { text: string; isCovered?: boolean }
   } = {},
 ) => {
   // The session the mod reads; a test swaps it to stand for a resume.
@@ -135,6 +138,17 @@ const world = (
     submitted.push(e.text)
 
     return { text: e.text }
+  })
+  const box = script.box ?? { text: '' }
+  on('prompt.read', () => ({ value: { text: box.text, cursor: box.text.length } }))
+  on('prompt.fill', ($, e) => {
+    if (box.isCovered === true) {
+      return { isFilled: false, refusal: 'dialog', text: box.text, cursor: 0 }
+    }
+
+    box.text = e.text
+
+    return { isFilled: true, text: e.text, cursor: e.text.length }
   })
   on('session.start', ($, e) => ({ cwd: e.cwd }))
   on('session.end', ($, e) => ({ sessionId: e.sessionId }))
@@ -1668,6 +1682,197 @@ test('a replacement bridge is told which calls this process made itself', async 
   const hellos = events().filter(event => event.type === 'hello')
   expect(hellos).toHaveLength(2)
   expect(earlierRunOf(hellos[1])).toEqual({ toolu_old: true, toolu_new: false })
+
+  exit()
+  await clock.settle()
+})
+
+// Once a person stops the session from its terminal, the engine drops what a
+// plugin submits until someone types there (LEG-1122).
+const STOPPED = 'the session was stopped and nobody has sent input since'
+
+const heldIn = (events: { type: string; held?: unknown }[]): unknown =>
+  events.filter(event => event.type === 'messages_held').at(-1)?.held
+
+test('what agents send a stopped session waits, in order, and joins the turn that starts it again', async ($, on) => {
+  const clock = mock.clock(on)
+  mock.env(on, LEGATO_SESSION)
+  const { rows } = transcript(on)
+  const bash = tool(on)
+  const script: Parameters<typeof world>[1] = { lines: [READY], drop: STOPPED }
+  const { submitted, events, say, exit } = world(on, script)
+
+  await $.session.start(INTERACTIVE)
+  await clock.settle()
+  say({ type: 'submit', text: '[legato peer a] one' })
+  await clock.settle()
+  say({ type: 'submit', text: '[legato peer b] two' })
+  await clock.advance(30_000)
+
+  expect(submitted).toEqual([])
+  expect(events().some(event => event.type === 'message_failed' || event.type === 'type_message')).toBe(false)
+  expect(heldIn(events())).toEqual(['[legato peer a] one', '[legato peer b] two'])
+
+  // The operator's next message, typed: it starts a turn.
+  script.drop = undefined
+  await $.turn.start({ text: 'go on', turnId: 'turn-1' })
+  await clock.settle()
+  expect(heldIn(events())).toEqual([])
+  bash.runs()
+  const called = $.tool.call({ tool: 'Bash', tool_use_id: 'tu-1', command: 'make' })
+  await clock.settle()
+  bash.finish()
+  await called
+  await $.turn.complete(COMPLETE)
+  await clock.advance(30_000)
+
+  expect(rows).toEqual([expect.stringContaining('[legato peer a] one'), expect.stringContaining('[legato peer b] two')])
+  expect(submitted).toEqual([])
+
+  exit()
+  await clock.settle()
+})
+
+test('waiting messages go once a command typed into the terminal ended the stop', async ($, on) => {
+  const clock = mock.clock(on)
+  mock.env(on, LEGATO_SESSION)
+  const script: Parameters<typeof world>[1] = { lines: [READY], drop: STOPPED }
+  const { submitted, events, say, store, exit } = world(on, script)
+
+  await $.session.start(INTERACTIVE)
+  await clock.settle()
+  say({ type: 'submit', text: '[legato peer a] one' })
+  say({ type: 'submit', text: '[legato peer b] two' })
+  await clock.settle()
+  script.drop = undefined
+  await clock.advance(10_000)
+
+  expect(submitted).toEqual(['[legato peer a] one', '[legato peer b] two'])
+  expect(heldIn(events())).toEqual([])
+  expect([...store.keys()].filter(key => key.startsWith('waiting:'))).toEqual([])
+
+  exit()
+  await clock.settle()
+})
+
+test('messages sent before the stop wait too, ahead of those sent since', async ($, on) => {
+  const clock = mock.clock(on)
+  mock.env(on, LEGATO_SESSION)
+  const script: Parameters<typeof world>[1] = { lines: [READY] }
+  const { events, say, exit } = world(on, script)
+
+  await $.session.start(INTERACTIVE)
+  await clock.settle()
+  await $.turn.start({ text: 'fix the bug', turnId: 'turn-1' })
+  say({ type: 'queue', text: 'and the docs', id: 'op-1' })
+  say({ type: 'queue', text: '[legato peer a] one' })
+  await clock.settle()
+  script.drop = STOPPED
+  await $.turn.complete({ ...COMPLETE, reason: 'aborted', isAborted: true })
+  say({ type: 'submit', text: '[legato peer b] two' })
+  await clock.settle()
+
+  // The stop came after the operator's message, so it is not typed.
+  expect(events().some(event => event.type === 'type_message')).toBe(false)
+  expect(heldIn(events())).toEqual(['and the docs', '[legato peer a] one', '[legato peer b] two'])
+
+  exit()
+  await clock.settle()
+})
+
+test('the operator\'s message to a stopped session is typed, into an empty box, and the draft put back', async ($, on) => {
+  const clock = mock.clock(on)
+  mock.env(on, LEGATO_SESSION)
+  const box = { text: 'a draft' }
+  const { events, say, exit } = world(on, { lines: [READY], drop: STOPPED, box })
+
+  await $.session.start(INTERACTIVE)
+  await clock.settle()
+  say({ type: 'submit', text: 'go on', id: 'op-1' })
+  await clock.settle()
+
+  expect(events().filter(event => event.type === 'type_message')).toEqual([
+    expect.objectContaining({ id: 'op-1', text: 'go on' }),
+  ])
+  expect(heldIn(events())).toBe(undefined)
+  expect(box.text).toBe('')
+
+  say({ type: 'typed', id: 'op-1' })
+  await clock.settle()
+  expect(box.text).toBe('a draft')
+
+  exit()
+  await clock.settle()
+})
+
+test('the operator\'s message is not typed into something drawn over the message box', async ($, on) => {
+  const clock = mock.clock(on)
+  mock.env(on, LEGATO_SESSION)
+  const { events, say, exit } = world(on, { lines: [READY], drop: STOPPED, box: { text: '', isCovered: true } })
+
+  await $.session.start(INTERACTIVE)
+  await clock.settle()
+  say({ type: 'submit', text: 'go on', id: 'op-1' })
+  await clock.settle()
+
+  expect(events().some(event => event.type === 'type_message')).toBe(false)
+  expect(events().filter(event => event.type === 'message_failed')).toEqual([
+    expect.objectContaining({ text: 'go on', error: expect.stringContaining('finish that there') }),
+  ])
+
+  exit()
+  await clock.settle()
+})
+
+// A restarted Legato starts another bridge under the same mod.
+test('waiting messages outlive the bridge, and the next one is told of them', async ($, on) => {
+  const clock = mock.clock(on)
+  mock.env(on, LEGATO_SESSION)
+  const script: Parameters<typeof world>[1] = { lines: [READY], drop: STOPPED }
+  const { submitted, events, say, exit } = world(on, script)
+
+  await $.session.start(INTERACTIVE)
+  await clock.settle()
+  say({ type: 'submit', text: '[legato peer a] one' })
+  // Asked for of a bridge that goes before it types it.
+  say({ type: 'submit', text: 'go on', id: 'op-1' })
+  await clock.settle()
+  say({ type: 'ready', url: 'http://bridge.test/next' })
+  await clock.settle()
+
+  expect(events().filter(event => event.type === 'hello').at(-1)?.held).toEqual(['[legato peer a] one', 'go on'])
+
+  script.drop = undefined
+  await clock.advance(10_000)
+  expect(submitted).toEqual(['[legato peer a] one', 'go on'])
+
+  exit()
+  await clock.settle()
+})
+
+// A mod that changed with Legato is loaded afresh in the running session, and
+// a reloaded agent resumes its session in another process.
+test('a mod loaded afresh takes up the messages that waited', async ($, on) => {
+  const clock = mock.clock(on)
+  mock.env(on, LEGATO_SESSION)
+  const script: Parameters<typeof world>[1] = {
+    lines: [READY],
+    drop: STOPPED,
+    store: {
+      'waiting:claude-session-1': { at: 0, texts: ['[legato peer a] one'] },
+      'waiting:another-session': { at: 0, texts: ['not ours'] },
+    },
+  }
+  const { submitted, events, store, exit } = world(on, script)
+
+  await $.session.start(INTERACTIVE)
+  await clock.settle()
+  expect(events().find(event => event.type === 'hello')?.held).toEqual(['[legato peer a] one'])
+
+  script.drop = undefined
+  await clock.advance(10_000)
+  expect(submitted).toEqual(['[legato peer a] one'])
+  expect([...store.keys()].filter(key => key.startsWith('waiting:'))).toEqual(['waiting:another-session'])
 
   exit()
   await clock.settle()

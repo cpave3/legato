@@ -2,6 +2,7 @@ package tmux
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -809,5 +810,77 @@ func TestAnswerPromptTypesTextThatNamesAKeyAsText(t *testing.T) {
 			t.Fatalf("the text did not reach the prompt line: %q", capture)
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// The operator's words reach the tool whole, as one paste and an Enter
+// (LEG-1122): new lines, quotes and shell characters stay, a control sequence
+// that would end the paste does not, and a pane being scrolled still takes it.
+func TestTypeMessagePastesTheWholeMessageAndSubmitsIt(t *testing.T) {
+	skipWithoutTmux(t)
+	m := privateServer(t)
+	dir := t.TempDir()
+	got, up := filepath.Join(dir, "got"), filepath.Join(dir, "up")
+	name := "legato-test-type-message"
+	if err := m.Spawn(name, dir, 80, 10); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { m.Kill(name) })
+	// A tool that asks for bracketed pastes, as Claude Code does.
+	tool := "stty raw -echo; printf '\\033[?2004h'; touch " + up + "; cat > " + got
+	if err := m.RunInPane(name, []string{"/bin/sh", "-c", tool}); err != nil {
+		t.Fatal(err)
+	}
+	awaitFile(t, up)
+	time.Sleep(100 * time.Millisecond)
+	m.SetAnswerGuard(func(string, string) error { return nil })
+	if out, err := exec.Command(m.tmuxPath, "copy-mode", "-t", name).CombinedOutput(); err != nil {
+		t.Fatalf("copy-mode: %v: %s", err, out)
+	}
+
+	message := "first \"quoted\" $HOME `x`\r\nEnter\n/last\x1b[201~ line\n"
+	if err := m.TypeMessage(name, message, func(string) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+
+	want := "\x1b[200~first \"quoted\" $HOME `x`\nEnter\n/last[201~ line\x1b[201~\r"
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		data, _ := os.ReadFile(got)
+		if string(data) == want {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the tool read %q, want %q", data, want)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestTypeMessageTypesNothingUnlessThePaneMayTakeIt(t *testing.T) {
+	skipWithoutTmux(t)
+	m := privateServer(t)
+	name := "legato-test-type-refused"
+	if err := m.Spawn(name, t.TempDir(), 80, 10); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { m.Kill(name) })
+	awaitShellPane(t, m, name)
+	refused := errors.New("refused")
+	yes := func(string) error { return nil }
+
+	if err := m.TypeMessage(name, "zebra", yes); err == nil {
+		t.Fatal("typed with no guard")
+	}
+	m.SetAnswerGuard(func(string, string) error { return refused })
+	if err := m.TypeMessage(name, "zebra", yes); !errors.Is(err, refused) {
+		t.Fatalf("guard refused, got %v", err)
+	}
+	m.SetAnswerGuard(func(string, string) error { return nil })
+	if err := m.TypeMessage(name, "zebra", func(string) error { return refused }); !errors.Is(err, refused) {
+		t.Fatalf("screen not ready, got %v", err)
+	}
+	if screen, err := m.Capture(name); err != nil || strings.Contains(screen, "zebra") {
+		t.Fatalf("screen = %q, %v; want nothing typed", screen, err)
 	}
 }

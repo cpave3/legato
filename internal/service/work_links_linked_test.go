@@ -30,6 +30,7 @@ func TestARelinkSaysWhichCardsItsEventsConcern(t *testing.T) {
 		{"swarm worker died", events.EventAgentDied, events.AgentDiedPayload{TaskID: "st-1", ParentTaskID: "card"}, []string{"card"}},
 		{"activity", events.EventAgentActivityChanged, events.AgentActivityChangedPayload{TaskID: "card"}, []string{"card"}},
 		{"stage", events.EventAgentStageChanged, events.AgentStageChangedPayload{TaskID: "card"}, []string{"card"}},
+		{"connection", events.EventAgentChimeraDiscovered, events.AgentChimeraDiscoveredPayload{TaskID: "card"}, []string{"card"}},
 		{"a pull request", events.EventPRStatusUpdated, events.PRStatusUpdatedPayload{PRs: []events.PRRef{{Repo: "acme/widget", Number: 8}}}, []string{"layer"}},
 		{"a card's pull requests", events.EventPRStatusUpdated, events.PRStatusUpdatedPayload{TaskIDs: []string{"other"}}, []string{"other"}},
 		{"a run", events.EventWorkflowChanged, events.WorkflowChangedPayload{RunID: "wr-2"}, []string{"other"}},

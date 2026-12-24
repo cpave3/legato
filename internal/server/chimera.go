@@ -332,8 +332,13 @@ func (s *Server) chimeraSendHandler() http.HandlerFunc {
 			return
 		}
 
+		session, err := s.agents.GetAgentSession(r.Context(), taskID)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusServiceUnavailable)
+			return
+		}
 		client := chimera.NewClient(endpoint)
-		if err := client.PostMessage(r.Context(), sessionID, req.Content); err != nil {
+		if err := service.PostNativeMessage(operatorContext(r), client, session.AgentKind, sessionID, req.Content); err != nil {
 			if err == chimera.ErrBusy {
 				http.Error(w, `{"error":"busy"}`, http.StatusConflict)
 				return

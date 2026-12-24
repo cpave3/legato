@@ -463,6 +463,17 @@ func (s *Store) SetChimeraHookState(ctx context.Context, id int, activity string
 		WHERE id = ? AND status = 'running'`, activity, activity, activityNow(), jobs, children, shells, id))
 }
 
+// SetAgentHeldMessages keeps how many messages wait in a running session that
+// was stopped from its terminal, and says whether that changed.
+func (s *Store) SetAgentHeldMessages(ctx context.Context, id, held int) (bool, error) {
+	result, err := s.db.ExecContext(ctx, `UPDATE agent_sessions SET held_messages = ?1 WHERE id = ?2 AND status = 'running' AND held_messages <> ?1`, held, id)
+	if err != nil {
+		return false, err
+	}
+	changed, err := result.RowsAffected()
+	return changed > 0, err
+}
+
 // agentToolEvery is how often a session's tool calls are written, at most.
 const agentToolEvery = 30 * time.Second
 

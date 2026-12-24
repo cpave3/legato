@@ -152,6 +152,7 @@ func localAPIWithin(cfg *config.Config, maxBody int64, timeout time.Duration) se
 			return 0, "", err
 		}
 		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(token))
+		req.Header.Set(server.ChangeSetHeader, "1")
 		if len(body) > 0 {
 			req.Header.Set("Content-Type", "application/json")
 		}

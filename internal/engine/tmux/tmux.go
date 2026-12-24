@@ -2,6 +2,7 @@ package tmux
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -12,6 +13,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
 )
 
 // Options configures the tmux Manager.
@@ -249,6 +251,63 @@ func (m *Manager) AnswerPrompt(name string, keys []string, text string, submit b
 	}
 	time.Sleep(sendKeysInterCallGap)
 	return m.sendKeys(pane, "Enter", false)
+}
+
+// TypeMessage types a message into the session's pane as a person would paste
+// it, and presses Enter: one bracketed paste, so new lines and quotes arrive as
+// they are and only the Enter submits. The answer guard decides whether the
+// pane may take it, and ready, given the pane's screen, whether the tool is at
+// its message box: a menu or a dialog would take the Enter as its answer.
+func (m *Manager) TypeMessage(name, text string, ready func(screen string) error) error {
+	text = pasteable(text)
+	if text == "" {
+		return errors.New("there is no text to type")
+	}
+	m.guardMu.RLock()
+	guard := m.answerGuard
+	m.guardMu.RUnlock()
+	pane, err := m.checkDeliveryWith(name, guard)
+	if err != nil {
+		return err
+	}
+	screen, err := m.Capture(pane)
+	if err != nil {
+		return err
+	}
+	if err := ready(screen); err != nil {
+		return err
+	}
+	// Someone scrolling back in the pane is in copy mode, which would take
+	// the Enter. Leaving it fails when the pane is in no mode.
+	// codeeval-ignore lost-errors/ignored-error: a pane in no mode is the usual case
+	_ = exec.Command(m.tmuxPath, "send-keys", "-t", pane, "-X", "cancel").Run()
+	buffer := "legato-" + strings.TrimPrefix(pane, "%")
+	load := exec.Command(m.tmuxPath, "load-buffer", "-b", buffer, "-")
+	load.Stdin = strings.NewReader(text)
+	if out, err := load.CombinedOutput(); err != nil {
+		return fmt.Errorf("tmux load-buffer: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	if out, err := exec.Command(m.tmuxPath, "paste-buffer", "-p", "-r", "-d", "-b", buffer, "-t", pane).CombinedOutput(); err != nil {
+		return fmt.Errorf("tmux paste-buffer: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	time.Sleep(pasteSettleGap)
+	return m.sendKeys(pane, "Enter", false)
+}
+
+// pasteSettleGap is the pause between a paste and its Enter: longer than
+// between typed text and Enter, since a long paste takes the tool a moment.
+const pasteSettleGap = 200 * time.Millisecond
+
+// pasteable is text without the control characters that would end a bracketed
+// paste early or act as keys; new lines and tabs stay.
+func pasteable(text string) string {
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if r != '\n' && r != '\t' && unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, text))
 }
 
 func (m *Manager) checkDelivery(name string) (paneID string, err error) {
