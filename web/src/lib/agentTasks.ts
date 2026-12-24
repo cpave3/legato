@@ -2,6 +2,7 @@ import type { AgentInfo } from "./agentWire"
 import type { CardWork } from "./card-work-types"
 import { glanceOrder, glanceSection, type GlanceSection } from "./agentStage"
 import { formatAgentTime, stateSeconds } from "./agentList"
+import { isOperatorShell } from "./operatorShell"
 
 // The agents of one task listed together: an author and its reviewer, a
 // refine run's author and its goldfish, a run's step agent and the card's own,
@@ -99,11 +100,14 @@ function makeGroup(key: string, members: AgentInfo[]): TaskGroup {
   const primary = choosePrimary(members)
   const ordered = [primary, ...members.filter((agent) => agent !== primary).sort(byStart)]
   const slots = ordered.map((agent) => ({ agent, label: slotLabel(agent) }))
-  // The lowest rank; a tie goes to the slot drawn first.
-  const pressing = ordered.reduce((best, agent) => (agentRank(agent) < agentRank(best) ? agent : best))
+  // The lowest rank; a tie goes to the slot drawn first. Your own shell
+  // never speaks for the card while it has an agent.
+  const agents = ordered.filter((agent) => !isOperatorShell(agent))
+  const ranked = agents.length > 0 ? agents : ordered
+  const pressing = ranked.reduce((best, agent) => (agentRank(agent) < agentRank(best) ? agent : best))
   const pressingSection = glanceSection(pressing)
   const viaRun = members.find((agent) => agent.run_card?.task_id === key)?.run_card
-  const live = ordered.filter((agent) => glanceSection(agent) !== "ended")
+  const live = ranked.filter((agent) => glanceSection(agent) !== "ended")
   return {
     kind: "group",
     key,
@@ -159,7 +163,7 @@ export interface TaskSection {
 // is left out.
 export function taskSections(agents: AgentInfo[]): TaskSection[] {
   const entries = taskEntries(agents)
-  const listed = agents.filter((agent) => !agent.reeve)
+  const listed = agents.filter((agent) => !agent.reeve && !isOperatorShell(agent))
   return glanceOrder
     .map((section) => ({
       section,

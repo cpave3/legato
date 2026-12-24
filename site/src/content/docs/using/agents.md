@@ -372,10 +372,26 @@ legato agent broadcast "Working on internal/service/agent.go."
 
 Legato keeps who messaged whom and when (never what was said) for a day, so the web ensemble's [graph](#the-graph) can link two agents that talk. You can run `legato agent message` yourself to message any running agent. Peer messages are hints, not locks: nothing stops an agent from editing a file another one works on. A [swarm](/legato/using/swarms/) is the way to split work with owned files.
 
+## Your own shell beside an agent
+
+To look at or change what an agent is working on yourself (open Neovim on a file, run a test, read the git log), open your own shell in its folder: **Shell** in the agent's header in the web UI, or `$` in the TUI's agents view, which attaches you to it as `enter` does. The shell opens in the folder the agent works in, a job clone included. When Legato has no folder recorded for the agent, the button is disabled and says why.
+
+It is your shell, not an agent's:
+
+- It runs as you, outside the sandbox, as a login shell (`$SHELL -l`), so your profile, `PATH`, `$HOME` and editor configuration are those of your own terminal. Legato's own settings for agents (its prompt, tools, hooks and credentials) are not given to it.
+- It sits in the card's `shell` slot, listed as "Task title · shell" with a terminal icon. A card has one: opening it again from any of the card's agents goes to the open one. You cannot start an agent in that slot.
+- It is never working, waiting or stalled, never in Attention, and does not hold up a workflow step or a review loop. The Reeve and agents cannot start it or type into it.
+- Stopping the card's agent leaves it open. Type `exit`, or press **Close shell**, to end it; the card's agents keep running. Its tmux session is `legato-<task>_shell`.
+
+For a task handed off to a worker, open it from the worker's agent in the web UI: the shell starts on the worker, where the agent's folder is.
+
+In the web UI the shell is a terminal like any other, so Vim's keys (`Esc`, `Ctrl-w`, `Ctrl-o`, `:wq`) reach it. A browser tab keeps a few keys for itself and never passes them to a page: `Ctrl-w`, `Ctrl-t` and `Ctrl-n` close the tab or open a new one. Installed as an app (the PWA or the desktop app), Legato receives them. Where the browser takes a key you need, attach from a terminal instead: `tmux attach -t legato-<task>_shell`.
+
 ## Other keys in the agents view
 
 | Key | Action |
 | --- | --- |
+| `$` | Open your own shell in the agent's folder and attach to it; see [Your own shell beside an agent](#your-own-shell-beside-an-agent) |
 | `g` | Put the agent's task in a group. The web UI lists agents by these groups; see [Groups](/legato/using/web-ui/#groups) |
 | `n` | Turn notifications for the agent on or off, with [notifications](/legato/integrations/notifications/) set up |
 | `v` | Dictate a message, with voice input on |

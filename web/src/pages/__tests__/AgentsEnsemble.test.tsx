@@ -107,7 +107,7 @@ beforeEach(() => {
   socket.send.mockReset()
   mockFetch.mockImplementation((input: RequestInfo | URL) => {
     const path = String(input)
-    if (path === "/api/agents") return Promise.resolve({ ok: true, status: 200, json: async () => [agent("TASK-1"), agent("TASK-2", "waiting")] })
+    if (path.replace("?shells=1", "") === "/api/agents") return Promise.resolve({ ok: true, status: 200, json: async () => [agent("TASK-1"), agent("TASK-2", "waiting")] })
     if (path.endsWith("/preview")) return Promise.resolve({ ok: true, status: 200, json: async () => ({ content: `pane of ${path.split("/")[3]}` }) })
     return Promise.resolve({ ok: true, status: 200, json: async () => ({}), text: async () => "" })
   })
@@ -293,7 +293,7 @@ it("lists the workflow run of the card a workflow's agent works on, beside what 
   }
   mockFetch.mockImplementation((input: RequestInfo | URL) => {
     const path = String(input)
-    if (path === "/api/agents") return Promise.resolve({ ok: true, status: 200, json: async () => [{ ...agent("wf-run-task"), attribution_task_id: "CARD-9", workflow_run_id: "wr-1", execution_kind: "workflow_agent" }] })
+    if (path.replace("?shells=1", "") === "/api/agents") return Promise.resolve({ ok: true, status: 200, json: async () => [{ ...agent("wf-run-task"), attribution_task_id: "CARD-9", workflow_run_id: "wr-1", execution_kind: "workflow_agent" }] })
     return Promise.resolve({ ok: true, status: 200, json: async () => ({}), text: async () => "" })
   })
   open("/agents")

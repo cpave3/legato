@@ -91,6 +91,9 @@ const (
 	// ActionAgentsOpenShown opens the cards and artifacts the selected agent
 	// showed, which only the web UI can draw.
 	ActionAgentsOpenShown ActionID = "agents.open-shown"
+	// ActionAgentsShell opens the operator's own shell in the selected
+	// agent's folder, in its card's shell slot, and attaches to it (LEG-1112).
+	ActionAgentsShell ActionID = "agents.shell"
 	// ActionAgentsNextWaiting selects the next agent that needs the person.
 	ActionAgentsNextWaiting ActionID = "agents.next-waiting"
 	// ActionAgentsEnsemble shows every agent at once, as a grid of tiles, and
@@ -324,6 +327,7 @@ func addPageBindings(bindings *[]Binding, add func(ActionID, Scope, Target, []Ke
 	add(ActionAgentsNotify, agents, TargetPage, []Key{Rune('n')}, "notify", "Toggle notifications", "Agents", 50, 27, FullHelp|ShortcutBar, CapabilityNotifications)
 	add(ActionAgentsVoice, agents, TargetPage, []Key{Rune('v')}, "voice", "Start voice dictation", "Agents", 50, 28, FullHelp|ShortcutBar, CapabilityVoice)
 	add(ActionAgentsAskReeve, agents, TargetPage, []Key{Rune('a')}, "ask Reeve", "Ask the Reeve about the selected agent", "Agents", 50, 30, FullHelp, CapabilityReeve)
+	add(ActionAgentsShell, agents, TargetPage, []Key{Rune('$')}, "shell", "Open your own shell in the agent's folder", "Agents", 50, 22, FullHelp)
 	add(ActionAgentsOpenShown, agents, TargetPage, []Key{Rune('o')}, "open shown", "Open the agent's cards and artifacts in the web UI", "Agents", 50, 29, FullHelp, CapabilityAgentUI)
 	add(ActionAgentsEnsemble, PageModeScope(PageAgents, ModeList), TargetPage, []Key{Rune('e')}, "ensemble", "Show every agent at once", "Agents", 50, 40, FullHelp|ShortcutBar|BarEnd)
 	ensemble := PageModeScope(PageAgents, ModeGrid)

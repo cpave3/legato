@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -39,6 +40,8 @@ type Server struct {
 	providerSync          service.ProviderSyncService
 	tmux                  service.TmuxManager
 	terminal              TerminalAttacher
+	shells                OperatorShells
+	shellWatches          sync.Map // tmux session -> struct{}: a shell watched until it ends
 	bus                   *events.Bus
 	updates               UpdateService
 	codeeval              CodeEvalService
@@ -249,6 +252,7 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/agent-groups", s.agentGroupsHandler())
 	mux.HandleFunc("/api/agent-groups/{name}", s.agentGroupNameHandler())
 	mux.HandleFunc("/api/agents/{task_id}/terminal", s.terminalHandler())
+	mux.HandleFunc("/api/agents/{task_id}/shell", s.operatorShellHandler())
 	mux.HandleFunc("/api/tasks", s.tasksHandler())
 	mux.HandleFunc("/api/tasks/search", s.searchTasksHandler())
 	mux.HandleFunc("/api/tasks/{id}/archive", s.archiveTaskHandler())

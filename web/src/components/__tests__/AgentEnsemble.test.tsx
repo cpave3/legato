@@ -97,6 +97,17 @@ describe("AgentEnsemble", () => {
     expect(within(counts).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["◆ 1 needs you", "◇ 2 your turn", "● 1 working"])
   })
 
+  it("leaves the operator's own shell out: it is no agent to count or show", () => {
+    show([
+      agent({ task_id: "busy-1", activity: "working" }),
+      agent({ task_id: "busy-1_shell", card_task_id: "busy-1", slot: "shell", agent_kind: "shell", has_chimera_endpoint: false }),
+    ])
+
+    expect(screen.getAllByRole("article").map((article) => article.getAttribute("aria-label"))).toEqual(["busy-1, running"])
+    const counts = screen.getByRole("list", { name: "Agents by state" })
+    expect(within(counts).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["● 1 working"])
+  })
+
   it("shows what a native agent said and did, read from its conversation", async () => {
     conversations["busy-1"] = conversation({
       status: "running",

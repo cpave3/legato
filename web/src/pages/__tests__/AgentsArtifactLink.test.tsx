@@ -74,7 +74,7 @@ function Location() {
 beforeEach(() => {
   mockFetch.mockReset()
   mockFetch.mockImplementation((input: RequestInfo | URL) => {
-    if (String(input) === "/api/agents") return Promise.resolve({ ok: true, status: 200, json: async () => [agent("TASK-1"), agent("TASK-2")] })
+    if (String(input).replace("?shells=1", "") === "/api/agents") return Promise.resolve({ ok: true, status: 200, json: async () => [agent("TASK-1"), agent("TASK-2")] })
     return Promise.resolve({ ok: true, status: 200, json: async () => ({}), text: async () => "" })
   })
   localStorage.clear()

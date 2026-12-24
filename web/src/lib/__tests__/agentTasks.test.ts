@@ -152,3 +152,24 @@ describe("taskListOrder", () => {
     expect(taskListOrder(entries, (key) => key === "c").map((a) => a.task_id)).toEqual(["solo", "c_reviewer"])
   })
 })
+
+describe("the operator's shell in a card's group", () => {
+  const shell = (card: string) =>
+    agent(`${card}_shell`, { card_task_id: card, slot: "shell", agent_kind: "shell", command: "zsh", activity: "", glance: "your_turn", started_at: "2026-12-01T12:00:00Z" })
+
+  it("sits in the card's group as its shell slot, and never speaks for the card", () => {
+    const [group] = groups([agent("c", { activity: "working" }), shell("c")])
+    expect(group.slots.map((slot) => slot.label)).toEqual(["main", "shell"])
+    expect(group.pressing.task_id).toBe("c")
+    expect(group.openTarget.task_id).toBe("c")
+    const sections = taskSections([agent("c", { activity: "working" }), shell("c")])
+    expect(sections.map((section) => section.section)).toEqual(["working"])
+    expect(sections[0].count).toBe(1)
+  })
+
+  it("is listed alone once the card's agent has gone, counted in no section", () => {
+    const sections = taskSections([shell("c")])
+    expect(sections).toHaveLength(1)
+    expect(sections[0].count).toBe(0)
+  })
+})

@@ -258,3 +258,23 @@ func (ts *testServer) get(path string) *http.Response {
 	ts.s.server.Handler.ServeHTTP(rec, req)
 	return rec.Result()
 }
+
+// The voice route is open to the Reeve, so it never types into the
+// operator's own shell (LEG-1112): the text comes back, undelivered.
+func TestVoiceTranscribe_NeverTypesIntoTheOperatorsShell(t *testing.T) {
+	t.Parallel()
+	vs := &stubVoiceService{transcribeText: "rm -rf ~"}
+	srv := newTestServerWithVoice(vs)
+	bodyJSON, _ := json.Marshal(voiceTranscribeRequest{AgentID: "REX-1_shell", PCM: []byte{0, 1, 2, 3}})
+
+	resp := srv.postJSON("/api/voice/transcribe", bodyJSON)
+
+	var result voiceTranscribeResponse
+	json.NewDecoder(resp.Body).Decode(&result)
+	if vs.delivered {
+		t.Fatal("dictation was typed into the operator's shell")
+	}
+	if result.Error == "" {
+		t.Fatalf("result = %#v, want an error saying why", result)
+	}
+}
