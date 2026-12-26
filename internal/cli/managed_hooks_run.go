@@ -136,17 +136,18 @@ type ManagedHooksRunOptions struct {
 	// Report sends the call's report; its failure is the caller's to
 	// ignore. Nil reports nothing.
 	Report func(ManagedHooksReport) error
+	// HoldStop is for a runner that also reports the start of a stop check.
+	HoldStop func(context.Context, string) error
 	// StateRoot holds each execution's runner state; empty is
 	// service.ManagedHookStateRoot.
 	StateRoot string
 }
 
 // RunManagedHooks runs one call of the runner and returns its exit code,
-// which is always 0. It answers Claude Code, the one agent tool that runs
-// it as a command.
+// which is always 0. Claude Code and Codex take the same JSON answer.
 func RunManagedHooks(opts ManagedHooksRunOptions) int {
 	r := newHookRunner(opts)
-	if r.opts.Tool != "claude-code" {
+	if r.opts.Tool != "claude-code" && r.opts.Tool != "codex" {
 		fmt.Fprintf(r.opts.Stderr, "legato managed hooks: the tool %q has no managed hooks runner; passing\n", r.opts.Tool)
 		return 0
 	}
@@ -247,11 +248,21 @@ func (r *hookRunner) run(ctx context.Context, payload []byte, payloadErr error) 
 	}
 	if event == "stop" {
 		r.stopID = ManagedHookStopID(payload)
+		if r.opts.Tool == "codex" {
+			// A continuation can return exactly the same message in the
+			// same turn. Only this process needs to identify the stop.
+			r.stopID = newReportID()
+		}
 	}
 	outcome := ManagedHookOutcome{StopID: r.stopID}
 	hooks := r.hooksFor(event)
 	if len(hooks) == 0 {
 		return outcome, nil
+	}
+	if event == "stop" && r.opts.HoldStop != nil {
+		if err := r.opts.HoldStop(ctx, r.stopID); err != nil {
+			fmt.Fprintf(r.opts.Stderr, "legato managed hooks: holding stop: %v\n", err)
+		}
 	}
 	current, err := state.read()
 	if err != nil {

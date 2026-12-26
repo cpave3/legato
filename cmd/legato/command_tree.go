@@ -365,7 +365,7 @@ func commandTree() *commandDef {
 			"legato agent bridge <task-id> --execution-id <id>"),
 		group("managed-hooks", "Run the operator's managed hooks in an agent session", []string{"legato agent managed-hooks run --tool claude-code --event stop --bundle <folder> < stop-payload.json"},
 			leaf("run", "Run an event's managed hooks from the session's bundle and answer the agent tool; Legato's legato-hooks plugin calls it", runAgentManagedHooksRunContract, nil,
-				[]commandFlag{valueFlag("tool", "claude-code", "The agent tool whose payload is on stdin"), valueFlag("event", "session_start|stop|canary|turn_reset", "The event to run"), valueFlag("bundle", "folder", "The execution's legato-hooks bundle")},
+				[]commandFlag{valueFlag("tool", "claude-code|codex", "The agent tool whose payload is on stdin"), valueFlag("event", "session_start|stop|canary|turn_reset", "The event to run"), valueFlag("bundle", "folder", "The execution's legato-hooks bundle")},
 				"legato agent managed-hooks run --tool claude-code --event stop --bundle <folder> < stop-payload.json")),
 		group("link", "Connect an agent tool's mod to Legato", []string{"legato agent link chimera"},
 			leaf("chimera", "Connect a Chimera session to Legato", runAgentLinkChimeraContract,

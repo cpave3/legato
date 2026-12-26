@@ -65,12 +65,17 @@ func newExecutionID(t *testing.T) string {
 // writeRunnerBundle lays out a bundle as writeHooksContract does.
 func writeRunnerBundle(t *testing.T, hooks ...fixtureHook) runnerFixture {
 	t.Helper()
+	return writeToolBundle(t, "claude-code", hooks...)
+}
+
+func writeToolBundle(t *testing.T, tool string, hooks ...fixtureHook) runnerFixture {
+	t.Helper()
 	execution := newExecutionID(t)
 	bundle := filepath.Join(t.TempDir(), "legato-hooks")
 	seed := filepath.Join(bundle, "seed.json")
 	writeJSONFile(t, seed, map[string]any{"version": 1, "head": "abc123", "branch": "legato/x"})
 	writeJSONFile(t, filepath.Join(bundle, "context.json"), service.ManagedHookContext{
-		Version: 1, Tool: "claude-code", TaskID: "task-r", ExecutionID: execution, Slot: "main", Role: "worker",
+		Version: 1, Tool: tool, TaskID: "task-r", ExecutionID: execution, Slot: "main", Role: "worker",
 		Repo: "github.com/o/n", WorkDir: "/work",
 		Workflow: service.ManagedHookWorkflow{RunID: "run-1", AttemptID: "att-1", StepID: "step-1"}, Seed: seed,
 	})
@@ -199,7 +204,12 @@ type runnerResult struct {
 // runRunner runs `legato agent managed-hooks run` as a process.
 func runRunner(t *testing.T, b *runnerBroker, bundle, event, payload string) runnerResult {
 	t.Helper()
-	cmd := exec.Command(os.Args[0], "agent", "managed-hooks", "run", "--tool", "claude-code", "--event", event, "--bundle", bundle)
+	return runToolRunner(t, b, "claude-code", bundle, event, payload)
+}
+
+func runToolRunner(t *testing.T, b *runnerBroker, tool, bundle, event, payload string) runnerResult {
+	t.Helper()
+	cmd := exec.Command(os.Args[0], "agent", "managed-hooks", "run", "--tool", tool, "--event", event, "--bundle", bundle)
 	env := []string{runCLIChildEnv + "=1"}
 	for _, kv := range os.Environ() {
 		if !strings.HasPrefix(kv, "LEGATO_BROKER_") {
@@ -224,6 +234,52 @@ func runRunner(t *testing.T, b *runnerBroker, bundle, event, payload string) run
 		t.Fatal(err)
 	}
 	return res
+}
+
+func TestCodexManagedStop(t *testing.T) {
+	t.Parallel()
+	b := startRunnerBroker(t)
+	fx := writeToolBundle(t, "codex", fixtureHook{name: "gate", scripts: map[string]string{
+		"stop": `grep -q '"turn_id":"turn-1"' || exit 1
+echo "fix the tests" >&2
+exit 2`,
+	}})
+	var previous string
+	for i := 0; i <= cli.ManagedHookStopBlocksPerTurn; i++ {
+		r := runToolRunner(t, b, "codex", fx.bundle, "stop", `{"hook_event_name":"Stop","session_id":"s","turn_id":"turn-1","last_assistant_message":"done"}`)
+		if r.code != 0 || r.stderr != "" {
+			t.Fatalf("runner: %+v", r)
+		}
+		want := cli.ManagedHookBlock
+		if i == cli.ManagedHookStopBlocksPerTurn {
+			want = cli.ManagedHookCapped
+			if r.stdout != "" {
+				t.Fatalf("cap did not pass: %s", r.stdout)
+			}
+		} else if decision, reason := stopDecision(t, r.stdout); decision != "block" || !strings.Contains(reason, "fix the tests") {
+			t.Fatal(r.stdout)
+		}
+		b.mu.Lock()
+		requests := slices.Clone(b.got)
+		b.mu.Unlock()
+		if len(requests) != 2*(i+1) || requests[2*i].Op != cli.StopHoldOp || requests[2*i+1].Op != cli.ManagedHooksOp {
+			t.Fatalf("requests: %+v", requests)
+		}
+		var hold struct {
+			StopID string `json:"stop_id"`
+		}
+		var report cli.ManagedHooksReport
+		if err := json.Unmarshal(requests[2*i].Args, &hold); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(requests[2*i+1].Args, &report); err != nil {
+			t.Fatal(err)
+		}
+		if report.StopID == previous || report.StopID != hold.StopID || report.Tool != "codex" || outcomes(report)["gate"] != want {
+			t.Fatalf("hold %+v, report %+v", hold, report)
+		}
+		previous = report.StopID
+	}
 }
 
 func outcomes(report cli.ManagedHooksReport) map[string]string {

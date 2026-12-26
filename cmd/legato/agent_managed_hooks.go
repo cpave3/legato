@@ -28,6 +28,9 @@ func runAgentManagedHooksRunContract(args []string) int {
 		Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr,
 	}
 	if socket, token, ok := brokerSession(); ok {
+		if opts.Tool == "codex" {
+			opts.HoldStop = cli.BrokerBridgeHost(socket, token).HoldStop
+		}
 		opts.Report = func(report cli.ManagedHooksReport) error {
 			ctx, cancel := context.WithTimeout(broker.WithoutWaiting(context.Background()), managedHooksReportLimit)
 			defer cancel()
