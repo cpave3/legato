@@ -2,6 +2,7 @@ package sshsig
 
 import (
 	"bytes"
+	"encoding/json"
 	"encoding/pem"
 	"os"
 	"strings"
@@ -67,5 +68,31 @@ func TestASignatureThatIsNotOverThisIsRefused(t *testing.T) {
 		if _, err := Verify(c.blob, c.namespace, []byte(c.message)); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, want %q", name, err, c.want)
 		}
+	}
+}
+
+// The desktop app builds its signature by hand, from what an immurok's SSH
+// agent gives it; desktop/src-tauri/src/immurok.rs records one.
+func TestASignatureTheDesktopAppMadeVerifies(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile("../../../desktop/src-tauri/tests/fixtures/immurok.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var app struct {
+		PublicKey   string `json:"public_key"`
+		Fingerprint string `json:"fingerprint"`
+		Message     string `json:"message"`
+		Signature   []byte `json:"signature"`
+	}
+	if err := json.Unmarshal(raw, &app); err != nil {
+		t.Fatal(err)
+	}
+	signer, err := Verify(app.Signature, namespace, []byte(app.Message))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if line := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer))); line != app.PublicKey || ssh.FingerprintSHA256(signer) != app.Fingerprint {
+		t.Fatalf("signed by %s (%s), the app says %s (%s)", line, ssh.FingerprintSHA256(signer), app.PublicKey, app.Fingerprint)
 	}
 }

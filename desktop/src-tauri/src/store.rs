@@ -53,11 +53,59 @@ pub struct Key {
     /// fingerprint. None for a security key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enclave: Option<String>,
+    /// An immurok's SSH public key, base64 (see `immurok`). None for the
+    /// others, whose credential it has none of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub immurok: Option<String>,
 }
 
 impl Key {
+    /// "touch-id", "immurok" or "security-key".
+    pub fn kind(&self) -> &'static str {
+        if self.is_touch_id() {
+            "touch-id"
+        } else if self.immurok.is_some() {
+            "immurok"
+        } else {
+            "security-key"
+        }
+    }
+
     pub fn is_touch_id(&self) -> bool {
         self.enclave.is_some()
+    }
+}
+
+/// What can sign now: the credentials (base64url) of the security keys
+/// plugged in, whether Touch ID is set up, and the immuroks' keys.
+#[derive(Debug, Clone, Default)]
+pub struct Reach {
+    pub plugged: Vec<String>,
+    pub touch_id: bool,
+    pub immurok: Vec<String>,
+}
+
+impl Reach {
+    pub fn has(&self, key: &Key) -> bool {
+        match &key.immurok {
+            Some(public) => self.immurok.contains(public),
+            None if key.is_touch_id() => self.touch_id,
+            None => self.plugged.contains(&key.credential_id),
+        }
+    }
+
+    /// The keys that can sign for server now, each with the device the
+    /// server knows it as, the one to use first: Touch ID, then an immurok,
+    /// then a security key, which may be plugged in and left there.
+    pub fn signers(&self, keys: &[Key], server: &Server) -> Vec<(Key, String)> {
+        let mut out: Vec<(Key, String)> =
+            keys.iter().filter(|k| self.has(k)).filter_map(|k| server.devices.get(&k.id).map(|d| (k.clone(), d.clone()))).collect();
+        out.sort_by_key(|(k, _)| match k.kind() {
+            "touch-id" => 0,
+            "immurok" => 1,
+            _ => 2,
+        });
+        out
     }
 }
 
@@ -278,13 +326,23 @@ impl Store {
     }
 
     pub fn add_key(&mut self, name: &str, credential_id: &str, auth_data: &str) -> Result<Key, String> {
-        let key = Key { id: new_id("k"), name: name.into(), credential_id: credential_id.into(), auth_data: auth_data.into(), enclave: None };
+        let key = Key { id: new_id("k"), name: name.into(), credential_id: credential_id.into(), auth_data: auth_data.into(), ..Key::default() };
         self.state.keys.push(key.clone());
         Ok(key)
     }
 
     pub fn add_touch_id_key(&mut self, name: &str, credential_id: &str, auth_data: &str, enclave: &str) -> Result<Key, String> {
-        let key = Key { id: new_id("k"), name: name.into(), credential_id: credential_id.into(), auth_data: auth_data.into(), enclave: Some(enclave.into()) };
+        let key = Key { id: new_id("k"), name: name.into(), credential_id: credential_id.into(), auth_data: auth_data.into(), enclave: Some(enclave.into()), ..Key::default() };
+        self.state.keys.push(key.clone());
+        Ok(key)
+    }
+
+    /// Adds an immurok by its SSH public key, base64.
+    pub fn add_immurok_key(&mut self, name: &str, public: &str) -> Result<Key, String> {
+        if self.state.keys.iter().any(|k| k.immurok.as_deref() == Some(public)) {
+            return Err("This immurok key is already added.".into());
+        }
+        let key = Key { id: new_id("k"), name: name.into(), immurok: Some(public.into()), ..Key::default() };
         self.state.keys.push(key.clone());
         Ok(key)
     }
@@ -541,6 +599,39 @@ pub(crate) mod tests {
         let kept = again.state.keys.iter().find(|x| x.id == k.id).unwrap();
         assert_eq!(kept.enclave.as_deref(), Some("YmxvYg"));
         assert!(kept.is_touch_id());
+    }
+
+    #[test]
+    fn an_immurok_key_is_kept_once_across_opens() {
+        let (dir, secrets) = (tempfile::tempdir().unwrap(), Memory::default());
+        let mut store = open(&dir, &secrets);
+        store.add_immurok_key("immurok", "QUFBQQ==").unwrap();
+        assert!(store.add_immurok_key("again", "QUFBQQ==").is_err());
+        store.save().unwrap();
+
+        let kept = open(&dir, &secrets).state.keys;
+        assert_eq!(kept.len(), 1);
+        assert_eq!((kept[0].kind(), kept[0].immurok.as_deref()), ("immurok", Some("QUFBQQ==")));
+    }
+
+    #[test]
+    fn the_keys_in_reach_that_a_server_knows_can_sign_there_an_immurok_before_a_plugged_in_key() {
+        let (dir, secrets) = (tempfile::tempdir().unwrap(), Memory::default());
+        let mut store = open(&dir, &secrets);
+        let id = store.add_server("erebus", "https://erebus.local:3080", None, "t").unwrap().id;
+        let yubikey = store.add_key("YubiKey", "Y3JlZA", "YXV0aA").unwrap();
+        let immurok = store.add_immurok_key("immurok", "QUFBQQ==").unwrap();
+        let elsewhere = store.add_immurok_key("not enrolled here", "QkJCQg==").unwrap();
+        let server = store.server_mut(&id).unwrap();
+        server.devices.insert(yubikey.id.clone(), "dev-y".into());
+        server.devices.insert(immurok.id.clone(), "dev-i".into());
+        let server = store.server(&id).unwrap();
+        let signers = |reach: &Reach| -> Vec<String> { reach.signers(&store.state.keys, server).into_iter().map(|(_, d)| d).collect() };
+
+        let all = Reach { plugged: vec!["Y3JlZA".into()], touch_id: false, immurok: vec!["QUFBQQ==".into(), elsewhere.immurok.clone().unwrap()] };
+        assert_eq!(signers(&all), ["dev-i", "dev-y"]);
+        assert_eq!(signers(&Reach { immurok: vec![], ..all.clone() }), ["dev-y"]);
+        assert!(signers(&Reach::default()).is_empty());
     }
 
     // A state file saved before Touch ID keys existed.

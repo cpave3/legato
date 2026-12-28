@@ -1,0 +1,6 @@
+{
+  "fingerprint": "SHA256:ZV2bFitY8/5t39DITy20N/r8HKhvJ0slnPrrTbvzAcQ",
+  "message": "{\"challenge\":\"ch4l\",\"device\":\"dev-1\",\"option\":\"once\",\"request\":{\"approval\":\"ap-1\",\"v\":1},\"v\":1}",
+  "public_key": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBB4YUy/UdUwC8wQdnHXOszuD/9gax85P6ILMscmLxYlupGwxHE4v9A3ZajZT5uRURdMt/khuztdcepDGoYiBwKM=",
+  "signature": "U1NIU0lHAAAAAQAAAGgAAAATZWNkc2Etc2hhMi1uaXN0cDI1NgAAAAhuaXN0cDI1NgAAAEEEHhhTL9R1TALzBB2cdc6zO4P/2BrHzk/ogsyxyYvFiW6kbDEcTi/0DdlqNlPm5FRF0y3+SG7O11x6kMahiIHAowAAABJsZWdhdG8tYXBwcm92YWxAdjEAAAAAAAAABnNoYTUxMgAAAGMAAAATZWNkc2Etc2hhMi1uaXN0cDI1NgAAAEgAAAAgKA7CFkPbdNFagD5K5jVqsw7+OgYCn6xKvoFuH3O73nYAAAAgBSJ+jRBR7zU8z2ApT7iGwK1NtL9ucfN1djCHacH/C00="
+}
