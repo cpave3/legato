@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/crypto/ssh"
+
 	"github.com/cpave3/legato/internal/engine/attest"
 	"github.com/cpave3/legato/internal/service"
 )
@@ -133,5 +135,32 @@ func TestPasskeyOptionsAreForThePageThatAsks(t *testing.T) {
 	}
 	if rec := ask("https://192.168.1.10:3080"); rec.Code != http.StatusBadRequest {
 		t.Fatalf("an IP address: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestAnImmurokEnrollsOverTheAPIWithItsPublicKey(t *testing.T) {
+	t.Parallel()
+	srv, approvals, _ := newApprovalsServer(t)
+	srv.SetDeviceService(service.NewDeviceService(approvals.Store(), approvals, service.DeviceServiceOptions{Attest: plainKeyAttest}))
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	public, err := ssh.NewPublicKey(&key.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := json.Marshal(map[string]string{"name": "immurok", "kind": "immurok", "public_key": string(ssh.MarshalAuthorizedKey(public))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := serve(srv, "POST", "/api/devices", string(body))
+	var device service.Device
+	decode(t, rec.Body.Bytes(), &device)
+	if rec.Code != http.StatusCreated || device.Kind != "immurok" || device.Status != "active" {
+		t.Fatalf("enroll: %d %s", rec.Code, rec.Body)
+	}
+	if rec = serve(srv, "POST", "/api/devices", `{"kind":"immurok","public_key":"ssh-rsa nonsense"}`); rec.Code != http.StatusForbidden {
+		t.Fatalf("a key that does not read: %d %s", rec.Code, rec.Body)
 	}
 }

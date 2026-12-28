@@ -123,7 +123,8 @@ func (d *DeviceService) EnrollChallenge(ctx context.Context) ([]byte, time.Time,
 // EnrollRequest is a phone or a passkey asking to sign decisions.
 type EnrollRequest struct {
 	Name string
-	// Kind is "android" (Chain, Challenge) or "passkey" (Credential, Origin).
+	// Kind is "android" (Chain, Challenge), "passkey" (Credential, Origin) or
+	// "immurok" (PublicKey).
 	Kind      string
 	Chain     [][]byte
 	Challenge []byte
@@ -131,12 +132,14 @@ type EnrollRequest struct {
 	Credential json.RawMessage
 	// Origin is the origin of the page that sent it.
 	Origin string
+	// PublicKey is an immurok's SSH public key, as an authorized_keys line.
+	PublicKey string
 }
 
 var deviceName = regexp.MustCompile(`[^\p{L}\p{N} ._'()-]+`)
 
-// Enroll checks a phone's key attestation, or a passkey, and keeps the
-// device. The first device is enrolled at once; a later one waits for an
+// Enroll checks a phone's key attestation, a passkey or an immurok's key,
+// and keeps the device. The first device is enrolled at once; a later one waits for an
 // enrolled device to allow it with a signed decision.
 func (d *DeviceService) Enroll(ctx context.Context, req EnrollRequest) (Device, error) {
 	var device Device
@@ -146,6 +149,8 @@ func (d *DeviceService) Enroll(ctx context.Context, req EnrollRequest) (Device, 
 		device, err = d.androidDevice(ctx, req)
 	case "passkey":
 		device, err = d.passkeyDevice(ctx, req)
+	case KindImmurok:
+		device, err = immurokDevice(req.PublicKey)
 	default:
 		return Device{}, fmt.Errorf("devices of kind %q cannot enroll", req.Kind)
 	}
@@ -154,7 +159,7 @@ func (d *DeviceService) Enroll(ctx context.Context, req EnrollRequest) (Device, 
 	}
 	name := strings.TrimSpace(deviceName.ReplaceAllString(req.Name, ""))
 	if name == "" {
-		name = map[string]string{"android": "Phone", "passkey": "Passkey"}[req.Kind]
+		name = map[string]string{"android": "Phone", "passkey": "Passkey", KindImmurok: "immurok"}[req.Kind]
 	}
 	if len(name) > 64 {
 		name = name[:64]
@@ -169,6 +174,9 @@ func (d *DeviceService) Enroll(ctx context.Context, req EnrollRequest) (Device, 
 		summary := "A new " + device.Kind + " device (" + device.SecurityLevel + ") asks to sign approval decisions for this Legato."
 		if device.Kind == "passkey" {
 			summary = "A " + device.SecurityLevel + " made at " + device.Origin + " asks to sign approval decisions for this Legato."
+		}
+		if device.Kind == KindImmurok {
+			summary = "An immurok, with the key " + device.SecurityLevel + ", asks to sign approval decisions for this Legato."
 		}
 		details := map[string]string{"action": "enroll", "device_id": device.ID, "device_name": name, "kind": device.Kind, "security_level": device.SecurityLevel}
 		if device.Origin != "" {
@@ -424,6 +432,13 @@ func (d *DeviceService) VerifyDecision(ctx context.Context, approval Approval, d
 		if verified {
 			return SignedBy{Device: sig.Device, Verification: VerificationVerified}, nil
 		}
+		return SignedBy{Device: sig.Device, Verification: VerificationPresence}, nil
+	}
+	if device.Kind == KindImmurok {
+		if err := verifyImmurok(device, msg, sig.Value); err != nil {
+			return SignedBy{}, err
+		}
+		_ = d.db.TouchApprovalDevice(ctx, sig.Device)
 		return SignedBy{Device: sig.Device, Verification: VerificationPresence}, nil
 	}
 	value, err := base64.StdEncoding.DecodeString(sig.Value)

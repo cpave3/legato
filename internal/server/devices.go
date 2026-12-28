@@ -49,6 +49,7 @@ func (s *Server) devicesHandler() http.HandlerFunc {
 				Challenge  string          `json:"challenge"`
 				Credential json.RawMessage `json:"credential"`
 				Origin     string          `json:"origin"`
+				PublicKey  string          `json:"public_key"`
 			}
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
 				s.writeError(w, http.StatusBadRequest, "invalid enrollment")
@@ -56,6 +57,15 @@ func (s *Server) devicesHandler() http.HandlerFunc {
 			}
 			if in.Kind == "passkey" {
 				device, err := s.devices.Enroll(ctx, service.EnrollRequest{Name: in.Name, Kind: in.Kind, Credential: in.Credential, Origin: pageOrigin(r, in.Origin)})
+				if err != nil {
+					s.writeError(w, http.StatusForbidden, err.Error())
+					return
+				}
+				s.writeJSON(w, http.StatusCreated, device)
+				return
+			}
+			if in.Kind == service.KindImmurok {
+				device, err := s.devices.Enroll(ctx, service.EnrollRequest{Name: in.Name, Kind: in.Kind, PublicKey: in.PublicKey})
 				if err != nil {
 					s.writeError(w, http.StatusForbidden, err.Error())
 					return
