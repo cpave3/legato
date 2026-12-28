@@ -35,11 +35,20 @@ export type Status = {
   approvals: Approval[]
 }
 
-// A security key, or Touch ID on a Mac. plugged: the key is plugged in, or
-// Touch ID is set up.
-export type Key = { id: string; name: string; kind: "security-key" | "touch-id"; plugged: boolean; servers: Record<string, "active" | "pending"> }
+export type KeyKind = "security-key" | "touch-id" | "immurok"
+
+// plugged: the key is plugged in, Touch ID is set up, or the immurok's
+// software has the key.
+export type Key = { id: string; name: string; kind: KeyKind; plugged: boolean; servers: Record<string, "active" | "pending"> }
 
 export type TouchId = { mac: boolean; available: boolean; reason?: string }
+
+// A key on an immurok (src-tauri/src/immurok.rs).
+export type ImmurokKey = { name: string; key: string; fingerprint: string }
+
+// What prepare gives: the request, the key that will sign it, and the other
+// keys that could.
+export type Prepared = { request: Request; device: string; with: KeyKind; others: { id: string; name: string }[] }
 
 type Added = { key: string; servers: Record<string, { status?: string; error?: string }> }
 
@@ -64,7 +73,7 @@ export type Request = {
   options: Option[]
 }
 
-export type Signed = { device: string; message_sha256: string; signature: string; verified: boolean; counter: number }
+export type Signed = { device: string; message_sha256: string; signature: string; verified: boolean; counter: number | null }
 
 export type UpdateStatus = {
   version: string
@@ -161,9 +170,11 @@ export const api = {
   addKey: (name: string, pin: string | null) => invoke<Added>("add_key", { name, pin }),
   touchId: () => invoke<TouchId>("touch_id"),
   addTouchId: (name: string) => invoke<Added>("add_touch_id", { name }),
+  immurokKeys: () => invoke<ImmurokKey[]>("immurok_keys"),
+  addImmurok: (name: string, key: string) => invoke<Added>("add_immurok", { name, key }),
   enrollKey: (key: string, server: string) => invoke<string>("enroll_key", { key, server }),
   revokeKey: (key: string) => invoke<Record<string, unknown>>("revoke_key", { key }),
-  prepare: (server: string, approval: string) => invoke<{ request: Request; device: string; with: "security-key" | "touch-id" }>("prepare", { server, approval }),
+  prepare: (server: string, approval: string, key?: string) => invoke<Prepared>("prepare", { server, approval, key }),
   sign: (server: string, approval: string, option: string) => invoke<Signed>("sign", { server, approval, option }),
   deny: (server: string, approval: string) => invoke<void>("deny", { server, approval }),
   checkUpdate: () => invoke<UpdateStatus>("check_update"),
