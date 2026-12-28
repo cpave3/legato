@@ -191,7 +191,8 @@ pub(crate) mod tests {
     use std::os::unix::net::UnixListener;
 
     /// The immurok's software, holding one key: what it is asked to sign, it
-    /// signs, as the device does after a touch; or refuses.
+    /// signs, as the device does after a touch; or refuses, as it does for a
+    /// key it does not hold.
     pub(crate) struct Software {
         dir: tempfile::TempDir,
         pub key: SigningKey,
@@ -231,9 +232,8 @@ pub(crate) mod tests {
                             put(&mut answer, &blob);
                             put(&mut answer, b"legato");
                         }
-                        13 if touched => {
-                            let mut rest = &request[1..];
-                            assert_eq!(take(&mut rest).unwrap(), blob, "the key asked for");
+                        13 if touched && take(&mut &request[1..]) == Some(&blob[..]) => {
+                            let mut rest = &request[1 + 4 + blob.len()..];
                             let signature: Signature = key.sign(take(&mut rest).unwrap());
                             let (r, s) = signature.split_bytes();
                             let mut scalars = Vec::new();
@@ -302,6 +302,8 @@ pub(crate) mod tests {
         let key = keys(&software.socket()).unwrap().remove(0);
         let refused = sign(&software.socket(), &key.key, NAMESPACE, b"m").unwrap_err();
         assert!(refused.contains("not touched"), "{refused}");
+        let stranger = STANDARD.encode(b"another key");
+        assert!(sign(&Software::start(true).socket(), &stranger, NAMESPACE, b"m").is_err(), "a key the immurok does not hold signed");
         let absent = keys(std::path::Path::new("/nonexistent/agent.sock")).unwrap_err();
         assert!(absent.contains("installed and running"), "{absent}");
     }

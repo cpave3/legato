@@ -42,61 +42,61 @@ func (s *Server) devicesHandler() http.HandlerFunc {
 			serverID, _ := s.devices.ServerID(ctx)
 			s.writeJSON(w, http.StatusOK, map[string]any{"devices": devices, "enrolled": enrolled, "server_id": serverID})
 		case http.MethodPost:
-			var in struct {
-				Name       string          `json:"name"`
-				Kind       string          `json:"kind"`
-				Chain      []string        `json:"chain"`
-				Challenge  string          `json:"challenge"`
-				Credential json.RawMessage `json:"credential"`
-				Origin     string          `json:"origin"`
-				PublicKey  string          `json:"public_key"`
-			}
-			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
-				s.writeError(w, http.StatusBadRequest, "invalid enrollment")
-				return
-			}
-			if in.Kind == "passkey" {
-				device, err := s.devices.Enroll(ctx, service.EnrollRequest{Name: in.Name, Kind: in.Kind, Credential: in.Credential, Origin: pageOrigin(r, in.Origin)})
-				if err != nil {
-					s.writeError(w, http.StatusForbidden, err.Error())
-					return
-				}
-				s.writeJSON(w, http.StatusCreated, device)
-				return
-			}
-			if in.Kind == service.KindImmurok {
-				device, err := s.devices.Enroll(ctx, service.EnrollRequest{Name: in.Name, Kind: in.Kind, PublicKey: in.PublicKey})
-				if err != nil {
-					s.writeError(w, http.StatusForbidden, err.Error())
-					return
-				}
-				s.writeJSON(w, http.StatusCreated, device)
-				return
-			}
-			challenge, err := base64.RawURLEncoding.DecodeString(in.Challenge)
-			if err != nil {
-				s.writeError(w, http.StatusBadRequest, "the challenge does not read")
-				return
-			}
-			chain := make([][]byte, 0, len(in.Chain))
-			for _, c := range in.Chain {
-				der, err := base64.StdEncoding.DecodeString(c)
-				if err != nil {
-					s.writeError(w, http.StatusBadRequest, "a certificate of the chain does not read")
-					return
-				}
-				chain = append(chain, der)
-			}
-			device, err := s.devices.Enroll(ctx, service.EnrollRequest{Name: in.Name, Kind: in.Kind, Chain: chain, Challenge: challenge})
-			if err != nil {
-				s.writeError(w, http.StatusForbidden, err.Error())
-				return
-			}
-			s.writeJSON(w, http.StatusCreated, device)
+			s.enrollDevice(w, r)
 		default:
 			s.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		}
 	}
+}
+
+// enrollment is the body of POST /api/devices. Which fields it has depends on
+// the kind of device.
+type enrollment struct {
+	Name       string          `json:"name"`
+	Kind       string          `json:"kind"`
+	Chain      []string        `json:"chain"`
+	Challenge  string          `json:"challenge"`
+	Credential json.RawMessage `json:"credential"`
+	Origin     string          `json:"origin"`
+	PublicKey  string          `json:"public_key"`
+}
+
+func (s *Server) enrollDevice(w http.ResponseWriter, r *http.Request) {
+	var in enrollment
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
+		s.writeError(w, http.StatusBadRequest, "invalid enrollment")
+		return
+	}
+	challenge, chain, err := in.attestation()
+	if err != nil {
+		s.writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	device, err := s.devices.Enroll(r.Context(), service.EnrollRequest{
+		Name: in.Name, Kind: in.Kind, Chain: chain, Challenge: challenge,
+		Credential: in.Credential, Origin: pageOrigin(r, in.Origin), PublicKey: in.PublicKey,
+	})
+	if err != nil {
+		s.writeError(w, http.StatusForbidden, err.Error())
+		return
+	}
+	s.writeJSON(w, http.StatusCreated, device)
+}
+
+// attestation decodes a phone's challenge and certificate chain; both are
+// empty for the other kinds.
+func (in enrollment) attestation() (challenge []byte, chain [][]byte, err error) {
+	if challenge, err = base64.RawURLEncoding.DecodeString(in.Challenge); err != nil {
+		return nil, nil, errors.New("the challenge does not read")
+	}
+	for _, c := range in.Chain {
+		der, err := base64.StdEncoding.DecodeString(c)
+		if err != nil {
+			return nil, nil, errors.New("a certificate of the chain does not read")
+		}
+		chain = append(chain, der)
+	}
+	return challenge, chain, nil
 }
 
 // deviceChallengeHandler serves POST /api/devices/challenge: a challenge a

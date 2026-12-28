@@ -192,23 +192,33 @@ function TouchPrompt({ kind }: { kind: KeyKind }) {
   )
 }
 
+// What the key says it did, a line each kind puts its own way.
+const PROOF: Record<KeyKind, (out: Signed) => string> = {
+  "security-key": (out) => `touch    present ✓   pin  ${out.verified ? "verified" : "not asked"}`,
+  "touch-id": () => "touch id fingerprint ✓",
+  immurok: () => "touch    present ✓",
+}
+
+function readoutOf(request: Request, kind: KeyKind, option: Option, out: Signed): string[] {
+  const counter = out.counter === null ? [] : [`counter  ${out.counter}`]
+  return [
+    `option   ${option.label}`,
+    `key      ${out.device}`,
+    PROOF[kind](out),
+    ...counter,
+    `sha256   ${out.message_sha256.slice(0, 24)}…`,
+    `sig      ${out.signature.slice(0, 24)}…`,
+    `server   ${request.server}`,
+  ]
+}
+
 // The reward for signing, as on the phone: a dial of ticks lights up as the
 // sweep passes, the arc runs violet to green, the hexagon seal fills, a
 // check lands, the readout types out; then Close counts down 5 seconds.
 function SealView({ request, kind, option, out, onClose }: { request: Request; kind: KeyKind; option: Option; out: Signed; onClose: () => void }) {
   const [t, setT] = useState(0)
   const [typed, setTyped] = useState(0)
-  const readout = [
-    `option   ${option.label}`,
-    `key      ${out.device}`,
-    kind === "touch-id" ? "touch id fingerprint ✓"
-      : kind === "immurok" ? "touch    present ✓"
-        : `touch    present ✓   pin  ${out.verified ? "verified" : "not asked"}`,
-    ...(out.counter === null ? [] : [`counter  ${out.counter}`]),
-    `sha256   ${out.message_sha256.slice(0, 24)}…`,
-    `sig      ${out.signature.slice(0, 24)}…`,
-    `server   ${request.server}`,
-  ]
+  const readout = readoutOf(request, kind, option, out)
   const total = readout.reduce((n, l) => n + l.length + 1, 0)
 
   useEffect(() => {
