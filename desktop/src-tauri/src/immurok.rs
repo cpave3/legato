@@ -101,8 +101,9 @@ const SIGN_RESPONSE: u8 = 14;
 
 /// Listing keys needs nothing from the person, or the device.
 const LISTING: Duration = Duration::from_secs(3);
-/// The immurok's software gives up on a touch after 50 seconds.
-const TOUCH: Duration = Duration::from_secs(60);
+/// The immurok's software gives up on a touch after 50 seconds, or 65 with
+/// contrib/immurok's patch.
+const TOUCH: Duration = Duration::from_secs(75);
 
 #[cfg(unix)]
 mod agent {

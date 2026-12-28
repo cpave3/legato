@@ -42,7 +42,7 @@ describe("the approval sheet with an immurok", () => {
     expect(await screen.findByText("Push to main")).toBeInTheDocument()
     expect(screen.getByText(/Signs with a touch of your immurok/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: /Allow once/ }))
-    expect(await screen.findByText("Touch your immurok")).toBeInTheDocument()
+    expect(await screen.findByText("Touch your immurok when it blinks")).toBeInTheDocument()
     touch({ device: "dev-i", message_sha256: "ab".repeat(32), signature: "cd".repeat(32), verified: false, counter: null })
     expect(await screen.findByText("SIGNED")).toBeInTheDocument()
   })

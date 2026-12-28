@@ -21,7 +21,7 @@ type SheetState =
 const HOW: Record<KeyKind, { foot: string; touch: string }> = {
   "security-key": { foot: "Signs with a touch of your security key · the key never leaves it", touch: "Touch your key" },
   "touch-id": { foot: "Signs with Touch ID · the key never leaves this Mac's Secure Enclave", touch: "Use Touch ID" },
-  immurok: { foot: "Signs with a touch of your immurok", touch: "Touch your immurok" },
+  immurok: { foot: "Signs with a touch of your immurok", touch: "Touch your immurok when it blinks" },
 }
 
 // The approval sheet, as the phone draws it: what is signed, from the request
