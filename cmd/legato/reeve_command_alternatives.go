@@ -30,12 +30,12 @@ var legatoCommandAlternatives = map[string]string{
 	"setup":                "setup asks the operator at a terminal: ask them to run legato setup, or change settings through propose_changes; legato doctor (read) shows what the machine lacks",
 
 	// Servers, and an agent tool's own hooks and steps.
-	"serve":                     "restart_legato restarts Legato; instance_status says how it runs",
-	"mcp serve":                 "your own tools are this server already",
-	"clone setup":               "a clone's setup runs when its agent starts; POST /api/tasks/<id>/agent starts one",
+	"serve":       "restart_legato restarts Legato; instance_status says how it runs",
+	"mcp serve":   "your own tools are this server already",
+	"clone setup": "a clone's setup runs when its agent starts; POST /api/tasks/<id>/agent starts one",
 	// A pin points every agent's managed hook, plugin and skill at a folder
 	// of the pinner's choosing, so only the operator chooses one.
-	"codeeval pin": "the operator runs legato codeeval pin <folder> on the host; legato codeeval status (read) says what is pinned, and legato codeeval unpin (risky) ends a pin",
+	"codeeval pin":              "the operator runs legato codeeval pin <folder> on the host; legato codeeval status (read) says what is pinned, and legato codeeval unpin (risky) ends a pin",
 	"voice setup":               "the operator sets up local transcription in Settings › Input and terminal › Dictation, or runs legato voice setup; legato voice status (read) says what is set up",
 	"agent state":               "an agent tool's hooks report its state: read it with GET /api/agents?view=compact",
 	"agent stage":               "an agent reports its own stage: set one with PUT /api/agents/<id>/stage, read it with GET /api/agents?view=compact",
@@ -50,6 +50,7 @@ var legatoCommandAlternatives = map[string]string{
 	"agent codex":               "POST /api/tasks/<id>/agent {\"agent_kind\": \"codex\"} starts Codex on a task",
 	"agent acp":                 "POST /api/tasks/<id>/agent {\"agent_kind\": \"antigravity\"} starts Antigravity on a task",
 	"agent codex-bridge":        "Legato starts a Codex session's bridge itself",
+	"agent codex-provider":      "Legato starts a Codex session's provider adapter itself",
 	"agent bridge":              "Legato starts a Claude Code session's bridge itself",
 	"agent link chimera":        "Legato's Chimera mod starts its link itself",
 	"workflow step complete":    "a workflow's own agent completes its step: GET /api/workflow-runs/<id> reads a run, and POST …/steps/<step>/trigger or …/retry act on it",

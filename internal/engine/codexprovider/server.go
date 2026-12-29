@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/cpave3/legato/internal/leaf/bridgelock"
 )
 
 // Options configures one run of the provider adapter.
@@ -197,4 +199,14 @@ func splitProviderPath(path string) (id, rest string, ok bool) {
 		return id, "/", true
 	}
 	return id, "/" + rest, true
+}
+
+// stateDir is the adapters' folder under Legato's runtime directory: their
+// logs, one file per session.
+var stateDir = bridgelock.Dir{Name: "codex-provider"}
+
+// StatePath is the file of taskID's adapter with the given suffix (".log"
+// for its log).
+func StatePath(runtimeDir, taskID, suffix string) string {
+	return stateDir.File(runtimeDir, taskID, suffix)
 }

@@ -350,6 +350,9 @@ func commandTree() *commandDef {
 			[]argumentDef{optionalArg("task-id", "Defaults to LEGATO_TASK_ID")},
 			[]commandFlag{valueFlag("execution-id", "id", "Owning Legato execution ID; defaults to LEGATO_EXECUTION_ID")},
 			"legato agent codex-bridge <task-id> --execution-id <id>"),
+		leaf("codex-provider", "Serve a Codex session's model provider adapter, which flattens namespace tools for providers that drop them", runAgentCodexProviderContract,
+			[]argumentDef{optionalArg("task-id", "Defaults to LEGATO_TASK_ID")}, nil,
+			"legato agent codex-provider <task-id>"),
 		leaf("acp", "Run an ACP agent tool (Antigravity) for an agent session with its native bridge", runAgentACPContract,
 			[]argumentDef{optionalArg("task-id", "Defaults to LEGATO_TASK_ID")},
 			[]commandFlag{valueFlag("tool", "antigravity", "Required; the ACP agent tool"),
@@ -376,7 +379,7 @@ func commandTree() *commandDef {
 	)
 	agent.Children[1].Capabilities.Integration = true
 	for _, child := range agent.Children {
-		if child.Name == "bridge" || child.Name == "codex" || child.Name == "codex-bridge" || child.Name == "acp" {
+		if child.Name == "bridge" || child.Name == "codex" || child.Name == "codex-bridge" || child.Name == "codex-provider" || child.Name == "acp" {
 			child.Capabilities = commandCapabilities{Integration: true, LongRunning: true}
 		}
 		if child.Name == "managed-hooks" {

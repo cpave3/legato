@@ -86,4 +86,3 @@ func TestACloneWithNoHookSaysSo(t *testing.T) {
 		t.Errorf("no hook: %d\n%s", code, out)
 	}
 }
-
