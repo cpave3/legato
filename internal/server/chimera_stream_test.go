@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -14,14 +15,56 @@ import (
 type chimeraStreamAgents struct {
 	mu      sync.Mutex
 	session store.AgentSession
+	err     error
+	reads   int
 }
 
 func (a *chimeraStreamAgents) HasChimeraEndpoint(context.Context, string) bool { return true }
 func (a *chimeraStreamAgents) GetAgentSession(context.Context, string) (*store.AgentSession, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.reads++
+	if a.err != nil {
+		return nil, a.err
+	}
 	session := a.session
 	return &session, nil
+}
+
+func TestChimeraStreamStopsRefreshingEndedSession(t *testing.T) {
+	t.Parallel()
+	for _, open := range []bool{false, true} {
+		t.Run(fmt.Sprintf("panel_open=%t", open), func(t *testing.T) {
+			manager, emit := newTestChimeraStreamManager(t)
+			agents := manager.agents.(*chimeraStreamAgents)
+			client := newRecordingWSClient()
+			manager.subscribe(client.wsClient, "task", "")
+			defer manager.unsubscribeAll(client.wsClient)
+			emit(chimera.EventEnvelope{EventID: "old"})
+			old := manager.streams["task"]
+			defer old.cancel()
+			if !open {
+				manager.unsubscribe(client.wsClient, "task")
+			}
+			server := &Server{chimeraStreams: manager, hub: newHub()}
+			agents.mu.Lock()
+			agents.err = fmt.Errorf("lookup: %w", store.ErrNotFound)
+			before := agents.reads
+			agents.mu.Unlock()
+			for range 5 {
+				server.NotifyAgentsChanged()
+			}
+			agents.mu.Lock()
+			reads := agents.reads - before
+			agents.mu.Unlock()
+			if reads != 1 || old.ctx.Err() == nil {
+				t.Fatalf("ended session: %d reads, old upstream error %v", reads, old.ctx.Err())
+			}
+			if !open && manager.streams["task"] != nil {
+				t.Fatal("idle stream kept after the execution ended")
+			}
+		})
+	}
 }
 
 func TestChimeraStreamFollowsReplacementExecution(t *testing.T) {

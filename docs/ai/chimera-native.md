@@ -54,6 +54,8 @@ If the mod has not bound after ten seconds, Legato begins legacy lockfile discov
 
 ## When a binding is cleared, and how it comes back
 
+The native panel shares `chimeraStreamManager` across Chimera, Claude Code and Codex. When the running session lookup returns `store.ErrNotFound`, the manager cancels the upstream and drops idle streams immediately. An open panel keeps its writers with no replay history. Global agent refreshes skip the stopped stream until an agent starts, discovery runs or a client subscribes again. Other lookup errors leave the stream intact (LEG-1125).
+
 A running agent's binding is cleared only when its endpoint is definitively gone, never because it failed once. `chimera.FailureClass` names why a call failed, as fixed words safe to log and show: `gone` (404 or 410 for the session), `refused` (nothing listens), `auth` (401 or 403), `server_error`, `busy` (408, 409, 429), `status`, `timeout`, `cancelled`, `malformed` (a broken or truncated body), `connection`, `unknown`. `chimera.IsSessionGone` is true for `gone` and `refused` only. `chimera.StatusError` carries a non-2xx answer, with at most 256 bytes of its body.
 
 - **The panel's first snapshot** (`?initial=true`) clears the binding (the exact-row compare-and-set `ClearChimeraDiscoveryForSession`) only for a gone session. Any other failure keeps it and answers `502 chimera: unavailable (<class>)`. The server logs `native binding for <task> kept: snapshot failed (<class>)` or `… cleared: snapshot_<class>`.
