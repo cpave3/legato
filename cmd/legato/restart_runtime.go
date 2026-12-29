@@ -11,6 +11,7 @@ import (
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/hotreload"
 	"github.com/cpave3/legato/internal/engine/ipc"
+	"golang.org/x/sys/unix"
 )
 
 // ipcRestart is the IPC message that makes every Legato process of one
@@ -84,6 +85,12 @@ func restartHow(getenv func(string) string) string {
 func reexec() error {
 	if restartHow(os.Getenv) == "supervisor" {
 		os.Exit(hotreload.RestartExitCode)
+	}
+	// The new image must inherit the terminal/journal, not crash.log.
+	if os.Stderr.Fd() != 2 {
+		if err := unix.Dup2(int(os.Stderr.Fd()), 2); err != nil {
+			return fmt.Errorf("restore stderr for restart: %w", err)
+		}
 	}
 	if err := syscall.Exec(launchExecutable, os.Args, restartEnv(os.Environ())); err != nil {
 		return fmt.Errorf("restart: exec %s: %w", launchExecutable, err)

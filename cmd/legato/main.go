@@ -538,7 +538,7 @@ func runServeCmd(args []string) int {
 		return 1
 	}
 	port := servePort(parsed.Values["port"], cfg)
-	defer startLogFile(cfg, stderrLog)()
+	defer startHostLog(cfg, true)()
 	// Before anything else: a session started from here on, or by another
 	// process reacting to this one's restart, loads this binary's hooks.
 	installAgentMods(cfg, legatoBinary())
@@ -939,7 +939,7 @@ func runTUI() int {
 		return 1
 	}
 	// The TUI owns its terminal: its log goes only to the log file.
-	defer startLogFile(cfg, nil)()
+	defer startHostLog(cfg, false)()
 	// Before anything else: a session started from here on, or by another
 	// process reacting to this one's restart, loads this binary's hooks.
 	installAgentMods(cfg, legatoBinary())

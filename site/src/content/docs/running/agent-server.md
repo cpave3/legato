@@ -162,6 +162,8 @@ On a Mac that stays on, run Legato as a launchd user agent instead: see [Web ser
 
 Legato also writes its log to a file in its data folder, `~/.local/share/legato/logs/legato.log` unless `data_dir` says otherwise, whether it runs as `legato serve`, as the TUI, or under hot reload. `legato serve` still logs to stderr too, so `journalctl` shows the same lines; the TUI, which owns its terminal, writes only to the file. The file is rotated at 10 MB, and the three files before it are kept as `legato.log.1` (the newest) to `legato.log.3`.
 
+If Legato stops unexpectedly, check `crash.log` in the same folder. Go appends unhandled panics and fatal runtime errors there, including the stack trace. Each start adds a line with the process ID, version and time. The file survives restarts and does not rotate. Treat traces as private and check them for sensitive information before sharing. A power loss or a forced kill (SIGKILL) cannot leave a trace.
+
 ### Updates
 
 A release of Legato updates itself. Settings › System › Updates chooses how: **Ask** (the default) shows a bar and an Attention item with **Update and restart**; **Automatic** installs a new release once no agent is in the middle of a turn (after three hours, whatever they are doing); **Off** never looks. An update replaces `~/.local/bin/legato` (the old one is kept as `legato.prev`) and Legato exits with status 75, which this unit starts again. `KillMode=process` keeps tmux and the agents running across it. See [Releases and updates](/legato/running/updates/).

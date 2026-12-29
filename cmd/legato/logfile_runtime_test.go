@@ -2,14 +2,49 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/cpave3/legato/config"
 )
+
+func TestRuntimeCrashReachesLogs(t *testing.T) {
+	if dir := os.Getenv("LEGATO_TEST_CRASH_DIR"); dir != "" {
+		defer startHostLog(&config.Config{DataDir: dir}, true)()
+		fmt.Fprintln(os.Stderr, "ordinary diagnostic")
+		go func() {
+			if os.Getenv("LEGATO_TEST_FATAL") == "true" {
+				var mu sync.Mutex
+				mu.Unlock() // runtime fatal, cannot be recovered
+			}
+			panic("background failure")
+		}()
+		select {}
+	}
+	t.Parallel()
+	for _, tc := range []struct{ fatal, want string }{
+		{"false", "panic: background failure"},
+		{"true", "fatal error: sync: unlock of unlocked mutex"},
+	} {
+		dir := t.TempDir()
+		cmd := exec.Command(os.Args[0], "-test.run=^TestRuntimeCrashReachesLogs$")
+		cmd.Env = append(os.Environ(), "LEGATO_TEST_CRASH_DIR="+dir, "LEGATO_TEST_FATAL="+tc.fatal, "GOTRACEBACK=single")
+		out, err := cmd.CombinedOutput()
+		if err == nil || !strings.Contains(string(out), "ordinary diagnostic") || !strings.Contains(string(out), "logfile_runtime_test.go:") {
+			t.Fatalf("child = %v, output = %s", err, out)
+		}
+		trace, err := os.ReadFile(filepath.Join(dir, "logs", "crash.log"))
+		if err != nil || !strings.Contains(string(trace), tc.want) || !strings.Contains(string(trace), "logfile_runtime_test.go:") || strings.Contains(string(trace), "ordinary diagnostic") {
+			t.Errorf("missing trace for %q in logs: %v, %s", tc.want, err, trace)
+		}
+	}
+}
 
 func TestServeLogsToTheFileAndStderr(t *testing.T) {
 	// Sequential: startLogFile swaps the standard logger's output and prefix.

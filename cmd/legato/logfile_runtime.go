@@ -5,11 +5,30 @@ import (
 	"io"
 	"log"
 	"os"
+	"path/filepath"
+	"runtime/debug"
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/logfile"
 	"github.com/cpave3/legato/internal/engine/version"
+	"golang.org/x/sys/unix"
 )
+
+// startHostLog runs once, before the host starts any workers. Keep ordinary
+// Go diagnostics and child processes on the original stderr.
+func startHostLog(cfg *config.Config, serve bool) func() {
+	dir := filepath.Dir(logfile.Path(config.ResolveDataDir(cfg)))
+	err := mirrorCrashes(dir)
+	var also io.Writer
+	if serve {
+		also = os.Stderr
+	}
+	stop := startLogFile(cfg, also)
+	if err != nil {
+		log.Printf("cannot save runtime crash traces: %v", err)
+	}
+	return stop
+}
 
 // startLogFile sends this process's log to the data folder's log file, and
 // also to also when it is not nil (`legato serve` keeps its stderr; the TUI
@@ -24,7 +43,8 @@ func startLogFile(cfg *config.Config, also io.Writer) (stop func()) {
 	if restore == nil {
 		restore = io.Discard
 	}
-	w, err := logfile.Open(logfile.Path(config.ResolveDataDir(cfg)), logfile.Options{})
+	path := logfile.Path(config.ResolveDataDir(cfg))
+	w, err := logfile.Open(path, logfile.Options{})
 	if err != nil {
 		if also != nil {
 			fmt.Fprintf(also, "log file: %v\n", err)
@@ -44,5 +64,28 @@ func startLogFile(cfg *config.Config, also io.Writer) (stop func()) {
 	}
 }
 
-// stderrLog is `legato serve`'s second log destination.
-var stderrLog io.Writer = os.Stderr
+// Go 1.26 prints "fatal error: ..." on fd 2 before entering the panic
+// path that also writes to SetCrashOutput. Put the file on fd 2 so it
+// gets the reason too, and mirror the traceback to the original stderr.
+// Leave it installed through deferred shutdown, even during a panic.
+func mirrorCrashes(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(filepath.Join(dir, "crash.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	saved, err := unix.FcntlInt(os.Stderr.Fd(), unix.F_DUPFD_CLOEXEC, 3)
+	if err != nil {
+		return err
+	}
+	if err := unix.Dup2(int(f.Fd()), 2); err != nil {
+		_ = unix.Close(saved)
+		return err
+	}
+	os.Stderr = os.NewFile(uintptr(saved), "/dev/stderr")
+	log.New(f, "", log.LstdFlags).Printf("[%d %s] runtime crash output enabled", os.Getpid(), version.String())
+	return debug.SetCrashOutput(os.Stderr, debug.CrashOptions{})
+}
