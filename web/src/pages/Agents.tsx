@@ -51,7 +51,7 @@ export function AgentsPage() {
   const { send, connected, lost, reconnect } = useWebSocket()
   const { baseUrl } = useServer()
   const { selectedAgentId: selectedId, setSelectedAgentId: setSelectedId } = useAgentSelection()
-  const { workflowRun, graph, ensemble, graphFocus, showEnsemble, followLayout } = useAgentsAddress()
+  const { workflowRun, graph, ensemble, graphFocus, showEnsemble, followLayout, groupFilter, setGroupFilter } = useAgentsAddress()
   const terminal = useAgentTerminal(selectedId, send)
   const promptBarRef = useRef<PromptBarHandle>(null)
   const { trigger: triggerGlitch } = terminal.glitch
@@ -184,6 +184,8 @@ export function AgentsPage() {
           onShowList={() => showEnsemble(false)}
           layout={graph ? "graph" : undefined}
           onLayout={followLayout}
+          groupFilter={groupFilter}
+          onGroupFilter={setGroupFilter}
           graphFocus={graphFocus}
           stageFilter={stageFilter.stage}
           onStageFilter={stageFilter.setStage}

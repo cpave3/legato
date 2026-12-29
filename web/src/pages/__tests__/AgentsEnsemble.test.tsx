@@ -98,7 +98,9 @@ function open(address: string) {
 
 const address = () => screen.getByTestId("location").textContent
 
+let firstGroup: string | undefined
 beforeEach(() => {
+  firstGroup = undefined
   selection.initial = "TASK-1"
   activity.byTask = {}
   voice.enabled = false
@@ -107,7 +109,7 @@ beforeEach(() => {
   socket.send.mockReset()
   mockFetch.mockImplementation((input: RequestInfo | URL) => {
     const path = String(input)
-    if (path === "/api/agents") return Promise.resolve({ ok: true, status: 200, json: async () => [agent("TASK-1"), agent("TASK-2", "waiting")] })
+    if (path === "/api/agents") return Promise.resolve({ ok: true, status: 200, json: async () => [{ ...agent("TASK-1"), group: firstGroup }, agent("TASK-2", "waiting")] })
     if (path.endsWith("/preview")) return Promise.resolve({ ok: true, status: 200, json: async () => ({ content: `pane of ${path.split("/")[3]}` }) })
     return Promise.resolve({ ok: true, status: 200, json: async () => ({}), text: async () => "" })
   })
@@ -128,6 +130,27 @@ it("shows every agent at once at /agents?view=ensemble, in place of one agent's 
   expect(screen.getAllByRole("article").map((tile) => tile.getAttribute("aria-label"))).toEqual(["TASK-2, needs you", "TASK-1, idle"])
   await waitFor(() => expect(screen.getByText("pane of TASK-2")).toBeTruthy())
   expect(screen.queryByText("Terminal of TASK-1")).toBeNull()
+})
+
+it("shares the Ensemble group through the address and restores it on reload", async () => {
+  firstGroup = "Game & UI"
+  open("/agents?view=ensemble")
+  const filter = await screen.findByRole("combobox", { name: "Group" })
+  fireEvent.change(filter, { target: { value: "Game & UI" } })
+  expect(address()).toBe("/agents?view=ensemble&group=Game+%26+UI")
+  expect(screen.queryByRole("article", { name: /TASK-2/ })).toBeNull()
+  expect(screen.getByLabelText("Agents by state").textContent).not.toContain("needs you")
+  const link = address()!
+  cleanup()
+  open(link)
+  await screen.findByRole("article", { name: /TASK-1/ })
+  expect(screen.getAllByRole("article")).toHaveLength(1)
+  const picker = screen.getByRole("combobox", { name: "Group" })
+  fireEvent.change(picker, { target: { value: screen.getByRole<HTMLOptionElement>("option", { name: "Ungrouped" }).value } })
+  expect(screen.getByRole("article").getAttribute("aria-label")).toContain("TASK-2")
+  fireEvent.change(picker, { target: { value: screen.getByRole<HTMLOptionElement>("option", { name: "All" }).value } })
+  expect(screen.getAllByRole("article")).toHaveLength(2)
+  expect(address()).toBe("/agents?view=ensemble")
 })
 
 it("does not stream the selected agent's terminal while the ensemble is shown", async () => {

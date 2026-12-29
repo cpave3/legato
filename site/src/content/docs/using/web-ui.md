@@ -182,6 +182,8 @@ Select any agent of a [swarm](/legato/using/swarms/) and the page shows the swar
 
 ## Ensemble
 
+Use **Group** to show one group in Tiles, By stage or Graph. Choose **Ungrouped** for agents without a group or **All** to clear the filter. The address keeps your choice, so you can reload, bookmark or share it. Hidden agents keep running and still appear in Attention.
+
 **Ensemble** shows every running agent as a tile, the ones that need you first. A tile shows the agent's state and time, its task and tool, the end of its conversation or terminal, its recent activity and its context fill. Type in a tile's box and press Enter to message that agent; **Open** takes you to it. Press `e` on the Agents page to switch between the list and the ensemble.
 
 ## Attention, plans, reviews and workflows

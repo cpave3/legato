@@ -53,6 +53,8 @@ export interface AgentEnsembleProps {
   // What the address names for the graph: an agent and its run (from a run
   // page's Show on agents graph).
   graphFocus?: GraphFocus | null
+  groupFilter?: string | null
+  onGroupFilter?: (group: string | null) => void
   // The agents list's stage filter, which the graph follows.
   stageFilter?: WorkStage | null
   onStageFilter?: (stage: WorkStage | null) => void
@@ -103,7 +105,8 @@ function stateOf(agent: AgentInfo): { label: string; glyph: string; chip: string
 
 // AgentEnsemble shows every running agent at once: a tile for each with what
 // it is at, the agents that need the person first, or by stage in bands.
-export function AgentEnsemble({ agents, contexts = {}, onOpen, onSpawn, onShowList, onSend, approvals = [], onDecide, focusNotice, layout: asked, onLayout, stageFilter, onStageFilter, graphFocus }: AgentEnsembleProps) {
+export function AgentEnsemble({ agents: all, groupFilter = null, onGroupFilter, contexts = {}, onOpen, onSpawn, onShowList, onSend, approvals = [], onDecide, focusNotice, layout: asked, onLayout, stageFilter, onStageFilter, graphFocus }: AgentEnsembleProps) {
+  const agents = groupFilter === null ? all : all.filter((agent) => !agent.reeve && (agent.group?.trim() ?? "") === groupFilter)
   const ordered = orderForEnsemble(agents)
   // Below lg, By stage stacks its bands and leaves out empty stages.
   const phone = useMediaQuery("(max-width: 1023px)")
@@ -134,6 +137,7 @@ export function AgentEnsemble({ agents, contexts = {}, onOpen, onSpawn, onShowLi
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {focusNotice}
+          {onGroupFilter && <GroupFilter agents={all} value={groupFilter} onChange={onGroupFilter} />}
           <div role="group" aria-label="Layout" className="flex rounded-md border border-lw-line bg-lw-surface p-0.5">
             <button type="button" aria-pressed={layout === "tiles"} onClick={() => setLayout("tiles")} className={segment(layout === "tiles")}>Tiles</button>
             <button type="button" aria-pressed={layout === "stage"} onClick={() => setLayout("stage")} className={segment(layout === "stage")}>By stage</button>
@@ -150,7 +154,7 @@ export function AgentEnsemble({ agents, contexts = {}, onOpen, onSpawn, onShowLi
         ? <AgentGraphView agents={agents} onOpen={onOpen} onSend={onSend} stageFilter={stageFilter} onStageFilter={onStageFilter} focus={graphFocus} />
         : <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-4">
         {ordered.length === 0
-          ? <EmptyState icon={Bot} title="No agents running" />
+          ? <EmptyState icon={Bot} title={groupFilter === null ? "No agents running" : "No agents in this group"} />
           : layout === "stage"
           ? (
             <div data-ensemble-bands className="flex flex-col gap-2">
@@ -170,6 +174,36 @@ export function AgentEnsemble({ agents, contexts = {}, onOpen, onSpawn, onShowLi
           )}
       </div>}
     </section>
+  )
+}
+
+// A space cannot be a group name. Keep the current choice visible even
+// when the last member leaves a bookmarked group.
+const ALL_GROUPS = " "
+
+function GroupFilter({ agents, value, onChange }: {
+  agents: AgentInfo[]
+  value: string | null
+  onChange: (group: string | null) => void
+}) {
+  const names = new Set(agents.flatMap((agent) => !agent.reeve && agent.group?.trim() ? [agent.group.trim()] : []))
+  if (value) names.add(value)
+  return (
+    <label className="flex items-center gap-2 text-xs text-lw-text-2">
+      Group
+      <select
+        aria-label="Group"
+        className={cn("h-9 max-w-44 rounded-md border border-lw-line-strong bg-lw-surface px-2 text-sm text-lw-text", fieldFocus)}
+        value={value ?? ALL_GROUPS}
+        onChange={(event) => onChange(event.target.value === ALL_GROUPS ? null : event.target.value)}
+      >
+        <option value={ALL_GROUPS}>All</option>
+        {[...names].sort((a, b) => a.localeCompare(b)).map((name) => (
+          <option key={name} value={name}>{name === "All" || name === "Ungrouped" ? `Group: ${name}` : name}</option>
+        ))}
+        <option value="">Ungrouped</option>
+      </select>
+    </label>
   )
 }
 

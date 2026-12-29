@@ -30,7 +30,15 @@ export function useAgentsAddress() {
     next.set("view", layout === "graph" ? "graph" : "ensemble")
     setSearchParams(next, { replace: true })
   }, [searchParams, setSearchParams])
-  return { workflowRun, graph, ensemble, graphFocus, showEnsemble, followLayout }
+  // An absent parameter means All, an empty value means Ungrouped.
+  const groupFilter = searchParams.get("group")
+  const setGroupFilter = (group: string | null) => {
+    const next = new URLSearchParams(searchParams)
+    if (group === null) next.delete("group")
+    else next.set("group", group)
+    setSearchParams(next, { replace: true })
+  }
+  return { workflowRun, graph, ensemble, graphFocus, showEnsemble, followLayout, groupFilter, setGroupFilter }
 }
 
 // Treats ?task= as a one-shot deep link: selects it once, then clears the
