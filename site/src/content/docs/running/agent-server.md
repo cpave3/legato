@@ -164,7 +164,7 @@ Legato also writes its log to a file in its data folder, `~/.local/share/legato/
 
 If Legato stops unexpectedly, check `crash.log` in the same folder. Go appends unhandled panics and fatal runtime errors there, including the stack trace. Each start adds a line with the process ID, version and time. The file survives restarts and does not rotate. Treat traces as private and check them for sensitive information before sharing. A power loss or a forced kill (SIGKILL) cannot leave a trace.
 
-Look in `legato.log` for `TUI stopping` or `serve stopping`. The line names the error, normal quit or signal. SIGHUP (for example, a terminal hang-up), SIGINT and SIGTERM request a graceful shutdown.
+Look in `legato.log` for `TUI stopping` or `serve stopping`. The line names the error, normal quit or signal. SIGHUP (for example, a terminal hang-up), SIGINT and SIGTERM request a graceful shutdown. If startup fails before Legato can read the configuration, check the default log folder.
 
 ### Updates
 

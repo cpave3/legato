@@ -14,6 +14,19 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// Before a usable config exists only the default log path is known. Avoid
+// persisting raw command arguments or fragments of invalid configuration.
+func logEarlyExit(host, reason string) {
+	path := logfile.Path(config.ResolveDataDir(&config.Config{}))
+	w, err := logfile.Open(path, logfile.Options{})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "log file: %v\n", err)
+		return
+	}
+	defer w.Close()
+	log.New(w, "", log.LstdFlags).Printf("[%d %s] %s stopping: %s", os.Getpid(), version.String(), host, reason)
+}
+
 // startHostLog runs once, before the host starts any workers. Keep ordinary
 // Go diagnostics and child processes on the original stderr.
 func startHostLog(cfg *config.Config, serve bool) func() {

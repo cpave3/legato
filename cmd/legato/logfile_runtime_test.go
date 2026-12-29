@@ -74,6 +74,17 @@ func TestRuntimeCrashReachesLogs(t *testing.T) {
 	}
 }
 
+func TestHostExitBeforeConfigurationLoads(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	if code := runServeCmd([]string{"extra"}); code != exitUsage {
+		t.Fatalf("invalid serve arguments returned %d", code)
+	}
+	data, err := os.ReadFile(filepath.Join(os.Getenv("XDG_DATA_HOME"), "legato", "logs", "legato.log"))
+	if err != nil || !strings.Contains(string(data), "serve stopping: invalid arguments") {
+		t.Fatalf("missing early exit reason: %v, %s", err, data)
+	}
+}
+
 func TestServeLogsToTheFileAndStderr(t *testing.T) {
 	// Sequential: startLogFile swaps the standard logger's output and prefix.
 	cfg := &config.Config{DataDir: t.TempDir()}

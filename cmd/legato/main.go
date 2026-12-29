@@ -526,6 +526,7 @@ func servePort(flag string, cfg *config.Config) string {
 func runServeCmd(args []string) int {
 	parsed, parseErr := parseCommandArgs(args, commandFlagSpecs("serve"))
 	if parseErr != nil || len(parsed.Positionals) != 0 {
+		logEarlyExit("serve", "invalid arguments")
 		// codeeval-ignore lost-errors/log-and-continue: it prints the parse error and the enclosing if returns exitUsage
 		if parseErr != nil {
 			fmt.Fprintf(os.Stderr, "error: %v\n", parseErr)
@@ -534,6 +535,7 @@ func runServeCmd(args []string) int {
 	}
 	cfg, err := loadConfig()
 	if err != nil {
+		logEarlyExit("serve", "configuration failed to load")
 		fmt.Fprintf(os.Stderr, "config: %v\n", err)
 		return 1
 	}
@@ -924,6 +926,7 @@ func runServeCmd(args []string) int {
 func runTUI() int {
 	cfg, err := loadConfig()
 	if err != nil {
+		logEarlyExit("TUI", "configuration failed to load")
 		fmt.Fprintf(os.Stderr, "config: %v\n", err)
 		return 1
 	}
