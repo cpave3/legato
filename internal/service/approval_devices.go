@@ -123,7 +123,8 @@ func (d *DeviceService) EnrollChallenge(ctx context.Context) ([]byte, time.Time,
 // EnrollRequest is a phone or a passkey asking to sign decisions.
 type EnrollRequest struct {
 	Name string
-	// Kind is "android" (Chain, Challenge) or "passkey" (Credential, Origin).
+	// Kind is "android" (Chain, Challenge), "passkey" (Credential, Origin) or
+	// "immurok" (PublicKey).
 	Kind      string
 	Chain     [][]byte
 	Challenge []byte
@@ -131,12 +132,14 @@ type EnrollRequest struct {
 	Credential json.RawMessage
 	// Origin is the origin of the page that sent it.
 	Origin string
+	// PublicKey is an immurok's SSH public key, as an authorized_keys line.
+	PublicKey string
 }
 
 var deviceName = regexp.MustCompile(`[^\p{L}\p{N} ._'()-]+`)
 
-// Enroll checks a phone's key attestation, or a passkey, and keeps the
-// device. The first device is enrolled at once; a later one waits for an
+// Enroll checks a phone's key attestation, a passkey or an immurok's key,
+// and keeps the device. The first device is enrolled at once; a later one waits for an
 // enrolled device to allow it with a signed decision.
 func (d *DeviceService) Enroll(ctx context.Context, req EnrollRequest) (Device, error) {
 	var device Device
@@ -146,6 +149,8 @@ func (d *DeviceService) Enroll(ctx context.Context, req EnrollRequest) (Device, 
 		device, err = d.androidDevice(ctx, req)
 	case "passkey":
 		device, err = d.passkeyDevice(ctx, req)
+	case KindImmurok:
+		device, err = immurokDevice(req.PublicKey)
 	default:
 		return Device{}, fmt.Errorf("devices of kind %q cannot enroll", req.Kind)
 	}
@@ -154,7 +159,7 @@ func (d *DeviceService) Enroll(ctx context.Context, req EnrollRequest) (Device, 
 	}
 	name := strings.TrimSpace(deviceName.ReplaceAllString(req.Name, ""))
 	if name == "" {
-		name = map[string]string{"android": "Phone", "passkey": "Passkey"}[req.Kind]
+		name = map[string]string{"android": "Phone", "passkey": "Passkey", KindImmurok: "immurok"}[req.Kind]
 	}
 	if len(name) > 64 {
 		name = name[:64]
@@ -166,17 +171,13 @@ func (d *DeviceService) Enroll(ctx context.Context, req EnrollRequest) (Device, 
 	}
 	if enrolled {
 		device.Status = store.DevicePending
-		summary := "A new " + device.Kind + " device (" + device.SecurityLevel + ") asks to sign approval decisions for this Legato."
-		if device.Kind == "passkey" {
-			summary = "A " + device.SecurityLevel + " made at " + device.Origin + " asks to sign approval decisions for this Legato."
-		}
 		details := map[string]string{"action": "enroll", "device_id": device.ID, "device_name": name, "kind": device.Kind, "security_level": device.SecurityLevel}
 		if device.Origin != "" {
 			details["origin"] = device.Origin
 		}
 		approval, _, err := d.approvals.Submit(ctx, ApprovalInput{
 			Source: ApprovalSourceDevices, SourceKey: "enroll/" + device.ID,
-			Title: "Let " + name + " sign approvals", Summary: summary, Details: details,
+			Title: "Let " + name + " sign approvals", Summary: whoAsks(device) + " asks to sign approval decisions for this Legato.", Details: details,
 			Options: []ApprovalOption{{ID: "allow", Label: "Allow this device", Kind: ApprovalAllow}, {ID: "deny", Label: "Deny", Kind: ApprovalDeny}},
 			Signed:  true,
 		})
@@ -193,6 +194,18 @@ func (d *DeviceService) Enroll(ctx context.Context, req EnrollRequest) (Device, 
 		return Device{}, err
 	}
 	return *stored, nil
+}
+
+// whoAsks says which device asks to be enrolled, by what tells it apart.
+func whoAsks(device Device) string {
+	switch device.Kind {
+	case "passkey":
+		return "A " + device.SecurityLevel + " made at " + device.Origin
+	case KindImmurok:
+		return "An immurok, with the key " + device.SecurityLevel + ","
+	default:
+		return "A new " + device.Kind + " device (" + device.SecurityLevel + ")"
+	}
 }
 
 // androidDevice checks a phone's key: the enrollment challenge is unused,
@@ -415,39 +428,57 @@ func (d *DeviceService) VerifyDecision(ctx context.Context, approval Approval, d
 	if err != nil {
 		return SignedBy{}, err
 	}
-	if device.Kind == "passkey" {
-		verified, err := d.verifyPasskey(ctx, device, msg, sig.Value)
-		if err != nil {
-			return SignedBy{}, err
-		}
-		_ = d.db.TouchApprovalDevice(ctx, sig.Device)
-		if verified {
-			return SignedBy{Device: sig.Device, Verification: VerificationVerified}, nil
-		}
-		return SignedBy{Device: sig.Device, Verification: VerificationPresence}, nil
-	}
-	value, err := base64.StdEncoding.DecodeString(sig.Value)
+	verification, err := d.verifySignature(ctx, device, msg, sig.Value)
 	if err != nil {
-		if value, err = base64.RawURLEncoding.DecodeString(sig.Value); err != nil {
-			return SignedBy{}, errors.New("the signature does not read")
+		return SignedBy{}, err
+	}
+	_ = d.db.TouchApprovalDevice(ctx, sig.Device)
+	return SignedBy{Device: sig.Device, Verification: verification}, nil
+}
+
+// verifySignature checks value as the device's kind signs msg, and says how
+// the device knew it was the person.
+func (d *DeviceService) verifySignature(ctx context.Context, device *Device, msg []byte, value string) (string, error) {
+	switch device.Kind {
+	case "passkey":
+		verified, err := d.verifyPasskey(ctx, device, msg, value)
+		if err != nil {
+			return "", err
+		}
+		if verified {
+			return VerificationVerified, nil
+		}
+		return VerificationPresence, nil
+	case KindImmurok:
+		return VerificationPresence, verifyImmurok(device, msg, value)
+	default:
+		// A phone's key is enrolled only if it needs the person's
+		// fingerprint or PIN for each use.
+		return VerificationVerified, verifyPhone(device, msg, value)
+	}
+}
+
+// verifyPhone checks a signature (DER, base64) by a phone's key over msg.
+func verifyPhone(device *Device, msg []byte, value string) error {
+	sig, err := base64.StdEncoding.DecodeString(value)
+	if err != nil {
+		if sig, err = base64.RawURLEncoding.DecodeString(value); err != nil {
+			return errors.New("the signature does not read")
 		}
 	}
 	parsed, err := x509.ParsePKIXPublicKey(device.PublicKey)
 	if err != nil {
-		return SignedBy{}, err
+		return err
 	}
 	key, ok := parsed.(*ecdsa.PublicKey)
 	if !ok {
-		return SignedBy{}, errors.New("the device's key is not an EC key")
+		return errors.New("the device's key is not an EC key")
 	}
 	sum := sha256.Sum256(msg)
-	if !ecdsa.VerifyASN1(key, sum[:], value) {
-		return SignedBy{}, errors.New("the signature is not the device's over this request, option and challenge")
+	if !ecdsa.VerifyASN1(key, sum[:], sig) {
+		return errors.New("the signature is not the device's over this request, option and challenge")
 	}
-	_ = d.db.TouchApprovalDevice(ctx, sig.Device)
-	// A phone's key is enrolled only if it needs the person's fingerprint or
-	// PIN for each use.
-	return SignedBy{Device: sig.Device, Verification: VerificationVerified}, nil
+	return nil
 }
 
 // deviceResolver applies decisions on enrolling and removing devices.

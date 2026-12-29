@@ -32,6 +32,8 @@
     "allow-add-key",
     "allow-touch-id",
     "allow-add-touch-id",
+    "allow-immurok-keys",
+    "allow-add-immurok",
     "allow-enroll-key",
     "allow-revoke-key",
     "allow-prepare",

@@ -1,3 +1,4 @@
+import type { KeyKind } from "../api"
 import { useEffect, useRef, useState } from "react"
 import { invoke } from "@tauri-apps/api/core"
 import { listen } from "@tauri-apps/api/event"
@@ -71,11 +72,13 @@ export function useApprovalEntries(track: Track): FeedEntry[] {
   })
 }
 
+const TOUCH: Record<KeyKind, string> = { "security-key": "Touch your key", "touch-id": "Use Touch ID", immurok: "Touch your immurok" }
+
 type Phase =
   | { kind: "idle" }
   | { kind: "busy" }
   | { kind: "plug-in" }
-  | { kind: "touch"; touchId: boolean }
+  | { kind: "touch"; with: KeyKind }
   | { kind: "done"; said: string; signed?: boolean }
   | { kind: "failed"; error: string }
 
@@ -105,9 +108,9 @@ function Row({ item, server, open, onToggle, onDecided }: { item: WidgetApproval
   const sign = (option: ApprovalOption) => {
     set({ kind: "busy" })
     const attempt = () => {
-      invoke<{ with: "security-key" | "touch-id" }>("prepare", target).then(
+      invoke<{ with: KeyKind }>("prepare", target).then(
         (p) => {
-          set({ kind: "touch", touchId: p.with === "touch-id" })
+          set({ kind: "touch", with: p.with })
           invoke("sign", { ...target, option: option.id })
             .then(() => done("Signed", true))
             .catch((e) => set({ kind: "failed", error: text(e) }))
@@ -149,7 +152,7 @@ function Row({ item, server, open, onToggle, onDecided }: { item: WidgetApproval
           <Detail item={item} />
           {phase.kind === "failed" && <p role="alert" className="m-0 text-[12px] text-[var(--theme-error,#F87171)]">{phase.error}</p>}
           {phase.kind === "plug-in" && <Waiting label="Plug in your key" />}
-          {phase.kind === "touch" && <Waiting label={phase.touchId ? "Use Touch ID" : "Touch your key"} />}
+          {phase.kind === "touch" && <Waiting label={TOUCH[phase.with]} />}
           {phase.kind === "done" ? (
             // The line says how it went; a signature also gets the seal, green.
             phase.signed ? <VoiceRing mode="speaking" size={32} label="Signed" /> : null

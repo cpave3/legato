@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
-import { api, errorText, initials, tintColor, type Key, type Server, type Status, type TouchId } from "../api"
+import { api, errorText, initials, tintColor, type ImmurokKey, type Key, type Server, type Status, type TouchId } from "../api"
 import { ThemeSection } from "../theme"
 import { PairForm } from "./PairForm"
 import { Fingerprint, KeyIcon, Lock, Plus, Servers } from "./Icons"
@@ -17,7 +17,7 @@ type Props = {
 }
 
 // Servers and keys. A key is added once (a touch, and its PIN if it insists;
-// on a Mac, Touch ID can be one) and enrolled on every server; revoking it
+// on a Mac, Touch ID can be one, and an immurok anywhere its software runs) and enrolled on every server; revoking it
 // here asks every server to drop it.
 export function ServersPanel({ servers, statuses, startPairing, updates, onChanged, onClose }: Props) {
   const [pairing, setPairing] = useState(startPairing)
@@ -66,7 +66,7 @@ export function ServersPanel({ servers, statuses, startPairing, updates, onChang
           <KeyIcon /><h2>Keys</h2><span className="spacer" />
         </div>
         <p className="hint">
-          A security key signs approvals with a touch{touchId?.mac ? ", and Touch ID with your fingerprint" : ""}. Each key is enrolled on every server, so any of them can sign anywhere, and revoking one here removes it everywhere.
+          A security key or an immurok signs approvals with a touch{touchId?.mac ? ", and Touch ID with your fingerprint" : ""}. Each key is enrolled on every server, so any of them can sign anywhere, and revoking one here removes it everywhere.
         </p>
         {keys === null ? <p className="dim">Looking for keys…</p> : (
           <div className="keys">
@@ -79,6 +79,7 @@ export function ServersPanel({ servers, statuses, startPairing, updates, onChang
           {touchId?.available && keys !== null && !keys.some((k) => k.kind === "touch-id") && (
             <AddTouchId onAdded={(msg) => { setNote(msg); loadKeys(); onChanged() }} />
           )}
+          <AddImmurok onAdded={(msg) => { setNote(msg); loadKeys(); onChanged() }} />
         </div>
         {touchId?.mac && !touchId.available && <p className="dim small">Touch ID can't sign here: {touchId.reason}</p>}
       </div>
@@ -181,6 +182,7 @@ function KeyRow({ keyItem: k, servers, onChanged, onNote }: { keyItem: Key; serv
 
 function keyState(k: Key) {
   if (k.kind === "touch-id") return k.plugged ? "Touch ID on this Mac" : "Touch ID is not available"
+  if (k.kind === "immurok") return k.plugged ? "on your immurok" : "the immurok's software is not answering, or no longer has this key"
   return k.plugged ? "plugged in" : "not plugged in"
 }
 
@@ -211,6 +213,63 @@ function AddTouchId({ onAdded }: { onAdded: (msg: string) => void }) {
       }}><Fingerprint size={14} /> Add Touch ID</button>
       {error && <p className="error">{error}</p>}
     </>
+  )
+}
+
+// One of the keys on an immurok, which its own software makes and holds.
+function AddImmurok({ onAdded }: { onAdded: (msg: string) => void }) {
+  const [keys, setKeys] = useState<ImmurokKey[] | null>(null)
+  const [chosen, setChosen] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+
+  const look = async () => {
+    setError("")
+    try {
+      const found = await api.immurokKeys()
+      setKeys(found)
+      setChosen((found.find((k) => k.name.toLowerCase() === "legato") ?? found[0])?.key ?? "")
+    } catch (e) { setError(errorText(e)) }
+  }
+  const add = async () => {
+    setBusy(true); setError("")
+    try {
+      const out = await api.addImmurok("immurok", chosen)
+      onAdded(added("immurok", out.servers))
+      setKeys(null)
+    } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
+  }
+
+  if (!keys) {
+    return (
+      <>
+        <button className="btn" onClick={look}><Fingerprint size={14} /> Add an immurok</button>
+        {error && <p className="error" role="alert">{error}</p>}
+      </>
+    )
+  }
+  return (
+    <div className="card">
+      {keys.length ? (
+        <p className="hint">Choose a key you use for nothing but Legato, then touch the immurok.</p>
+      ) : (
+        <p className="hint">Your immurok has no key yet. Make one with <code>immurok-cli key generate-ssh legato</code>, then look again.</p>
+      )}
+      <div className="row gap">
+        {keys.length > 0 && (
+          <select aria-label="Key on the immurok" value={chosen} disabled={busy} onChange={(e) => setChosen(e.target.value)}>
+            {keys.map((k) => <option key={k.key} value={k.key}>{k.name} · {k.fingerprint.slice(0, 19)}…</option>)}
+          </select>
+        )}
+        {keys.length ? (
+          <button className="btn primary" disabled={busy} onClick={add}>{busy ? "Touch the immurok…" : "Add"}</button>
+        ) : (
+          <button className="btn" onClick={look}>Look again</button>
+        )}
+        <button className="btn" disabled={busy} onClick={() => { setKeys(null); setError("") }}>Cancel</button>
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+    </div>
   )
 }
 

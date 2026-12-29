@@ -39,6 +39,8 @@ const COMMANDS: &[&str] = &[
     "add_key",
     "touch_id",
     "add_touch_id",
+    "immurok_keys",
+    "add_immurok",
     "enroll_key",
     "revoke_key",
     "prepare",

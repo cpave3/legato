@@ -14,6 +14,7 @@ pub mod legato;
 pub mod discovery;
 pub mod updates;
 pub mod touchid;
+pub mod immurok;
 pub mod systrust;
 pub mod bridge;
 pub mod voice;
