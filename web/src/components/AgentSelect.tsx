@@ -568,6 +568,46 @@ function usePickerOpen(treeRef: RefObject<HTMLDivElement | null>, selectedItem: 
   return { open, setOpen, openList, active: active ?? selectedItem, setActive }
 }
 
+// Some touch browsers never send a contextmenu event for a tree item.
+// Scrolling cancels the pointer, and a quick release still opens the agent.
+// Handle the resulting click before the row opens. Showing the dialog
+// while the finger is down would send that click to the dialog instead.
+function useGroupPress(agents: AgentInfo[], close: () => void, move?: (agent: AgentInfo) => void) {
+  const touch = useRef<{ id: string; start: number } | null>(null)
+  const targetAgent = (target: EventTarget) => {
+    if (!(target instanceof Element) || !move) return
+    const id = target.closest<HTMLElement>("[data-open]")?.dataset.open
+    return agents.find((item) => item.task_id === id)
+  }
+  const show = (agent: AgentInfo) => {
+    touch.current = null
+    close()
+    move?.(agent)
+  }
+  return {
+    onPointerDown(event: React.PointerEvent) {
+      const agent = event.pointerType === "touch" && targetAgent(event.target)
+      touch.current = agent ? { id: agent.task_id, start: Date.now() } : null
+    },
+    onPointerCancel() { touch.current = null },
+    onClickCapture(event: React.MouseEvent) {
+      const press = touch.current
+      touch.current = null
+      if (!press || Date.now() - press.start < 550) return
+      const agent = targetAgent(event.target)
+      if (agent?.task_id !== press.id) return
+      event.stopPropagation()
+      show(agent)
+    },
+    onContextMenu(event: React.MouseEvent) {
+      const agent = targetAgent(event.target)
+      if (!agent) return
+      event.preventDefault()
+      show(agent)
+    },
+  }
+}
+
 export function AgentSelect({ agents: all, selectedId, onSelect, onMoveToGroup, reeve, grouping, stageFilter = null, onStageFilter }: AgentSelectProps) {
   // The Reeve leads the list; with its own entry it is not listed again. It
   // has no stage, so a filter leaves it out.
@@ -594,6 +634,7 @@ export function AgentSelect({ agents: all, selectedId, onSelect, onMoveToGroup, 
     setOpen(false)
     triggerRef.current?.focus()
   }
+  const groupPress = useGroupPress(agents, closeToTrigger, onMoveToGroup)
   const onTreeKey = useTreeKeys({ treeRef, setActive, onChoose: (taskId) => { handleSelect(taskId); triggerRef.current?.focus() }, onClose: closeToTrigger, tasks, grouping })
   const list = { agents, others, filter, selectedId, onSelect: handleSelect, onStageFilter }
   const tree = { agents, tasks, selectedId, onSelect: handleSelect, active }
@@ -619,21 +660,7 @@ export function AgentSelect({ agents: all, selectedId, onSelect, onMoveToGroup, 
         <div role="group" aria-label="Running agents" className="absolute inset-x-2 top-[calc(100%-4px)] z-50 max-h-[60vh] overflow-y-auto rounded-lg border border-lw-line-strong bg-lw-surface font-lw shadow-xl">
           <ListHead {...list} reeve={reeve} onClose={close} />
           {empty && <EmptyList filter={filter} onStageFilter={onStageFilter} />}
-          <div
-            ref={treeRef}
-            role="tree"
-            aria-label="Agents"
-            onKeyDown={onTreeKey}
-            onContextMenu={(event) => {
-              if (!onMoveToGroup || !(event.target instanceof Element)) return
-              const id = event.target.closest<HTMLElement>("[data-open]")?.dataset.open
-              const agent = agents.find((item) => item.task_id === id)
-              if (!agent) return
-              event.preventDefault()
-              closeToTrigger()
-              onMoveToGroup(agent)
-            }}
-          >
+          <div ref={treeRef} role="tree" aria-label="Agents" onKeyDown={onTreeKey} {...groupPress}>
             {grouping?.mode === "group"
               ? <GroupedAgents {...tree} grouping={grouping} />
               : <SectionedAgents {...tree} reeveAgent={reeveAgent} />}

@@ -15,6 +15,28 @@ const errorAgent = {
 describe("AgentSelect", () => {
   afterEach(cleanup)
 
+  it("cancels a scrolling touch but moves on a held touch without a native menu", () => {
+    vi.useFakeTimers()
+    try {
+      const move = vi.fn()
+      render(<AgentSelect agents={[errorAgent]} selectedId={null} onSelect={vi.fn()} onMoveToGroup={move} />)
+      fireEvent.click(screen.getByRole("button", { name: "Choose an agent" }))
+      const row = screen.getByRole("treeitem", { name: /Broken agent/ })
+      fireEvent.pointerDown(row, { pointerType: "touch" })
+      fireEvent.pointerCancel(row)
+      vi.advanceTimersByTime(700)
+      expect(move).not.toHaveBeenCalled()
+      fireEvent.pointerDown(row, { pointerType: "touch" })
+      vi.advanceTimersByTime(700)
+      fireEvent.pointerUp(row, { pointerType: "touch" })
+      fireEvent.click(row)
+      expect(move).toHaveBeenCalledWith(errorAgent)
+      expect(screen.queryByRole("tree")).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("opens the group action for a long-pressed agent without selecting it", () => {
     const move = vi.fn()
     const select = vi.fn()
