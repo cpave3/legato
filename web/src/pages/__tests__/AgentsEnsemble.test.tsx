@@ -186,6 +186,30 @@ it("opens an agent from its tile and leaves the ensemble", async () => {
   expect(screen.queryByRole("region", { name: "Ensemble" })).toBeNull()
 })
 
+it("moves a sidebar selection into a new group without switching terminals", async () => {
+  open("/agents")
+  await screen.findByText("Terminal of TASK-1")
+  const one = screen.getByRole("button", { name: /TASK-1 title/ })
+  const two = screen.getByRole("button", { name: /TASK-2 title/ })
+  fireEvent.click(two, { ctrlKey: true })
+  fireEvent.click(one, { metaKey: true })
+  expect(two.getAttribute("aria-pressed")).toBe("true")
+  expect(screen.getByText("Terminal of TASK-1")).toBeTruthy()
+  fireEvent.contextMenu(two)
+  fireEvent.click(screen.getByRole("menuitem", { name: "Move to group…" }))
+  expect(screen.getByText("Move 2 agents to group")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: /New group/ }))
+  fireEvent.change(screen.getByLabelText("New group name"), { target: { value: "Realmfall" } })
+  fireEvent.click(screen.getByRole("button", { name: "Move" }))
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  const puts = mockFetch.mock.calls.filter(([, init]) => init?.method === "PUT")
+  expect(puts.map(([url, init]) => [url, JSON.parse(init.body)])).toEqual([
+    ["/api/agents/TASK-2/group", { group: "Realmfall" }],
+    ["/api/agents/TASK-1/group", { group: "Realmfall" }],
+  ])
+  expect(two.getAttribute("aria-pressed")).toBe("false")
+})
+
 it("goes to the ensemble from the agent list and back", async () => {
   open("/agents")
   fireEvent.click(await screen.findByRole("button", { name: "Ensemble" }))

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import type { AgentInfo } from "../lib/agentWire";
+import { SidebarAgentButton } from "./agent-groups/SidebarAgentButton";
+import { SidebarSelection, useSidebarSelection, type BulkMove } from "./agent-groups/SidebarSelection";
 import type { AgentGrouping } from "./agent-groups/useAgentGroups";
 import type { AgentContext } from "../hooks/useAgentContexts";
 import { cn } from "../lib/utils";
@@ -40,6 +42,7 @@ interface AgentSidebarProps {
   usage?: ReactNode;
   // Lists the agents by group (useAgentGroups); without it, by status.
   grouping?: AgentGrouping;
+  bulkMove?: BulkMove;
   // The stage the list is filtered to (null for all), and how it changes;
   // without onStageFilter the list has no Stage menu.
   stageFilter?: WorkStage | null;
@@ -80,6 +83,7 @@ export function AgentSidebar({
   reeve,
   usage,
   grouping,
+  bulkMove,
   stageFilter = null,
   onStageFilter,
   stale,
@@ -103,8 +107,9 @@ export function AgentSidebar({
   const statusFold = grouping ? { isFolded: grouping.isStatusFolded, fold: grouping.foldStatus } : ownFold;
   const tasks = grouping?.tasks ?? ownTasks;
 
+  const { selection, contextMenu, menu } = useSidebarSelection(listed, bulkMove, onAgentContextMenu);
   const entry = entryRenderer({
-    tasks, selectedId, onSelect, modifierHeld, unseenArtifacts, contexts, onAgentContextMenu,
+    tasks, selectedId, onSelect, modifierHeld, unseenArtifacts, contexts, onAgentContextMenu: contextMenu,
     ...(grouping && { onDragStart: setDragging, onDragEnd: () => setDragging(null) }),
   });
 
@@ -178,6 +183,8 @@ export function AgentSidebar({
             <button type="button" onClick={() => onStageFilter?.(null)} className="text-lw-link hover:underline">Show all</button>
           </p>
         )}
+        <SidebarSelection.Provider value={selection}>
+        {menu}
         {grouped && grouping ? (
           <>
             {agentGroupLayout(listed, grouping.known, { withUngrouped: dragging !== null }).map((block) => (
@@ -201,6 +208,7 @@ export function AgentSidebar({
         ) : (
           <StatusList sections={taskSections(listed)} renderEntry={entry} fold={statusFold} />
         )}
+        </SidebarSelection.Provider>
       </div>
     </div>
   );
@@ -518,15 +526,16 @@ function AgentEntry({
         selected ? "bg-lw-selected shadow-[inset_0_0_0_1px] shadow-lw-accent-ring" : "hover:bg-lw-raised",
       )}
     >
-      <button
+      <SidebarAgentButton
+        agent={agent}
         data-agent={agent.task_id}
         title={agentRowTitle(agent, share)}
-        onClick={() => onSelect(agent.task_id)}
+        onOpen={onSelect}
         className="flex min-w-0 max-w-full flex-1 flex-col gap-0.5 overflow-hidden px-2.5 py-[7px] text-left"
       >
         <EntryKeyLine agent={agent} unseen={unseen} contextShare={share} />
         <EntryTitleLine agent={agent} index={index} modifierHeld={modifierHeld} ink={entryInk(agent, selected, finished)} />
-      </button>
+      </SidebarAgentButton>
       {isSwarm && <SwarmEntryMenu agent={agent} />}
     </div>
   );

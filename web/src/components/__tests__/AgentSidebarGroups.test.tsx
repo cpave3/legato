@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { AgentSidebar } from "../AgentSidebar"
 import type { AgentInfo } from "../../lib/agentWire"
-import type { AgentGrouping } from "../agent-groups/useAgentGroups"
+import { useAgentGroups, type AgentGrouping } from "../agent-groups/useAgentGroups"
 
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
 vi.mock("../../hooks/useToast", () => ({ useToast: () => ({ addToast: vi.fn() }) }))
@@ -49,6 +49,41 @@ function dataTransfer() {
 const groupHeader = (name: string) => screen.getByRole("button", { name: new RegExp(`^(?:Claude Code|Codex)?${name},`) })
 
 afterEach(cleanup)
+
+it("selects the displayed range across groups, skips folded rows and supports keyboard menus", () => {
+  const open = vi.fn()
+  const single = vi.fn()
+  const move = vi.fn()
+  const agents = [agent("end", "working", "Z"), agent("hidden", "working", "B"), agent("start", "working", "A"), agent("mid", "working", "C")]
+  function Harness() {
+    const groups = useAgentGroups({ agents, onChanged: vi.fn() })
+    return <AgentSidebar agents={agents} selectedId={null} onSelect={open} onSpawn={vi.fn()} onAgentContextMenu={single}
+      grouping={groups.grouping} bulkMove={{ ...groups.bulkMove, openMove: move }} />
+  }
+  render(<Harness />)
+  fireEvent.click(groupHeader("B"))
+  const row = (name: string) => screen.getByRole("button", { name: new RegExp("Task " + name) })
+  fireEvent.click(row("start"))
+  fireEvent.click(row("end"), { shiftKey: true })
+  expect(open.mock.calls).toEqual([["start"]])
+  expect(row("mid").getAttribute("aria-pressed")).toBe("true")
+  fireEvent.keyDown(row("mid"), { key: " " })
+  expect(row("mid").getAttribute("aria-pressed")).toBe("false")
+  fireEvent.contextMenu(row("mid"))
+  expect(single).toHaveBeenCalledWith(agents[3], expect.anything())
+  fireEvent.keyDown(row("end"), { key: "F10", shiftKey: true })
+  fireEvent.click(screen.getByRole("menuitem", { name: "Move to group…" }))
+  expect(move).toHaveBeenCalledWith([agents[2], agents[0]], expect.any(Function))
+  fireEvent.keyDown(window, { key: "Escape" })
+  expect(row("start").getAttribute("aria-pressed")).toBe("false")
+  fireEvent.keyDown(row("mid"), { key: " " })
+  fireEvent.keyDown(row("mid"), { key: "ContextMenu" })
+  expect(screen.getByRole("menu")).toBeTruthy()
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" })
+  fireEvent.click(row("end"))
+  expect(row("mid").getAttribute("aria-pressed")).toBe("false")
+  localStorage.clear()
+})
 
 describe("AgentSidebar grouped by group", () => {
   it("lists the groups below the pinned Reeve, with each group's agents in status order", () => {

@@ -106,7 +106,7 @@ export function useAgentGroups({ agents, onChanged }: { agents: AgentInfo[]; onC
   const [collapsed, updateCollapsed] = useStoredList(COLLAPSED_KEY)
   const [chosenMode, setChosenMode] = useState(readMode)
   const [naming, setNaming] = useState<Naming | null>(null)
-  const [moving, setMoving] = useState<AgentInfo | null>(null)
+  const [moving, setMoving] = useState<{ agents: AgentInfo[]; done?: () => void } | null>(null)
   const tasks = useTaskCollapse(agents)
   const statusFold = useStatusFold()
 
@@ -131,14 +131,26 @@ export function useAgentGroups({ agents, onChanged }: { agents: AgentInfo[]; onC
     addToast(error instanceof Error ? error.message : String(error), "error")
   }, [addToast])
 
-  const moveTo = useCallback(async (agentId: string, group: string | null) => {
-    await check(await apiFetch(baseUrl, `/api/agents/${encodeURIComponent(agentId)}/group`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ group }),
-    }))
-    if (group) updateCollapsed((list) => list.filter((key) => key !== group))
-    onChanged()
+  const moveTo = useCallback(async (agentIds: string[], group: string | null) => {
+    // Each task has its own permission check. Finish the batch even when
+    // one is refused, without flooding the server with concurrent requests.
+    const failures: string[] = []
+    for (const agentId of agentIds) {
+      try {
+        await check(await apiFetch(baseUrl, `/api/agents/${encodeURIComponent(agentId)}/group`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ group }),
+        }))
+      } catch (cause) {
+        failures.push(`${agentId}: ${cause instanceof Error ? cause.message : String(cause)}`)
+      }
+    }
+    if (failures.length < agentIds.length) {
+      updateCollapsed((list) => list.filter((key) => key !== keyOf(group)))
+      onChanged()
+    }
+    if (failures.length) throw new Error(failures.join("\n"))
   }, [baseUrl, onChanged, updateCollapsed])
 
   const rename = useCallback(async (from: string, to: string) => {
@@ -194,7 +206,7 @@ export function useAgentGroups({ agents, onChanged }: { agents: AgentInfo[]; onC
       const others = agentGroupLayout(agents, known, { withUngrouped: true }).map((block) => keyOf(block.name)).filter((key) => key !== keyOf(name))
       updateCollapsed(() => others)
     },
-    move: (agentId, group) => { moveTo(agentId, group).catch(fail) },
+    move: (agentId, group) => { moveTo([agentId], group).catch(fail) },
     newGroup: () => setNaming({ kind: "new" }),
     renameGroup: (name) => setNaming({ kind: "rename", from: name }),
     deleteGroup: (name) => { void remove(name) },
@@ -239,10 +251,13 @@ export function useAgentGroups({ agents, onChanged }: { agents: AgentInfo[]; onC
       )}
       {moving && (
         <MoveToGroupDialog
-          agentLabel={moving.task_title || moving.task_id}
-          current={moving.group ?? ""}
+          agentLabel={moving.agents.length === 1 ? moving.agents[0].task_title || moving.agents[0].task_id : `${moving.agents.length} agents`}
+          current={!moving.done ? moving.agents[0].group ?? "" : undefined}
           groups={allGroups}
-          onMove={(group) => moveTo(moving.task_id, group)}
+          onMove={async (group) => {
+            await moveTo(moving.agents.map((agent) => agent.task_id), group)
+            moving.done?.()
+          }}
           onClose={() => setMoving(null)}
         />
       )}
@@ -250,5 +265,6 @@ export function useAgentGroups({ agents, onChanged }: { agents: AgentInfo[]; onC
     </>
   )
 
-  return { grouping, dialogs, listOrder, openMove: setMoving }
+  const bulkMove = { listOrder, openMove: (agents: AgentInfo[], done: () => void) => setMoving({ agents, done }) }
+  return { grouping, dialogs, listOrder, bulkMove, openMove: (agent: AgentInfo) => setMoving({ agents: [agent] }) }
 }

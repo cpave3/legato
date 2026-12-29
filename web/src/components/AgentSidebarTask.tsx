@@ -1,3 +1,4 @@
+import { SidebarAgentButton } from "./agent-groups/SidebarAgentButton";
 import { useState } from "react";
 import { Bot, Check, ChevronDown, ChevronRight, Diamond, Layers, TriangleAlert } from "lucide-react";
 import type { AgentInfo } from "../lib/agentWire";
@@ -107,16 +108,17 @@ export function TaskGroupEntry({
         >
           {collapsed ? <ChevronRight size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
         </button>
-        <button
+        <SidebarAgentButton
+          agent={group.openTarget}
           type="button"
           data-task-header={group.key}
           aria-label={`${taskGroupName(group)}: ${group.title}`}
           title={taskGroupTitle(group)}
-          onClick={() => onSelect(group.openTarget.task_id)}
+          onOpen={onSelect}
           className="flex min-w-0 flex-1 flex-col gap-0.5 overflow-hidden pb-1 pl-1 pr-2.5 pt-[7px] text-left text-lw-text"
         >
           <TaskHeaderLines group={group} collapsed={collapsed} number={collapsed && modifierHeld && index < 9 ? index : null} />
-        </button>
+        </SidebarAgentButton>
       </div>
       {!collapsed && <TaskSlots group={group} index={index} selectedId={selectedId} onSelect={onSelect} modifierHeld={modifierHeld} unseenArtifacts={unseenArtifacts} contexts={contexts} onAgentContextMenu={onAgentContextMenu} />}
     </div>
@@ -235,11 +237,12 @@ function SlotRow({ slot, swarm, index, selected, modifierHeld, unseen, context, 
         selected ? "bg-lw-selected shadow-[inset_0_0_0_1px] shadow-lw-accent-ring" : "hover:bg-lw-raised",
       )}
     >
-      <button
+      <SidebarAgentButton
+        agent={agent}
         data-agent={agent.task_id}
         aria-label={`${slot.label}, ${agent.task_id}${logos ? `, ${agentKindLabel(agent.agent_kind)}` : ""}`}
         title={agentRowTitle(agent, share)}
-        onClick={() => onSelect(agent.task_id)}
+        onOpen={onSelect}
         className="flex min-h-7 min-w-0 max-w-full flex-1 items-center gap-1.5 overflow-hidden px-2 py-1 text-left text-lw-text"
       >
         {logos && <AgentToolLogo kind={agent.agent_kind} />}
@@ -248,7 +251,7 @@ function SlotRow({ slot, swarm, index, selected, modifierHeld, unseen, context, 
         <UnseenBadge unseen={unseen} />
         <ActivityBar quiet states={agent.state_timeline} className="ml-auto" />
         <SlotMark agent={agent} number={modifierHeld && index < 9 ? index : null} />
-      </button>
+      </SidebarAgentButton>
       {swarm && <SwarmEntryMenu agent={agent} />}
     </div>
   );

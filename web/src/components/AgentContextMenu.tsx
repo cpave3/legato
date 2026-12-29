@@ -7,10 +7,12 @@ import type { AgentMenuEntry } from "../lib/agentMenu"
 
 export function AgentContextMenu({
   agent,
+  selectionCount,
   position,
   entries,
   onClose,
 }: {
+  selectionCount?: number
   agent: AgentInfo
   position: { x: number; y: number }
   // The same entries as the agent's More actions menu.
@@ -21,6 +23,7 @@ export function AgentContextMenu({
   const root = useRef<HTMLDivElement>(null)
   const { restoreFocus } = useMenuLayer({ open: true, onClose, containerRef: menuRef, outsideRef: root, position })
 
+  const label = selectionCount ? `${selectionCount} selected` : agent.task_id
   return createPortal(
     <div
       ref={root}
@@ -31,12 +34,12 @@ export function AgentContextMenu({
       <div
         ref={menuRef}
         role="menu"
-        aria-label={`Actions for ${agent.task_id}`}
+        aria-label={`Actions for ${label}`}
         className="fixed w-60 rounded-lg border border-zinc-700 bg-zinc-900 p-1 shadow-2xl"
         onPointerDown={(event) => event.stopPropagation()}
       >
         <p className="truncate border-b border-zinc-800 px-3 py-2 text-xs text-zinc-500">
-          {agent.task_id}{agent.task_title ? ` · ${agent.task_title}` : ""}
+          {label}{!selectionCount && agent.task_title ? ` · ${agent.task_title}` : ""}
         </p>
         {entries.map((entry) => (
           <div key={entry.label}>

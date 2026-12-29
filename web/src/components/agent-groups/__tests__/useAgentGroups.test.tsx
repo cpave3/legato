@@ -120,6 +120,30 @@ describe("useAgentGroups", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   })
 
+  it("attempts every selected move, refreshes once and names failures", async () => {
+    const onChanged = vi.fn()
+    const agents = [agent("a", "Tooling"), agent("b", "Tickets")]
+    const done = vi.fn()
+    function Harness() {
+      const groups = useAgentGroups({ agents, onChanged })
+      return <>
+        <button onClick={() => groups.bulkMove.openMove(agents, done)}>open</button>
+        {groups.dialogs}
+      </>
+    }
+    render(<Harness />)
+    fireEvent.click(screen.getByText("open"))
+    await screen.findByText("Tickets")
+    await waitFor(() => expect(calls.length).toBe(1))
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ error: "Away" }), { status: 409 }))
+    fireEvent.click(screen.getByRole("button", { name: "No group" }))
+    expect((await screen.findByRole("alert")).textContent).toContain("a: Away")
+    expect(calls.at(-1)?.url).toBe("/api/agents/b/group")
+    expect(JSON.parse(String(calls.at(-1)?.init?.body))).toEqual({ group: null })
+    expect(onChanged).toHaveBeenCalledTimes(1)
+    expect(done).not.toHaveBeenCalled()
+  })
+
   it("moves an agent from its context menu to Ungrouped", async () => {
     const onChanged = vi.fn()
     function Harness() {

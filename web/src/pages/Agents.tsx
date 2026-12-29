@@ -231,6 +231,7 @@ export function AgentsPage() {
           unseenArtifacts={artifacts.unseen}
           contexts={contexts}
           grouping={agentGroups.grouping}
+          bulkMove={agentGroups.bulkMove}
           stageFilter={stageFilter.stage}
           onStageFilter={stageFilter.setStage}
           stale={stale}

@@ -68,27 +68,30 @@ export function GroupNameDialog({ title, action, initial = "", note, taken = [],
   )
 }
 
-// MoveToGroupDialog puts one agent in a group, a new one, or none: the way to
-// move an agent without dragging it, from a keyboard or a phone.
+// A single agent has a current group. A selection can span groups.
 export function MoveToGroupDialog({ agentLabel, current, groups, onMove, onClose }: {
   agentLabel: string
   // The group the agent is in; empty for none.
-  current: string
+  current?: string
   groups: string[]
   onMove: (group: string | null) => Promise<void> | void
   onClose: () => void
 }) {
+  const [saving, setSaving] = useState(false)
   const [naming, setNaming] = useState(false)
   const [name, setName] = useState("")
   const [error, setError] = useState("")
   const trimmed = name.trim()
 
   async function move(group: string | null) {
+    if (saving) return
+    setSaving(true)
     setError("")
     try {
       await onMove(group)
       onClose()
     } catch (cause) {
+      setSaving(false)
       setError(cause instanceof Error ? cause.message : String(cause))
     }
   }
@@ -97,10 +100,10 @@ export function MoveToGroupDialog({ agentLabel, current, groups, onMove, onClose
     const here = (group ?? "") === current
     return (
       <button
-        key={label}
+        key={group ?? ""}
         type="button"
         aria-current={here ? "true" : undefined}
-        disabled={here}
+        disabled={here || saving}
         onClick={() => void move(group)}
         className={cn(
           "flex min-h-10 w-full items-center gap-2 rounded px-3 text-left text-sm hover:bg-zinc-800 focus:bg-zinc-800 focus:outline-none disabled:cursor-default disabled:hover:bg-transparent",
@@ -114,31 +117,32 @@ export function MoveToGroupDialog({ agentLabel, current, groups, onMove, onClose
   }
 
   return (
-    <Dialog open onClose={onClose}>
+    <Dialog open onClose={onClose} dismissible={!saving}>
       <DialogPanel className="max-w-sm">
         <DialogHeader>
           <DialogTitle>Move {agentLabel} to group</DialogTitle>
-          <DialogClose />
+          <DialogClose disabled={saving} />
         </DialogHeader>
         <DialogBody>
-          {error && <div role="alert" className="rounded border border-red-800 bg-red-950/50 px-3 py-2 text-xs text-red-300">{error}</div>}
+          {error && <div role="alert" className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-lw-error-soft px-3 py-2 text-sm text-lw-error">{error}</div>}
           <div role="group" aria-label="Groups" className="flex flex-col">
             {groups.map((group) => choice(group, group))}
-            {choice("Ungrouped", null)}
+            {choice(current === undefined ? "No group" : "Ungrouped", null)}
           </div>
           {naming ? (
             <form onSubmit={(event) => { event.preventDefault(); if (trimmed) void move(trimmed) }} className="flex gap-2">
               <input aria-label="New group name" value={name} onChange={(event) => setName(event.target.value)} className={inputClass} autoFocus />
-              <Button type="submit" size="sm" disabled={!trimmed}>Move</Button>
+              <Button type="submit" size="sm" disabled={!trimmed || saving}>Move</Button>
             </form>
           ) : (
-            <button type="button" onClick={() => setNaming(true)} className="flex min-h-10 w-full items-center gap-2 rounded px-3 text-left text-sm text-lw-link hover:bg-zinc-800">
+            <button type="button" disabled={saving} onClick={() => setNaming(true)} className="flex min-h-10 w-full items-center gap-2 rounded px-3 text-left text-sm text-lw-link hover:bg-zinc-800">
               <Plus size={14} aria-hidden="true" />New group…
             </button>
           )}
         </DialogBody>
         <DialogFooter>
-          <Button type="button" variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
+          {saving && <span role="status" className="text-sm text-lw-text-2">Moving…</span>}
+          <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={onClose}>Cancel</Button>
         </DialogFooter>
       </DialogPanel>
     </Dialog>
