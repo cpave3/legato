@@ -48,6 +48,13 @@ func TestChimeraStreamStopsRefreshingEndedSession(t *testing.T) {
 			}
 			server := &Server{chimeraStreams: manager, hub: newHub()}
 			agents.mu.Lock()
+			agents.err = fmt.Errorf("database busy")
+			agents.mu.Unlock()
+			server.NotifyAgentsChanged()
+			if old.ctx.Err() != nil {
+				t.Fatal("transient lookup failure stopped the stream")
+			}
+			agents.mu.Lock()
 			agents.err = fmt.Errorf("lookup: %w", store.ErrNotFound)
 			before := agents.reads
 			agents.mu.Unlock()
@@ -62,6 +69,25 @@ func TestChimeraStreamStopsRefreshingEndedSession(t *testing.T) {
 			}
 			if !open && manager.streams["task"] != nil {
 				t.Fatal("idle stream kept after the execution ended")
+			}
+			if open {
+				agents.mu.Lock()
+				agents.err = nil
+				agents.session.ExecutionID = "new"
+				agents.mu.Unlock()
+				manager.refreshBindings(true)
+				manager.mu.Lock()
+				current := manager.streams["task"]
+				manager.mu.Unlock()
+				if current == nil || current.executionID != "new" {
+					t.Fatal("open panel did not follow the next execution")
+				}
+				defer current.cancel()
+				manager.publish(current, chimera.EventEnvelope{EventID: "old"})
+				got := client.messages(4)
+				if len(got) != 4 || got[1].Type != MsgChimeraSyncRequired || got[2].Type != MsgChimeraSyncRequired || eventID(t, got[3]) != "old" {
+					t.Fatalf("replacement replayed the old cursor: %+v", got)
+				}
 			}
 		})
 	}
