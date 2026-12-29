@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/exec"
@@ -15,6 +16,26 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 )
+
+type panickingModel struct{}
+
+func (panickingModel) Init() tea.Cmd { return func() tea.Msg { return "start" } }
+func (panickingModel) View() string  { return "" }
+func (panickingModel) Update(tea.Msg) (tea.Model, tea.Cmd) {
+	panic("update failed")
+}
+
+func TestRunProgramKeepsTheTraceBubbleTeaRecovers(t *testing.T) {
+	// Sequential because we capture the process logger.
+	var buf bytes.Buffer
+	defer log.SetOutput(log.Writer())
+	log.SetOutput(&buf)
+	p := tea.NewProgram(tracedModel{panickingModel{}}, tea.WithInput(nil), tea.WithOutput(io.Discard), tea.WithoutSignalHandler())
+	err := runProgram(p, nil)
+	if !errors.Is(err, tea.ErrProgramPanic) || !strings.Contains(buf.String(), "update failed") || !strings.Contains(buf.String(), "shutdown_test.go:") {
+		t.Fatalf("caught panic: %v, log %q", err, buf.String())
+	}
+}
 
 func TestHostExitOnSignal(t *testing.T) {
 	if os.Getenv("LEGATO_TEST_SIGNAL") != "" {

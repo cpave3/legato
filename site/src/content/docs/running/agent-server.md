@@ -166,6 +166,8 @@ If Legato stops unexpectedly, check `crash.log` in the same folder. Go appends u
 
 Look in `legato.log` for `TUI stopping` or `serve stopping`. The line names the error, normal quit or signal. SIGHUP (for example, a terminal hang-up), SIGINT and SIGTERM request a graceful shutdown. If startup fails before Legato can read the configuration, check the default log folder.
 
+When the TUI catches a panic to restore the terminal, look for `TUI panic` in `legato.log` as well.
+
 ### Updates
 
 A release of Legato updates itself. Settings › System › Updates chooses how: **Ask** (the default) shows a bar and an Attention item with **Update and restart**; **Automatic** installs a new release once no agent is in the middle of a turn (after three hours, whatever they are doing); **Off** never looks. An update replaces `~/.local/bin/legato` (the old one is kept as `legato.prev`) and Legato exits with status 75, which this unit starts again. `KillMode=process` keeps tmux and the agents running across it. See [Releases and updates](/legato/running/updates/).

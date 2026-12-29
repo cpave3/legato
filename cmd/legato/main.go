@@ -1518,7 +1518,7 @@ func runTUI() int {
 
 	sigCh := hostSignals()
 	defer signal.Stop(sigCh)
-	p := tea.NewProgram(app, tea.WithAltScreen(), tea.WithoutSignalHandler())
+	p := tea.NewProgram(tracedModel{app}, tea.WithAltScreen(), tea.WithoutSignalHandler())
 	programDone := make(chan struct{})
 	go func() {
 		select {
