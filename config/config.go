@@ -254,6 +254,40 @@ type AdapterConfig struct {
 	// Command is the tool's executable, for a tool installed off PATH. Only
 	// `antigravity` reads it: unset, agy on PATH, else ~/.local/bin/agy.
 	Command string `yaml:"command"`
+	// FlattenNamespaceTools names the Codex model providers whose MCP tools
+	// must be sent as plain functions: providers that take the Responses API
+	// but drop its namespace tool type (LM Studio, llama.cpp). Only `codex`
+	// reads it. Each entry maps the provider id, as the operator's
+	// ~/.codex/config.toml defines it (with wire_api = "responses"), to the
+	// upstream base URL a session's adapter forwards to. Legato overrides
+	// only that provider's base_url for the session; nothing is written to
+	// the operator's file.
+	FlattenNamespaceTools map[string]string `yaml:"flatten_namespace_tools"`
+}
+
+// codexProviderIDPattern is what a Codex model provider id may be here: a
+// segment of the TOML dotted key in the -c override Legato writes, and a path
+// segment of the adapter's address.
+var codexProviderIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+// validateCodexFlattenedProviders checks the codex adapter's provider map:
+// ids that would break the override, and upstreams that are not absolute
+// http or https addresses.
+func validateCodexFlattenedProviders(cfg *Config) error {
+	configured, ok := cfg.Adapters["codex"]
+	if !ok {
+		return nil
+	}
+	for id, upstream := range configured.FlattenNamespaceTools {
+		if !codexProviderIDPattern.MatchString(id) {
+			return fmt.Errorf("adapters.codex.flatten_namespace_tools: provider id %q may hold only letters, digits, _ and -", id)
+		}
+		parsed, err := url.Parse(upstream)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+			return fmt.Errorf("adapters.codex.flatten_namespace_tools.%s: %q is not an absolute http or https address", id, upstream)
+		}
+	}
+	return nil
 }
 
 // TierConfig describes a single named launch profile for an adapter — see
@@ -855,6 +889,9 @@ func validate(cfg *Config) error {
 		if u, err := url.Parse(cfg.Web.PublicURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return fmt.Errorf("web.public_url %q: want an http or https address", cfg.Web.PublicURL)
 		}
+	}
+	if err := validateCodexFlattenedProviders(cfg); err != nil {
+		return err
 	}
 	return nil
 }

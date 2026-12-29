@@ -450,3 +450,27 @@ func TestConfiguredChimeraModPreservesHandoffBranchGuidance(t *testing.T) {
 		}
 	}
 }
+
+func TestConfiguredAdaptersGiveCodexSessionsTheProviderMap(t *testing.T) {
+	dataDir := t.TempDir()
+	cfg := &config.Config{DataDir: dataDir, Adapters: map[string]config.AdapterConfig{
+		"codex": {FlattenNamespaceTools: map[string]string{"lmstudio": "http://127.0.0.1:1234/v1"}},
+	}}
+
+	_, adapters := configuredAdapters(cfg, "/opt/legato")
+	raw, ok := adapters["codex"].EnvVars("task-1", "")["LEGATO_CODEX_PROVIDERS"]
+	if !ok {
+		t.Fatal("a configured provider map did not reach the session's environment")
+	}
+	if !strings.Contains(raw, `"lmstudio":"http://127.0.0.1:1234/v1"`) {
+		t.Fatalf("LEGATO_CODEX_PROVIDERS = %s", raw)
+	}
+
+	// Without the setting, no variable: a Codex session on the default
+	// provider sends the same requests as before.
+	cfg = &config.Config{DataDir: dataDir}
+	_, adapters = configuredAdapters(cfg, "/opt/legato")
+	if _, ok := adapters["codex"].EnvVars("task-1", "")["LEGATO_CODEX_PROVIDERS"]; ok {
+		t.Fatal("LEGATO_CODEX_PROVIDERS is set with no providers configured")
+	}
+}

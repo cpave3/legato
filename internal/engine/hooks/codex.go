@@ -45,7 +45,17 @@ type CodexAdapter struct {
 	// toolsPromptFor writes that guidance for a handed-off task's
 	// branches; nil gives the ordinary guidance.
 	toolsPromptFor func(base, given string, granted bool) string
+	// flattenNamespaceTools names Codex model providers whose MCP tools must
+	// be sent as plain functions: provider id → upstream base URL. The
+	// adapter that does it is started by the session's launcher, from the
+	// environment variable EnvVars writes.
+	flattenNamespaceTools map[string]string
 }
+
+// CodexProvidersEnv is the environment variable that carries a Codex
+// session's provider adapter map to its launcher: a JSON object of provider
+// id to upstream base URL.
+const CodexProvidersEnv = "LEGATO_CODEX_PROVIDERS"
 
 // NewCodexAdapter creates a Codex adapter.
 // legatoBin is the absolute path to the legato binary (resolved at install time).
@@ -103,6 +113,18 @@ func (a *CodexAdapter) ToolsPrompt() string {
 		return ""
 	}
 	return a.toolsPrompt
+}
+
+// SetFlattenNamespaceTools configures the Codex model providers whose MCP
+// tools must be sent as plain functions: providers that take the Responses
+// API but drop its namespace tool type (LM Studio, llama.cpp), where Codex's
+// namespace tools never reach the model. Each entry maps the provider id, as
+// the operator's ~/.codex/config.toml defines it, to the upstream base URL
+// the session's adapter forwards to; the launcher the native bridge starts
+// overrides only that provider's base_url for the session. Nothing is
+// written to the operator's file.
+func (a *CodexAdapter) SetFlattenNamespaceTools(providers map[string]string) {
+	a.flattenNamespaceTools = providers
 }
 
 // SetTiers configures named launch profiles that LaunchCommand appends based
@@ -215,9 +237,17 @@ func (a *CodexAdapter) Name() string { return "codex" }
 func (a *CodexAdapter) TakesEngram() bool { return true }
 
 func (a *CodexAdapter) EnvVars(taskID, socketPath string) map[string]string {
-	return map[string]string{
+	env := map[string]string{
 		"LEGATO_TASK_ID": taskID,
 	}
+	// The provider map travels whole in the environment rather than on the
+	// typed launch line, which a terminal truncates.
+	if len(a.flattenNamespaceTools) > 0 {
+		if providers, err := json.Marshal(a.flattenNamespaceTools); err == nil {
+			env[CodexProvidersEnv] = string(providers)
+		}
+	}
+	return env
 }
 
 // InstallHooks writes the Legato activity-update scripts into the Codex hooks

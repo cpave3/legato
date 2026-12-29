@@ -111,6 +111,23 @@ With `native_bridge: false`, Legato types plain `codex <codex arguments>`, and d
 
 In the web UI, **Downgrade to tmux** in the panel's menu shows one agent through its terminal. **Upgrade to native panel** connects it again while its bridge runs.
 
+## Local models (LM Studio)
+
+Codex sends each MCP server's tools to the model as one tool of a type that some providers quietly drop — LM Studio and other llama.cpp servers among them. On such a provider the model never sees the tools: not Legato's, not any other server's. Legato can fix that per session with a small adapter of its own.
+
+Define the provider in `~/.codex/config.toml` as usual, with `wire_api = "responses"`, then name it in Legato's `config.yaml` with its own base URL:
+
+```yaml
+adapters:
+  codex:
+    flatten_namespace_tools:
+      lmstudio: http://127.0.0.1:1234/v1
+```
+
+Every Codex session then starts a loopback adapter beside its bridge. It sends the tools to the provider as plain functions, and gives the model's calls back to Codex in the shape it expects, so the agent can call `show_components`, `message_reeve` and the rest as tools — and what it shows is drawn in the conversation, like any other agent's. Your `~/.codex/config.toml` is not changed: only the session's `base_url` points at the adapter, and a session on another provider, or on OpenAI's, is untouched.
+
+If the adapter does not come up, the session starts anyway, without the tools on that provider, and the pane says why. This needs the native panel's launcher, so it does not apply with `native_bridge: false`.
+
 ## Compact the conversation
 
 Type `/compact` in the panel. Legato starts Codex's own compaction (`thread/compact/start`), the one its `/compact` runs, and shows its progress and the context size before and after. Codex takes no focus words, so Legato refuses `/compact` with words after it. Codex would stop a running turn to compact. Legato waits instead: it refuses while the agent works. When Codex compacts on its own because its context is nearly full, the panel shows that too. See [Compacting an agent](/legato/using/agents/#compacting-an-agent).

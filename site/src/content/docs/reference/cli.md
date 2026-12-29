@@ -457,6 +457,7 @@ Legato, its hooks and the agent tools it launches run these. You do not need to 
 - `legato agent bridge`: serves a Claude Code session to Legato's native panel. The Legato mod inside Claude Code starts it.
 - `legato agent codex -- <codex arguments>`: starts Codex with its bridge. Legato types it into the agent's terminal in place of `codex`.
 - `legato agent codex-bridge`: serves a Codex session to Legato's native panel. `legato agent codex` starts it.
+- `legato agent codex-provider`: serves a Codex session's model provider adapter, which flattens MCP tools for providers that drop them (LM Studio). `legato agent codex` starts it when `flatten_namespace_tools` is set.
 - `legato agent stopped`: turns Claude Code's stop hook into an agent activity.
 - `legato agent permission-resolved`: turns Chimera's permission answers into an agent activity.
 - `legato agent managed-hooks run`: runs your [managed hooks](/legato/agent-tools/managed-hooks/) in a Claude Code session and gives Claude Code their answer. The session's `legato-hooks` plugin runs it.

@@ -97,6 +97,7 @@ A session of the Reeve (a task of kind `reeve`) also gets `docs`, `instance_stat
 
 - The plugin is separate from the bridge mod, so the tools do not depend on `native_bridge`, and a change to it reloads no bridge. Because it is loaded from the pane's environment, a `claude` the person starts by hand in the pane gets the tools too.
 - The overrides come before the person's `launch_args`, so an entry of their own for a server named `legato` wins.
+- Codex sends MCP tools to the model as Responses API `namespace` tools, which providers built on llama.cpp (LM Studio) accept and silently drop: on such a provider the model has none of the tools. `adapters.codex.flatten_namespace_tools` starts a per-session loopback adapter that flattens them and restores the model's calls, so `show_components` and friends work there too, drawn in the conversation like any other agent's. See [Codex native integration](codex-native.md) § The provider adapter.
 - A Chimera mod launch adds no `--mcp-config` and performs no help probe. The manifest uses the concrete `LEGATO_BIN` path captured by the installer, because v1 command expansion only guarantees `${MOD_DIR}`. `agents.mcp.enabled: false` installs a manifest without servers. With the mod disabled, the legacy help probe and flag remain; an operator's own flag replaces Legato's only on that path. See [Chimera native integration](chimera-native.md).
 
 **No approval prompt.** Each agent tool is told to run these tools without asking:

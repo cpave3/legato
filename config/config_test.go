@@ -1018,3 +1018,32 @@ func TestAConfigThatStillSetsTheRemovedRequireUserCloseLoads(t *testing.T) {
 		t.Fatal("swarm.require_user_close is still registered")
 	}
 }
+
+func TestCodexFlattenedProvidersLoadAndAreValidated(t *testing.T) {
+	writeTestConfig(t, `
+adapters:
+  codex:
+    flatten_namespace_tools:
+      lmstudio: http://127.0.0.1:1234/v1
+`)
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Adapters["codex"].FlattenNamespaceTools["lmstudio"]; got != "http://127.0.0.1:1234/v1" {
+		t.Fatalf("lmstudio = %q", got)
+	}
+
+	for name, config := range map[string]string{
+		"not http":          "adapters:\n  codex:\n    flatten_namespace_tools:\n      lmstudio: ftp://127.0.0.1:1234/v1\n",
+		"relative":          "adapters:\n  codex:\n    flatten_namespace_tools:\n      lmstudio: 127.0.0.1:1234\n",
+		"no host":           "adapters:\n  codex:\n    flatten_namespace_tools:\n      lmstudio: http:///v1\n",
+		"a dotted provider": "adapters:\n  codex:\n    flatten_namespace_tools:\n      lm.studio: http://127.0.0.1:1234/v1\n",
+	} {
+		writeTestConfig(t, config)
+		_, err := Load()
+		if err == nil || !strings.Contains(err.Error(), "flatten_namespace_tools") {
+			t.Fatalf("%s: error = %v, want one about flatten_namespace_tools", name, err)
+		}
+	}
+}

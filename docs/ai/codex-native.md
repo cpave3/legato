@@ -36,8 +36,11 @@ Codex opens with a menu when a newer version is out, and nothing gets past it un
 ## Packages
 
 - `internal/engine/codexbridge/` — the bridge. `client.go` is a JSON-RPC client over WebSocket (Codex omits the `jsonrpc` member). `session.go` keeps the conversation in the shape the panel reads; `tools.go` maps Codex items to native tool calls; `requests.go` maps approvals and questions; `commands.go` delivers messages and interrupts; `describe.go` and `model.go` serve models and settings; `stream.go` stamps each native event and serves the SSE stream through `internal/leaf/replaystream`, the replay ring both bridges share; `lockfile.go` advertises the bridge through `internal/leaf/bridgelock`. Engine packages may not import each other, so what bridges share with the same meaning lives in leaf packages ([ADR 1](../adr/0001-stdlib-leaf-packages.md)): the replay ring, the lockfile, and the call summaries (`internal/leaf/toolsummary`, shared with `acpbridge`). Look-alikes with different behaviour, such as `claudebridge`'s own summary keys, stay in their package.
+- `internal/engine/codexprovider/` — the provider adapter: `translate.go` and `translate_response.go` hold the bidirectional flat-name map and both translation directions; `server.go` serves them on loopback, routing by provider id (see The provider adapter).
 - `internal/cli/codex_bridge.go` — `RunCodexBridge`: starts the app server, hosts the bridge, binds and unbinds the agent session, broadcasts `agents_changed` IPC. `CodexAppServerAddress` reads the server's banner.
-- `cmd/legato/agent_codex.go` — the `legato agent codex` launcher and the `legato agent codex-bridge` host.
+- `internal/cli/codex_provider.go` — `RunCodexProvider`: hosts the adapter for one session and logs only provider ids and the task.
+- `cmd/legato/agent_codex.go` — the `legato agent codex` launcher and the `legato agent codex-bridge` host. `startSessionChild` starts and waits for either long-running child.
+- `cmd/legato/agent_codex_provider.go` — the `legato agent codex-provider` host, the provider map read from `LEGATO_CODEX_PROVIDERS`, and the launcher's overrides.
 - `internal/service/codex_bridge.go` — re-discovery from the lockfile, and `RecoverNativeEndpoints` (see Recovery).
 - `internal/engine/hooks/codex.go` — `SetNativeBridge` switches the launch command; `BindsNativeEndpoint` makes launch messages wait for the bridge.
 
@@ -112,6 +115,34 @@ Checked against Codex 0.157.1:
 
 See [Agent tools](agent-mcp.md).
 
+## The provider adapter (local models)
+
+Codex sends each MCP server's tools to the model as one Responses API tool of `type: "namespace"` holding the nested functions. Providers built on llama.cpp — LM Studio among them — accept that tool and silently drop it, so the model never sees any MCP tool, Legato's or any other server's, while the launch prompt still tells the agent to use them (openai/codex#23186, closed *not planned*: "a provider that only accepts flat function definitions needs to translate both the schema and the returned call name"; ggml-org/llama.cpp#24295). Codex has no setting that flattens them.
+
+`adapters.codex.flatten_namespace_tools` fixes it per session, for a provider the operator has already defined in `~/.codex/config.toml` with `wire_api = "responses"`:
+
+```yaml
+adapters:
+  codex:
+    flatten_namespace_tools:
+      lmstudio: http://127.0.0.1:1234/v1   # the provider's own base URL
+```
+
+With the setting on, every Codex session's launcher starts one more child beside its bridge, `legato agent codex-provider <task-id>`: a loopback proxy (`internal/engine/codexprovider`) that
+
+- flattens every namespace tool into plain function tools named after Codex's legacy flat naming (`mcp__legato__show_components`), sanitised and de-collided, preserving the nested tool's schema and `defer_loading`;
+- restores the model's calls to the namespaced shape Codex's tool router dispatches — in the streamed answer, event by event, and in whole bodies — and rewrites the namespaced history items Codex replays in later requests;
+- routes `/<provider-id>/<rest>` to that provider's configured upstream origin, forwarding every header untouched: it holds and learns no credential, forces `Accept-Encoding: identity` because it rewrites the bodies, and logs only method, path, status, duration and translation counts.
+
+The launcher then appends, after every other argument so it wins, `-c model_providers.lmstudio.base_url="<adapter>/lmstudio/v1"` — the upstream's own path rides behind the adapter's address. Both the terminal and the app server carry the override, and a resume keeps it (`base_url` is not a permission key). The override is inert for a session whose model is not on that provider, which is why it is always appended: a provider chosen by the operator's own `model_provider`, a `--profile` or `models.<slug>.provider` is covered too, without Legato reading `~/.codex/config.toml`. Nothing is ever written to that file; auth (`env_key`) and the rest of the operator's definition stay theirs.
+
+An MCP call made this way is a real `mcpToolCall` — the bridge names it `legato.show_components` and the panel draws the card in the conversation, unlike the shell workaround of piping MCP JSON to `legato mcp serve`, which needs an approval per call and never draws inline.
+
+- The adapter listens on `127.0.0.1` only, works inside Legato's sandbox (bwrap shares the host network), and ends with its session.
+- If it does not come up, the launcher says why on stderr with its log and starts the session without it: exactly the session it would have been without the setting.
+- With `adapters.codex.native_bridge: false` the launcher does not run, so a session on such a provider keeps today's behaviour (no Legato tools): a known limit.
+- Hosted tool types the provider also drops (`web_search` and friends) pass through the adapter untranslated, as they do without it.
+
 ## Prompts only the terminal shows
 
 Some prompts never reach any client as a request: the update notice, a directory or hook trust question on a new repository, a picker opened in the terminal. The native panel asks the server every two seconds what the agent's terminal is showing (`detect_prompt`), and the prompt detector reads any numbered menu with a cursor on one of its options (`internal/engine/prompt/menu.go`, prompt type `menu`), whichever tool drew it. The panel shows it as **`<Tool> is asking in its terminal`** with the text above the menu and a button per option; choosing one sends `answer_terminal_prompt` with the keys that move the cursor there and confirm (`Down Down Enter`), which the server presses only if the screen still offers them, and only while `codex` is in front; **Cancel (Esc)** is offered when the menu's hint mentions it. The card stays until the screen moves on (see [web UI](web-ui.md) § Terminal prompts in the native panel). **Open terminal** switches the agent to its terminal view.
@@ -132,11 +163,14 @@ adapters:
   codex:
     native_bridge: false   # default true; false starts plain `codex`, driven by send-keys
     launch_args: ["--search"]
+    flatten_namespace_tools:
+      lmstudio: http://127.0.0.1:1234/v1   # see The provider adapter (local models)
 ```
 
 ## Debugging
 
 - `<runtime dir>/codex-bridge/<task-id>.log` holds the bridge's stderr. `<task-id>.json` is its lockfile (the endpoint is in `url`) and `<task-id>.token` the app server's token.
+- `<runtime dir>/codex-provider/<task-id>.log` holds the provider adapter's: one line per request — method, path, status, duration and translation counts — never a body, header or credential.
 - `curl <endpoint>/v1/sessions/<task-id>` shows the bridge's snapshot.
 - `codex app-server generate-ts --out <dir>` writes the protocol's types for the installed Codex: the reference for every method and notification named here.
 - A second client is easy to attach by hand: any WebSocket client that sends `Authorization: Bearer <token>`, then `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"x","title":"x","version":"0"},"capabilities":{"experimentalApi":true}}}` and `{"method":"initialized"}`.
@@ -144,6 +178,8 @@ adapters:
 ## Known limits
 
 - LEG-686's host-owned operator-key boundary is Claude-first. Codex's app-server token still reaches the terminal through `LEGATO_CODEX_REMOTE_TOKEN` and a runtime token file; protecting Claude's bridge does not close this upstream access path or establish Codex isolation from self-authorization. The shared native client supports private Basic-auth URLs and refuses credential-bearing redirects, but that alone does not secure Codex's app server.
+- The provider adapter rides on the launcher, which runs only with the native bridge on. With `native_bridge: false` and a provider that drops namespace tools, a session keeps today's behaviour: no MCP tools on such a provider (see The provider adapter).
+- An adapter that does not come up leaves the session without Legato's tools on that provider, and the launch prompt's tools guidance is then wrong for that session: the launcher says so on stderr rather than fail the launch.
 
 - A resumed conversation keeps the permissions it was saved with: permission arguments are not sent with a resume (see Task launch resumption). So a conversation saved outside Legato's Seatbelt sandbox and resumed inside it keeps Codex's own sandbox, which cannot start there. Not exercised.
 - The app-server protocol is experimental. A Codex without `app-server`, `--remote` and `--remote-auth-token-env` is started without the bridge.

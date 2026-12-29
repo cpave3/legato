@@ -601,3 +601,36 @@ func TestCodexAdapter_LaunchCommand_TurnsItsSandboxOffInsideSeatbelt(t *testing.
 		t.Errorf("inside bwrap Codex keeps its own sandbox: %q", got)
 	}
 }
+
+func TestCodexAdapter_EnvVarsCarriesTheFlattenedProviders(t *testing.T) {
+	adapter := hooks.NewCodexAdapter("/usr/bin/legato")
+
+	// The map reaches every Codex session's environment as JSON; the
+	// session's launcher reads it and starts the adapter it names.
+	adapter.SetFlattenNamespaceTools(map[string]string{"lmstudio": "http://127.0.0.1:1234/v1"})
+	vars := adapter.EnvVars("TASK-123", "/tmp/sock")
+	raw, ok := vars["LEGATO_CODEX_PROVIDERS"]
+	if !ok {
+		t.Fatal("LEGATO_CODEX_PROVIDERS is not set for a session with flattened providers")
+	}
+	var providers map[string]string
+	if err := json.Unmarshal([]byte(raw), &providers); err != nil {
+		t.Fatalf("LEGATO_CODEX_PROVIDERS is not JSON: %v (%s)", err, raw)
+	}
+	if providers["lmstudio"] != "http://127.0.0.1:1234/v1" {
+		t.Fatalf("providers = %#v", providers)
+	}
+
+	// A session without the setting carries no variable, and its launch
+	// command is the one it always had: the adapter is the launcher's
+	// business, not the typed launch line's.
+	plain := adapter.LaunchCommand(nil, "", "", "")
+	adapter.SetFlattenNamespaceTools(nil)
+	vars = adapter.EnvVars("TASK-123", "/tmp/sock")
+	if _, ok := vars["LEGATO_CODEX_PROVIDERS"]; ok {
+		t.Fatal("LEGATO_CODEX_PROVIDERS is set with no providers configured")
+	}
+	if got := adapter.LaunchCommand(nil, "", "", ""); got != plain {
+		t.Fatalf("the launch command changed with the setting:\n got %q\nwant %q", got, plain)
+	}
+}

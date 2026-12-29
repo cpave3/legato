@@ -14,6 +14,7 @@ import (
 
 	"github.com/cpave3/legato/internal/cli"
 	"github.com/cpave3/legato/internal/engine/codexprovider"
+	"github.com/cpave3/legato/internal/engine/hooks"
 	"github.com/cpave3/legato/internal/engine/ipc"
 )
 
@@ -21,7 +22,7 @@ import (
 // which Codex model providers need the adapter: a JSON object of provider id
 // to upstream base URL, what CodexAdapter.EnvVars writes from
 // adapters.codex.flatten_namespace_tools.
-const codexProviderEnvVar = "LEGATO_CODEX_PROVIDERS"
+const codexProviderEnvVar = hooks.CodexProvidersEnv
 
 // codexProviderReadyTimeout bounds how long a launch waits for the provider
 // adapter before starting the session without it.
