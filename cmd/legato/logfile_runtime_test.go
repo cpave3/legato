@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"log"
 	"os"
@@ -11,9 +12,33 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/cpave3/legato/config"
 )
+
+func TestBackgroundPanicLogsStackAndNextSweepRuns(t *testing.T) {
+	if os.Getenv("LEGATO_TEST_SWEEP") == "1" {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		first := true
+		whileBrokerOwner(ctx, func() bool { return true }, time.Millisecond, func(context.Context) {
+			if first {
+				first = false
+				panic("sweep failed")
+			}
+			cancel()
+		})
+		return
+	}
+	t.Parallel()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestBackgroundPanic", "-test.timeout=10s", "-test.v")
+	cmd.Env = append(os.Environ(), "LEGATO_TEST_SWEEP=1")
+	out, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "sweep failed") || !strings.Contains(string(out), "logfile_runtime_test.go:") {
+		t.Fatalf("sweep child: %v, output %s", err, out)
+	}
+}
 
 func TestRuntimeCrashReachesLogs(t *testing.T) {
 	if dir := os.Getenv("LEGATO_TEST_CRASH_DIR"); dir != "" {

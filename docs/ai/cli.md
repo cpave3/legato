@@ -2,6 +2,8 @@
 
 Both hosts log their reason for stopping after configuration loads. `cmd/legato/shutdown.go` handles SIGHUP, SIGINT and SIGTERM, including restart and update requests. The TUI only suppresses a bare `tea.ErrProgramKilled` after its own timed-out quit. Bubble Tea wraps read failures and recovered panics with that same sentinel.
 
+Periodic work scheduled by `whileBrokerOwner` recovers at the boundary of each sweep, logs the panic and stack, and waits for the next tick. Unhandled goroutine panics and fatal runtime errors reach `logs/crash.log` (see [development notes](dev-notes.md)).
+
 ## Agent execution identity
 
 Legato creates a durable execution before spawning every hook-bearing agent and injects `LEGATO_EXECUTION_ID` beside `LEGATO_TASK_ID`. Generated Claude Code, Codex, and Chimera hooks call `legato agent state <task-id> --execution-id <id> --activity <working|waiting|error|"">`. New hooks always provide the execution ID. For compatibility with already-installed legacy hooks, an omitted execution ID updates only the live `agent_sessions.activity` status and notifications; it never infers an execution or writes reporting activity. Provided unknown, terminal, or mismatched execution IDs are rejected. Provider IDs such as `CHIMERA_SESSION_ID` remain validation/readiness metadata, and child Chimera hooks do not mutate parent execution activity.

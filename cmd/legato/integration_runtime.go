@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"log"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -170,8 +172,19 @@ func whileBrokerOwner(ctx context.Context, owner func() bool, every time.Duratio
 			return
 		case <-ticker.C:
 			if owner() {
-				work(ctx)
+				runBrokerSweep(ctx, work)
 			}
 		}
 	}
+}
+
+// A sweep is one independent attempt. Recover here so its defers run and
+// the next scheduled attempt still happens, without a tight retry loop.
+func runBrokerSweep(ctx context.Context, work func(context.Context)) {
+	defer func() {
+		if cause := recover(); cause != nil {
+			log.Printf("broker sweep panic: %v\n%s", cause, debug.Stack())
+		}
+	}()
+	work(ctx)
 }
