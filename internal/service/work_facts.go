@@ -360,6 +360,9 @@ type WorkAgentFact struct {
 	StageSince  time.Time `json:"stage_since,omitzero"`
 	// ActivityAt is when its activity last changed.
 	ActivityAt time.Time `json:"activity_at,omitzero"`
+	// Held is how many messages wait since its session was stopped from its
+	// terminal, until the operator writes to it.
+	Held int `json:"held,omitempty"`
 	WorkToolFact
 	StartKind string    `json:"start_kind,omitempty"`
 	RunID     string    `json:"run_id,omitempty"`

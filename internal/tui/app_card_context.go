@@ -116,7 +116,7 @@ func (a App) handleCardContextStartMacro(msg overlay.CardContextStartMacroMsg) (
 	}
 	starter, req := a.macroStarter, service.MacroStart{Name: msg.Name, TaskID: msg.TaskID, PR: msg.PR}
 	return a, func() tea.Msg {
-		result, err := starter.Start(context.Background(), req)
+		result, err := starter.Start(service.WithOperatorWords(context.Background()), req)
 		return cardMacroStartedMsg{Name: req.Name, Result: result, Err: err}
 	}
 }

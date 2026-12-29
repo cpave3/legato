@@ -172,6 +172,7 @@ func (v *VoiceService) Deliver(ctx context.Context, taskID, tmuxSession, agentKi
 // refused as a second prompt.
 func (v *VoiceService) sendNative(ctx context.Context, taskID, text string) error {
 	var err error
+	ctx = WithOperatorWords(ctx)
 	if queuer, ok := v.agents.(AgentMessageQueuer); ok {
 		err = queuer.QueueMessage(ctx, taskID, text)
 	} else {

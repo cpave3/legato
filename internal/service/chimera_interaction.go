@@ -79,7 +79,7 @@ func (a *ChimeraInteractionAdapter) SendMessage(ctx context.Context, taskID, mes
 		}
 	}
 
-	return client.PostMessage(ctx, sessionID, message)
+	return a.post(ctx, client, taskID, sessionID, message)
 }
 
 func (a *ChimeraInteractionAdapter) appendAttachmentWarning(ctx context.Context, client *chimera.Client, sessionID, raw string, attachErr error) {
@@ -107,7 +107,7 @@ func (a *ChimeraInteractionAdapter) QueueMessage(ctx context.Context, taskID, me
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	for {
-		if err := client.PostMessage(ctx, sessionID, message); !errors.Is(err, chimera.ErrBusy) {
+		if err := a.post(ctx, client, taskID, sessionID, message); !errors.Is(err, chimera.ErrBusy) {
 			return err
 		}
 		if err := client.PostMessageAppend(ctx, sessionID, message); !errors.Is(err, chimera.ErrBusy) {

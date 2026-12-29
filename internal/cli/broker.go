@@ -39,6 +39,10 @@ type BrokerDeps struct {
 	// ClaudeBridgeWait is how long claude.bridge.endpoint waits for a
 	// bridge to be ready; zero means claudeBridgeEndpointWait.
 	ClaudeBridgeWait time.Duration
+	// TypeOperatorMessage types a message the operator wrote into the
+	// terminal of an execution's agent (service.OperatorTyper); nil when this
+	// host has no tmux.
+	TypeOperatorMessage func(ctx context.Context, taskID, executionID, text string) error
 	// Ops adds operations served by other parts of the host (tools, bridges).
 	Ops map[string]BrokerOp
 }

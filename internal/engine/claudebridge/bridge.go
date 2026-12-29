@@ -57,6 +57,14 @@ type Options struct {
 	// that turn's own prompt reaches Legato on another path, and the end of
 	// the one before must not undo it.
 	OnTurnEnded func(reason string)
+	// TypeOperatorMessage types a message the operator wrote into the
+	// session's terminal; nil for a bridge that cannot, whose session then
+	// waits for someone to type there.
+	TypeOperatorMessage func(text string) error
+	// OnHeld is told how many messages the session holds after a stop, each
+	// time that changes, in order. It must not block for long. When it fails
+	// it is told again with the mod's next events.
+	OnHeld func(held int) error
 	// OnTools is told when the agent last called a tool, and since when a
 	// call runs, at most every 30 seconds. It must not block; nil for nobody.
 	OnTools func(toolclock.Report)
@@ -107,8 +115,17 @@ type Bridge struct {
 	shellPoll time.Duration
 	shellRoot string
 
+	typeOperatorMessage func(text string) error
+	onHeld              func(held int) error
+	// heldReported is what OnHeld was last told, -1 before the first time.
+	// Held under eventMu.
+	heldReported int
+
 	mu      sync.Mutex
 	session *session
+	// operatorMessages are the operator's latest messages, by the ID the mod
+	// was given with each (keepOperatorMessage).
+	operatorMessages map[string]operatorMessage
 	// stream numbers, keeps and fans out the native events. Its IDs start
 	// with a prefix of this bridge's own, so a cursor from an earlier bridge
 	// for the same task is never mistaken for one of ours.
@@ -178,6 +195,11 @@ func New(opts Options) *Bridge {
 		onIdentity:     opts.OnIdentity,
 		onTurnEnded:    opts.OnTurnEnded,
 		tools:          toolclock.New(toolclock.Every, opts.OnTools),
+
+		typeOperatorMessage: opts.TypeOperatorMessage,
+		onHeld:              opts.OnHeld,
+		heldReported:        -1,
+		operatorMessages:    map[string]operatorMessage{},
 		turnEndedDelay: func() time.Duration {
 			if opts.TurnEndedDelay > 0 {
 				return opts.TurnEndedDelay
@@ -285,6 +307,7 @@ func (b *Bridge) handleModEvents(w http.ResponseWriter, r *http.Request) {
 			ended = true
 			continue
 		}
+		b.typeMessage(event)
 		b.publish(toolclock.Follow(b.tools, b.session.apply(event, b.now()), b.now()))
 		if event.Type == "turn_complete" && event.AgentID == "" {
 			if reason := runFinishReason(event.Reason); reason != "stop" {
@@ -314,6 +337,7 @@ func (b *Bridge) handleModEvents(w http.ResponseWriter, r *http.Request) {
 	b.watchShells()
 	b.noteDescribed()
 	b.mu.Unlock()
+	b.reportHeld()
 	b.eventMu.Unlock()
 	if b.onTurnEnded != nil {
 		for _, reason := range turnsEnded {

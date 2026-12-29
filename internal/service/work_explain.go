@@ -145,11 +145,7 @@ func (f *WorkFacts) agentLines() []WorkLine {
 	var out []WorkLine
 	for i := range f.Agents {
 		agent := &f.Agents[i]
-		does := nameOr(agent.Activity, "idle")
-		if !agent.running() {
-			does = agent.Status
-		}
-		out = append(out, WorkLine{Text: agent.name() + " is " + words(does), At: agent.ActivityAt})
+		out = append(out, WorkLine{Text: agent.does(), At: agent.ActivityAt})
 	}
 	return out
 }

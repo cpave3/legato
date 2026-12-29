@@ -204,6 +204,8 @@ export interface NativeSnapshot {
   // The shells the agent runs in the background, with their newest output;
   // absent from an endpoint that does not report them.
   backgroundShells?: NativeBackgroundShell[]
+  // What waits for a stopped session to be started again, in order.
+  heldMessages?: string[]
   subagentStates?: Array<NativeSnapshotSubagent & { sessionId: string }>
   mode?: string
   model?: { providerId?: string; modelId?: string; settings?: ModelSettings; settingsDefaults?: ModelSettings; capabilities?: ModelCapabilities }
@@ -219,6 +221,8 @@ export interface NativeSnapshot {
 }
 
 export interface NativeEvent {
+  // messages_held: every message that waits now.
+  messages?: string[]
   append?: boolean
   settingsState?: ModelSettingsState
   eventId: string
@@ -287,6 +291,9 @@ export interface NativeSyncState {
   model: string
   // The shells the agent runs in the background, as its endpoint reports them.
   backgroundShells: NativeBackgroundShell[]
+  // Messages a session stopped from its terminal holds until the operator
+  // writes to it.
+  heldMessages: string[]
   // How far the items reach, once a windowed snapshot was read: the cursor
   // of the messages before them (absent at the conversation's beginning),
   // and the one to go on from.
@@ -306,6 +313,7 @@ export function createNativeSyncState(items: NativeConversationItem[] = [], call
     contextUsage: null,
     model: "",
     backgroundShells: [],
+    heldMessages: [],
   }
 }
 
@@ -494,6 +502,7 @@ export function stateFromNativeSnapshot(snapshot: NativeSnapshot): NativeSyncSta
   const state = createNativeSyncState(items, calls.map((call) => call.callId).filter(Boolean))
   state.busy = snapshot.status === "running" || snapshot.status === "waiting_for_permission" || snapshot.status === "waiting_for_input"
   state.backgroundShells = (snapshot.backgroundShells ?? []).map((shell) => ({ ...shell, output: shell.output ?? { available: true, text: "" } }))
+  state.heldMessages = snapshot.heldMessages ?? []
   if (snapshot.contextWindow && snapshot.usedContextTokens != null) {
     state.contextUsage = { used: snapshot.usedContextTokens, window: snapshot.contextWindow }
   }
@@ -952,6 +961,9 @@ export function reduceNativeEvent(state: NativeSyncState, event: NativeEvent): N
       break
     case "error":
       if (event.error) next.error = event.error
+      break
+    case "messages_held":
+      next.heldMessages = event.messages ?? []
       break
     case "background_shell":
       if (event.shell?.shellId) next.backgroundShells = withShell(next.backgroundShells, event.shell)

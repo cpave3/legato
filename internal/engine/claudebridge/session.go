@@ -37,6 +37,12 @@ type modEvent struct {
 	// provider or compaction failure.
 	Error string `json:"error"`
 
+	// type_message: the ID the message was sent to the mod with.
+	ID string `json:"id"`
+	// hello, messages_held: every message the session holds after a stop, in
+	// the order they will go.
+	Held []string `json:"held"`
+
 	// compaction_finished: the conversation's size before and after, in
 	// tokens, when the engine recorded them; Context is the fill after.
 	TokensBefore *int `json:"tokensBefore"`
@@ -255,6 +261,10 @@ type session struct {
 	// started; zero once it has, or the session would not take it.
 	submittedAt time.Time
 
+	// held are the messages that wait for a stopped session to be started
+	// again, as shown. A /clear keeps them, as the mod does.
+	held []string
+
 	items    []item
 	tools    map[string]*toolCall
 	seenRows map[string]bool
@@ -379,6 +389,10 @@ func (s *session) apply(event modEvent, now time.Time) []nativeEvent {
 		// page that sent it lists it as not sent; the conversation never had it.
 		s.submittedAt = time.Time{}
 		return []nativeEvent{{"type": "message_failed", "content": event.Text, "error": event.Error}}
+	case "messages_held":
+		s.held = shownHeld(event.Held)
+		s.submittedAt = time.Time{}
+		return []nativeEvent{{"type": "messages_held", "messages": s.held}}
 	case "turn_start":
 		s.busy = true
 		s.submittedAt = time.Time{}
@@ -446,6 +460,7 @@ func (s *session) applyHello(event modEvent, now time.Time) {
 	s.cwd = event.CWD
 	s.model = event.Model
 	s.busy = event.Busy
+	s.held = shownHeld(event.Held)
 	s.commands = event.Commands
 	s.context = contextUsage{}
 	if event.Context != nil {
@@ -1031,6 +1046,9 @@ type sessionSnapshot struct {
 	// for a reader that polls the snapshot, such as the glasses. Always
 	// present, so a reader can tell "nothing" from a host that does not say.
 	Streaming []snapshotStream `json:"streaming"`
+	// HeldMessages wait for a stopped session to be started again, in the
+	// order they will go. Always present.
+	HeldMessages []string `json:"heldMessages"`
 	// LastEventID is the newest event published when the snapshot was
 	// taken: a subscriber since it gets what follows the snapshot and
 	// nothing it holds. "" before the first event. Set by the bridge.
@@ -1137,6 +1155,7 @@ func (s *session) snapshot(taskID string) sessionSnapshot {
 		PendingQuestions:       questions,
 		BackgroundShells:       s.snapshotShells(),
 		Streaming:              s.snapshotStreams(),
+		HeldMessages:           append([]string{}, s.held...),
 	}
 }
 

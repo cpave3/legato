@@ -93,7 +93,10 @@ type SessionSnapshot struct {
 	// Streaming is what is being written now, which no stored row has
 	// settled yet (Claude Code's bridge): [{id, type: "reasoning"|"text",
 	// text}]. Passed on as it came.
-	Streaming              json.RawMessage `json:"streaming,omitempty"`
+	Streaming json.RawMessage `json:"streaming,omitempty"`
+	// HeldMessages wait for a stopped session to be started again (Claude
+	// Code's bridge). Passed on as it came.
+	HeldMessages           json.RawMessage `json:"heldMessages,omitempty"`
 	Usage                  json.RawMessage `json:"usage"`
 	Tasks                  json.RawMessage `json:"tasks"`
 	ContextWindow          int             `json:"contextWindow,omitempty"`
@@ -248,16 +251,22 @@ func (c *Client) ListSubagents(ctx context.Context, sessionID string) ([]Subagen
 // PostMessage sends a user message to the session via POST /v1/sessions/:id/messages.
 // Returns ErrBusy if a run is already in progress (HTTP 409).
 func (c *Client) PostMessage(ctx context.Context, sessionID, content string) error {
-	return c.postMessage(ctx, sessionID, content, false)
+	return c.postMessage(ctx, sessionID, map[string]any{"content": content}, false)
+}
+
+// PostOperatorMessage is PostMessage for words the operator wrote, which
+// Claude Code's bridge may have typed into the session's terminal. Only that
+// bridge knows the field.
+func (c *Client) PostOperatorMessage(ctx context.Context, sessionID, content string) error {
+	return c.postMessage(ctx, sessionID, map[string]any{"content": content, "operator": true}, false)
 }
 
 // PostMessageAppend appends a user message without starting a run.
 func (c *Client) PostMessageAppend(ctx context.Context, sessionID, content string) error {
-	return c.postMessage(ctx, sessionID, content, true)
+	return c.postMessage(ctx, sessionID, map[string]any{"content": content}, true)
 }
 
-func (c *Client) postMessage(ctx context.Context, sessionID, content string, append bool) error {
-	body := map[string]string{"content": content}
+func (c *Client) postMessage(ctx context.Context, sessionID string, body map[string]any, append bool) error {
 	bodyBytes, _ := json.Marshal(body)
 
 	path := "/v1/sessions/" + url.PathEscape(sessionID) + "/messages"

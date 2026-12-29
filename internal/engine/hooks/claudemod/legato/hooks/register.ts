@@ -13,8 +13,10 @@ type BridgeEvent = { type: string; [field: string]: unknown }
 
 type Command =
   | { type: 'ready'; url: string }
-  | { type: 'submit'; text: string }
-  | { type: 'queue'; text: string }
+  // With an id, the operator's own words, which the bridge can have typed.
+  | { type: 'submit'; text: string; id?: string }
+  | { type: 'queue'; text: string; id?: string }
+  | { type: 'typed'; id: string }
   | { type: 'append'; text: string }
   | { type: 'interrupt' }
   | { type: 'compact'; instructions?: string }
@@ -143,6 +145,34 @@ let heldNotes: string[] = []
 let foldedNotes: string[] = []
 // Folding is one at a time, so notes keep the order they were sent in.
 let foldChain: Promise<void> = Promise.resolve()
+// Once someone stops the session from its terminal, the engine refuses what a
+// plugin submits until a person types there (LEG-1122). What agents and Legato
+// itself sent waits here meanwhile, in order: a plugin must not override that
+// stop. It is in the mod's store too, since a mod that changed is loaded afresh
+// in a running session, and a reloaded agent goes on in another process.
+let waiting: string[] = []
+// The store's key `waiting` is under, once it is.
+let waitingKey: string | undefined
+let waitingChain: Promise<void> = Promise.resolve()
+let isReleasing = false
+let isRetrying = false
+// The operator's messages the bridge was asked to type and has not answered
+// for, and the draft taken out of the message box for them.
+const asked = new Map<string, string>()
+let savedDraft = ''
+
+// How the engine words that refusal.
+const STOPPED = 'the session was stopped'
+// And its refusal of a prompt that opens with a slash and names no command the
+// session lists (/cost, /tmp/a.png …), stopped or not: only a person's typing
+// may be read as a command.
+const SLASHED = 'a text beginning with /'
+// How often waiting messages are tried again: a command typed into the terminal
+// (/cost) ends the stop with no turn, and nothing says so.
+const RETRY_DELAY = 5_000
+// How much of a waiting message the bridge is told, to show it.
+const WAITING_TEXT_LIMIT = 1_000
+
 // The model and effort chosen in Legato for this session. They are applied
 // to each request as it leaves; the session's own settings, and the person's
 // saved defaults, are never written.
@@ -383,6 +413,7 @@ const describe = async ($: EngineInterface, takesUp: boolean): Promise<BridgeEve
       source: command.source,
     })),
     messages: seed.reverse(),
+    held: shownWaiting(),
   }
 }
 
@@ -410,6 +441,7 @@ const reportTransition = async (
 
       if (transition === transitionRun) {
         post(event)
+        await saveWaiting($)
         await keepNote($)
       }
 
@@ -641,6 +673,7 @@ const claimNote = async ($: EngineInterface, sessionId: string): Promise<Note | 
 
   await $.store.set(`session:${sessionId}`, { at: now, env: found.note.env })
   await $.store.delete(found.key)
+  await loadWaiting($, found.key.slice('handover:'.length))
 
   return found.note
 }
@@ -731,37 +764,273 @@ const notSent =
     }
   }
 
-// Submits a prompt read as the person's words. Not awaited: it resolves when
-// its turn starts, which may be a while. A hook may drop it, which is no
-// rejection.
-const submitPrompt = ($: EngineInterface, text: string, texts: readonly string[], what: string): void => {
-  void $.prompt
-    .submit({ text, asUser: true })
-    .then(entered => {
-      if (entered.drop !== undefined) {
-        throw new Error(`the session dropped it: ${entered.drop}`)
+const shownWaiting = (): string[] => waiting.map(text => cap(text, WAITING_TEXT_LIMIT))
+
+type Waiting = { at: number; texts: string[] }
+
+const isWaiting = (value: unknown): value is Waiting =>
+  typeof value === 'object' &&
+  value !== null &&
+  typeof (value as Waiting).at === 'number' &&
+  Array.isArray((value as Waiting).texts) &&
+  (value as Waiting).texts.every(text => typeof text === 'string')
+
+// Writes what waits under the session's name, which a /clear changes. One write
+// at a time, each of the list as it is by then.
+const saveWaiting = ($: EngineInterface): Promise<void> => {
+  waitingChain = waitingChain
+    .then(async () => {
+      const key = `waiting:${await $.session.id()}`
+      const former = waitingKey
+
+      if (waiting.length > 0) {
+        waitingKey = key
+        await $.store.set(key, { at: await $.clock.now(), texts: waiting })
+      } else {
+        waitingKey = undefined
+      }
+
+      if (former !== undefined && former !== waitingKey) {
+        await $.store.delete(former)
       }
     })
-    .catch(notSent($, texts, what))
+    // They still wait in this process; only a reload would lose them.
+    .catch(report($, 'keeping the waiting messages'))
+
+  return waitingChain
 }
 
-// A prompt of its own, read as the person's words. `/name args` naming a
-// command of the session runs that command, as typing it would.
-const submit = async ($: EngineInterface, text: string): Promise<void> => {
-  const slash = /^\/([\w:.-]+)(?:\s+([\s\S]*))?$/.exec(text.trim())
+// Takes up what a session left waiting in the store: this one before the mod
+// was loaded afresh, or the one whose conversation it goes on with.
+const loadWaiting = async ($: EngineInterface, sessionId: string): Promise<void> => {
+  const now = await $.clock.now()
 
-  if (slash !== null) {
-    const [, name = '', args = ''] = slash
-    const commands = await $.command.list()
+  for (const key of await $.store.keys()) {
+    if (!key.startsWith('waiting:')) {
+      continue
+    }
 
-    if (commands.some(command => command.name === name)) {
-      void $.command.run({ command: name, args }).catch(notSent($, [text], `/${name}`))
+    const kept = await $.store.get(key)
 
-      return
+    if (!isWaiting(kept) || now - kept.at > NOTE_LIFETIME) {
+      await $.store.delete(key)
+    } else if (key === `waiting:${sessionId}` && waitingKey !== key) {
+      waitingKey = key
+      waiting = [...kept.texts, ...waiting]
     }
   }
+}
 
-  submitPrompt($, text, [text], 'submitting a prompt')
+const waitingChanged = async ($: EngineInterface): Promise<void> => {
+  post({ type: 'messages_held', held: shownWaiting() })
+  await saveWaiting($)
+}
+
+// Keeps messages a stopped session refused. Those of a turn that ended were
+// sent before any that wait already.
+const hold = async ($: EngineInterface, texts: readonly string[], isOlder: boolean): Promise<void> => {
+  waiting = isOlder ? [...texts, ...waiting] : [...waiting, ...texts]
+  void retryWaiting($)
+  await waitingChanged($)
+}
+
+const commandOf = async ($: EngineInterface, text: string): Promise<{ name: string; args: string } | undefined> => {
+  const slash = /^\/([\w:.-]+)(?:\s+([\s\S]*))?$/.exec(text.trim())
+
+  if (slash === null) {
+    return undefined
+  }
+
+  const [, name = '', args = ''] = slash
+  const commands = await $.command.list()
+
+  return commands.some(command => command.name === name) ? { name, args } : undefined
+}
+
+// Gives the session a prompt, read as the person's words, or runs a command as
+// typing it would. Answers why it was refused, undefined when it was not. It
+// resolves when the prompt's turn starts, which may be a while.
+const enter = async (
+  $: EngineInterface,
+  text: string,
+  command?: { name: string; args: string },
+): Promise<string | undefined> => {
+  try {
+    if (command !== undefined) {
+      await $.command.run({ command: command.name, args: command.args })
+
+      return undefined
+    }
+
+    // A hook may drop it, which is no rejection.
+    const { drop } = await $.prompt.submit({ text, asUser: true })
+
+    return drop === undefined ? undefined : `the session dropped it: ${drop}`
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error)
+  }
+}
+
+// Gives the session what waits, in order, once it takes messages again. The
+// first starts a turn and the rest join it, as any message sent during a turn
+// does; a command waits for the turn to end.
+const release = async ($: EngineInterface): Promise<void> => {
+  if (isReleasing) {
+    return
+  }
+
+  isReleasing = true
+
+  try {
+    while (waiting.length > 0) {
+      if (turnId !== undefined) {
+        const command = waiting.findIndex(text => text.trim().startsWith('/'))
+        const joining = waiting.slice(0, command < 0 ? waiting.length : command)
+
+        if (joining.length > 0) {
+          waiting = waiting.slice(joining.length)
+          heldNotes.push(...joining)
+          await waitingChanged($)
+        }
+
+        return
+      }
+
+      const [text = ''] = waiting
+      const refusal = await enter($, text, await commandOf($, text))
+
+      if (refusal?.includes(STOPPED)) {
+        return
+      }
+
+      // Those of a turn that ended meanwhile may have gone before it.
+      const at = waiting.indexOf(text)
+      waiting = waiting.filter((_, index) => index !== at)
+      await waitingChanged($)
+
+      if (refusal !== undefined) {
+        notSent($, [text], 'submitting a waiting message')(refusal)
+      }
+    }
+  } finally {
+    isReleasing = false
+  }
+}
+
+const retryWaiting = async ($: EngineInterface): Promise<void> => {
+  if (isRetrying) {
+    return
+  }
+
+  isRetrying = true
+
+  try {
+    while (waiting.length > 0) {
+      await $.clock.sleep(RETRY_DELAY)
+
+      if (turnId === undefined) {
+        await release($)
+      }
+    }
+  } catch (error) {
+    report($, 'trying the waiting messages again')(error)
+  } finally {
+    isRetrying = false
+  }
+}
+
+// What waited for this session when it starts, or its mod is loaded afresh.
+const takeUpWaiting = async ($: EngineInterface): Promise<void> => {
+  await loadWaiting($, await $.session.id())
+
+  if (waiting.length > 0) {
+    void retryWaiting($)
+    await saveWaiting($)
+  }
+}
+
+// Has the bridge type the operator's message into the terminal, which is what
+// ends the stop. The message box is emptied for it: a stopped turn can leave
+// its prompt there. A dialog over the box would take the message as its answer.
+const askToType = async ($: EngineInterface, text: string, id: string): Promise<void> => {
+  const isFirst = asked.size === 0
+  asked.set(id, text)
+
+  const { text: draft } = await $.prompt.read()
+  const { isFilled } = await $.prompt.fill({ text: '', mode: 'replace' })
+
+  if (!isFilled) {
+    asked.delete(id)
+    notSent($, [text], 'emptying the message box')(
+      'the agent\'s terminal shows something else than its message box: finish that there, then send the message again',
+    )
+
+    return
+  }
+
+  if (isFirst) {
+    savedDraft = draft
+  }
+
+  post({ type: 'type_message', id, text })
+}
+
+// Puts back the draft once every message asked for is typed.
+const restoreDraft = async ($: EngineInterface): Promise<void> => {
+  const draft = savedDraft
+
+  if (asked.size > 0 || draft === '') {
+    return
+  }
+
+  savedDraft = ''
+
+  if ((await $.prompt.read()).text === '') {
+    await $.prompt.fill({ text: draft, mode: 'replace' })
+  }
+}
+
+// The messages a prompt stood for were refused. A stopped session's wait, but
+// one the operator wrote since goes in as typed; so does the operator's text
+// that opens with a slash, unless a turn runs.
+const refused = async (
+  $: EngineInterface,
+  texts: readonly string[],
+  what: string,
+  reason: string,
+  from: { id?: string; isOlder?: boolean },
+): Promise<void> => {
+  const [text] = texts
+
+  const isStopped = reason.includes(STOPPED)
+  const isTypable = isStopped || (reason.includes(SLASHED) && turnId === undefined)
+
+  if (from.id !== undefined && text !== undefined && isTypable) {
+    await askToType($, text, from.id)
+  } else if (!isStopped) {
+    notSent($, texts, what)(reason)
+  } else {
+    await hold($, texts, from.isOlder === true)
+  }
+}
+
+// A message of its own. Not awaited past what fixes its order: its turn may
+// start much later.
+const submit = async ($: EngineInterface, text: string, id: string | undefined): Promise<void> => {
+  // Behind those that wait: an agent's messages keep their order.
+  if (id === undefined && waiting.length > 0) {
+    await hold($, [text], false)
+    void release($).catch(report($, 'giving the session the waiting messages'))
+
+    return
+  }
+
+  const command = await commandOf($, text)
+  const what = command === undefined ? 'submitting a prompt' : `/${command.name}`
+
+  void enter($, text, command)
+    .then(reason => (reason === undefined ? undefined : refused($, [text], what, reason, { id })))
+    .catch(notSent($, [text], what))
 }
 
 // A row the next model request reads, without starting a turn.
@@ -778,7 +1047,12 @@ const appendRow = async ($: EngineInterface, text: string): Promise<void> => {
 // Notes the turn has not read become one prompt, read as the person's words.
 const submitNotes = ($: EngineInterface, notes: readonly string[]): void => {
   if (notes.length > 0) {
-    submitPrompt($, notes.join('\n\n'), notes, 'submitting a queued message')
+    const what = 'submitting a queued message'
+
+    // The stop came after them, the operator's too, so they wait.
+    void enter($, notes.join('\n\n'))
+      .then(reason => (reason === undefined ? undefined : refused($, notes, what, reason, { isOlder: true })))
+      .catch(notSent($, notes, what))
   }
 }
 
@@ -876,15 +1150,20 @@ const run = async ($: EngineInterface, command: Command): Promise<void> => {
   // runs a plugin's prompt only once the session is idle.
   const isPrompt = command.type === 'submit' && !command.text.trim().startsWith('/')
   const isNote = (command.type === 'queue' || isPrompt) && turnId !== undefined
+  // An agent's message never passes those that wait for the turn to end.
+  const isBehind = waiting.length > 0 && (command.type === 'queue' || isPrompt) && command.id === undefined
 
-  if (isNote) {
+  if (isNote && !isBehind) {
     heldNotes.push(command.text)
   } else if (command.type === 'submit' || command.type === 'queue') {
-    await submit($, command.text)
+    await submit($, command.text, command.id)
   } else if (command.type === 'append') {
     await appendRow($, command.text)
   } else if (command.type === 'compact') {
     await compact($, command.instructions)
+  } else if (command.type === 'typed') {
+    asked.delete(command.id)
+    await restoreDraft($)
   }
 }
 
@@ -903,6 +1182,16 @@ const startBridgePump = async ($: EngineInterface, url: string): Promise<void> =
   await nameBridge($, url)
 
   if (replacement) {
+    // The bridge asked to type these is gone, and with it its copy of them.
+    // With no turn since, they were not typed.
+    const untyped = [...asked.values()]
+    asked.clear()
+    await restoreDraft($)
+
+    if (untyped.length > 0) {
+      await hold($, untyped, false)
+    }
+
     // Reserve the seed's sequence before awaiting the engine. Events queued
     // while it reads history must follow that seed, not precede it.
     queue = []
@@ -1076,6 +1365,8 @@ export const register: Register = on => {
       return started
     }
 
+    await takeUpWaiting($).catch(report($, 'reading the waiting messages'))
+
     const described = await describe($, true)
     transitionRun += 1
 
@@ -1154,7 +1445,9 @@ export const register: Register = on => {
 
   on('turn.start', ($, e, next) => {
     turnId = e.turnId
+    asked.clear()
     post({ type: 'turn_start', turnId: e.turnId })
+    void release($).catch(report($, 'giving the turn the waiting messages'))
 
     return next(e)
   })
@@ -1177,6 +1470,7 @@ export const register: Register = on => {
     const unread = heldNotes
     heldNotes = []
     submitNotes($, unread)
+    void release($).catch(report($, 'giving the session the waiting messages'))
 
     void keepNote($).catch(report($, 'keeping the session\'s note'))
 

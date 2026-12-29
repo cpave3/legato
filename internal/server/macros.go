@@ -233,7 +233,7 @@ func (s *Server) macroStartHandler() http.HandlerFunc {
 				return
 			}
 		}
-		result, err := starter.Start(r.Context(), service.MacroStart{Name: req.Name, TaskID: taskID, PR: req.PR, Account: req.Account})
+		result, err := starter.Start(operatorContext(r), service.MacroStart{Name: req.Name, TaskID: taskID, PR: req.PR, Account: req.Account})
 		switch {
 		case errors.Is(err, service.ErrMacroNotFound), errors.Is(err, store.ErrNotFound):
 			s.writeError(w, http.StatusNotFound, err.Error())

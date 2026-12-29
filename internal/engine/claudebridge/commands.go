@@ -51,6 +51,8 @@ func (b *Bridge) sendOrFail(w http.ResponseWriter, command map[string]any, statu
 func (b *Bridge) handleMessage(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Content string `json:"content"`
+		// Operator says the operator wrote it (service.WithOperatorWords).
+		Operator bool `json:"operator"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<20)).Decode(&body); err != nil {
 		http.Error(w, "invalid JSON", http.StatusBadRequest)
@@ -60,7 +62,7 @@ func (b *Bridge) handleMessage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "content required", http.StatusBadRequest)
 		return
 	}
-	kind := "submit"
+	kind, id := "submit", ""
 	if r.URL.Query().Get("append") == "true" {
 		kind = "append"
 	} else {
@@ -70,9 +72,16 @@ func (b *Bridge) handleMessage(w http.ResponseWriter, r *http.Request) {
 		} else {
 			b.session.submittedAt = b.now()
 		}
+		if body.Operator && b.typeOperatorMessage != nil {
+			id = b.keepOperatorMessage(body.Content)
+		}
 		b.mu.Unlock()
 	}
-	if err := b.send(map[string]any{"type": kind, "text": body.Content}); err != nil {
+	command := map[string]any{"type": kind, "text": body.Content}
+	if id != "" {
+		command["id"] = id
+	}
+	if err := b.send(command); err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}

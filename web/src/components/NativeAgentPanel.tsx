@@ -312,7 +312,9 @@ export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, 
     agentId, baseUrl, send, busy, draft, setDraft, sync: { syncStateRef, replaceSyncState, workingUnconfirmedRef, failWith },
     enqueue, runOrQueueBang, scrollToBottomAfterRender,
   })
-  const queuedEntries: QueuedEntry[] = [...queue.entries, ...bang.entries]
+  const { heldMessages } = syncState
+  // A message of the operator's that is held is listed as held alone.
+  const queuedEntries: QueuedEntry[] = [...queue.entries.filter((entry) => !heldMessages.includes(entry.text)), ...bang.entries]
 
   const { compaction } = useNativeAgentFeed({
     agentId, agentKind, following, send, subscribe, sync, resync, refreshCatalog, restartInitialScroll, followLatest,
@@ -417,6 +419,7 @@ export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, 
         contextUsage={contextUsage}
         compaction={compaction}
         sendError={sendError}
+        heldMessages={heldMessages}
         queuedEntries={queuedEntries}
         draft={draft}
         setDraft={setDraft}

@@ -557,7 +557,7 @@ func workBuilding(f *WorkFacts, _ time.Time) *WorkState {
 func (f *WorkFacts) working() *WorkState {
 	for i := range f.Agents {
 		if agent := &f.Agents[i]; agent.running() {
-			return inWorkState(WorkBuilding, WorkRuleAgentRunning, "%s is %s", agent.name(), words(nameOr(agent.Activity, "idle")))
+			return inWorkState(WorkBuilding, WorkRuleAgentRunning, "%s", agent.does())
 		}
 	}
 	for _, status := range []string{"running", "waiting_agent", "waiting", "waiting_manual", "paused", "suspended"} {
@@ -773,6 +773,18 @@ func (agent *WorkAgentFact) name() string {
 		return "The agent"
 	}
 	return "The " + words(agent.Slot)
+}
+
+// does is what an agent does, in words; of one that was stopped with messages
+// waiting, what starts it again.
+func (agent *WorkAgentFact) does() string {
+	if !agent.running() {
+		return agent.name() + " is " + words(agent.Status)
+	}
+	if agent.Held > 0 {
+		return fmt.Sprintf("%s was stopped, with %s held: your next message will start it again", agent.name(), counted(agent.Held, "message"))
+	}
+	return agent.name() + " is " + words(nameOr(agent.Activity, "idle"))
 }
 
 func (run *WorkRunFact) name() string { return nameOr(run.Title, run.Workflow) }
