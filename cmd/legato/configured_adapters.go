@@ -65,6 +65,7 @@ func configuredAdapters(cfg *config.Config, legatoBin string) (service.AIToolAda
 	if configured, ok := cfg.Adapters[codex.Name()]; ok {
 		codex.SetLaunchArgs(configured.LaunchArgs)
 		codex.SetTiers(adapterTierLaunchArgs(configured))
+		codex.SetFlattenNamespaceTools(configured.FlattenNamespaceTools)
 	}
 	codex.SetNativeBridge(nativeBridgeEnabled(cfg, codex.Name()))
 	if cfg.Agents.MCP.Enabled {

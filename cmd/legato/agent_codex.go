@@ -201,41 +201,73 @@ func runAgentCodexContract(args []string) int {
 		return plain(err.Error())
 	}
 
+	// The provider adapter, when the session's environment names providers
+	// for it. Its overrides come after every other argument, so they win over
+	// the person's own launch args and tiers for the same key, and both the
+	// terminal and the app server carry them; a session on another provider
+	// never sends them a request.
+	codexArgs = append(codexArgs, launchCodexProvider(os.Getenv, self, taskID)...)
+
 	bridgeArgs := []string{"agent", "codex-bridge", taskID}
 	if executionID := strings.TrimSpace(parsed.Values["execution-id"]); executionID != "" {
 		bridgeArgs = append(bridgeArgs, "--execution-id", executionID)
 	}
 	bridgeArgs = append(append(bridgeArgs, "--"), codexServerArgs(codexArgs)...)
-	bridge := exec.Command(self, bridgeArgs...)
-	// The bridge outlives this process image (Codex replaces it) and must not
-	// take the terminal's signals or write to its screen.
-	bridge.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	logPath := codexbridge.StatePath(ipc.SocketDir(), taskID, ".log")
+	said, err := startSessionChild("bridge", self, bridgeArgs, logPath, codexBridgeReadyTimeout)
+	if err != nil {
+		return plain("its " + err.Error())
+	}
+
+	env := append(os.Environ(), codexRemoteTokenEnv+"="+said.Token)
+	terminalArgs, left := codexTerminalArgs(codexArgs)
+	if len(left) > 0 {
+		fmt.Fprintf(os.Stderr, "legato: Codex takes no permission overrides when it resumes on the bridge's app server, so these were left out: %s. The conversation keeps the permissions it was saved with.\n", strings.Join(left, ", "))
+	}
+	// From here the bridge's parent is Codex itself: it ends when Codex does.
+	return execReplacing(command, codexBin, append([]string{"codex"}, codexAttachArgs(said.URL, terminalArgs)...), env)
+}
+
+// sessionChildAnnouncement is the ready line a session's long-running child
+// prints on stdout: the bridge's WebSocket endpoint and token, the provider
+// adapter's URL.
+type sessionChildAnnouncement struct {
+	Type  string `json:"type"`
+	URL   string `json:"url"`
+	Token string `json:"token"`
+}
+
+// startSessionChild starts one of a session's long-running children — its
+// bridge, its provider adapter — in its own process group, with its
+// diagnostics in logPath, and waits timeout for its ready line. A child that
+// exits first, or says nothing in time, is killed and named in the error
+// with the log to read.
+func startSessionChild(name, self string, args []string, logPath string, timeout time.Duration) (sessionChildAnnouncement, error) {
+	child := exec.Command(self, args...)
+	// The child outlives this process image (Codex replaces it) and must not
+	// take the terminal's signals or write to its screen.
+	child.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := os.MkdirAll(filepath.Dir(logPath), 0o700); err == nil {
 		if logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600); err == nil {
-			bridge.Stderr = logFile
+			child.Stderr = logFile
+			// The child keeps its own copy of the descriptor once started.
 			defer logFile.Close()
 		}
 	}
-	announcements, err := bridge.StdoutPipe()
+	announcements, err := child.StdoutPipe()
 	if err != nil {
-		return plain(err.Error())
+		return sessionChildAnnouncement{}, err
 	}
-	if err := bridge.Start(); err != nil {
-		return plain(err.Error())
+	if err := child.Start(); err != nil {
+		return sessionChildAnnouncement{}, err
 	}
 
-	type announcement struct {
-		Type  string `json:"type"`
-		URL   string `json:"url"`
-		Token string `json:"token"`
-	}
-	ready := make(chan announcement, 1)
+	ready := make(chan sessionChildAnnouncement, 1)
 	go func() {
 		defer close(ready)
 		scanner := bufio.NewScanner(announcements)
 		for scanner.Scan() {
-			var said announcement
+			var said sessionChildAnnouncement
 			if json.Unmarshal(scanner.Bytes(), &said) == nil && said.Type == "ready" && said.URL != "" {
 				ready <- said
 				return
@@ -245,19 +277,13 @@ func runAgentCodexContract(args []string) int {
 	select {
 	case said, ok := <-ready:
 		if !ok {
-			_ = bridge.Process.Kill()
-			return plain("its bridge exited (see " + logPath + ")")
+			_ = child.Process.Kill()
+			return sessionChildAnnouncement{}, fmt.Errorf("%s exited before it was ready (see %s)", name, logPath)
 		}
-		env := append(os.Environ(), codexRemoteTokenEnv+"="+said.Token)
-		terminalArgs, left := codexTerminalArgs(codexArgs)
-		if len(left) > 0 {
-			fmt.Fprintf(os.Stderr, "legato: Codex takes no permission overrides when it resumes on the bridge's app server, so these were left out: %s. The conversation keeps the permissions it was saved with.\n", strings.Join(left, ", "))
-		}
-		// From here the bridge's parent is Codex itself: it ends when Codex does.
-		return execReplacing(command, codexBin, append([]string{"codex"}, codexAttachArgs(said.URL, terminalArgs)...), env)
-	case <-time.After(codexBridgeReadyTimeout):
-		_ = bridge.Process.Kill()
-		return plain("its bridge was not ready in time (see " + logPath + ")")
+		return said, nil
+	case <-time.After(timeout):
+		_ = child.Process.Kill()
+		return sessionChildAnnouncement{}, fmt.Errorf("%s was not ready in time (see %s)", name, logPath)
 	}
 }
 
