@@ -164,6 +164,8 @@ Legato also writes its log to a file in its data folder, `~/.local/share/legato/
 
 If Legato stops unexpectedly, check `crash.log` in the same folder. Go appends unhandled panics and fatal runtime errors there, including the stack trace. Each start adds a line with the process ID, version and time. The file survives restarts and does not rotate. Treat traces as private and check them for sensitive information before sharing. A power loss or a forced kill (SIGKILL) cannot leave a trace.
 
+Look in `legato.log` for `TUI stopping` or `serve stopping`. The line names the error, normal quit or signal. SIGHUP (for example, a terminal hang-up), SIGINT and SIGTERM request a graceful shutdown.
+
 ### Updates
 
 A release of Legato updates itself. Settings › System › Updates chooses how: **Ask** (the default) shows a bar and an Attention item with **Update and restart**; **Automatic** installs a new release once no agent is in the middle of a turn (after three hours, whatever they are doing); **Off** never looks. An update replaces `~/.local/bin/legato` (the old one is kept as `legato.prev`) and Legato exits with status 75, which this unit starts again. `KillMode=process` keeps tmux and the agents running across it. See [Releases and updates](/legato/running/updates/).

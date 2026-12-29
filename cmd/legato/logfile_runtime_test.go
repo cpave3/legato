@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -17,6 +18,8 @@ import (
 func TestRuntimeCrashReachesLogs(t *testing.T) {
 	if dir := os.Getenv("LEGATO_TEST_CRASH_DIR"); dir != "" {
 		defer startHostLog(&config.Config{DataDir: dir}, true)()
+		runtime.GC() // fd 2 must outlive the original os.Stderr wrapper
+		runtime.GC()
 		fmt.Fprintln(os.Stderr, "ordinary diagnostic")
 		go func() {
 			if os.Getenv("LEGATO_TEST_FATAL") == "true" {

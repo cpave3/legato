@@ -64,6 +64,9 @@ func startLogFile(cfg *config.Config, also io.Writer) (stop func()) {
 	}
 }
 
+// Keep the original *os.File alive so its finalizer cannot close fd 2.
+var runtimeStderr = os.Stderr
+
 // Go 1.26 prints "fatal error: ..." on fd 2 before entering the panic
 // path that also writes to SetCrashOutput. Put the file on fd 2 so it
 // gets the reason too, and mirror the traceback to the original stderr.
@@ -81,7 +84,7 @@ func mirrorCrashes(dir string) error {
 	if err != nil {
 		return err
 	}
-	if err := unix.Dup2(int(f.Fd()), 2); err != nil {
+	if err := unix.Dup2(int(f.Fd()), int(runtimeStderr.Fd())); err != nil {
 		_ = unix.Close(saved)
 		return err
 	}

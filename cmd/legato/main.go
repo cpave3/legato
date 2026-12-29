@@ -539,18 +539,20 @@ func runServeCmd(args []string) int {
 	}
 	port := servePort(parsed.Values["port"], cfg)
 	defer startHostLog(cfg, true)()
+	sigCh := hostSignals()
+	defer signal.Stop(sigCh)
 	// Before anything else: a session started from here on, or by another
 	// process reacting to this one's restart, loads this binary's hooks.
 	installAgentMods(cfg, legatoBinary())
 
 	db, err := openStore(cfg)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "database: %v\n", err)
+		hostFailure("serve", "database", err)
 		return 1
 	}
 	defer db.Close()
 	if err := checkReviewPresetAtStart(cfg, log.Printf); err != nil {
-		fmt.Fprintf(os.Stderr, "config: %v\n", err)
+		hostFailure("serve", "config", err)
 		return 1
 	}
 	// While serve runs, an upgrade waits for it to exit (upgrade_restart.go).
@@ -560,14 +562,14 @@ func runServeCmd(args []string) int {
 	// them refuses every handoff.
 	firstStart, err := setup.SeedColumnsIfEmpty(context.Background(), &setup.StoreAdapter{S: db}, cfg.Board.Columns)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "columns: %v\n", err)
+		hostFailure("serve", "columns", err)
 		return 1
 	} else if firstStart {
 		log.Printf("serve: the board had no columns; seeded %d", len(cfg.Board.Columns))
 	}
 	workspaceDefaults, err := service.SeedAndResolveWorkspaceDefaults(context.Background(), db, cfg)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "workspaces: %v\n", err)
+		hostFailure("serve", "workspaces", err)
 		return 1
 	}
 
@@ -869,18 +871,6 @@ func runServeCmd(args []string) int {
 		defer ipcSrv.Close()
 	}
 
-	// Handle SIGINT/SIGTERM with a bounded graceful HTTP shutdown.
-	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-	defer signal.Stop(sigCh)
-	go func() {
-		<-sigCh
-		fmt.Println("\nShutting down...")
-		if err := stopWithTimeout(applicationShutdownTimeout, srv.Stop); err != nil {
-			fmt.Fprintf(os.Stderr, "server shutdown: %v\n", err)
-		}
-	}()
-
 	if swarmSvc != nil {
 		swarmStop := swarmSvc.StartEventLoop(context.Background())
 		defer swarmStop()
@@ -921,8 +911,7 @@ func runServeCmd(args []string) int {
 		headlessWelcome(os.Stdout, report, pairing.Open, address)
 	}
 	defer announceWebServer(cfg, port)()
-	if err := srv.Start(); err != nil && err.Error() != "http: Server closed" {
-		fmt.Fprintf(os.Stderr, "server: %v\n", err)
+	if err := runHTTPServer(sigCh, srv.Start, srv.Stop); err != nil {
 		return 1
 	}
 	if restartRequested.Load() {
@@ -946,7 +935,7 @@ func runTUI() int {
 
 	db, err := openStore(cfg)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "database: %v\n", err)
+		hostFailure("TUI", "database", err)
 		return 1
 	}
 	defer db.Close()
@@ -957,7 +946,7 @@ func runTUI() int {
 	// First-run setup: seed columns if none exist
 	mappings, err := db.ListColumnMappings(context.Background())
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "checking columns: %v\n", err)
+		hostFailure("TUI", "checking columns", err)
 		return 1
 	}
 	// pairOnStart: setup was asked to pair a phone, which happens once the
@@ -978,7 +967,7 @@ func runTUI() int {
 		// database.
 		cfg, err = config.Load()
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "config reload: %v\n", err)
+			hostFailure("TUI", "config reload", err)
 			return 1
 		}
 		if err := service.ApplySettings(context.Background(), db, cfg, settingSecrets(cfg, db)); err != nil {
@@ -987,12 +976,12 @@ func runTUI() int {
 	}
 
 	if err := checkReviewPresetAtStart(cfg, log.Printf); err != nil {
-		fmt.Fprintf(os.Stderr, "config: %v\n", err)
+		hostFailure("TUI", "config", err)
 		return 1
 	}
 	workspaceDefaults, err := service.SeedAndResolveWorkspaceDefaults(context.Background(), db, cfg)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "workspaces: %v\n", err)
+		hostFailure("TUI", "workspaces", err)
 		return 1
 	}
 
@@ -1524,6 +1513,8 @@ func runTUI() int {
 		}
 	}
 
+	sigCh := hostSignals()
+	defer signal.Stop(sigCh)
 	p := tea.NewProgram(app, tea.WithAltScreen(), tea.WithoutSignalHandler())
 	programDone := make(chan struct{})
 	go func() {
@@ -1533,9 +1524,10 @@ func runTUI() int {
 		case <-programDone:
 		}
 	}()
-	err = runProgram(p, nil)
+	err = runProgram(p, sigCh)
 	close(programDone)
 	if legatoUpdated.Load() {
+		log.Print("TUI quit for database upgrade")
 		// The alt screen is gone: say it again where the operator sees it.
 		fmt.Println(tui.LegatoUpdatedNotice)
 	}
@@ -1551,6 +1543,7 @@ func runTUI() int {
 	stopIntegrations()
 	if webSrv != nil {
 		if err := stopWithTimeout(applicationShutdownTimeout, webSrv.Stop); err != nil {
+			log.Printf("web server shutdown: %v", err)
 			fmt.Fprintf(os.Stderr, "web server shutdown: %v\n", err)
 		}
 	}
