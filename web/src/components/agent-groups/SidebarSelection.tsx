@@ -1,4 +1,4 @@
-import { createContext, useEffect, useRef, useState } from "react"
+import { createContext, useEffect, useMemo, useRef, useState } from "react"
 import { FolderInput } from "lucide-react"
 import type { AgentInfo } from "../../lib/agentWire"
 import type { AgentMenuHandler } from "../../lib/agentRows"
@@ -42,7 +42,9 @@ export function useSidebarSelection(agents: AgentInfo[], bulk?: BulkMove, single
     else next.add(id)
     setIds(next)
   }
-  const selected = ids.size && bulk ? bulk.listOrder(agents).filter((agent) => ids.has(agent.task_id)) : []
+  const selected = useMemo(() => ids.size && bulk
+    ? bulk.listOrder(agents).filter((agent) => ids.has(agent.task_id))
+    : [], [agents, bulk, ids])
   // A row hidden by a fold, a filter or a live update leaves the selection.
   useEffect(() => {
     if (selected.length !== ids.size) setIds(new Set(selected.map((agent) => agent.task_id)))

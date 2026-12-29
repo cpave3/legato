@@ -74,6 +74,7 @@ function agentTitle(agent: AgentInfo): string {
 }
 
 interface AgentSelectProps {
+  onMoveToGroup?: (agent: AgentInfo) => void
   agents: AgentInfo[]
   selectedId: string | null
   onSelect: (taskId: string) => void
@@ -567,7 +568,7 @@ function usePickerOpen(treeRef: RefObject<HTMLDivElement | null>, selectedItem: 
   return { open, setOpen, openList, active: active ?? selectedItem, setActive }
 }
 
-export function AgentSelect({ agents: all, selectedId, onSelect, reeve, grouping, stageFilter = null, onStageFilter }: AgentSelectProps) {
+export function AgentSelect({ agents: all, selectedId, onSelect, onMoveToGroup, reeve, grouping, stageFilter = null, onStageFilter }: AgentSelectProps) {
   // The Reeve leads the list; with its own entry it is not listed again. It
   // has no stage, so a filter leaves it out.
   const others = all.filter((a) => !a.reeve)
@@ -618,7 +619,21 @@ export function AgentSelect({ agents: all, selectedId, onSelect, reeve, grouping
         <div role="group" aria-label="Running agents" className="absolute inset-x-2 top-[calc(100%-4px)] z-50 max-h-[60vh] overflow-y-auto rounded-lg border border-lw-line-strong bg-lw-surface font-lw shadow-xl">
           <ListHead {...list} reeve={reeve} onClose={close} />
           {empty && <EmptyList filter={filter} onStageFilter={onStageFilter} />}
-          <div ref={treeRef} role="tree" aria-label="Agents" onKeyDown={onTreeKey}>
+          <div
+            ref={treeRef}
+            role="tree"
+            aria-label="Agents"
+            onKeyDown={onTreeKey}
+            onContextMenu={(event) => {
+              if (!onMoveToGroup || !(event.target instanceof Element)) return
+              const id = event.target.closest<HTMLElement>("[data-open]")?.dataset.open
+              const agent = agents.find((item) => item.task_id === id)
+              if (!agent) return
+              event.preventDefault()
+              closeToTrigger()
+              onMoveToGroup(agent)
+            }}
+          >
             {grouping?.mode === "group"
               ? <GroupedAgents {...tree} grouping={grouping} />
               : <SectionedAgents {...tree} reeveAgent={reeveAgent} />}

@@ -208,6 +208,7 @@ export function AgentsPage() {
     <div className="flex h-full flex-col overflow-hidden md:flex-row">
       {isMobile ? (
         <AgentPickerBar
+          onMoveToGroup={agentGroups.openMove}
           agents={runningAgents}
           selectedId={selectedId}
           onSelect={handleSelect}

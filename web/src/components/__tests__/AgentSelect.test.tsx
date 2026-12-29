@@ -15,6 +15,17 @@ const errorAgent = {
 describe("AgentSelect", () => {
   afterEach(cleanup)
 
+  it("opens the group action for a long-pressed agent without selecting it", () => {
+    const move = vi.fn()
+    const select = vi.fn()
+    render(<AgentSelect agents={[errorAgent]} selectedId={null} onSelect={select} onMoveToGroup={move} />)
+    fireEvent.click(screen.getByRole("button", { name: "Choose an agent" }))
+    fireEvent.contextMenu(screen.getByRole("treeitem", { name: /Broken agent/ }))
+    expect(move).toHaveBeenCalledWith(errorAgent)
+    expect(select).not.toHaveBeenCalled()
+    expect(screen.queryByRole("tree")).toBeNull()
+  })
+
   it("renders an error dot and label", () => {
     render(<AgentSelect agents={[errorAgent]} selectedId="task-error" onSelect={() => {}} />)
     expect(screen.getByTitle("Error").className).toContain("bg-lw-error")
