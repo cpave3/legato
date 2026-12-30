@@ -375,15 +375,6 @@ func voicePause(v any) error {
 	return nil
 }
 
-func positiveDuration(v any) error {
-	if s := v.(string); s != "" {
-		if d, _ := time.ParseDuration(s); d <= 0 {
-			return errors.New("must be longer than 0s")
-		}
-	}
-	return nil
-}
-
 func notNegativeDuration(v any) error {
 	if s := v.(string); s != "" {
 		if d, _ := time.ParseDuration(s); d < 0 {
