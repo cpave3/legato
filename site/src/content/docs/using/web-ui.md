@@ -21,7 +21,9 @@ While Legato is not fully set up, a **Setup n/N** chip at the top right counts w
 
 An empty page offers the next step. An empty board offers **New card**. With no agents, the Agents page offers **Start an agent**. With no workflows, the Workflows page links to how to write one. When nothing waits but setup is not finished, the list of every Attention item says so and opens the setup checklist, so a quiet list is not mistaken for all clear.
 
-On a phone, a tab bar along the bottom holds **Mission**, **Board**, **Agents**, **Review** and **More**. The bell on Mission opens the rail's list as a sheet: the same entries and actions, with focus mode for agents' questions and **Close**; its foot links to the list of every Attention item. A link to an approval, or a notification, opens the sheet on it. The sheet also opens by itself when something waits, and once you close it, it stays closed for a while; see [the rail](/legato/using/attention/#the-rail). **More** opens the other pages, the server in use, and a few settings. While a sheet is open the tab bar still works: a tab goes to its page, and a tap on the dimmed page above the sheet closes it. The short messages that confirm an action at the corner of a wider screen do not show on a phone.
+On a phone, the bottom bar holds **Mission**, **Board**, **Agents**, **Review** and **More**. The number on **More** shows how many items wait in [Attention](/legato/using/attention/#the-rail). Tap **More › Attention** from any page to see them. The sheet opens only when you ask. The bell on Mission opens it too, and tapping an approval link or notification takes you straight to that request.
+
+Tap **Close** or the dimmed area above the sheet to return to your page. You can still use the tabs while the sheet is open. **More** also holds the other pages, the server in use and a few settings. The short messages that confirm an action in the corner of a wider screen do not show on a phone.
 
 | Page | What it is for |
 | --- | --- |

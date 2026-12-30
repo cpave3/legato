@@ -2,10 +2,8 @@ import { expect, test, type Page } from "@playwright/test"
 import { settingsSections } from "../src/lib/settingsCatalog"
 import { scratchState, webOrigin } from "./scratch"
 
-// The phone's tab bar on Settings (LEG-789). The scratch Legato has designs
-// that wait for a verdict, so on a phone the Attention sheet opens by itself
-// on every page but Mission Control, as it did for the operator on Settings.
-// The sheet stops above the tab bar, and a tap on a tab must still go there.
+// The scratch server has designs waiting. Only an explicit request should
+// open Attention, and the tabs must stay reachable while it is open.
 
 const phones = [
   { name: "iPhone", width: 390, height: 844 },
@@ -21,11 +19,7 @@ const tabs = [
 
 async function signIn(page: Page) {
   const { token } = scratchState()
-  // Every load starts with no snooze, so the sheet opens again.
-  await page.addInitScript(value => {
-    localStorage.setItem("legato:token:local", value)
-    for (const key of Object.keys(localStorage)) if (key.startsWith("legato:rail-snooze:")) localStorage.removeItem(key)
-  }, token)
+  await page.addInitScript(value => localStorage.setItem("legato:token:local", value), token)
 }
 
 const tabBar = (page: Page) => page.getByRole("navigation", { name: "Primary navigation" })
@@ -41,6 +35,10 @@ async function tap(page: Page, name: RegExp) {
 async function openWithSheet(page: Page, path: string) {
   await page.goto(`${webOrigin}${path}`)
   await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible()
+  await expect(tabBar(page).getByRole("button", { name: /^More, Attention: [1-9]/ })).toBeVisible()
+  await expect(attention(page)).toBeHidden()
+  await tap(page, /^More/)
+  await page.getByRole("button", { name: /^Attention: / }).click()
   await expect(attention(page)).toBeVisible()
 }
 
@@ -49,6 +47,27 @@ for (const phone of phones) {
     test.beforeEach(async ({ page }) => {
       await signIn(page)
       await page.setViewportSize({ width: phone.width, height: phone.height })
+    })
+
+    test("More opens Attention in place and regains focus after dismissal", async ({ page }) => {
+      const path = "/settings#connections"
+      await openWithSheet(page, path)
+      const more = tabBar(page).getByRole("button", { name: /^More/ })
+      const menu = page.getByRole("dialog", { name: "More" })
+      await expect(menu).toHaveCount(0)
+      await expect(attention(page).locator(":focus")).toHaveCount(1)
+      await expect(page).toHaveURL(webOrigin + path)
+      await page.keyboard.press("Escape")
+      await expect(more).toBeFocused()
+
+      await page.keyboard.press("Enter")
+      await page.keyboard.press("Tab")
+      await expect(menu.getByRole("button", { name: /^Attention: / })).toBeFocused()
+      await page.keyboard.press("Enter")
+      await expect(menu).toHaveCount(0)
+      await attention(page).getByRole("button", { name: "Close" }).click()
+      await expect(more).toBeFocused()
+      await expect(page).toHaveURL(webOrigin + path)
     })
 
     test("every tab takes a tap from Settings while the Attention sheet is open", async ({ page }) => {
@@ -94,8 +113,6 @@ for (const phone of phones) {
 
     test("More opens on top of a workflow node's sheet", async ({ page }) => {
       await page.goto(`${webOrigin}/workflows/review-loop`)
-      await expect(attention(page)).toBeVisible()
-      await page.mouse.click(phone.width / 2, 40)
       await expect(attention(page)).toBeHidden()
       await page.getByRole("button", { name: /^Step: / }).first().click()
       const node = page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "Close" }) })

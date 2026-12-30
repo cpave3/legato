@@ -28,6 +28,35 @@ func newSettingsFixture(t *testing.T, file string) (*SettingsService, *store.Sto
 	return NewSettingsService(db, nil), db
 }
 
+func TestRetiredRailSnoozeDoesNotPreventStartup(t *testing.T) {
+	ctx := context.Background()
+	const key = "web.rail.snooze"
+	for _, source := range []string{"config.yaml", "database"} {
+		t.Run(source, func(t *testing.T) {
+			file := "web:\n  rail:\n    plans: false\n"
+			if source == "config.yaml" {
+				file += "    snooze: 45m\n"
+			}
+			settings, db := newSettingsFixture(t, file)
+			if source == "database" {
+				if err := db.SetSetting(ctx, key, json.RawMessage(`"45m"`), "web"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cfg, err := settings.Effective(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.Web.Rail.Shows("plans") {
+				t.Fatal("lost the plans filter alongside the retired snooze")
+			}
+			if _, err := settings.Get(ctx, key); !errors.Is(err, config.ErrUnknownSetting) {
+				t.Fatalf("retired setting is still offered: %v", err)
+			}
+		})
+	}
+}
+
 func TestASettingSetHereAppliesAndSaysSo(t *testing.T) {
 	settings, db := newSettingsFixture(t, "")
 	ctx := context.Background()
