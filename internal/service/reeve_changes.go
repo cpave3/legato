@@ -491,7 +491,8 @@ func (c *ChangeSetService) propose(ctx context.Context, taskID, reason string, c
 		Title: title, Summary: changeSetSummary(details), Details: details,
 		Signed: details.Level == LevelSigned || details.Level == LevelVerified, Verified: details.Level == LevelVerified,
 		Options: options,
-		// An auto set is decided as it is made: nobody is told to decide it.
+		// An auto set is decided as it is made: nobody is told to decide it,
+		// nor is it announced, or Attention could list it as waiting.
 		Quiet: auto,
 	})
 	if err != nil {
@@ -510,6 +511,7 @@ func (c *ChangeSetService) propose(ctx context.Context, taskID, reason string, c
 		}
 		_ = c.opts.Store.SetReeveChangeSetWaiting(context.Background(), details.ID, false)
 		if _, err := c.opts.Approvals.Decide(ctx, approval.ID, ApprovalDecision{Decision: ApprovalAllow, Option: "allow", By: autoBy(details.Calls)}); err != nil {
+			c.opts.Approvals.announceWaiting(ctx, approval.ID)
 			c.hold(details.ID, false)
 			return out, err
 		}
