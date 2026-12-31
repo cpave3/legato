@@ -638,6 +638,10 @@ func (b *Bridge) handleRecord(typ string, raw json.RawMessage) {
 				fin["tokensAfter"] = ev.Result.EstimatedTokensAfter
 				tok := ev.Result.EstimatedTokensAfter
 				out = append(out, b.session.applyUsage(&tok, b.session.context.window)...)
+			} else {
+				// Pi compacted without reporting a size after it: the old
+				// fill says nothing about the compacted context.
+				out = append(out, b.session.applyUsage(nil, b.session.context.window)...)
 			}
 			out = append(out, fin)
 		} else {
@@ -790,17 +794,22 @@ func (b *Bridge) finishSettled(aborted bool) {
 		out = append(out, nativeEvent{"type": "error", "error": failure})
 	}
 	out = append(out, nativeEvent{"type": "run_finished", "reason": reason})
-	b.publish(toolclock.Follow(b.tools, out, b.now()))
-	b.reportActivity()
 	held := b.session.held
 	b.session.held = nil
+	b.mu.Unlock()
+	// Refresh context usage from session stats before announcing the
+	// turn's end: the final stats may catch up a fill the stream's last
+	// usage events missed, and a usage_updated after run_finished would
+	// arrive too late for a client that settles on it.
+	b.refreshStats()
+	b.mu.Lock()
+	b.publish(toolclock.Follow(b.tools, out, b.now()))
+	b.reportActivity()
 	b.mu.Unlock()
 
 	for _, p := range expired {
 		_ = b.conn.writeJSON(p.cancelPayload())
 	}
-	// Refresh context usage from session stats after the turn settles.
-	b.refreshStats()
 
 	if reason != "stop" && b.opts.OnTurnEnded != nil {
 		ended := "failed"
