@@ -55,7 +55,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | See which reviewer or agent wins for a repository, and why | `GET /api/config/explain?key=review_passes.reviewer&repo=owner/name` |  |
 | List the workers this Legato hands tasks to | `GET /api/settings/workers` |  |
 | Read what a worker's review passes can do | `GET /api/settings/workers/<instance_id>/review-passes` |  |
-| Hand a task to a worker, with its review passes | `POST /api/tasks/<id>/handoff` | `{"worker": "<instance_id>", "purpose": "make-change", "kind": "new-branch", "branch": "…", "repo": "owner/name", "agent_kind": "claude-code", "review": {"enabled": true, "agent": "codex", "model": "…", "tier": "…", "skill": "…", "max_passes": 3, "preset": "…"}, "workflow": "…", "hooks_off": ["…"]}` |
+| Hand a task to a worker, with its review passes | `POST /api/tasks/<id>/handoff` | `{"worker": "<instance_id>", "purpose": "make-change", "kind": "new-branch", "branch": "…", "repo": "owner/name", "agent_kind": "claude-code", "model": "…", "review": {"enabled": true, "agent": "codex", "model": "…", "tier": "…", "skill": "…", "max_passes": 3, "preset": "…"}, "workflow": "…", "hooks_off": ["…"]}` |
 
 ## Handing a task to a worker
 
@@ -85,7 +85,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/tasks/{id}/designs` | read | List a task's designs |  |
 | `GET` | `/api/tasks/{id}/stacks` | read | List a task's branch stacks |  |
 | `GET` | `/api/tasks/{id}/stacks/{clone}/document` | read | Read a branch stack's import file |  |
-| `POST` | `/api/tasks/{id}/agent` | change | Start, resume or message a task's agent | `{"agent_kind": "claude-code", "tier": "…", "prompt": "…", "working_dir": "…", "repo": "owner/name", "resources": ["…"], "hooks_off": ["…"]}` |
+| `POST` | `/api/tasks/{id}/agent` | change | Start, resume or message a task's agent | `{"agent_kind": "claude-code", "model": "…", "tier": "…", "prompt": "…", "working_dir": "…", "repo": "owner/name", "resources": ["…"], "hooks_off": ["…"]}` |
 | `POST` | `/api/tasks/{id}/macro` | change | Start a macro on a task: its agent starts or is messaged | `{"name": "Review", "pr": {"repo": "owner/name", "pr_number": 12, "url": "…"}}` |
 | `POST` | `/api/tasks/{id}/worktree` | change | Create a worktree for a task |  |
 | `GET` | `/api/tasks/{id}/artifacts` | read | List a task's artifacts |  |
@@ -98,7 +98,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/tasks/{id}` | read | Read a task |  |
 | `PATCH` | `/api/tasks/{id}` | change | Edit or move a task | `{"title": "…", "description": "…", "column": "Done", "before": "LEG-12", "workspace_id": 1}` |
 | `DELETE` | `/api/tasks/{id}` | risky | Delete a task |  |
-| `POST` | `/api/tasks/{id}/handoff` | change | Hand a task to a worker | `{"worker": "<instance_id>", "purpose": "make-change", "kind": "new-branch", "branch": "…", "repo": "owner/name", "agent_kind": "claude-code", "review": {"enabled": true, "agent": "codex", "model": "…", "tier": "…", "skill": "…", "max_passes": 3, "preset": "…"}, "workflow": "…", "hooks_off": ["…"]}` |
+| `POST` | `/api/tasks/{id}/handoff` | change | Hand a task to a worker | `{"worker": "<instance_id>", "purpose": "make-change", "kind": "new-branch", "branch": "…", "repo": "owner/name", "agent_kind": "claude-code", "model": "…", "review": {"enabled": true, "agent": "codex", "model": "…", "tier": "…", "skill": "…", "max_passes": 3, "preset": "…"}, "workflow": "…", "hooks_off": ["…"]}` |
 | `POST` | `/api/tasks/{id}/return` | change | Return a finished task from its worker |  |
 | `POST` | `/api/tasks/{id}/recall` | risky | Recall a task from its worker, stopping its agents |  |
 | `POST` | `/api/tasks/{id}/take-back` | risky | Take a task back without its results |  |
@@ -109,7 +109,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | Method | Route | Class | What it does | Body |
 | --- | --- | --- | --- | --- |
 | `GET` | `/api/agents` | read | List the agents |  |
-| `POST` | `/api/agents/spawn` | change | Start an agent | `{"title": "…", "agent_kind": "claude-code", "tier": "…", "working_dir": "…", "prompt": "…", "hooks_off": ["…"]}` |
+| `POST` | `/api/agents/spawn` | change | Start an agent | `{"title": "…", "agent_kind": "claude-code", "model": "…", "tier": "…", "working_dir": "…", "prompt": "…", "hooks_off": ["…"]}` |
 | `POST` | `/api/agents/kill` | risky | Stop an agent | `{"task_id": "<id>"}` |
 | `PATCH` | `/api/agents/{task_id}/notify` | change | Turn an agent's notifications on or off | `{"enabled": true}` |
 | `PUT` | `/api/agents/{task_id}/group` | change | Put an agent's task in a group, or take it out | `{"group": "…"}` |

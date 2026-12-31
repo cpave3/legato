@@ -263,7 +263,7 @@ Settings for each agent tool, keyed by its name: `claude-code`, `codex`, `chimer
 | `adapters.<tool>.modes` | map of strings | none | Chimera only. Maps a swarm role (`conductor`, `worker`, or a role of your own) to a Chimera mode, passed as `--mode`. A role with no entry of its own takes the `worker` entry. Legato ships no modes. |
 | `adapters.<tool>.native_bridge` | bool | `true` | Claude Code, Codex and Chimera. Connects each session to Legato beyond its terminal, so Legato can message it, interrupt it and answer its permission requests directly, and the web UI can show its conversation. `false` keeps Claude Code and Codex in tmux; Chimera uses legacy hooks and endpoint discovery instead of its mod. |
 | `adapters.<tool>.command` | string | the tool on `PATH`, else `~/.local/bin/<tool>` | Antigravity and Pi only. The `agy` or `pi` executable to start, when it is elsewhere. See [Antigravity](/legato/agent-tools/antigravity/#set-up) and [Pi](/legato/agent-tools/pi/#set-up). |
-| `adapters.<tool>.models` | list of strings | none | Claude Code only. Model IDs the web UI offers for a session, beside the model it runs. Write full IDs, such as `claude-sonnet-5-5`, not aliases. |
+| `adapters.<tool>.models` | list of strings | none | Model IDs offered ahead of launch for `<tool>` (and in the web UI's in-session selector for Claude Code). For Claude Code's in-session selector, write full IDs such as `claude-sonnet-5-5`, not aliases. |
 
 Tier names are yours to choose. A swarm plan that names a tier its tool does not have is refused.
 

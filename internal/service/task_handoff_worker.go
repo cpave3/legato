@@ -247,6 +247,16 @@ func (s *HandoffWorkerService) Accept(ctx context.Context, main HandoffMain, cal
 	if err != nil {
 		return HandoffAccepted{}, false, err
 	}
+	model := strings.TrimSpace(call.Model)
+	if model != "" {
+		// An explicit launch model takes precedence over the worker's usage-profile tier.
+		defaults.Tier = ""
+		if capAdapter, ok := s.opts.Agents.AdapterFor(agentKind).(ModelCapabilityAdapter); ok {
+			if _, err := capAdapter.ResolveLaunchModel(ctx, LaunchModelRequest{Model: model}); err != nil {
+				return HandoffAccepted{}, false, handoffErr("invalid_model", "%v", err)
+			}
+		}
+	}
 	account, err := s.handoffAccount(ctx, agentKind, defaults.Account)
 	if err != nil {
 		return HandoffAccepted{}, false, err
@@ -299,7 +309,7 @@ func (s *HandoffWorkerService) Accept(ctx context.Context, main HandoffMain, cal
 		notes = append(notes, store.TaskNote{ID: workflowID("tn-"), TaskID: task.ID, Body: n.Body, Source: NoteSourceMain, RemoteID: n.ID})
 	}
 	record := store.Handoff{MainInstanceID: main.InstanceID, HandoffID: call.HandoffID, MainName: main.Name, MainTaskID: call.MainTaskID,
-		TaskID: task.ID, Purpose: call.Purpose, Kind: call.Kind, Repo: call.Repo, Branch: call.Branch, Base: call.Base, AgentKind: agentKind, AgentTier: defaults.Tier,
+		TaskID: task.ID, Purpose: call.Purpose, Kind: call.Kind, Repo: call.Repo, Branch: call.Branch, Base: call.Base, AgentKind: agentKind, AgentTier: defaults.Tier, AgentModel: model,
 		State: store.HandoffPending, RequestHash: hash, CreatedAt: now, UpdatedAt: now, Workflow: workflow, HooksOff: hooksOffJSON(call.HooksOff)}
 	if review != nil {
 		// Kept with the handoff: a loop that fails to open now opens with it
@@ -545,7 +555,7 @@ func (s *HandoffWorkerService) launchOptions(ctx context.Context, h *store.Hando
 	if s.opts.PullRequests != nil && h.Purpose == HandoffMakeChange {
 		in.PullRequests = s.opts.PullRequests.PullRequestMode(ctx, h.Repo)
 	}
-	opts := AgentSpawnOptions{AgentKind: h.AgentKind, Tier: h.AgentTier, Repo: h.Repo, Branch: h.Branch, Assignment: HandoffBrief(in), Unattended: true,
+	opts := AgentSpawnOptions{AgentKind: h.AgentKind, Tier: h.AgentTier, Model: h.AgentModel, Repo: h.Repo, Branch: h.Branch, Assignment: HandoffBrief(in), Unattended: true,
 		Branches: handoffSessionBranches(h), PushedBranch: h.Kind == HandoffPushedBranch, Holder: h.MainTaskID, HandoffPurpose: h.Purpose}
 	if failure := withAcceptedAccount(h, &opts); failure != "" {
 		return AgentSpawnOptions{}, failure

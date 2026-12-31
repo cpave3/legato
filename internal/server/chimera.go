@@ -589,6 +589,15 @@ func (s *Server) chimeraModelsHandler() http.HandlerFunc {
 			http.Error(w, "chimera: "+err.Error(), http.StatusBadGateway)
 			return
 		}
+		if recorder, ok := s.agents.(service.ObservedModelRecorder); ok && len(models) > 0 {
+			if session, err := s.agents.GetAgentSession(r.Context(), taskID); err == nil && session != nil && session.AgentKind != "" {
+				refs := make([]service.ObservedModelRef, 0, len(models))
+				for _, m := range models {
+					refs = append(refs, service.ObservedModelRef{Ref: m.Ref, IsDefault: m.IsDefault})
+				}
+				recorder.RecordObservedAdapterModels(r.Context(), session.AgentKind, refs)
+			}
+		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(models)
 	}

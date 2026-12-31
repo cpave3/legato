@@ -569,6 +569,11 @@ type agentService struct {
 
 	conflictsMu   sync.Mutex
 	lastConflicts []AgentSpawnConflict
+
+	modelCacheMu         sync.Mutex
+	modelCacheRefreshing map[string]bool
+	modelCacheNow        func() time.Time
+	modelCacheTTL        time.Duration
 }
 
 // LastSpawnConflicts returns a copy of the scope-overlap warnings collected
@@ -1289,6 +1294,14 @@ func (a *agentService) SpawnWorkflowAgent(ctx context.Context, taskID string, op
 }
 
 func (a *agentService) SpawnEphemeralAgent(ctx context.Context, title string, width, height int, opts ...AgentSpawnOptions) error {
+	var opt AgentSpawnOptions
+	if len(opts) > 0 {
+		opt = opts[0]
+	}
+	opt.Ephemeral = true
+	if err := a.ValidateLaunchModel(ctx, "", opt); err != nil {
+		return err
+	}
 	taskID, err := a.CreateEphemeralTask(ctx, title)
 	if err != nil {
 		return err
@@ -1296,11 +1309,6 @@ func (a *agentService) SpawnEphemeralAgent(ctx context.Context, title string, wi
 	if report := spawnReportFrom(ctx); report != nil {
 		report.TaskID = taskID
 	}
-	var opt AgentSpawnOptions
-	if len(opts) > 0 {
-		opt = opts[0]
-	}
-	opt.Ephemeral = true
 	return a.SpawnAgent(ctx, taskID, width, height, opt)
 }
 

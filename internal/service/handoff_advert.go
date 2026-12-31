@@ -43,12 +43,15 @@ const (
 	// HandoffFeatureManagedHooks: a handoff may turn the worker's managed
 	// hooks off for its agent (hooks_off), and the advert lists them.
 	HandoffFeatureManagedHooks = "managed_hooks"
+	// HandoffFeatureModel: a handoff may choose an explicit launch model for
+	// its agent (model), and the advert lists each agent's model capabilities.
+	HandoffFeatureModel = "model"
 )
 
 // HandoffFeatures are the handoff features this build supports.
 func HandoffFeatures() []string {
 	return []string{
-		HandoffFeatureAccount, HandoffFeatureBase, HandoffFeatureCapabilities, HandoffFeatureDrop, HandoffFeatureEvents, HandoffFeatureManagedHooks, HandoffFeaturePushedBranch,
+		HandoffFeatureAccount, HandoffFeatureBase, HandoffFeatureCapabilities, HandoffFeatureDrop, HandoffFeatureEvents, HandoffFeatureManagedHooks, HandoffFeatureModel, HandoffFeaturePushedBranch,
 		HandoffFeatureReturn, HandoffFeatureReviewOverride, HandoffFeatureReviewPreset, HandoffFeatureTicket, HandoffFeatureWorkflow,
 	}
 }
@@ -147,13 +150,14 @@ const (
 )
 
 // HandoffAdvertAgent is one agent tool a worker knows: whether its command
-// is installed on the host, its tiers, and whether it can run with its
-// permission prompts off, which a handed-off agent needs.
+// is installed on the host, its tiers, whether it can run with its
+// permission prompts off, and its launch-time model capabilities.
 type HandoffAdvertAgent struct {
-	Name       string   `json:"name"`
-	Installed  bool     `json:"installed"`
-	Tiers      []string `json:"tiers"`
-	PromptsOff bool     `json:"prompts_off"`
+	Name       string                    `json:"name"`
+	Installed  bool                      `json:"installed"`
+	Tiers      []string                  `json:"tiers"`
+	PromptsOff bool                      `json:"prompts_off"`
+	Models     *AdapterModelCapabilities `json:"models,omitempty"`
 }
 
 // CanClone says whether the worker's GitHub credentials list a repository:
@@ -237,9 +241,14 @@ func (s *HandoffWorkerService) Advert(ctx context.Context) HandoffAdvert {
 		}
 		for _, name := range names {
 			agent := HandoffAdvertAgent{Name: name, Installed: src.Installed == nil || src.Installed(name), Tiers: []string{}}
-			_, agent.PromptsOff = s.opts.Agents.AdapterFor(name).(PromptsOffAdapter)
+			adapter := s.opts.Agents.AdapterFor(name)
+			_, agent.PromptsOff = adapter.(PromptsOffAdapter)
 			if src.Tiers != nil {
 				agent.Tiers = sortedCopy(src.Tiers(name))
+			}
+			if capAdapter, ok := adapter.(ModelCapabilityAdapter); ok {
+				caps := capAdapter.ModelCapabilities(ctx, "")
+				agent.Models = &caps
 			}
 			advert.Agents = append(advert.Agents, agent)
 		}

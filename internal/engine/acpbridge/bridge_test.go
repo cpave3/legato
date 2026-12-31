@@ -1028,6 +1028,74 @@ func TestBackgroundExecuteCallsBecomeBackgroundShells(t *testing.T) {
 	}
 }
 
+func TestStartFailsClosedWithoutPromptWhenLaunchModelIsUnavailable(t *testing.T) {
+	t.Parallel()
+	options := []any{
+		map[string]any{"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": "flash",
+			"options": []any{map[string]any{"value": "flash", "name": "Flash"}, map[string]any{"value": "pro", "name": "Pro"}}},
+	}
+	prompted := false
+	h := newHarness(t, func(o *Options) {
+		o.Model = "missing-model"
+		o.Prompt = "Do not send to fallback"
+	})
+	h.agent.on("session/new", func(map[string]any) (any, *RPCError) {
+		return map[string]any{"sessionId": "sess-1", "configOptions": options}, nil
+	})
+	h.agent.on("session/prompt", func(map[string]any) (any, *RPCError) {
+		prompted = true
+		return map[string]any{"stopReason": "end_turn"}, nil
+	})
+	err := h.bridge.Start(context.Background())
+	if err == nil {
+		t.Fatal("Start() succeeded with unavailable launch model, want error")
+	}
+	if !strings.Contains(err.Error(), "missing-model") {
+		t.Errorf("Start() error = %q, want model name", err.Error())
+	}
+	if prompted {
+		t.Fatal("session/prompt ran despite unavailable launch model")
+	}
+	errEvent := h.event("error", nil)
+	if text, _ := errEvent["error"].(string); !strings.Contains(text, "missing-model") {
+		t.Errorf("error event = %v, want missing-model", errEvent)
+	}
+}
+
+func TestStartStripsProviderPrefixForLaunchModel(t *testing.T) {
+	t.Parallel()
+	options := []any{
+		map[string]any{"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": "flash",
+			"options": []any{map[string]any{"value": "flash", "name": "Flash"}, map[string]any{"value": "pro", "name": "Pro"}}},
+	}
+	var callOrder []string
+	h := newHarness(t, func(o *Options) {
+		o.Profile.ModelProvider = "google"
+		o.Model = "google/pro"
+		o.Prompt = "Run first turn on pro"
+	})
+	h.agent.on("session/new", func(map[string]any) (any, *RPCError) {
+		return map[string]any{"sessionId": "sess-1", "configOptions": options}, nil
+	})
+	h.agent.on("session/set_config_option", func(params map[string]any) (any, *RPCError) {
+		callOrder = append(callOrder, "set_config_option:"+params["value"].(string))
+		updated := []any{
+			map[string]any{"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": params["value"],
+				"options": []any{map[string]any{"value": "flash", "name": "Flash"}, map[string]any{"value": "pro", "name": "Pro"}}},
+		}
+		return map[string]any{"configOptions": updated}, nil
+	})
+	h.agent.on("session/prompt", func(map[string]any) (any, *RPCError) {
+		callOrder = append(callOrder, "prompt")
+		return map[string]any{"stopReason": "end_turn"}, nil
+	})
+	h.start()
+	h.waitFor("turn end", func() bool { return h.lastActivity() == ActivityIdle })
+	if !reflect.DeepEqual(callOrder, []string{"set_config_option:pro", "prompt"}) {
+		t.Fatalf("call order = %v, want [set_config_option:pro prompt]", callOrder)
+	}
+}
+
 func readSSEUntil(t *testing.T, body io.Reader, want map[string]bool) map[string]map[string]any {
 	t.Helper()
 	found := map[string]map[string]any{}

@@ -1,3 +1,4 @@
+import type { AdapterModelCapabilities } from "./adapters"
 import { apiFetch } from "./api"
 import { jsonOrNull } from "./responseBody"
 import { getToken } from "./auth"
@@ -99,6 +100,7 @@ export interface WorkerAdvertAgent {
   installed: boolean
   tiers: string[]
   prompts_off: boolean
+  models?: AdapterModelCapabilities
 }
 
 // RemovedWorker is what removing a worker did: the tasks recalled with

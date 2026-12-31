@@ -1,12 +1,14 @@
 package hooks
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 // codexScripts pairs each Codex hook event with its installed script name
@@ -34,6 +36,14 @@ type CodexAdapter struct {
 	// selector). Layered after launchArgs at LaunchCommand time so tier
 	// args win on conflicts.
 	tiers map[string][]string
+	// models / modelsSource provide configured adapters.codex.models choices.
+	models       []string
+	modelsSource func() []string
+	readFile     func(string) ([]byte, error)
+	getenv       func(string) string
+	modelLister  func(ctx context.Context, workingDir string, env map[string]string) ([]LaunchModelOption, error)
+	modelCacheMu sync.Mutex
+	modelCache   map[string]codexModelCacheEntry
 	// nativeBridge starts sessions through `legato agent codex`, which gives
 	// them a bridge to Legato beside their terminal.
 	nativeBridge bool
@@ -179,10 +189,22 @@ func (a *CodexAdapter) LaunchCommand(env map[string]string, brief, model, tier s
 		// Legato's: every command it ran would fail. Legato's holds it.
 		cmd += " -c " + shellQuote(`sandbox_mode="danger-full-access"`)
 	}
-	for _, arg := range a.launchArgs {
+	baseArgs := a.launchArgs
+	if model != "" {
+		baseArgs = stripModelFlags(baseArgs)
+	}
+	for _, arg := range baseArgs {
 		cmd += " " + shellQuote(arg)
 	}
 	if model != "" {
+		if env["LEGATO_SESSION_POLICY"] != "resume" {
+			if provider := strings.TrimSpace(env["LEGATO_MODEL_PROVIDER"]); provider != "" {
+				cmd += " -c " + shellQuote("model_provider="+tomlString(provider))
+			}
+			if tier == "" {
+				cmd += " -c " + shellQuote("model="+tomlString(model))
+			}
+		}
 		cmd += " --model " + shellQuote(model)
 	}
 	if tier != "" {
