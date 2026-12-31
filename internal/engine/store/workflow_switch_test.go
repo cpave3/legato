@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 )
 
 // A workflow step's agent switch (LEG-1134): one row per operator request,
@@ -121,5 +122,33 @@ func TestOpenWorkflowAgentSwitchOfAnUntouchedAttemptIsNotFound(t *testing.T) {
 	attempt := attemptIDOf(t, s, runID, "build")
 	if _, err := s.OpenWorkflowAgentSwitch(context.Background(), attempt); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("open = %v, want ErrNotFound", err)
+	}
+}
+
+func TestAStaleSwitchRowIsOlderThanItsAge(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, runID := switchFixture(t)
+	attempt := attemptIDOf(t, s, runID, "build")
+
+	id, err := s.BeginWorkflowAgentSwitch(ctx, WorkflowAgentSwitch{
+		RunID: runID, Path: "build", AttemptID: attempt,
+		FromAgent: "antigravity", ToAgent: "chimera", CreatedAt: "2026-01-01 00:00:00",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	open, err := s.OpenWorkflowAgentSwitch(ctx, attempt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !open.Stale(time.Date(2026, 1, 1, 0, 3, 0, 0, time.UTC), 2*time.Minute) {
+		t.Fatal("a row three minutes old is not stale at two minutes")
+	}
+	if open.Stale(time.Date(2026, 1, 1, 0, 1, 0, 0, time.UTC), 2*time.Minute) {
+		t.Fatal("a row one minute old is stale at two minutes")
+	}
+	if err := s.FinishWorkflowAgentSwitch(ctx, id, WorkflowSwitchDone, ""); err != nil {
+		t.Fatal(err)
 	}
 }

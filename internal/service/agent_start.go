@@ -32,6 +32,7 @@ const (
 	StartAuthorResume      StartKind = "author_resume"  // a review loop's author, resumed for its feedback
 	StartRestore           StartKind = "restore"        // an earlier conversation, restored
 	StartFreshConversation StartKind = "fresh"          // a new conversation from an earlier run's handover
+	StartSwitched          StartKind = "switched"       // a step's replacement agent, switched mid-step (LEG-1134)
 
 	// StartUnknown is a start whose caller named no kind.
 	StartUnknown StartKind = "unknown"
@@ -44,6 +45,7 @@ var startKinds = map[StartKind]bool{
 	StartBrief: true, StartSwarm: true, StartReeve: true,
 	StartRestart: true, StartSandboxSwitch: true, StartInterrupted: true,
 	StartAuthorResume: true, StartRestore: true, StartFreshConversation: true,
+	StartSwitched: true,
 }
 
 // recordedStart is the kind a start is recorded and counted under.

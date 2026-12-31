@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 )
 
 // An operator's switch of the agent a workflow step attempt waits on
@@ -45,12 +46,25 @@ type WorkflowAgentSwitch struct {
 	EndedAt     *string `db:"ended_at"`
 }
 
+// Stale says the switch row is older than age: one still open is not
+// another Legato's any more, but one a crash left, and the operator's next
+// request finishes it.
+func (sw WorkflowAgentSwitch) Stale(now time.Time, age time.Duration) bool {
+	at, err := time.Parse("2006-01-02 15:04:05", sw.CreatedAt)
+	if err != nil {
+		return false
+	}
+	return now.Sub(at) > age
+}
+
 // BeginWorkflowAgentSwitch records a switch asked for, open until it ends.
+// A CreatedAt names when it was asked for (a test may say it, so a stale
+// open row can stand for a crash); empty is now.
 func (s *Store) BeginWorkflowAgentSwitch(ctx context.Context, sw WorkflowAgentSwitch) (int64, error) {
 	result, err := s.db.ExecContext(ctx, `INSERT INTO workflow_agent_switches
-		(run_id, path, attempt_id, from_agent, from_execution, from_session, to_agent, model, tier, requested_by, state)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		sw.RunID, sw.Path, sw.AttemptID, sw.FromAgent, sw.FromExecution, sw.FromSession, sw.ToAgent, sw.Model, sw.Tier, sw.RequestedBy, WorkflowSwitching)
+		(run_id, path, attempt_id, from_agent, from_execution, from_session, to_agent, model, tier, requested_by, state, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(NULLIF(?, ''), datetime('now')))`,
+		sw.RunID, sw.Path, sw.AttemptID, sw.FromAgent, sw.FromExecution, sw.FromSession, sw.ToAgent, sw.Model, sw.Tier, sw.RequestedBy, WorkflowSwitching, sw.CreatedAt)
 	if err != nil {
 		return 0, err
 	}
@@ -90,6 +104,21 @@ func (s *Store) FinishWorkflowAgentSwitch(ctx context.Context, id int64, state, 
 		return ErrNotFound
 	}
 	return nil
+}
+
+// LastWorkflowAgentSwitch is the newest switch of an attempt, whatever its
+// state, ErrNotFound when it has none.
+func (s *Store) LastWorkflowAgentSwitch(ctx context.Context, attemptID string) (*WorkflowAgentSwitch, error) {
+	var sw WorkflowAgentSwitch
+	err := s.db.GetContext(ctx, &sw, `SELECT `+workflowAgentSwitchColumns+`
+		FROM workflow_agent_switches WHERE attempt_id = ? ORDER BY id DESC LIMIT 1`, attemptID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &sw, nil
 }
 
 // ListWorkflowAgentSwitches lists a run's switches, oldest first.

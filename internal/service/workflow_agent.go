@@ -63,6 +63,31 @@ func (r *WorkflowAgentRunner) SlotHasAgent(ctx context.Context, taskID, slot str
 	return err == nil
 }
 
+// RegisteredAdapters are the agent tools a switch can start (LEG-1134).
+func (r *WorkflowAgentRunner) RegisteredAdapters() []string {
+	return r.agents.RegisteredAdapters()
+}
+
+// AdapterFor returns the adapter of an agent tool, nil when none is
+// registered.
+func (r *WorkflowAgentRunner) AdapterFor(kind string) AIToolAdapter {
+	return r.agents.AdapterFor(kind)
+}
+
+// JobCloneAt is the live job clone at a path.
+func (r *WorkflowAgentRunner) JobCloneAt(ctx context.Context, path string) (store.JobClone, error) {
+	clone, err := r.store.JobCloneByPath(ctx, path)
+	if err != nil {
+		return store.JobClone{}, err
+	}
+	return *clone, nil
+}
+
+// AttemptExecutionOf is the execution of a step attempt's agent.
+func (r *WorkflowAgentRunner) AttemptExecutionOf(ctx context.Context, attempt store.WorkflowStepAttempt) (*store.Execution, error) {
+	return r.store.AttemptExecution(ctx, attempt.ID, attempt.AgentSessionID)
+}
+
 // KillAgent stops the agent of an agent ID: a task's main slot, or
 // <task>_<slot> for a named one.
 func (r *WorkflowAgentRunner) KillAgent(ctx context.Context, taskID string) error {
@@ -275,24 +300,13 @@ func (e *AgentRunExecutor) Start(ctx context.Context, step ResolvedWorkflowStep)
 	if err != nil {
 		return WorkflowExecutionResult{}, err
 	}
-	macro, fromMacro, err := stepMacro(ctx, e.macros, step.With)
+	prompt, err := e.assignmentText(ctx, step, agentTask)
 	if err != nil {
 		return WorkflowExecutionResult{}, err
 	}
-	prompt := strings.TrimRight(macro.Keys, "\n")
-	switch {
-	case fromMacro && agentTask != "":
-		// As a macro started on the card is sent: its key and title first.
-		if prompt, err = e.macros.Message(ctx, macro.Keys, agentTask, stepPR(step.With)); err != nil {
-			return WorkflowExecutionResult{}, err
-		}
-	case fromMacro:
-		prompt = macroPRHeader(step.With) + prompt
-	}
-	if !fromMacro {
-		if prompt, err = workflowString(step.With, "prompt", true); err != nil {
-			return WorkflowExecutionResult{}, err
-		}
+	macro, _, err := stepMacro(ctx, e.macros, step.With)
+	if err != nil {
+		return WorkflowExecutionResult{}, err
 	}
 	name, _ := workflowString(step.With, "name", false)
 	kind, tier, account, err := stepAgent(step.With, macro)
