@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query"
-import { useEffect, useRef, useState } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { fetchAdapters } from "../../lib/adapters"
 import { agentKindLabel } from "../../lib/agentKind"
 import { queryKeys } from "../../lib/query"
@@ -18,13 +18,15 @@ interface AgentChoiceOptions {
 }
 
 // useAgentChoice is the agent tool, its Claude Code account, its launch-scoped
-// model choice, and whether to resume the tool's saved session for the task.
+// model choice (backed by Legato's stale-while-revalidate cache), and whether
+// to resume the tool's saved session for the task.
 export function useAgentChoice({ open, openKey, baseUrl, resumableAgentKinds, workingDir = "" }: AgentChoiceOptions) {
+  const queryClient = useQueryClient()
   // Kept from one opening to the next: the person's last choice of tool.
   const [agentKind, setAgentKind] = useState("")
   const [account, setAccount] = useState("")
   const [model, setModel] = useState("")
-  const [customModelMode, setCustomModelMode] = useState(false)
+  const [refreshingModels, setRefreshingModels] = useState(false)
   const [sessionPolicy, setSessionPolicy] = useState<SessionPolicy>("resume")
   const trimmedDir = workingDir.trim()
   const adapterQuery = useQuery({
@@ -37,8 +39,9 @@ export function useAgentChoice({ open, openKey, baseUrl, resumableAgentKinds, wo
   const baseAdapters = adapterQuery.data
   // Workspace-aware model capability refresh (e.g. Codex workspace trust or
   // project .chimera/config.json). Never gates `ready` or breaks base tools.
+  const dirQueryKey = useMemo(() => [...queryKeys.adapters(baseUrl), "models", trimmedDir] as const, [baseUrl, trimmedDir])
   const dirModelsQuery = useQuery({
-    queryKey: [...queryKeys.adapters(baseUrl), "models", trimmedDir] as const,
+    queryKey: dirQueryKey,
     queryFn: () => fetchAdapters(baseUrl, trimmedDir),
     enabled: open && Boolean(baseAdapters?.models) && Boolean(trimmedDir),
     staleTime: 0,
@@ -52,7 +55,6 @@ export function useAgentChoice({ open, openKey, baseUrl, resumableAgentKinds, wo
     if (!openKey) return
     setSessionPolicy("resume")
     setModel("")
-    setCustomModelMode(false)
   }, [openKey])
 
   // The tool that runs: the one picked, else the default.
@@ -62,7 +64,6 @@ export function useAgentChoice({ open, openKey, baseUrl, resumableAgentKinds, wo
     // Switching to another adapter (directly or via macro) clears any stale model.
     if (prevEffective.current && prevEffective.current !== effectiveAdapter) {
       setModel("")
-      setCustomModelMode(false)
     }
     prevEffective.current = effectiveAdapter
   }, [effectiveAdapter])
@@ -71,19 +72,39 @@ export function useAgentChoice({ open, openKey, baseUrl, resumableAgentKinds, wo
   useEffect(() => {
     if (!modelCaps) return
     if (!modelCaps.supports_selection) {
-      if (model !== "" || customModelMode) {
-        setModel("")
-        setCustomModelMode(false)
-      }
+      if (model !== "") setModel("")
       return
     }
     if (model !== "" && modelCaps.supports_enumeration && !modelCaps.allows_custom) {
       if (!modelCaps.models.some((opt) => opt.id === model)) {
         setModel("")
-        setCustomModelMode(false)
       }
     }
-  }, [modelCaps, model, customModelMode])
+  }, [modelCaps, model])
+
+  // When the server returned a stale cached list and started revalidating in
+  // the background, refetch once shortly after so the fresh list swaps in.
+  const isServerRefreshing = Boolean(modelCaps?.refreshing)
+  useEffect(() => {
+    if (!open || !isServerRefreshing) return
+    const timer = setTimeout(() => {
+      if (trimmedDir) void dirModelsQuery.refetch()
+      else void adapterQuery.refetch()
+    }, 1500)
+    return () => clearTimeout(timer)
+  }, [open, isServerRefreshing, trimmedDir, adapterQuery, dirModelsQuery])
+
+  const refreshModels = useCallback(() => {
+    if (refreshingModels) return
+    setRefreshingModels(true)
+    void fetchAdapters(baseUrl, trimmedDir || undefined, { refresh: true })
+      .then((fresh) => {
+        if (trimmedDir) queryClient.setQueryData(dirQueryKey, fresh)
+        queryClient.setQueryData(queryKeys.adapters(baseUrl), fresh)
+      })
+      .catch(() => undefined)
+      .finally(() => setRefreshingModels(false))
+  }, [baseUrl, dirQueryKey, queryClient, refreshingModels, trimmedDir])
 
   const offersSessionChoice = resumableAgentKinds.includes(effectiveAdapter)
   return {
@@ -91,10 +112,7 @@ export function useAgentChoice({ open, openKey, baseUrl, resumableAgentKinds, wo
     setAgentKind,
     // Another tool forgets the account and model, which belong to the tool.
     pickAgent: (kind: string) => {
-      if (kind !== agentKind) {
-        setModel("")
-        setCustomModelMode(false)
-      }
+      if (kind !== agentKind) setModel("")
       setAgentKind(kind)
       setAccount("")
     },
@@ -102,9 +120,9 @@ export function useAgentChoice({ open, openKey, baseUrl, resumableAgentKinds, wo
     setAccount,
     model,
     setModel,
-    customModelMode,
-    setCustomModelMode,
     modelCaps,
+    refreshModels,
+    refreshingModels,
     adapters,
     // False until the adapters are known, since the default one decides
     // whether there is a session to resume.

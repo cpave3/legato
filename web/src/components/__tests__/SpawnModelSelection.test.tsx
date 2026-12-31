@@ -45,8 +45,12 @@ const adaptersWithModels = {
       supports_enumeration: false,
       allows_custom: true,
       provider_qualified: false,
-      models: [],
-      note: "Claude Code does not list models ahead of launch.",
+      models: [
+        { id: "claude-opus-4-7", provider: "anthropic", source: "observed" },
+        { id: "sonnet", label: "Sonnet (alias)", provider: "anthropic", source: "alias" },
+        { id: "opus", label: "Opus (alias)", provider: "anthropic", source: "alias" },
+      ],
+      note: "Includes configured models, cached session models, and Claude Code aliases.",
     },
     codex: {
       adapter: "codex",
@@ -57,6 +61,7 @@ const adaptersWithModels = {
       default_model: "gpt-5.4",
       models: [{ id: "gpt-5.4", label: "GPT-5.4", provider: "openai", is_default: true }],
       untrusted_providers: ["project_only"],
+      stale: true,
       note: "Project provider(s) project_only in .codex/config.toml are unavailable until this workspace is trusted.",
     },
     antigravity: {
@@ -92,6 +97,7 @@ function json(body: unknown, status = 200) {
 }
 
 let posts: { path: string; body: Record<string, unknown> }[] = []
+let gets: string[] = []
 
 function serve(postOverride?: (path: string, body: Record<string, unknown>) => Promise<Response>) {
   apiFetch.mockImplementation((_: string, path: string, init?: RequestInit) => {
@@ -103,26 +109,35 @@ function serve(postOverride?: (path: string, body: Record<string, unknown>) => P
       if (postOverride) return postOverride(cleanPath, parsed)
       return json({ status: "ok", task_id: "T-1", created: true }, 201)
     }
+    gets.push(path)
     if (cleanPath === "/api/adapters") return json(adaptersWithModels)
     if (cleanPath === "/api/directories/presets") return json(presets)
     if (cleanPath === "/api/job-clones") return json({ clones: [] })
     if (cleanPath === "/api/resources") return json({ resources: [] })
     if (cleanPath === "/api/macros") return json({ macros: [] })
     if (cleanPath === "/api/engrams") return json({ enabled: false, engrams: [] })
-    if (cleanPath === "/api/managed-hooks") return json({ hooks: [] })
+    if (cleanPath === "/api/managed-hooks" || cleanPath === "/api/settings/managed-hooks") return json({ hooks: [] })
     return json({})
   })
 }
 
-describe("Launch model selection across SpawnAgentDialog, SpawnEphemeralModal, and TaskAgentAction", () => {
+async function pickModelOption(optionMatcher: RegExp | string) {
+  const trigger = await screen.findByRole("combobox", { name: "Model" })
+  fireEvent.click(trigger)
+  const option = await screen.findByRole("option", { name: optionMatcher })
+  fireEvent.click(option)
+}
+
+describe("Launch model picker across SpawnAgentDialog, SpawnEphemeralModal, and TaskAgentAction", () => {
   beforeEach(() => {
     posts = []
+    gets = []
     apiFetch.mockReset()
     serve()
   })
   afterEach(cleanup)
 
-  it("drives choices from adapter capabilities, clears stale choices when switching agents, and handles shell clearly", async () => {
+  it("renders a picker for every selectable adapter, clears stale choices when switching agents, and handles shell clearly", async () => {
     const submitted: SpawnAgentRequest[] = []
     render(
       <QueryClientProvider client={createQueryClient()}>
@@ -138,40 +153,65 @@ describe("Launch model selection across SpawnAgentDialog, SpawnEphemeralModal, a
       </QueryClientProvider>,
     )
 
-    // Default adapter is chimera: select shows provider-qualified options including spaces.
-    const select = await screen.findByRole("combobox", { name: "Model" }) as HTMLSelectElement
-    fireEvent.change(select, { target: { value: "local-prov/My Model With Spaces" } })
-    expect(select.value).toBe("local-prov/My Model With Spaces")
+    // Default adapter is chimera: pick provider-qualified option containing spaces from picker.
+    await pickModelOption(/Local Spaced/)
+    expect(screen.getByRole("combobox", { name: "Model" }).textContent).toContain("local-prov/My Model With Spaces")
 
     // Switch to Antigravity (enumerated, no custom): stale Chimera choice is cleared.
     fireEvent.click(screen.getByRole("radio", { name: "Antigravity" }))
-    await waitFor(() => expect((screen.getByRole("combobox", { name: "Model" }) as HTMLSelectElement).value).toBe(""))
-    expect(screen.queryByRole("option", { name: "Custom model…" })).toBeNull()
-    fireEvent.change(screen.getByRole("combobox", { name: "Model" }), { target: { value: "gemini-4-neon-high" } })
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Model" }).textContent).toContain("Default"))
+    fireEvent.click(screen.getByRole("combobox", { name: "Model" }))
+    fireEvent.change(screen.getByRole("textbox", { name: "Filter models" }), { target: { value: "does-not-exist" } })
+    expect(screen.getByText("No matching models")).toBeTruthy()
+    expect(screen.queryByRole("option", { name: /Use "does-not-exist"/ })).toBeNull()
+    fireEvent.change(screen.getByRole("textbox", { name: "Filter models" }), { target: { value: "neon" } })
+    fireEvent.click(screen.getByRole("option", { name: /Gemini Neon/ }))
+    expect(screen.getByRole("combobox", { name: "Model" }).textContent).toContain("gemini-4-neon-high")
 
-    // Switch to Claude Code (unenumerated, custom input): stale Antigravity choice is cleared.
+    // Switch to Claude Code: ALWAYS renders a picker (never a bare text input!), with cached + alias options.
     fireEvent.click(screen.getByRole("radio", { name: "Claude Code" }))
-    const input = await screen.findByRole("textbox", { name: "Model" }) as HTMLInputElement
-    expect(input.value).toBe("")
-    fireEvent.change(input, { target: { value: "claude-opus-4-7" } })
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Model" }).textContent).toContain("Default"))
+    expect(screen.queryByRole("textbox", { name: "Model" })).toBeNull()
+    await pickModelOption(/claude-opus-4-7/)
+    expect(screen.getByRole("combobox", { name: "Model" }).textContent).toContain("claude-opus-4-7")
 
     // Switch to Shell: shows clear non-selectable note instead of a picker.
     fireEvent.click(screen.getByRole("radio", { name: "Shell" }))
     expect(await screen.findByText("Shell sessions do not use a model.")).toBeTruthy()
-    expect(screen.queryByLabelText("Model")).toBeNull()
+    expect(screen.queryByRole("combobox", { name: "Model" })).toBeNull()
 
     // Switch back to Chimera and submit a provider-qualified model with spaces.
     fireEvent.click(screen.getByRole("radio", { name: "Chimera" }))
-    const chimeraSelect = await screen.findByRole("combobox", { name: "Model" }) as HTMLSelectElement
-    expect(chimeraSelect.value).toBe("")
-    fireEvent.change(chimeraSelect, { target: { value: "local-prov/My Model With Spaces" } })
+    await pickModelOption(/Local Spaced/)
     fireEvent.click(screen.getByRole("button", { name: /^Start/ }))
 
     await waitFor(() => expect(submitted).toHaveLength(1))
     expect(submitted[0]).toMatchObject({ agentKind: "chimera", model: "local-prov/My Model With Spaces" })
   })
 
-  it("disables model while resuming a saved session and enables it for a new session", async () => {
+  it("refreshes the SWR model cache when clicking Refresh", async () => {
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <SpawnAgentDialog
+          open
+          onClose={() => {}}
+          name="Start agent"
+          description="Start an agent"
+          action="Start"
+          acting="Starting…"
+          onSubmit={async () => {}}
+        />
+      </QueryClientProvider>,
+    )
+
+    await screen.findByRole("combobox", { name: "Model" })
+    fireEvent.click(screen.getByRole("radio", { name: "Codex" }))
+    expect(await screen.findByText("Cached")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Refresh models" }))
+    await waitFor(() => expect(gets.some((p) => p.includes("/api/adapters?") && p.includes("refresh=1"))).toBe(true))
+  })
+
+  it("disables model picker while resuming a saved session and enables it for a new session", async () => {
     const submitted: SpawnAgentRequest[] = []
     render(
       <QueryClientProvider client={createQueryClient()}>
@@ -188,21 +228,20 @@ describe("Launch model selection across SpawnAgentDialog, SpawnEphemeralModal, a
       </QueryClientProvider>,
     )
 
-    const disabledSelect = await screen.findByRole("combobox", { name: "Model" }) as HTMLSelectElement
-    expect(disabledSelect.disabled).toBe(true)
-    expect(disabledSelect.textContent).toContain("Saved session model")
+    const disabledTrigger = await screen.findByRole("combobox", { name: "Model" }) as HTMLButtonElement
+    expect(disabledTrigger.disabled).toBe(true)
+    expect(disabledTrigger.textContent).toContain("Saved session model")
 
-    // Switch to Start new session → model picker enables.
     fireEvent.click(screen.getByRole("radio", { name: /Start new/i }))
-    await waitFor(() => expect((screen.getByRole("combobox", { name: "Model" }) as HTMLSelectElement).disabled).toBe(false))
-    fireEvent.change(screen.getByRole("combobox", { name: "Model" }), { target: { value: "local-prov/My Model With Spaces" } })
+    await waitFor(() => expect((screen.getByRole("combobox", { name: "Model" }) as HTMLButtonElement).disabled).toBe(false))
+    await pickModelOption(/Local Spaced/)
     fireEvent.click(screen.getByRole("button", { name: /^Open agent/ }))
 
     await waitFor(() => expect(submitted).toHaveLength(1))
     expect(submitted[0]).toMatchObject({ agentKind: "chimera", model: "local-prov/My Model With Spaces", sessionPolicy: "new" })
   })
 
-  it("sends chosen model on SpawnEphemeralModal and shows server rejection errors without closing", async () => {
+  it("supports custom model entry inside the picker on SpawnEphemeralModal and displays server rejection errors", async () => {
     const onClose = vi.fn()
     serve(() => Promise.resolve(new Response("invalid model: provider ghost not configured", { status: 400 })))
     render(
@@ -211,10 +250,9 @@ describe("Launch model selection across SpawnAgentDialog, SpawnEphemeralModal, a
       </QueryClientProvider>,
     )
 
-    const select = await screen.findByRole("combobox", { name: "Model" })
-    fireEvent.change(select, { target: { value: "__custom__" } })
-    const custom = await screen.findByRole("textbox", { name: "Custom model" })
-    fireEvent.change(custom, { target: { value: "ghost/nope" } })
+    fireEvent.click(await screen.findByRole("combobox", { name: "Model" }))
+    fireEvent.change(screen.getByRole("textbox", { name: "Filter models" }), { target: { value: "ghost/nope" } })
+    fireEvent.click(await screen.findByRole("option", { name: /Use "ghost\/nope"/ }))
     fireEvent.click(screen.getByRole("button", { name: /^Spawn/ }))
 
     await waitFor(() => expect(posts).toHaveLength(1))
@@ -224,7 +262,7 @@ describe("Launch model selection across SpawnAgentDialog, SpawnEphemeralModal, a
     expect(onClose).not.toHaveBeenCalled()
   })
 
-  it("sends chosen model on TaskAgentAction and omits model when left on default", async () => {
+  it("sends chosen model on TaskAgentAction", async () => {
     render(
       <MemoryRouter>
         <QueryClientProvider client={createQueryClient()}>
@@ -234,8 +272,7 @@ describe("Launch model selection across SpawnAgentDialog, SpawnEphemeralModal, a
     )
 
     fireEvent.click(screen.getByRole("button", { name: "Open agent" }))
-    const select = await screen.findByRole("combobox", { name: "Model" })
-    fireEvent.change(select, { target: { value: "local-prov/My Model With Spaces" } })
+    await pickModelOption(/Local Spaced/)
     fireEvent.click(screen.getByRole("button", { name: /^Open agent in/ }))
 
     await waitFor(() => expect(posts).toHaveLength(1))

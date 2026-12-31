@@ -57,7 +57,6 @@ export function HandOffModal({ baseUrl, open, card, repositories, onClose, onHan
   const [sending, setSending] = useState(false)
   const [workflow, setWorkflow] = useState("")
   const [model, setModel] = useState("")
-  const [customModelMode, setCustomModelMode] = useState(false)
   const { advert, review, setReview } = useWorkerReviewPasses(open, baseUrl, worker)
   const { workers, localTools, here } = useHandOffSources(open, baseUrl, setWorker, setError)
 
@@ -81,7 +80,6 @@ export function HandOffModal({ baseUrl, open, card, repositories, onClose, onHan
   // Switching worker or agent tool clears any stale model selection.
   useEffect(() => {
     setModel("")
-    setCustomModelMode(false)
   }, [open, worker, tool])
   const hookChoice = useHandOffHooks(open, handoffHooks(advertOf, purpose, tool))
 
@@ -129,9 +127,7 @@ export function HandOffModal({ baseUrl, open, card, repositories, onClose, onHan
               <ModelField
                 caps={modelCaps}
                 value={model}
-                customMode={customModelMode}
                 onChange={setModel}
-                onCustomModeChange={setCustomModelMode}
                 controlClassName={control}
                 labelClassName={fieldLabel}
               />

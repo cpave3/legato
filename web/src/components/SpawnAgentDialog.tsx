@@ -183,11 +183,11 @@ export function SpawnAgentDialog({
           <ModelField
             caps={agent.modelCaps}
             value={agent.model}
-            customMode={agent.customModelMode}
             onChange={agent.setModel}
-            onCustomModeChange={agent.setCustomModelMode}
             resuming={agent.resuming}
             overridesTier={macro.tier}
+            onRefresh={agent.refreshModels}
+            refreshing={agent.refreshingModels}
           />
         )}
 

@@ -541,20 +541,21 @@ describe("HandOffModal", () => {
       }
       renderForm()
       const dialog = screen.getByRole("dialog")
-      const modelSelect = await within(dialog).findByRole("combobox", { name: "Model" }) as HTMLSelectElement
-      fireEvent.change(modelSelect, { target: { value: "local/My Model" } })
-      expect(modelSelect.value).toBe("local/My Model")
+      const modelTrigger = await within(dialog).findByRole("combobox", { name: "Model" })
+      fireEvent.click(modelTrigger)
+      fireEvent.click(await screen.findByRole("option", { name: /Local/ }))
+      expect(modelTrigger.textContent).toContain("local/My Model")
 
-      // Switching tool clears stale Chimera model and switches to Claude Code input.
+      // Switching tool clears stale Chimera model and keeps Claude Code as a picker (not a text box).
       const tool = within(dialog).getByRole("combobox", { name: "Agent tool" })
       fireEvent.change(tool, { target: { value: "claude-code" } })
-      const claudeInput = await within(dialog).findByRole("textbox", { name: "Model" }) as HTMLInputElement
-      expect(claudeInput.value).toBe("")
+      await waitFor(() => expect(within(dialog).getByRole("combobox", { name: "Model" }).textContent).toContain("Default"))
+      expect(within(dialog).queryByRole("textbox", { name: "Model" })).toBeNull()
 
       // Switch back to chimera, pick model, choose repo, submit.
       fireEvent.change(tool, { target: { value: "chimera" } })
-      const selectAgain = await within(dialog).findByRole("combobox", { name: "Model" }) as HTMLSelectElement
-      fireEvent.change(selectAgain, { target: { value: "local/My Model" } })
+      fireEvent.click(within(dialog).getByRole("combobox", { name: "Model" }))
+      fireEvent.click(await screen.findByRole("option", { name: /Local/ }))
       fireEvent.change(within(dialog).getByRole("combobox", { name: "Repository" }), { target: { value: "acme/widget" } })
       fireEvent.click(within(dialog).getByRole("button", { name: "Hand off" }))
 

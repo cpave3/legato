@@ -23,6 +23,9 @@ export interface AdapterModelCapabilities {
   providers?: string[]
   untrusted_providers?: string[]
   note?: string
+  stale?: boolean
+  cached_at?: string
+  refreshing?: boolean
 }
 
 // The agent tools this Legato can start, and the one it starts when none
@@ -36,10 +39,12 @@ export interface Adapters {
 
 // A refused read throws the server's reason, which the spawn dialog shows;
 // the other callers fall back to no tools.
-export async function fetchAdapters(baseUrl: string, workingDir?: string): Promise<Adapters> {
-  const path = workingDir?.trim()
-    ? `/api/adapters?working_dir=${encodeURIComponent(workingDir.trim())}`
-    : "/api/adapters"
+export async function fetchAdapters(baseUrl: string, workingDir?: string, options?: { refresh?: boolean }): Promise<Adapters> {
+  const params = new URLSearchParams()
+  if (workingDir?.trim()) params.set("working_dir", workingDir.trim())
+  if (options?.refresh) params.set("refresh", "1")
+  const query = params.toString()
+  const path = query ? `/api/adapters?${query}` : "/api/adapters"
   const response = await ok(await apiFetch(baseUrl, path))
   const body = await response.json() as Partial<Adapters>
   return {
