@@ -65,6 +65,33 @@ func TestPiAdapterCapabilitiesAndLaunchCommand(t *testing.T) {
 	if strings.Contains(resumeCmd, "--system-prompt-file") {
 		t.Fatalf("resume LaunchCommand must not pass --system-prompt-file:\n%s", resumeCmd)
 	}
+
+	// An explicit spawn model wins over every --model form in the adapter's
+	// base launch_args, so a choice made at spawn is the model that starts
+	// (the contract the LEG-1131 launch-model work builds on).
+	conflict := hooks.NewPiAdapter("/usr/local/bin/legato", "/opt/pi/bin/pi")
+	conflict.SetLaunchArgs([]string{"--model", "base/old-model", "-m", "base/flag-model", "--model=base/equals-model", "--offline"})
+	got := conflict.LaunchCommand(nil, "", "citron/Muse Glimmer 1.5 30B INT4 (Q4_K)", "")
+	for _, unwanted := range []string{"base/old-model", "base/flag-model", "base/equals-model"} {
+		if strings.Contains(got, unwanted) {
+			t.Fatalf("explicit model must strip the base launch_args model %q:\n%s", unwanted, got)
+		}
+	}
+	if !strings.Contains(got, "--model 'citron/Muse Glimmer 1.5 30B INT4 (Q4_K)'") {
+		t.Fatalf("explicit model missing from LaunchCommand:\n%s", got)
+	}
+	if !strings.Contains(got, "--offline") {
+		t.Fatalf("unrelated launch_args must be kept:\n%s", got)
+	}
+
+	// Without an explicit model the base launch_args stand, including their
+	// own --model: a tier or the operator's configured default still applies.
+	kept := conflict.LaunchCommand(nil, "", "", "")
+	for _, want := range []string{"base/old-model", "base/flag-model", "base/equals-model"} {
+		if !strings.Contains(kept, want) {
+			t.Fatalf("base launch_args model %q must be kept without an explicit model:\n%s", want, kept)
+		}
+	}
 }
 
 func TestPiAdapterSkillsAndHooksBundles(t *testing.T) {
