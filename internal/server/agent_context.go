@@ -47,6 +47,13 @@ type contextWatch struct {
 	endpoint  string
 	sessionID string
 	cancel    context.CancelFunc
+	// refreshing says a fresh /context read for this watch is in flight,
+	// so a second trigger waits for it instead of asking again.
+	refreshing bool
+	// seq moves on every reading recorded for this watch. A refresh that
+	// started before a newer event reading landed sees seq change and
+	// drops its (older) answer, so a slow read never overwrites newer data.
+	seq int
 }
 
 func newContextWatcher(broadcast func(WSMessage)) *contextWatcher {
@@ -121,15 +128,24 @@ func (w *contextWatcher) UseExternalEvents() {
 
 // Observe takes one event of a watched agent's stream.
 func (w *contextWatcher) Observe(taskID string, event chimera.EventEnvelope) {
-	reading, ok := w.readingFrom(taskID, event)
-	if !ok {
+	if reading, ok := w.readingFrom(taskID, event); ok {
+		w.mu.Lock()
+		watch := w.watches[taskID]
+		w.mu.Unlock()
+		if watch != nil {
+			w.record(taskID, watch, reading)
+		}
 		return
 	}
-	w.mu.Lock()
-	watch := w.watches[taskID]
-	w.mu.Unlock()
-	if watch != nil {
-		w.record(taskID, watch, reading)
+	// A turn that ended, or a compaction that said nothing about its size,
+	// may have moved the fill without an update event: re-read the session.
+	if event.Type == "run_finished" || event.Type == "compaction_finished" {
+		w.mu.Lock()
+		watch := w.watches[taskID]
+		w.mu.Unlock()
+		if watch != nil {
+			go w.refresh(taskID, watch)
+		}
 	}
 }
 
@@ -154,11 +170,17 @@ func (w *contextWatcher) follow(ctx context.Context, taskID string, watch *conte
 			logDeliveryFailure(taskID, event)
 			if reading, ok := w.readingFrom(taskID, event); ok {
 				w.record(taskID, watch, reading)
+			} else if event.Type == "run_finished" || event.Type == "compaction_finished" {
+				// The fill may have moved without an update event.
+				go w.refresh(taskID, watch)
 			}
 		})
 		if ctx.Err() != nil {
 			return
 		}
+		// The stream dropped: what changed while it was down arrived
+		// nowhere, so re-read the session before subscribing again.
+		go w.refresh(taskID, watch)
 		if received {
 			failures = 0
 		} else if failures++; failures >= contextWatchAttempts {
@@ -225,8 +247,68 @@ func (w *contextWatcher) record(taskID string, watch *contextWatch, reading agen
 		return
 	}
 	w.readings[taskID] = reading
+	watch.seq++
 	w.mu.Unlock()
 	w.broadcast(WSMessage{Type: MsgAgentContext, AgentID: taskID, ContextUsed: reading.Used, ContextWindow: reading.Window})
+}
+
+// refresh re-reads a watch's session, recovering a reading the event
+// stream missed: at a turn's end, after a compaction that said nothing
+// about its size, or when the stream reconnects. At most one read is in
+// flight per watch, and a read whose answer lands after a newer event
+// reading (or a replacement session) is dropped rather than overwriting it.
+// A read that reports no last prompt token clears a stale reading instead
+// of keeping it; a failed read keeps the last reading.
+func (w *contextWatcher) refresh(taskID string, watch *contextWatch) {
+	w.mu.Lock()
+	if w.watches[taskID] != watch || watch.refreshing {
+		w.mu.Unlock()
+		return
+	}
+	watch.refreshing = true
+	seq := watch.seq
+	w.mu.Unlock()
+	defer func() {
+		w.mu.Lock()
+		watch.refreshing = false
+		w.mu.Unlock()
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	reading, err := w.read(ctx, watch.endpoint, watch.sessionID)
+	if err != nil || reading.ContextWindow <= 0 {
+		return
+	}
+	w.mu.Lock()
+	current := w.watches[taskID] == watch && watch.seq == seq
+	w.mu.Unlock()
+	if !current {
+		return
+	}
+	if reading.LastPromptTokens == nil {
+		w.clearReading(taskID, watch, reading.ContextWindow)
+		return
+	}
+	w.record(taskID, watch, agentContextReading{Used: *reading.LastPromptTokens, Window: reading.ContextWindow})
+}
+
+// clearReading drops a stale reading when the session reports no current
+// fill, telling clients the window without a used count so they show no
+// fill instead of the pre-compaction one.
+func (w *contextWatcher) clearReading(taskID string, watch *contextWatch, window int) {
+	w.mu.Lock()
+	if w.watches[taskID] != watch {
+		w.mu.Unlock()
+		return
+	}
+	if _, known := w.readings[taskID]; !known {
+		w.mu.Unlock()
+		return
+	}
+	delete(w.readings, taskID)
+	watch.seq++
+	w.mu.Unlock()
+	w.broadcast(WSMessage{Type: MsgAgentContext, AgentID: taskID, ContextWindow: window})
 }
 
 func (w *contextWatcher) forget(taskID string, watch *contextWatch) {

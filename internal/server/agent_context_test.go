@@ -27,6 +27,14 @@ type contextHarness struct {
 	stops     map[string]int
 	readings  map[string]*chimera.SessionContext
 	subscribe map[string]error
+	// readGate, when set, holds every read until it is closed.
+	readGate chan struct{}
+	reads    int
+	// dropOnce makes the first subscription return at once, as a dropped
+	// stream; onDrop runs before it returns.
+	dropOnce bool
+	dropped  bool
+	onDrop   func(endpoint string)
 }
 
 func newContextHarness(t *testing.T) *contextHarness {
@@ -43,6 +51,13 @@ func newContextHarness(t *testing.T) *contextHarness {
 	}
 	h.watcher.read = func(_ context.Context, endpoint, _ string) (*chimera.SessionContext, error) {
 		h.mu.Lock()
+		h.reads++
+		gate := h.readGate
+		h.mu.Unlock()
+		if gate != nil {
+			<-gate
+		}
+		h.mu.Lock()
 		defer h.mu.Unlock()
 		reading, ok := h.readings[endpoint]
 		if !ok {
@@ -55,6 +70,15 @@ func newContextHarness(t *testing.T) *contextHarness {
 		if err := h.subscribe[endpoint]; err != nil {
 			h.mu.Unlock()
 			return err
+		}
+		if h.dropOnce && !h.dropped {
+			h.dropped = true
+			onDrop := h.onDrop
+			h.mu.Unlock()
+			if onDrop != nil {
+				onDrop(endpoint)
+			}
+			return errors.New("stream dropped")
 		}
 		h.handlers[endpoint] = onEvent
 		h.mu.Unlock()
@@ -136,6 +160,121 @@ func TestContextWatcherPushesAChangeAndNothingWhenTheFillStaysTheSame(t *testing
 	h.waitFor(func() bool { return len(h.contextMessages()) == 2 })
 	if got := h.contextMessages(); got[0].ContextUsed != 1000 || got[1].ContextUsed != 5000 {
 		t.Fatalf("messages = %+v", got)
+	}
+}
+
+// A turn that ended without a usage_updated still leaves the meter at the
+// last reading: the watcher re-reads the session at run_finished and picks
+// up what the event stream missed.
+func TestContextWatcherRefreshesTheReadingWhenATurnFinishes(t *testing.T) {
+	t.Parallel()
+	h := newContextHarness(t)
+	used := 1000
+	h.readings["http://task-a"] = &chimera.SessionContext{ContextWindow: 200_000, LastPromptTokens: &used}
+
+	h.watcher.Reconcile([]string{"task-a"})
+	h.waitFor(func() bool { return len(h.contextMessages()) == 1 })
+
+	// The session moves on without an update event.
+	used = 5000
+	h.emit("task-a", map[string]any{"type": "run_finished", "reason": "stop"})
+
+	h.waitFor(func() bool { return len(h.contextMessages()) == 2 })
+	if got := h.contextMessages()[1]; got.ContextUsed != 5000 || got.ContextWindow != 200_000 {
+		t.Fatalf("message = %+v, want the refreshed 5000", got)
+	}
+}
+
+// A refresh read that answers after a newer event reading landed must not
+// overwrite it, and a second turn-end while a refresh is in flight must not
+// ask for a second read.
+func TestContextWatcherRefreshDropsAReadingSupersededByAnEvent(t *testing.T) {
+	t.Parallel()
+	h := newContextHarness(t)
+	used := 1000
+	h.readings["http://task-a"] = &chimera.SessionContext{ContextWindow: 200_000, LastPromptTokens: &used}
+
+	h.watcher.Reconcile([]string{"task-a"})
+	h.waitFor(func() bool { return len(h.contextMessages()) == 1 })
+
+	// Hold the next read: two turn ends trigger one refresh, then a newer
+	// event reading lands before the refresh answers.
+	h.waitFor(func() bool {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return h.handlers["http://task-a"] != nil
+	})
+	h.mu.Lock()
+	h.readGate = make(chan struct{})
+	h.mu.Unlock()
+	used = 5000
+	h.emit("task-a", map[string]any{"type": "run_finished", "reason": "stop"})
+	h.emit("task-a", map[string]any{"type": "run_finished", "reason": "stop"})
+	h.waitFor(func() bool {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return h.reads == 2
+	})
+	h.emitUsage("task-a", 9000, 200_000)
+	h.mu.Lock()
+	close(h.readGate)
+	h.mu.Unlock()
+
+	h.waitFor(func() bool { return len(h.contextMessages()) == 2 })
+	time.Sleep(20 * time.Millisecond)
+	if got := h.contextMessages(); len(got) != 2 || got[1].ContextUsed != 9000 {
+		t.Fatalf("messages = %+v, want the initial reading and the event's 9000", got)
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.reads != 2 {
+		t.Fatalf("reads = %d, want one initial and one refresh", h.reads)
+	}
+}
+
+// When the session reports no current fill after a compaction, the meter
+// clears instead of keeping the pre-compaction reading.
+func TestContextWatcherClearsAReadingTheSessionNoLongerReports(t *testing.T) {
+	t.Parallel()
+	h := newContextHarness(t)
+	used := 180_000
+	h.readings["http://task-a"] = &chimera.SessionContext{ContextWindow: 200_000, LastPromptTokens: &used}
+
+	h.watcher.Reconcile([]string{"task-a"})
+	h.waitFor(func() bool { return len(h.contextMessages()) == 1 })
+
+	h.mu.Lock()
+	h.readings["http://task-a"] = &chimera.SessionContext{ContextWindow: 200_000, LastPromptTokens: nil}
+	h.mu.Unlock()
+	h.emit("task-a", map[string]any{"type": "compaction_finished", "tokensBefore": 180_000})
+	h.waitFor(func() bool { return len(h.contextMessages()) == 2 })
+	if got := h.contextMessages()[1]; got.ContextUsed != 0 || got.ContextWindow != 200_000 {
+		t.Fatalf("message = %+v, want a window-only clear", got)
+	}
+	if _, ok := h.watcher.Context("task-a"); ok {
+		t.Fatal("a cleared reading is still held")
+	}
+}
+
+// A stream that drops re-reads the session before subscribing again, so
+// what changed while it was down is not lost.
+func TestContextWatcherReReadsWhenItsStreamDrops(t *testing.T) {
+	t.Parallel()
+	h := newContextHarness(t)
+	used := 1000
+	h.readings["http://task-a"] = &chimera.SessionContext{ContextWindow: 200_000, LastPromptTokens: &used}
+	h.dropOnce = true
+	h.onDrop = func(endpoint string) {
+		used = 5000
+		h.mu.Lock()
+		h.readings[endpoint] = &chimera.SessionContext{ContextWindow: 200_000, LastPromptTokens: &used}
+		h.mu.Unlock()
+	}
+
+	h.watcher.Reconcile([]string{"task-a"})
+	h.waitFor(func() bool { return len(h.contextMessages()) == 2 })
+	if got := h.contextMessages()[1]; got.ContextUsed != 5000 {
+		t.Fatalf("message = %+v, want the re-read 5000", got)
 	}
 }
 
