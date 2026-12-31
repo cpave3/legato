@@ -29,6 +29,8 @@ type ClaudeCodeAdapter struct {
 	roleSource    RolePromptSource
 	launchArgs    []string            // appended to `claude` invocation in LaunchCommand
 	tiers         map[string][]string // tier name → extra launch args (typically `--model <id>`)
+	models        []string            // configured adapters.claude-code.models
+	modelsSource  func() []string     // live settings source for adapters.claude-code.models
 	modDir        string              // installed Legato mod (see InstallClaudeMod); "" leaves sessions tmux-only
 	toolsModDir   string              // installed tools plugin (see InstallClaudeToolsMod); "" gives sessions no Legato tools
 	stateModDir   string              // installed state plugin (see InstallClaudeStateMod); "" leaves the state to installed hooks
@@ -193,7 +195,11 @@ func (a *ClaudeCodeAdapter) LaunchCommand(env map[string]string, brief, model, t
 		// inside Legato's: its commands would fail. Legato's holds it.
 		cmd += " --settings " + shellQuote(`{"sandbox":{"enabled":false}}`)
 	}
-	for _, arg := range a.launchArgs {
+	baseArgs := a.launchArgs
+	if model != "" {
+		baseArgs = stripModelFlags(baseArgs)
+	}
+	for _, arg := range baseArgs {
 		cmd += " " + shellQuote(arg)
 	}
 	if model != "" {

@@ -1,7 +1,9 @@
 package hooks
 
 import (
+	"context"
 	"log"
+	"sync"
 )
 
 // AntigravityAdapter starts Google's Antigravity CLI (`agy`) for Legato
@@ -17,6 +19,11 @@ type AntigravityAdapter struct {
 	roleSource    RolePromptSource
 	launchArgs    []string
 	tiers         map[string][]string
+	models        []string
+	modelsSource  func() []string
+	modelLister   func(ctx context.Context) ([]LaunchModelOption, error)
+	modelCacheMu  sync.Mutex
+	modelCache    *agyModelCacheEntry
 	// mcpTools gives sessions Legato's MCP server among their mcpServers.
 	mcpTools       bool
 	toolsPrompt    string
@@ -164,8 +171,12 @@ func (a *AntigravityAdapter) LaunchCommand(env map[string]string, brief, model, 
 			cmd += " " + flag + " " + shellQuote(value)
 		}
 	}
+	baseArgs := a.launchArgs
+	if model != "" {
+		baseArgs = stripModelFlags(baseArgs)
+	}
 	cmd += " -- " + shellQuote(a.command) + " acp"
-	for _, arg := range append(append([]string(nil), a.launchArgs...), agentArgs...) {
+	for _, arg := range append(append([]string(nil), baseArgs...), agentArgs...) {
 		cmd += " " + shellQuote(arg)
 	}
 	return cmd

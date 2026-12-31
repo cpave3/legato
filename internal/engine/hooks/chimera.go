@@ -52,6 +52,12 @@ type ChimeraAdapter struct {
 	// selector). Layered after launchArgs at LaunchCommand time so tier
 	// args win on conflicts.
 	tiers map[string][]string
+	// models / modelsSource provide configured adapters.chimera.models choices.
+	models       []string
+	modelsSource func() []string
+	// readFile / getenv allow tests to inject ~/.chimera/config.json reading.
+	readFile func(string) ([]byte, error)
+	getenv   func(string) string
 	// mcpTools gives sessions Legato's MCP server, `legato mcp serve`, with
 	// mcpTrustedTools callable without a prompt.
 	mcpTools        bool
@@ -494,7 +500,11 @@ func (a *ChimeraAdapter) LaunchCommandWithSandbox(env map[string]string, brief, 
 	// In Legato's sandbox Chimera cannot run its own: that is a Docker
 	// container, and the Docker socket would undo Legato's sandbox.
 	sandboxed := env["LEGATO_SANDBOXED"] == "1"
-	for _, arg := range withoutDockerSandbox(a.launchArgs, sandboxed) {
+	baseArgs := withoutDockerSandbox(a.launchArgs, sandboxed)
+	if model != "" {
+		baseArgs = stripModelFlags(baseArgs)
+	}
+	for _, arg := range baseArgs {
 		cmd += " " + shellQuote(arg)
 	}
 	if model != "" {
