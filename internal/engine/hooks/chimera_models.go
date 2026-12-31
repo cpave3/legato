@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 )
@@ -285,6 +284,3 @@ func (a *ChimeraAdapter) ResolveLaunchModel(_ context.Context, req LaunchModelRe
 	// Preserve canonical provider/model including internal spaces.
 	return LaunchModelResolution{CanonicalModel: model, Provider: ""}, nil
 }
-
-// Keep slices imported only if used elsewhere — check not needed here.
-var _ = slices.Contains[[]string, string]
