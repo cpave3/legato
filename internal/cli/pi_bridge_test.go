@@ -177,6 +177,11 @@ func TestRunPiBridgeFreshLaunchMessageUsageAndShutdown(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
+	rolePrompt := filepath.Join(t.TempDir(), "role.md")
+	if err := os.WriteFile(rolePrompt, []byte("You are the reviewer."), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
 	done := make(chan error, 1)
 	go func() {
 		done <- RunPiBridge(ctx, nil, PiBridgeOptions{
@@ -184,7 +189,7 @@ func TestRunPiBridgeFreshLaunchMessageUsageAndShutdown(t *testing.T) {
 			RuntimeDir:       runtimeDir,
 			CWD:              cwd,
 			Command:          []string{"/opt/pi/bin/pi", "--mode", "rpc"},
-			SystemPromptFile: "/tmp/role.md",
+			SystemPromptFile: rolePrompt,
 			ExtensionPath:    "/data/pi-mod/legato/index.ts",
 			LegatoBin:        "/usr/local/bin/legato",
 			Host:             host,
@@ -221,7 +226,7 @@ func TestRunPiBridgeFreshLaunchMessageUsageAndShutdown(t *testing.T) {
 		})
 	})
 
-	if !slices.Contains(gotCmd, "--append-system-prompt") || !slices.Contains(gotCmd, "/tmp/role.md") {
+	if !slices.Contains(gotCmd, "--append-system-prompt") || !slices.Contains(gotCmd, rolePrompt) {
 		t.Fatalf("command missing --append-system-prompt: %v", gotCmd)
 	}
 	if !slices.Contains(gotCmd, "-e") || !slices.Contains(gotCmd, "/data/pi-mod/legato/index.ts") {
