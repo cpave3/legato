@@ -101,9 +101,9 @@ func (p *scriptedPi) serve() {
 			p.send(map[string]any{
 				"type": "response", "id": id, "command": "get_state", "success": true,
 				"data": map[string]any{
-					"sessionId":   sessID,
-					"sessionFile": "/tmp/" + sessID + ".jsonl",
-					"model":       map[string]any{"provider": "citron", "id": "Muse Glimmer 1.5 30B INT4 (Q4_K)", "contextWindow": 32768},
+					"sessionId":     sessID,
+					"sessionFile":   "/tmp/" + sessID + ".jsonl",
+					"model":         map[string]any{"provider": "citron", "id": "Muse Glimmer 1.5 30B INT4 (Q4_K)", "contextWindow": 32768},
 					"thinkingLevel": "medium",
 				},
 			})

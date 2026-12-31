@@ -15,14 +15,14 @@ var errInvalidAnswer = errors.New("invalid answer")
 // extensionUIRequest is a blocking or fire-and-forget UI request emitted by a
 // Pi extension in RPC mode.
 type extensionUIRequest struct {
-	ID         string   `json:"id"`
-	Method     string   `json:"method"`
-	Title      string   `json:"title"`
-	Message    string   `json:"message"`
-	Options    []string `json:"options"`
-	Placeholder string  `json:"placeholder"`
-	Prefill    string   `json:"prefill"`
-	NotifyType string   `json:"notifyType"`
+	ID          string   `json:"id"`
+	Method      string   `json:"method"`
+	Title       string   `json:"title"`
+	Message     string   `json:"message"`
+	Options     []string `json:"options"`
+	Placeholder string   `json:"placeholder"`
+	Prefill     string   `json:"prefill"`
+	NotifyType  string   `json:"notifyType"`
 }
 
 type question struct {

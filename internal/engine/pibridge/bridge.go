@@ -426,13 +426,13 @@ func (b *Bridge) handleRecord(typ string, raw json.RawMessage) {
 	case "message_end":
 		var ev struct {
 			Message struct {
-				Role         string             `json:"role"`
-				Provider     string             `json:"provider"`
-				Model        string             `json:"model"`
-				ResponseID   string             `json:"responseId"`
-				StopReason   string             `json:"stopReason"`
-				ErrorMessage string             `json:"errorMessage"`
-				Content      []piContentBlock   `json:"content"`
+				Role         string           `json:"role"`
+				Provider     string           `json:"provider"`
+				Model        string           `json:"model"`
+				ResponseID   string           `json:"responseId"`
+				StopReason   string           `json:"stopReason"`
+				ErrorMessage string           `json:"errorMessage"`
+				Content      []piContentBlock `json:"content"`
 				Usage        *struct {
 					Input       int64 `json:"input"`
 					Output      int64 `json:"output"`
@@ -556,10 +556,8 @@ func (b *Bridge) handleRecord(typ string, raw json.RawMessage) {
 		}
 		b.mu.Lock()
 		var out []nativeEvent
-		nativeName := ev.ToolName
 		if idx, ok := b.session.byID[ev.ToolCallID]; ok && b.session.items[idx].tool != nil {
 			tc := b.session.items[idx].tool
-			nativeName = tc.name
 			res, parsed := mapToolResult(tc.name, ev.Result, ev.IsError)
 			refineToolArgs(tc.rawName, tc.args, parsed)
 			tc.result = res
@@ -567,7 +565,7 @@ func (b *Bridge) handleRecord(typ string, raw json.RawMessage) {
 			out = append(out, nativeEvent{
 				"type":   "tool_call_result",
 				"callId": ev.ToolCallID,
-				"name":   nativeName,
+				"name":   tc.name,
 				"result": res,
 			})
 		} else {

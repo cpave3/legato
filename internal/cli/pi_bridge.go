@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -313,11 +312,4 @@ func piLogSummary(path string) string {
 		summary = summary[len(summary)-400:]
 	}
 	return summary
-}
-
-func piExtensionFile(path string) string {
-	if path == "" {
-		return ""
-	}
-	return filepath.Clean(path)
 }
