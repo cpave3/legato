@@ -41,6 +41,7 @@ type piProviderConfig struct {
 type piParsedModels struct {
 	readable   bool
 	readErr    string
+	absent     bool // models.json does not exist: Pi's built-in catalog applies
 	providers  []string
 	models     []LaunchModelOption
 	byProvider map[string][]piModelEntry
@@ -89,6 +90,7 @@ func (a *PiAdapter) readPiModels(workingDir string, reqEnv map[string]string) pi
 	data, err := readFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
+			out.absent = true
 			out.readErr = "no models.json found"
 		} else {
 			out.readErr = fmt.Sprintf("could not read %s: %v", path, err)
@@ -146,8 +148,8 @@ func (a *PiAdapter) ModelCapabilities(_ context.Context, workingDir string) Mode
 
 	note := ""
 	switch {
-	case cfg.readErr != "" && strings.Contains(cfg.readErr, "not valid JSON"):
-		note = "models.json is not valid JSON (" + cfg.readErr + "). Enter a provider-qualified model (<provider>/<model>)."
+	case cfg.readErr != "" && !cfg.absent:
+		note = "Pi's models.json could not be read (" + cfg.readErr + "); explicit launch models are refused until it can be read. Enter a provider-qualified model (<provider>/<model>)."
 	case len(options) > 0:
 		note = "Models are provider-qualified (<provider>/<model>); a model's name from models.json resolves to its ID, and providers that enumerate models are checked against them."
 	default:
@@ -180,7 +182,15 @@ func (a *PiAdapter) ResolveLaunchModel(_ context.Context, req LaunchModelRequest
 	if !hasSlash || strings.TrimSpace(provider) == "" || strings.TrimSpace(name) == "" {
 		return LaunchModelResolution{}, fmt.Errorf("%w: Pi models must be provider-qualified (<provider>/<model>), for example %s", ErrInvalidModel, firstModelID(cfg.models))
 	}
-	if strings.Contains(cfg.readErr, "not valid JSON") {
+	// An operator-declared entry in adapters.pi.models is trusted as-is,
+	// whether or not models.json knows its provider.
+	if slices.Contains(configuredModelList(a.models, a.modelsSource), model) {
+		return LaunchModelResolution{CanonicalModel: model}, nil
+	}
+	// A models.json that exists but cannot be read (or is not JSON) leaves
+	// nothing to verify against: refuse rather than let Pi warn and start
+	// on its default. Only a missing file defers to Pi's built-in catalog.
+	if cfg.readErr != "" && !cfg.absent {
 		return LaunchModelResolution{}, fmt.Errorf("%w: %s", ErrInvalidModel, cfg.readErr)
 	}
 	if cfg.readable && len(cfg.providers) > 0 && !slices.Contains(cfg.providers, provider) {
@@ -204,9 +214,6 @@ func (a *PiAdapter) ResolveLaunchModel(_ context.Context, req LaunchModelRequest
 		case 0:
 		default:
 			return LaunchModelResolution{}, fmt.Errorf("%w: Pi model name %q on provider %q is ambiguous (matches %s)", ErrInvalidModel, name, provider, strings.Join(resolved, ", "))
-		}
-		if slices.Contains(configuredModelList(a.models, a.modelsSource), model) {
-			return LaunchModelResolution{CanonicalModel: model}, nil
 		}
 		available := make([]string, 0, len(entries))
 		for _, entry := range entries {
