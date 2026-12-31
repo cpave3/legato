@@ -65,7 +65,7 @@ adapters:
         launch_args: ["--model", "local/my-model", "--thinking", "medium"]
 ```
 
-Pi warns and carries on, instead of failing, when the model is unknown, so check the panel's model after the agent starts.
+The launch dialog's **Model** field offers the models from `models.json` and from `adapters.pi.models`, and Legato rejects a provider that `models.json` does not configure before the agent starts — Pi itself warns and carries on instead of failing when the model is unknown, so a bad choice would otherwise start silently on Pi's default.
 
 Legato never passes `--approve`. An agent nobody watches, such as a handed-off task or a reviewer, gets `--no-approve`, which declines Pi's project-trust prompts.
 

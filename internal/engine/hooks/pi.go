@@ -26,6 +26,10 @@ type PiAdapter struct {
 	mcpTools       bool
 	toolsPrompt    string
 	toolsPromptFor func(base, given string, granted bool) string
+	models         []string
+	modelsSource   func() []string
+	readFile       func(string) ([]byte, error)
+	getenv         func(string) string
 }
 
 // NewPiAdapter creates a Pi adapter. command is the pi executable, an absolute

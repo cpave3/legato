@@ -40,6 +40,7 @@ func configuredAdapters(cfg *config.Config, legatoBin string) (service.AIToolAda
 	chimera.SetModelsSource(liveAdapterModels(cfg, chimera.Name()))
 	codex.SetModelsSource(liveAdapterModels(cfg, codex.Name()))
 	antigravity.SetModelsSource(liveAdapterModels(cfg, antigravity.Name()))
+	pi.SetModelsSource(liveAdapterModels(cfg, pi.Name()))
 	pi.SetRoleOverrideSource(liveRoleOverrides(cfg, pi.Name()))
 	if configured, ok := cfg.Adapters[antigravity.Name()]; ok {
 		antigravity.SetLaunchArgs(configured.LaunchArgs)
