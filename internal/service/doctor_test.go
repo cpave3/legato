@@ -521,3 +521,50 @@ func TestTheFullCheckOfOneAgentToolSaysInstalledAndSignedIn(t *testing.T) {
 		t.Fatal("the doctor knows a tool it has no check of")
 	}
 }
+
+func TestDoctorPiSignInBranches(t *testing.T) {
+	const agentDir = "/home/op/.pi/agent"
+	cases := []struct {
+		name   string
+		break_ func(m *fakeMachine)
+		result DoctorResult
+		detail string
+	}{
+		{"via auth.json", func(m *fakeMachine) {
+			delete(m.env, "ANTHROPIC_API_KEY")
+			m.files[agentDir+"/auth.json"] = `{"anthropic":{"type":"api_key"}}`
+		}, DoctorOK, "auth.json"},
+		{"via models.json providers", func(m *fakeMachine) {
+			delete(m.env, "ANTHROPIC_API_KEY")
+			m.files[agentDir+"/models.json"] = `{"providers":{"citron":{"baseUrl":"http://127.0.0.1:8080/v1"}}}`
+		}, DoctorOK, "models.json"},
+		{"via provider env key", func(m *fakeMachine) {
+			delete(m.env, "ANTHROPIC_API_KEY")
+			m.env["OPENAI_API_KEY"] = "sk-x"
+		}, DoctorOK, "OPENAI_API_KEY"},
+		{"no credentials", func(m *fakeMachine) {
+			delete(m.env, "ANTHROPIC_API_KEY")
+		}, DoctorNotSignedIn, "no Pi credentials"},
+		{"empty auth.json is not signed in", func(m *fakeMachine) {
+			delete(m.env, "ANTHROPIC_API_KEY")
+			m.files[agentDir+"/auth.json"] = `{}`
+		}, DoctorNotSignedIn, "no Pi credentials"},
+		{"models.json without providers is not signed in", func(m *fakeMachine) {
+			delete(m.env, "ANTHROPIC_API_KEY")
+			m.files[agentDir+"/models.json"] = `{"providers":{}}`
+		}, DoctorNotSignedIn, "no Pi credentials"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := healthyMachine()
+			tc.break_(m)
+			c := findCheck(t, runDoctor(t, m, DoctorConfig{DefaultAgent: "claude-code"}, false), "pi.auth")
+			if c.Result != tc.result {
+				t.Fatalf("result = %s, want %s (%s)", c.Result, tc.result, c.Detail)
+			}
+			if !strings.Contains(c.Detail, tc.detail) {
+				t.Fatalf("detail %q does not mention %q", c.Detail, tc.detail)
+			}
+		})
+	}
+}

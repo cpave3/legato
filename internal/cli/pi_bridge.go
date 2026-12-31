@@ -114,7 +114,14 @@ func preparePiRun(ctx context.Context, s *store.Store, opts PiBridgeOptions) (*p
 	if opts.ResumeSessionID != "" {
 		cmd = append(cmd, "--session", opts.ResumeSessionID)
 	} else if opts.SystemPromptFile != "" {
-		cmd = append(cmd, "--append-system-prompt", opts.SystemPromptFile)
+		// Pi takes the file itself; a missing or unreadable one would be
+		// handed to it as a dangling path. Start without the role prompt
+		// instead of risking the literal path in the system prompt.
+		if info, err := os.Stat(opts.SystemPromptFile); err != nil || info.IsDir() {
+			log.Printf("pi bridge: role prompt file %q is not readable; starting without it", opts.SystemPromptFile)
+		} else {
+			cmd = append(cmd, "--append-system-prompt", opts.SystemPromptFile)
+		}
 	}
 	if opts.ExtensionPath != "" {
 		cmd = append(cmd, "-e", opts.ExtensionPath)
