@@ -65,7 +65,7 @@ adapters:
         launch_args: ["--model", "local/my-model", "--thinking", "medium"]
 ```
 
-The launch dialog's **Model** field offers the models from `models.json` and from `adapters.pi.models`, and Legato rejects a provider that `models.json` does not configure before the agent starts — Pi itself warns and carries on instead of failing when the model is unknown, so a bad choice would otherwise start silently on Pi's default.
+The launch dialog's **Model** field offers the models from `models.json` and from `adapters.pi.models`. Legato checks an explicit choice before the agent starts: a model's `name` from `models.json` resolves to its ID, and Legato rejects a provider that `models.json` does not configure or a model that a provider listing models does not declare — Pi itself warns and carries on instead of failing when the model is unknown, so a bad choice would otherwise start silently on Pi's default. An exact entry in `adapters.pi.models` is accepted as written, and a `models.json` that exists but cannot be read refuses explicit choices until it can be read again.
 
 Legato never passes `--approve`. An agent nobody watches, such as a handed-off task or a reviewer, gets `--no-approve`, which declines Pi's project-trust prompts.
 

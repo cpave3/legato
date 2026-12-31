@@ -254,6 +254,51 @@ func TestPiResolveLaunchModelRejectsInvalidModelsJSON(t *testing.T) {
 	}
 }
 
+// TestPiResolveLaunchModelAcceptsConfiguredModelOnUnlistedProvider pins
+// LEG-1135: adapters.pi.models offers a choice, so resolving it must accept
+// it even when models.json does not configure its provider (the operator
+// declared the entry; models.json is not the only catalog).
+func TestPiResolveLaunchModelAcceptsConfiguredModelOnUnlistedProvider(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	writePiModels(t, home, piModelsJSON)
+	a := piAdapterWithHome(t, home)
+	a.SetModels([]string{"acme/operator-declared:2"})
+
+	res, err := a.ResolveLaunchModel(context.Background(), LaunchModelRequest{Model: "acme/operator-declared:2"})
+	if err != nil {
+		t.Fatalf("ResolveLaunchModel(configured, unlisted provider): %v", err)
+	}
+	if res.CanonicalModel != "acme/operator-declared:2" {
+		t.Fatalf("canonical = %q, want the configured ID verbatim", res.CanonicalModel)
+	}
+	// A neighbouring undeclared model on the same provider still fails.
+	if _, err := a.ResolveLaunchModel(context.Background(), LaunchModelRequest{Model: "acme/other:1"}); !errors.Is(err, ErrInvalidModel) {
+		t.Fatalf("undeclared model on unlisted provider: err = %v, want ErrInvalidModel", err)
+	}
+}
+
+// TestPiResolveLaunchModelFailsClosedWhenModelsJSONUnreadable pins LEG-1135:
+// a models.json that exists but cannot be read is not a missing catalog, so
+// an explicit choice must fail rather than fall back to Pi's default.
+func TestPiResolveLaunchModelFailsClosedWhenModelsJSONUnreadable(t *testing.T) {
+	t.Parallel()
+	a := NewPiAdapter("legato", "pi")
+	a.SetModelsFileReader(
+		func(string) ([]byte, error) {
+			return nil, &os.PathError{Op: "open", Path: "models.json", Err: os.ErrPermission}
+		},
+		func(string) string { return t.TempDir() },
+	)
+
+	if _, err := a.ResolveLaunchModel(context.Background(), LaunchModelRequest{Model: "citron/Muse Glimmer 1.5 30B INT4 (Q4_K)"}); !errors.Is(err, ErrInvalidModel) {
+		t.Fatalf("err = %v, want ErrInvalidModel for an unreadable models.json", err)
+	}
+	if caps := a.ModelCapabilities(context.Background(), ""); caps.SupportsEnumeration {
+		t.Fatalf("SupportsEnumeration = true for an unreadable models.json, want false")
+	}
+}
+
 func TestPiAgentDirHonoursPI_CODING_AGENT_DIR(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()

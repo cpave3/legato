@@ -140,6 +140,132 @@ func TestSpawnAgentLaunchModelPrecedenceAndValidation(t *testing.T) {
 	}
 }
 
+// TestPiSpawnResolvesLaunchModelThroughSharedInterface pins LEG-1135 at the
+// spawn level: the picker, alias resolution and pre-prompt rejection all go
+// through the Pi adapter's ModelCapabilities / ResolveLaunchModel, and a
+// rejected choice starts no session (so no first prompt can reach Pi's
+// default model).
+func TestPiSpawnResolvesLaunchModelThroughSharedInterface(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st, err := storetest.Open(t, filepath.Join(t.TempDir(), "pi-models.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	agentDir := filepath.Join(home, ".pi", "agent")
+	if err := os.MkdirAll(agentDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(agentDir, "models.json"), []byte(`{
+  "providers": {
+    "citron": {"apiKey": "citron", "models": [
+      {"id": "Muse Glimmer 1.5 30B INT4 (Q4_K)", "name": "muse-glimmer-1.5"},
+      {"id": "ternary-bonsai"}
+    ]},
+    "ollama": {"models": [{"id": "qwen2.5-coder:7b"}]}
+  }
+}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pi := hooks.NewPiAdapter("/usr/bin/legato", "pi")
+	pi.SetModelsFileReader(os.ReadFile, func(key string) string {
+		if key == "HOME" {
+			return home
+		}
+		return ""
+	})
+	pi.SetLaunchArgs([]string{"--offline", "--model", "base/old-model"})
+	pi.SetTiers(map[string][]string{"local": {"--model", "citron/ternary-bonsai"}})
+
+	tm := newMockTmux()
+	workDir := t.TempDir()
+	svc := NewAgentService(st, tm, workDir, AgentServiceOptions{
+		Adapter:  pi,
+		Adapters: map[string]AIToolAdapter{"pi": pi},
+		NewWorkDefaults: func(context.Context, string) (NewWorkDefaults, error) {
+			return NewWorkDefaults{Agent: "pi"}, nil
+		},
+	})
+
+	reader, ok := svc.(AdapterModelCapabilitiesReader)
+	if !ok {
+		t.Fatal("AgentService does not implement AdapterModelCapabilitiesReader")
+	}
+	caps := reader.AdapterModelCapabilities(ctx, workDir)["pi"]
+	if !caps.SupportsSelection || !caps.ProviderQualified || !caps.AllowsCustom {
+		t.Fatalf("pi caps = %+v, want selection, provider-qualified, custom", caps)
+	}
+	if !slices.ContainsFunc(caps.Models, func(m LaunchModelOption) bool {
+		return m.ID == "citron/Muse Glimmer 1.5 30B INT4 (Q4_K)" && m.Label == "muse-glimmer-1.5"
+	}) {
+		t.Fatalf("pi caps models = %+v, want the Glimmer ID offered under its name alias", caps.Models)
+	}
+
+	mustTask := func(id string) {
+		t.Helper()
+		if err := st.CreateTask(ctx, store.Task{ID: id, Title: "Pi model test", Status: "Backlog"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustTask("pi-alias")
+	mustTask("pi-tier")
+	mustTask("pi-default")
+
+	// An alias resolves to the canonical ID in the launch command, and the
+	// base launch_args --model is stripped.
+	if err := svc.SpawnAgent(ctx, "pi-alias", 80, 24, AgentSpawnOptions{AgentKind: "pi", Model: "citron/muse-glimmer-1.5", WorkingDir: workDir}); err != nil {
+		t.Fatalf("alias spawn: %v", err)
+	}
+	launched := strings.Join(tm.sentLinesFor("legato-pi-alias"), "\n")
+	if !strings.Contains(launched, "--model 'citron/Muse Glimmer 1.5 30B INT4 (Q4_K)'") {
+		t.Fatalf("alias did not resolve to the canonical ID: %q", launched)
+	}
+	if strings.Contains(launched, "muse-glimmer-1.5") || strings.Contains(launched, "base/old-model") {
+		t.Fatalf("alias or base model leaked into launch: %q", launched)
+	}
+
+	// Rejections start no session.
+	for _, tc := range []struct {
+		name string
+		opt  AgentSpawnOptions
+		want error
+	}{
+		{"unknown model", AgentSpawnOptions{AgentKind: "pi", Model: "citron/not-a-model", WorkingDir: workDir}, ErrInvalidModel},
+		{"unknown provider", AgentSpawnOptions{AgentKind: "pi", Model: "ghost/model", WorkingDir: workDir}, ErrInvalidModel},
+		{"bare name", AgentSpawnOptions{AgentKind: "pi", Model: "ternary-bonsai", WorkingDir: workDir}, ErrInvalidModel},
+		{"model and tier", AgentSpawnOptions{AgentKind: "pi", Model: "citron/ternary-bonsai", Tier: "local", WorkingDir: workDir}, ErrModelConflict},
+		{"model and launch_args", AgentSpawnOptions{AgentKind: "pi", Model: "citron/ternary-bonsai", LaunchArgs: []string{"--model", "x"}, WorkingDir: workDir}, ErrModelConflict},
+		{"model on resume", AgentSpawnOptions{AgentKind: "pi", Model: "citron/ternary-bonsai", SessionPolicy: "resume", ResumeSessionID: "s-1", WorkingDir: workDir}, ErrModelConflict},
+	} {
+		if err := svc.SpawnAgent(ctx, "pi-alias", 80, 24, tc.opt); !errors.Is(err, tc.want) {
+			t.Errorf("%s: err = %v, want %v", tc.name, err, tc.want)
+		}
+	}
+	tm.mu.Lock()
+	n := len(tm.sessions)
+	tm.mu.Unlock()
+	if n != 1 {
+		t.Fatalf("sessions = %d, want only the alias spawn", n)
+	}
+
+	// A tier without an explicit model keeps its own --model.
+	if err := svc.SpawnAgent(ctx, "pi-tier", 80, 24, AgentSpawnOptions{AgentKind: "pi", Tier: "local", WorkingDir: workDir}); err != nil {
+		t.Fatalf("tier spawn: %v", err)
+	}
+	if launched := strings.Join(tm.sentLinesFor("legato-pi-tier"), "\n"); !strings.Contains(launched, "--model citron/ternary-bonsai") {
+		t.Fatalf("tier model missing: %q", launched)
+	}
+
+	// No model and no tier preserves the base launch_args, model included.
+	if err := svc.SpawnAgent(ctx, "pi-default", 80, 24, AgentSpawnOptions{AgentKind: "pi", WorkingDir: workDir}); err != nil {
+		t.Fatalf("default spawn: %v", err)
+	}
+	if launched := strings.Join(tm.sentLinesFor("legato-pi-default"), "\n"); !strings.Contains(launched, "base/old-model") {
+		t.Fatalf("base launch_args model dropped without an explicit model: %q", launched)
+	}
+}
+
 func TestStaleWhileRevalidateModelCacheAndLiveObservation(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
