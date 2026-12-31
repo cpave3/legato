@@ -17,7 +17,7 @@ const piModelsJSON = `{
       "api": "openai-completions",
       "apiKey": "citron",
       "models": [
-        { "id": "Muse Glimmer 1.5 30B INT4 (Q4_K)", "name": "Glimmer" },
+        { "id": "Muse Glimmer 1.5 30B INT4 (Q4_K)", "name": "muse-glimmer-1.5" },
         { "id": "ternary-bonsai" }
       ]
     },
@@ -84,8 +84,8 @@ func TestPiModelCapabilitiesEnumeratesModelsJSONAndConfigured(t *testing.T) {
 	if !slices.Equal(ids, want) {
 		t.Fatalf("models = %v, want %v", ids, want)
 	}
-	if caps.Models[0].Label != "Glimmer" || caps.Models[0].Provider != "citron" || caps.Models[0].Source != "models.json" {
-		t.Fatalf("first model = %+v, want label Glimmer, provider citron, source models.json", caps.Models[0])
+	if caps.Models[0].Label != "muse-glimmer-1.5" || caps.Models[0].Provider != "citron" || caps.Models[0].Source != "models.json" {
+		t.Fatalf("first model = %+v, want label muse-glimmer-1.5, provider citron, source models.json", caps.Models[0])
 	}
 	if caps.Models[3].Source != "adapter_config" {
 		t.Fatalf("configured model source = %q, want adapter_config", caps.Models[3].Source)
@@ -118,10 +118,99 @@ func TestPiResolveLaunchModelAcceptsConfiguredProvidersAndCustomIDs(t *testing.T
 	if res.CanonicalModel != "citron/Muse Glimmer 1.5 30B INT4 (Q4_K)" {
 		t.Fatalf("canonical = %q, want the model as given (spaces preserved)", res.CanonicalModel)
 	}
-	// A model Pi has never seen on a configured provider is a custom model,
-	// not a rejection: Pi itself accepts any ID its provider can serve.
-	if _, err := a.ResolveLaunchModel(context.Background(), LaunchModelRequest{Model: "ollama/not-yet-pulled:13b"}); err != nil {
-		t.Fatalf("custom model on configured provider: %v", err)
+	// An ID an operator declared in adapters.pi.models is accepted verbatim
+	// even when models.json does not enumerate it.
+	a.SetModels([]string{"ollama/operator-declared:13b"})
+	res, err = a.ResolveLaunchModel(context.Background(), LaunchModelRequest{Model: "ollama/operator-declared:13b"})
+	if err != nil {
+		t.Fatalf("configured model: %v", err)
+	}
+	if res.CanonicalModel != "ollama/operator-declared:13b" {
+		t.Fatalf("canonical = %q", res.CanonicalModel)
+	}
+}
+
+// TestPiResolveLaunchModelResolvesModelNameToID pins LEG-1135: a models.json
+// entry's name is an alias for its ID, so citron/muse-glimmer-1.5 must come
+// back as the canonical Muse Glimmer ID, not be handed to Pi verbatim.
+func TestPiResolveLaunchModelResolvesModelNameToID(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	writePiModels(t, home, piModelsJSON)
+	a := piAdapterWithHome(t, home)
+
+	for _, given := range []string{"citron/muse-glimmer-1.5", "citron/Muse Glimmer 1.5 30B INT4 (Q4_K)"} {
+		res, err := a.ResolveLaunchModel(context.Background(), LaunchModelRequest{Model: given})
+		if err != nil {
+			t.Fatalf("ResolveLaunchModel(%q): %v", given, err)
+		}
+		if res.CanonicalModel != "citron/Muse Glimmer 1.5 30B INT4 (Q4_K)" {
+			t.Fatalf("ResolveLaunchModel(%q) = %q, want the canonical Glimmer ID", given, res.CanonicalModel)
+		}
+	}
+}
+
+// TestPiResolveLaunchModelRejectsUnknownModelUnderKnownProvider pins
+// LEG-1135: a provider models.json enumerates is checked, so an unknown
+// model under it fails before any prompt is sent, even though Pi itself
+// would warn and continue on its default.
+func TestPiResolveLaunchModelRejectsUnknownModelUnderKnownProvider(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	writePiModels(t, home, piModelsJSON)
+	a := piAdapterWithHome(t, home)
+
+	for _, model := range []string{"citron/unknown-model", "ollama/not-yet-pulled:13b", "citron/muse-glimmer-1.5-typo"} {
+		if _, err := a.ResolveLaunchModel(context.Background(), LaunchModelRequest{Model: model}); !errors.Is(err, ErrInvalidModel) {
+			t.Fatalf("model %q: err = %v, want ErrInvalidModel", model, err)
+		}
+	}
+	if _, err := a.ResolveLaunchModel(context.Background(), LaunchModelRequest{Model: "citron/unknown-model"}); err == nil || !strings.Contains(err.Error(), "available models: Muse Glimmer 1.5 30B INT4 (Q4_K), ternary-bonsai") {
+		t.Fatalf("unknown model error = %v, want the available models listed", err)
+	}
+}
+
+func TestPiResolveLaunchModelAcceptsAnyIDForProviderEnumeratingNoModels(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	writePiModels(t, home, `{
+  "providers": {
+    "anthropic": { "baseUrl": "https://proxy.example.com/v1" }
+  }
+}`)
+	a := piAdapterWithHome(t, home)
+
+	// A baseUrl-only overlay of a built-in provider enumerates no models,
+	// so the built-in catalog is the source of truth and any ID passes.
+	if _, err := a.ResolveLaunchModel(context.Background(), LaunchModelRequest{Model: "anthropic/claude-opus-4-7"}); err != nil {
+		t.Fatalf("built-in provider without enumeration: %v", err)
+	}
+}
+
+func TestPiResolveLaunchModelRejectsAmbiguousModelName(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	writePiModels(t, home, `{
+  "providers": {
+    "citron": {
+      "baseUrl": "http://127.0.0.1:8080/v1",
+      "api": "openai-completions",
+      "apiKey": "citron",
+      "models": [
+        { "id": "first-id", "name": "shared" },
+        { "id": "second-id", "name": "shared" }
+      ]
+    }
+  }
+}`)
+	a := piAdapterWithHome(t, home)
+
+	if _, err := a.ResolveLaunchModel(context.Background(), LaunchModelRequest{Model: "citron/shared"}); !errors.Is(err, ErrInvalidModel) || !strings.Contains(err.Error(), "ambiguous") {
+		t.Fatalf("err = %v, want an ambiguous-name ErrInvalidModel", err)
+	}
+	// The IDs themselves still resolve.
+	if _, err := a.ResolveLaunchModel(context.Background(), LaunchModelRequest{Model: "citron/first-id"}); err != nil {
+		t.Fatalf("ID resolution: %v", err)
 	}
 }
 
