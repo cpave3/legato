@@ -18,6 +18,7 @@ import { ResourcesField } from "./spawn/ResourcesField"
 import { useManagedHooks } from "./spawn/useManagedHooks"
 import { ManagedHooksField } from "./spawn/ManagedHooksField"
 import { AccountField, AgentField } from "./spawn/AgentField"
+import { ModelField } from "./spawn/ModelField"
 import { SessionPolicyField } from "./spawn/SessionPolicyField"
 import { MacroField } from "./spawn/MacroField"
 import { EngramField } from "./spawn/EngramField"
@@ -80,7 +81,11 @@ export function SpawnAgentDialog({
   useLayoutEffect(() => { settingsRef.current = settings.data })
   // Changes whenever the dialog opens afresh, when each part starts over.
   const openKey = open ? JSON.stringify([baseUrl, initialWorkingDir, defaultBranch, taskId]) : ""
-  const agent = useAgentChoice({ open, openKey, baseUrl, resumableAgentKinds })
+  const clone = useCloneChoice({ openKey, baseUrl, taskId, defaultBranch, settings: settings.data, settingsRef })
+  const { inClone, repository: cloneRepository } = clone
+  const dir = useDirectoryField({ openKey, baseUrl, initialWorkingDir, settingsRef, folder: clone.whereKind === "folder" })
+  const { path, selected } = dir
+  const agent = useAgentChoice({ open, openKey, baseUrl, resumableAgentKinds, workingDir: inClone ? "" : path })
   const { agentKind, setAgentKind, account, setAccount, effectiveAdapter, offersSessionChoice, sessionPolicy, ready } = agent
 
   const [title, setTitle] = useState("")
@@ -101,10 +106,6 @@ export function SpawnAgentDialog({
   useModalLayer({ open, onClose, containerRef: formRef, dismissible: !loading })
   const listId = useId()
 
-  const clone = useCloneChoice({ openKey, baseUrl, taskId, defaultBranch, settings: settings.data, settingsRef })
-  const { inClone, repository: cloneRepository } = clone
-  const dir = useDirectoryField({ openKey, baseUrl, initialWorkingDir, settingsRef, folder: clone.whereKind === "folder" })
-  const { path, selected } = dir
   const engram = useEngramChoice({
     open, openKey, baseUrl, taskId, adapter: effectiveAdapter,
     dir: inClone ? "" : path.trim(),
@@ -126,7 +127,7 @@ export function SpawnAgentDialog({
     if (loading || !ready) return
     const savePreset = dir.savePath && canSave ? () => saveDirectoryPreset(baseUrl, spawnWorkingDir({ inClone, path })) : null
     void sending.run(savePreset, () => buildSpawnRequest({
-      title, agentKind, effectiveAdapter, account, path, inClone, jobClone: clone.jobClone, cloneRepo: cloneRepository?.repo,
+      title, agentKind, effectiveAdapter, account, model: agent.model, path, inClone, jobClone: clone.jobClone, cloneRepo: cloneRepository?.repo,
       branch: clone.branch, baseBranch: clone.baseBranch, offersSessionChoice, sessionPolicy, resources: resources.picked,
       hooksOff: managedHooks.off, unsandboxed, hostNetworkOffered, hostNetwork, prompt, tier: macro.tier,
       engramShown: engram.shown, engram: engram.engram, canRemember: engram.canRemember, rememberEngram: engram.remember,
@@ -177,6 +178,18 @@ export function SpawnAgentDialog({
         )}
 
         <AgentField agent={agent} />
+
+        {agent.modelCaps && (
+          <ModelField
+            caps={agent.modelCaps}
+            value={agent.model}
+            onChange={agent.setModel}
+            resuming={agent.resuming}
+            overridesTier={macro.tier}
+            onRefresh={agent.refreshModels}
+            refreshing={agent.refreshingModels}
+          />
+        )}
 
         {agent.accountsShown && <AccountField agent={agent} />}
 

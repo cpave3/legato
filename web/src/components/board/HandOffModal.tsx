@@ -3,11 +3,12 @@ import { useEffect, useId, useState, type FormEvent } from "react"
 import { Dialog, DialogBody, DialogClose, DialogHeader, DialogPanel, DialogTitle } from "../ui/Dialog"
 import { handOffTask, type HandOffRequest } from "../../lib/away"
 import type { AwayOn, BoardCard } from "../../lib/board-types"
-import { chosenWorkerView, handoffHooks, handoffProcesses, handOffReady, handOffRequest } from "../../lib/handoffForm"
+import { chosenWorkerView, handoffHooks, handoffModelCaps, handoffProcesses, handOffReady, handOffRequest } from "../../lib/handoffForm"
 import { handoffTools, missingOnWorker, workerOnlyRepositories } from "../../lib/workers"
 import type { RepositoryPreset } from "../RepositoryPresetSelect"
 import { Choices, control, fieldLabel, HandOffBlockers, HandOffError, HandOffFooter, HandOffNote, ProcessField, RepositoryField, ReviewPassesSection, ToolField, WorkerField, WorkerWarnings } from "./HandOffFields"
 import { ManagedHooksField } from "../spawn/ManagedHooksField"
+import { ModelField } from "../spawn/ModelField"
 import { errorText, useFollowedTool, useHandOffHooks, useHandOffSources, useWorkerReviewPasses } from "./useHandOffSources"
 
 // The Hand off form: one form whichever way a task is handed off (its card's
@@ -55,6 +56,7 @@ export function HandOffModal({ baseUrl, open, card, repositories, onClose, onHan
   const [error, setError] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const [workflow, setWorkflow] = useState("")
+  const [model, setModel] = useState("")
   const { advert, review, setReview } = useWorkerReviewPasses(open, baseUrl, worker)
   const { workers, localTools, here } = useHandOffSources(open, baseUrl, setWorker, setError)
 
@@ -74,6 +76,11 @@ export function HandOffModal({ baseUrl, open, card, repositories, onClose, onHan
   const processes = handoffProcesses(advertOf, purpose)
   const chosenWorkflow = processes.some((p) => p.value === workflow) ? workflow : ""
   const { tool, choose: chooseTool } = useFollowedTool(open, tools)
+  const modelCaps = handoffModelCaps(advertOf, tool)
+  // Switching worker or agent tool clears any stale model selection.
+  useEffect(() => {
+    setModel("")
+  }, [open, worker, tool])
   const hookChoice = useHandOffHooks(open, handoffHooks(advertOf, purpose, tool))
 
   const agentHere = card.agent_active
@@ -87,7 +94,7 @@ export function HandOffModal({ baseUrl, open, card, repositories, onClose, onHan
     setSending(true)
     setError(null)
     try {
-      const away = await handOffTask(baseUrl, card.id, handOffRequest({ worker, purpose, kind: startFrom, repo, branch, tool, advert, review, workflow: chosenWorkflow, hooksOff: hookChoice.off }))
+      const away = await handOffTask(baseUrl, card.id, handOffRequest({ worker, purpose, kind: startFrom, repo, branch, tool, model: modelCaps?.supports_selection ? model : "", advert, review, workflow: chosenWorkflow, hooksOff: hookChoice.off }))
       onHandedOff(away)
       onClose()
     } catch (reason) {
@@ -116,6 +123,15 @@ export function HandOffModal({ baseUrl, open, card, repositories, onClose, onHan
             )}
             <RepositoryField repo={repo} offered={offered} workerOnly={workerOnlyRepositories(advertOf, offered.map((r) => r.repo))} advert={advertOf} workerName={workerName} onChange={setRepo} />
             <ToolField tool={tool} tools={tools} onChoose={chooseTool} />
+            {modelCaps && (
+              <ModelField
+                caps={modelCaps}
+                value={model}
+                onChange={setModel}
+                controlClassName={control}
+                labelClassName={fieldLabel}
+              />
+            )}
             {processes.length > 0 && <ProcessField value={chosenWorkflow} processes={processes} onChange={setWorkflow} />}
             <ManagedHooksField choice={hookChoice} />
             <WorkerWarnings repoBlocked={repoBlocked} repo={repo} lacks={missingOnWorker(advertOf, here)} workerName={workerName} />

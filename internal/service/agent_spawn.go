@@ -21,9 +21,11 @@ type agentSpawn struct {
 	opt    AgentSpawnOptions
 
 	// Decided by planSpawn.
-	adapter     AIToolAdapter // nil for a shell
-	agentKind   string        // the adapter's name, or "shell"
-	account     *store.AgentAccountIdentity
+	adapter       AIToolAdapter // nil for a shell
+	agentKind     string        // the adapter's name, or "shell"
+	rawModel      string        // caller's trimmed model before adapter normalization
+	modelProvider string        // optional provider override resolved by the adapter (Codex)
+	account       *store.AgentAccountIdentity
 	profile     string
 	slot        string
 	named       bool
@@ -90,6 +92,11 @@ func (a *agentService) SpawnAgent(ctx context.Context, taskID string, width, hei
 	if err := s.openClone(ctx); err != nil {
 		return err
 	}
+	if s.wantsClone() && s.rawModel != "" {
+		if err := s.checkModel(ctx); err != nil {
+			return err
+		}
+	}
 	s.findPeers(ctx)
 	// Kill any orphaned tmux session with the same name
 	a.tmux.Kill(s.sessionName)
@@ -125,7 +132,11 @@ func (a *agentService) planSpawn(ctx context.Context, taskID string, opt AgentSp
 	if err := ValidateAgentSlot(opt.Slot); err != nil {
 		return nil, err
 	}
-	s := &agentSpawn{a: a, taskID: taskID, opt: opt}
+	s := &agentSpawn{a: a, taskID: taskID, opt: opt, rawModel: strings.TrimSpace(opt.Model)}
+	s.reeve = IsReeveTask(ctx, a.store, taskID)
+	if s.rawModel != "" && s.opt.SessionPolicy == "resume" && !s.reeve && s.opt.Start != StartReview {
+		return nil, fmt.Errorf("%w: cannot set a launch model when resuming a saved session; start a new session or switch models inside the session", ErrModelConflict)
+	}
 	if err := s.chooseAgent(ctx); err != nil {
 		return nil, err
 	}
@@ -137,13 +148,15 @@ func (a *agentService) planSpawn(ctx context.Context, taskID string, opt AgentSp
 		s.slot = store.SlotMain
 	}
 	s.named = IsNamedSlot(s.slot)
-	s.reeve = IsReeveTask(ctx, a.store, taskID)
 	s.executionID = "ex-" + store.GenerateTaskID()
 	s.sessionName = AgentTmuxSession(taskID, s.slot)
 	s.agentKey = AgentSlotKey(taskID, s.slot)
 	s.workDir = s.opt.WorkingDir
 	if s.workDir == "" {
 		s.workDir = a.workDir
+	}
+	if err := s.checkModel(ctx); err != nil {
+		return nil, err
 	}
 	if err := s.checkAllowed(); err != nil {
 		return nil, err
@@ -216,7 +229,7 @@ func (s *agentSpawn) followProfile(ctx context.Context) error {
 	s.opt.AgentKind = defaults.Agent
 	s.opt.Account = defaults.Account
 	s.profile = defaults.Profile
-	if s.opt.Tier == "" {
+	if s.opt.Tier == "" && strings.TrimSpace(s.opt.Model) == "" {
 		s.opt.Tier = defaults.Tier
 	}
 	return nil

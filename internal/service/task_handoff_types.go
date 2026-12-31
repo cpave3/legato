@@ -52,6 +52,10 @@ type HandoffCall struct {
 	Base string `json:"base,omitempty"`
 	// AgentKind is the agent tool; empty for the worker's default.
 	AgentKind string `json:"agent_kind,omitempty"`
+	// Model is an optional launch-scoped model override for the agent; empty
+	// keeps the worker's default/tier behavior. Sent only to a worker with the
+	// model feature.
+	Model string `json:"model,omitempty"`
 	// Account is a logical Claude account ID resolved on the worker, never a host path.
 	Account string `json:"account,omitempty"`
 	// Review overrides the worker's review passes for this handoff; nil

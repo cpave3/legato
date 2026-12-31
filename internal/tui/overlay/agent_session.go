@@ -42,6 +42,8 @@ func (m AgentSessionOverlay) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, func() tea.Msg {
 				spawn := m.spawn
 				spawn.AgentKind = m.agentKind
+				// Resuming keeps the saved session's model.
+				spawn.Model = ""
 				return AgentSessionChoiceMsg{Spawn: spawn, SessionID: m.id, ResumeWorkingDir: m.ResumeWorkingDir, Resume: true}
 			}
 		case "n":
@@ -68,5 +70,9 @@ func (m AgentSessionOverlay) View() string {
 	title := lipgloss.NewStyle().Bold(true).Foreground(theme.TextPrimary).Render(fmt.Sprintf("Existing %s session", label))
 	text := lipgloss.NewStyle().Foreground(theme.TextSecondary).Render(fmt.Sprintf("Task %s is linked to %s", m.spawn.TaskID, m.id))
 	hint := lipgloss.NewStyle().Foreground(theme.TextTertiary).Render("enter/r = resume  n = new  esc = cancel")
+	if m.spawn.Model != "" {
+		note := lipgloss.NewStyle().Foreground(theme.TextSecondary).Render(fmt.Sprintf("Resume keeps the saved model; press n to start a new session with %s.", m.spawn.Model))
+		return RenderPanel(lipgloss.JoinVertical(lipgloss.Left, title, text, note, "", hint), m.width, m.height)
+	}
 	return RenderPanel(lipgloss.JoinVertical(lipgloss.Left, title, text, "", hint), m.width, m.height)
 }

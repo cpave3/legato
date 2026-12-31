@@ -7,6 +7,8 @@ export interface SpawnAgentRequest {
   // Empty for the default adapter.
   agentKind: string
   account?: string
+  // Launch-scoped model override; absent when omitted or resuming.
+  model?: string
   // As it was typed: a path under the home directory may start with a tilde.
   workingDir: string
   // Set only when the chosen agent tool has a saved session to resume.
@@ -46,6 +48,8 @@ export interface SpawnChoices {
   // The tool that runs: the one picked, else the default.
   effectiveAdapter: string
   account: string
+  // Launch-scoped model override; empty/absent keeps adapter/profile defaults.
+  model?: string
   // The path as typed; it is trimmed here.
   path: string
   // True when the agent starts in a clone rather than at path.
@@ -85,6 +89,18 @@ function accountPart(choices: SpawnChoices): Partial<Pick<SpawnAgentRequest, "ag
   return { agentKind: "claude-code", account: choices.account }
 }
 
+// A launch model is sent only for non-shell new sessions; when the user left
+// Agent on Default, pin agentKind to the effective adapter whose model was picked.
+function modelPart(choices: SpawnChoices): Partial<Pick<SpawnAgentRequest, "agentKind" | "model">> {
+  const resuming = choices.offersSessionChoice && choices.sessionPolicy === "resume"
+  const model = (choices.model ?? "").trim()
+  if (!model || resuming || choices.effectiveAdapter === "shell") return {}
+  return {
+    ...(choices.agentKind === "" && choices.effectiveAdapter ? { agentKind: choices.effectiveAdapter } : {}),
+    model,
+  }
+}
+
 // Where in a clone: one that exists, joined (on its own branch while an
 // agent works in it), or a new one of the repository.
 function clonePart(choices: SpawnChoices): Pick<SpawnAgentRequest, "joinClone" | "clone"> {
@@ -107,11 +123,12 @@ function startPart(choices: SpawnChoices): Pick<SpawnAgentRequest, "sessionPolic
 }
 
 // The first message, the macro's tier and the engram, each absent when none.
-function firstTurnPart(choices: SpawnChoices): Pick<SpawnAgentRequest, "prompt" | "tier" | "engram" | "rememberEngram"> {
+// An explicit launch model overrides any macro tier so the request never conflicts.
+function firstTurnPart(choices: SpawnChoices, hasModel: boolean): Pick<SpawnAgentRequest, "prompt" | "tier" | "engram" | "rememberEngram"> {
   const prompt = choices.prompt.trim()
   return {
     ...(prompt ? { prompt } : {}),
-    ...(choices.tier ? { tier: choices.tier } : {}),
+    ...(choices.tier && !hasModel ? { tier: choices.tier } : {}),
     ...(choices.engramShown && choices.engram ? { engram: choices.engram } : {}),
     ...(choices.canRemember && choices.rememberEngram ? { rememberEngram: true } : {}),
   }
@@ -120,13 +137,15 @@ function firstTurnPart(choices: SpawnChoices): Pick<SpawnAgentRequest, "prompt" 
 // buildSpawnRequest turns the dialog's choices into the request onSubmit
 // gets.
 export function buildSpawnRequest(choices: SpawnChoices): SpawnAgentRequest {
+  const model = modelPart(choices)
   return {
     title: choices.title.trim(),
     agentKind: choices.agentKind,
     ...accountPart(choices),
+    ...model,
     workingDir: spawnWorkingDir(choices),
     ...clonePart(choices),
     ...startPart(choices),
-    ...firstTurnPart(choices),
+    ...firstTurnPart(choices, Boolean(model.model)),
   }
 }

@@ -292,9 +292,11 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, a.suggestSpawnDirectories(msg.Query)
 	case overlay.AgentSpawnEngramsWantedMsg:
 		return a, a.spawnEngrams(msg.Dir, msg.TaskID)
+	case overlay.AgentSpawnModelsWantedMsg:
+		return a, a.spawnModels(msg.Dir)
 	case overlay.AgentSpawnSavePresetMsg:
 		return a, a.saveSpawnPreset(msg.Path)
-	case overlay.AgentSpawnSuggestionsMsg, overlay.AgentSpawnPresetsMsg, overlay.AgentSpawnEngramsMsg:
+	case overlay.AgentSpawnSuggestionsMsg, overlay.AgentSpawnPresetsMsg, overlay.AgentSpawnEngramsMsg, overlay.AgentSpawnModelsMsg:
 		return a.handleSpawnOffers(msg)
 	case overlay.AgentSpawnSubmitMsg:
 		return a.handleAgentSpawnSubmit(msg)
