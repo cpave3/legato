@@ -36,7 +36,7 @@ func healthyMachine() *fakeMachine {
 		env:     map[string]string{"PATH": "/usr/bin:/home/op/.local/bin", "SHELL": "/bin/bash", "HOME": "/home/op", "ANTHROPIC_API_KEY": "k"},
 		files:   map[string]string{"/home/op/.chimera/config.json": `{"providers":{"anthropic":{"baseUrl":"https://api.anthropic.com","apiKey":"env:ANTHROPIC_API_KEY"}},"defaultModel":"anthropic/claude"}`},
 	}
-	for _, tool := range []string{"tmux", "git", "claude", "codex", "chimera", "agy", "env", "gh", "st", "yg", "bwrap", "ob"} {
+	for _, tool := range []string{"tmux", "git", "claude", "codex", "chimera", "agy", "pi", "env", "gh", "st", "yg", "bwrap", "ob"} {
 		m.paths[tool] = "/usr/bin/" + tool
 	}
 	m.answer("tmux -V", "tmux 3.4", nil)
@@ -47,6 +47,7 @@ func healthyMachine() *fakeMachine {
 	m.answer("codex login status", "Logged in using ChatGPT", nil)
 	m.answer("chimera version --json", `{"version":"v1.4.0","release":true,"modApi":[1]}`, nil)
 	m.answer("agy --version", "1.5.25", nil)
+	m.answer("pi --version", "1.12.0", nil)
 	m.answer("env -u DBUS_SESSION_BUS_ADDRESS AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 /usr/bin/agy usage --json", `{"quota_buckets":[]}`, nil)
 	m.answer("gh --version", "gh version 2.93.0 (2026-05-27)", nil)
 	m.answer("gh auth token", "gho_x", nil)
