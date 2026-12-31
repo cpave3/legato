@@ -43,6 +43,8 @@ type fakePi struct {
 	// getMessagesErr, when set, makes the fake refuse get_messages the way
 	// a real Pi fails a resume whose history it cannot serve.
 	getMessagesErr string
+	// statsBlock, when set, holds get_session_stats until it is closed.
+	statsBlock chan struct{}
 
 	onPrompt      func(cmd map[string]any)
 	onAbort       func()
@@ -203,6 +205,12 @@ func (f *fakePi) handleCommand(cmd map[string]any) {
 		f.mu.Unlock()
 		reply(map[string]any{"commands": cmds})
 	case "get_session_stats":
+		f.mu.Lock()
+		statsBlock := f.statsBlock
+		f.mu.Unlock()
+		if statsBlock != nil {
+			<-statsBlock
+		}
 		f.mu.Lock()
 		var cu map[string]any
 		if f.contextWindow > 0 {

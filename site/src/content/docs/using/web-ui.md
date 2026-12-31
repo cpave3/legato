@@ -174,7 +174,7 @@ If you copied text with the image, the text is pasted too. A task that is away o
 
 ### Context fill
 
-For a native agent, a meter in the agent list and on each ensemble tile shows how full its context window is. Legato pushes the reading as it changes. A terminal agent has no meter.
+For a native agent, a meter in the agent list and on each ensemble tile shows how full its context window is. Legato pushes the reading as it changes, and re-reads it at the end of each turn, so a reading an update event missed does not linger. While the fill is unknown — for example after a compaction that reports no size — the meter shows nothing rather than holding an older number. A terminal agent has no meter.
 
 ### Swarms
 

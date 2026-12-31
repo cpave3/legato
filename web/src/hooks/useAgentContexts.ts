@@ -20,21 +20,34 @@ function reading(used: number | undefined, window: number | undefined): AgentCon
 // newest there is and wins over the list's.
 export function useAgentContexts(agents: AgentInfo[]): Record<string, AgentContext> {
   const { subscribe } = useWebSocket()
-  const [pushed, setPushed] = useState<Record<string, AgentContext>>({})
+  // A null entry is a tombstone: the server pushed a window without a
+  // used count, so the fill is unknown and even the list's older reading
+  // must not stand in for it until a real push or list reading replaces it.
+  const [pushed, setPushed] = useState<Record<string, AgentContext | null>>({})
 
   useEffect(() => subscribe((message) => {
     if (message.type !== "agent_context" || !message.agent_id) return
     const next = reading(message.context_used, message.context_window)
-    if (!next) return
+    if (!next) {
+      // A window without a used count says the fill is unknown.
+      if (message.context_window && message.context_window > 0) {
+        setPushed((current) => ({ ...current, [message.agent_id!]: null }))
+      }
+      return
+    }
     setPushed((current) => ({ ...current, [message.agent_id!]: next }))
   }), [subscribe])
 
   return useMemo(() => {
     const contexts: Record<string, AgentContext> = {}
     for (const agent of agents) {
+      if (agent.task_id in pushed && pushed[agent.task_id] === null) continue
       const listed = reading(agent.context_used, agent.context_window)
       if (listed) contexts[agent.task_id] = listed
     }
-    return { ...contexts, ...pushed }
+    for (const [taskID, value] of Object.entries(pushed)) {
+      if (value) contexts[taskID] = value
+    }
+    return contexts
   }, [agents, pushed])
 }

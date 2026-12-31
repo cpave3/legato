@@ -247,7 +247,9 @@ export interface NativeEvent {
   policyAnalysis?: NativePermissionItem["policyAnalysis"]
   error?: string
   contextWindow?: number
-  usedContextTokens?: number
+  // null says the fill is unknown, as after a compaction with no reported
+  // size: the panel drops its last usage instead of keeping it.
+  usedContextTokens?: number | null
   skillName?: string
   source?: "project" | "user" | "claude-compat"
   subagentId?: string
@@ -946,7 +948,9 @@ export function reduceNativeEvent(state: NativeSyncState, event: NativeEvent): N
       if (event.settingsState?.model === next.model) next.settingsState = event.settingsState
       break
     case "usage_updated":
-      if (event.contextWindow && event.usedContextTokens != null) {
+      if ("usedContextTokens" in event && event.usedContextTokens == null) {
+        next.contextUsage = null
+      } else if (event.contextWindow && event.usedContextTokens != null) {
         next.contextUsage = { used: event.usedContextTokens, window: event.contextWindow }
       }
       break

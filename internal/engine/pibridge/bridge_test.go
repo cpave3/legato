@@ -462,6 +462,167 @@ func TestBridgeSurfacesProviderErrorsAndStopGate(t *testing.T) {
 	}, "failed TurnEnded callback")
 }
 
+// TestBridgeRefreshesContextStatsBeforeAnnouncingTheTurnEnd pins that the
+// final session stats land before run_finished: a message_end's usage
+// underreports the fill a large tool result left, and Pi's stats only
+// catch up at settlement.
+func TestBridgeRefreshesContextStatsBeforeAnnouncingTheTurnEnd(t *testing.T) {
+	t.Parallel()
+	fake := newFakePi(t)
+	fake.onPrompt = func(cmd map[string]any) {
+		fake.emit(map[string]any{"type": "agent_start"})
+		fake.emit(map[string]any{"type": "message_end", "message": map[string]any{
+			"role": "assistant", "stopReason": "stop", "content": []any{map[string]any{"type": "text", "text": "Done."}},
+			"usage": map[string]any{"input": 100, "output": 10, "totalTokens": 100},
+		}})
+		fake.mu.Lock()
+		tokens := 9000
+		fake.contextTokens = &tokens
+		fake.mu.Unlock()
+		fake.emit(map[string]any{"type": "agent_end", "messages": []any{}, "willRetry": false})
+		fake.emit(map[string]any{"type": "agent_settled", "aborted": false})
+	}
+
+	_, srv := startBridge(t, fake, nil)
+
+	eventsDone := make(chan []map[string]any, 1)
+	sseReady := make(chan struct{})
+	go func() {
+		eventsDone <- readSSEUntil(t, srv.URL+"/secret/v1/sessions/TASK-1/events", sseReady, func(ev map[string]any) bool {
+			return ev["type"] == "run_finished"
+		})
+	}()
+	<-sseReady
+	if code, body := postJSON(t, srv.URL+"/secret/v1/sessions/TASK-1/messages", map[string]any{"content": "Go"}); code != http.StatusAccepted {
+		t.Fatalf("POST messages = %d: %s", code, body)
+	}
+	events := <-eventsDone
+
+	var lastUsage float64
+	for _, ev := range events {
+		if ev["type"] == "usage_updated" {
+			lastUsage = ev["usedContextTokens"].(float64)
+		}
+	}
+	if lastUsage != 9000 {
+		t.Fatalf("last usage_updated before run_finished = %v, want the refreshed 9000; events = %v", lastUsage, events)
+	}
+	if _, snap := getJSON(t, srv.URL+"/secret/v1/sessions/TASK-1"); snap["usedContextTokens"] == nil || snap["usedContextTokens"].(float64) != 9000 {
+		t.Fatalf("snapshot usedContextTokens = %v, want 9000", snap["usedContextTokens"])
+	}
+}
+
+// TestBridgeAnnouncesTheTurnEndBeforeTheNextTurnStarts pins the atomic
+// announcement: while the final get_session_stats fetch is in flight, a
+// next message is held and run_finished lands before any event of the
+// new turn.
+func TestBridgeAnnouncesTheTurnEndBeforeTheNextTurnStarts(t *testing.T) {
+	t.Parallel()
+	fake := newFakePi(t)
+	prompts := make(chan string, 4)
+	fake.onPrompt = func(cmd map[string]any) {
+		prompts <- cmd["message"].(string)
+		fake.emit(map[string]any{"type": "agent_start"})
+	}
+
+	_, srv := startBridge(t, fake, nil)
+	statsBlock := make(chan struct{})
+	fake.mu.Lock()
+	fake.statsBlock = statsBlock
+	fake.mu.Unlock()
+	eventsDone := make(chan []map[string]any, 1)
+	sseReady := make(chan struct{})
+	go func() {
+		eventsDone <- readSSEUntil(t, srv.URL+"/secret/v1/sessions/TASK-1/events", sseReady, func(ev map[string]any) bool {
+			return ev["type"] == "run_finished"
+		})
+	}()
+	<-sseReady
+	if code, body := postJSON(t, srv.URL+"/secret/v1/sessions/TASK-1/messages", map[string]any{"content": "First"}); code != http.StatusAccepted {
+		t.Fatalf("POST first message = %d: %s", code, body)
+	}
+	<-prompts
+	fake.emit(map[string]any{"type": "agent_settled", "aborted": false})
+	// Wait until the settlement is fetching stats, then deliver the next
+	// message: it must be held, not started, until run_finished lands.
+	waitFor(t, 2*time.Second, func() bool {
+		fake.mu.Lock()
+		defer fake.mu.Unlock()
+		for _, c := range fake.commandsSeen {
+			if c["type"] == "get_session_stats" {
+				return true
+			}
+		}
+		return false
+	}, "the settlement's get_session_stats call")
+	if code, body := postJSON(t, srv.URL+"/secret/v1/sessions/TASK-1/messages", map[string]any{"content": "Second"}); code != http.StatusAccepted {
+		t.Fatalf("POST second message = %d: %s", code, body)
+	}
+	select {
+	case msg := <-prompts:
+		t.Fatalf("second message %q was submitted before run_finished", msg)
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(statsBlock)
+	events := <-eventsDone
+	if len(events) == 0 || events[len(events)-1]["type"] != "run_finished" {
+		t.Fatalf("events = %v, want run_finished last", events)
+	}
+	select {
+	case msg := <-prompts:
+		if msg != "Second" {
+			t.Fatalf("prompt after run_finished = %q, want Second", msg)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("second message was not submitted after run_finished")
+	}
+}
+
+// TestBridgeClearsStaleContextAfterAnUnknownCompaction pins that a
+// compaction Pi reports without a size after it clears the stored fill
+// instead of keeping the pre-compaction reading, and says so with a null
+// usage_updated the panel can act on.
+func TestBridgeClearsStaleContextAfterAnUnknownCompaction(t *testing.T) {
+	t.Parallel()
+	fake := newFakePi(t)
+	fake.onCompact = func(cmd map[string]any) map[string]any {
+		return map[string]any{"summary": "Compacted.", "tokensBefore": 50000}
+	}
+
+	_, srv := startBridge(t, fake, nil)
+	if _, snap := getJSON(t, srv.URL+"/secret/v1/sessions/TASK-1"); snap["usedContextTokens"] == nil {
+		t.Fatal("the session starts with no context reading")
+	}
+
+	eventsDone := make(chan []map[string]any, 1)
+	sseReady := make(chan struct{})
+	go func() {
+		eventsDone <- readSSEUntil(t, srv.URL+"/secret/v1/sessions/TASK-1/events", sseReady, func(ev map[string]any) bool {
+			return ev["type"] == "compaction_finished"
+		})
+	}()
+	<-sseReady
+	if code, body := postJSON(t, srv.URL+"/secret/v1/sessions/TASK-1/compact", map[string]any{}); code != http.StatusAccepted {
+		t.Fatalf("POST compact = %d: %s", code, body)
+	}
+	events := <-eventsDone
+
+	var sawNullUsage bool
+	for _, ev := range events {
+		if ev["type"] == "usage_updated" {
+			if _, present := ev["usedContextTokens"]; present && ev["usedContextTokens"] == nil {
+				sawNullUsage = true
+			}
+		}
+	}
+	if !sawNullUsage {
+		t.Fatalf("no null usage_updated in %v", events)
+	}
+	if _, snap := getJSON(t, srv.URL+"/secret/v1/sessions/TASK-1"); snap["usedContextTokens"] != nil {
+		t.Fatalf("snapshot usedContextTokens = %v, want absent after an unknown compaction", snap["usedContextTokens"])
+	}
+}
+
 // TestBridgeDeliversHeldMessagesAfterAnIdleCompaction pins the fix for a
 // message posted while a manual compaction runs: with no turn to settle
 // after it, the bridge itself must submit what the compaction held.

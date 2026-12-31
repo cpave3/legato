@@ -236,21 +236,33 @@ func (s *session) lastReply() string {
 	return ""
 }
 
+// applyUsage stores the context fill Pi reports. A nil tokens says the
+// fill is unknown (after a compaction, before the next model step): the
+// stored reading is cleared and the event carries usedContextTokens as
+// null, so a client holding the old fill drops it instead of keeping a
+// pre-compaction number.
 func (s *session) applyUsage(tokens *int, window int) []nativeEvent {
 	if window > 0 {
 		s.context.window = window
 	}
+	had := s.context.tokens != nil
 	if tokens != nil {
 		v := *tokens
 		s.context.tokens = &v
+	} else {
+		s.context.tokens = nil
 	}
-	if s.context.window <= 0 || s.context.tokens == nil {
+	if s.context.window <= 0 || (tokens == nil && !had) {
 		return nil
+	}
+	var used any
+	if tokens != nil {
+		used = *tokens
 	}
 	return []nativeEvent{{
 		"type":              "usage_updated",
 		"contextWindow":     s.context.window,
-		"usedContextTokens": *s.context.tokens,
+		"usedContextTokens": used,
 	}}
 }
 
