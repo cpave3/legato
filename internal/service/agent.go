@@ -568,6 +568,11 @@ type agentService struct {
 
 	conflictsMu   sync.Mutex
 	lastConflicts []AgentSpawnConflict
+
+	modelCacheMu         sync.Mutex
+	modelCacheRefreshing map[string]bool
+	modelCacheNow        func() time.Time
+	modelCacheTTL        time.Duration
 }
 
 // LastSpawnConflicts returns a copy of the scope-overlap warnings collected

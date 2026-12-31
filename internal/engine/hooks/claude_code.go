@@ -31,6 +31,8 @@ type ClaudeCodeAdapter struct {
 	tiers         map[string][]string // tier name → extra launch args (typically `--model <id>`)
 	models        []string            // configured adapters.claude-code.models
 	modelsSource  func() []string     // live settings source for adapters.claude-code.models
+	readFile      func(string) ([]byte, error)
+	getenv        func(string) string
 	modDir        string              // installed Legato mod (see InstallClaudeMod); "" leaves sessions tmux-only
 	toolsModDir   string              // installed tools plugin (see InstallClaudeToolsMod); "" gives sessions no Legato tools
 	stateModDir   string              // installed state plugin (see InstallClaudeStateMod); "" leaves the state to installed hooks

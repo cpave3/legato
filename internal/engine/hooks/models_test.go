@@ -13,16 +13,41 @@ import (
 
 func TestClaudeCodeModelCapabilitiesAndValidation(t *testing.T) {
 	t.Parallel()
+	home := t.TempDir()
+	claudeDir := filepath.Join(home, ".claude")
+	if err := os.MkdirAll(claudeDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(claudeDir, "settings.json"), []byte(`{"model":"claude-opus-4-7"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
 	a := NewClaudeCodeAdapter("legato")
+	a.SetConfigReader(os.ReadFile, func(key string) string {
+		if key == "HOME" {
+			return home
+		}
+		return ""
+	})
 	a.SetModels([]string{"claude-sonnet-4-6", "claude-opus-4-7", "claude-sonnet-4-6"})
+	a.SetTiers(map[string][]string{"fast": {"--model", "claude-haiku-4-5"}})
 	a.SetLaunchArgs([]string{"--dangerously-skip-permissions", "--model", "old-default", "--verbose"})
 
 	caps := a.ModelCapabilities(context.Background(), "")
 	if !caps.SupportsSelection || caps.SupportsEnumeration || !caps.AllowsCustom {
 		t.Fatalf("caps = %+v", caps)
 	}
-	if len(caps.Models) != 2 || caps.Models[0].ID != "claude-sonnet-4-6" || caps.Models[1].ID != "claude-opus-4-7" {
-		t.Fatalf("models = %+v", caps.Models)
+	if caps.DefaultModel != "claude-opus-4-7" {
+		t.Fatalf("DefaultModel = %q, want claude-opus-4-7", caps.DefaultModel)
+	}
+	var gotIDs []string
+	for _, m := range caps.Models {
+		gotIDs = append(gotIDs, m.ID)
+	}
+	for _, want := range []string{"claude-opus-4-7", "claude-sonnet-4-6", "claude-haiku-4-5", "sonnet", "opus", "haiku"} {
+		if !slices.Contains(gotIDs, want) {
+			t.Fatalf("models = %v, missing %q", gotIDs, want)
+		}
 	}
 
 	res, err := a.ResolveLaunchModel(context.Background(), LaunchModelRequest{Model: " anthropic/claude-sonnet-4-6 "})

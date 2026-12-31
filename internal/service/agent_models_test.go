@@ -5,8 +5,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/cpave3/legato/internal/engine/hooks"
 	"github.com/cpave3/legato/internal/engine/store"
@@ -73,7 +76,7 @@ func TestSpawnAgentLaunchModelPrecedenceAndValidation(t *testing.T) {
 	if !caps["chimera"].SupportsSelection || !caps["chimera"].ProviderQualified {
 		t.Fatalf("chimera caps = %+v", caps["chimera"])
 	}
-	if !caps["claude-code"].SupportsSelection || len(caps["claude-code"].Models) != 1 {
+	if !caps["claude-code"].SupportsSelection || len(caps["claude-code"].Models) < 4 {
 		t.Fatalf("claude caps = %+v", caps["claude-code"])
 	}
 	if caps["shell"].SupportsSelection {
@@ -134,5 +137,94 @@ func TestSpawnAgentLaunchModelPrecedenceAndValidation(t *testing.T) {
 	}
 	if !cfgStatAfter.ModTime().Equal(cfgStatBefore.ModTime()) || cfgStatAfter.Size() != cfgStatBefore.Size() {
 		t.Fatalf("global chimera config was modified during spawn")
+	}
+}
+
+func TestStaleWhileRevalidateModelCacheAndLiveObservation(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st, err := storetest.Open(t, filepath.Join(t.TempDir(), "swr.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var probes atomic.Int32
+	var offered atomic.Pointer[[]LaunchModelOption]
+	v1 := []LaunchModelOption{{ID: "gemini-4-neon-high", Label: "Gemini Neon (High)", Provider: "google", Source: "cli"}}
+	v2 := []LaunchModelOption{
+		{ID: "gemini-4-neon-high", Label: "Gemini Neon (High)", Provider: "google", Source: "cli"},
+		{ID: "gemini-4-carbon-high", Label: "Gemini Carbon (High)", Provider: "google", Source: "cli"},
+	}
+	offered.Store(&v1)
+
+	agy := hooks.NewAntigravityAdapter("/usr/bin/legato", "agy")
+	agy.SetModelLister(func(context.Context) ([]LaunchModelOption, error) {
+		probes.Add(1)
+		return append([]LaunchModelOption(nil), (*offered.Load())...), nil
+	})
+	claude := hooks.NewClaudeCodeAdapter("/usr/bin/legato")
+	claude.SetConfigReader(func(string) ([]byte, error) { return nil, os.ErrNotExist }, func(string) string { return "" })
+
+	clock := time.Date(2026, 12, 31, 5, 0, 0, 0, time.UTC)
+	svc := NewAgentService(st, newMockTmux(), t.TempDir(), AgentServiceOptions{
+		Adapter: claude,
+		Adapters: map[string]AIToolAdapter{
+			"antigravity": agy,
+			"claude-code": claude,
+		},
+	}).(*agentService)
+	svc.modelCacheNow = func() time.Time { return clock }
+	svc.modelCacheTTL = 5 * time.Minute
+
+	// 1. Cold read probes live once and caches v1.
+	caps := svc.AdapterModelCapabilities(ctx, "")
+	if probes.Load() != 1 || len(caps["antigravity"].Models) != 1 || caps["antigravity"].Stale {
+		t.Fatalf("cold read: probes=%d caps=%+v", probes.Load(), caps["antigravity"])
+	}
+
+	// 2. Fresh cache hit (2m later) serves v1 without probing again.
+	clock = clock.Add(2 * time.Minute)
+	offered.Store(&v2)
+	caps = svc.AdapterModelCapabilities(ctx, "")
+	if probes.Load() != 1 || len(caps["antigravity"].Models) != 1 || caps["antigravity"].Stale {
+		t.Fatalf("fresh hit: probes=%d caps=%+v", probes.Load(), caps["antigravity"])
+	}
+
+	// 3. Stale read (6m later) returns v1 immediately with Stale=true, Refreshing=true,
+	//    and updates the cache to v2 in the background.
+	clock = clock.Add(4 * time.Minute)
+	caps = svc.AdapterModelCapabilities(ctx, "")
+	if len(caps["antigravity"].Models) != 1 || !caps["antigravity"].Stale || !caps["antigravity"].Refreshing {
+		t.Fatalf("stale read: caps=%+v", caps["antigravity"])
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if probes.Load() >= 2 {
+			row, err := st.GetAdapterModelCache(ctx, "antigravity", "")
+			if err == nil && len(row.Models) == 2 {
+				break
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	caps = svc.AdapterModelCapabilities(ctx, "")
+	if len(caps["antigravity"].Models) != 2 || caps["antigravity"].Stale {
+		t.Fatalf("post-revalidate read: caps=%+v", caps["antigravity"])
+	}
+
+	// 4. Passive observation from a live Claude session populates the Claude launch picker.
+	svc.RecordObservedAdapterModels(ctx, "claude-code", []ObservedModelRef{
+		{Ref: "anthropic/claude-opus-4-7", IsDefault: true},
+		{Ref: "anthropic/claude-sonnet-4-6"},
+	})
+	caps = svc.AdapterModelCapabilities(ctx, "")
+	var claudeIDs []string
+	for _, m := range caps["claude-code"].Models {
+		claudeIDs = append(claudeIDs, m.ID)
+	}
+	for _, want := range []string{"claude-opus-4-7", "claude-sonnet-4-6", "sonnet", "opus", "haiku"} {
+		if !slices.Contains(claudeIDs, want) {
+			t.Fatalf("claude launch picker models = %v, missing %q", claudeIDs, want)
+		}
 	}
 }

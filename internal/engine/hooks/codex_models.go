@@ -442,6 +442,50 @@ func (a *CodexAdapter) ModelCapabilities(ctx context.Context, workingDir string)
 	}
 }
 
+// ModelCapabilitiesFromCache builds Codex capabilities using cached enumerated
+// models without spawning `codex app-server`, while still reading local
+// config.toml so workspace trust warnings and configured providers stay live.
+func (a *CodexAdapter) ModelCapabilitiesFromCache(workingDir string, cached []LaunchModelOption, cachedDefault string) ModelCapabilities {
+	cfg := a.readCodexConfig(workingDir, nil)
+	options := append([]LaunchModelOption(nil), cached...)
+	if cfg.defaultModel != "" {
+		options = append(options, LaunchModelOption{
+			ID:        cfg.defaultModel,
+			Provider:  cfg.activeProvider,
+			IsDefault: true,
+			Source:    "config",
+		})
+	}
+	for _, id := range configuredModelList(a.models, a.modelsSource) {
+		options = append(options, LaunchModelOption{
+			ID:       id,
+			Provider: cfg.activeProvider,
+			Source:   "adapter_config",
+		})
+	}
+	defaultModel := cfg.defaultModel
+	if defaultModel == "" {
+		defaultModel = cachedDefault
+	}
+	options = dedupeModelOptions(options, defaultModel)
+	note := ""
+	if len(cfg.untrustedProviders) > 0 {
+		note = fmt.Sprintf("Project provider(s) %s in .codex/config.toml are unavailable until this workspace is trusted in ~/.codex/config.toml.", strings.Join(cfg.untrustedProviders, ", "))
+	}
+	return ModelCapabilities{
+		Adapter:             a.Name(),
+		SupportsSelection:   true,
+		SupportsEnumeration: len(options) > 0,
+		AllowsCustom:        true,
+		ProviderQualified:   false,
+		DefaultModel:        defaultModel,
+		Models:              options,
+		Providers:           sortedMapKeys(cfg.availableProviders),
+		UntrustedProviders:  cfg.untrustedProviders,
+		Note:                note,
+	}
+}
+
 // ResolveLaunchModel validates and normalizes a Codex launch model, catching
 // untrusted project providers before launch.
 func (a *CodexAdapter) ResolveLaunchModel(ctx context.Context, req LaunchModelRequest) (LaunchModelResolution, error) {

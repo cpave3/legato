@@ -16,12 +16,19 @@ type modelCapAgents struct {
 	spawnRecordingAgents
 	caps          map[string]service.AdapterModelCapabilities
 	lastCapDir    string
+	refreshed     bool
 	validateErr   error
 	validatedOpts []service.AgentSpawnOptions
 }
 
 func (m *modelCapAgents) AdapterModelCapabilities(_ context.Context, workingDir string) map[string]service.AdapterModelCapabilities {
 	m.lastCapDir = workingDir
+	return m.caps
+}
+
+func (m *modelCapAgents) RefreshAdapterModelCapabilities(_ context.Context, workingDir string) map[string]service.AdapterModelCapabilities {
+	m.lastCapDir = workingDir
+	m.refreshed = true
 	return m.caps
 }
 
@@ -91,6 +98,13 @@ func TestAdaptersEndpointIncludesModelCapabilities(t *testing.T) {
 	}
 	if body.Models["chimera"].DefaultModel != "local/My Model" || body.Models["shell"].SupportsSelection {
 		t.Fatalf("models = %+v", body.Models)
+	}
+
+	// ?refresh=1 invokes synchronous revalidation.
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/adapters?working_dir=/tmp/work&refresh=1", nil))
+	if rec.Code != http.StatusOK || !agents.refreshed {
+		t.Fatalf("refresh status=%d refreshed=%v", rec.Code, agents.refreshed)
 	}
 }
 

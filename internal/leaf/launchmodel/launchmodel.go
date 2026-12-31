@@ -31,6 +31,10 @@ type Capabilities struct {
 	Providers           []string `json:"providers,omitempty"`
 	UntrustedProviders  []string `json:"untrusted_providers,omitempty"`
 	Note                string   `json:"note,omitempty"`
+	// Stale-while-revalidate metadata when options come from Legato's model cache.
+	Stale      bool   `json:"stale,omitempty"`
+	CachedAt   string `json:"cached_at,omitempty"`
+	Refreshing bool   `json:"refreshing,omitempty"`
 }
 
 // Request asks an adapter to validate and normalize a launch model.

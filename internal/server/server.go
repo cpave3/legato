@@ -925,7 +925,12 @@ func (s *Server) adaptersHandler() http.HandlerFunc {
 			if workDir == "" {
 				workDir = s.workDir
 			}
-			resp.Models = modelsReader.AdapterModelCapabilities(r.Context(), workDir)
+			refresh := r.URL.Query().Get("refresh") == "1" || r.URL.Query().Get("refresh") == "true"
+			if refresher, ok := s.agents.(service.AdapterModelCapabilitiesRefresher); refresh && ok {
+				resp.Models = refresher.RefreshAdapterModelCapabilities(r.Context(), workDir)
+			} else {
+				resp.Models = modelsReader.AdapterModelCapabilities(r.Context(), workDir)
+			}
 		}
 		_ = json.NewEncoder(w).Encode(resp)
 	}
