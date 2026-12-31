@@ -255,7 +255,7 @@ describe("NativeAgentPanel and prompts only the terminal shows", () => {
 
     answered(menu)
 
-    expect(screen.getByRole("status").textContent).toMatch(/didn't take that answer/)
+    expect(screen.getByRole("alert").textContent).toMatch(/didn't take that answer/)
     expect((within(card).getByRole("button", { name: "Skip" }) as HTMLButtonElement).disabled).toBe(false)
   })
 
@@ -265,8 +265,21 @@ describe("NativeAgentPanel and prompts only the terminal shows", () => {
 
     act(() => websocketHandler?.({ type: "error", agent_id: "task-1", request_id: answerOf().request_id, error: "the keys did not reach the terminal: pane is gone" }))
 
-    expect(screen.getByRole("status").textContent).toContain("pane is gone")
+    expect(screen.getByRole("alert").textContent).toContain("pane is gone")
     expect(screen.getByRole("region", { name: cardName })).not.toBeNull()
+  })
+
+  // LEG-874: the refusal stays up while the terminal still asks it, through
+  // the panel's next reads of the screen.
+  it("keeps Legato's refusal up while the terminal still asks", async () => {
+    const card = await showMenu()
+    fireEvent.click(within(card).getByRole("button", { name: "Skip" }))
+    const refused = "Legato did not type this answer: it could not confirm the agent itself is in front in its terminal. Answer it in the terminal."
+
+    act(() => websocketHandler?.({ type: "error", agent_id: "task-1", request_id: answerOf().request_id, code: "refused", error: refused }))
+    terminalAsks({ ...menu, context: `${menu.context ?? ""}\n` })
+
+    expect(screen.getByRole("alert").textContent).toBe(refused)
   })
 
   it("drops the card when the terminal is no longer asking", async () => {

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/prompt"
+	enginetmux "github.com/cpave3/legato/internal/engine/tmux"
 	"github.com/cpave3/legato/internal/service"
 )
 
@@ -169,6 +171,23 @@ func TestAFailedTerminalAnswerSaysSoToTheCard(t *testing.T) {
 	refusal := f.last(t)
 	if refusal.Type != MsgError || refusal.AgentID != "native-agent" || refusal.RequestID != "terminal-answer:1" || refusal.Code != "send_failed" {
 		t.Fatalf("refusal = %+v", refusal)
+	}
+}
+
+// The guard refusing the answer is not the terminal failing: the card is
+// told it was refused, in the operator's words, and what to do (LEG-874).
+func TestARefusedTerminalAnswerSaysSoInTheOperatorsWords(t *testing.T) {
+	f := newTerminalAnswerFixture(t, claudeScreen(t, "permission"))
+	f.tmux.sendKeyErr = fmt.Errorf("%w: message not delivered: legato-x requires its native route; terminal input is disabled", enginetmux.ErrRefused)
+
+	f.answer("Enter", "")
+
+	refusal := f.last(t)
+	if refusal.Type != MsgError || refusal.AgentID != "native-agent" || refusal.RequestID != "terminal-answer:1" || refusal.Code != "refused" {
+		t.Fatalf("refusal = %+v", refusal)
+	}
+	if refusal.Error != TerminalAnswerRefused {
+		t.Fatalf("refusal says %q, want %q", refusal.Error, TerminalAnswerRefused)
 	}
 }
 

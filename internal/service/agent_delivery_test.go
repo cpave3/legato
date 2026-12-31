@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -348,5 +349,167 @@ esac
 	after, err := os.ReadFile(sentFile)
 	if err != nil || string(after) != want {
 		t.Fatalf("keys emitted with another foreground: %q, %v", after, err)
+	}
+}
+
+// sandboxedPane is an agent session whose pane has bwrap in front, as a
+// sandboxed agent's has: the pane's shell (PID 10) starts bwrap with job
+// control. The process table under it is what each case sets; the keys
+// sent to the pane are recorded.
+type sandboxedPane struct {
+	manager *enginetmux.Manager
+	store   *store.Store
+	table   []enginetmux.Process
+	sent    string
+}
+
+func newSandboxedPane(t *testing.T, session store.AgentSession) *sandboxedPane {
+	t.Helper()
+	_, s, _ := newTestAgentService(t)
+	ctx := context.Background()
+	createTask(t, s, session.TaskID)
+	dir := t.TempDir()
+	pane := &sandboxedPane{store: s, sent: filepath.Join(dir, "sent")}
+	script := filepath.Join(dir, "tmux")
+	body := fmt.Sprintf(`#!/bin/sh
+case "$1 $5" in
+ "display-message #{pane_pid}") echo 10 ;;
+ display-message*) echo '%%7 bwrap' ;;
+ send-keys*) printf '%%s\n' "$*" >> %q ;;
+ *) exit 1 ;;
+esac
+`, pane.sent)
+	if err := os.WriteFile(script, []byte(body), 0700); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := enginetmux.New(enginetmux.Options{
+		LookPath:  func(string) (string, error) { return script, nil },
+		Processes: func() ([]enginetmux.Process, error) { return pane.table, nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pane.manager = manager
+	session.Status, session.Sandboxed, session.StartedAt = "running", true, "2000-01-01 00:00:00"
+	if err := s.InsertAgentSession(ctx, session); err != nil {
+		t.Fatal(err)
+	}
+	_ = NewAgentService(s, manager, dir)
+	return pane
+}
+
+func (p *sandboxedPane) keys(t *testing.T) string {
+	t.Helper()
+	sent, err := os.ReadFile(p.sent)
+	if errors.Is(err, os.ErrNotExist) {
+		return ""
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(sent)
+}
+
+// Process tables under a sandboxed pane's shell (zsh, PID 10).
+func underBwrap(chain ...string) []enginetmux.Process {
+	procs := []enginetmux.Process{{PID: 10, PPID: 1, Name: "zsh"}}
+	for i, name := range chain {
+		procs = append(procs, enginetmux.Process{PID: 11 + i, PPID: 10 + i, Name: name})
+	}
+	return procs
+}
+
+// The tables the guards must refuse: nothing under bwrap is surely the tool
+// (LEG-874; LEG-192: never type into a bare shell).
+func sandboxRefusals() map[string][]enginetmux.Process {
+	return map[string][]enginetmux.Process{
+		// The tool exited and left a shell, or clone setup runs: the walk
+		// names the shell, which never takes keys.
+		"bwrap, then bash (the tool exited)": underBwrap("bwrap", "bwrap", "bash"),
+		"bwrap, then sh (clone setup)":       underBwrap("bwrap", "bwrap", "sh"),
+		"outer bwrap with two children":      append(underBwrap("bwrap", "claude"), enginetmux.Process{PID: 20, PPID: 11, Name: "claude"}),
+		"inner bwrap with two children":      append(underBwrap("bwrap", "bwrap", "claude"), enginetmux.Process{PID: 20, PPID: 12, Name: "bash"}),
+		"bwrap with no child":                underBwrap("bwrap"),
+		"the pane's shell has two children":  append(underBwrap("bwrap", "claude"), enginetmux.Process{PID: 20, PPID: 10, Name: "sleep"}),
+		"no process table":                   nil,
+	}
+}
+
+// A sandboxed native agent's terminal prompt is answered through bwrap (an
+// option, typed text and Esc), while plain keys stay refused. Nested
+// bwraps are handled on purpose: in a PID namespace bwrap forks a second
+// one, so the walk follows any depth while each has one child (LEG-874).
+func TestASandboxedNativeAgentsTerminalPromptIsAnsweredThroughBwrap(t *testing.T) {
+	pane := newSandboxedPane(t, store.AgentSession{TaskID: "sandboxed-answer", TmuxSession: "legato-sandboxed-answer", AgentKind: "claude-code"})
+	if err := pane.store.UpdateChimeraDiscovery(context.Background(), "sandboxed-answer", "native-answer", "http://127.0.0.1:1"); err != nil {
+		t.Fatal(err)
+	}
+	const name = "legato-sandboxed-answer"
+	want := ""
+	for chain, procs := range map[string][]enginetmux.Process{
+		"bwrap, bwrap, claude":        append(underBwrap("bwrap", "bwrap", "claude"), enginetmux.Process{PID: 20, PPID: 13, Name: "legato"}),
+		"bwrap, bwrap, bwrap, claude": underBwrap("bwrap", "bwrap", "bwrap", "claude"),
+	} {
+		pane.table = procs
+		if err := pane.manager.AnswerPrompt(name, []string{"Down"}, "", false); err != nil {
+			t.Fatalf("%s: option refused: %v", chain, err)
+		}
+		if err := pane.manager.AnswerPrompt(name, []string{"Down", "Down"}, "Purple", true); err != nil {
+			t.Fatalf("%s: typed answer refused: %v", chain, err)
+		}
+		if err := pane.manager.AnswerPrompt(name, []string{"Escape"}, "", false); err != nil {
+			t.Fatalf("%s: Esc refused: %v", chain, err)
+		}
+		if err := pane.manager.SendKey(name, "Enter"); err == nil {
+			t.Fatalf("%s: a sandboxed native agent took raw keys", chain)
+		}
+		want += "send-keys -t %7 Down\n" +
+			"send-keys -t %7 Down\nsend-keys -t %7 Down\nsend-keys -t %7 -l -- Purple\nsend-keys -t %7 Enter\n" +
+			"send-keys -t %7 Escape\n"
+		if got := pane.keys(t); got != want {
+			t.Fatalf("%s: sent = %q; want %q", chain, got, want)
+		}
+	}
+
+	for name_, procs := range sandboxRefusals() {
+		pane.table = procs
+		if err := pane.manager.AnswerPrompt(name, []string{"Enter"}, "", false); err == nil {
+			t.Fatalf("%s: an answer was delivered", name_)
+		}
+	}
+	if got := pane.keys(t); got != want {
+		t.Fatalf("keys sent with no tool in front: %q", got)
+	}
+}
+
+// Without a native route a sandboxed agent's messages go to its terminal:
+// through bwrap to the tool, and to nothing else under it (LEG-874).
+func TestASandboxedTerminalAgentTakesKeysOnlyWithTheToolUnderBwrap(t *testing.T) {
+	const name = "legato-sandboxed-keys"
+	session := store.AgentSession{TaskID: "sandboxed-keys", TmuxSession: name, AgentKind: "claude-code", NativeOff: true}
+	pane := newSandboxedPane(t, session)
+	pane.table = underBwrap("bwrap", "bwrap", "claude")
+	if err := pane.manager.SendKey(name, "Enter"); err != nil {
+		t.Fatalf("the tool under bwrap was refused: %v", err)
+	}
+	if got := pane.keys(t); got != "send-keys -t %7 Enter\n" {
+		t.Fatalf("sent = %q", got)
+	}
+
+	// A session of its own for each case: a refusal may end a session whose
+	// foreground is not the agent, and an ended session refuses anything.
+	for case_, procs := range sandboxRefusals() {
+		pane := newSandboxedPane(t, session)
+		pane.table = procs
+		err := pane.manager.SendKey(name, "Enter")
+		if err == nil {
+			t.Fatalf("%s: keys were delivered", case_)
+		}
+		if strings.Contains(err.Error(), "has no running agent") {
+			t.Fatalf("%s: refused only because the session had ended: %v", case_, err)
+		}
+		if got := pane.keys(t); got != "" {
+			t.Fatalf("%s: keys sent with no tool in front: %q", case_, got)
+		}
 	}
 }

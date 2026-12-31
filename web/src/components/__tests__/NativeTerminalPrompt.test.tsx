@@ -80,7 +80,8 @@ describe("NativeTerminalPrompt", () => {
   it("says when the terminal did not take an answer", () => {
     render(<NativeTerminalPrompt prompt={question} askedBy="Claude Code" onChoose={vi.fn()} notice="The terminal didn't take that answer." />)
 
-    expect(screen.getByRole("status").textContent).toContain("The terminal didn't take that answer.")
+    // The operator's own answer failed: an alert, not a quiet status line.
+    expect(screen.getByRole("alert").textContent).toContain("The terminal didn't take that answer.")
     expect((screen.getByRole("button", { name: "Red" }) as HTMLButtonElement).disabled).toBe(false)
   })
 })

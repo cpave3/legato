@@ -20,6 +20,9 @@ type Options struct {
 	EscapeKey string
 	// LookPath overrides exec.LookPath for testing. If nil, uses exec.LookPath.
 	LookPath func(name string) (string, error)
+	// Processes overrides how the process table is read, for testing. If
+	// nil, ps reads it.
+	Processes func() ([]Process, error)
 }
 
 // Manager wraps tmux CLI operations.
@@ -31,6 +34,9 @@ type Manager struct {
 	// answerGuard checks AnswerPrompt's deliveries: the owner's
 	// foreground/lifecycle check for answering a prompt on screen.
 	answerGuard func(string, string) error
+	// wrappers name programs that only run another (SetForegroundWrappers).
+	wrappers  map[string]bool
+	processes func() ([]Process, error)
 }
 
 // New creates a Manager, verifying tmux is available.
@@ -50,9 +56,15 @@ func New(opts Options) (*Manager, error) {
 		escapeKey = "C-]"
 	}
 
+	processes := opts.Processes
+	if processes == nil {
+		processes = psProcesses
+	}
+
 	return &Manager{
 		tmuxPath:  path,
 		escapeKey: escapeKey,
+		processes: processes,
 	}, nil
 }
 
@@ -265,15 +277,17 @@ func (m *Manager) checkDeliveryWith(name string, guard func(string, string) erro
 		}
 	}()
 	if guard == nil {
-		return "", fmt.Errorf("agent input to %s not delivered: no foreground verifier", name)
+		return "", refusal{fmt.Errorf("agent input to %s not delivered: no foreground verifier", name)}
 	}
 	// Pin the active pane: a later focus change must not redirect these keys.
 	pane, command, err := m.foregroundPane(name)
 	if err != nil {
 		return "", fmt.Errorf("agent input to %s not delivered: %w", name, err)
 	}
+	// A sandbox's wrapper leads the foreground, not the tool it runs.
+	command = m.foregroundThroughWrappers(pane, command)
 	if err := guard(name, command); err != nil {
-		return "", err
+		return "", refusal{err}
 	}
 	return pane, nil
 }
