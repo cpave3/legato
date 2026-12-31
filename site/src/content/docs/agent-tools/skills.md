@@ -59,11 +59,12 @@ The Reeve can turn a skill on or off too: it proposes the change, and you approv
 | --- | --- | --- |
 | Claude Code | Yes, as a plugin named `legato-skills` | `legato-skills:<name>`, for example `/legato-skills:release-notes` |
 | Chimera | Yes, as a mod named `legato-skills` | `<name>` |
+| Pi | Yes, through the extension Legato loads for the session | `/skill:<name>` |
 | Codex | Not yet | – |
 
 **From a workflow.** An `agent.message` step with `skill:` runs one of these skills on an agent, with its slash command. See [Running a skill on an agent](/legato/using/workflows/#running-a-skill-on-an-agent).
 
-**When a skill of the same name is in your own folders.** Claude Code offers both: your own `release-notes` and `legato-skills:release-notes`. Chimera keeps one: a skill in the project's or your own `.chimera/skills` wins over Legato's, and Legato's wins over one in `.claude/skills` and over Chimera's built-in skills.
+**When a skill of the same name is in your own folders.** Claude Code offers both: your own `release-notes` and `legato-skills:release-notes`. Chimera keeps one: a skill in the project's or your own `.chimera/skills` wins over Legato's, and Legato's wins over one in `.claude/skills` and over Chimera's built-in skills. Pi's own skill folders (`.pi/agent/skills`, `.agents/skills`) still run beside Legato's; which one wins on a name both have was not measured.
 
 **Codex** reads skills only from its own home folder, and Legato does not write there, so Codex agents do not get Legato's skills yet.
 

@@ -50,7 +50,7 @@ The full list is in [`docs/ai/packages.md`](https://github.com/cpave3/legato/blo
 - `events`: the in-process event bus.
 - `tmux`: starts, captures and attaches to the tmux sessions agents run in.
 - `jira` and `github`: the Jira REST client and provider, and a read-only GitHub client.
-- `hooks`: the adapters for agent tools (Claude Code, Codex, Chimera, Staccato). They write hook scripts and build the command that launches each tool.
+- `hooks`: the adapters for agent tools (Claude Code, Codex, Chimera, Antigravity, Pi, Staccato). They write hook scripts and build the command that launches each tool.
 - `claudebridge` and `codexbridge`: per-session bridges that serve a Claude Code or Codex session to Legato's native agent panel.
 - `ipc` and `broker`: Unix sockets between Legato processes. CLI commands tell running instances about changes over `ipc`; agent-side processes in the sandbox reach the host Legato through the `broker`.
 - `sandbox`, `credential`, `gitrepo`, `mcpserver`, `workflow`, `prompt`, `swarm`: the bubblewrap sandbox, the credential broker's parts, git for the repository cache, the MCP server, workflow definitions, reading prompts from terminal output, and swarm scope checks.

@@ -37,8 +37,3 @@ func antigravityCommand(cfg *config.Config) string {
 	}
 	return "agy"
 }
-
-// antigravityInstalled says whether agy can be found.
-func antigravityInstalled(cfg *config.Config) bool {
-	return filepath.IsAbs(antigravityCommand(cfg))
-}

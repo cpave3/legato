@@ -208,7 +208,7 @@ func (s *agentSpawn) chooseAgent(ctx context.Context) error {
 		kind = s.adapter.Name()
 		s.agentKind = kind
 	}
-	s.nativeResume = opt.SessionPolicy == "resume" && (s.agentKind == "claude-code" || s.agentKind == "codex" || isACPAgentKind(s.agentKind))
+	s.nativeResume = opt.SessionPolicy == "resume" && (s.agentKind == "claude-code" || s.agentKind == "codex" || isACPAgentKind(s.agentKind) || isPiAgentKind(s.agentKind))
 	var err error
 	s.account, err = a.resolveClaudeAccount(ctx, *opt, kind)
 	return err

@@ -2,7 +2,7 @@ import { Bot, Gauge, SquareTerminal } from "lucide-react"
 import type { ComponentType, ReactNode, SVGProps } from "react"
 import { agentKindLabel, agentKindMark, type AgentMark } from "../../lib/agentKind"
 import { cn } from "../../lib/utils"
-import { AntigravityMark, ChimeraMark, ClaudeMark, CodexMark } from "./marks"
+import { AntigravityMark, ChimeraMark, ClaudeMark, CodexMark, PiMark } from "./marks"
 
 type Draw = ComponentType<SVGProps<SVGSVGElement>>
 
@@ -14,6 +14,7 @@ const marks: Record<AgentMark, { draw: Draw; ink: string; icon?: boolean }> = {
   codex: { draw: CodexMark, ink: "text-lw-text" },
   antigravity: { draw: AntigravityMark, ink: "" },
   chimera: { draw: ChimeraMark, ink: "text-lw-accent-text" },
+  pi: { draw: PiMark, ink: "text-lw-text" },
   terminal: { draw: SquareTerminal, ink: "text-lw-text-2", icon: true },
   bot: { draw: Bot, ink: "text-lw-text-2", icon: true },
 }

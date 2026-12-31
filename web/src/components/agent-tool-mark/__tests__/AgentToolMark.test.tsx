@@ -8,7 +8,7 @@ const markOf = (container: HTMLElement) => container.querySelector("[data-agent-
 
 describe("AgentToolMark", () => {
   it("draws the mark the registry names for an agent tool, hidden from assistive technology", () => {
-    for (const [kind, mark] of [["claude-code", "claude"], ["codex", "codex"], ["antigravity", "antigravity"], ["chimera", "chimera"], ["shell", "terminal"], ["aider", "bot"]]) {
+    for (const [kind, mark] of [["claude-code", "claude"], ["codex", "codex"], ["antigravity", "antigravity"], ["chimera", "chimera"], ["pi", "pi"], ["shell", "terminal"], ["aider", "bot"]]) {
       const { container, unmount } = render(<AgentToolMark kind={kind} />)
       const drawn = markOf(container)
       expect(drawn?.getAttribute("data-agent-mark")).toBe(mark)

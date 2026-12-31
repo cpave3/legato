@@ -44,7 +44,7 @@ describe("List forms", () => {
     fireEvent.click(await screen.findByRole("button", { name: "New profile" }))
     const markOf = (name: string) => screen.getByRole("combobox", { name }).parentElement?.querySelector("[data-agent-mark]")?.getAttribute("data-agent-mark")
     const agent = screen.getByRole("combobox", { name: "Agent" }) as HTMLSelectElement
-    expect(Array.from(agent.options).filter((option) => option.value).map((option) => option.textContent)).toEqual(["Claude Code", "Codex", "Antigravity", "Chimera"])
+    expect(Array.from(agent.options).filter((option) => option.value).map((option) => option.textContent)).toEqual(["Claude Code", "Codex", "Antigravity", "Chimera", "Pi"])
     expect(markOf("Agent")).toBeUndefined()
     fireEvent.change(agent, { target: { value: "antigravity" } })
     expect(markOf("Agent")).toBe("antigravity")

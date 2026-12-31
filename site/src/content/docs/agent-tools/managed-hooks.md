@@ -55,7 +55,7 @@ events:
 - `name` is the folder's name: lowercase letters, digits and hyphens, at most 64 characters.
 - `description` says what the hook does. Settings shows it.
 - `events` names what to run and when. Each event has a `command`, run from the hook's folder, and an optional `timeout` in seconds.
-- `agent_tools` limits the hook to some agent tools: `claude-code`, `chimera`, `codex`, `antigravity`. Leave it out for every tool Legato can give hooks to. A Legato older than the one that runs hooks for Antigravity does not know `antigravity`, and turns the whole hook off for every tool when it is named.
+- `agent_tools` limits the hook to some agent tools: `claude-code`, `chimera`, `codex`, `antigravity`, `pi`. Leave it out for every tool Legato can give hooks to. A Legato older than the one that runs hooks for Antigravity does not know `antigravity`, and turns the whole hook off for every tool when it is named.
 - `read_only: true` gives the hook to read-only agents and reviewers too. They get no managed hooks otherwise.
 - `requires` names what the hook's scripts need from your machine: `paths`, files and folders such as the CodeEval release, and `commands`. See [Requirements](#requirements).
 - `resources` is deprecated: it names [resources](/legato/agent-tools/resources/) the hook's scripts need. Use `requires` instead. See [Resources in HOOK.yaml](#resources-in-hookyaml).
@@ -114,6 +114,7 @@ The hooks left out stay out when the agent is started again: reloaded, switched 
 | --- | --- |
 | Claude Code | Yes, as a plugin named `legato-hooks` |
 | Antigravity | Yes: Legato's bridge runs them. See [Antigravity](/legato/agent-tools/antigravity/#managed-hooks) |
+| Pi | Yes: Legato's bridge runs them. See [Pi](/legato/agent-tools/pi/#managed-hooks) |
 | Chimera | Not yet: skipped with a note on the task |
 | Codex | Not yet: skipped with a note on the task |
 

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/acpbridge"
+	"github.com/cpave3/legato/internal/engine/pibridge"
 	"github.com/cpave3/legato/internal/service"
 )
 
@@ -31,15 +32,19 @@ type acpHooks struct {
 
 // hooks is the run's managed hooks, nil without a bundle that can be read.
 func (r *acpRun) hooks() *acpHooks {
-	if r.opts.HooksBundle == "" {
+	return loadManagedHooks(r.opts.Tool, r.opts.HooksBundle, r.opts.HooksStateRoot, r.host)
+}
+
+func loadManagedHooks(tool, bundle, stateRoot string, host BridgeHost) *acpHooks {
+	if bundle == "" {
 		return nil
 	}
 	var index service.ManagedHookIndex
-	if err := readContractFile(filepath.Join(r.opts.HooksBundle, "index.json"), &index); err != nil {
-		log.Printf("%s bridge: the managed hooks are not run: %v", r.opts.Tool, err)
+	if err := readContractFile(filepath.Join(bundle, "index.json"), &index); err != nil {
+		log.Printf("%s bridge: the managed hooks are not run: %v", tool, err)
 		return nil
 	}
-	h := &acpHooks{tool: r.opts.Tool, bundle: r.opts.HooksBundle, stateRoot: r.opts.HooksStateRoot, host: r.host, run: newReportID()}
+	h := &acpHooks{tool: tool, bundle: bundle, stateRoot: stateRoot, host: host, run: newReportID()}
 	for _, hook := range index.Hooks {
 		if _, ok := hook.Events["stop"]; ok {
 			h.stopHooks = true
@@ -97,4 +102,19 @@ func (h *acpHooks) stop(ctx context.Context, stop acpbridge.Stop) acpbridge.Stop
 	}
 	outcome := h.event(ctx, "stop", payload)
 	return acpbridge.StopDecision{Block: outcome.Block, Reason: outcome.Reason}
+}
+
+func (h *acpHooks) openPi(ctx context.Context, opened pibridge.Opened) string {
+	return h.open(ctx, acpbridge.Opened{SessionID: opened.SessionID, CWD: opened.CWD, Resumed: opened.Resumed})
+}
+
+func (h *acpHooks) stopPi(ctx context.Context, stop pibridge.Stop) pibridge.StopDecision {
+	decision := h.stop(ctx, acpbridge.Stop{
+		SessionID:            stop.SessionID,
+		CWD:                  stop.CWD,
+		Seq:                  stop.Seq,
+		ContinuationActive:   stop.ContinuationActive,
+		LastAssistantMessage: stop.LastAssistantMessage,
+	})
+	return pibridge.StopDecision{Block: decision.Block, Reason: decision.Reason}
 }

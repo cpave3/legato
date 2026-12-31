@@ -26,6 +26,15 @@
 //     Codex's documented one; no Codex was installed to check it against.
 //   - Chimera keeps its sessions in a store of its own, which nothing here
 //     reads: ErrUnsupported.
+//   - Pi: <storage>/sessions/<folder>/<ts>_<session id>.jsonl, where
+//     <storage> is PI_CODING_AGENT_DIR or ~/.pi/agent and <folder> is the
+//     conversation's working directory with leading path separators
+//     stripped, '/', '\' and ':' replaced by '-', and wrapped in "--"
+//     (PiProjectFolder). A header line is {"type": "session", "id", "cwd"};
+//     the conversation's lines are {"type": "message", "message": {role,
+//     content}}, with content a list of parts (text, thinking, toolCall,
+//     toolResult). Find globs "*_<session id>.jsonl" under the folder, then
+//     under any folder.
 package transcript
 
 import (
@@ -46,6 +55,7 @@ import (
 const (
 	ClaudeCode = "claude-code"
 	Codex      = "codex"
+	Pi         = "pi"
 )
 
 // ErrNotFound is a transcript that is not where its tool keeps it.
@@ -109,6 +119,8 @@ func (r Reader) storage(kind, storageDir string) (string, error) {
 		return filepath.Join(home, ".claude"), nil
 	case Codex:
 		return filepath.Join(home, ".codex"), nil
+	case Pi:
+		return filepath.Join(home, ".pi", "agent"), nil
 	}
 	return "", ErrUnsupported
 }
@@ -122,6 +134,15 @@ func ClaudeProjectFolder(cwd string) string {
 		}
 		return '-'
 	}, cwd)
+}
+
+// PiProjectFolder is the name Pi gives a working directory's folder under
+// sessions/: leading path separators stripped, '/', '\' and ':' replaced by
+// '-', wrapped in "--".
+func PiProjectFolder(cwd string) string {
+	trimmed := strings.TrimLeft(cwd, `/\`)
+	encoded := strings.NewReplacer("/", "-", `\`, "-", ":", "-").Replace(trimmed)
+	return "--" + encoded + "--"
 }
 
 // Find returns the path of a conversation's transcript: ErrNotFound when
@@ -146,6 +167,13 @@ func (r Reader) Find(kind, storageDir, cwd, sessionID string) (string, error) {
 		candidates, _ = filepath.Glob(filepath.Join(root, "projects", "*", sessionID+".jsonl"))
 	case Codex:
 		candidates, _ = filepath.Glob(filepath.Join(root, "sessions", "*", "*", "*", "rollout-*-"+sessionID+".jsonl"))
+	case Pi:
+		if cwd != "" {
+			exact, _ := filepath.Glob(filepath.Join(root, "sessions", PiProjectFolder(cwd), "*_"+sessionID+".jsonl"))
+			candidates = append(candidates, exact...)
+		}
+		all, _ := filepath.Glob(filepath.Join(root, "sessions", "*", "*_"+sessionID+".jsonl"))
+		candidates = append(candidates, all...)
 	default:
 		return "", ErrUnsupported
 	}
@@ -165,7 +193,7 @@ func isFile(path string) bool {
 // Read reads a transcript's head and tail, keeping the newest recent
 // messages.
 func Read(kind, path string, recent int) (*Transcript, error) {
-	if kind != ClaudeCode && kind != Codex {
+	if kind != ClaudeCode && kind != Codex && kind != Pi {
 		return nil, ErrUnsupported
 	}
 	f, err := os.Open(path)
@@ -283,6 +311,8 @@ func parse(kind string, line entry) parsed {
 		return parseClaude(line)
 	case Codex:
 		return parseCodex(line)
+	case Pi:
+		return parsePi(line)
 	}
 	return parsed{}
 }
@@ -362,6 +392,37 @@ func parseCodex(line entry) parsed {
 	return p
 }
 
+func parsePi(line entry) parsed {
+	var o struct {
+		Type      string `json:"type"`
+		ID        string `json:"id"`
+		Timestamp string `json:"timestamp"`
+		CWD       string `json:"cwd"`
+		Message   struct {
+			Role    string          `json:"role"`
+			Content json.RawMessage `json:"content"`
+		} `json:"message"`
+	}
+	if json.Unmarshal(line, &o) != nil {
+		return parsed{}
+	}
+	var p parsed
+	if at, err := time.Parse(time.RFC3339Nano, o.Timestamp); err == nil {
+		p.at = at
+	}
+	switch o.Type {
+	case "session":
+		p.sessionID = o.ID
+		p.cwd = o.CWD
+	case "message":
+		if o.Message.Role == "user" || o.Message.Role == "assistant" {
+			p.role = o.Message.Role
+			p.text = contentText(o.Message.Content, "text")
+		}
+	}
+	return p
+}
+
 // contentText is the text of a message's content: a string, or its parts
 // of the given types joined.
 func contentText(raw json.RawMessage, types ...string) string {
@@ -414,6 +475,8 @@ func (r Reader) Scan(kind, storageDir, cwd string, from, to time.Time) ([]Transc
 			found, _ := filepath.Glob(filepath.Join(root, "sessions", day.Format("2006"), day.Format("01"), day.Format("02"), "rollout-*.jsonl"))
 			paths = append(paths, found...)
 		}
+	case Pi:
+		paths, _ = filepath.Glob(filepath.Join(root, "sessions", PiProjectFolder(cwd), "*.jsonl"))
 	default:
 		return nil, ErrUnsupported
 	}

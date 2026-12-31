@@ -36,7 +36,7 @@ func healthyMachine() *fakeMachine {
 		env:     map[string]string{"PATH": "/usr/bin:/home/op/.local/bin", "SHELL": "/bin/bash", "HOME": "/home/op", "ANTHROPIC_API_KEY": "k"},
 		files:   map[string]string{"/home/op/.chimera/config.json": `{"providers":{"anthropic":{"baseUrl":"https://api.anthropic.com","apiKey":"env:ANTHROPIC_API_KEY"}},"defaultModel":"anthropic/claude"}`},
 	}
-	for _, tool := range []string{"tmux", "git", "claude", "codex", "chimera", "agy", "env", "gh", "st", "yg", "bwrap", "ob"} {
+	for _, tool := range []string{"tmux", "git", "claude", "codex", "chimera", "agy", "pi", "env", "gh", "st", "yg", "bwrap", "ob"} {
 		m.paths[tool] = "/usr/bin/" + tool
 	}
 	m.answer("tmux -V", "tmux 3.4", nil)
@@ -47,6 +47,7 @@ func healthyMachine() *fakeMachine {
 	m.answer("codex login status", "Logged in using ChatGPT", nil)
 	m.answer("chimera version --json", `{"version":"v1.4.0","release":true,"modApi":[1]}`, nil)
 	m.answer("agy --version", "1.5.25", nil)
+	m.answer("pi --version", "1.12.0", nil)
 	m.answer("env -u DBUS_SESSION_BUS_ADDRESS AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 /usr/bin/agy usage --json", `{"quota_buckets":[]}`, nil)
 	m.answer("gh --version", "gh version 2.93.0 (2026-05-27)", nil)
 	m.answer("gh auth token", "gho_x", nil)
@@ -518,5 +519,52 @@ func TestTheFullCheckOfOneAgentToolSaysInstalledAndSignedIn(t *testing.T) {
 	}
 	if _, known := NewDoctor(m.options()).CheckAgentTool(context.Background(), "aider"); known {
 		t.Fatal("the doctor knows a tool it has no check of")
+	}
+}
+
+func TestDoctorPiSignInBranches(t *testing.T) {
+	const agentDir = "/home/op/.pi/agent"
+	cases := []struct {
+		name   string
+		break_ func(m *fakeMachine)
+		result DoctorResult
+		detail string
+	}{
+		{"via auth.json", func(m *fakeMachine) {
+			delete(m.env, "ANTHROPIC_API_KEY")
+			m.files[agentDir+"/auth.json"] = `{"anthropic":{"type":"api_key"}}`
+		}, DoctorOK, "auth.json"},
+		{"via models.json providers", func(m *fakeMachine) {
+			delete(m.env, "ANTHROPIC_API_KEY")
+			m.files[agentDir+"/models.json"] = `{"providers":{"citron":{"baseUrl":"http://127.0.0.1:8080/v1"}}}`
+		}, DoctorOK, "models.json"},
+		{"via provider env key", func(m *fakeMachine) {
+			delete(m.env, "ANTHROPIC_API_KEY")
+			m.env["OPENAI_API_KEY"] = "sk-x"
+		}, DoctorOK, "OPENAI_API_KEY"},
+		{"no credentials", func(m *fakeMachine) {
+			delete(m.env, "ANTHROPIC_API_KEY")
+		}, DoctorNotSignedIn, "no Pi credentials"},
+		{"empty auth.json is not signed in", func(m *fakeMachine) {
+			delete(m.env, "ANTHROPIC_API_KEY")
+			m.files[agentDir+"/auth.json"] = `{}`
+		}, DoctorNotSignedIn, "no Pi credentials"},
+		{"models.json without providers is not signed in", func(m *fakeMachine) {
+			delete(m.env, "ANTHROPIC_API_KEY")
+			m.files[agentDir+"/models.json"] = `{"providers":{}}`
+		}, DoctorNotSignedIn, "no Pi credentials"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := healthyMachine()
+			tc.break_(m)
+			c := findCheck(t, runDoctor(t, m, DoctorConfig{DefaultAgent: "claude-code"}, false), "pi.auth")
+			if c.Result != tc.result {
+				t.Fatalf("result = %s, want %s (%s)", c.Result, tc.result, c.Detail)
+			}
+			if !strings.Contains(c.Detail, tc.detail) {
+				t.Fatalf("detail %q does not mention %q", c.Detail, tc.detail)
+			}
+		})
 	}
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/acpbridge"
 	"github.com/cpave3/legato/internal/engine/chimera"
+	"github.com/cpave3/legato/internal/engine/pibridge"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/engine/swarm"
 	enginetmux "github.com/cpave3/legato/internal/engine/tmux"
@@ -2473,7 +2474,7 @@ func (a *agentService) bindBridge(ctx context.Context, agentSessionID int, sessi
 // DiscoverChimera binds the active task agent to its native endpoint. For a
 // Chimera agent it scans all current Chimera lockfiles and upgrades only when
 // exactly one live endpoint serves the task-bound session; a Claude Code,
-// Codex or ACP agent is bound to the bridge its session started (see
+// Codex, Pi or ACP agent is bound to the bridge its session started (see
 // discoverClaudeBridge, discoverCodexBridge and discoverBridge).
 func (a *agentService) DiscoverChimera(ctx context.Context, taskID string) error {
 	session, err := slotSession(ctx, a.store, taskID)
@@ -2488,6 +2489,9 @@ func (a *agentService) DiscoverChimera(ctx context.Context, taskID string) error
 	}
 	if isACPAgentKind(session.AgentKind) {
 		return a.discoverBridge(ctx, taskID, session.ID, "ACP", acpbridge.ReadLockfile)
+	}
+	if isPiAgentKind(session.AgentKind) {
+		return a.discoverBridge(ctx, taskID, session.ID, "Pi", pibridge.ReadLockfile)
 	}
 	task, err := a.store.GetTask(ctx, session.TaskID)
 	if err != nil {

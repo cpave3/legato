@@ -45,6 +45,8 @@ func runAgentContract(args []string) int {
 		return runAgentCodexBridgeContract(args[1:])
 	case "acp":
 		return runAgentACPContract(args[1:])
+	case "pi":
+		return runAgentPiContract(args[1:])
 	case "peers":
 		return runAgentPeersContract(args[1:])
 	case "message":

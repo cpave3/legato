@@ -23,7 +23,7 @@ A delegation is Argus's request for work. It is not a handoff, which is a task s
      argus:
        url: https://argus.lan   # https, or http to a loopback address
        delivery: auto           # auto or ask
-       agent: claude-code       # claude-code, codex or chimera
+       agent: claude-code       # claude-code, codex, chimera, antigravity or pi
    ```
 
 2. Restart Legato. Argus reaches Legato through its [web server](/legato/running/web-server/), so make sure it runs.

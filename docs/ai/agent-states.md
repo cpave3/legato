@@ -71,6 +71,21 @@ See [Web UI](web-ui.md) § Background shell tiles.
   also writes `turn_ended_at`, comes once the stop goes through (see
   [Managed hooks](managed-hooks.md) § ACP agents). See
   [ACP native integration](acp-native.md).
+- **Pi (RPC):** no hooks. The bridge (`internal/engine/pibridge`, hosted by
+  `legato agent pi`) reports the activity itself through
+  `BridgeHost.Activity`: `working` while a turn runs, `waiting` while an
+  extension dialog (a permission or a question) is open, `""` (idle) when the
+  turn settles at `agent_settled` — never `agent_end`, which precedes
+  auto-retry, overflow compaction and queued follow-ups — and `error` when Pi
+  exits or fails before its first state (the tail of its log in the activity).
+  A turn that ended other than with `stop` is also reported as `TurnEnded`
+  (`interrupted`, else `failed`). A user message the bridge delivers (a line
+  typed in the pane or the panel's message box) is reported as the pseudo-hook
+  `OperatorTurn` (`BridgeHost.OperatorTurn`), as Codex's bridge does. With
+  managed stop hooks, a turn that ended with `stop` stays `working` while they
+  run, its stop held, as an ACP agent's (see
+  [Managed hooks](managed-hooks.md) § ACP agents). See
+  [Pi native integration](pi-native.md).
 - **Chimera with the mod:** the ordered mod stream reaches `ParseChimeraHook`
   and `ApplyChimeraHook`, through broker op `agent.hook` with `kind: chimera`
   inside the sandbox, or directly through the store outside it. The first main

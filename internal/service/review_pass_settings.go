@@ -107,6 +107,7 @@ var agentToolSkillDirs = []struct {
 }{
 	{"claude-code", []string{".claude/skills"}},
 	{"codex", []string{".codex/skills", ".agents/skills"}},
+	{"pi", []string{".pi/agent/skills", ".agents/skills"}},
 }
 
 // agentSkillDirs are every agent tool's folders of skills (agentToolSkillDirs),

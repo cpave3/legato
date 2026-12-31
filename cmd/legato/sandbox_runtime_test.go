@@ -43,6 +43,23 @@ func TestAToolThatIsALinkIsFoundWhereItLeads(t *testing.T) {
 	}
 }
 
+func TestASymlinkedNodeToolScriptMountsItsNodeModules(t *testing.T) {
+	root := t.TempDir()
+	nm := filepath.Join(root, "node_modules")
+	pkg := filepath.Join(nm, "@earendil-works", "pi-coding-agent", "dist", "bundle")
+	bin := filepath.Join(nm, ".bin")
+	_ = os.MkdirAll(pkg, 0o755)
+	_ = os.MkdirAll(bin, 0o755)
+	cliJS := filepath.Join(pkg, "cli.js")
+	_ = os.WriteFile(cliJS, []byte("#!/usr/bin/env node\nconsole.log('pi');\n"), 0o755)
+	_ = os.Symlink("../@earendil-works/pi-coding-agent/dist/bundle/cli.js", filepath.Join(bin, "pi"))
+
+	got := toolInstallPaths([]string{filepath.Join(bin, "pi")})
+	if len(got) != 1 || got[0] != nm {
+		t.Fatalf("paths = %v, want [%s]", got, nm)
+	}
+}
+
 // Both sandboxes are told Legato's own $XDG_CONFIG_HOME, raw, so they forbid
 // Obsidian Headless's folder under it (LEG-834); the plan ignores a relative one.
 func TestTheSandboxesAreToldLegatosXDGConfigHome(t *testing.T) {

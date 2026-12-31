@@ -1013,7 +1013,7 @@ Legato ships a workflow of its own, `legato-job`: one agent on one prompt, with 
 | Input | Required | Meaning |
 | --- | --- | --- |
 | `prompt` | yes | What the agent is asked to do |
-| `agent` | no | The agent tool (`claude-code`, `codex`, `chimera`); the default agent tool when empty. A name that is not a configured agent tool is refused when the run starts, and no run is created |
+| `agent` | no | The agent tool (`claude-code`, `codex`, `chimera`, `antigravity`, `pi`); the default agent tool when empty. A name that is not a configured agent tool is refused when the run starts, and no run is created |
 | `working_dir` | no | The directory the agent works in; Legato's default directory for agents when empty |
 | `repo`, `ref`, `branch` | no | A GitHub repository (`owner/name`), the branch, tag or commit the job starts from (the default branch when empty), and the branch it works on (`legato/<task id>` when empty, which the GitHub credential lets agents push; GitHub's branch of that name is checked out when it exists). The agent works in a fresh clone made for it at `<data_dir>/jobs/<execution>/<name>`, which borrows the objects of Legato's cache of the repository; give this or `working_dir`, not both. Needs a `github` credential that lists the repository |
 

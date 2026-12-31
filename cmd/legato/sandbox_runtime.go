@@ -54,7 +54,7 @@ func sandboxSettings(cfg *config.Config, db *store.Store) *service.SandboxSettin
 	// mount, and other agents have no business in that checkout.
 	installs := map[string][]string{}
 	claude, _ := claudeLaunch(cfg)()
-	for kind, command := range map[string]string{"claude-code": claude, "codex": "codex", "chimera": "chimera", "antigravity": antigravityCommand(cfg)} {
+	for kind, command := range map[string]string{"claude-code": claude, "codex": "codex", "chimera": "chimera", "antigravity": antigravityCommand(cfg), "pi": piCommand(cfg)} {
 		installs[kind] = toolInstallPaths([]string{command})
 	}
 	miseData, miseConfig := service.MiseDirs(home, os.Getenv)
@@ -131,7 +131,9 @@ func toolInstallPaths(names []string) []string {
 		_ = f.Close()
 		head = head[:n]
 		if strings.HasPrefix(string(head), "#!") {
-			// A launcher script: mount the checkout it runs from.
+			// A launcher script: mount the checkout it runs from, or the
+			// enclosing node_modules/package directory for symlinked CLIs like pi.
+			matched := false
 			for _, match := range launcherPath.FindAllStringSubmatch(string(head), -1) {
 				target := match[1]
 				// "$basedir/../../../../var/home/..." is the absolute path
@@ -141,6 +143,14 @@ func toolInstallPaths(names []string) []string {
 				}
 				if _, err := os.Stat(target); err == nil {
 					add(gitRoot(filepath.Dir(target)))
+					matched = true
+				}
+			}
+			if !matched {
+				if pkg := packageRoot(filepath.Dir(real)); pkg != "" {
+					add(pkg)
+				} else if real != found {
+					add(filepath.Dir(real))
 				}
 			}
 			continue
@@ -160,4 +170,22 @@ func gitRoot(dir string) string {
 		}
 	}
 	return dir
+}
+
+// packageRoot returns the enclosing node_modules folder (preferred so both
+// .bin symlinks and sibling dependencies are visible) or package.json root
+// for a script installed outside standard system mounts.
+func packageRoot(dir string) string {
+	var pkgDir string
+	for d := dir; d != "/" && d != "."; d = filepath.Dir(d) {
+		if filepath.Base(d) == "node_modules" {
+			return d
+		}
+		if pkgDir == "" {
+			if _, err := os.Stat(filepath.Join(d, "package.json")); err == nil {
+				pkgDir = d
+			}
+		}
+	}
+	return pkgDir
 }

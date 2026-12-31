@@ -565,7 +565,7 @@ integrations:
   argus:
     url: https://argus.lan   # https, or http to a loopback address
     delivery: auto           # auto | ask
-    agent: claude-code       # claude-code | codex | chimera
+    agent: claude-code       # claude-code | codex | chimera | antigravity | pi
 ```
 
 Without the block, owner lookup and tokens still work. The delegation and attention routes answer 503 `unavailable`, `reply_case` is not offered, and nothing is sent.

@@ -1,7 +1,7 @@
 // The mark drawn beside an agent tool's name (components/agent-tool-mark/AgentToolMark.tsx):
 // a vendor's own mark, Chimera's placeholder, or a neutral icon for a shell
 // and for an adapter this build does not know.
-export type AgentMark = "claude" | "codex" | "antigravity" | "chimera" | "terminal" | "bot"
+export type AgentMark = "claude" | "codex" | "antigravity" | "chimera" | "pi" | "terminal" | "bot"
 
 // The agent tools Legato launches, by adapter name: the name each is shown
 // under, the binary it runs as, the color that sets it apart in a list, and
@@ -21,6 +21,8 @@ const agentKinds: Record<string, AgentKind> = {
   // The pane runs Legato's ACP bridge, not agy: the binary is legato.
   antigravity: { label: "Antigravity", binary: "legato", tone: "lw-badge-antigravity text-lw-text", mark: "antigravity" },
   chimera: { label: "Chimera", binary: "chimera", tone: "border-lw-accent/40 bg-lw-accent-soft text-lw-accent-text", mark: "chimera" },
+  // The pane runs Legato's Pi RPC bridge, not pi directly: the binary is legato.
+  pi: { label: "Pi", binary: "legato", tone: "border-lw-live/40 bg-lw-live-soft text-lw-live", mark: "pi" },
   shell: { label: "Shell", tone: neutralTone, mark: "terminal" },
 }
 
@@ -67,7 +69,7 @@ export function agentKindTone(kind: string | undefined): string {
 
 // The agent tools Legato can drive through a native endpoint beside their
 // terminal: Chimera serves one itself, the others through Legato's bridges.
-const nativeKinds = new Set(["chimera", "claude-code", "codex", "antigravity"])
+const nativeKinds = new Set(["chimera", "claude-code", "codex", "antigravity", "pi"])
 
 export function canBeNative(kind: string | undefined): boolean {
   return kind !== undefined && nativeKinds.has(kind)
