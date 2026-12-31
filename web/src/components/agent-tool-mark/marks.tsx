@@ -78,3 +78,12 @@ export function ChimeraMark(props: MarkProps) {
     </svg>
   )
 }
+
+// Pi's mark in one colour: geometric π glyph following currentColor.
+export function PiMark(props: MarkProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
+      <path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h15a1.5 1.5 0 0 1 0 3H17v10.5c0 .96.44 1.5 1.25 1.5.56 0 1.03-.2 1.45-.52a1.25 1.25 0 0 1 1.52 1.98A4.6 4.6 0 0 1 18.25 21.5C15.8 21.5 14 19.86 14 17.5V7H10v7.4c0 2.94-.92 5.2-2.76 6.72a1.5 1.5 0 1 1-1.92-2.3C6.42 17.9 7 16.45 7 14.4V7H4.5A1.5 1.5 0 0 1 3 5.5Z" />
+    </svg>
+  )
+}

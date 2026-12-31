@@ -41,6 +41,8 @@ var compactTools = map[string]struct {
 	"chimera":     {name: "Chimera", takesFocus: false},
 	// Its bridge sends agy's own /compact as a prompt, between turns.
 	"antigravity": {name: "Antigravity", takesFocus: false},
+	// Pi's RPC compact command accepts optional customInstructions.
+	"pi": {name: "Pi", takesFocus: true},
 }
 
 // CanCompact says whether Legato can compact agents of a tool, once they

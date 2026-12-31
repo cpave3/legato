@@ -251,8 +251,8 @@ type AdapterConfig struct {
 	// `/model` accepts: a choice is applied to each request as it is sent,
 	// where the engine no longer resolves aliases.
 	Models []string `yaml:"models"`
-	// Command is the tool's executable, for a tool installed off PATH. Only
-	// `antigravity` reads it: unset, agy on PATH, else ~/.local/bin/agy.
+	// Command is the tool's executable, for a tool installed off PATH.
+	// `antigravity` and `pi` read it (unset: on PATH, else ~/.local/bin/<tool>).
 	Command string `yaml:"command"`
 }
 
@@ -951,6 +951,7 @@ var supportedSwarmAgents = map[string]struct{}{
 	"chimera":     {},
 	"codex":       {},
 	"antigravity": {},
+	"pi":          {},
 }
 
 func validateRemovedSwarmKeys(data []byte) error {

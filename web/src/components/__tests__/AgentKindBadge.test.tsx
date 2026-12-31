@@ -10,6 +10,7 @@ describe("AgentKindBadge", () => {
     ["chimera", "Chimera"],
     ["codex", "Codex"],
     ["antigravity", "Antigravity"],
+    ["pi", "Pi"],
     ["shell", "Shell"],
   ])("names a %s session as %s", (kind, name) => {
     render(<AgentKindBadge kind={kind} isNative={false} />)

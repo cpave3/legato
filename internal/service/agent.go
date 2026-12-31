@@ -21,6 +21,7 @@ import (
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/acpbridge"
 	"github.com/cpave3/legato/internal/engine/chimera"
+	"github.com/cpave3/legato/internal/engine/pibridge"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/engine/swarm"
 	enginetmux "github.com/cpave3/legato/internal/engine/tmux"
@@ -2480,6 +2481,9 @@ func (a *agentService) DiscoverChimera(ctx context.Context, taskID string) error
 	}
 	if isACPAgentKind(session.AgentKind) {
 		return a.discoverBridge(ctx, taskID, session.ID, "ACP", acpbridge.ReadLockfile)
+	}
+	if isPiAgentKind(session.AgentKind) {
+		return a.discoverBridge(ctx, taskID, session.ID, "Pi", pibridge.ReadLockfile)
 	}
 	task, err := a.store.GetTask(ctx, session.TaskID)
 	if err != nil {

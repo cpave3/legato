@@ -164,7 +164,8 @@
         "claude-code",
         "codex",
         "chimera",
-        "antigravity"
+        "antigravity",
+        "pi"
       ],
       "class": "change",
       "mode": "restart"

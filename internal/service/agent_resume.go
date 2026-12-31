@@ -24,7 +24,7 @@ type TaskResumeSession struct {
 }
 
 func SupportsTaskResume(agentKind string) bool {
-	return agentKind == "chimera" || agentKind == "claude-code" || agentKind == "codex" || isACPAgentKind(agentKind)
+	return agentKind == "chimera" || agentKind == "claude-code" || agentKind == "codex" || isACPAgentKind(agentKind) || isPiAgentKind(agentKind)
 }
 
 // GetTaskResumeSession is the conversation the task's main slot resumes.
