@@ -130,6 +130,12 @@ type Bridge struct {
 	stops      int
 	continuing bool
 	usageSeq   int
+	// settling says finishSettled is fetching final stats before it
+	// publishes run_finished. While it holds, deliveries are held and a
+	// new turn's session_started is deferred, so run_finished can never
+	// land after the next turn has begun.
+	settling      bool
+	deferredStart bool
 }
 
 // New creates a Bridge over Pi's stdin and stdout. Call Start to initialize.
@@ -357,9 +363,15 @@ func (b *Bridge) handleRecord(typ string, raw json.RawMessage) {
 			b.session.running = true
 			b.session.lastErr = ""
 			b.session.streamed = false
-			b.publish([]nativeEvent{{"type": "session_started"}})
-			b.reportActivity()
-			notifyTurnStart = !b.continuing
+			if b.settling {
+				// The previous turn's run_finished is still being
+				// announced: start the new turn after it, not before.
+				b.deferredStart = true
+			} else {
+				b.publish([]nativeEvent{{"type": "session_started"}})
+				b.reportActivity()
+				notifyTurnStart = !b.continuing
+			}
 		}
 		b.mu.Unlock()
 		if notifyTurnStart && b.opts.OnTurnStart != nil {
@@ -794,17 +806,31 @@ func (b *Bridge) finishSettled(aborted bool) {
 		out = append(out, nativeEvent{"type": "error", "error": failure})
 	}
 	out = append(out, nativeEvent{"type": "run_finished", "reason": reason})
-	held := b.session.held
-	b.session.held = nil
+	b.settling = true
 	b.mu.Unlock()
-	// Refresh context usage from session stats before announcing the
-	// turn's end: the final stats may catch up a fill the stream's last
-	// usage events missed, and a usage_updated after run_finished would
-	// arrive too late for a client that settles on it.
-	b.refreshStats()
+	// Fetch the final stats without publishing: they may catch up a
+	// fill the stream's last usage events missed, and a usage_updated
+	// after run_finished would arrive too late for a client that
+	// settles on it. The fetch runs unlocked, but settling holds
+	// deliveries and defers a new turn's start, so the publish below
+	// is the single announcement of this turn's end.
+	usageEvs := b.fetchStatsUsage()
 	b.mu.Lock()
+	out = append(usageEvs, out...)
 	b.publish(toolclock.Follow(b.tools, out, b.now()))
 	b.reportActivity()
+	b.settling = false
+	deferredStart := b.deferredStart
+	b.deferredStart = false
+	if deferredStart {
+		b.publish([]nativeEvent{{"type": "session_started"}})
+		b.reportActivity()
+		if !b.continuing && b.opts.OnTurnStart != nil {
+			go b.opts.OnTurnStart()
+		}
+	}
+	held := b.session.held
+	b.session.held = nil
 	b.mu.Unlock()
 
 	for _, p := range expired {
@@ -823,7 +849,10 @@ func (b *Bridge) finishSettled(aborted bool) {
 	}
 }
 
-func (b *Bridge) refreshStats() {
+// fetchStatsUsage reads Pi's session stats and returns the usage_updated
+// events they imply, without publishing them: the caller publishes them
+// with run_finished, so the final fill always precedes the turn's end.
+func (b *Bridge) fetchStatsUsage() []nativeEvent {
 	ctx, stop := context.WithTimeout(b.ctx, 5*time.Second)
 	defer stop()
 	var stats struct {
@@ -833,13 +862,11 @@ func (b *Bridge) refreshStats() {
 		} `json:"contextUsage"`
 	}
 	if err := b.conn.call(ctx, "get_session_stats", nil, &stats); err != nil || stats.ContextUsage == nil {
-		return
+		return nil
 	}
 	b.mu.Lock()
-	if evs := b.session.applyUsage(stats.ContextUsage.Tokens, stats.ContextUsage.ContextWindow); len(evs) > 0 {
-		b.publish(evs)
-	}
-	b.mu.Unlock()
+	defer b.mu.Unlock()
+	return b.session.applyUsage(stats.ContextUsage.Tokens, stats.ContextUsage.ContextWindow)
 }
 
 func (b *Bridge) reportActivity() {
@@ -877,7 +904,7 @@ func (b *Bridge) reportActivities() {
 func (b *Bridge) deliver(text string, launch bool) {
 	b.mu.Lock()
 	b.publish(b.session.userMessage(text, true))
-	if !b.started || b.gateCancel != nil || b.session.compacting {
+	if !b.started || b.gateCancel != nil || b.settling || b.session.compacting {
 		b.session.held = append(b.session.held, text)
 		b.mu.Unlock()
 		if !launch && b.opts.OnUserMessage != nil {

@@ -512,6 +512,72 @@ func TestBridgeRefreshesContextStatsBeforeAnnouncingTheTurnEnd(t *testing.T) {
 	}
 }
 
+// TestBridgeAnnouncesTheTurnEndBeforeTheNextTurnStarts pins the atomic
+// announcement: while the final get_session_stats fetch is in flight, a
+// next message is held and run_finished lands before any event of the
+// new turn.
+func TestBridgeAnnouncesTheTurnEndBeforeTheNextTurnStarts(t *testing.T) {
+	t.Parallel()
+	fake := newFakePi(t)
+	prompts := make(chan string, 4)
+	fake.onPrompt = func(cmd map[string]any) {
+		prompts <- cmd["message"].(string)
+		fake.emit(map[string]any{"type": "agent_start"})
+	}
+
+	_, srv := startBridge(t, fake, nil)
+	statsBlock := make(chan struct{})
+	fake.mu.Lock()
+	fake.statsBlock = statsBlock
+	fake.mu.Unlock()
+	eventsDone := make(chan []map[string]any, 1)
+	sseReady := make(chan struct{})
+	go func() {
+		eventsDone <- readSSEUntil(t, srv.URL+"/secret/v1/sessions/TASK-1/events", sseReady, func(ev map[string]any) bool {
+			return ev["type"] == "run_finished"
+		})
+	}()
+	<-sseReady
+	if code, body := postJSON(t, srv.URL+"/secret/v1/sessions/TASK-1/messages", map[string]any{"content": "First"}); code != http.StatusAccepted {
+		t.Fatalf("POST first message = %d: %s", code, body)
+	}
+	<-prompts
+	fake.emit(map[string]any{"type": "agent_settled", "aborted": false})
+	// Wait until the settlement is fetching stats, then deliver the next
+	// message: it must be held, not started, until run_finished lands.
+	waitFor(t, 2*time.Second, func() bool {
+		fake.mu.Lock()
+		defer fake.mu.Unlock()
+		for _, c := range fake.commandsSeen {
+			if c["type"] == "get_session_stats" {
+				return true
+			}
+		}
+		return false
+	}, "the settlement's get_session_stats call")
+	if code, body := postJSON(t, srv.URL+"/secret/v1/sessions/TASK-1/messages", map[string]any{"content": "Second"}); code != http.StatusAccepted {
+		t.Fatalf("POST second message = %d: %s", code, body)
+	}
+	select {
+	case msg := <-prompts:
+		t.Fatalf("second message %q was submitted before run_finished", msg)
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(statsBlock)
+	events := <-eventsDone
+	if len(events) == 0 || events[len(events)-1]["type"] != "run_finished" {
+		t.Fatalf("events = %v, want run_finished last", events)
+	}
+	select {
+	case msg := <-prompts:
+		if msg != "Second" {
+			t.Fatalf("prompt after run_finished = %q, want Second", msg)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("second message was not submitted after run_finished")
+	}
+}
+
 // TestBridgeClearsStaleContextAfterAnUnknownCompaction pins that a
 // compaction Pi reports without a size after it clears the stored fill
 // instead of keeping the pre-compaction reading, and says so with a null
