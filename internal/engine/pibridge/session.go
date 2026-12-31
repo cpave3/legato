@@ -75,6 +75,10 @@ type session struct {
 	context    contextUsage
 	appended   []string
 	held       []string
+	// streamed says the current assistant message streamed its content as
+	// message_update blocks; a message_end that saw none emits the
+	// message's content blocks itself, and one that saw any does not.
+	streamed bool
 	// sentUsers tracks prompts already added by deliver() so Pi's own echoed
 	// message_start(role=user) does not duplicate them.
 	sentUsers []string

@@ -3,7 +3,9 @@ package pibridge_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -119,12 +121,13 @@ func TestBridgeStartStreamsTurnToolsUsageAndIdentity(t *testing.T) {
 
 	// Send message and follow SSE until run_finished.
 	eventsDone := make(chan []map[string]any, 1)
+	sseReady := make(chan struct{})
 	go func() {
-		eventsDone <- readSSEUntil(t, srv.URL+"/secret/v1/sessions/TASK-1/events", func(ev map[string]any) bool {
+		eventsDone <- readSSEUntil(t, srv.URL+"/secret/v1/sessions/TASK-1/events", sseReady, func(ev map[string]any) bool {
 			return ev["type"] == "run_finished"
 		})
 	}()
-	time.Sleep(30 * time.Millisecond)
+	<-sseReady
 
 	code, body := postJSON(t, srv.URL+"/secret/v1/sessions/TASK-1/messages", map[string]any{"content": "Do the thing"})
 	if code != http.StatusAccepted {
@@ -429,12 +432,13 @@ func TestBridgeSurfacesProviderErrorsAndStopGate(t *testing.T) {
 	})
 
 	eventsDone := make(chan []map[string]any, 1)
+	sseReady := make(chan struct{})
 	go func() {
-		eventsDone <- readSSEUntil(t, srv.URL+"/secret/v1/sessions/TASK-1/events", func(ev map[string]any) bool {
+		eventsDone <- readSSEUntil(t, srv.URL+"/secret/v1/sessions/TASK-1/events", sseReady, func(ev map[string]any) bool {
 			return ev["type"] == "run_finished"
 		})
 	}()
-	time.Sleep(30 * time.Millisecond)
+	<-sseReady
 
 	code, _ := postJSON(t, srv.URL+"/secret/v1/sessions/TASK-1/messages", map[string]any{"content": "Go"})
 	if code != http.StatusAccepted {
@@ -456,4 +460,220 @@ func TestBridgeSurfacesProviderErrorsAndStopGate(t *testing.T) {
 		defer mu.Unlock()
 		return len(turnEnds) > 0 && turnEnds[0] == "failed"
 	}, "failed TurnEnded callback")
+}
+
+// TestBridgeDeliversHeldMessagesAfterAnIdleCompaction pins the fix for a
+// message posted while a manual compaction runs: with no turn to settle
+// after it, the bridge itself must submit what the compaction held.
+func TestBridgeDeliversHeldMessagesAfterAnIdleCompaction(t *testing.T) {
+	t.Parallel()
+	fake := newFakePi(t)
+
+	compacting := make(chan struct{}, 1)
+	release := make(chan struct{})
+	fake.onCompact = func(cmd map[string]any) map[string]any {
+		compacting <- struct{}{}
+		<-release
+		return map[string]any{"summary": "Compacted.", "tokensBefore": 50000, "estimatedTokensAfter": 12000}
+	}
+
+	_, srv := startBridge(t, fake, nil)
+
+	compactionStarted := make(chan struct{})
+	sseReady := make(chan struct{})
+	go func() {
+		readSSEUntil(t, srv.URL+"/secret/v1/sessions/TASK-1/events", sseReady, func(ev map[string]any) bool {
+			if ev["type"] == "compaction_started" {
+				close(compactionStarted)
+				return true
+			}
+			return false
+		})
+	}()
+	<-sseReady
+
+	code, body := postJSON(t, srv.URL+"/secret/v1/sessions/TASK-1/compact", map[string]any{})
+	if code != http.StatusAccepted {
+		t.Fatalf("POST compact = %d: %s", code, body)
+	}
+	<-compactionStarted
+
+	// Delivered while the compaction runs and no turn does: held, then
+	// submitted once the compaction ends.
+	code, body = postJSON(t, srv.URL+"/secret/v1/sessions/TASK-1/messages", map[string]any{"content": "Also update the docs."})
+	if code != http.StatusAccepted {
+		t.Fatalf("POST messages during compaction = %d: %s", code, body)
+	}
+	close(release)
+
+	waitFor(t, 2*time.Second, func() bool {
+		fake.mu.Lock()
+		defer fake.mu.Unlock()
+		for _, c := range fake.commandsSeen {
+			if c["type"] == "prompt" && c["message"] == "Also update the docs." {
+				return true
+			}
+		}
+		return false
+	}, "the message held during the compaction to be submitted after it")
+}
+
+// TestBridgeLongStreamedMessagesAreNotDuplicatedAtMessageEnd pins the fix
+// for a reply of five or more streamed blocks: the whole message streamed,
+// so message_end must not re-emit blocks that fell outside any recent-text
+// window.
+func TestBridgeLongStreamedMessagesAreNotDuplicatedAtMessageEnd(t *testing.T) {
+	t.Parallel()
+	fake := newFakePi(t)
+
+	fake.onPrompt = func(cmd map[string]any) {
+		fake.mu.Lock()
+		fake.isStreaming = true
+		fake.mu.Unlock()
+		fake.emit(map[string]any{"type": "agent_start"})
+		fake.emit(map[string]any{"type": "turn_start"})
+		fake.emit(map[string]any{"type": "message_start", "message": map[string]any{"role": "user", "content": cmd["message"]}})
+		fake.emit(map[string]any{"type": "message_end", "message": map[string]any{"role": "user", "content": cmd["message"]}})
+		fake.emit(map[string]any{"type": "message_start", "message": map[string]any{
+			"role": "assistant", "content": []any{}, "provider": "citron", "model": "Muse Glimmer 1.5 30B INT4 (Q4_K)",
+		}})
+		content := []any{}
+		for i := 0; i < 5; i++ {
+			text := fmt.Sprintf("Part %d", i+1)
+			fake.emit(map[string]any{"type": "message_update", "assistantMessageEvent": map[string]any{"type": "text_start", "contentIndex": i}})
+			fake.emit(map[string]any{"type": "message_update", "assistantMessageEvent": map[string]any{"type": "text_delta", "contentIndex": i, "delta": text}})
+			fake.emit(map[string]any{"type": "message_update", "assistantMessageEvent": map[string]any{"type": "text_end", "contentIndex": i, "content": text}})
+			content = append(content, map[string]any{"type": "text", "text": text})
+		}
+		fake.emit(map[string]any{"type": "message_end", "message": map[string]any{
+			"role": "assistant", "provider": "citron", "model": "Muse Glimmer 1.5 30B INT4 (Q4_K)", "stopReason": "end",
+			"content": content,
+		}})
+		fake.emit(map[string]any{"type": "agent_end", "messages": []any{}, "willRetry": false})
+		fake.emit(map[string]any{"type": "agent_settled", "aborted": false})
+	}
+
+	_, srv := startBridge(t, fake, nil)
+
+	eventsDone := make(chan []map[string]any, 1)
+	sseReady := make(chan struct{})
+	go func() {
+		eventsDone <- readSSEUntil(t, srv.URL+"/secret/v1/sessions/TASK-1/events", sseReady, func(ev map[string]any) bool {
+			return ev["type"] == "run_finished"
+		})
+	}()
+	<-sseReady
+
+	code, body := postJSON(t, srv.URL+"/secret/v1/sessions/TASK-1/messages", map[string]any{"content": "Answer at length"})
+	if code != http.StatusAccepted {
+		t.Fatalf("POST messages = %d: %s", code, body)
+	}
+	events := <-eventsDone
+
+	for i := 1; i <= 5; i++ {
+		text := fmt.Sprintf("Part %d", i)
+		seen := 0
+		for _, ev := range events {
+			if ev["type"] == "assistant_text_done" && ev["text"] == text {
+				seen++
+			}
+		}
+		if seen != 1 {
+			t.Fatalf("streamed block %q emitted %d times, want exactly 1", text, seen)
+		}
+	}
+}
+
+// TestBridgeKeepsARepeatedNonStreamingReply pins the fix for a provider that
+// sends whole messages without streaming deltas: a reply whose text equals
+// an earlier one must still be emitted, not dropped as a presumed duplicate.
+func TestBridgeKeepsARepeatedNonStreamingReply(t *testing.T) {
+	t.Parallel()
+	fake := newFakePi(t)
+
+	fake.onPrompt = func(cmd map[string]any) {
+		fake.mu.Lock()
+		fake.isStreaming = false
+		fake.mu.Unlock()
+		fake.emit(map[string]any{"type": "agent_start"})
+		fake.emit(map[string]any{"type": "turn_start"})
+		fake.emit(map[string]any{"type": "message_start", "message": map[string]any{"role": "user", "content": cmd["message"]}})
+		fake.emit(map[string]any{"type": "message_end", "message": map[string]any{"role": "user", "content": cmd["message"]}})
+		fake.emit(map[string]any{"type": "message_start", "message": map[string]any{
+			"role": "assistant", "content": []any{}, "provider": "citron", "model": "Muse Glimmer 1.5 30B INT4 (Q4_K)",
+		}})
+		fake.emit(map[string]any{"type": "message_end", "message": map[string]any{
+			"role": "assistant", "provider": "citron", "model": "Muse Glimmer 1.5 30B INT4 (Q4_K)", "stopReason": "end",
+			"content": []any{map[string]any{"type": "text", "text": "Done."}},
+		}})
+		fake.emit(map[string]any{"type": "agent_end", "messages": []any{}, "willRetry": false})
+		fake.emit(map[string]any{"type": "agent_settled", "aborted": false})
+	}
+
+	_, srv := startBridge(t, fake, nil)
+
+	for _, ask := range []string{"First job", "Second job"} {
+		eventsDone := make(chan []map[string]any, 1)
+		sseReady := make(chan struct{})
+		go func() {
+			eventsDone <- readSSEUntil(t, srv.URL+"/secret/v1/sessions/TASK-1/events", sseReady, func(ev map[string]any) bool {
+				return ev["type"] == "run_finished"
+			})
+		}()
+		<-sseReady
+
+		code, body := postJSON(t, srv.URL+"/secret/v1/sessions/TASK-1/messages", map[string]any{"content": ask})
+		if code != http.StatusAccepted {
+			t.Fatalf("POST messages = %d: %s", code, body)
+		}
+		events := <-eventsDone
+		seen := 0
+		for _, ev := range events {
+			if ev["type"] == "assistant_text_done" && ev["text"] == "Done." {
+				seen++
+			}
+		}
+		if seen != 1 {
+			t.Fatalf("turn %q: reply emitted %d times, want exactly 1", ask, seen)
+		}
+	}
+}
+
+// TestBridgeFailsAResumeWhoseHistoryItCannotRead pins the fix for a resume
+// whose get_messages fails: it must fail loudly, not report a successful
+// resume with an empty conversation.
+func TestBridgeFailsAResumeWhoseHistoryItCannotRead(t *testing.T) {
+	t.Parallel()
+	fake := newFakePi(t)
+	fake.getMessagesErr = "history unavailable"
+
+	opts := pibridge.Options{
+		TaskID:      "TASK-1",
+		Token:       "secret",
+		CWD:         "/work/repo",
+		AgentInput:  fake.inWriter,
+		AgentOutput: fake.outReader,
+		Resumed:     true,
+	}
+	b := pibridge.New(opts)
+	t.Cleanup(b.Close)
+	srv := httptest.NewServer(b.Handler())
+	t.Cleanup(srv.Close)
+
+	// The event stream is live-only without a cursor, so subscribe before
+	// the failure is published and read the error as it arrives.
+	eventsDone := make(chan []map[string]any, 1)
+	sseReady := make(chan struct{})
+	go func() {
+		eventsDone <- readSSEUntil(t, srv.URL+"/secret/v1/sessions/TASK-1/events", sseReady, func(ev map[string]any) bool {
+			return ev["type"] == "error" && strings.Contains(fmt.Sprint(ev["error"]), "reading its history")
+		})
+	}()
+	<-sseReady
+
+	err := b.Start(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "reading its history") {
+		t.Fatalf("Start error = %v, want a resume-history failure", err)
+	}
+	<-eventsDone
 }

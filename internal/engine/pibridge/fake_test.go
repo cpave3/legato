@@ -40,6 +40,9 @@ type fakePi struct {
 	contextTokens  *int
 	commandsSeen   []map[string]any
 	uiResponses    []map[string]any
+	// getMessagesErr, when set, makes the fake refuse get_messages the way
+	// a real Pi fails a resume whose history it cannot serve.
+	getMessagesErr string
 
 	onPrompt      func(cmd map[string]any)
 	onAbort       func()
@@ -176,8 +179,13 @@ func (f *fakePi) handleCommand(cmd map[string]any) {
 		reply(data)
 	case "get_messages":
 		f.mu.Lock()
+		err := f.getMessagesErr
 		msgs := append([]map[string]any{}, f.messages...)
 		f.mu.Unlock()
+		if err != "" {
+			fail(err)
+			return
+		}
 		reply(map[string]any{"messages": msgs})
 	case "get_available_models":
 		f.mu.Lock()
@@ -361,7 +369,11 @@ func waitFor(t *testing.T, timeout time.Duration, check func() bool, what string
 	t.Fatalf("timed out waiting for %s", what)
 }
 
-func readSSEUntil(t *testing.T, url string, match func(map[string]any) bool) []map[string]any {
+// readSSEUntil streams the session's events until match fires. A non-nil
+// ready is closed once the response headers are in: the server subscribes
+// before it writes them, so a caller waiting on ready can then drive the
+// turn it wants to observe without racing the subscription.
+func readSSEUntil(t *testing.T, url string, ready chan struct{}, match func(map[string]any) bool) []map[string]any {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -371,6 +383,9 @@ func readSSEUntil(t *testing.T, url string, match func(map[string]any) bool) []m
 		t.Fatalf("SSE %s: %v", url, err)
 	}
 	defer resp.Body.Close()
+	if ready != nil {
+		close(ready)
+	}
 	var events []map[string]any
 	scanner := bufio.NewScanner(resp.Body)
 	for scanner.Scan() {

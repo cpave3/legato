@@ -214,9 +214,12 @@ func (b *Bridge) Start(ctx context.Context) error {
 		var msgsResp struct {
 			Messages []json.RawMessage `json:"messages"`
 		}
-		if err := b.conn.call(callCtx, "get_messages", nil, &msgsResp); err == nil {
-			rawMessages = msgsResp.Messages
+		if err := b.conn.call(callCtx, "get_messages", nil, &msgsResp); err != nil {
+			// A resume that cannot read its history must not pass as one
+			// with an empty conversation.
+			return b.failed(fmt.Errorf("resuming the conversation: reading its history: %w", err))
 		}
+		rawMessages = msgsResp.Messages
 	}
 
 	b.mu.Lock()
@@ -353,6 +356,7 @@ func (b *Bridge) handleRecord(typ string, raw json.RawMessage) {
 		if !b.session.running {
 			b.session.running = true
 			b.session.lastErr = ""
+			b.session.streamed = false
 			b.publish([]nativeEvent{{"type": "session_started"}})
 			b.reportActivity()
 			notifyTurnStart = !b.continuing
@@ -402,6 +406,9 @@ func (b *Bridge) handleRecord(typ string, raw json.RawMessage) {
 		ame := ev.AssistantMessageEvent
 		b.mu.Lock()
 		var out []nativeEvent
+		if ame.Type != "" {
+			b.session.streamed = true
+		}
 		switch ame.Type {
 		case "thinking_start":
 			b.session.startBlock(ame.ContentIndex, itemReasoning)
@@ -448,21 +455,24 @@ func (b *Bridge) handleRecord(typ string, raw json.RawMessage) {
 		var usageReport *UsageReport
 		b.mu.Lock()
 		var out []nativeEvent
-		// Ensure any streaming blocks are closed cleanly; if content arrived
-		// without streaming deltas (e.g. non-streaming provider), emit it now.
+		// Ensure any streaming blocks are closed cleanly. A message that
+		// streamed its content is already settled, however long it ran; a
+		// message_end that saw no message_update at all (a non-streaming
+		// provider) is the whole reply, emitted here whatever an earlier
+		// one happened to say.
 		if len(b.session.openBlocks) > 0 {
 			out = append(out, b.session.closeOpenBlocks()...)
-		} else {
+		} else if !b.session.streamed {
 			for _, block := range ev.Message.Content {
 				switch block.Type {
 				case "thinking":
-					if text := strings.TrimSpace(block.Thinking); text != "" && !b.session.hasRecentText(itemReasoning, text) {
+					if text := strings.TrimSpace(block.Thinking); text != "" {
 						id := b.session.nextID("thought")
 						b.session.add(item{kind: itemReasoning, id: id, text: text, settled: true})
 						out = append(out, nativeEvent{"type": "reasoning_text_done", "id": id, "text": text})
 					}
 				case "text":
-					if text := strings.TrimSpace(block.Text); text != "" && !b.session.hasRecentText(itemAssistant, text) {
+					if text := strings.TrimSpace(block.Text); text != "" {
 						id := b.session.nextID("reply")
 						b.session.add(item{kind: itemAssistant, id: id, text: block.Text, settled: true})
 						out = append(out, nativeEvent{"type": "assistant_text_done", "id": id, "text": block.Text})
@@ -470,6 +480,7 @@ func (b *Bridge) handleRecord(typ string, raw json.RawMessage) {
 				}
 			}
 		}
+		b.session.streamed = false
 		if ev.Message.StopReason == "error" && strings.TrimSpace(ev.Message.ErrorMessage) != "" {
 			b.session.lastErr = strings.TrimSpace(ev.Message.ErrorMessage)
 		}
@@ -641,7 +652,19 @@ func (b *Bridge) handleRecord(typ string, raw json.RawMessage) {
 		}
 		b.publish(out)
 		b.reportActivity()
+		// A manual compaction runs while no turn does, so anything
+		// delivered during it waits for a settlement that never comes:
+		// submit it now. A mid-turn compaction's held messages stay for
+		// the turn's settlement.
+		var held []string
+		if !b.session.running && b.gateCancel == nil {
+			held = b.session.held
+			b.session.held = nil
+		}
 		b.mu.Unlock()
+		if len(held) > 0 {
+			go b.submitPrompt(strings.Join(held, "\n\n"), false)
+		}
 
 	case "thinking_level_changed":
 		var ev struct {
@@ -705,15 +728,6 @@ func (b *Bridge) handleRecord(typ string, raw json.RawMessage) {
 		}
 		b.mu.Unlock()
 	}
-}
-
-func (s *session) hasRecentText(kind itemKind, text string) bool {
-	for i := len(s.items) - 1; i >= 0 && i >= len(s.items)-4; i-- {
-		if s.items[i].kind == kind && strings.TrimSpace(s.items[i].text) == text {
-			return true
-		}
-	}
-	return false
 }
 
 // finishSettled runs off the read goroutine so StopGate and get_session_stats
