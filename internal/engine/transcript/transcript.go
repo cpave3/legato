@@ -26,6 +26,15 @@
 //     Codex's documented one; no Codex was installed to check it against.
 //   - Chimera keeps its sessions in a store of its own, which nothing here
 //     reads: ErrUnsupported.
+//   - Pi: <storage>/sessions/<folder>/<ts>_<session id>.jsonl, where
+//     <storage> is PI_CODING_AGENT_DIR or ~/.pi/agent and <folder> is the
+//     conversation's working directory with leading path separators
+//     stripped, '/', '\' and ':' replaced by '-', and wrapped in "--"
+//     (PiProjectFolder). A header line is {"type": "session", "id", "cwd"};
+//     the conversation's lines are {"type": "message", "message": {role,
+//     content}}, with content a list of parts (text, thinking, toolCall,
+//     toolResult). Find globs "*_<session id>.jsonl" under the folder, then
+//     under any folder.
 package transcript
 
 import (

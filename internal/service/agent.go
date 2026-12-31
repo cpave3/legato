@@ -2474,7 +2474,7 @@ func (a *agentService) bindBridge(ctx context.Context, agentSessionID int, sessi
 // DiscoverChimera binds the active task agent to its native endpoint. For a
 // Chimera agent it scans all current Chimera lockfiles and upgrades only when
 // exactly one live endpoint serves the task-bound session; a Claude Code,
-// Codex or ACP agent is bound to the bridge its session started (see
+// Codex, Pi or ACP agent is bound to the bridge its session started (see
 // discoverClaudeBridge, discoverCodexBridge and discoverBridge).
 func (a *agentService) DiscoverChimera(ctx context.Context, taskID string) error {
 	session, err := slotSession(ctx, a.store, taskID)

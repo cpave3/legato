@@ -81,7 +81,7 @@
     },
     {
       "key": "adapters",
-      "title": "Claude Code, Codex and Chimera",
+      "title": "Claude Code, Codex, Chimera, Antigravity and Pi",
       "class": "change",
       "mode": "restart"
     },
