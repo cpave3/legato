@@ -199,7 +199,9 @@ func spawnEngramPicker(picker service.EngramPicker) overlay.SpawnEngramPicker {
 }
 
 // spawnModels reads per-adapter launch model capabilities asynchronously for
-// the spawn overlay so probing CLIs never stalls opening the modal.
+// the spawn overlay so probing CLIs never stalls opening the modal. The
+// answer names the directory as the overlay asked for it, which may be a
+// typed path that starts with a tilde.
 func (a App) spawnModels(dir string) tea.Cmd {
 	reader, ok := a.agentSvc.(service.AdapterModelCapabilitiesReader)
 	if !ok {
@@ -224,7 +226,7 @@ func (a App) spawnModels(dir string) tea.Cmd {
 				Note:                c.Note,
 			}
 		}
-		return overlay.AgentSpawnModelsMsg{Models: out}
+		return overlay.AgentSpawnModelsMsg{Dir: dir, Models: out}
 	}
 }
 

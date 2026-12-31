@@ -123,6 +123,74 @@ func TestAgentSpawnCustomModelInputSupportsSpaces(t *testing.T) {
 	}
 }
 
+func TestAnotherPlaceAsksForItsModels(t *testing.T) {
+	t.Parallel()
+	first := testSpawnModelCaps()
+	first["chimera"] = SpawnModelCapabilities{
+		SupportsSelection: true, SupportsEnumeration: true, AllowsCustom: true, ProviderQualified: true,
+		Models: []SpawnModelOption{{ID: "autopilot/only", Label: "Autopilot Only"}},
+	}
+	m := NewAgentSpawn([]string{"chimera"}, "chimera", "/home/me/Development/autopilot", "T-1", "Fix").
+		WithLocations(SpawnDir{Path: "/home/me/Development/autopilot"}, spawnPresets())
+	next, _ := m.Update(AgentSpawnModelsMsg{Dir: "/home/me/Development/autopilot", Models: first})
+	m = next.(AgentSpawnOverlay)
+	if caps, ok := m.currentModelCaps(); !ok || len(caps.Models) != 1 || caps.Models[0].ID != "autopilot/only" {
+		t.Fatalf("first place models = %+v", caps)
+	}
+
+	// Task-bound starts on agent; the model row is focusable now, so two
+	// tabs reach where.
+	m, _ = spawnKey(t, m, keyTab, keyTab)
+	m, msg := spawnKey(t, m, keyDown)
+	wanted, ok := msg.(AgentSpawnModelsWantedMsg)
+	if !ok || wanted.Dir != "/home/me/Projects/legato" {
+		t.Fatalf("moving to another preset asked %#v", msg)
+	}
+
+	// An answer for another place is dropped.
+	stale := testSpawnModelCaps()
+	stale["chimera"] = SpawnModelCapabilities{
+		SupportsSelection: true, AllowsCustom: true,
+		Models: []SpawnModelOption{{ID: "stale/one"}},
+	}
+	next, _ = m.Update(AgentSpawnModelsMsg{Dir: "/elsewhere", Models: stale})
+	m = next.(AgentSpawnOverlay)
+	if caps, _ := m.currentModelCaps(); len(caps.Models) != 1 || caps.Models[0].ID != "autopilot/only" {
+		t.Fatalf("an answer for another place was taken: %+v", caps.Models)
+	}
+
+	// The answer for the chosen place swaps the model choices in.
+	second := testSpawnModelCaps()
+	second["chimera"] = SpawnModelCapabilities{
+		SupportsSelection: true, SupportsEnumeration: true, AllowsCustom: true, ProviderQualified: true,
+		Models: []SpawnModelOption{{ID: "legato/only", Label: "Legato Only"}},
+	}
+	next, _ = m.Update(AgentSpawnModelsMsg{Dir: "/home/me/Projects/legato", Models: second})
+	m = next.(AgentSpawnOverlay)
+	if caps, ok := m.currentModelCaps(); !ok || len(caps.Models) != 1 || caps.Models[0].ID != "legato/only" {
+		t.Fatalf("chosen place models = %+v", caps)
+	}
+
+	// Typing a path is not choosing it: only the path change is asked for.
+	m, msg = spawnKey(t, m, runes("/"))
+	if _, ok := msg.(AgentSpawnPathChangedMsg); !ok {
+		t.Fatalf("typing asked %#v, want only AgentSpawnPathChangedMsg", msg)
+	}
+	_, msg = spawnKey(t, m, runes("sr"))
+	if _, ok := msg.(AgentSpawnPathChangedMsg); !ok {
+		t.Fatalf("typing asked %#v, want only AgentSpawnPathChangedMsg", msg)
+	}
+
+	// Picking a suggestion is choosing it.
+	next, _ = m.Update(suggestions("~/Projects/legato/", "src"))
+	m = next.(AgentSpawnOverlay)
+	_, msg = spawnKey(t, m, keyDown)
+	wanted, ok = msg.(AgentSpawnModelsWantedMsg)
+	if !ok || wanted.Dir != "/home/me/Projects/legato/src" {
+		t.Fatalf("picking a suggestion asked %#v", msg)
+	}
+}
+
 func TestAgentSessionOverlayClearsModelOnResumeAndKeepsItOnNew(t *testing.T) {
 	t.Parallel()
 	base := AgentSpawnSubmitMsg{TaskID: "T-1", AgentKind: "chimera", Model: "local/My Model"}

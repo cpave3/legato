@@ -15,12 +15,28 @@ func spawnKey(t *testing.T, m AgentSpawnOverlay, keys ...tea.KeyMsg) (AgentSpawn
 	for _, key := range keys {
 		next, cmd := m.Update(key)
 		m = next.(AgentSpawnOverlay)
-		last = nil
-		if cmd != nil {
-			last = cmd()
-		}
+		last = runSpawnCmd(cmd)
 	}
 	return m, last
+}
+
+// runSpawnCmd runs a spawn overlay command and returns the first message it
+// produces, looking inside batches (moving a directory can ask for both the
+// engram picker and the model capabilities).
+func runSpawnCmd(cmd tea.Cmd) tea.Msg {
+	if cmd == nil {
+		return nil
+	}
+	msg := cmd()
+	if batch, ok := msg.(tea.BatchMsg); ok {
+		for _, inner := range batch {
+			if got := runSpawnCmd(inner); got != nil {
+				return got
+			}
+		}
+		return nil
+	}
+	return msg
 }
 
 func runes(text string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(text)} }

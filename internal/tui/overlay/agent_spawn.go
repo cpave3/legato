@@ -92,8 +92,17 @@ type SpawnModelCapabilities struct {
 	Note                string
 }
 
-// AgentSpawnModelsMsg carries per-adapter model capabilities loaded asynchronously.
+// AgentSpawnModelsWantedMsg asks the app for the model capabilities of the
+// directory the agent would start in. The app answers with an
+// AgentSpawnModelsMsg naming the same directory.
+type AgentSpawnModelsWantedMsg struct {
+	Dir string
+}
+
+// AgentSpawnModelsMsg carries per-adapter model capabilities loaded
+// asynchronously for Dir, as the overlay asked for it.
 type AgentSpawnModelsMsg struct {
+	Dir    string
 	Models map[string]SpawnModelCapabilities
 }
 
@@ -187,8 +196,12 @@ type AgentSpawnOverlay struct {
 	models         map[string]SpawnModelCapabilities
 	modelIndex     int
 	customModel    string
-	accounts       []SpawnAccount
-	accountIndex   int
+	// modelsAsked is the last directory model capabilities were asked
+	// for; the app fetches them for the first directory when the overlay
+	// opens, and the overlay asks again whenever the target moves.
+	modelsAsked  string
+	accounts     []SpawnAccount
+	accountIndex int
 
 	// engrams is the picker for engramFor, the directory it was given for;
 	// engramAsked is the last directory it was asked for. engramIndex 0 is
@@ -260,7 +273,11 @@ func NewAgentSpawn(adapters []string, defaultAdapter, defaultCWD, taskID, title 
 	}
 
 	m := AgentSpawnOverlay{taskID: taskID, title: title, agents: options, focus: focus, pick: -1, defaultAdapter: defaultAdapter}
-	return m.WithLocations(SpawnDir{Path: defaultCWD}, nil)
+	m = m.WithLocations(SpawnDir{Path: defaultCWD}, nil)
+	// The app loads model capabilities for the opening directory together
+	// with the overlay; remember it so the first key press does not re-ask.
+	m.modelsAsked = m.target().path
+	return m
 }
 
 // WithClaudeAccounts offers named accounts when Claude is selected.
@@ -641,6 +658,9 @@ func (m AgentSpawnOverlay) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case AgentSpawnModelsMsg:
+		if msg.Dir != "" && msg.Dir != m.target().path {
+			return m, nil
+		}
 		m.models = msg.Models
 		m.revalidateModel()
 		return m, nil
@@ -665,7 +685,10 @@ func (m AgentSpawnOverlay) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return next, cmd
 		}
 		if ask := spawn.askForEngrams(); ask != nil {
-			return spawn, tea.Batch(cmd, ask)
+			cmd = tea.Batch(cmd, ask)
+		}
+		if ask := spawn.askForModels(msg.String()); ask != nil {
+			cmd = tea.Batch(cmd, ask)
 		}
 		return spawn, cmd
 	}
@@ -683,6 +706,23 @@ func (m *AgentSpawnOverlay) askForEngrams() tea.Cmd {
 	m.engramAsked = dir
 	taskID := m.taskID
 	return func() tea.Msg { return AgentSpawnEngramsWantedMsg{Dir: dir, TaskID: taskID} }
+}
+
+// askForModels asks for the model capabilities of the directory the agent
+// would now start in, once that directory has not been asked for. Typing a
+// path is not choosing it — only a selected row or a picked suggestion asks —
+// and enter submits instead of asking, so a spawn never queues a fetch the
+// closed overlay cannot use.
+func (m *AgentSpawnOverlay) askForModels(key string) tea.Cmd {
+	if key == "enter" || (m.pathMode && m.pick < 0) {
+		return nil
+	}
+	dir := m.target().path
+	if strings.TrimSpace(dir) == "" || dir == m.modelsAsked {
+		return nil
+	}
+	m.modelsAsked = dir
+	return func() tea.Msg { return AgentSpawnModelsWantedMsg{Dir: dir} }
 }
 
 // engramShown says whether the engram row is offered: engrams are on, and
