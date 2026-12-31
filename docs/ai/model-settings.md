@@ -58,8 +58,9 @@ Operators can choose a launch-scoped model before Turn 1 inference across web (e
 
 ### Precedence & conflict rules
 
-- **Omitted model** leaves adapter defaults, usage-profile tiers, and resume behavior unchanged.
+- **Omitted model** leaves adapter defaults, usage-profile tiers, and resume behavior unchanged. One deliberate edge: Antigravity's fail-closed `choose` also covers a model injected by a tier's `launch_args` (`--model X` in `adapters.antigravity.tiers`), not only an explicit launch model. At merge-base an unofferable tier model produced a notice and the session ran on the default model; now `Bridge.Start` fails and the session never opens — the same silent-wrong-model fallback this change exists to remove. Claude Code, Codex and Chimera tiers already failed at their own CLIs.
 - **Explicit model** suppresses usage-profile `Tier` in `followProfile` (`internal/service/agent_spawn.go`) and strips `--model`/`-m` from adapter base `launch_args` before emitting `--model <canonical>`.
+- **A model chosen on Default pins the agent** to the default adapter of `GET /api/adapters` (`NewWorkDefaults` with no repository — the web's `effectiveAdapter`, the TUI's `defaultAdapter`), so the launch always runs on the adapter whose model list was shown. With a repository-scoped usage profile, "Default + model" can therefore start a different agent than "Default" alone would for that task; the model itself is always honored, and validation still fails closed at spawn.
 - **Conflicts rejected before spawn** (zero tmux sessions, executions, or ephemeral tasks created):
   - `model` + explicit `tier` → `ErrModelConflict` (`409`).
   - `model` + `session_policy: "resume"` (interactive/board/TUI/ephemeral launches) → `ErrModelConflict` (`409`).
