@@ -613,7 +613,7 @@ Each list of named entries kept beside config.yaml, and the route that saves one
 | Repository defaults | `usage.repositories` | change | `PUT /api/config/lists/usage.repositories/<name>` |
 | Workspaces | `workspaces` | change | `PUT /api/config/lists/workspaces/<name>` |
 | Macros | `macros` | change | `PUT /api/config/lists/macros/<name>` |
-| Claude Code, Codex and Chimera | `adapters` | change | `PUT /api/config/lists/adapters/<name>` |
+| Claude Code, Codex, Chimera, Antigravity and Pi | `adapters` | change | `PUT /api/config/lists/adapters/<name>` |
 | Credentials | `credentials` | risky | `PUT /api/config/lists/credentials/<name>` |
 | Credential sources | `credential_sources` | risky | `PUT /api/config/lists/credential_sources/<name>` |
 | tmux options | `agents.tmux_options` | change | `PUT /api/config/lists/agents.tmux_options/<name>` |
