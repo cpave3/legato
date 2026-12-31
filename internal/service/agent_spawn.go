@@ -65,6 +65,8 @@ type agentSpawn struct {
 	executionMade   bool
 	tmuxStarted     bool
 	sessionRecorded bool
+	// recordedSession is the session row once it exists (BindSession).
+	recordedSession store.AgentSession
 
 	brokerMissing     error // why the session has no broker, nil when it has
 	hookMounts        []Resource
@@ -522,6 +524,11 @@ func (s *agentSpawn) start(ctx context.Context, width, height int) error {
 	if err := s.recordSession(ctx); err != nil {
 		return err
 	}
+	if s.opt.BindSession != nil {
+		if err := s.opt.BindSession(s.recordedSession); err != nil {
+			return fmt.Errorf("binding the session before launch: %w", err)
+		}
+	}
 	return s.launch(ctx)
 }
 
@@ -729,6 +736,8 @@ func (s *agentSpawn) recordSession(ctx context.Context) error {
 		return fmt.Errorf("recording agent session: %w", err)
 	}
 	s.sessionRecorded = true
+	sess.ID = sessionID
+	s.recordedSession = sess
 	if s.chimeraSecret != "" {
 		if err := a.store.SetChimeraLaunchSecret(ctx, sessionID, s.chimeraSecret, s.chimeraSecretPath); err != nil {
 			return fmt.Errorf("recording Chimera launch authentication: %w", err)

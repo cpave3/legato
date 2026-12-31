@@ -397,6 +397,12 @@ type AgentSpawnOptions struct {
 	// the packet, when the engram did not boot (the Reeve's line); nil adds
 	// nothing.
 	EngramMissing func(reason string) string
+	// BindSession, when set, runs with the recorded session before the
+	// launch command is typed, so whoever waits on the agent points what
+	// it waits on at the session before the agent can start work (a
+	// workflow step's replacement, LEG-1134). An error fails the spawn
+	// before any launch: nothing starts work unbound.
+	BindSession func(store.AgentSession) error
 }
 
 // AgentSpawnConflict describes a scope-overlap warning encountered at spawn time.
