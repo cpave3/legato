@@ -359,6 +359,13 @@ func commandTree() *commandDef {
 				valueFlag("mode", "mode", "The mode to choose as the session opens"),
 				boolFlag("mcp", "Give the session Legato's MCP server")},
 			"legato agent acp --tool antigravity -- agy acp"),
+		leaf("pi", "Run the Pi coding agent for an agent session with its native bridge", runAgentPiContract,
+			[]argumentDef{optionalArg("task-id", "Defaults to LEGATO_TASK_ID")},
+			[]commandFlag{valueFlag("execution-id", "id", "Owning Legato execution ID; defaults to LEGATO_EXECUTION_ID"),
+				valueFlag("system-prompt-file", "path", "The role prompt to give the session"),
+				valueFlag("extension", "path", "Path to Legato's embedded Pi extension"),
+				boolFlag("mcp", "Give the session Legato's MCP server")},
+			"legato agent pi -- pi --mode rpc"),
 		leaf("bridge", "Serve a Claude Code session to Legato's native panel", runAgentBridgeContract,
 			[]argumentDef{optionalArg("task-id", "Defaults to LEGATO_TASK_ID")},
 			[]commandFlag{valueFlag("execution-id", "id", "Owning Legato execution ID; defaults to LEGATO_EXECUTION_ID")},
@@ -376,7 +383,7 @@ func commandTree() *commandDef {
 	)
 	agent.Children[1].Capabilities.Integration = true
 	for _, child := range agent.Children {
-		if child.Name == "bridge" || child.Name == "codex" || child.Name == "codex-bridge" || child.Name == "acp" {
+		if child.Name == "bridge" || child.Name == "codex" || child.Name == "codex-bridge" || child.Name == "acp" || child.Name == "pi" {
 			child.Capabilities = commandCapabilities{Integration: true, LongRunning: true}
 		}
 		if child.Name == "managed-hooks" {

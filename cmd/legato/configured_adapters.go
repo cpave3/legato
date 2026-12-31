@@ -20,8 +20,10 @@ func configuredAdapters(cfg *config.Config, legatoBin string) (service.AIToolAda
 	chimera := hooks.NewChimeraAdapter(legatoBin)
 	codex := hooks.NewCodexAdapter(legatoBin)
 	antigravity := hooks.NewAntigravityAdapter(legatoBin, antigravityCommand(cfg))
+	pi := hooks.NewPiAdapter(legatoBin, piCommand(cfg))
 	claude.SetReviews(cfg.Agents.Reviews)
 	antigravity.SetReviews(cfg.Agents.Reviews)
+	pi.SetReviews(cfg.Agents.Reviews)
 	// Every Claude Code agent, whatever its account, launches the claude
 	// Legato keeps (or the operator's own, updates.claude.command).
 	claude.SetCommand(claudeLaunch(cfg))
@@ -34,9 +36,14 @@ func configuredAdapters(cfg *config.Config, legatoBin string) (service.AIToolAda
 	chimera.SetRoleOverrideSource(liveRoleOverrides(cfg, chimera.Name()))
 	codex.SetRoleOverrideSource(liveRoleOverrides(cfg, codex.Name()))
 	antigravity.SetRoleOverrideSource(liveRoleOverrides(cfg, antigravity.Name()))
+	pi.SetRoleOverrideSource(liveRoleOverrides(cfg, pi.Name()))
 	if configured, ok := cfg.Adapters[antigravity.Name()]; ok {
 		antigravity.SetLaunchArgs(configured.LaunchArgs)
 		antigravity.SetTiers(adapterTierLaunchArgs(configured))
+	}
+	if configured, ok := cfg.Adapters[pi.Name()]; ok {
+		pi.SetLaunchArgs(configured.LaunchArgs)
+		pi.SetTiers(adapterTierLaunchArgs(configured))
 	}
 	if configured, ok := cfg.Adapters[claude.Name()]; ok {
 		claude.SetLaunchArgs(configured.LaunchArgs)
@@ -62,6 +69,9 @@ func configuredAdapters(cfg *config.Config, legatoBin string) (service.AIToolAda
 	if mods.chimera != "" {
 		chimera.SetModDir(mods.chimera)
 	}
+	if mods.pi != "" {
+		pi.SetModDir(mods.pi)
+	}
 	if configured, ok := cfg.Adapters[codex.Name()]; ok {
 		codex.SetLaunchArgs(configured.LaunchArgs)
 		codex.SetTiers(adapterTierLaunchArgs(configured))
@@ -77,6 +87,7 @@ func configuredAdapters(cfg *config.Config, legatoBin string) (service.AIToolAda
 		}
 		codex.SetMCPTools(true)
 		antigravity.SetMCPTools(true)
+		pi.SetMCPTools(true)
 		chimera.SetMCPTools(true, cli.MCPToolNames())
 		// Mod-enabled Chimera receives the server's instructions itself.
 		// Keep credential/branch guidance separate so it still reaches the
@@ -84,6 +95,7 @@ func configuredAdapters(cfg *config.Config, legatoBin string) (service.AIToolAda
 		toolsPrompt := "## Legato tools\n\n" + cli.MCPGuidance + credentialPromptGuidance(cfg, hostStackSupport(), service.SessionBranches{})
 		codex.SetToolsPrompt(toolsPrompt)
 		antigravity.SetToolsPrompt(toolsPrompt)
+		pi.SetToolsPrompt(toolsPrompt)
 		chimera.SetToolsPrompt("## Legato tools\n\n" + cli.MCPGuidance)
 		chimera.SetCredentialPrompt(credentialPromptGuidance(cfg, hostStackSupport(), service.SessionBranches{}), func(base, given string, granted bool) string {
 			return credentialPromptGuidance(cfg, hostStackSupport(), service.SessionBranches{Base: base, Given: given, Granted: granted})
@@ -95,6 +107,7 @@ func configuredAdapters(cfg *config.Config, legatoBin string) (service.AIToolAda
 		}
 		codex.SetToolsPromptFor(toolsPromptFor)
 		antigravity.SetToolsPromptFor(toolsPromptFor)
+		pi.SetToolsPromptFor(toolsPromptFor)
 		if chimeraMCPConfigProbe != nil {
 			chimera.SetMCPConfigProbe(chimeraMCPConfigProbe)
 		}
@@ -107,6 +120,7 @@ func configuredAdapters(cfg *config.Config, legatoBin string) (service.AIToolAda
 		// Registered whether or not agy is installed, as the others are:
 		// `legato doctor` says when it is missing.
 		antigravity.Name(): antigravity,
+		pi.Name():          pi,
 	}
 	defaultAdapter := service.AIToolAdapter(claude)
 	if configured := adapters[cfg.DefaultAgentTool()]; configured != nil {
@@ -152,6 +166,7 @@ func credentialPromptGuidance(cfg *config.Config, stacks bool, branches service.
 type agentMods struct {
 	claudeState, claudeBridge, claudeUsage, claudeTools string
 	chimera                                             string
+	pi                                                  string
 }
 
 // installAgentMods writes every agent tool's mod and hook files for this
@@ -213,6 +228,11 @@ func installAgentMods(cfg *config.Config, legatoBin string) agentMods {
 			mods.claudeTools = dir
 		}
 	}
+	if dir, err := hooks.InstallPiMod(filepath.Join(config.ResolveDataDir(cfg), "pi-mod")); err != nil {
+		log.Printf("pi extension unavailable: %v", err)
+	} else {
+		mods.pi = dir
+	}
 	return mods
 }
 
@@ -224,7 +244,7 @@ func installAgentMods(cfg *config.Config, legatoBin string) agentMods {
 // every adapter configuredAdapters registers.
 func bareAdapters() map[string]service.AIToolAdapter {
 	adapters := map[string]service.AIToolAdapter{}
-	for _, adapter := range []service.AIToolAdapter{hooks.NewClaudeCodeAdapter("legato"), hooks.NewChimeraAdapter("legato"), hooks.NewCodexAdapter("legato"), hooks.NewAntigravityAdapter("legato", "")} {
+	for _, adapter := range []service.AIToolAdapter{hooks.NewClaudeCodeAdapter("legato"), hooks.NewChimeraAdapter("legato"), hooks.NewCodexAdapter("legato"), hooks.NewAntigravityAdapter("legato", ""), hooks.NewPiAdapter("legato", "")} {
 		adapters[adapter.Name()] = adapter
 	}
 	return adapters

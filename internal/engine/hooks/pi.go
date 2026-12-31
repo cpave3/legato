@@ -3,6 +3,7 @@ package hooks
 import (
 	"log"
 	"path/filepath"
+	"strings"
 )
 
 // PiSkillsDirEnv tells Legato's embedded Pi extension where the session's
@@ -166,7 +167,11 @@ func (a *PiAdapter) LaunchCommand(env map[string]string, brief, model, tier stri
 		cmd += " --extension " + shellQuote(filepath.Join(a.modDir, "index.ts"))
 	}
 	cmd += " -- " + shellQuote(a.command) + " --mode rpc"
-	for _, arg := range a.launchArgs {
+	launchArgs := a.launchArgs
+	if model != "" {
+		launchArgs = stripPiModelFlags(launchArgs)
+	}
+	for _, arg := range launchArgs {
 		cmd += " " + shellQuote(arg)
 	}
 	if model != "" {
@@ -182,4 +187,22 @@ func (a *PiAdapter) LaunchCommand(env map[string]string, brief, model, tier stri
 		}
 	}
 	return cmd
+}
+
+func stripPiModelFlags(args []string) []string {
+	out := make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--model" || arg == "-m" {
+			if i+1 < len(args) {
+				i++
+			}
+			continue
+		}
+		if strings.HasPrefix(arg, "--model=") || strings.HasPrefix(arg, "-m=") {
+			continue
+		}
+		out = append(out, arg)
+	}
+	return out
 }

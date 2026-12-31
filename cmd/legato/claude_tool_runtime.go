@@ -67,6 +67,12 @@ func claudeDoctorCommand(cfg *config.Config) func(id string) (string, string) {
 			}
 			return "", ""
 		}
+		if id == "pi" {
+			if command := piCommand(cfg); filepath.IsAbs(command) {
+				return command, ""
+			}
+			return "", ""
+		}
 		if id != "claude-code" {
 			return "", ""
 		}

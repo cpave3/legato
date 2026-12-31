@@ -18,6 +18,8 @@ func nativeSessionStorageDir(kind string) (string, error) {
 		key, directory = "CLAUDE_CONFIG_DIR", ".claude"
 	case "codex":
 		key, directory = "CODEX_HOME", ".codex"
+	case "pi":
+		key, directory = "PI_CODING_AGENT_DIR", filepath.Join(".pi", "agent")
 	default:
 		// Any other answer would be another tool's folder.
 		return "", fmt.Errorf("no session storage is known for agent tool %q", kind)
