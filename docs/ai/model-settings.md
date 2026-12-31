@@ -35,3 +35,36 @@ Capabilities are model-specific: Codex requires thinking; a reasoning summary ca
 ### Verification
 
 Tests cover Go serialization, settings patches, frontend controls, errors, reset and cancel, stale responses and reconnect state. Backend tests use local mocks. No browser, live-model or end-to-end tests were part of the change. The web build and the extension build stay separate from deployment.
+
+## Launch-time model selection
+
+Operators can choose a launch-scoped model before Turn 1 inference across web (ephemeral, task, and remote handoff) and TUI (`AgentSpawnOverlay`) launch surfaces.
+
+### Capability & validation contract
+
+- `internal/engine/hooks/models.go` defines `ModelCapabilities`, `LaunchModelOption`, `LaunchModelRequest`, `LaunchModelResolution`, and `ErrInvalidModel`; `internal/service/agent_models.go` aliases them onto `service.AdapterModelCapabilities` and defines `service.ModelCapabilityAdapter` and `service.ErrModelConflict`.
+- Each supported AI adapter implements `ModelCapabilities(ctx, workingDir)` and `ResolveLaunchModel(ctx, req)`:
+  - **`claude-code`** (`claude_models.go`): `SupportsEnumeration: false`, `AllowsCustom: true`; surfaces `adapters.claude-code.models` (read live via `SetModelsSource`). Accepts raw IDs, aliases (`sonnet`, `opus`, `haiku`), and `anthropic/<id>` (stripping `anthropic/`). Rejects non-`anthropic` provider prefixes.
+  - **`chimera`** (`chimera_models.go`): reads `~/.chimera/config.json` and `<workingDir>/.chimera/config.json` plus `adapters.chimera.models`. `ProviderQualified: true`, `AllowsCustom: true`. Preserves internal spaces verbatim (e.g. `local/My Model Name`) across validation and POSIX shell quoting inside `LaunchCommandWithSandbox` + `LEGATO_CHIMERA_SECRET_FILE`. Validates `<provider>` is configured and checks any `env:` API key on the requested provider only.
+  - **`codex`** (`codex_models.go`): reads `<CODEX_HOME or ~/.codex>/config.toml` and `<workingDir>/.codex/config.toml` plus bounded/cached `codex app-server` `model/list` (4s timeout, 60s TTL cache) and `adapters.codex.models`. Strips `openai/` prefix; validates custom `<provider>/<model>` against global/trusted `[model_providers.*]`. Detects project-only providers in untrusted workspaces and rejects them with a workspace-trust error instead of falling back. Emits `-c model_provider=...`, `-c model=...` (forwarded to `codex app-server` by `codexServerArgs`), and `--model ...` on non-resume launches.
+  - **`antigravity`** (`antigravity_models.go` + `internal/engine/acpbridge/bridge.go`): parses bounded/cached `agy models` (`<id>\t<label>`, 8s timeout, 60s TTL cache) plus `adapters.antigravity.models`. Strips `google/` prefix and validates against enumerated models when available (degrading to `AllowsCustom: true` with an explanatory note if `agy models` fails). `acpbridge.Bridge.choose` strips `ModelProvider+"/"` and fails `Start()` closed before `b.prompt()` if `setModel` fails, so Turn 1 never falls back to the default model.
+  - **`shell`**: `SupportsSelection: false`; rejected with `ErrInvalidModel` if a model is sent.
+
+### Precedence & conflict rules
+
+- **Omitted model** leaves adapter defaults, usage-profile tiers, and resume behavior unchanged.
+- **Explicit model** suppresses usage-profile `Tier` in `followProfile` (`internal/service/agent_spawn.go`) and strips `--model`/`-m` from adapter base `launch_args` before emitting `--model <canonical>`.
+- **Conflicts rejected before spawn** (zero tmux sessions, executions, or ephemeral tasks created):
+  - `model` + explicit `tier` → `ErrModelConflict` (`409`).
+  - `model` + `session_policy: "resume"` (interactive/board/TUI/ephemeral launches) → `ErrModelConflict` (`409`).
+  - `model` + `--model`/`-m` in per-spawn `opt.LaunchArgs` → `ErrModelConflict` (`409`).
+  - `model` sent to an already-running task agent (`POST /api/tasks/{id}/agent`) → `409 Conflict`.
+  - Unknown JSON fields on `POST /api/agents/spawn` and `POST /api/tasks/{id}/agent` → `400 Bad Request` (`DisallowUnknownFields`).
+
+### API, remote handoffs & surfaces
+
+- `GET /api/adapters` (optional `?working_dir=...`) returns `models: Record<string, AdapterModelCapabilities>`.
+- `POST /api/agents/spawn` and `POST /api/tasks/{id}/agent` accept `"model"` and run synchronous `ValidateLaunchModel` before asynchronous clone spawns.
+- Remote handoffs: `HandoffFeatureModel` (`"model"`), `HandoffAdvertAgent.Models`, `handoffs.agent_model` column (migration `20261231T043537_handoff_agent_model.sql`), worker-side validation and tier suppression in `HandoffWorkerService.Accept`, and `ErrWorkerTooOld` refusal for workers lacking the feature.
+- Web UI: `web/src/components/spawn/ModelField.tsx` in `SpawnAgentDialog` (task + ephemeral) and `HandOffModal`. Switching agent/worker clears stale choices; choosing a model on Default pins `agent_kind` to `effectiveAdapter` and overrides any macro `tier`.
+- TUI: `internal/tui/overlay/agent_spawn.go` (`spawnFocusModel` cycling + custom input with spaces, async loaded via `App.spawnModels`); `AgentSessionOverlay` clears `Model` on Resume and preserves it on New.

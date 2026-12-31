@@ -24,9 +24,10 @@ launch and logs the failure instead of sending the command to another program.
 1. Select the task's card on the board.
 2. Press `a`. The spawn dialog opens.
 3. Choose the agent tool with `h` and `l`. `default` comes first: the tool the [usage profile](/legato/using/usage/) for this work chooses, which can depend on its repository. Then every tool as an explicit choice, then `shell`.
-4. With engram installed, choose an [engram](/legato/agent-tools/engrams/) on the `engram` row with `h` and `l`, or leave it on `no engram`. Press `r` there to remember the choice for the repository.
-5. Tick any [resources](/legato/agent-tools/resources/) to give the agent, with `space`.
-6. Choose where the agent starts, then press `enter`.
+4. Optionally move to **model** to choose a launch-scoped model for the selected tool (`h`/`l` cycles offered models, or type a custom ID when the tool allows it; leave on `default` to keep the tool or profile default). See [Choosing a model at launch](/legato/agent-tools/model-settings/#choosing-a-model-at-launch) for per-tool limits.
+5. With engram installed, choose an [engram](/legato/agent-tools/engrams/) on the `engram` row with `h` and `l`, or leave it on `no engram`. Press `r` there to remember the choice for the repository.
+6. Tick any [resources](/legato/agent-tools/resources/) to give the agent, with `space`.
+7. Choose where the agent starts, then press `enter`.
 
 `tab` and `shift+tab` move between the fields, and `enter` spawns from any of them. A line above the keys says what `enter` will do, such as `→ chimera in ~/Development/autopilot · for f41p6uf0`.
 
@@ -70,6 +71,7 @@ An agent an [eval](/legato/using/evals/) started (a shadow's, a pure trial's or 
 The web UI's dialog asks the same questions and adds these:
 
 - **Agent**: each tool with its logo, three to a row (the logo above the name on a phone): **Default** with a gauge, as it follows the usage profile, then Claude Code, Codex, Antigravity, Chimera and any other tool your Legato has, then **Shell** with a terminal. A tool Legato has no logo for shows a robot. The arrow keys move the choice. If Legato cannot list the tools, the dialog says why and offers **Retry**; Default and Shell still start. The same logos lead the agent choices in Macros, a workflow step's agent, Hand off, an eval's judge and Settings' usage profiles.
+- **Model**: an optional launch-scoped model driven by the chosen tool's capabilities (enumerated options, configured models, or custom input; disabled while resuming a saved session, and shown as unavailable for **Shell**). Switching tools clears any previous model choice. See [Choosing a model at launch](/legato/agent-tools/model-settings/#choosing-a-model-at-launch).
 
 - **First message**: text the agent gets as its first message once it is ready. `Ctrl+Enter` spawns from any field.
 - **Engram**: with the engram command installed, start the agent as one of your [engrams](/legato/agent-tools/engrams/), or as **No engram** for a normal session. The engram's summary is shown under it.
