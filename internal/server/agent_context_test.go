@@ -89,6 +89,7 @@ func newContextHarness(t *testing.T) *contextHarness {
 		return ctx.Err()
 	}
 	h.watcher.retryDelay = time.Millisecond
+	h.watcher.reconcileInterval = time.Hour
 	t.Cleanup(h.watcher.Stop)
 	return h
 }
@@ -182,6 +183,26 @@ func TestContextWatcherRefreshesTheReadingWhenATurnFinishes(t *testing.T) {
 	h.waitFor(func() bool { return len(h.contextMessages()) == 2 })
 	if got := h.contextMessages()[1]; got.ContextUsed != 5000 || got.ContextWindow != 200_000 {
 		t.Fatalf("message = %+v, want the refreshed 5000", got)
+	}
+}
+
+// Reconciling an existing watch re-reads it (rate-limited), so a list
+// refresh recovers a reading the event stream missed.
+func TestContextWatcherReconcileReReadsAnExistingWatch(t *testing.T) {
+	t.Parallel()
+	h := newContextHarness(t)
+	used := 1000
+	h.readings["http://task-a"] = &chimera.SessionContext{ContextWindow: 200_000, LastPromptTokens: &used}
+
+	h.watcher.Reconcile([]string{"task-a"})
+	h.waitFor(func() bool { return len(h.contextMessages()) == 1 })
+
+	used = 5000
+	h.watcher.reconcileInterval = 0
+	h.watcher.Reconcile([]string{"task-a"})
+	h.waitFor(func() bool { return len(h.contextMessages()) == 2 })
+	if got := h.contextMessages()[1]; got.ContextUsed != 5000 {
+		t.Fatalf("message = %+v, want the reconcile's re-read 5000", got)
 	}
 }
 

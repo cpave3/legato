@@ -34,6 +34,9 @@ type contextWatcher struct {
 	read            func(ctx context.Context, endpoint, sessionID string) (*chimera.SessionContext, error)
 	subscribeEvents chimeraSubscribeFunc
 	retryDelay      time.Duration
+	// reconcileInterval bounds how often Reconcile may re-read an
+	// existing watch, so refreshing the agents list is not hot polling.
+	reconcileInterval time.Duration
 	// external: the agents' events arrive through Observe, from a watcher
 	// that already holds each agent's stream, so none is opened here.
 	external bool
@@ -54,6 +57,8 @@ type contextWatch struct {
 	// started before a newer event reading landed sees seq change and
 	// drops its (older) answer, so a slow read never overwrites newer data.
 	seq int
+	// lastRefresh is when a refresh last started for this watch.
+	lastRefresh time.Time
 }
 
 func newContextWatcher(broadcast func(WSMessage)) *contextWatcher {
@@ -65,9 +70,10 @@ func newContextWatcher(broadcast func(WSMessage)) *contextWatcher {
 		subscribeEvents: func(ctx context.Context, endpoint, sessionID, since string, onEvent func(chimera.EventEnvelope)) error {
 			return chimera.NewClient(endpoint).Subscribe(ctx, sessionID, since, onEvent)
 		},
-		retryDelay: time.Second,
-		watches:    make(map[string]*contextWatch),
-		readings:   make(map[string]agentContextReading),
+		retryDelay:        time.Second,
+		reconcileInterval: 30 * time.Second,
+		watches:           make(map[string]*contextWatch),
+		readings:          make(map[string]agentContextReading),
 	}
 }
 
@@ -107,6 +113,12 @@ func (w *contextWatcher) ensure(taskID, endpoint, sessionID string) {
 	defer w.mu.Unlock()
 	if watch, ok := w.watches[taskID]; ok {
 		if watch.endpoint == endpoint && watch.sessionID == sessionID {
+			// Still watching the same session: re-read at most once per
+			// reconcileInterval, so a list refresh recovers a reading a
+			// failed refresh left stale without hot polling.
+			if time.Since(watch.lastRefresh) > w.reconcileInterval {
+				go w.refresh(taskID, watch)
+			}
 			return
 		}
 		watch.cancel()
@@ -128,30 +140,31 @@ func (w *contextWatcher) UseExternalEvents() {
 
 // Observe takes one event of a watched agent's stream.
 func (w *contextWatcher) Observe(taskID string, event chimera.EventEnvelope) {
+	w.mu.Lock()
+	watch := w.watches[taskID]
+	w.mu.Unlock()
+	if watch != nil {
+		w.handleEvent(taskID, watch, event)
+	}
+}
+
+// handleEvent folds one event into a watch's reading: a usage_updated (or
+// a compaction_finished that says its size) records at once; a turn that
+// ended, or a compaction that said nothing about its size, may have moved
+// the fill without an update event, so the session is re-read instead.
+func (w *contextWatcher) handleEvent(taskID string, watch *contextWatch, event chimera.EventEnvelope) {
 	if reading, ok := w.readingFrom(taskID, event); ok {
-		w.mu.Lock()
-		watch := w.watches[taskID]
-		w.mu.Unlock()
-		if watch != nil {
-			w.record(taskID, watch, reading)
-		}
+		w.record(taskID, watch, reading, -1)
 		return
 	}
-	// A turn that ended, or a compaction that said nothing about its size,
-	// may have moved the fill without an update event: re-read the session.
 	if event.Type == "run_finished" || event.Type == "compaction_finished" {
-		w.mu.Lock()
-		watch := w.watches[taskID]
-		w.mu.Unlock()
-		if watch != nil {
-			go w.refresh(taskID, watch)
-		}
+		go w.refresh(taskID, watch)
 	}
 }
 
 func (w *contextWatcher) follow(ctx context.Context, taskID string, watch *contextWatch) {
 	if reading, err := w.read(ctx, watch.endpoint, watch.sessionID); err == nil && reading.LastPromptTokens != nil && reading.ContextWindow > 0 {
-		w.record(taskID, watch, agentContextReading{Used: *reading.LastPromptTokens, Window: reading.ContextWindow})
+		w.record(taskID, watch, agentContextReading{Used: *reading.LastPromptTokens, Window: reading.ContextWindow}, -1)
 	}
 	w.mu.Lock()
 	external := w.external
@@ -168,12 +181,7 @@ func (w *contextWatcher) follow(ctx context.Context, taskID string, watch *conte
 			// Without an external watcher this is the server's only stream
 			// that follows the agent whether or not a page is open on it.
 			logDeliveryFailure(taskID, event)
-			if reading, ok := w.readingFrom(taskID, event); ok {
-				w.record(taskID, watch, reading)
-			} else if event.Type == "run_finished" || event.Type == "compaction_finished" {
-				// The fill may have moved without an update event.
-				go w.refresh(taskID, watch)
-			}
+			w.handleEvent(taskID, watch, event)
 		})
 		if ctx.Err() != nil {
 			return
@@ -239,10 +247,13 @@ func (w *contextWatcher) readingFrom(taskID string, event chimera.EventEnvelope)
 }
 
 // record keeps a reading of the watch that is still current, and tells the
-// clients when it differs from the last.
-func (w *contextWatcher) record(taskID string, watch *contextWatch, reading agentContextReading) {
+// clients when it differs from the last. A seq >= 0 names the watch's
+// generation when the reading was taken: a newer event reading that
+// landed since (bumping seq) makes it stale, and it is dropped here,
+// under the lock, rather than overwriting it. -1 takes unconditionally.
+func (w *contextWatcher) record(taskID string, watch *contextWatch, reading agentContextReading, seq int) {
 	w.mu.Lock()
-	if w.watches[taskID] != watch || w.readings[taskID] == reading {
+	if w.watches[taskID] != watch || (seq >= 0 && watch.seq != seq) || w.readings[taskID] == reading {
 		w.mu.Unlock()
 		return
 	}
@@ -266,6 +277,7 @@ func (w *contextWatcher) refresh(taskID string, watch *contextWatch) {
 		return
 	}
 	watch.refreshing = true
+	watch.lastRefresh = time.Now()
 	seq := watch.seq
 	w.mu.Unlock()
 	defer func() {
@@ -279,25 +291,23 @@ func (w *contextWatcher) refresh(taskID string, watch *contextWatch) {
 	if err != nil || reading.ContextWindow <= 0 {
 		return
 	}
-	w.mu.Lock()
-	current := w.watches[taskID] == watch && watch.seq == seq
-	w.mu.Unlock()
-	if !current {
-		return
-	}
 	if reading.LastPromptTokens == nil {
-		w.clearReading(taskID, watch, reading.ContextWindow)
+		w.clearReading(taskID, watch, reading.ContextWindow, seq)
 		return
 	}
-	w.record(taskID, watch, agentContextReading{Used: *reading.LastPromptTokens, Window: reading.ContextWindow})
+	// record re-checks the generation under the lock, so a newer event
+	// reading that landed while the read was in flight wins.
+	w.record(taskID, watch, agentContextReading{Used: *reading.LastPromptTokens, Window: reading.ContextWindow}, seq)
 }
 
 // clearReading drops a stale reading when the session reports no current
 // fill, telling clients the window without a used count so they show no
-// fill instead of the pre-compaction one.
-func (w *contextWatcher) clearReading(taskID string, watch *contextWatch, window int) {
+// fill instead of the pre-compaction one. As with record, a seq >= 0 is
+// re-checked under the lock, so a newer event reading that landed since
+// the read started is not deleted.
+func (w *contextWatcher) clearReading(taskID string, watch *contextWatch, window int, seq int) {
 	w.mu.Lock()
-	if w.watches[taskID] != watch {
+	if w.watches[taskID] != watch || (seq >= 0 && watch.seq != seq) {
 		w.mu.Unlock()
 		return
 	}
