@@ -6,6 +6,16 @@ import fixture from "../../../../contracts/model-settings-v1.json"
 import type { ModelSettingsState } from "../modelSettings"
 
 describe("native agent synchronization", () => {
+  it("clears the context usage on a null usage_updated, as after a compaction with no reported size", () => {
+    let state = reduceNativeEvent(createNativeSyncState(), {
+      eventId: "usage-1", type: "usage_updated", contextWindow: 200_000, usedContextTokens: 180_000,
+    })
+    expect(state.contextUsage).toEqual({ used: 180_000, window: 200_000 })
+    state = reduceNativeEvent(state, {
+      eventId: "usage-2", type: "usage_updated", contextWindow: 200_000, usedContextTokens: null,
+    })
+    expect(state.contextUsage).toBeNull()
+  })
   it.each(["idle", "resumed-running"])("keeps the latest exchange last after dropped old tool slots (%s)", host => {
     const snapshot: NativeSnapshot = {
       id: "parent", status: host === "idle" ? "idle" : "running",

@@ -25,7 +25,19 @@ export function useAgentContexts(agents: AgentInfo[]): Record<string, AgentConte
   useEffect(() => subscribe((message) => {
     if (message.type !== "agent_context" || !message.agent_id) return
     const next = reading(message.context_used, message.context_window)
-    if (!next) return
+    if (!next) {
+      // A window without a used count says the fill is unknown: drop
+      // the pushed reading rather than keep a stale one.
+      if (message.context_window && message.context_window > 0) {
+        setPushed((current) => {
+          if (!(message.agent_id! in current)) return current
+          const cleared = { ...current }
+          delete cleared[message.agent_id!]
+          return cleared
+        })
+      }
+      return
+    }
     setPushed((current) => ({ ...current, [message.agent_id!]: next }))
   }), [subscribe])
 

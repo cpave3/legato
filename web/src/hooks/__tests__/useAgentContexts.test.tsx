@@ -26,6 +26,19 @@ it("follows the readings the server pushes", () => {
   expect(result.current.b?.share).toBe(50)
 })
 
+it("drops a pushed reading when the server pushes a window without a used count", () => {
+  const { result, rerender } = renderHook(({ list }) => useAgentContexts(list), {
+    initialProps: { list: [agent("a", { context_used: 1000, context_window: 100_000 })] as AgentInfo[] },
+  })
+  act(() => handler?.({ type: "agent_context", agent_id: "a", context_used: 50_000, context_window: 100_000 }))
+  expect(result.current.a?.share).toBe(50)
+  // The session reports no current fill (after a compaction): no meter.
+  act(() => handler?.({ type: "agent_context", agent_id: "a", context_window: 100_000 }))
+  // The next agents read no longer carries a reading either.
+  rerender({ list: [agent("a")] })
+  expect(result.current.a).toBeUndefined()
+})
+
 it("keeps a pushed reading when the agent list is read again with an older one", () => {
   const agents = [agent("a", { context_used: 1000, context_window: 100_000 })]
   const { result, rerender } = renderHook(({ list }) => useAgentContexts(list), { initialProps: { list: agents } })
