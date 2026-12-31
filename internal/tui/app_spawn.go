@@ -198,6 +198,36 @@ func spawnEngramPicker(picker service.EngramPicker) overlay.SpawnEngramPicker {
 	return out
 }
 
+// spawnModels reads per-adapter launch model capabilities asynchronously for
+// the spawn overlay so probing CLIs never stalls opening the modal.
+func (a App) spawnModels(dir string) tea.Cmd {
+	reader, ok := a.agentSvc.(service.AdapterModelCapabilitiesReader)
+	if !ok {
+		return nil
+	}
+	expanded := a.expandSpawnDir(dir)
+	return func() tea.Msg {
+		caps := reader.AdapterModelCapabilities(context.Background(), expanded)
+		out := make(map[string]overlay.SpawnModelCapabilities, len(caps))
+		for kind, c := range caps {
+			opts := make([]overlay.SpawnModelOption, 0, len(c.Models))
+			for _, m := range c.Models {
+				opts = append(opts, overlay.SpawnModelOption{ID: m.ID, Label: m.Label, IsDefault: m.IsDefault})
+			}
+			out[kind] = overlay.SpawnModelCapabilities{
+				SupportsSelection:   c.SupportsSelection,
+				SupportsEnumeration: c.SupportsEnumeration,
+				AllowsCustom:        c.AllowsCustom,
+				ProviderQualified:   c.ProviderQualified,
+				DefaultModel:        c.DefaultModel,
+				Models:              opts,
+				Note:                c.Note,
+			}
+		}
+		return overlay.AgentSpawnModelsMsg{Models: out}
+	}
+}
+
 // rememberSpawnEngram is the overlay's remember: the engram picked bound to
 // the directory and made its default, or with none its default cleared.
 func (a App) rememberSpawnEngram(msg overlay.AgentSpawnSubmitMsg) {
