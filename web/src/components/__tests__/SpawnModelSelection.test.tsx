@@ -260,6 +260,8 @@ describe("Launch model picker across SpawnAgentDialog, SpawnEphemeralModal, and 
     expect(disabledTrigger.disabled).toBe(true)
     expect(disabledTrigger.textContent).toContain("Saved session model")
 
+    // The session choice lives under More options.
+    fireEvent.click(await screen.findByRole("button", { name: /^More options/ }))
     fireEvent.click(screen.getByRole("radio", { name: /Start new/i }))
     await waitFor(() => expect((screen.getByRole("combobox", { name: "Model" }) as HTMLButtonElement).disabled).toBe(false))
     await pickModelOption(/Local Spaced/)

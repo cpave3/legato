@@ -1,4 +1,5 @@
 import { ChevronDown } from "lucide-react"
+import { Checkbox } from "../ui/Checkbox"
 import { engramOptionLabel } from "../../lib/spawnEngram"
 import { NameOptions } from "./NameOptions"
 import { fieldLabel, focusRing } from "./styles"
@@ -39,20 +40,12 @@ export function EngramField({ engram }: { engram: EngramChoiceState }) {
       {/* Binds the pick to the place and makes it the default, or with no
           engram clears the place's default. */}
       {engram.canRemember && place && (
-        <label className="flex cursor-pointer items-start gap-2.5 text-sm text-lw-text-2 sm:text-xs">
-          <input
-            type="checkbox"
-            checked={engram.remember}
-            onChange={(event) => engram.setRemember(event.target.checked)}
-            className="mt-0.5 accent-lw-accent"
-          />
-          <span>
-            <span className="text-lw-text">{engram.engram ? `Remember for this ${noun}` : `Clear this ${noun}'s default`}</span>
-            {engram.engram && (
-              <span className="block text-lw-faint">Bind {engram.engram} to {place.label} and make it the default.</span>
-            )}
-          </span>
-        </label>
+        <Checkbox
+          checked={engram.remember}
+          onChange={engram.setRemember}
+          label={engram.engram ? `Remember for this ${noun}` : `Clear this ${noun}'s default`}
+          sub={engram.engram ? `Bind ${engram.engram} to ${place.label} and make it the default.` : undefined}
+        />
       )}
     </div>
   )

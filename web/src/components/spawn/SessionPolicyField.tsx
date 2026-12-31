@@ -25,7 +25,7 @@ export function SessionPolicyField({ agent, name }: { agent: AgentChoice; name: 
               aria-label={choice.label}
               checked={sessionPolicy === choice.value}
               onChange={() => agent.setSessionPolicy(choice.value)}
-              className="accent-lw-accent"
+              className="size-5 shrink-0 accent-lw-accent"
             />
             <span className="flex flex-col gap-px">
               <span className="font-medium">{choice.label}</span>

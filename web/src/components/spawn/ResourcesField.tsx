@@ -1,27 +1,28 @@
-import { accessLabel } from "../../lib/resources"
+import { Checkbox } from "../ui/Checkbox"
 import { fieldLabel } from "./styles"
 import type { ResourceChoice } from "./useResources"
 
-// The resources to give the agent, each a chip that names its paths.
+// The resources to give the agent, as check rows in one panel divided by
+// hairlines. A row names its paths in its sub-line, and says write when
+// any path is writable.
 export function ResourcesField({ choice }: { choice: ResourceChoice }) {
   return (
     <fieldset className="flex flex-col gap-1.5">
       <legend className={`${fieldLabel} mb-1.5`}>Resources</legend>
-      <div className="flex flex-wrap gap-1.5">
+      <div className="overflow-hidden rounded-md border border-lw-line-strong bg-lw-ground">
         {choice.resources.map((resource) => {
           const on = choice.picked.includes(resource.name)
           return (
-            <label
+            <Checkbox
               key={resource.name}
-              title={resource.paths.map((p) => `${p.path} (${accessLabel(p.access)})`).join("\n")}
-              className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm transition-colors sm:min-h-0 sm:px-2.5 sm:py-1.5 sm:text-xs ${
-                on ? "border-lw-accent bg-lw-selected text-lw-text" : "border-lw-line-strong bg-lw-ground text-lw-text-2 hover:border-lw-faint"
-              }`}
-            >
-              <input type="checkbox" checked={on} onChange={() => choice.toggle(resource.name)} className="accent-lw-accent" />
-              {resource.name}
-              {resource.paths.some((p) => p.access === "write") && <span className="text-xs text-lw-faint">write</span>}
-            </label>
+              ariaLabel={resource.name}
+              checked={on}
+              onChange={() => choice.toggle(resource.name)}
+              label={resource.name}
+              sub={`${resource.paths.some((p) => p.access === "write") ? "Write" : "Read"} access · ${resource.paths.length} path${resource.paths.length === 1 ? "" : "s"}`}
+              layout="center"
+              className="border-b border-lw-line px-3 last:border-b-0"
+            />
           )
         })}
       </div>

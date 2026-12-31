@@ -72,6 +72,8 @@ async function openModal(onClose = () => {}) {
   const dialog = await screen.findByRole("dialog", { name: "Spawn agent" })
   await screen.findByRole("button", { name: /autopilot/ })
   await vi.waitFor(() => expect((screen.getByRole("button", { name: /^Spawn in/ }) as HTMLButtonElement).disabled).toBe(false))
+  // Advanced fields live under More options; open it for these suites.
+  fireEvent.click(await screen.findByRole("button", { name: /^More options/ }))
   return dialog
 }
 

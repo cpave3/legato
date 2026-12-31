@@ -58,41 +58,27 @@ interface SpawnFooterProps {
   busy: boolean
   loading: boolean
   onClose: () => void
-  // "Save path as preset": its display class, whether a path can be saved,
-  // and whether it is ticked.
-  saveVisibility: string
-  canSave: boolean
-  savePath: boolean
-  setSavePath: (value: boolean) => void
 }
 
 const spawnKeys = () => /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘↵" : "Ctrl ↵"
 
-// The footer: save the typed path as a preset, cancel, and start. The
-// start button names where on a phone and its keys on a wide screen.
-export function SpawnFooter({ action, busyLabel, where, busy, loading, onClose, saveVisibility, canSave, savePath, setSavePath }: SpawnFooterProps) {
+// The footer: Cancel and start, on one row at every width. The start
+// button flexes to fill the phone row and names where on a phone; on a
+// wide screen it keeps its keys. "Save path as preset" lives in Where,
+// next to the path it saves.
+export function SpawnFooter({ action, busyLabel, where, busy, loading, onClose }: SpawnFooterProps) {
   const named = where ? `${action} in ${where}` : action
   return (
-    <div className="flex shrink-0 flex-col gap-3 border-t border-lw-line px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:flex-row sm:items-center sm:gap-2 sm:px-5 sm:pb-3">
-      <label className={`${saveVisibility} items-center gap-2 text-xs text-lw-text-2 ${canSave ? "" : "opacity-50"}`}>
-        <input
-          type="checkbox"
-          checked={savePath && canSave}
-          disabled={!canSave}
-          onChange={(event) => setSavePath(event.target.checked)}
-          className="accent-lw-accent"
-        />
-        Save path as preset
-      </label>
-      <span className="hidden flex-1 sm:block" />
-      <Button variant="ghost" size="sm" disabled={loading} onClick={onClose} className="hidden sm:inline-flex">
+    <div className="flex shrink-0 items-center gap-3 border-t border-lw-line px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:gap-2 sm:px-5 sm:pb-3">
+      <Button variant="ghost" size="sm" disabled={loading} onClick={onClose} className="min-h-12 px-3 sm:min-h-9 sm:px-3">
         Cancel
       </Button>
+      <span className="hidden flex-1 sm:block" />
       <Button
         type="submit"
         disabled={busy}
         aria-label={named}
-        className="min-h-12 w-full text-base font-semibold sm:min-h-9 sm:w-auto sm:px-3 sm:text-[13px] sm:font-medium"
+        className="min-h-12 flex-1 text-base font-semibold sm:min-h-9 sm:flex-none sm:px-3 sm:text-[13px] sm:font-medium"
       >
         <span className="sm:hidden">{busy ? busyLabel : named}</span>
         <span className="hidden sm:inline">

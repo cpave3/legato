@@ -69,6 +69,8 @@ async function openModal() {
   render(<SpawnEphemeralModal open onClose={() => {}} />)
   await screen.findByRole("dialog", { name: "Spawn agent" })
   await vi.waitFor(() => expect((screen.getByRole("button", { name: /^Spawn in/ }) as HTMLButtonElement).disabled).toBe(false))
+  // The engram field lives under More options.
+  fireEvent.click(await screen.findByRole("button", { name: /^More options/ }))
 }
 
 describe("the Engram field", () => {
