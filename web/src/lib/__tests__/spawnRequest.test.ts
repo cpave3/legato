@@ -75,6 +75,30 @@ describe("buildSpawnRequest", () => {
     expect(buildSpawnRequest({ ...plain, engramShown: true, engram: "argus", rememberEngram: true })).toMatchObject({ engram: "argus" })
     expect(buildSpawnRequest({ ...plain, canRemember: true, rememberEngram: true }).rememberEngram).toBe(true)
   })
+
+  describe("the model", () => {
+    it("is omitted when empty", () => {
+      expect(buildSpawnRequest({ ...plain, model: "   " }).model).toBeUndefined()
+    })
+
+    it("pins agentKind to effectiveAdapter when chosen on Default and preserves internal spaces", () => {
+      expect(buildSpawnRequest({ ...plain, model: "  local/My Model Name  " })).toMatchObject({
+        agentKind: "chimera",
+        model: "local/My Model Name",
+      })
+    })
+
+    it("overrides a macro tier so model and tier never conflict", () => {
+      const req = buildSpawnRequest({ ...plain, model: "local/My Model", tier: "small" })
+      expect(req.model).toBe("local/My Model")
+      expect(req.tier).toBeUndefined()
+    })
+
+    it("is omitted while resuming a saved session or on shell", () => {
+      expect(buildSpawnRequest({ ...plain, model: "local/My Model", offersSessionChoice: true, sessionPolicy: "resume" }).model).toBeUndefined()
+      expect(buildSpawnRequest({ ...plain, agentKind: "shell", effectiveAdapter: "shell", model: "local/My Model" }).model).toBeUndefined()
+    })
+  })
 })
 
 describe("spawnWorkingDir", () => {
