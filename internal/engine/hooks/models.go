@@ -1,63 +1,28 @@
 package hooks
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/cpave3/legato/internal/leaf/launchmodel"
+)
+
+// Aliases to the stdlib leaf types shared with internal/service.
+type (
+	LaunchModelOption     = launchmodel.Option
+	ModelCapabilities     = launchmodel.Capabilities
+	LaunchModelRequest    = launchmodel.Request
+	LaunchModelResolution = launchmodel.Resolution
 )
 
 // ErrInvalidModel reports a launch model that is malformed, unsupported by the
 // chosen adapter, unavailable for its provider, or blocked by workspace trust.
-var ErrInvalidModel = errors.New("invalid model")
-
-// LaunchModelOption is one model choice an adapter offers ahead of launch.
-type LaunchModelOption struct {
-	ID        string `json:"id"`
-	Label     string `json:"label,omitempty"`
-	Provider  string `json:"provider,omitempty"`
-	IsDefault bool   `json:"is_default,omitempty"`
-	Source    string `json:"source,omitempty"`
-}
-
-// ModelCapabilities describes what launch-time model selection an adapter
-// supports, the models it can offer ahead of launch, and any adapter limits.
-type ModelCapabilities struct {
-	Adapter             string              `json:"adapter"`
-	SupportsSelection   bool                `json:"supports_selection"`
-	SupportsEnumeration bool                `json:"supports_enumeration"`
-	AllowsCustom        bool                `json:"allows_custom"`
-	ProviderQualified   bool                `json:"provider_qualified"`
-	DefaultModel        string              `json:"default_model,omitempty"`
-	Models              []LaunchModelOption `json:"models"`
-	Providers           []string            `json:"providers,omitempty"`
-	UntrustedProviders  []string            `json:"untrusted_providers,omitempty"`
-	Note                string              `json:"note,omitempty"`
-}
-
-// LaunchModelRequest asks an adapter to validate and normalize a launch model.
-type LaunchModelRequest struct {
-	Model      string
-	WorkingDir string
-	Env        map[string]string
-}
-
-// LaunchModelResolution is the validated, adapter-normalized launch selection.
-type LaunchModelResolution struct {
-	CanonicalModel string
-	Provider       string
-}
+var ErrInvalidModel = launchmodel.ErrInvalid
 
 // ShellCapabilities describes launch-time model capabilities for a plain shell.
-func ShellCapabilities() ModelCapabilities {
-	return ModelCapabilities{
-		Adapter:           "shell",
-		SupportsSelection: false,
-		Models:            []LaunchModelOption{},
-		Note:              "Shell sessions do not use a model.",
-	}
-}
+func ShellCapabilities() ModelCapabilities { return launchmodel.ShellCapabilities() }
 
 // validateRawModel trims outer whitespace (preserving internal spaces, such as
 // provider-qualified Chimera model names) and rejects empty or control-char values.
@@ -75,14 +40,7 @@ func validateRawModel(raw string) (string, error) {
 }
 
 // LaunchArgsContainModel reports whether args include a --model or -m flag.
-func LaunchArgsContainModel(args []string) bool {
-	for _, arg := range args {
-		if arg == "--model" || arg == "-m" || strings.HasPrefix(arg, "--model=") || strings.HasPrefix(arg, "-m=") {
-			return true
-		}
-	}
-	return false
-}
+func LaunchArgsContainModel(args []string) bool { return launchmodel.ArgsContainModel(args) }
 
 // stripModelFlags removes --model/-m flags and their values from base adapter
 // launch_args when an explicit per-launch model overrides them.

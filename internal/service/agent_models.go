@@ -7,21 +7,21 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/cpave3/legato/internal/engine/hooks"
+	"github.com/cpave3/legato/internal/leaf/launchmodel"
 )
 
 // AdapterModelCapabilities and its option/request/resolution types describe
 // launch-time model selection for each supported agent adapter.
 type (
-	AdapterModelCapabilities = hooks.ModelCapabilities
-	LaunchModelOption        = hooks.LaunchModelOption
-	LaunchModelRequest       = hooks.LaunchModelRequest
-	LaunchModelResolution    = hooks.LaunchModelResolution
+	AdapterModelCapabilities = launchmodel.Capabilities
+	LaunchModelOption        = launchmodel.Option
+	LaunchModelRequest       = launchmodel.Request
+	LaunchModelResolution    = launchmodel.Resolution
 )
 
 // ErrInvalidModel is returned when a launch model is malformed, unsupported by
 // the selected adapter, unavailable for its provider, or blocked by workspace trust.
-var ErrInvalidModel = hooks.ErrInvalidModel
+var ErrInvalidModel = launchmodel.ErrInvalid
 
 // ErrModelConflict is returned when an explicit launch model conflicts with a
 // tier, launch_args --model, or a resumed/running session.
@@ -65,7 +65,7 @@ func (a *agentService) AdapterModelCapabilities(ctx context.Context, workingDir 
 		}
 	}
 	out := make(map[string]AdapterModelCapabilities, len(names)+1)
-	out["shell"] = hooks.ShellCapabilities()
+	out["shell"] = launchmodel.ShellCapabilities()
 
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -139,7 +139,7 @@ func (s *agentSpawn) checkModel(ctx context.Context) error {
 	if s.opt.SessionPolicy == "resume" && !s.reeve && s.opt.Start != StartReview {
 		return fmt.Errorf("%w: cannot set a launch model when resuming a saved session; start a new session or switch models inside the session", ErrModelConflict)
 	}
-	if hooks.LaunchArgsContainModel(s.opt.LaunchArgs) {
+	if launchmodel.ArgsContainModel(s.opt.LaunchArgs) {
 		return fmt.Errorf("%w: launch_args already sets --model", ErrModelConflict)
 	}
 	if s.adapter == nil {
