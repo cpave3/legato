@@ -208,7 +208,7 @@ How Legato runs the agents it starts. See [Agents](/legato/using/agents/).
 
 | Setting | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `agents.default_tool` | string | `swarm.worker.agent`, then `claude-code` | The agent tool Legato starts when you name none: `claude-code`, `codex`, `chimera` or `antigravity`. `legato doctor` requires it to be installed and signed in. Takes effect at restart. |
+| `agents.default_tool` | string | `swarm.worker.agent`, then `claude-code` | The agent tool Legato starts when you name none: `claude-code`, `codex`, `chimera`, `antigravity` or `pi`. `legato doctor` requires it to be installed and signed in. Takes effect at restart. |
 | `agents.escape_key` | string | `ctrl+]` | The key that detaches you from an agent's terminal after you attach to it from the TUI. `ctrl+<key>` is turned into tmux's `C-<key>`; other values go to tmux as written. |
 | `agents.tmux_options` | map of strings | none | tmux options set on each agent's session, such as `mouse: "on"` or `history-limit: "50000"`. |
 | `agents.sparkline_window` | duration | `10m` | The stretch of time each agent's activity sparkline covers, in the TUI and the web UI. A value Legato cannot read falls back to `10m`. |
@@ -253,7 +253,7 @@ agents:
 
 ## Adapters
 
-Settings for each agent tool, keyed by its name: `claude-code`, `codex` or `chimera`. See [Model settings](/legato/agent-tools/model-settings/) and the pages for [Claude Code](/legato/agent-tools/claude-code/), [Codex](/legato/agent-tools/codex/) and [Chimera](/legato/agent-tools/chimera/).
+Settings for each agent tool, keyed by its name: `claude-code`, `codex`, `chimera`, `antigravity` or `pi`. See [Model settings](/legato/agent-tools/model-settings/) and the pages for [Claude Code](/legato/agent-tools/claude-code/), [Codex](/legato/agent-tools/codex/) and [Chimera](/legato/agent-tools/chimera/).
 
 | Setting | Type | Default | What it does |
 | --- | --- | --- | --- |
@@ -262,7 +262,7 @@ Settings for each agent tool, keyed by its name: `claude-code`, `codex` or `chim
 | `adapters.<tool>.tiers.<tier>.launch_args` | list of strings | none | Flags added after the tool's own `launch_args` for a sub-task of this tier, so a tier's `--model` wins. |
 | `adapters.<tool>.modes` | map of strings | none | Chimera only. Maps a swarm role (`conductor`, `worker`, or a role of your own) to a Chimera mode, passed as `--mode`. A role with no entry of its own takes the `worker` entry. Legato ships no modes. |
 | `adapters.<tool>.native_bridge` | bool | `true` | Claude Code, Codex and Chimera. Connects each session to Legato beyond its terminal, so Legato can message it, interrupt it and answer its permission requests directly, and the web UI can show its conversation. `false` keeps Claude Code and Codex in tmux; Chimera uses legacy hooks and endpoint discovery instead of its mod. |
-| `adapters.<tool>.command` | string | `agy` on `PATH`, else `~/.local/bin/agy` | Antigravity only. The agy executable to start, when it is elsewhere. See [Antigravity](/legato/agent-tools/antigravity/#set-up). |
+| `adapters.<tool>.command` | string | the tool on `PATH`, else `~/.local/bin/<tool>` | Antigravity and Pi only. The `agy` or `pi` executable to start, when it is elsewhere. See [Antigravity](/legato/agent-tools/antigravity/#set-up) and [Pi](/legato/agent-tools/pi/#set-up). |
 | `adapters.<tool>.models` | list of strings | none | Claude Code only. Model IDs the web UI offers for a session, beside the model it runs. Write full IDs, such as `claude-sonnet-5-5`, not aliases. |
 
 Tier names are yours to choose. A swarm plan that names a tier its tool does not have is refused.
@@ -292,7 +292,7 @@ How a swarm's conductor and workers start, and how large a plan may be. See [Swa
 | Setting | Type | Default | What it does |
 | --- | --- | --- | --- |
 | `swarm.enabled` | bool | `false` | Turns swarms on: the `legato swarm` commands, the swarm endpoints, the swarm controls in the terminal UI and the **Start swarm** buttons in the web UI. Off by default. Restart Legato after changing it. |
-| `swarm.conductor.agent` | string | `swarm.worker.agent`, then `claude-code` | The tool a new conductor runs: `claude-code`, `codex` or `chimera`. |
+| `swarm.conductor.agent` | string | `swarm.worker.agent`, then `claude-code` | The tool a new conductor runs: `claude-code`, `codex`, `chimera`, `antigravity` or `pi`. |
 | `swarm.conductor.account` | string | none | Local Claude account for a new conductor. Promotion keeps the running account. |
 | `swarm.conductor.model` | string | none | A model for new conductors, added to the tool's launch flags. |
 | `swarm.worker.agent` | string | `claude-code` | The tool a worker runs when its sub-task names none. While `agents.default_tool` is unset, it is also Legato's default agent tool. |
@@ -395,7 +395,7 @@ The Reeve's defaults, read when a session starts. Usually set in Settings › Re
 | Setting | Type | Default | What it does |
 | --- | --- | --- | --- |
 | `reeve.name` | string | empty: "the Reeve" | What Legato calls the Reeve on this instance, in the web UI, the desktop app, the TUI, notifications and the Reeve's own prompt. One line of plain text, at most 40 characters. See [Give it a name](/legato/using/reeve/#give-it-a-name). |
-| `reeve.agent` | string | the usage profile's tool | The agent tool a new session runs: `claude-code`, `codex` or `chimera`. Empty follows the usage profile for new work. |
+| `reeve.agent` | string | the usage profile's tool | The agent tool a new session runs: `claude-code`, `codex`, `chimera`, `antigravity` or `pi`. Empty follows the usage profile for new work. |
 | `reeve.account` | string | the usage profile's | Local Claude account for new sessions. Empty takes the usage profile's account when the session runs the profile's tool. Resumed sessions keep the original account. |
 | `reeve.model` | string | the usage profile's tier, else the tool's default | The model or tier a session runs. |
 | `reeve.idle_timeout` | duration | `2h` | How long a session may be idle before its agent is stopped. The next message to it resumes it. |
@@ -467,9 +467,9 @@ Prices are in US dollars per million tokens. Legato knows the list prices of the
 | Profile field | What it does |
 | --- | --- |
 | `usage.profiles[].name` | The profile's name. |
-| `usage.profiles[].agent` | The agent for new work: `claude-code`, `codex` or `chimera`. |
+| `usage.profiles[].agent` | The agent for new work: `claude-code`, `codex`, `chimera`, `antigravity` or `pi`. |
 | `usage.profiles[].tier` | Optional tier from `adapters.<agent>.tiers`. Raw `model` fields are not allowed. |
-| `usage.profiles[].reviewer.agent` | Optional reviewer override: `claude-code`, `codex` or `chimera`. Required when a reviewer override is present. |
+| `usage.profiles[].reviewer.agent` | Optional reviewer override: `claude-code`, `codex`, `chimera`, `antigravity` or `pi`. Required when a reviewer override is present. |
 | `usage.profiles[].reviewer.tier` | Optional tier configured for the reviewer agent. Raw `model` fields are not allowed. |
 
 | Rule field | What it does |
@@ -838,7 +838,7 @@ Argus sends cases to Legato's agents and receives their replies. Without `integr
 | --- | --- | --- | --- |
 | `integrations.argus.url` | URL | none | Argus's address. Required. It must be `https`, or `http` to this machine. |
 | `integrations.argus.delivery` | string | `auto` | `auto` hands each case to an agent at once; `ask` waits for your approval. |
-| `integrations.argus.agent` | string | `claude-code` | The tool an agent started for a case runs: `claude-code`, `codex` or `chimera`. |
+| `integrations.argus.agent` | string | `claude-code` | The tool an agent started for a case runs: `claude-code`, `codex`, `chimera`, `antigravity` or `pi`. |
 
 ```yaml
 integrations:
@@ -907,7 +907,7 @@ A reviewer on another model reviews pull requests in passes until a pass is clea
 | Setting | Type | Default | What it does |
 | --- | --- | --- | --- |
 | `review_passes.enabled` | bool | `false` | Runs review passes on this worker's make-a-change handoffs, and tells main instances it does, and lets review loops run on any pull request here. Needs `agents.mcp.enabled`: the reviewer reports through Legato's `submit_review` tool. |
-| `review_passes.reviewer.agent` | string | none | The reviewer's tool: `claude-code`, `codex` or `chimera`. Required when enabled. Choose a different model from the author's; Legato does not check. |
+| `review_passes.reviewer.agent` | string | none | The reviewer's tool: `claude-code`, `codex`, `chimera`, `antigravity` or `pi`. Required when enabled. Choose a different model from the author's; Legato does not check. |
 | `review_passes.reviewer.account` | string | implicit default | A local Claude account name, or `default`. Requires `claude-code`; the account must be configured on this instance. Each pass keeps its selected account for retries. |
 | `review_passes.reviewer.model` | string | the tool's | The reviewer's model. Set this or `review_passes.reviewer.tier`, not both. |
 | `review_passes.reviewer.tier` | string | none | A tier of `adapters.<name>.tiers` for the reviewer. |

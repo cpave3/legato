@@ -66,7 +66,7 @@ On a phone, the board shows one column at a time. Swipe sideways, or tap a colum
 
 The **Agents** page lists your running agents on the left, by state, as the TUI does. Open one to see it on the right.
 
-Each agent in the list starts with its tool's logo (Claude Code, Codex, Chimera, Antigravity; a terminal icon for a shell), so you can tell at a glance which tool it runs. Point at the logo for the tool's name. To hide the logos, turn off **Settings › Appearance › Agent tool logos**; the choice is kept in this browser.
+Each agent in the list starts with its tool's logo (Claude Code, Codex, Chimera, Antigravity, Pi; a terminal icon for a shell), so you can tell at a glance which tool it runs. Point at the logo for the tool's name. To hide the logos, turn off **Settings › Appearance › Agent tool logos**; the choice is kept in this browser.
 
 ### Agents of one task
 

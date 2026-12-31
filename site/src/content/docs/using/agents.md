@@ -69,7 +69,7 @@ An agent an [eval](/legato/using/evals/) started (a shadow's, a pure trial's or 
 
 The web UI's dialog asks the same questions and adds these:
 
-- **Agent**: each tool with its logo, three to a row (the logo above the name on a phone): **Default** with a gauge, as it follows the usage profile, then Claude Code, Codex, Antigravity, Chimera and any other tool your Legato has, then **Shell** with a terminal. A tool Legato has no logo for shows a robot. The arrow keys move the choice. If Legato cannot list the tools, the dialog says why and offers **Retry**; Default and Shell still start. The same logos lead the agent choices in Macros, a workflow step's agent, Hand off, an eval's judge and Settings' usage profiles.
+- **Agent**: each tool with its logo, three to a row (the logo above the name on a phone): **Default** with a gauge, as it follows the usage profile, then Claude Code, Codex, Antigravity, Chimera, Pi and any other tool your Legato has, then **Shell** with a terminal. A tool Legato has no logo for shows a robot. The arrow keys move the choice. If Legato cannot list the tools, the dialog says why and offers **Retry**; Default and Shell still start. The same logos lead the agent choices in Macros, a workflow step's agent, Hand off, an eval's judge and Settings' usage profiles.
 
 - **First message**: text the agent gets as its first message once it is ready. `Ctrl+Enter` spawns from any field.
 - **Engram**: with the engram command installed, start the agent as one of your [engrams](/legato/agent-tools/engrams/), or as **No engram** for a normal session. The engram's summary is shown under it.

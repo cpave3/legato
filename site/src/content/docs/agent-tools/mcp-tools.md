@@ -7,7 +7,7 @@ sidebar:
 
 Every agent that Legato starts gets a set of Legato's own tools, through an MCP server that Legato adds to the session: `legato mcp serve`. With these tools an agent can show you something better than a wall of text, read the task it works on, leave a note on it, and talk to the other agents in its worktree.
 
-The tools work the same for [Claude Code](/legato/agent-tools/claude-code/), [Codex](/legato/agent-tools/codex/) and [Chimera](/legato/agent-tools/chimera/). You install nothing, and Legato writes nothing to the agent tool's own configuration.
+The tools work the same for [Claude Code](/legato/agent-tools/claude-code/), [Codex](/legato/agent-tools/codex/), [Chimera](/legato/agent-tools/chimera/), [Antigravity](/legato/agent-tools/antigravity/) and [Pi](/legato/agent-tools/pi/). You install nothing, and Legato writes nothing to the agent tool's own configuration.
 
 ## Turn them on or off
 
