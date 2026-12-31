@@ -29,6 +29,10 @@ export function useAgentChoice({ open, openKey, baseUrl, resumableAgentKinds, wo
   const [refreshingModels, setRefreshingModels] = useState(false)
   const [sessionPolicy, setSessionPolicy] = useState<SessionPolicy>("resume")
   const trimmedDir = workingDir.trim()
+  // The directory the workspace-scoped model list is for: the typed path once
+  // it rests, not every keystroke — each distinct directory is its own scoped
+  // server read, and the dialog's directory suggestions settle the same way.
+  const settledDir = useSettledValue(trimmedDir, 300)
   const adapterQuery = useQuery({
     queryKey: queryKeys.adapters(baseUrl),
     queryFn: () => fetchAdapters(baseUrl),
@@ -39,11 +43,11 @@ export function useAgentChoice({ open, openKey, baseUrl, resumableAgentKinds, wo
   const baseAdapters = adapterQuery.data
   // Workspace-aware model capability refresh (e.g. Codex workspace trust or
   // project .chimera/config.json). Never gates `ready` or breaks base tools.
-  const dirQueryKey = useMemo(() => [...queryKeys.adapters(baseUrl), "models", trimmedDir] as const, [baseUrl, trimmedDir])
+  const dirQueryKey = useMemo(() => [...queryKeys.adapters(baseUrl), "models", settledDir] as const, [baseUrl, settledDir])
   const dirModelsQuery = useQuery({
     queryKey: dirQueryKey,
-    queryFn: () => fetchAdapters(baseUrl, trimmedDir),
-    enabled: open && Boolean(baseAdapters?.models) && Boolean(trimmedDir),
+    queryFn: () => fetchAdapters(baseUrl, settledDir),
+    enabled: open && Boolean(baseAdapters?.models) && Boolean(settledDir),
     staleTime: 0,
     retry: false,
   })
@@ -88,23 +92,23 @@ export function useAgentChoice({ open, openKey, baseUrl, resumableAgentKinds, wo
   useEffect(() => {
     if (!open || !isServerRefreshing) return
     const timer = setTimeout(() => {
-      if (trimmedDir) void dirModelsQuery.refetch()
+      if (settledDir) void dirModelsQuery.refetch()
       else void adapterQuery.refetch()
     }, 1500)
     return () => clearTimeout(timer)
-  }, [open, isServerRefreshing, trimmedDir, adapterQuery, dirModelsQuery])
+  }, [open, isServerRefreshing, settledDir, adapterQuery, dirModelsQuery])
 
   const refreshModels = useCallback(() => {
     if (refreshingModels) return
     setRefreshingModels(true)
-    void fetchAdapters(baseUrl, trimmedDir || undefined, { refresh: true })
+    void fetchAdapters(baseUrl, settledDir || undefined, { refresh: true })
       .then((fresh) => {
-        if (trimmedDir) queryClient.setQueryData(dirQueryKey, fresh)
+        if (settledDir) queryClient.setQueryData(dirQueryKey, fresh)
         queryClient.setQueryData(queryKeys.adapters(baseUrl), fresh)
       })
       .catch(() => undefined)
       .finally(() => setRefreshingModels(false))
-  }, [baseUrl, dirQueryKey, queryClient, refreshingModels, trimmedDir])
+  }, [baseUrl, dirQueryKey, queryClient, refreshingModels, settledDir])
 
   const offersSessionChoice = resumableAgentKinds.includes(effectiveAdapter)
   return {
@@ -145,3 +149,14 @@ export function useAgentChoice({ open, openKey, baseUrl, resumableAgentKinds, wo
 }
 
 export type AgentChoice = ReturnType<typeof useAgentChoice>
+
+// useSettledValue holds the previous value until a new one has rested for
+// delayMs, so a field typed into does not fire a request per keystroke.
+function useSettledValue<T>(value: T, delayMs: number): T {
+  const [settled, setSettled] = useState(value)
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), delayMs)
+    return () => clearTimeout(timer)
+  }, [value, delayMs])
+  return settled
+}

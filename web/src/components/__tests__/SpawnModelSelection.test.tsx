@@ -111,6 +111,7 @@ function serve(postOverride?: (path: string, body: Record<string, unknown>) => P
     }
     gets.push(path)
     if (cleanPath === "/api/adapters") return json(adaptersWithModels)
+    if (cleanPath === "/api/directories") return json({ query: "", base: "", prefix: "", items: [] })
     if (cleanPath === "/api/directories/presets") return json(presets)
     if (cleanPath === "/api/job-clones") return json({ clones: [] })
     if (cleanPath === "/api/resources") return json({ resources: [] })
@@ -209,6 +210,33 @@ describe("Launch model picker across SpawnAgentDialog, SpawnEphemeralModal, and 
     expect(await screen.findByText("Cached")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Refresh models" }))
     await waitFor(() => expect(gets.some((p) => p.includes("/api/adapters?") && p.includes("refresh=1"))).toBe(true))
+  })
+
+  it("settles the workspace-scoped model refetch instead of firing one per keystroke", async () => {
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <SpawnAgentDialog
+          open
+          onClose={() => {}}
+          name="Start agent"
+          description="Start agent"
+          action="Start"
+          acting="Starting…"
+          onSubmit={async () => {}}
+        />
+      </QueryClientProvider>,
+    )
+    const path = await screen.findByRole("combobox", { name: "Path" })
+    fireEvent.change(path, { target: { value: "/tmp/settle" } })
+    fireEvent.change(path, { target: { value: "/tmp/settled" } })
+
+    // Typing does not fire a workspace-scoped fetch per keystroke: while the
+    // path is being typed, only the opening directory's fetch may exist.
+    expect(gets.filter((p) => p.includes("working_dir=")).every((p) => p.includes(`working_dir=${encodeURIComponent("/default")}`))).toBe(true)
+
+    // Once the path rests, exactly one fetch for the settled directory fires.
+    await waitFor(() => expect(gets.some((p) => p.includes(`working_dir=${encodeURIComponent("/tmp/settled")}`))).toBe(true))
+    expect(gets.filter((p) => p.includes(`working_dir=${encodeURIComponent("/tmp/")}`)).length).toBe(1)
   })
 
   it("disables model picker while resuming a saved session and enables it for a new session", async () => {
