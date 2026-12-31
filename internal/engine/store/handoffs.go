@@ -32,6 +32,7 @@ type Handoff struct {
 	Base            string  `db:"base"`
 	AgentKind       string  `db:"agent_kind"`
 	AgentTier       string  `db:"agent_tier"`
+	AgentModel      string  `db:"agent_model"`
 	AccountIdentity string  `db:"account_identity" json:"-"`
 	State           string  `db:"state"`
 	Failure         string  `db:"failure"`
@@ -76,9 +77,9 @@ func (s *Store) CreateHandoffCard(ctx context.Context, task Task, notes []TaskNo
 		}
 	}
 	if _, err := tx.NamedExecContext(ctx, `INSERT INTO handoffs (main_instance_id, handoff_id, main_name, main_task_id, task_id, purpose, kind,
-			repo, branch, base, agent_kind, agent_tier, account_identity, state, failure, request_hash, created_at, updated_at, workflow, hooks_off, review_preset)
+			repo, branch, base, agent_kind, agent_tier, agent_model, account_identity, state, failure, request_hash, created_at, updated_at, workflow, hooks_off, review_preset)
 		VALUES (:main_instance_id, :handoff_id, :main_name, :main_task_id, :task_id, :purpose, :kind,
-			:repo, :branch, :base, :agent_kind, :agent_tier, :account_identity, :state, :failure, :request_hash, :created_at, :updated_at, :workflow, :hooks_off, :review_preset)`, h); err != nil {
+			:repo, :branch, :base, :agent_kind, :agent_tier, :agent_model, :account_identity, :state, :failure, :request_hash, :created_at, :updated_at, :workflow, :hooks_off, :review_preset)`, h); err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 			return ErrConflict
 		}

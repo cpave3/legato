@@ -34,6 +34,10 @@ func configuredAdapters(cfg *config.Config, legatoBin string) (service.AIToolAda
 	chimera.SetRoleOverrideSource(liveRoleOverrides(cfg, chimera.Name()))
 	codex.SetRoleOverrideSource(liveRoleOverrides(cfg, codex.Name()))
 	antigravity.SetRoleOverrideSource(liveRoleOverrides(cfg, antigravity.Name()))
+	claude.SetModelsSource(liveAdapterModels(cfg, claude.Name()))
+	chimera.SetModelsSource(liveAdapterModels(cfg, chimera.Name()))
+	codex.SetModelsSource(liveAdapterModels(cfg, codex.Name()))
+	antigravity.SetModelsSource(liveAdapterModels(cfg, antigravity.Name()))
 	if configured, ok := cfg.Adapters[antigravity.Name()]; ok {
 		antigravity.SetLaunchArgs(configured.LaunchArgs)
 		antigravity.SetTiers(adapterTierLaunchArgs(configured))
@@ -235,5 +239,20 @@ func bareAdapters() map[string]service.AIToolAdapter {
 func liveRoleOverrides(cfg *config.Config, adapterName string) hooks.RolePromptSource {
 	return func() hooks.RolePromptOverrides {
 		return buildAdapterRoleOverrides(liveConfig(cfg), adapterName)
+	}
+}
+
+// liveAdapterModels reads adapters.<name>.models from the live settings,
+// falling back to cfg, so added model choices reach the next launch.
+func liveAdapterModels(cfg *config.Config, adapterName string) func() []string {
+	return func() []string {
+		current := liveConfig(cfg)
+		if current == nil {
+			return nil
+		}
+		if configured, ok := current.Adapters[adapterName]; ok {
+			return configured.Models
+		}
+		return nil
 	}
 }

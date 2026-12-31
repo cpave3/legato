@@ -41,6 +41,7 @@ type TaskHandoffRequest struct {
 	Branch    string
 	Repo      string
 	AgentKind string
+	Model     string
 	Account   string
 	// Review overrides the worker's review passes; nil keeps its defaults.
 	Review *ReviewPassOverride
@@ -331,6 +332,7 @@ func (s *TaskHandoffService) HandOff(ctx context.Context, req TaskHandoffRequest
 	if req.Kind != HandoffPushedBranch && s.opts.BaseBranch != nil {
 		base = s.opts.BaseBranch(ctx, req.Repo)
 	}
+	req.Model = strings.TrimSpace(req.Model)
 	for _, need := range []struct {
 		feature string
 		used    bool
@@ -341,6 +343,7 @@ func (s *TaskHandoffService) HandOff(ctx context.Context, req TaskHandoffRequest
 		{HandoffFeatureReviewPreset, req.Review != nil && strings.TrimSpace(req.Review.Preset) != ""},
 		{HandoffFeatureBase, base != ""},
 		{HandoffFeatureAccount, req.Account != ""},
+		{HandoffFeatureModel, req.Model != ""},
 		{HandoffFeatureWorkflow, req.Workflow != ""},
 		{HandoffFeatureManagedHooks, len(req.HooksOff) > 0},
 	} {
@@ -391,7 +394,7 @@ func (s *TaskHandoffService) HandOff(ctx context.Context, req TaskHandoffRequest
 	}
 
 	call := HandoffCall{HandoffID: row.HandoffID, MainTaskID: task.ID, Title: task.Title, Details: task.DescriptionMD, Notes: []HandoffCallNote{},
-		Repo: row.Repo, Purpose: row.Purpose, Kind: row.Kind, Branch: row.Branch, AgentKind: row.AgentKind, Account: req.Account}
+		Repo: row.Repo, Purpose: row.Purpose, Kind: row.Kind, Branch: row.Branch, AgentKind: row.AgentKind, Model: req.Model, Account: req.Account}
 	for _, n := range notes {
 		call.Notes = append(call.Notes, HandoffCallNote{ID: n.ID, Body: n.Body, CreatedAt: n.CreatedAt})
 	}

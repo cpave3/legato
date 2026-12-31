@@ -160,7 +160,46 @@ func (a FakeAgentTool) UninstallHooks(string) error { return nil }
 func (a FakeAgentTool) EnvVars(taskID, _ string) map[string]string {
 	return map[string]string{"LEGATO_TASK_ID": taskID}
 }
-func (a FakeAgentTool) LaunchCommand(_ map[string]string, _, _, _ string) string { return a.name }
+func (a FakeAgentTool) LaunchCommand(_ map[string]string, _, model, _ string) string {
+	if model != "" {
+		return a.name + " --model " + model
+	}
+	return a.name
+}
+
+func (a FakeAgentTool) ModelCapabilities(_ context.Context, _ string) service.AdapterModelCapabilities {
+	provider := "anthropic"
+	models := []service.LaunchModelOption{{ID: "claude-sonnet-4-6", Provider: provider}}
+	if a.name == "codex" {
+		provider = "openai"
+		models = []service.LaunchModelOption{{ID: "gpt-5.4", Provider: provider}}
+	}
+	return service.AdapterModelCapabilities{
+		Adapter:           a.name,
+		SupportsSelection: true,
+		AllowsCustom:      true,
+		Models:            models,
+		Providers:         []string{provider},
+	}
+}
+
+func (a FakeAgentTool) ResolveLaunchModel(_ context.Context, req service.LaunchModelRequest) (service.LaunchModelResolution, error) {
+	model := strings.TrimSpace(req.Model)
+	if model == "" {
+		return service.LaunchModelResolution{}, fmt.Errorf("%w: empty model", service.ErrInvalidModel)
+	}
+	wantProvider := "anthropic"
+	if a.name == "codex" {
+		wantProvider = "openai"
+	}
+	if prefix, rest, hasSlash := strings.Cut(model, "/"); hasSlash {
+		if prefix != wantProvider || strings.TrimSpace(rest) == "" {
+			return service.LaunchModelResolution{}, fmt.Errorf("%w: %s does not support provider %q", service.ErrInvalidModel, a.name, prefix)
+		}
+		model = strings.TrimSpace(rest)
+	}
+	return service.LaunchModelResolution{CanonicalModel: model}, nil
+}
 
 // HooksBundle makes claude-code a tool that takes managed hooks.
 func (a fakeHookingTool) HooksBundle(root string, _ map[string]int, _ map[string]string) (string, error) {

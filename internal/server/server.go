@@ -904,9 +904,10 @@ func (s *Server) adaptersHandler() http.HandlerFunc {
 			adapters = s.agents.RegisteredAdapters()
 		}
 		resp := struct {
-			Adapters []string                      `json:"adapters"`
-			Default  string                        `json:"default"`
-			Accounts []service.ClaudeAccountChoice `json:"accounts"`
+			Adapters []string                                    `json:"adapters"`
+			Default  string                                      `json:"default"`
+			Accounts []service.ClaudeAccountChoice               `json:"accounts"`
+			Models   map[string]service.AdapterModelCapabilities `json:"models,omitempty"`
 		}{
 			Adapters: adapters,
 			Default:  defaultAdapter,
@@ -915,6 +916,16 @@ func (s *Server) adaptersHandler() http.HandlerFunc {
 			ClaudeAccountChoices() []service.ClaudeAccountChoice
 		}); ok {
 			resp.Accounts = accounts.ClaudeAccountChoices()
+		}
+		if modelsReader, ok := s.agents.(service.AdapterModelCapabilitiesReader); ok {
+			workDir := strings.TrimSpace(r.URL.Query().Get("working_dir"))
+			if workDir != "" && s.directories != nil {
+				workDir = s.directories.Expand(workDir)
+			}
+			if workDir == "" {
+				workDir = s.workDir
+			}
+			resp.Models = modelsReader.AdapterModelCapabilities(r.Context(), workDir)
 		}
 		_ = json.NewEncoder(w).Encode(resp)
 	}
