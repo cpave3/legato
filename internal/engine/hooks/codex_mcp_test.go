@@ -51,16 +51,24 @@ func TestCodexAdapterGivesASessionLegatosMCPServerAtLaunch(t *testing.T) {
 	if overrides["mcp_servers.legato.args"] != `["mcp","serve"]` {
 		t.Fatalf("server args = %q", overrides["mcp_servers.legato.args"])
 	}
+	checkCodexMCPEnv(t, overrides["mcp_servers.legato.env_vars"])
+	if args[len(args)-1] != "--search" {
+		t.Fatalf("the person's launch args must come last so theirs win: %q", args)
+	}
+}
+
+func checkCodexMCPEnv(t *testing.T, forwarded string) {
+	t.Helper()
 	// Codex starts an MCP server with a short list of variables. The server
 	// finds its session, and the same Legato, through these.
-	forwarded := overrides["mcp_servers.legato.env_vars"]
-	for _, name := range []string{"LEGATO_TASK_ID", "LEGATO_EXECUTION_ID", "LEGATO_CONFIG", "XDG_RUNTIME_DIR", "XDG_DATA_HOME", "XDG_CONFIG_HOME"} {
+	for _, name := range []string{
+		"LEGATO_TASK_ID", "LEGATO_EXECUTION_ID", "LEGATO_CONFIG",
+		"LEGATO_BROKER_SOCKET", "LEGATO_BROKER_TOKEN", "LEGATO_SANDBOXED",
+		"XDG_RUNTIME_DIR", "XDG_DATA_HOME", "XDG_CONFIG_HOME",
+	} {
 		if !strings.Contains(forwarded, `"`+name+`"`) {
 			t.Errorf("env_vars %s does not forward %s", forwarded, name)
 		}
-	}
-	if args[len(args)-1] != "--search" {
-		t.Fatalf("the person's launch args must come last so theirs win: %q", args)
 	}
 }
 
@@ -78,6 +86,29 @@ func TestCodexAdapterGivesTheServerToTheNativeLauncherToo(t *testing.T) {
 	// process that starts MCP servers.
 	if configOverrides(args)["mcp_servers.legato.command"] != `"/usr/bin/legato"` {
 		t.Fatalf("launcher arguments carry no server: %q", args)
+	}
+}
+
+func TestCodexMCPInheritsTheSessionBrokerOnStartAndResume(t *testing.T) {
+	t.Parallel()
+	adapter := hooks.NewCodexAdapter("/usr/bin/legato")
+	adapter.SetNativeBridge(true)
+	adapter.SetMCPTools(true)
+	for _, policy := range []string{"new", "resume"} {
+		t.Run(policy, func(t *testing.T) {
+			env := map[string]string{
+				"LEGATO_SESSION_POLICY":    policy,
+				"LEGATO_RESUME_SESSION_ID": "thread",
+				"LEGATO_BROKER_TOKEN":      "test-token",
+				"LEGATO_BROKER_SOCKET":     "/test/broker.sock",
+				"LEGATO_SANDBOXED":         "1",
+			}
+			command := adapter.LaunchCommand(env, "", "", "")
+			if strings.Contains(command, env["LEGATO_BROKER_TOKEN"]) {
+				t.Fatal("broker token exposed on the command line")
+			}
+			checkCodexMCPEnv(t, configOverrides(shellArgs(t, command))["mcp_servers.legato.env_vars"])
+		})
 	}
 }
 
