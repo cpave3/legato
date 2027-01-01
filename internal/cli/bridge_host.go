@@ -51,6 +51,7 @@ type BridgeHost interface {
 
 // BridgeSession is the running agent session a bridge serves.
 type BridgeSession struct {
+	AgentKind string `json:"agent_kind,omitempty"`
 	// Endpoint is the endpoint bound now, "" when none.
 	Endpoint string `json:"endpoint"`
 	// RecordsIdentity is false for a session whose conversation the task
@@ -99,7 +100,7 @@ func (h *storeBridgeHost) Session(ctx context.Context, taskID, executionID strin
 	if err != nil {
 		return BridgeSession{}, fmt.Errorf("checking whether task %s resumes this agent's conversation: %w", taskID, err)
 	}
-	out := BridgeSession{RecordsIdentity: owns}
+	out := BridgeSession{AgentKind: session.AgentKind, RecordsIdentity: owns}
 	// Chimera pushes its binding instead of reattaching from this reply;
 	// its secret-bearing URL must not cross the agent's broker.
 	if session.ChimeraEndpoint != nil && session.AgentKind != "chimera" {

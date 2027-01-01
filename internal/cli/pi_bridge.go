@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -142,6 +143,15 @@ func preparePiRun(ctx context.Context, s *store.Store, opts PiBridgeOptions) (*p
 	if session.Endpoint != "" && endpointAlive(ctx, session.Endpoint) {
 		return nil, fmt.Errorf("task %s is already bridged by a live session", opts.TaskID)
 	}
+	if session.AgentKind == "quaver" {
+		// Prevent stock Pi's --continue and history discovery from opening
+		// a session whose checkpoints require the Quaver extension.
+		root, err := nativeSessionStorageDir(session.AgentKind)
+		if err != nil {
+			return nil, err
+		}
+		run.command = append(run.command, "--session-dir", filepath.Join(root, "quaver-sessions"))
+	}
 	run.session = session
 	run.out = newTranscript(opts.Transcript, "Pi")
 	return run, nil
@@ -171,14 +181,19 @@ func (r *piRun) report(ctx context.Context, what string, call func(context.Conte
 
 func (r *piRun) bridgeOptions(ctx context.Context, agent ACPAgentProcess) pibridge.Options {
 	host := r.host
+	kind := "pi"
+	if r.session.AgentKind == "quaver" {
+		kind = "quaver"
+	}
 	opts := pibridge.Options{
+		Quaver:      kind == "quaver",
 		TaskID:      r.opts.TaskID,
 		Token:       r.token,
 		CWD:         r.cwd,
 		AgentInput:  agent.Stdin,
 		AgentOutput: agent.Stdout,
 		Resumed:     r.opts.ResumeSessionID != "",
-		OnIdentity:  nativeIdentityRecorder(ctx, host, r.opts.TaskID, r.session, "pi", ""),
+		OnIdentity:  nativeIdentityRecorder(ctx, host, r.opts.TaskID, r.session, kind, ""),
 		OnActivity: func(activity string) {
 			if activity == pibridge.ActivityIdle {
 				activity = ""
@@ -191,7 +206,7 @@ func (r *piRun) bridgeOptions(ctx context.Context, agent ACPAgentProcess) pibrid
 		OnUserMessage: func(text string) {
 			r.report(ctx, "a user message", func(ctx context.Context) error { return host.OperatorTurn(ctx, text) })
 		},
-		OnTools: reportToolCalls(ctx, host, "pi"),
+		OnTools: reportToolCalls(ctx, host, kind),
 		OnEvent: r.out.event,
 	}
 	if uh, ok := host.(chimeraUsageHost); ok {
@@ -210,7 +225,7 @@ func (r *piRun) bridgeOptions(ctx context.Context, agent ACPAgentProcess) pibrid
 			})
 		}
 	}
-	if mh := loadManagedHooks("pi", r.opts.HooksBundle, r.opts.HooksStateRoot, host); mh != nil {
+	if mh := loadManagedHooks(kind, r.opts.HooksBundle, r.opts.HooksStateRoot, host); mh != nil {
 		opts.OnSessionOpen = mh.openPi
 		opts.OnTurnStart = mh.turnStart
 		opts.StopGate = mh.stopPi
@@ -248,6 +263,9 @@ func (r *piRun) open(ctx context.Context, bridge *pibridge.Bridge, agent ACPAgen
 			r.out.line("Pi error: " + detail)
 		} else {
 			r.out.line("Pi error: " + err.Error())
+		}
+		if r.session.AgentKind == "quaver" {
+			return err
 		}
 		// If Pi already exited (e.g. missing resume session, invalid flag),
 		// surface the error immediately instead of waiting silently.

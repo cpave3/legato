@@ -15,6 +15,8 @@ const PiSkillsDirEnv = "LEGATO_PI_SKILLS_DIR"
 // the bridge reports activity, tool calls, usage, and session identity, and
 // delivers every message directly over Pi's RPC protocol.
 type PiAdapter struct {
+	quaver         bool
+	quaverDir      string
 	reviewsOff     bool
 	legatoBin      string
 	command        string
@@ -41,7 +43,20 @@ func NewPiAdapter(legatoBin, command string) *PiAdapter {
 	return &PiAdapter{legatoBin: legatoBin, command: command}
 }
 
-func (a *PiAdapter) Name() string { return "pi" }
+// Quaver uses the same Pi installation, configuration and RPC launch contract.
+// Copy the configured adapter so plain Pi never inherits its extra extension.
+func (a PiAdapter) Quaver(dir string) *PiAdapter {
+	a.quaver = true
+	a.quaverDir = dir
+	return &a
+}
+
+func (a *PiAdapter) Name() string {
+	if a.quaver {
+		return "quaver"
+	}
+	return "pi"
+}
 
 // Command is the pi executable the adapter launches.
 func (a *PiAdapter) Command() string { return a.command }
@@ -171,6 +186,9 @@ func (a *PiAdapter) LaunchCommand(env map[string]string, brief, model, tier stri
 		cmd += " --extension " + shellQuote(filepath.Join(a.modDir, "index.ts"))
 	}
 	cmd += " -- " + shellQuote(a.command) + " --mode rpc"
+	if a.quaver && a.quaverDir != "" {
+		cmd += " -e " + shellQuote(filepath.Join(a.quaverDir, "index.ts"))
+	}
 	launchArgs := a.launchArgs
 	if model != "" {
 		launchArgs = stripPiModelFlags(launchArgs)

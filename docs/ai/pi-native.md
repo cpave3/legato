@@ -58,3 +58,53 @@ Independently of that: #766's migration `20261231T043537_handoff_agent_model.sql
 - Blind sessions (`BlindSupported("pi")` is false) and the eval judge.
 - Claude accounts do not apply.
 - `pre_tool`/`post_tool` managed hooks (as for every bridge-run tool).
+
+## Quaver prototype
+
+Pick **Quaver** or pass `{"agent_kind":"quaver","model":"local/coder"}` on the task agent route with a configured model. The configured adapter copies Pi's command, tier arguments, model source and capabilities. Only Quaver adds `-e <data>/pi-mod/quaver/index.ts`. Both get Legato's normal extension. The bridge takes the kind from the owning session over `endpoint.session`, requires the extension command `quaver-status` before recording a Quaver identity or submitting work, and passes `--session-dir <Pi agent directory>/quaver-sessions` on both launch and resume. The same Pi RPC process, approvals, cancellation, managed hook runner, skills, sandbox mounts and native panel apply. Quaver shares Pi's model configuration. The prototype targets direct task spawns. Dedicated settings, default-tool configuration, handoff advertisement, setup and doctor entries are outside this slice.
+
+### What Pi 1.12.0 allows
+
+- `session_before_compact` handles manual and automatic compaction at Pi's boundaries. A fixed marker and the last user or assistant entry ID form a checkpoint. Pi renders a summary as a user message, so the marker contains no transcript text. `context` replaces that marker with earlier messages from the current JSONL branch, up to the retained tail, preserving roles, user text, decisions, open work, arguments and result IDs. The extension never executes a historical call. Pi keeps system state. Its stats and `get_messages` reflect the saved projection and can understate the rebuilt request.
+- Fresh tool text gets 8,192 characters, compacted text 1,024, plus labels. Excerpts keep the head, the first diagnostic keyword region and the end. Older successful reads without diagnostics become references by call ID. The full result **as received by Pi** stays in the session. Built-in truncation can occur earlier. The projection is linear in history and preserves all assistant text and arguments. It can miss a diagnostic, keep stale evidence or run out of room. There is no incremental index, revision tracker or semantic decision extractor.
+- The context hook tries the smaller projection under pressure even before a manual reset. The final `before_provider_request` guard estimates serialized bytes divided by three, including schemas and instructions. It uses Pi's selected model window, reserves at least 8,192 tokens or the requested output allowance (model maximum as fallback), plus 2,048 for framing. No fixed upper window. Provider metadata must reflect the actual server limit. Tokenization, images and provider-specific request changes can defeat the estimate. The final guard was exercised on OpenAI completions.
+- Pi catches thrown hook errors. Quaver explicitly cancels compaction or notifies and aborts the turn on missing pairs or excess essential state. Context edits, branch summaries, custom messages and foreign checkpoints are unsupported for reconstruction. Use a new task session or reconcile an uncertain operation from its original transcript before continuing. Other extensions that replace compaction or rewrite the final payload are untested. A model can still choose to repeat a command. There is no exactly-once guarantee for external effects.
+- The bridge refuses busy resets. Pi's manual RPC compact would abort the active operation. A correction can be steered while a tool runs, then compacted once the result is durable. Missing results block inference in the hook fixture. No live mid-tool reset or crash recovery guarantee.
+
+### Reproduce the comparison
+
+Use Node 24, Python 3 and Pi 1.12.0. From the repository root, run the following with a temporary Pi installation or substitute a matching absolute executable path.
+
+```sh
+node internal/engine/hooks/pimod/quaver/quaver.test.mjs
+fixture=$(mktemp -d)
+npm install --prefix "$fixture" --ignore-scripts --no-fund --no-audit @earendil-works/pi-coding-agent@1.12.0
+node scripts/quaver-bench.mjs "$fixture/node_modules/.bin/pi"
+```
+
+Run focused integration checks separately. The Go bridge tests need loopback listeners.
+
+```sh
+GOMAXPROCS=4 go test -p 3 ./internal/engine/pibridge ./internal/engine/managedhooks
+GOMAXPROCS=4 go test -p 3 ./internal/engine/{hooks,store,transcript} ./internal/{cli,service,server,tui/overlay} ./cmd/legato -run 'TestQuaver|TestPi|TestAPi|TestInstallPi|TestThePiKind|TestConfiguredAdapters|TestSpawnAgentResumesNativeConversationWithoutFreshKickoff|TestRunPiBridge|TestNativeSessionStorageDirPi|TestAdaptersEndpointIncludesModelCapabilities|TestTaskAgentEndpointHandlesModel|TestAgentSession'
+web/node_modules/.bin/vitest run --root web --maxWorkers=2 agentKind.test.ts AgentKindBadge.test.tsx AgentSelectToolLogos.test.tsx AgentToolMark.test.tsx agentPicker.test.ts
+```
+
+Remove the temporary installation afterwards. The script creates and removes separate temporary homes, workspaces, Pi settings and sessions. It runs real Pi RPC against an isolated loopback OpenAI-compatible mock. For a separate **opt-in** single-response inference probe, append an existing local chat completions URL and model ID to the last command, for example `http://127.0.0.1:8080/v1/chat/completions local-model`. This sends the first post-reset payload from each reset case to that server, reports its prompt usage, latency and first proposed tool, and executes none of the proposed actions. The baseline summary remains simulated. This probe was not run.
+
+Seed synthetic read pairs. Pi runs a failing Python check across checkout.py and price.py. During the tool call steer a correction overriding the original file choice. Abort the next generation after it sees the correction and noisy failure. Restart by ID, explicitly compact with automatic compaction disabled for consistent timing, then prompt once. The mock proposes a specific edit only if the request contains the goal, correction, rejected approach and failure. Its Pi summary extracts known facts from the summary input. Pi executes the edit. A separate verification checks the fix and untouched checkout.py. The 128K Quaver case also reopens the checkpoint, adds a long turn, resets again and checks that an oversized prompt reaches no provider. The 512K control leaves auto-compaction enabled.
+
+One local run, one sample per row. Token estimates here use serialized UTF-8 bytes divided by four, including JSON. The pre-abort column measures the actual request after projection. Open includes process startup and RPC setup. Action measures from the start of reset (or the control prompt) to the edit tool start, excluding open. All times are milliseconds.
+
+| Window | Agent | Pre-abort | Summary input | Next input | Open | Compact | Action |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 262,144 | Pi | 234,439 | 64,497 | 19,623 | 166 | 27 | 34 |
+| 262,144 | Quaver | 11,850 | 0 | 11,869 | 172 | 3 | 33 |
+| 131,072 | Pi | 121,609 | 30,808 | 19,620 | 175 | 26 | 33 |
+| 131,072 | Quaver | 7,547 | 0 | 7,566 | 169 | 3 | 31 |
+| 262,144 to 131,072 | Pi | 234,439 | 64,497 | 19,623 | 163 | 26 | 33 |
+| 262,144 to 131,072 | Quaver | 11,850 | 0 | 11,869 | 174 | 3 | 32 |
+| 524,288 control | Pi | 352,667 | 0 | 352,686 | 167 | — | 40 |
+| 524,288 control | Quaver | 345,637 | 0 | 345,655 | 168 | — | 66 |
+
+The respective saved histories were about 252,091, 130,614, 252,091 and 379,378 token equivalents. Each next request included about 601 instruction and 711 tool-schema tokens. No live Legato MCP catalog, repository prompts or large tool inventory was loaded. This cannot explain the earlier Qwen overhead. The control retained a sentinel beyond 262K. Both agents passed all four cases with one test tool call, one edit, zero rereads and zero repeated calls. Quaver made zero summary requests, Pi made one per reset. Full-history scanning costs time on the control. These measurements establish deterministic recovery on a read-heavy fixture. Real model judgment, prompt processing, cache behavior, end-to-end speedup and production reliability remain unproven. Continue isolated evaluation. No rollout.

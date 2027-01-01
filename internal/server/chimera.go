@@ -24,6 +24,7 @@ var nativeAgentKinds = map[string]string{
 	"codex":       "Codex",
 	"antigravity": "Antigravity",
 	"pi":          "Pi",
+	"quaver":      "Quaver",
 }
 
 func (s *Server) chimeraDiscoverHandler() http.HandlerFunc {
@@ -52,7 +53,7 @@ func (s *Server) chimeraDiscoverHandler() http.HandlerFunc {
 		// Antigravity session through `legato agent acp`, its pane's process.
 		native := nativeAgentKinds[session.AgentKind]
 		if native == "" || session.Status != "running" {
-			http.Error(w, "native upgrade requires an active Chimera, Claude Code, Codex, Antigravity or Pi agent", http.StatusConflict)
+			http.Error(w, "native upgrade requires an active Chimera, Claude Code, Codex, Antigravity, Pi or Quaver agent", http.StatusConflict)
 			return
 		}
 		if session.ChimeraEndpoint != nil || session.ChimeraSessionID != nil {
@@ -65,8 +66,8 @@ func (s *Server) chimeraDiscoverHandler() http.HandlerFunc {
 				http.Error(w, "no live Claude Code bridge for this task was found; the session may not have loaded the Legato mod", http.StatusNotFound)
 			case errors.Is(err, service.ErrChimeraDiscoveryNotFound) && session.AgentKind == "antigravity":
 				http.Error(w, "no live Antigravity bridge for this task was found; its terminal says why", http.StatusNotFound)
-			case errors.Is(err, service.ErrChimeraDiscoveryNotFound) && session.AgentKind == "pi":
-				http.Error(w, "no live Pi bridge for this task was found; its terminal says why", http.StatusNotFound)
+			case errors.Is(err, service.ErrChimeraDiscoveryNotFound) && (session.AgentKind == "pi" || session.AgentKind == "quaver"):
+				http.Error(w, "no live "+native+" bridge for this task was found; its terminal says why", http.StatusNotFound)
 			case errors.Is(err, service.ErrChimeraDiscoveryNotFound) && session.AgentKind == "codex":
 				http.Error(w, "no live Codex bridge for this task was found; the session may have started plain codex (its terminal says why)", http.StatusNotFound)
 			case errors.Is(err, service.ErrChimeraDiscoveryNotFound):

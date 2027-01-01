@@ -108,3 +108,11 @@ A Pi agent can be started as an [engram](/legato/agent-tools/engrams/).
 - `pre_tool` and `post_tool` hooks.
 
 For how the bridge works inside, see [Pi native integration](https://github.com/cpave3/legato/blob/main/docs/ai/pi-native.md).
+
+## Quaver prototype
+
+In a build with the prototype, pick **Quaver** in the task agent picker or pass `agent_kind: quaver`. Choose a configured Pi model. Quaver uses the same Pi installation and permissions. Its sessions live in `quaver-sessions` under the Pi agent directory. Resume them through Quaver. Plain Pi keeps its existing sessions.
+
+Compact between turns. Quaver keeps the conversation in Pi's session file and shortens older tool output for the next request without asking a model for a summary. It accepts no focus instructions. Check the original result before relying on an excerpt. If Quaver reports an unresolved tool call, check what happened before repeating it. A missing extension or an oversized request raises an error.
+
+The prototype has been exercised with a simulated provider at 128K and 262K. Larger model windows are supported by the budget calculation. Token counts are estimates.

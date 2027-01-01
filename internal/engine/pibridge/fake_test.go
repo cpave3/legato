@@ -413,3 +413,13 @@ func readSSEUntil(t *testing.T, url string, ready chan struct{}, match func(map[
 	t.Fatalf("SSE stream ended before match; saw %d events", len(events))
 	return nil
 }
+
+func TestQuaverRequiresExtensionBeforeRecordingIdentity(t *testing.T) {
+	f := newFakePi(t)
+	b := pibridge.New(pibridge.Options{AgentInput: f.inWriter, AgentOutput: f.outReader, Quaver: true,
+		OnIdentity: func(string, string) error { t.Error("saved a plain Pi session"); return nil }})
+	defer b.Close()
+	if err := b.Start(context.Background()); err == nil || !strings.Contains(err.Error(), "Quaver") {
+		t.Fatalf("missing extension: %v", err)
+	}
+}

@@ -50,3 +50,35 @@ func TestThePiKindMigrationKeepsEveryRow(t *testing.T) {
 		t.Fatalf("pi conversations = %d, %v", conversations, err)
 	}
 }
+
+func TestQuaverResumeKeepsPiIdentitySeparate(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "legato.db")
+	old, err := NewBefore(path, "_quaver_agent_kind.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	createTestTask(t, old, "work")
+	id := nativeSessionOwner(t, old, "work", "pi", "pi-exec", nil)
+	if _, err := old.RecordTaskNativeSession(ctx, "work", id, "pi-exec", "pi", "stock", "/repo", "/pi"); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	next := nativeSessionOwner(t, s, "work", "quaver", "quaver-exec", nil)
+	if _, err := s.RecordTaskNativeSession(ctx, "work", next, "quaver-exec", "quaver", "local", "/repo", "/pi"); err != nil {
+		t.Fatal(err)
+	}
+	for kind, want := range map[string]string{"pi": "stock", "quaver": "local"} {
+		got, err := s.GetTaskNativeSession(ctx, "work", kind)
+		if err != nil || got == nil || got.ProviderSessionID != want {
+			t.Fatalf("%s: %+v %v", kind, got, err)
+		}
+	}
+}

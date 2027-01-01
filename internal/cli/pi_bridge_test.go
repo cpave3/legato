@@ -368,3 +368,47 @@ func TestNativeSessionStorageDirPi(t *testing.T) {
 		t.Fatalf("default: got (%q, %v), want %q", got, err, want)
 	}
 }
+
+type quaverHost struct{ fakeBridgeHost }
+
+func (h *quaverHost) Session(context.Context, string, string) (BridgeSession, error) {
+	return BridgeSession{AgentKind: "quaver", RecordsIdentity: true}, nil
+}
+
+func TestQuaverBridgeUsesHostIdentity(t *testing.T) {
+	t.Setenv("PI_CODING_AGENT_DIR", t.TempDir())
+	host := &quaverHost{}
+	run, err := preparePiRun(t.Context(), nil, PiBridgeOptions{TaskID: "q", Command: []string{"pi"}, Host: host, RuntimeDir: t.TempDir(), ResumeSessionID: "prior"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer run.out.close()
+	if !slices.Contains(run.command, "--session-dir") || !slices.Contains(run.command, filepath.Join(os.Getenv("PI_CODING_AGENT_DIR"), "quaver-sessions")) {
+		t.Fatal(run.command)
+	}
+	opts := run.bridgeOptions(t.Context(), ACPAgentProcess{})
+	if !opts.Quaver || !opts.Resumed {
+		t.Fatal("missing Quaver handshake or resume")
+	}
+	if err := opts.OnIdentity("prior", "/repo"); err != nil {
+		t.Fatal(err)
+	}
+	if len(host.identities) != 1 || !strings.HasPrefix(host.identities[0], "quaver:prior@") {
+		t.Fatal(host.identities)
+	}
+}
+
+func TestQuaverDoesNotWaitOnAPlainPiProcess(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	err := RunPiBridge(ctx, nil, PiBridgeOptions{
+		TaskID: "q", Host: &quaverHost{}, RuntimeDir: t.TempDir(), Command: []string{"pi"},
+		StartAgent: func(context.Context, []string, []string, string) (ACPAgentProcess, error) {
+			_, proc := newScriptedPi(t, false)
+			return proc, nil
+		},
+	})
+	if err == nil || !strings.Contains(err.Error(), "Quaver extension unavailable") {
+		t.Fatalf("startup error: %v", err)
+	}
+}

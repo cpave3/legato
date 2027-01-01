@@ -204,10 +204,11 @@ var linkDirs = []string{".local/bin", "go/bin", ".cargo/bin", ".asdf/shims", ".b
 // whose entries are often links to a shared folder (~/.agents/skills) that
 // links on again (a registry's checkout). Only the agent's own tool's.
 var skillDirs = map[string][]string{
-	"claude-code": {".claude/skills", ".claude/commands", ".claude/agents"},
-	"codex":       {".codex/skills", ".codex/prompts"},
-	"chimera":     {".chimera/skills", ".chimera/commands", ".chimera/agents", ".chimera/mods"},
-	"pi":          {".pi/agent/skills", ".agents/skills"},
+	"claude-code":   {".claude/skills", ".claude/commands", ".claude/agents"},
+	"codex":         {".codex/skills", ".codex/prompts"},
+	"chimera":       {".chimera/skills", ".chimera/commands", ".chimera/agents", ".chimera/mods"},
+	"pi":            {".pi/agent/skills", ".agents/skills"},
+	quaverAgentKind: {".pi/agent/skills", ".agents/skills"},
 }
 
 // linkStep is one link of a chain: the link at Path (its folder resolved)
@@ -319,7 +320,8 @@ var agentState = map[string][]string{
 	// shared with Gemini CLI, whose login there is then seen too.
 	"antigravity": {".gemini", ".config/antigravity"},
 	// Pi keeps auth, models.json, settings, extensions and sessions under ~/.pi.
-	"pi": {".pi"},
+	"pi":            {".pi"},
+	quaverAgentKind: {".pi"},
 }
 
 // secretVars are left out of a sandbox's environment whatever the pane holds.

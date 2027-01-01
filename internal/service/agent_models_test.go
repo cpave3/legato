@@ -354,3 +354,36 @@ func TestStaleWhileRevalidateModelCacheAndLiveObservation(t *testing.T) {
 		}
 	}
 }
+
+func TestQuaverSpawnUsesPiModelValidation(t *testing.T) {
+	t.Parallel()
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "quaver.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	createTask(t, s, "local")
+	tm := newMockTmux()
+	pi := hooks.NewPiAdapter("legato", "pi")
+	pi.SetModDir("/mods/legato")
+	pi.SetModelsFileReader(func(string) ([]byte, error) {
+		return []byte(`{"providers":{"local":{"models":[{"id":"coder","name":"small"}]}}}`), nil
+	}, func(string) string { return "/fixture" })
+	q := pi.Quaver("/mods/quaver")
+	svc := NewAgentService(s, tm, t.TempDir(), AgentServiceOptions{Adapter: pi, Adapters: map[string]AIToolAdapter{"pi": pi, "quaver": q}})
+	if !slices.Contains(svc.RegisteredAdapters(), "quaver") || !CanCompact("quaver") {
+		t.Fatal("Quaver not selectable or compactable")
+	}
+	opt := AgentSpawnOptions{AgentKind: "quaver", Model: "local/missing"}
+	if err := svc.SpawnAgent(t.Context(), "local", 80, 24, opt); !errors.Is(err, ErrInvalidModel) {
+		t.Fatal(err)
+	}
+	opt.Model = "local/small"
+	if err := svc.SpawnAgent(t.Context(), "local", 80, 24, opt); err != nil {
+		t.Fatal(err)
+	}
+	launch := strings.Join(tm.sentLinesFor("legato-local"), " ")
+	if !strings.Contains(launch, "-e /mods/quaver/index.ts") || !strings.Contains(launch, "--model local/coder") {
+		t.Fatal(launch)
+	}
+}

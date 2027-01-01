@@ -15,6 +15,8 @@ Every native endpoint serves `POST /v1/sessions/{id}/compact` with an optional `
 | Chimera | Chimera's `packages/server/src/app.ts` | `registry.compact` → `agent.compactSession()` | no (ignored by Chimera; Legato refuses first) | 409 `run already in progress` |
 | Pi | `pibridge.handleCompact` | the RPC command `compact`, with `customInstructions` when focus is given; the result's `tokensBefore`/`estimatedTokensAfter` become `compaction_finished`'s sizes | yes | 409 `run already in progress` from the bridge; 400 before the first turn (no conversation to compact yet) |
 
+[Quaver](pi-native.md#quaver-prototype) uses the Pi bridge between turns with no focus instructions. Its extension builds the provider view from the recorded branch. Pi’s reported post-reset size can exclude that reconstruction.
+
 Every endpoint reports the compaction in its event stream with Chimera's event names:
 
 - `compaction_started {reason}`: `manual` for one Legato asked for; Codex's bridge says `threshold` for one Codex started itself.

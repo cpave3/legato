@@ -33,6 +33,19 @@ func TestPiTranscriptFindReadAndScan(t *testing.T) {
 	}
 
 	reader := transcript.Reader{Home: home}
+	if path, err := reader.Find(transcript.Quaver, "", cwd, sessionID); err == nil {
+		t.Fatalf("Quaver found Pi transcript %s", path)
+	}
+	quaverFile := filepath.Join(storage, "quaver-sessions", filepath.Base(file))
+	if err := os.MkdirAll(filepath.Dir(quaverFile), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(quaverFile, []byte(lines), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if path, err := reader.Find(transcript.Quaver, "", cwd, sessionID); err != nil || path != quaverFile {
+		t.Fatalf("Quaver path = %q, %v", path, err)
+	}
 	found, err := reader.Find(transcript.Pi, "", cwd, sessionID)
 	if err != nil {
 		t.Fatalf("Find: %v", err)

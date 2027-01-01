@@ -77,6 +77,7 @@ type UsageReport struct {
 
 // Options configures a Pi RPC Bridge.
 type Options struct {
+	Quaver      bool // Require the session extension before accepting work.
 	TaskID      string
 	Token       string
 	CWD         string
@@ -207,6 +208,18 @@ func (b *Bridge) Start(ctx context.Context) error {
 	}
 	_ = b.conn.call(callCtx, "get_commands", nil, &cmdsResp)
 
+	if b.opts.Quaver {
+		loaded := false
+		for _, cmd := range cmdsResp.Commands {
+			if cmd.Name == "quaver-status" && cmd.Source == "extension" {
+				loaded = true
+				break
+			}
+		}
+		if !loaded {
+			return b.failed(errors.New("Quaver extension unavailable: Pi did not register quaver-status"))
+		}
+	}
 	var statsResp struct {
 		ContextUsage *struct {
 			Tokens        *int `json:"tokens"`

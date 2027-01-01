@@ -8,8 +8,13 @@ import (
 )
 
 func TestAPiSandboxSeesPiStateAndPiModOnly(t *testing.T) {
+	for _, kind := range []string{"pi", "quaver"} {
+		t.Run(kind, func(t *testing.T) { checkPiSandbox(t, kind) })
+	}
+}
+func checkPiSandbox(t *testing.T, kind string) {
 	in := baseInput()
-	in.AgentKind = "pi"
+	in.AgentKind = kind
 	fs := hostFS()
 	fs["/var/home/me/.pi"] = "dir"
 	fs[in.DataDir+"/pi-mod"] = "dir"
@@ -37,7 +42,7 @@ func TestAPiSandboxSeesPiStateAndPiModOnly(t *testing.T) {
 	}
 
 	// PI_CODING_AGENT_DIR moves Pi's state directory.
-	got := toolStateDirs("pi", map[string]string{"PI_CODING_AGENT_DIR": "/tmp/custom-pi"}, "/var/home/me")
+	got := toolStateDirs(kind, map[string]string{"PI_CODING_AGENT_DIR": "/tmp/custom-pi"}, "/var/home/me")
 	if !slices.Equal(got, []string{"/tmp/custom-pi"}) {
 		t.Fatalf("toolStateDirs(pi) = %v, want [/tmp/custom-pi]", got)
 	}

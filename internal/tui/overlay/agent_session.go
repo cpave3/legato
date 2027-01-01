@@ -66,6 +66,8 @@ func (m AgentSessionOverlay) View() string {
 		label = "Chimera"
 	case "antigravity":
 		label = "Antigravity"
+	case "quaver":
+		label = "Quaver"
 	case "pi":
 		label = "Pi"
 	}

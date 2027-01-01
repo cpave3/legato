@@ -468,7 +468,7 @@ func shellWord(s string) string {
 
 // toolStateVars name the variables that move an agent tool's state, and so
 // its sessions, out of the folders the sandbox mounts for it.
-var toolStateVars = map[string]string{"claude-code": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME", "pi": "PI_CODING_AGENT_DIR"}
+var toolStateVars = map[string]string{"claude-code": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME", "pi": "PI_CODING_AGENT_DIR", quaverAgentKind: "PI_CODING_AGENT_DIR"}
 
 // toolStateDirs is where the agent's tool keeps its state when a variable
 // moves it: the session's own value (a resumed session's storage folder),
