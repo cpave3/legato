@@ -23,6 +23,8 @@ func runAgentContract(args []string) int {
 		return renderCommandError("agent", usageError("missing_argument", "agent command is required"), false)
 	}
 	switch args[0] {
+	case "start":
+		return runAgentStartContract(args[1:])
 	case "state":
 		return runAgentStateContract(args[1:])
 	case "stage":

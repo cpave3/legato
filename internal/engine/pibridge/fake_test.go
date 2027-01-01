@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/pibridge"
+	"github.com/cpave3/legato/internal/leaf/evalsession"
 )
 
 // fakePi speaks Pi's JSONL RPC protocol over in-memory pipes so bridge tests
@@ -241,6 +242,8 @@ func (f *fakePi) handleCommand(cmd map[string]any) {
 		if cb != nil {
 			go cb(cmd)
 		}
+	case "switch_session":
+		reply(map[string]any{"cancelled": false})
 	case "abort":
 		f.mu.Lock()
 		cb := f.onAbort
@@ -413,3 +416,120 @@ func readSSEUntil(t *testing.T, url string, ready chan struct{}, match func(map[
 	t.Fatalf("SSE stream ended before match; saw %d events", len(events))
 	return nil
 }
+
+func TestQuaverRequiresExtensionBeforeRecordingIdentity(t *testing.T) {
+	f := newFakePi(t)
+	b := pibridge.New(pibridge.Options{AgentInput: f.inWriter, AgentOutput: f.outReader, Quaver: true,
+		OnIdentity: func(string, string) error { t.Error("saved a plain Pi session"); return nil }})
+	defer b.Close()
+	if err := b.Start(context.Background()); err == nil || !strings.Contains(err.Error(), "Quaver") {
+		t.Fatalf("missing extension: %v", err)
+	}
+}
+
+func TestEvalSessionOnlyResetsWhenSettled(t *testing.T) {
+	fake := newFakePi(t)
+	n := 131072
+	fake.model["legatoCapacity"] = 524288
+	fake.commands = append(fake.commands, map[string]any{"name": "legato-eval", "source": "extension"})
+	done := make(chan evalsession.Report, 1)
+	prompted := make(chan string, 2)
+	fake.onPrompt = func(cmd map[string]any) { prompted <- cmd["message"].(string) }
+	startBridge(t, fake, func(o *pibridge.Options) {
+		o.Prompt = "begin"
+		o.Eval = &evalsession.Plan{ContextWindow: &n, Checkpoints: []evalsession.Checkpoint{{Prompt: "continue", Compact: true, Reopen: true}}}
+		o.OnEval = func(r evalsession.Report) error { done <- r; return nil }
+	})
+	for _, want := range []string{"begin", "continue"} {
+		select {
+		case got := <-prompted:
+			if got != want {
+				t.Fatal(got)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("missing " + want)
+		}
+		fake.emit(map[string]any{"type": "agent_start"})
+		fake.emit(map[string]any{"type": "agent_end"})
+		fake.emit(map[string]any{"type": "agent_settled"})
+	}
+	select {
+	case r := <-done:
+		if r.Turns != 2 || len(r.Compactions) != 1 || r.Reopens != 1 || r.Capacity != 524288 || r.Compactions[0].Before.Tokens != 50000 {
+			t.Fatalf("%+v", r)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no report")
+	}
+}
+
+func TestEvalRejectsUnobservedOrUnsafeWindowBeforePrompt(t *testing.T) {
+	for _, tc := range []struct {
+		name                        string
+		request, capacity, observed int
+	}{
+		{"invented", 262144, 131072, 262144},
+		{"ignored", 32768, 262144, 262144},
+		{"no-output-room", 8192, 262144, 8192},
+		{"missing-extension", 32768, 0, 32768},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFakePi(t)
+			f.model["contextWindow"] = tc.observed
+			f.model["legatoCapacity"] = tc.capacity
+			b := pibridge.New(pibridge.Options{AgentInput: f.inWriter, AgentOutput: f.outReader, Prompt: "never send", Eval: &evalsession.Plan{ContextWindow: &tc.request}, OnEval: func(evalsession.Report) error { return nil }})
+			defer b.Close()
+			if err := b.Start(t.Context()); err == nil {
+				t.Fatal("accepted unsafe override")
+			}
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			for _, c := range f.commandsSeen {
+				if c["type"] == "prompt" {
+					t.Fatal("sent prompt")
+				}
+			}
+		})
+	}
+}
+
+func TestEvalNeverInterruptsAnOutstandingWrite(t *testing.T) {
+	f := newFakePi(t)
+	f.model["legatoCapacity"] = 131072
+	f.commands = append(f.commands, map[string]any{"name": "legato-eval", "source": "extension"})
+	failed := make(chan struct{}, 1)
+	b, srv := startBridge(t, f, func(o *pibridge.Options) {
+		o.Eval = &evalsession.Plan{Checkpoints: []evalsession.Checkpoint{{Compact: true, Reopen: true, Prompt: "resume"}}}
+		o.OnEval = func(evalsession.Report) error { t.Error("unexpected completion"); return nil }
+		o.OnActivity = func(a string) {
+			if a == "error" {
+				failed <- struct{}{}
+			}
+		}
+	})
+	f.emit(map[string]any{"type": "agent_start"})
+	f.emit(map[string]any{"type": "tool_execution_start", "toolCallId": "write", "toolName": "write"})
+	waitFor(t, time.Second, func() bool {
+		code, s := getJSON(t, srv.URL+"/secret/v1/sessions/TASK-1")
+		return code == 200 && strings.Contains(string(mustMessage(s)), "write")
+	}, "write started")
+	if err := b.Interrupt(); err == nil {
+		t.Error("accepted interrupt mid-write")
+	}
+	f.emit(map[string]any{"type": "agent_settled"})
+	select {
+	case <-failed:
+	case <-time.After(time.Second):
+		t.Fatal("no failure")
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, cmd := range f.commandsSeen {
+		switch cmd["type"] {
+		case "abort", "compact", "switch_session":
+			t.Fatal(cmd)
+		}
+	}
+}
+
+func mustMessage(x any) []byte { data, _ := json.Marshal(x); return data }

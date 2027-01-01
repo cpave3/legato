@@ -627,3 +627,31 @@ legato eval run review-presets
 ```
 
 Legato clones `cpave3/legato` into its repository cache to make each trial's fixture; nothing is written to GitHub. When the trials end, mark each trial's findings on its run page for `precision`, then read the eval's page. The scorecard has a row for each preset, labelled with the reviewer each trial ran and its preset, such as `preset legato-v1` or `preset scoped+nits`, so the presets compare side by side: read each `scoped+…` row against `scoped`'s. A variant that names a review preset is the reviewer of each review pass: its tool, tier and model are what those reviewers ran.
+
+## Controlled pure sessions
+
+To compare how agents recover from a reset, give each pure variant a `session`. Use a fresh `agent.run` at `subject.step` with an explicit variant agent, the default wait and no declared outputs. Legato supplies follow-up prompts in order and completes the step after the last settled turn. The agent works in its own fixture.
+
+```yaml
+variants:
+  - name: smaller
+    agent: quaver
+    model: local/coder
+    session:
+      context_window: 131072
+      checkpoints:
+        - prompt: "Correction. Keep the public name total. Inspect only."
+        - compact: true
+          reopen: true
+          prompt: "Apply the correction now."
+      verify:
+        price.py: |
+          def total(cents, qty):
+              return cents * qty
+```
+
+`compact` forces the runtime's compaction between turns. `reopen` interrupts the idle session and reloads its saved file before sending the prompt. It keeps the runtime process alive. The adapter must support the whole contract. Pi and Quaver do. Unsupported tools are skipped. A refused checkpoint or incompatible window makes the trial unscored. Leave `context_window` out to keep the provider window. A requested limit must fit that capacity and leave room for output.
+
+The host compares each listed file byte for byte after tools and at the end. Use small regular files inside the fixture. Preserve trailing newlines. `trace.verified` scores final correctness as 1 or 0. `trace.first_verified_s` measures time from execution start to the first passing check, including startup. No passing observation leaves that time unknown. Compare `trace.compactions`, `trace.compaction_s`, `trace.reopens`, `trace.requested_window`, `trace.observed_window`, `trace.context_before`, `trace.context_after` and `trace.next_input` with threshold scorers. Context scores use the last compaction. The trace lists all of them and labels estimates separately from measured input.
+
+The [runnable two-file example](https://github.com/cpave3/legato/tree/main/examples/session-eval) compares Pi and Quaver serially. For short histories use its isolated Pi settings. Pi can refuse a reset when all history fits its recent-message allowance.

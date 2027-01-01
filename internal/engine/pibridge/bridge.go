@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cpave3/legato/internal/leaf/evalsession"
 	"github.com/cpave3/legato/internal/leaf/jsonreply"
 	"github.com/cpave3/legato/internal/leaf/replaystream"
 	"github.com/cpave3/legato/internal/leaf/toolclock"
@@ -77,11 +78,15 @@ type UsageReport struct {
 
 // Options configures a Pi RPC Bridge.
 type Options struct {
-	TaskID      string
-	Token       string
-	CWD         string
-	AgentInput  io.WriteCloser
-	AgentOutput io.Reader
+	Eval         *evalsession.Plan
+	OnEval       func(evalsession.Report) error
+	OnToolResult func() error
+	Quaver       bool // Require the session extension before accepting work.
+	TaskID       string
+	Token        string
+	CWD          string
+	AgentInput   io.WriteCloser
+	AgentOutput  io.Reader
 	// Resumed says Pi was launched with --session <id> to resume a saved
 	// conversation; Start hydrates its history via get_messages.
 	Resumed bool
@@ -105,6 +110,7 @@ type Options struct {
 // Bridge drives one `pi --mode rpc` subprocess and serves Legato's native
 // HTTP+SSE agent protocol.
 type Bridge struct {
+	eval  evalState
 	opts  Options
 	conn  *conn
 	now   func() time.Time
@@ -188,6 +194,17 @@ func (b *Bridge) Start(ctx context.Context) error {
 		return b.failed(errors.New("Pi started without a session ID"))
 	}
 
+	if b.opts.Eval != nil {
+		if err := b.checkEvalModel(state.Model); err != nil {
+			return b.failed(err)
+		}
+		if state.IsStreaming || state.IsCompacting || b.opts.Resumed {
+			return b.failed(errors.New("controlled trial requires a fresh idle session"))
+		}
+		b.mu.Lock()
+		b.eval.report = evalsession.Report{Requested: b.opts.Eval.ContextWindow, Capacity: state.Model.LegatoCapacity, Observed: state.Model.ContextWindow, Reserve: max(8192, state.Model.MaxTokens) + 2048, Compactions: []evalsession.Compaction{}}
+		b.mu.Unlock()
+	}
 	var modelsResp struct {
 		Models []piModel `json:"models"`
 	}
@@ -198,15 +215,10 @@ func (b *Bridge) Start(ctx context.Context) error {
 	}
 	_ = b.conn.call(callCtx, "get_available_thinking_levels", nil, &levelsResp)
 
-	var cmdsResp struct {
-		Commands []struct {
-			Name        string `json:"name"`
-			Description string `json:"description"`
-			Source      string `json:"source"`
-		} `json:"commands"`
+	cmdsResp, err := b.extensionCommands(callCtx)
+	if err != nil {
+		return b.failed(err)
 	}
-	_ = b.conn.call(callCtx, "get_commands", nil, &cmdsResp)
-
 	var statsResp struct {
 		ContextUsage *struct {
 			Tokens        *int `json:"tokens"`
@@ -497,6 +509,13 @@ func (b *Bridge) handleRecord(typ string, raw json.RawMessage) {
 			b.session.lastErr = strings.TrimSpace(ev.Message.ErrorMessage)
 		}
 		if ev.Message.Usage != nil {
+			if n := len(b.eval.report.Compactions); n > 0 && b.eval.awaitingUsage {
+				b.eval.awaitingUsage = false
+				last := &b.eval.report.Compactions[n-1]
+				if input := ev.Message.Usage.Input + ev.Message.Usage.CacheRead + ev.Message.Usage.CacheWrite; last.NextInput == nil && input > 0 {
+					last.NextInput = &evalsession.Size{Tokens: int(input), Source: "provider"}
+				}
+			}
 			if ev.Message.Usage.TotalTokens > 0 {
 				tok := ev.Message.Usage.TotalTokens
 				out = append(out, b.session.applyUsage(&tok, b.session.context.window)...)
@@ -541,6 +560,9 @@ func (b *Bridge) handleRecord(typ string, raw json.RawMessage) {
 		}
 		b.mu.Lock()
 		out := b.session.closeOpenBlocks()
+		if b.opts.Eval != nil {
+			b.eval.inFlight++
+		}
 		name, mapped, summary := mapToolCall(ev.ToolName, ev.Args)
 		nowMs := b.now().UnixMilli()
 		b.session.add(item{
@@ -579,6 +601,9 @@ func (b *Bridge) handleRecord(typ string, raw json.RawMessage) {
 		}
 		b.mu.Lock()
 		var out []nativeEvent
+		if b.opts.Eval != nil {
+			b.eval.inFlight--
+		}
 		if idx, ok := b.session.byID[ev.ToolCallID]; ok && b.session.items[idx].tool != nil {
 			tc := b.session.items[idx].tool
 			res, parsed := mapToolResult(tc.name, ev.Result, ev.IsError)
@@ -604,7 +629,24 @@ func (b *Bridge) handleRecord(typ string, raw json.RawMessage) {
 		b.publish(toolclock.Follow(b.tools, out, b.now()))
 		b.mu.Unlock()
 
+		if b.opts.OnToolResult != nil {
+			if err := b.opts.OnToolResult(); err != nil {
+				b.mu.Lock()
+				b.eval.failed = true
+				b.session.lastErr = "trial verification: " + err.Error()
+				b.mu.Unlock()
+			}
+		}
 	case "agent_settled":
+		if b.opts.Eval != nil {
+			b.mu.Lock()
+			if !b.session.running || b.eval.settling {
+				b.mu.Unlock()
+				return
+			}
+			b.eval.settling = true
+			b.mu.Unlock()
+		}
 		var ev struct {
 			Aborted bool `json:"aborted"`
 		}
@@ -620,6 +662,9 @@ func (b *Bridge) handleRecord(typ string, raw json.RawMessage) {
 			ev.Reason = "threshold"
 		}
 		b.mu.Lock()
+		if b.opts.Eval != nil {
+			b.eval.compactStart = b.now()
+		}
 		already := b.session.compacting
 		b.session.compacting = true
 		if !already {
@@ -632,6 +677,7 @@ func (b *Bridge) handleRecord(typ string, raw json.RawMessage) {
 		var ev struct {
 			Result *struct {
 				TokensBefore         int `json:"tokensBefore"`
+				Details              struct{ ProjectedTokens int }
 				EstimatedTokensAfter int `json:"estimatedTokensAfter"`
 			} `json:"result"`
 			Aborted      bool   `json:"aborted"`
@@ -642,9 +688,25 @@ func (b *Bridge) handleRecord(typ string, raw json.RawMessage) {
 		b.session.compacting = false
 		var out []nativeEvent
 		if ev.Result != nil && !ev.Aborted && ev.ErrorMessage == "" {
+			if b.opts.Eval != nil {
+				after := ev.Result.EstimatedTokensAfter
+				if b.opts.Quaver {
+					after = ev.Result.Details.ProjectedTokens
+				}
+				if b.eval.compactStart.IsZero() {
+					b.eval.failed = true
+				} else {
+					b.eval.report.Compactions = append(b.eval.report.Compactions, evalsession.Compaction{DurationMS: b.now().Sub(b.eval.compactStart).Milliseconds(), Before: estimateSize(ev.Result.TokensBefore), After: estimateSize(after)})
+					b.eval.compactStart = time.Time{}
+					b.eval.awaitingUsage = true
+				}
+			}
 			fin := nativeEvent{"type": "compaction_finished"}
 			if ev.Result.TokensBefore > 0 {
 				fin["tokensBefore"] = ev.Result.TokensBefore
+			}
+			if b.opts.Quaver {
+				ev.Result.EstimatedTokensAfter = ev.Result.Details.ProjectedTokens
 			}
 			if ev.Result.EstimatedTokensAfter > 0 {
 				fin["tokensAfter"] = ev.Result.EstimatedTokensAfter
@@ -657,6 +719,9 @@ func (b *Bridge) handleRecord(typ string, raw json.RawMessage) {
 			}
 			out = append(out, fin)
 		} else {
+			if b.opts.Eval != nil {
+				b.eval.failed = true
+			}
 			msg := ev.ErrorMessage
 			if msg == "" && ev.Aborted {
 				msg = "compaction aborted"
@@ -725,6 +790,10 @@ func (b *Bridge) handleRecord(typ string, raw json.RawMessage) {
 		if req.Method == "notify" {
 			if req.NotifyType == "error" && req.Message != "" {
 				b.mu.Lock()
+				if b.opts.Eval != nil {
+					b.eval.failed = true
+					b.session.lastErr = req.Message
+				}
 				b.publish([]nativeEvent{{"type": "error", "error": req.Message}})
 				b.mu.Unlock()
 			}
@@ -783,6 +852,7 @@ func (b *Bridge) finishSettled(aborted bool) {
 		case cancelled:
 			reason = "interrupted"
 		case decision.Block && strings.TrimSpace(decision.Reason) != "":
+			b.eval.settling = false
 			b.continuing = true
 			b.publish(b.session.userMessage(decision.Reason, true))
 			held := b.session.held
@@ -798,6 +868,26 @@ func (b *Bridge) finishSettled(aborted bool) {
 	}
 
 	b.continuing = false
+	if b.opts.Eval != nil {
+		if reason == "stop" {
+			b.mu.Unlock()
+			prompt, err := b.evalCheckpoint()
+			b.mu.Lock()
+			if err != nil {
+				reason = "error"
+				failure = err.Error()
+			} else if prompt != "" {
+				b.eval.settling = false
+				b.publish(b.session.userMessage(prompt, true))
+				b.mu.Unlock()
+				b.submitPrompt(prompt, false)
+				return
+			}
+		}
+		if reason != "stop" {
+			b.eval.failed = true
+		}
+	}
 	b.session.running = false
 	out := b.session.closeOpenBlocks()
 	expEvs, expired := b.session.expirePending()
@@ -872,6 +962,8 @@ func (b *Bridge) fetchStatsUsage() []nativeEvent {
 func (b *Bridge) reportActivity() {
 	activity := ActivityIdle
 	switch {
+	case b.eval.failed && !b.session.running:
+		activity = "error"
 	case len(b.session.pending) > 0:
 		activity = ActivityWaiting
 	case b.session.busy():
@@ -903,6 +995,11 @@ func (b *Bridge) reportActivities() {
 
 func (b *Bridge) deliver(text string, launch bool) {
 	b.mu.Lock()
+	if b.opts.Eval != nil && b.eval.settling {
+		b.publish([]nativeEvent{{"type": "message_failed", "error": "trial checkpoint in progress"}})
+		b.mu.Unlock()
+		return
+	}
 	b.publish(b.session.userMessage(text, true))
 	if !b.started || b.gateCancel != nil || b.settling || b.session.compacting {
 		b.session.held = append(b.session.held, text)
@@ -948,6 +1045,11 @@ func (b *Bridge) submitPrompt(text string, steer bool) {
 	}
 	if err != nil {
 		b.mu.Lock()
+		if b.opts.Eval != nil {
+			b.eval.failed = true
+			b.session.running = false
+			b.reportActivity()
+		}
 		b.publish([]nativeEvent{
 			{"type": "message_failed", "content": text, "error": err.Error()},
 			{"type": "error", "error": err.Error()},
@@ -959,6 +1061,10 @@ func (b *Bridge) submitPrompt(text string, steer bool) {
 // Interrupt aborts any running Pi turn and cancels held extension UI prompts.
 func (b *Bridge) Interrupt() error {
 	b.mu.Lock()
+	if b.opts.Eval != nil && (b.eval.inFlight != 0 || b.eval.settling) {
+		b.mu.Unlock()
+		return errors.New("trial is finishing a tool or checkpoint")
+	}
 	if b.gateCancel != nil {
 		b.gateCancel()
 		b.mu.Unlock()
@@ -1085,7 +1191,7 @@ func (b *Bridge) handleCompact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.mu.Lock()
-	started, busy := b.started, b.session.busy()
+	started, busy := b.started, b.session.busy() || b.settling || b.opts.Eval != nil
 	if !started {
 		b.mu.Unlock()
 		jsonreply.Write(w, http.StatusBadRequest, map[string]any{"error": "the session has no conversation to compact yet"})
@@ -1127,4 +1233,33 @@ func randomHex(n int) string {
 		return "0"
 	}
 	return hex.EncodeToString(buf)
+}
+
+type piCommands struct {
+	Commands []struct{ Name, Description, Source string }
+}
+
+// Check extension registration on initial open and every controlled reopen.
+// A stock session with no controls still tolerates an older command catalog.
+func (b *Bridge) extensionCommands(ctx context.Context) (piCommands, error) {
+	var cmds piCommands
+	err := b.conn.call(ctx, "get_commands", nil, &cmds)
+	if err != nil && (b.opts.Quaver || b.opts.Eval != nil) {
+		return cmds, fmt.Errorf("reading Pi extension commands: %w", err)
+	}
+	has := func(name string) bool {
+		for _, c := range cmds.Commands {
+			if c.Name == name && c.Source == "extension" {
+				return true
+			}
+		}
+		return false
+	}
+	if b.opts.Quaver && !has("quaver-status") {
+		return cmds, errors.New("Quaver extension unavailable: Pi did not register quaver-status")
+	}
+	if b.opts.Eval != nil && !has("legato-eval") {
+		return cmds, errors.New("Legato session controls unavailable")
+	}
+	return cmds, nil
 }

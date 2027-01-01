@@ -56,6 +56,7 @@ const (
 	ClaudeCode = "claude-code"
 	Codex      = "codex"
 	Pi         = "pi"
+	Quaver     = "quaver"
 )
 
 // ErrNotFound is a transcript that is not where its tool keeps it.
@@ -119,7 +120,7 @@ func (r Reader) storage(kind, storageDir string) (string, error) {
 		return filepath.Join(home, ".claude"), nil
 	case Codex:
 		return filepath.Join(home, ".codex"), nil
-	case Pi:
+	case Pi, Quaver:
 		return filepath.Join(home, ".pi", "agent"), nil
 	}
 	return "", ErrUnsupported
@@ -167,6 +168,8 @@ func (r Reader) Find(kind, storageDir, cwd, sessionID string) (string, error) {
 		candidates, _ = filepath.Glob(filepath.Join(root, "projects", "*", sessionID+".jsonl"))
 	case Codex:
 		candidates, _ = filepath.Glob(filepath.Join(root, "sessions", "*", "*", "*", "rollout-*-"+sessionID+".jsonl"))
+	case Quaver:
+		candidates, _ = filepath.Glob(filepath.Join(root, "quaver-sessions", "*_"+sessionID+".jsonl"))
 	case Pi:
 		if cwd != "" {
 			exact, _ := filepath.Glob(filepath.Join(root, "sessions", PiProjectFolder(cwd), "*_"+sessionID+".jsonl"))
@@ -193,7 +196,7 @@ func isFile(path string) bool {
 // Read reads a transcript's head and tail, keeping the newest recent
 // messages.
 func Read(kind, path string, recent int) (*Transcript, error) {
-	if kind != ClaudeCode && kind != Codex && kind != Pi {
+	if kind != ClaudeCode && kind != Codex && kind != Pi && kind != Quaver {
 		return nil, ErrUnsupported
 	}
 	f, err := os.Open(path)
@@ -311,7 +314,7 @@ func parse(kind string, line entry) parsed {
 		return parseClaude(line)
 	case Codex:
 		return parseCodex(line)
-	case Pi:
+	case Pi, Quaver:
 		return parsePi(line)
 	}
 	return parsed{}
@@ -475,6 +478,8 @@ func (r Reader) Scan(kind, storageDir, cwd string, from, to time.Time) ([]Transc
 			found, _ := filepath.Glob(filepath.Join(root, "sessions", day.Format("2006"), day.Format("01"), day.Format("02"), "rollout-*.jsonl"))
 			paths = append(paths, found...)
 		}
+	case Quaver:
+		paths, _ = filepath.Glob(filepath.Join(root, "quaver-sessions", "*.jsonl"))
 	case Pi:
 		paths, _ = filepath.Glob(filepath.Join(root, "sessions", PiProjectFolder(cwd), "*.jsonl"))
 	default:

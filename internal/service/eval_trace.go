@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/leaf/evalsession"
 )
 
 // The trace of a run (LEG-909, spec LEG-905): what each step attempt did and
@@ -127,11 +128,12 @@ type TraceSums struct {
 
 // AttemptTrace is one step attempt's trace.
 type AttemptTrace struct {
-	ID        string  `json:"id"`
-	Number    int     `json:"number"`
-	Status    string  `json:"status"`
-	StartedAt string  `json:"started_at"`
-	EndedAt   *string `json:"ended_at,omitempty"`
+	Session   *evalsession.Report `json:"session"`
+	ID        string              `json:"id"`
+	Number    int                 `json:"number"`
+	Status    string              `json:"status"`
+	StartedAt string              `json:"started_at"`
+	EndedAt   *string             `json:"ended_at,omitempty"`
 	// ExecutionID is its agent's execution, "" for a step with no agent.
 	ExecutionID string `json:"execution_id,omitempty"`
 	// ChildRuns are the runs a workflow.run attempt started; each has a
@@ -292,6 +294,9 @@ func (r *TraceReader) attempt(ctx context.Context, attempt store.WorkflowStepAtt
 		return out, err
 	}
 	out.ExecutionID = execution.ID
+	if out.Session, _, err = r.db.EvalSession(ctx, attempt.ID); err != nil {
+		return out, err
+	}
 	steps := []func(context.Context, *AttemptTrace, *store.Execution, store.WorkflowStepAttempt, window, runFacts) error{
 		r.activity, r.usage, r.toolCalls, r.counts, r.card,
 	}

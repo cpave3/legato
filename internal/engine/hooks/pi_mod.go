@@ -8,17 +8,26 @@ import (
 	"path/filepath"
 )
 
-//go:embed all:pimod/legato
+//go:embed pimod/legato/index.ts pimod/quaver/index.ts
 var piModFS embed.FS
 
 // InstallPiMod writes the embedded Pi extension under root/legato.
 // Unchanged files keep their mtimes so live sessions are not disturbed.
 func InstallPiMod(root string) (string, error) {
-	dir := filepath.Join(root, "legato")
+	return installPiExtension(root, "legato")
+}
+
+// InstallQuaverMod writes the optional compactor separately from stock Pi.
+func InstallQuaverMod(root string) (string, error) {
+	return installPiExtension(root, "quaver")
+}
+
+func installPiExtension(root, name string) (string, error) {
+	dir := filepath.Join(root, name)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", fmt.Errorf("installing the Pi extension: %w", err)
 	}
-	content, err := piModFS.ReadFile("pimod/legato/index.ts")
+	content, err := piModFS.ReadFile("pimod/" + name + "/index.ts")
 	if err != nil {
 		return "", fmt.Errorf("reading the Pi extension: %w", err)
 	}

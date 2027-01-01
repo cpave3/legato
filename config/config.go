@@ -946,12 +946,21 @@ func extractMacrosRaw(data []byte) ([]Macro, error) {
 	return raw.Macros, nil
 }
 
+// RuntimeAdapter returns the shared command, models and tiers of a tool.
+func (c *Config) RuntimeAdapter(tool string) AdapterConfig {
+	if tool == "quaver" {
+		tool = "pi"
+	}
+	return c.Adapters[tool]
+}
+
 var supportedSwarmAgents = map[string]struct{}{
 	"claude-code": {},
 	"chimera":     {},
 	"codex":       {},
 	"antigravity": {},
 	"pi":          {},
+	"quaver":      {},
 }
 
 func validateRemovedSwarmKeys(data []byte) error {

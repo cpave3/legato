@@ -137,6 +137,8 @@ Agents are listed in the glance groups every surface shares (`sectionOf` reads `
 - **Agents off.** Without tmux, `cmd/legato` builds no agent service and calls `App.SetAgentsOff(reason)` with `agentsOffReason` (`cmd/legato/doctor_runtime.go`: the doctor's tmux check, "tmux not found: agents are off. <fix>"). `Init` then puts the text before the first ". " in the status bar as a warning, and `a` on the board, `s` in the agents view (`OpenAgentSpawnMsg`) and a spawn submit answer the whole reason as an error (`agentsOffCmd`) instead of doing nothing. The web server of the same process gets it through `Server.SetAgentsOff`, so its agent routes answer `503` with it, and `legato serve` logs it and keeps serving. A spawn with tmux but a missing or broken agent tool is refused by the agent service itself (`AgentServiceOptions.ToolCheck`; see [CLI](cli.md) § Subcommands, `legato doctor`) and shows as `spawn failed: …`.
 - The panel is drawn on `theme.Inset`, darker than the page it covers, at most 92 columns wide. A terminal too short for its blank lines gets it without them.
 
+The existing-session overlay names Quaver separately from Pi. See [Quaver](pi-native.md#quaver).
+
 ## The mark of a running agent
 
 A running agent's mark is a spinner (`theme.Spinner(frame)`, ten frames). The app advances the frame every 100 ms (`app_spinner.go`) and passes it to the board and the agents view. It ticks only while the view in front shows a running agent and no overlay is open, and one tick at a time, so the app does not redraw between events when nothing moves. `Icons.AgentWorked` is the still mark for time an agent spent working.

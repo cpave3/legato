@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/cpave3/legato/internal/leaf/evalsession"
+
 	"gopkg.in/yaml.v3"
 )
 
@@ -130,12 +132,13 @@ func (s EvalSubject) Inline() bool { return len(s.Steps) > 0 }
 // is checked by the service, which knows the configuration (EvalCheck); a
 // model is the tool's to accept at spawn, as a handoff's is.
 type Variant struct {
-	Name    string `yaml:"name" json:"name"`
-	Agent   string `yaml:"agent,omitempty" json:"agent,omitempty"`
-	Tier    string `yaml:"tier,omitempty" json:"tier,omitempty"`
-	Model   string `yaml:"model,omitempty" json:"model,omitempty"`
-	Account string `yaml:"account,omitempty" json:"account,omitempty"`
-	Profile string `yaml:"profile,omitempty" json:"profile,omitempty"`
+	Session *evalsession.Plan `yaml:"session,omitempty" json:"session,omitempty"`
+	Name    string            `yaml:"name" json:"name"`
+	Agent   string            `yaml:"agent,omitempty" json:"agent,omitempty"`
+	Tier    string            `yaml:"tier,omitempty" json:"tier,omitempty"`
+	Model   string            `yaml:"model,omitempty" json:"model,omitempty"`
+	Account string            `yaml:"account,omitempty" json:"account,omitempty"`
+	Profile string            `yaml:"profile,omitempty" json:"profile,omitempty"`
 	// ReviewPreset is the review preset the loop opens with: review-loop's
 	// preset input (LEG-1074). Only an eval of review-loop may name one.
 	ReviewPreset string `yaml:"review_preset,omitempty" json:"review_preset,omitempty"`
@@ -147,7 +150,7 @@ type Variant struct {
 
 // IsBaseline says the variant changes nothing.
 func (v Variant) IsBaseline() bool {
-	return v.Agent == "" && v.Tier == "" && v.Model == "" && v.Account == "" && v.Profile == "" && v.ReviewPreset == ""
+	return v.Session == nil && v.Agent == "" && v.Tier == "" && v.Model == "" && v.Account == "" && v.Profile == "" && v.ReviewPreset == ""
 }
 
 // ReviewsLoop says the eval's subject is the built-in review-loop, whose

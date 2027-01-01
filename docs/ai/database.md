@@ -36,6 +36,10 @@ An **execution** is one independently startable and terminable unit of agent wor
 
 Migration 055 intentionally drops `state_intervals` without importing it because task-keyed intervals cannot be reliably associated with concurrent executions and include known orphan inflation. `reporting_metadata.activity_epoch` records the reset boundary. Tasks, workflows, attempts, sessions, swarms, reviews, plans, and non-duration history are preserved. Product reports treat pre-epoch activity as unavailable, not proven zero.
 
+Migration `20270101T083100_eval_sessions.sql` adds `eval_sessions` keyed by execution with cascade deletion. A controlled pure trial stores its plan before launch, the first host-observed match in milliseconds and one final JSON report. Other executions have no row.
+
+Migration `20270101T054757_quaver_agent_kind.sql` extends the two Pi agent-kind checks with `quaver`, preserving native sessions, conversations and their runs.
+
 Migration `20261207T125545_antigravity_agent_kind.sql` (LEG-890) makes `task_native_sessions` and `agent_conversations` again with `antigravity` in their `agent_kind` CHECK, keeping every row: `agent_conversation_runs` is copied aside and made again too, since dropping `agent_conversations` with foreign keys on would delete its runs. On a legacy database built in part, `agentKindsWhereTablesAreShaped` (`migration_legacy.go`) makes again only the tables in the shape it copies. `RecordTaskNativeSession` takes the kind as well. Migration `20261231T044954_pi_agent_kind.sql` (LEG-1133) makes the same two tables again the same way with `pi` in their `agent_kind` CHECK.
 
 Migration `20261202T090729_plugins.sql` (LEG-759) adds `plugin_states` (whether each plugin is on, by folder name; no row is on) and `plugin_values` (what a plugin keeps for a card: JSON by plugin, card and key, with `ON DELETE CASCADE` on the card). See [Plugins](plugins.md).

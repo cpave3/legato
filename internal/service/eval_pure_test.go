@@ -14,6 +14,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/leaf/evalsession"
 )
 
 // Pure evals (LEG-927, spec LEG-905 § Pure evals): each case × variant ×
@@ -543,5 +544,87 @@ func TestAPureTrialIsScoredWhenItsRunEnds(t *testing.T) {
 	}
 	if len(scores) != 1 || scores[0].EvalName != "tidy" || scores[0].ScorerName != "ran" {
 		t.Fatalf("scores = %+v", scores)
+	}
+}
+
+func retentionFixture(t *testing.T, window int) *pureFixture {
+	f := newPureFixture(t)
+	ctx := t.Context()
+	definition, err := os.ReadFile("../../examples/session-eval/retention.eval.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeAt(t, f.evals, "retention.eval.yaml", strings.Replace(string(definition), "262144", fmt.Sprint(window), 1))
+	writeAt(t, f.evals, "fixture/price.py", "start")
+	if _, err := f.pure.Run(ctx, "retention", EvalPureRunRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func (f *pureFixture) recordControlledAgent(t *testing.T, id string, opts AgentSpawnOptions) {
+	ctx := t.Context()
+	plan := opts.EvalSession
+	e := store.Execution{ID: id, Kind: store.ExecutionWorkflowAgent, Status: store.ExecutionRunning, StartedAt: time.Now(), WorkingDir: opts.WorkingDir, WorkflowAttemptID: opts.WorkflowAttemptID, WorkflowRunID: opts.WorkflowRunID, AgentKind: opts.AgentKind}
+	if err := f.db.CreateExecution(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.SetExecutionEvalMark(ctx, id, store.ExecutionEvalTrial); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.BeginEvalSession(ctx, id, *plan); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestControlledPureTrialChecksRealFilesAndResolvesItsWait(t *testing.T) {
+	f := retentionFixture(t, 262144)
+	ctx := t.Context()
+	f.pure.StartPending(ctx)
+	cells := f.cells(t, "retention")
+	if len(cells) != 2 || cells[0].RunID == nil || cells[1].RunID != nil {
+		t.Fatalf("expected serial pair: %+v", cells)
+	}
+	opts := f.spawner.byStep["work"]
+	plan := opts.EvalSession
+	if plan == nil || len(plan.Checkpoints) < 2 || len(plan.Verify) != 2 || strings.Contains(opts.Assignment, "workflow step complete") {
+		t.Fatalf("plan: %v", plan)
+	}
+	id := "trial-agent"
+	f.recordControlledAgent(t, id, opts)
+	if err := ObserveEvalSession(ctx, f.db, id, nil); err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range plan.Verify {
+		writeAt(t, opts.WorkingDir, name, text)
+	}
+	if err := ObserveEvalSession(ctx, f.db, id, nil); err != nil {
+		t.Fatal(err)
+	}
+	writeAt(t, opts.WorkingDir, "price.py", "regressed")
+	passed := true
+	r := evalsession.Report{Turns: len(plan.Checkpoints) + 1, Verified: &passed, Reopens: 1, Capacity: 524288, Observed: *plan.ContextWindow, Reserve: 10240, Compactions: make([]evalsession.Compaction, 2)}
+	if err := ObserveEvalSession(ctx, f.db, id, &r); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.workflows.CheckAgentWaits(ctx); err != nil {
+		t.Fatal(err)
+	}
+	view, err := f.db.GetWorkflowRun(ctx, opts.WorkflowRunID)
+	if err != nil || view.Run.Status != "succeeded" {
+		t.Fatalf("unresolved: %+v %v", view, err)
+	}
+	trace, err := NewTraceReader(f.db).Trace(ctx, opts.WorkflowRunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := trace.Steps[0].Attempts[0].Session
+	if report == nil || report.FirstVerifiedMS == nil || report.Verified == nil || *report.Verified {
+		t.Fatalf("regression not detected: %+v", report)
+	}
+	facts := scoreFacts{trace: trace, view: view, run: view.Run}
+	outcome := workflowengine.ScoreScorer(f.pure.opts.Evals(ctx)[0].Eval.Scorers[0], facts.input(view, scoreTarget{path: "work", attempt: &view.Attempts[0]}))
+	if outcome.Status != workflowengine.ScoreScored || outcome.Pass == nil || *outcome.Pass {
+		t.Fatalf("score: %+v", outcome)
 	}
 }

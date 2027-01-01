@@ -208,7 +208,7 @@ How Legato runs the agents it starts. See [Agents](/legato/using/agents/).
 
 | Setting | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `agents.default_tool` | string | `swarm.worker.agent`, then `claude-code` | The agent tool Legato starts when you name none: `claude-code`, `codex`, `chimera`, `antigravity` or `pi`. `legato doctor` requires it to be installed and signed in. Takes effect at restart. |
+| `agents.default_tool` | string | `swarm.worker.agent`, then `claude-code` | The agent tool Legato starts when you name none: `claude-code`, `codex`, `chimera`, `antigravity`, `pi` or `quaver`. Quaver shares Pi’s runtime and configuration. `legato doctor` requires it to be installed and signed in. Takes effect at restart. |
 | `agents.escape_key` | string | `ctrl+]` | The key that detaches you from an agent's terminal after you attach to it from the TUI. `ctrl+<key>` is turned into tmux's `C-<key>`; other values go to tmux as written. |
 | `agents.tmux_options` | map of strings | none | tmux options set on each agent's session, such as `mouse: "on"` or `history-limit: "50000"`. |
 | `agents.sparkline_window` | duration | `10m` | The stretch of time each agent's activity sparkline covers, in the TUI and the web UI. A value Legato cannot read falls back to `10m`. |

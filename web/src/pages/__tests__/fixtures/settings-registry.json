@@ -165,7 +165,8 @@
         "codex",
         "chimera",
         "antigravity",
-        "pi"
+        "pi",
+        "quaver"
       ],
       "class": "change",
       "mode": "restart"

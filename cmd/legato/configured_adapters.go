@@ -126,6 +126,7 @@ func configuredAdapters(cfg *config.Config, legatoBin string) (service.AIToolAda
 		// `legato doctor` says when it is missing.
 		antigravity.Name(): antigravity,
 		pi.Name():          pi,
+		"quaver":           pi.Quaver(mods.quaver),
 	}
 	defaultAdapter := service.AIToolAdapter(claude)
 	if configured := adapters[cfg.DefaultAgentTool()]; configured != nil {
@@ -171,7 +172,7 @@ func credentialPromptGuidance(cfg *config.Config, stacks bool, branches service.
 type agentMods struct {
 	claudeState, claudeBridge, claudeUsage, claudeTools string
 	chimera                                             string
-	pi                                                  string
+	pi, quaver                                          string
 }
 
 // installAgentMods writes every agent tool's mod and hook files for this
@@ -238,6 +239,11 @@ func installAgentMods(cfg *config.Config, legatoBin string) agentMods {
 	} else {
 		mods.pi = dir
 	}
+	if dir, err := hooks.InstallQuaverMod(filepath.Join(config.ResolveDataDir(cfg), "pi-mod")); err != nil {
+		log.Printf("Quaver extension unavailable: %v", err)
+	} else {
+		mods.quaver = dir
+	}
 	return mods
 }
 
@@ -249,7 +255,7 @@ func installAgentMods(cfg *config.Config, legatoBin string) agentMods {
 // every adapter configuredAdapters registers.
 func bareAdapters() map[string]service.AIToolAdapter {
 	adapters := map[string]service.AIToolAdapter{}
-	for _, adapter := range []service.AIToolAdapter{hooks.NewClaudeCodeAdapter("legato"), hooks.NewChimeraAdapter("legato"), hooks.NewCodexAdapter("legato"), hooks.NewAntigravityAdapter("legato", ""), hooks.NewPiAdapter("legato", "")} {
+	for _, adapter := range []service.AIToolAdapter{hooks.NewClaudeCodeAdapter("legato"), hooks.NewChimeraAdapter("legato"), hooks.NewCodexAdapter("legato"), hooks.NewAntigravityAdapter("legato", ""), hooks.NewPiAdapter("legato", ""), hooks.NewPiAdapter("legato", "").Quaver("")} {
 		adapters[adapter.Name()] = adapter
 	}
 	return adapters

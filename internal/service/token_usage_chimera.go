@@ -45,7 +45,7 @@ func RecordChimeraUsage(ctx context.Context, s *store.Store, executionID string,
 	if err != nil {
 		return err
 	}
-	if execution.AgentKind != "chimera" && execution.AgentKind != piAgentKind {
+	if execution.AgentKind != "chimera" && !isPiAgentKind(execution.AgentKind) {
 		return fmt.Errorf("%w: execution %s is no Chimera or Pi agent", ErrUsageRefused, executionID)
 	}
 	if len(reports) > maxUsageRequests {

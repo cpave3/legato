@@ -57,6 +57,7 @@ func sandboxSettings(cfg *config.Config, db *store.Store) *service.SandboxSettin
 	for kind, command := range map[string]string{"claude-code": claude, "codex": "codex", "chimera": "chimera", "antigravity": antigravityCommand(cfg), "pi": piCommand(cfg)} {
 		installs[kind] = toolInstallPaths([]string{command})
 	}
+	installs["quaver"] = installs["pi"]
 	miseData, miseConfig := service.MiseDirs(home, os.Getenv)
 	return &service.SandboxSettings{
 		Backend:     sandboxBackend(cfg),

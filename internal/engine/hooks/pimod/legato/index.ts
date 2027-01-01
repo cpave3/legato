@@ -42,6 +42,24 @@ function collectMcpEnv(): Record<string, string> {
 }
 
 export default function (pi: any) {
+  // This model belongs to this one RPC process. Never change models.json.
+  // The bridge reads both values back before admitting the first prompt.
+  const requested = process.env.LEGATO_PI_EVAL_WINDOW;
+  if (requested !== undefined) {
+    pi.registerCommand("legato-eval", {
+      description: "Controlled pure trial",
+      handler: async () => {},
+    });
+    pi.on("session_start", (_event: unknown, ctx: any) => {
+      const model = ctx.model;
+      if (!model) return;
+      model.legatoCapacity ??= model.contextWindow;
+      const limit = Number(requested) || model.legatoCapacity;
+      if (Number.isSafeInteger(limit) && limit > 0 && limit <= model.legatoCapacity)
+        model.contextWindow = limit;
+    });
+  }
+
   if (process.env.LEGATO_PI_MCP === "1" && process.env.LEGATO_BIN) {
     pi.registerMcpServer("legato", {
       command: process.env.LEGATO_BIN,

@@ -6,13 +6,14 @@ const effortSetting = "reasoningEffort"
 
 // piModel mirrors Pi's Model object from get_state / get_available_models.
 type piModel struct {
-	ID            string   `json:"id"`
-	Name          string   `json:"name"`
-	Provider      string   `json:"provider"`
-	Input         []string `json:"input"`
-	Reasoning     bool     `json:"reasoning"`
-	ContextWindow int      `json:"contextWindow"`
-	MaxTokens     int      `json:"maxTokens"`
+	LegatoCapacity int      `json:"legatoCapacity,omitempty"`
+	ID             string   `json:"id"`
+	Name           string   `json:"name"`
+	Provider       string   `json:"provider"`
+	Input          []string `json:"input"`
+	Reasoning      bool     `json:"reasoning"`
+	ContextWindow  int      `json:"contextWindow"`
+	MaxTokens      int      `json:"maxTokens"`
 }
 
 func (m piModel) ref() string {

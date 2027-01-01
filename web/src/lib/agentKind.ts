@@ -23,6 +23,7 @@ const agentKinds: Record<string, AgentKind> = {
   chimera: { label: "Chimera", binary: "chimera", tone: "border-lw-accent/40 bg-lw-accent-soft text-lw-accent-text", mark: "chimera" },
   // The pane runs Legato's Pi RPC bridge, not pi directly: the binary is legato.
   pi: { label: "Pi", binary: "legato", tone: "border-lw-live/40 bg-lw-live-soft text-lw-live", mark: "pi" },
+  quaver: { label: "Quaver", binary: "legato", tone: "border-lw-accent/40 bg-lw-surface text-lw-text", mark: "pi" },
   shell: { label: "Shell", tone: neutralTone, mark: "terminal" },
 }
 
@@ -69,7 +70,7 @@ export function agentKindTone(kind: string | undefined): string {
 
 // The agent tools Legato can drive through a native endpoint beside their
 // terminal: Chimera serves one itself, the others through Legato's bridges.
-const nativeKinds = new Set(["chimera", "claude-code", "codex", "antigravity", "pi"])
+const nativeKinds = new Set(["chimera", "claude-code", "codex", "antigravity", "pi", "quaver"])
 
 export function canBeNative(kind: string | undefined): boolean {
   return kind !== undefined && nativeKinds.has(kind)

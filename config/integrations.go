@@ -95,7 +95,7 @@ func normalizeIntegrations(cfg *Config) error {
 		argus.Agent = "claude-code"
 	}
 	if _, ok := supportedSwarmAgents[argus.Agent]; !ok {
-		return fmt.Errorf("integrations.argus.agent %q: want claude-code, codex, chimera, antigravity or pi", argus.Agent)
+		return fmt.Errorf("integrations.argus.agent %q: want claude-code, codex, chimera, antigravity, pi or quaver", argus.Agent)
 	}
 	return nil
 }

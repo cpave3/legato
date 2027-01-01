@@ -13,6 +13,7 @@ import (
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/leaf/evalsession"
 )
 
 // Rotate (LEG-925, spec LEG-905 § Variants and rotate): each top-level
@@ -401,5 +402,13 @@ func TestTheAvailabilityPreflightChecksAReviewVariantAgainstTheDefaultReviewer(t
 	none := NewEvalAvailability(EvalAvailabilityOptions{Config: withReviewer(""), Tools: rotateTools, Doctor: doctor})
 	if got, err := none.Variant(context.Background(), workflowengine.Variant{Name: "scoped", ReviewPreset: "scoped"}); err != nil || got != "" {
 		t.Fatalf("a preset with no default reviewer: %q, %v", got, err)
+	}
+}
+
+func TestUnsupportedSessionControlIsNeverIgnored(t *testing.T) {
+	v := workflowengine.Variant{Name: "unsupported", Agent: "other", Session: &evalsession.Plan{}}
+	a := NewEvalAvailability(EvalAvailabilityOptions{Config: rotateConfig})
+	if reason, err := a.Variant(t.Context(), v); err != nil || !strings.Contains(reason, "does not support controlled sessions") {
+		t.Fatalf("%s %v", reason, err)
 	}
 }

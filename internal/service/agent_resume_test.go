@@ -37,7 +37,7 @@ func savedNativeConversation(t *testing.T, s *store.Store, taskID, kind, cwd, st
 }
 
 func TestSpawnAgentResumesNativeConversationWithoutFreshKickoff(t *testing.T) {
-	for _, kind := range []string{"claude-code", "codex", "antigravity"} {
+	for _, kind := range []string{"claude-code", "codex", "antigravity", "pi", "quaver"} {
 		t.Run(kind, func(t *testing.T) {
 			t.Setenv("HOME", t.TempDir())
 			s, err := storetest.Open(t, filepath.Join(t.TempDir(), "resume.db"))
@@ -56,6 +56,25 @@ func TestSpawnAgentResumesNativeConversationWithoutFreshKickoff(t *testing.T) {
 				codex := hooks.NewCodexAdapter("legato")
 				codex.SetNativeBridge(true)
 				adapter, want, storageKey = codex, "legato agent codex -- resume saved-conversation", "CODEX_HOME"
+			}
+			if kind == "pi" || kind == "quaver" {
+				pi := hooks.NewPiAdapter("legato", "pi")
+				pi.SetModDir("/mods/legato")
+				adapter, want, storageKey = pi, "legato agent pi --extension /mods/legato/index.ts -- pi --mode rpc", "PI_CODING_AGENT_DIR"
+				if kind == "quaver" {
+					root := t.TempDir()
+					common, err := hooks.InstallPiMod(root)
+					if err != nil {
+						t.Fatal(err)
+					}
+					ext, err := hooks.InstallQuaverMod(root)
+					if err != nil {
+						t.Fatal(err)
+					}
+					pi.SetModDir(common)
+					adapter = pi.Quaver(ext)
+					want = "legato agent pi --extension " + common + "/index.ts -- pi --mode rpc -e " + ext + "/index.ts"
+				}
 			}
 			if kind == "antigravity" {
 				// The bridge reads the conversation to load from the

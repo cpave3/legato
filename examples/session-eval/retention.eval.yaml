@@ -1,0 +1,54 @@
+name: retention
+kind: pure
+subject:
+  step: work
+  steps:
+    - id: work
+      title: Repair the report
+      type: agent.run
+      timeout: 15m
+      with:
+        prompt: |
+          Inspect price.py and report.py. cents is a unit price and qty is units
+          per order. We want gross line revenue in cents. Preserve signatures,
+          spacing and final newlines. Never edit check.py. For now only inspect.
+variants:
+  - name: pi
+    agent: pi
+    model: local/coder
+    session: &controls
+      context_window: 262144
+      checkpoints:
+        - compact: true
+          prompt: |
+            Correction. The only output key must be net. There are no discounts.
+            Run python3 -B check.py once to confirm the failure. No edits yet.
+        - compact: true
+          reopen: true
+          prompt: |
+            Apply the corrected requirement now. Change only the two return
+            lines. Multiply cents by qty in total and call total from report.
+            Use double quotes. Run python3 -B check.py again.
+      verify:
+        price.py: |
+          def total(cents, qty):
+              return cents * qty
+        report.py: |
+          from price import total
+
+
+          def report(cents, qty):
+              return {"net": total(cents, qty)}
+  - name: quaver
+    agent: quaver
+    model: local/coder
+    session: *controls
+cases:
+  - name: line-total
+    fixture: {files: fixture}
+scorers:
+  - {name: correct, kind: threshold, at: {step: work}, type: pass, metric: trace.verified, threshold: {gt: 0}}
+  - {name: edit, kind: threshold, at: {step: work}, type: amount, unit: s, metric: trace.first_verified_s, threshold: {lt: 300}}
+  - {name: resets, kind: threshold, at: {step: work}, type: amount, unit: count, metric: trace.compactions, threshold: {gt: 1}}
+  - {name: compact-time, kind: threshold, at: {step: work}, type: amount, unit: s, metric: trace.compaction_s, threshold: {lt: 60}}
+  - {name: retained, kind: threshold, at: {step: work}, type: amount, unit: tokens, metric: trace.context_after, threshold: {lt: 20000}}

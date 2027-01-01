@@ -568,3 +568,13 @@ func TestDoctorPiSignInBranches(t *testing.T) {
 		})
 	}
 }
+
+func TestQuaverReadinessUsesConfiguredPi(t *testing.T) {
+	m := healthyMachine()
+	m.remove("pi")
+	d := NewDoctor(m.options())
+	checks, known := d.CheckAgentTool(context.Background(), "quaver")
+	if !known || len(checks) == 0 || checks[0].ID != "quaver" || d.SpawnCheck(context.Background(), "quaver") == nil {
+		t.Fatalf("missing runtime ignored: %v", checks)
+	}
+}

@@ -1675,7 +1675,7 @@ func adapterTierLaunchArgs(ac config.AdapterConfig) map[string][]string {
 // can never disagree about which agent names are valid.
 func buildValidateOptions(cfg *config.Config) swarm.ValidateOptions {
 	opts := swarm.ValidateOptions{
-		RegisteredAdapters: []string{"claude-code", "chimera", "codex", "antigravity", "pi"},
+		RegisteredAdapters: []string{"claude-code", "chimera", "codex", "antigravity", "pi", "quaver"},
 	}
 	if cfg == nil {
 		return opts

@@ -367,7 +367,7 @@ func (d *Doctor) Check(ctx context.Context, cfg DoctorConfig, online bool) Docto
 	}()
 	wg.Wait()
 
-	defaultAgent := cfg.DefaultAgent
+	defaultAgent := runtimeTool(cfg.DefaultAgent)
 	if defaultAgent == "" {
 		defaultAgent = "claude-code"
 	}
@@ -381,7 +381,7 @@ func (d *Doctor) Check(ctx context.Context, cfg DoctorConfig, online bool) Docto
 		}
 	}
 	for id, by := range cfg.RequiredBy {
-		required[id] = by
+		required[runtimeTool(id)] = by
 	}
 	report := DoctorReport{Online: online, CheckedAt: d.opts.Now()}
 	for _, group := range groups {
@@ -395,11 +395,22 @@ func (d *Doctor) Check(ctx context.Context, cfg DoctorConfig, online bool) Docto
 	return report
 }
 
+// Quaver shares the Pi executable, credentials and version cache.
+func runtimeTool(id string) string {
+	if id == quaverAgentKind+".auth" {
+		return piAgentKind + ".auth"
+	}
+	if id == quaverAgentKind {
+		return piAgentKind
+	}
+	return id
+}
+
 // CheckTool runs only the installed-and-runnable check of one tool, by
 // check ID (such as claude-code), as a spawn does.
 func (d *Doctor) CheckTool(ctx context.Context, id string) (DoctorCheck, bool) {
 	for _, tool := range doctorTools() {
-		if tool.id == id {
+		if tool.id == runtimeTool(id) {
 			_, c := d.checkInstalled(ctx, tool)
 			return c, true
 		}
@@ -414,8 +425,12 @@ func (d *Doctor) CheckTool(ctx context.Context, id string) (DoctorCheck, bool) {
 // each variant's tool (LEG-925).
 func (d *Doctor) CheckAgentTool(ctx context.Context, id string) ([]DoctorCheck, bool) {
 	for _, tool := range doctorTools() {
-		if tool.id == id {
-			return d.checkTool(ctx, tool, false), true
+		if tool.id == runtimeTool(id) {
+			checks := d.checkTool(ctx, tool, false)
+			for i := range checks {
+				checks[i].ID = id + strings.TrimPrefix(checks[i].ID, tool.id)
+			}
+			return checks, true
 		}
 	}
 	return nil, false
@@ -475,6 +490,7 @@ func (e *AgentToolUnavailableError) Error() string {
 // lets the spawn go on and keeps running, so the next spawn knows. A tool
 // the doctor does not know is let through.
 func (d *Doctor) SpawnCheck(ctx context.Context, tool string) error {
+	tool = runtimeTool(tool)
 	var known doctorTool
 	for _, t := range doctorTools() {
 		if t.id == tool {
@@ -517,7 +533,7 @@ func (d *Doctor) SpawnCheck(ctx context.Context, tool string) error {
 func (d *Doctor) ToolVersion(_ context.Context, tool string) string {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	last, ok := d.installed[tool]
+	last, ok := d.installed[runtimeTool(tool)]
 	if !ok || last.check.Result != DoctorOK {
 		return ""
 	}

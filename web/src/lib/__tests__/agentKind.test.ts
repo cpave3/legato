@@ -3,7 +3,7 @@ import { accountLabel, agentKindMark, agentKindTone, canBeNative, knownAgentTool
 
 describe("agent kinds and the native panel", () => {
   it("knows which agent tools Legato can drive through a native endpoint", () => {
-    for (const kind of ["chimera", "claude-code", "codex", "antigravity", "pi"]) expect(canBeNative(kind)).toBe(true)
+    for (const kind of ["chimera", "claude-code", "codex", "antigravity", "pi", "quaver"]) expect(canBeNative(kind)).toBe(true)
     for (const kind of ["shell", "aider", "", undefined]) expect(canBeNative(kind)).toBe(false)
   })
 
@@ -12,6 +12,7 @@ describe("agent kinds and the native panel", () => {
     expect(nativeToolName("claude-code")).toBe("Claude Code")
     expect(nativeToolName("antigravity")).toBe("Antigravity")
     expect(nativeToolName("pi")).toBe("Pi")
+    expect(nativeToolName("quaver")).toBe("Quaver")
     // The panel was Chimera's first: a session that says nothing is one.
     expect(nativeToolName(undefined)).toBe("Chimera")
     // An adapter this build does not know keeps its own name.
@@ -19,7 +20,7 @@ describe("agent kinds and the native panel", () => {
   })
 
   it("gives each agent tool a distinct semantic lw-* tone apart from shell", () => {
-    const tools = ["claude-code", "chimera", "codex", "antigravity", "pi"]
+    const tools = ["claude-code", "chimera", "codex", "antigravity", "pi", "quaver"]
     const shellTone = agentKindTone("shell")
     const tones = tools.map((kind) => agentKindTone(kind))
     expect(new Set(tones).size).toBe(tools.length)
@@ -58,6 +59,6 @@ describe("agent tool marks", () => {
   })
 
   it("lists the agent tools it knows, without the shell", () => {
-    expect(knownAgentTools()).toEqual(["claude-code", "codex", "antigravity", "chimera", "pi"])
+    expect(knownAgentTools()).toEqual(["claude-code", "codex", "antigravity", "chimera", "pi", "quaver"])
   })
 })
