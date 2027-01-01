@@ -27,19 +27,23 @@ import (
 func intPtr(value int) *int { return &value }
 
 type mockBoardService struct {
-	columns          []service.Column
-	cards            map[string][]service.Card
-	workspaceCards   map[string][]service.Card
-	workspaces       []service.Workspace
-	cardDetail       *service.CardDetail
-	cardErr          error
-	searchResults    []service.Card
-	createdCard      *service.Card
-	createdWorkspace *int
-	archiveCount     int
-	archivedCards    []service.Card
-	listColumnsCalls int
-	listCardsCalls   int
+	columns               []service.Column
+	cards                 map[string][]service.Card
+	workspaceCards        map[string][]service.Card
+	workspaces            []service.Workspace
+	cardDetail            *service.CardDetail
+	cardErr               error
+	searchResults         []service.Card
+	createdCard           *service.Card
+	createdWorkspace      *int
+	createdWorkspaceInput service.CreateWorkspaceInput
+	workspaceResult       service.Workspace
+	createWorkspaceExists bool
+	createWorkspaceErr    error
+	archiveCount          int
+	archivedCards         []service.Card
+	listColumnsCalls      int
+	listCardsCalls        int
 
 	// call-tracking fields for patch verification
 	updatedTitle           string
@@ -127,6 +131,16 @@ func (m *mockBoardService) UpdateTaskWorkspace(_ context.Context, _ string, ws *
 }
 func (m *mockBoardService) ListWorkspaces(_ context.Context) ([]service.Workspace, error) {
 	return m.workspaces, nil
+}
+func (m *mockBoardService) CreateWorkspace(_ context.Context, input service.CreateWorkspaceInput) (service.Workspace, bool, error) {
+	m.createdWorkspaceInput = input
+	if m.createWorkspaceErr != nil {
+		return service.Workspace{}, false, m.createWorkspaceErr
+	}
+	if m.createWorkspaceExists {
+		return m.workspaceResult, true, nil
+	}
+	return m.workspaceResult, false, nil
 }
 func (m *mockBoardService) ArchiveDoneCards(_ context.Context) (int, error) {
 	return m.archiveCount, nil

@@ -71,6 +71,38 @@ export async function createTask(
   return res.json() as Promise<{ id: string }>
 }
 
+export interface CreatedWorkspace {
+  id: number
+  name: string
+  color: string
+}
+
+// Creating a workspace: either a new one, or the one that already has
+// the name (the server returns 409 with its `existing` workspace).
+export type CreateWorkspaceResult =
+  | { outcome: "created"; workspace: CreatedWorkspace }
+  | { outcome: "already_exists"; workspace: CreatedWorkspace }
+
+export async function createWorkspace(
+  baseUrl: string,
+  body: { name: string; color?: string },
+): Promise<CreateWorkspaceResult> {
+  const res = await apiFetch(baseUrl, "/api/workspaces", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+  if (res.status === 409) {
+    const body = await jsonOrNull(res)
+    if (body && typeof body === "object" && "existing" in body && body.existing) {
+      return { outcome: "already_exists", workspace: body.existing as CreatedWorkspace }
+    }
+    throw new Error("A workspace with that name already exists.")
+  }
+  if (!res.ok) throw await serverError(res, `createWorkspace failed: ${res.status}`)
+  return { outcome: "created", workspace: (await res.json()) as CreatedWorkspace }
+}
+
 export type WorkflowTriggerRequest = { id:string; workflow_name:string; status:string; definition_json?:string; missing_inputs_json:string; error?:string }
 export type PatchTaskResult = { status:string; triggers?:WorkflowTriggerRequest[] }
 

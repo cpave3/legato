@@ -180,6 +180,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `POST` | `/api/board/sync` | change | Sync the board with its ticket providers |  |
 | `POST` | `/api/board/archive-done` | risky | Archive every done task |  |
 | `GET` | `/api/workspaces` | read | List the workspaces |  |
+| `POST` | `/api/workspaces` | change | Create a workspace |  |
 | `GET` | `/api/remote/search` | read | Search remote tickets |  |
 | `POST` | `/api/remote/import` | change | Import a remote ticket |  |
 | `GET` | `/api/repo/detect` | read | Detect the current repository |  |

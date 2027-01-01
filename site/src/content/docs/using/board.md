@@ -178,6 +178,10 @@ default_import_workspace: backend
 
 Press `w` to show one workspace, the tasks with no workspace, or all of them. The web UI has the same choice in the board's header. Press `v` to put the selected task in another workspace.
 
+## Creating a workspace from the board
+
+In the web UI, **+ New workspace** in the board's workspace picker creates a workspace without visiting Settings. A name is enough — spaces are fine, and a colour is optional (a default is used when none is picked). On success the board switches to the new workspace at once, and it is straight away offered when creating or moving a card. A name that already exists, ignoring case, offers the existing workspace instead of creating a duplicate; its colour and tasks are left as they are. Creating a workspace does not move any existing card or change the configured defaults. Workspaces made this way persist across restarts. Settings still defines workspaces in configuration, including a workspace's `path` and the default workspaces.
+
 ## Finding tasks
 
 In the TUI, press `/` to search tasks by title or ID and pick a result to jump to its card. In the web UI, press `f` to search every task, archived ones too (`/` opens the global command palette), and **Filter cards** narrows the board as you type.

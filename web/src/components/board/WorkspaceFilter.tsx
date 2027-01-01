@@ -5,12 +5,14 @@ interface WorkspaceFilterProps {
   workspaces: Workspace[]
   active: string // "all", "unassigned", or workspace id
   onChange: (value: string) => void
+  // When given, a New workspace action opens the creation dialog.
+  onNewWorkspace?: () => void
   className?: string
 }
 
 // Which workspace the board shows, as a row of buttons with the one shown
 // pressed. A long list scrolls sideways rather than pushing the header apart.
-export function WorkspaceFilter({ workspaces, active, onChange, className }: WorkspaceFilterProps) {
+export function WorkspaceFilter({ workspaces, active, onChange, onNewWorkspace, className }: WorkspaceFilterProps) {
   const options = [
     { value: "all", label: "All" },
     { value: "unassigned", label: "Unassigned" },
@@ -35,6 +37,16 @@ export function WorkspaceFilter({ workspaces, active, onChange, className }: Wor
           </button>
         )
       })}
+      {onNewWorkspace && (
+        <button
+          type="button"
+          aria-label="New workspace"
+          onClick={onNewWorkspace}
+          className="h-[26px] shrink-0 whitespace-nowrap rounded px-2.5 text-xs font-medium text-lw-text-2 hover:text-lw-text"
+        >
+          + New workspace
+        </button>
+      )}
     </div>
   )
 }

@@ -103,7 +103,7 @@ func (m *mcpTools) reeveTools() []mcpserver.Tool {
 	tools := []mcpserver.Tool{m.reeveDocs(), m.reeveStatus(), m.reeveLogs(), m.reeveAPI(), m.reeveSettings(), m.watchAgent(), m.unwatchAgent(), m.listWatches()}
 	tools = append(tools, m.workTools()...)
 	if m.opts.Reeve.ChangeSets != nil {
-		tools = append(tools, m.proposeChanges(), m.restartLegato(), m.proposeConfigEdit(), m.draftWorkflow())
+		tools = append(tools, m.proposeChanges(), m.restartLegato(), m.proposeConfigEdit(), m.draftWorkflow(), m.createWorkspace())
 	}
 	if m.opts.Reeve.Secrets != nil {
 		tools = append(tools, m.requestSecret())

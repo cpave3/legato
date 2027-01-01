@@ -17,6 +17,7 @@ interface HeaderProps {
   workspaces: Workspace[]
   workspace: string
   onWorkspace: (workspace: string) => void
+  onNewWorkspace?: () => void
   onOpen: (overlay: Overlay) => void
 }
 
@@ -91,7 +92,7 @@ function MoreActions({ onOpen }: { onOpen: (overlay: Overlay) => void }) {
 
 // The head of the board on a phone: its filters behind a button, Import
 // and the keyboard reference under More actions.
-export function MobileBoardHeader({ count, query, onQuery, workspaces, workspace, onWorkspace, onOpen }: HeaderProps) {
+export function MobileBoardHeader({ count, query, onQuery, workspaces, workspace, onWorkspace, onNewWorkspace, onOpen }: HeaderProps) {
   const [filterOpen, setFilterOpen] = useState(false)
   return (
     <div data-testid="board-header-mobile" className="md:hidden">
@@ -115,7 +116,7 @@ export function MobileBoardHeader({ count, query, onQuery, workspaces, workspace
         tabs={filterOpen ? (
           <div className="flex flex-col gap-2 pb-3">
             <CardFilter className="h-11 w-full" autoFocus value={query} onChange={onQuery} />
-            <WorkspaceFilter workspaces={workspaces} active={workspace} onChange={onWorkspace} />
+            <WorkspaceFilter workspaces={workspaces} active={workspace} onChange={onWorkspace} onNewWorkspace={onNewWorkspace} />
           </div>
         ) : undefined}
       />
@@ -123,7 +124,7 @@ export function MobileBoardHeader({ count, query, onQuery, workspaces, workspace
   )
 }
 
-export function BoardHeader({ count, query, onQuery, workspaces, workspace, onWorkspace, onOpen, syncing, onSync }: HeaderProps & {
+export function BoardHeader({ count, query, onQuery, workspaces, workspace, onWorkspace, onNewWorkspace, onOpen, syncing, onSync }: HeaderProps & {
   syncing: boolean
   onSync: () => Promise<void>
 }) {
@@ -133,7 +134,7 @@ export function BoardHeader({ count, query, onQuery, workspaces, workspace, onWo
         title="Board"
         count={count}
         actions={<>
-          <WorkspaceFilter className="max-w-[40vw]" workspaces={workspaces} active={workspace} onChange={onWorkspace} />
+          <WorkspaceFilter className="max-w-[40vw]" workspaces={workspaces} active={workspace} onChange={onWorkspace} onNewWorkspace={onNewWorkspace} />
           <CardFilter className="w-[220px]" value={query} onChange={onQuery} />
           <Button variant="ghost" size="icon-sm" aria-label="Sync providers" title="Sync providers" onClick={() => void onSync()} disabled={syncing} aria-busy={syncing}>
             <RefreshCw size={16} aria-hidden="true" className={cn(syncing && "animate-spin motion-reduce:animate-none")} />

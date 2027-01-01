@@ -647,6 +647,61 @@ func (b *boardService) UpdateTaskWorkspace(ctx context.Context, id string, works
 	return nil
 }
 
+// CreateWorkspace creates a workspace by name and optional colour, or
+// reports the one that already has the name. Names match ignoring case
+// (and surrounding whitespace), so a name seeded from config is a
+// duplicate too, and a duplicate is returned as stored: its colour, path
+// and tasks are never overwritten. The second result is whether the
+// workspace already existed. A new workspace goes after the last one.
+func (b *boardService) CreateWorkspace(ctx context.Context, input CreateWorkspaceInput) (Workspace, bool, error) {
+	name, err := ValidateWorkspaceName(input.Name)
+	if err != nil {
+		return Workspace{}, false, err
+	}
+	color, err := NormalizeWorkspaceColor(input.Color)
+	if err != nil {
+		return Workspace{}, false, err
+	}
+	existing, err := b.store.ListWorkspaces(ctx)
+	if err != nil {
+		return Workspace{}, false, err
+	}
+	if found, ok := FindWorkspaceByName(storeWorkspacesToService(existing), name); ok {
+		return found, true, nil
+	}
+	sortOrder := 0
+	for _, workspace := range existing {
+		if workspace.SortOrder+1 > sortOrder {
+			sortOrder = workspace.SortOrder + 1
+		}
+	}
+	id, err := b.store.CreateWorkspace(ctx, store.Workspace{Name: name, Color: &color, SortOrder: sortOrder})
+	if err != nil {
+		// A name taken between the check and the insert: report the
+		// existing one instead of failing the creation.
+		if stored, listErr := b.store.ListWorkspaces(ctx); listErr == nil {
+			if found, ok := FindWorkspaceByName(storeWorkspacesToService(stored), name); ok {
+				return found, true, nil
+			}
+		}
+		return Workspace{}, false, err
+	}
+	return Workspace{ID: id, Name: name, Color: color}, false, nil
+}
+
+// storeWorkspacesToService converts stored workspaces to the service's
+// shape, for a duplicate lookup.
+func storeWorkspacesToService(stored []store.Workspace) []Workspace {
+	result := make([]Workspace, len(stored))
+	for i, w := range stored {
+		result[i] = Workspace{ID: w.ID, Name: w.Name}
+		if w.Color != nil {
+			result[i].Color = *w.Color
+		}
+	}
+	return result
+}
+
 func (b *boardService) ListWorkspaces(ctx context.Context) ([]Workspace, error) {
 	ws, err := b.store.ListWorkspaces(ctx)
 	if err != nil {

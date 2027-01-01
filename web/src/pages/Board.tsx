@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react"
 import { useServer } from "../hooks/useServer"
 import { useBoard } from "../hooks/useBoard"
-import { fetchCard } from "../lib/board"
+import { createWorkspace, fetchCard, type CreatedWorkspace } from "../lib/board"
 import type { BoardCard, BoardColumn, BoardWorker, CardDetail, Workspace } from "../lib/board-types"
 import { BoardGrid } from "../components/board/BoardGrid"
 import { BoardHeader, MobileBoardHeader } from "../components/board/BoardHeader"
 import { BoardOverlays } from "../components/board/BoardOverlays"
+import { CreateWorkspaceModal } from "../components/board/CreateWorkspaceModal"
 import { noOverlay, type Overlay } from "../components/board/boardOverlay"
 import { CardMenus } from "../components/board/CardMenus"
 import { MobileBoardList } from "../components/board/MobileBoardList"
@@ -166,6 +167,7 @@ function SelectedCardAgent({ card, read }: { card: BoardCard; read: CardDetail |
 export function BoardPage() {
   const { baseUrl } = useServer()
   const [workspaceFilter, setWorkspaceFilter] = useState<string>("all")
+  const [creatingWorkspace, setCreatingWorkspace] = useState(false)
   const { columns: serverColumns, workspaces, workers = noWorkers, loading, error, refresh } = useBoard(workspaceFilter)
   // Away tasks leave their columns for the Away lane at the board's end,
   // which is there once a worker is paired.
@@ -256,8 +258,18 @@ export function BoardPage() {
     goTo({ col: 0, row: 0 })
   }
 
+  // A workspace just created (or an existing one chosen after a
+  // duplicate) is shown at once: switching the filter fetches its
+  // empty board and the workspaces list that holds it, so the create
+  // and move controls offer it without a reload.
+  const handleWorkspaceCreated = (workspace: CreatedWorkspace) => {
+    setCreatingWorkspace(false)
+    setWorkspaceFilter(String(workspace.id))
+    goTo({ col: 0, row: 0 })
+  }
+
   const showWorkspace = workspaceFilter === "all"
-  const header = { count: shownCards.length, query, onQuery: handleQuery, workspaces, workspace: workspaceFilter, onWorkspace: handleWorkspace, onOpen: setOverlay }
+  const header = { count: shownCards.length, query, onQuery: handleQuery, workspaces, workspace: workspaceFilter, onWorkspace: handleWorkspace, onNewWorkspace: () => setCreatingWorkspace(true), onOpen: setOverlay }
 
   return (
     <div
@@ -361,6 +373,13 @@ export function BoardPage() {
         detail={detail}
         follow={cursor.follow}
         onFound={handleFound}
+      />
+
+      <CreateWorkspaceModal
+        open={creatingWorkspace}
+        onClose={() => setCreatingWorkspace(false)}
+        onCreate={(input) => createWorkspace(baseUrl, input)}
+        onCreated={handleWorkspaceCreated}
       />
 
       {detail.card && (

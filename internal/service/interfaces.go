@@ -289,6 +289,9 @@ type BoardService interface {
 	UpdateTaskTitle(ctx context.Context, id, title string) error
 	UpdateTaskWorkspace(ctx context.Context, id string, workspaceID *int) error
 	ListWorkspaces(ctx context.Context) ([]Workspace, error)
+	// CreateWorkspace creates a workspace, or returns the one that
+	// already has the name (alreadyExists true, as stored).
+	CreateWorkspace(ctx context.Context, input CreateWorkspaceInput) (Workspace, bool, error)
 	ArchiveDoneCards(ctx context.Context) (int, error)
 	ArchiveTask(ctx context.Context, id string) error
 	ListArchivedTasks(ctx context.Context) ([]Card, error)
