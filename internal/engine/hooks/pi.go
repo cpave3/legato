@@ -1,7 +1,10 @@
 package hooks
 
 import (
+	"context"
+	"fmt"
 	"log"
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -56,6 +59,24 @@ func (a *PiAdapter) Name() string {
 		return "quaver"
 	}
 	return "pi"
+}
+
+// SupportsEvalSession advertises settled-turn controls through the native bridge.
+func (a *PiAdapter) SupportsEvalSession() bool { return true }
+
+func (a *PiAdapter) ValidateLaunch(context.Context, string, []string) error {
+	if !a.quaver {
+		return nil
+	}
+	for _, dir := range []string{a.modDir, a.quaverDir} {
+		if dir == "" {
+			return fmt.Errorf("Quaver requires both bundled Pi extensions")
+		}
+		if info, err := os.Stat(filepath.Join(dir, "index.ts")); err != nil || !info.Mode().IsRegular() {
+			return fmt.Errorf("Quaver extension unavailable in %s", dir)
+		}
+	}
+	return nil
 }
 
 // Command is the pi executable the adapter launches.

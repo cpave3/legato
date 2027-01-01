@@ -11,9 +11,10 @@ import (
 // Legato has adapters for, and this process's doctor.
 func evalAvailabilityFor(cfg *config.Config, db *store.Store) *service.EvalAvailability {
 	return service.NewEvalAvailability(service.EvalAvailabilityOptions{
-		Config: evalVariantConfig(cfg, db),
-		Tools:  evalAgentTools,
-		Doctor: processDoctor(cfg),
+		Config:         evalVariantConfig(cfg, db),
+		Tools:          evalAgentTools,
+		SessionCapable: func(name string) bool { return service.SupportsEvalSession(bareAdapters()[name]) },
+		Doctor:         processDoctor(cfg),
 	})
 }
 

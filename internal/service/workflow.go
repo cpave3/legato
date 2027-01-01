@@ -797,6 +797,11 @@ func (s *WorkflowService) Complete(ctx context.Context, runID, stepID, attemptID
 		return nil, store.ErrWorkflowStateConflict
 	}
 	attempt := &view.Attempts[index]
+	if _, controlled, err := s.store.EvalSession(ctx, attempt.ID); err != nil {
+		return nil, err
+	} else if controlled {
+		return nil, errors.New("only the settled trial can complete this step")
+	}
 	outputs, err := s.collectOutputs(ctx, at, *attempt, values, artifacts)
 	if err != nil {
 		return nil, err

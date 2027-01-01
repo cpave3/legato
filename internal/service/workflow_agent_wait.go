@@ -177,6 +177,11 @@ func (s *WorkflowService) checkAgentWait(ctx context.Context, step store.Workflo
 	if err != nil || attempt == nil {
 		return err
 	}
+	if report, controlled, err := s.store.EvalSession(ctx, attempt.ID); err != nil {
+		return err
+	} else if controlled && report != nil {
+		return s.resolveAgentWait(ctx, step, *attempt, workflowengine.SignalComplete)
+	}
 	// A skill its agent's turn still holds back: no signal counts yet.
 	unsent, err := s.store.UnsentWorkflowSkill(ctx, attempt.ID)
 	if err != nil {

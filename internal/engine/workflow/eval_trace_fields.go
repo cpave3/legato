@@ -22,6 +22,17 @@ type TraceField struct {
 const TraceToolCallsByName = "trace.tool_calls.by_name."
 
 var traceFields = []TraceField{
+	{Path: "trace.compactions", Unit: "count", Metric: true},
+	{Path: "trace.compaction_s", Unit: "s", Metric: true},
+	{Path: "trace.reopens", Unit: "count", Metric: true},
+	{Path: "trace.first_verified_s", Unit: "s", Metric: true},
+	{Path: "trace.verified", Unit: "count", Metric: true},
+	{Path: "trace.requested_window", Unit: "tokens", Metric: true},
+	{Path: "trace.observed_window", Unit: "tokens", Metric: true},
+	{Path: "trace.context_before", Unit: "tokens", Metric: true},
+	{Path: "trace.context_after", Unit: "tokens", Metric: true},
+	{Path: "trace.next_input", Unit: "tokens", Metric: true},
+
 	{Path: "trace.wall_s", Unit: "s", Metric: true},
 	{Path: "trace.working_s", Unit: "s", Metric: true},
 	{Path: "trace.waiting_s", Unit: "s", Metric: true},

@@ -26,12 +26,12 @@ type agentSpawn struct {
 	rawModel      string        // caller's trimmed model before adapter normalization
 	modelProvider string        // optional provider override resolved by the adapter (Codex)
 	account       *store.AgentAccountIdentity
-	profile     string
-	slot        string
-	named       bool
-	reeve       bool
-	executionID string
-	sessionName string
+	profile       string
+	slot          string
+	named         bool
+	reeve         bool
+	executionID   string
+	sessionName   string
 	// agentKey names the agent's own folder of prompt files, one per slot.
 	agentKey string
 	// nativeResume is a resumed Claude Code or Codex conversation, which
@@ -319,6 +319,14 @@ func (s *agentSpawn) checkAllowed() error {
 var ErrTrialNeedsSandbox = errors.New("a trial's agent runs only in Legato's sandbox, which is off here (agents.sandbox.enabled)")
 
 func (s *agentSpawn) checkTrial() error {
+	if plan := s.opt.EvalSession; plan != nil {
+		if s.opt.EvalMark != store.ExecutionEvalTrial || !SupportsEvalSession(s.adapter) {
+			return fmt.Errorf("adapter does not support controlled pure trials")
+		}
+		if err := plan.Validate(); err != nil {
+			return err
+		}
+	}
 	a, opt := s.a, s.opt
 	switch {
 	case opt.EvalMark != store.ExecutionEvalShadow && opt.EvalMark != store.ExecutionEvalTrial:
@@ -655,6 +663,20 @@ func (s *agentSpawn) markExecution(ctx context.Context) error {
 	if s.opt.EvalMark != "" {
 		if err := s.a.store.SetExecutionEvalMark(ctx, s.executionID, s.opt.EvalMark); err != nil {
 			return fmt.Errorf("marking the execution a trial's: %w", err)
+		}
+	}
+	if p := s.opt.EvalSession; p != nil {
+		if len(p.Verify) > 0 {
+			already, err := verifyFixture(s.workDir, p.Verify)
+			if err != nil {
+				return err
+			}
+			if already {
+				return errors.New("trial fixture already passes verification")
+			}
+		}
+		if err := s.a.store.BeginEvalSession(ctx, s.executionID, *p); err != nil {
+			return err
 		}
 	}
 	if s.opt.ReadOnlyCheckout || s.opt.Blind || s.opt.EvalMark == store.ExecutionEvalShadow {

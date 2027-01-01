@@ -62,8 +62,18 @@ func TestSpawnAgentResumesNativeConversationWithoutFreshKickoff(t *testing.T) {
 				pi.SetModDir("/mods/legato")
 				adapter, want, storageKey = pi, "legato agent pi --extension /mods/legato/index.ts -- pi --mode rpc", "PI_CODING_AGENT_DIR"
 				if kind == "quaver" {
-					adapter = pi.Quaver("/mods/quaver")
-					want += " -e /mods/quaver/index.ts"
+					root := t.TempDir()
+					common, err := hooks.InstallPiMod(root)
+					if err != nil {
+						t.Fatal(err)
+					}
+					ext, err := hooks.InstallQuaverMod(root)
+					if err != nil {
+						t.Fatal(err)
+					}
+					pi.SetModDir(common)
+					adapter = pi.Quaver(ext)
+					want = "legato agent pi --extension " + common + "/index.ts -- pi --mode rpc -e " + ext + "/index.ts"
 				}
 			}
 			if kind == "antigravity" {

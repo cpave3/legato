@@ -3,7 +3,7 @@
 // that is not known says why in words and never shows a 0.
 import { useContext, useId, type ReactNode } from "react"
 import { RunTraceContext } from "../../hooks/useRunTrace"
-import { costText, countText, coverageText, durationText, type AttemptTrace, type Signal, type TraceToolCalls, type TraceTokens } from "../../lib/evalTrace"
+import { costText, countText, coverageText, durationText, type AttemptTrace, type SessionTrace, type Signal, type TraceToolCalls, type TraceTokens } from "../../lib/evalTrace"
 
 // SignalValue is a signal's value, and under it what its coverage means
 // when it is not all captured.
@@ -50,6 +50,20 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   return <><dt className="text-lw-text-2">{label}</dt><dd className="min-w-0">{children}</dd></>
 }
 
+function SessionRows({ session }: { session: SessionTrace }) {
+  const size = (value: SessionTrace["compactions"][number]["before"]) =>
+    value ? `${value.tokens} ${value.source}` : "unavailable"
+  return <>
+    <Row label="Context window">{session.requested_window ?? "Default"} requested · {session.observed_window} observed · {session.capacity} capacity · {session.reserve} reserved</Row>
+    <Row label="Session">{session.turns} turns · {session.reopens} reopens · {session.compactions.length} compactions</Row>
+    {session.compactions.map((c, i) =>
+      <Row key={i} label={`Compaction ${i + 1}`}>{c.duration_ms} ms · {size(c.before)} → {size(c.after)} tokens · next input {size(c.next_input)}</Row>)}
+    {session.verified !== null && <Row label="Verification">
+      {session.verified ? "Passed" : "Failed"} · {session.first_verified_ms === null ? "no verified edit" : `first verified edit at ${session.first_verified_ms} ms`}
+    </Row>}
+  </>
+}
+
 function AttemptBlock({ attempt }: { attempt: AttemptTrace }) {
   const id = useId()
   // A step that ran no agent has its wall time and nothing else.
@@ -59,6 +73,7 @@ function AttemptBlock({ attempt }: { attempt: AttemptTrace }) {
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
       <Row label="Wall"><SignalValue signal={attempt.wall_ms} show={durationText} /></Row>
       {!noAgent && <>
+        {attempt.session && <SessionRows session={attempt.session} />}
         <Row label="Working"><SignalValue signal={attempt.working_ms} show={durationText} /></Row>
         <Row label="Waiting"><SignalValue signal={attempt.waiting_ms} show={durationText} /></Row>
         <Row label="Error"><SignalValue signal={attempt.error_ms} show={durationText} /></Row>

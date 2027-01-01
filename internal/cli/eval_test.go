@@ -8,6 +8,7 @@ import (
 
 	"github.com/cpave3/legato/internal/cli"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/leaf/evalsession"
 	"github.com/cpave3/legato/internal/service"
 )
 
@@ -81,7 +82,7 @@ func TestEvalTraceTextSaysWhatIsNotKnownNeverZero(t *testing.T) {
 	trace := &service.RunTrace{RunID: "run-1", Workflow: "health", Steps: []service.StepTrace{{
 		Path: "check", Status: "succeeded",
 		Retries: service.Signal[int64]{Value: new(int64), Coverage: service.Coverage{State: service.CoverageCaptured}},
-		Attempts: []service.AttemptTrace{{ID: "a1", Number: 1, Status: "succeeded", ExecutionID: "ex-1", TraceSums: service.TraceSums{
+		Attempts: []service.AttemptTrace{{ID: "a1", Number: 1, Status: "succeeded", ExecutionID: "ex-1", Session: &evalsession.Report{Observed: 32768, Compactions: []evalsession.Compaction{{DurationMS: 5}}}, TraceSums: service.TraceSums{
 			WallMS:    service.Signal[int64]{Value: &wall, Coverage: service.Coverage{State: service.CoverageCaptured}},
 			Tokens:    service.Signal[service.TraceTokens]{Coverage: notCaptured},
 			ToolCalls: service.Signal[service.TraceToolCalls]{Value: &service.TraceToolCalls{Total: calls, ByName: map[string]int64{"read": 2, "legato/report_stage": 1}}, Coverage: service.Coverage{State: service.CoverageCaptured}},
@@ -89,7 +90,7 @@ func TestEvalTraceTextSaysWhatIsNotKnownNeverZero(t *testing.T) {
 		}}},
 	}}}
 	text := cli.EvalTraceText(trace)
-	for _, want := range []string{"health", "check", "attempt 1", "ex-1", "wall 12.5s", "tokens not captured (no_usage_source)", "tool calls 3", "legato/report_stage 1", "stalls 0 partial (card_level)"} {
+	for _, want := range []string{"health", "check", "attempt 1", "ex-1", "observed 32768", "5ms  unavailable -> unavailable", "wall 12.5s", "tokens not captured (no_usage_source)", "tool calls 3", "legato/report_stage 1", "stalls 0 partial (card_level)"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("text lacks %q:\n%s", want, text)
 		}

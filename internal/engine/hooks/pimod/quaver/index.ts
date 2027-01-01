@@ -62,15 +62,22 @@ function prefix(branch: SessionEntry[], until: string): AgentMessage[] {
 // Pi catches exceptions from extensions and continues. Explicitly cancel
 // compaction or abort the request instead of falling back to summarization.
 function checked(messages: AgentMessage[], compactThrough: number) {
-  const pending = new Set<string>()
+  const pending = new Map<string, string>()
   for (const m of messages) {
+    if (pending.size && m.role !== "toolResult") throw new Error("message interrupts a tool batch")
     if (m.role === "assistant") {
-      for (const b of m.content) if (b.type === "toolCall") pending.add(b.id)
-    } else if (m.role === "toolResult" && !pending.delete(m.toolCallId)) {
-      throw new Error("unpaired tool result " + m.toolCallId)
+      for (const b of m.content) {
+        if (b.type !== "toolCall") continue
+        if (!b.id || pending.has(b.id)) throw new Error("missing or duplicate tool ID")
+        pending.set(b.id, b.name)
+      }
+    } else if (m.role === "toolResult") {
+      if (!pending.has(m.toolCallId) || pending.get(m.toolCallId) !== m.toolName)
+        throw new Error("unpaired tool result " + m.toolCallId)
+      pending.delete(m.toolCallId)
     }
   }
-  if (pending.size) throw new Error("reconcile unconfirmed calls before retrying: " + [...pending].join(", "))
+  if (pending.size) throw new Error("reconcile unconfirmed calls before retrying: " + [...pending.keys()].join(", "))
   return project(messages, compactThrough)
 }
 
@@ -105,7 +112,7 @@ export default function quaver(pi: ExtensionAPI) {
       const messages = history(branchEntries)
       const size = estimate(checked(messages, messages.length))
       if (size > budget(ctx)) throw new Error("essential history ~" + size + " exceeds input budget " + budget(ctx))
-      return { compaction: { summary: marker, firstKeptEntryId: anchor.id, tokensBefore: preparation.tokensBefore } }
+      return { compaction: { summary: marker, firstKeptEntryId: anchor.id, tokensBefore: preparation.tokensBefore, details: { projectedTokens: size } } }
     } catch (err) {
       ctx.ui.notify("Quaver: " + String(err), "error")
       return { cancel: true }
@@ -116,9 +123,11 @@ export default function quaver(pi: ExtensionAPI) {
     try {
       let boundary = 0
       const head = messages[0]
-      if (head?.role === "compactionSummary" && head.summary === marker) {
+      if (head?.role === "compactionSummary") {
+        if (head.summary !== marker) throw new Error("foreign compaction")
         const branch = ctx.sessionManager.getBranch()
-        const last = branch.findLast((e) => e.type === "compaction")!
+        const last = branch.findLast((e) => e.type === "compaction")
+        if (!last || last.summary !== marker) throw new Error("missing checkpoint")
         messages = [...prefix(branch, last.firstKeptEntryId), ...messages.slice(1)]
         boundary = history(branch.slice(0, branch.indexOf(last))).length
       }

@@ -9,6 +9,12 @@ import (
 	"github.com/cpave3/legato/internal/engine/store"
 )
 
+// SupportsEvalSession requires the adapter to honor the complete contract.
+func SupportsEvalSession(adapter AIToolAdapter) bool {
+	a, ok := adapter.(interface{ SupportsEvalSession() bool })
+	return ok && a.SupportsEvalSession()
+}
+
 // trialSpawnOptions makes an agent a trial run starts a trial's agent
 // (LEG-921, spec LEG-905 § Shadow): a shadow run's is unattended, on a
 // read-only, throwaway checkout, its execution marked shadow; a pure

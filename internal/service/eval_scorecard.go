@@ -72,11 +72,13 @@ type ScorecardScorer struct {
 // with the account and profile when there are any. Several of one (a run
 // whose agents differed) are joined with +. Label is how it is shown.
 type ScorecardVariant struct {
-	Agent   string `json:"agent,omitempty"`
-	Tier    string `json:"tier,omitempty"`
-	Model   string `json:"model,omitempty"`
-	Account string `json:"account,omitempty"`
-	Profile string `json:"profile,omitempty"`
+	RequestedWindow *int   `json:"requested_window,omitempty"`
+	ObservedWindow  int    `json:"observed_window,omitempty"`
+	Agent           string `json:"agent,omitempty"`
+	Tier            string `json:"tier,omitempty"`
+	Model           string `json:"model,omitempty"`
+	Account         string `json:"account,omitempty"`
+	Profile         string `json:"profile,omitempty"`
 	// ReviewPreset is the review preset the run's variant named, which a
 	// review-loop eval's rows are split by (LEG-1095).
 	ReviewPreset string `json:"review_preset,omitempty"`
@@ -458,6 +460,15 @@ func (c *EvalScorecards) readTrace(ctx context.Context, run *scorecardRun) {
 	for i, step := range trace.Steps {
 		totals[i], retries[i] = AttemptTrace{TraceSums: step.Total}, step.Retries
 		for _, attempt := range step.Attempts {
+			if r := attempt.Session; r != nil {
+				run.variant.RequestedWindow = r.Requested
+				run.variant.ObservedWindow = r.Observed
+				label := "default"
+				if r.Requested != nil {
+					label = fmt.Sprint(*r.Requested)
+				}
+				run.variant.Label += fmt.Sprintf(" · window %s requested, %d observed", label, r.Observed)
+			}
 			if attempt.ToolVersion.Known() && !seen[*attempt.ToolVersion.Value] {
 				seen[*attempt.ToolVersion.Value] = true
 				run.versions = append(run.versions, *attempt.ToolVersion.Value)

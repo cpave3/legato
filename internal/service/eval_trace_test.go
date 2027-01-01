@@ -8,6 +8,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/leaf/evalsession"
 	"github.com/cpave3/legato/internal/storetest"
 )
 
@@ -451,4 +452,36 @@ func valueOf(v *int64) any {
 		return nil
 	}
 	return *v
+}
+
+func TestSessionTraceIsScoredOnlyWithAnObservation(t *testing.T) {
+	f := newTraceFixture(t, "waiting_agent")
+	a := f.attempt(0)
+	id := f.execution(t, store.Execution{ID: "observed", WorkflowAttemptID: a.ID}, time.Now(), nil, nil)
+	facts := scoreFacts{trace: f.trace(t)}
+	target := scoreTarget{path: a.Path, attempt: &a}
+	_, missing, _ := facts.traceRoot(target)
+	if missing["trace.compactions"] == "" {
+		t.Fatal("unobserved must be unknown")
+	}
+	n := 131072
+	if err := f.db.BeginEvalSession(t.Context(), id, evalsession.Plan{ContextWindow: &n}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.workflows.Complete(t.Context(), f.run.Run.ID, a.Path, a.ID, nil, nil); err == nil {
+		t.Fatal("premature completion")
+	}
+	elapsed := int64(1500)
+	if err := f.db.RecordVerifiedEdit(t.Context(), id, elapsed); err != nil {
+		t.Fatal(err)
+	}
+	r := evalsession.Report{Requested: &n, Capacity: 524288, Observed: n, Reserve: 8192, Turns: 1, Compactions: []evalsession.Compaction{{DurationMS: 24, Before: &evalsession.Size{Tokens: 13000, Source: "estimate"}}}, FirstVerifiedMS: &elapsed}
+	if err := f.db.EndEvalSession(t.Context(), id, r); err != nil {
+		t.Fatal(err)
+	}
+	facts.trace = f.trace(t)
+	root, missing, _ := facts.traceRoot(target)
+	if root["first_verified_s"] != 1.5 || root["compaction_s"] != 0.024 || missing["trace.context_after"] == "" || root["context_before"] == nil {
+		t.Fatalf("trace: %v unknown: %v", root, missing)
+	}
 }

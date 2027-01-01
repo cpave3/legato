@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cpave3/legato/internal/leaf/evalsession"
 	"github.com/cpave3/legato/internal/service"
 )
 
@@ -34,6 +35,9 @@ func EvalTraceText(trace *service.RunTrace) string {
 			}
 			b.WriteString("\n")
 			writeSums(&b, "    ", a.TraceSums)
+			if r := a.Session; r != nil {
+				writeSession(&b, r)
+			}
 			fmt.Fprintf(&b, "    agent %s  version %s  tier %s  models %s\n", stringText(a.AgentTool), stringText(a.ToolVersion), tierText(a.Tier), signalText(a.Models, func(m []string) string {
 				if len(m) == 0 {
 					return "none"
@@ -126,4 +130,28 @@ func toolCallsText(c service.TraceToolCalls) string {
 		text += ": " + strings.Join(parts, ", ")
 	}
 	return text
+}
+
+func writeSession(b *strings.Builder, r *evalsession.Report) {
+	size := func(s *evalsession.Size) string {
+		if s == nil {
+			return "unavailable"
+		}
+		return fmt.Sprintf("%d %s", s.Tokens, s.Source)
+	}
+	requested := "default"
+	if r.Requested != nil {
+		requested = fmt.Sprint(*r.Requested)
+	}
+	fmt.Fprintf(b, "    window requested %s  observed %d  capacity %d  reserve %d  turns %d  reopens %d  compactions %d\n", requested, r.Observed, r.Capacity, r.Reserve, r.Turns, r.Reopens, len(r.Compactions))
+	for _, c := range r.Compactions {
+		fmt.Fprintf(b, "      %dms  %s -> %s  next input %s\n", c.DurationMS, size(c.Before), size(c.After), size(c.NextInput))
+	}
+	if r.Verified != nil {
+		elapsed := "unavailable"
+		if r.FirstVerifiedMS != nil {
+			elapsed = fmt.Sprintf("%dms", *r.FirstVerifiedMS)
+		}
+		fmt.Fprintf(b, "    verified %t  first verified edit %s\n", *r.Verified, elapsed)
+	}
 }

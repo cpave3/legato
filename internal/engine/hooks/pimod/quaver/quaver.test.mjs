@@ -142,9 +142,35 @@ test("a checkpoint keeps new reads usable and bounds a result across text blocks
 test("an old read containing the decisive failure is still diagnostic evidence", () => {
   const s = session()
   s.add(user("debug"))
-  s.add(call)
+  s.add({ ...call, content: [{ ...call.content[1], name: "read" }] })
   s.add({ ...result("a ".repeat(5000) + "FAIL exact cause\n" + "b ".repeat(5000)), toolName: "read" })
   for (let i = 0; i < 20; i++) s.add(user("continue"))
   assert.ok(s.compact())
   assert.match(s.request()[2].content[0].text, /FAIL exact cause/)
+})
+
+test("a changed checkpoint or interleaved unresolved call blocks the next request", () => {
+  const s = session(32768)
+  s.add(user("intent"))
+  s.add(call)
+  s.add(user("late"))
+  s.add(result("out of order"))
+  assert.equal(s.compact(), false)
+  const t = session()
+  t.add(user("first"))
+  assert.ok(t.compact())
+  t.hooks.context({ messages: [{ role: "compactionSummary", summary: "foreign" }] }, t.ctx)
+  assert.ok(t.errors.includes("aborted"))
+})
+
+test("32K stretch through ten resets with a correction and bounded results", () => {
+  const s = session(32768)
+  s.add(user("goal"))
+  for (let i = 0; i < 10; i++) {
+    s.add(user(i === 6 ? "correction" : "go"))
+    s.add(call)
+    s.add(result("noise".repeat(10000)))
+    assert.ok(s.compact())
+  }
+  assert.deepEqual(s.request().filter((m) => m.content === "correction"), [user("correction")])
 })

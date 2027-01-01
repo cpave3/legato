@@ -16,6 +16,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/ipc"
 	"github.com/cpave3/legato/internal/engine/pibridge"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/leaf/evalsession"
 	"github.com/cpave3/legato/internal/service"
 )
 
@@ -129,7 +130,12 @@ func preparePiRun(ctx context.Context, s *store.Store, opts PiBridgeOptions) (*p
 	}
 	run.command = cmd
 
-	env := append([]string(nil), os.Environ()...)
+	var env []string
+	for _, item := range os.Environ() {
+		if !strings.HasPrefix(item, "LEGATO_PI_EVAL_WINDOW=") {
+			env = append(env, item)
+		}
+	}
 	if opts.LegatoBin != "" {
 		env = append(env, "LEGATO_PI_MCP=1", "LEGATO_BIN="+opts.LegatoBin)
 	}
@@ -151,6 +157,16 @@ func preparePiRun(ctx context.Context, s *store.Store, opts PiBridgeOptions) (*p
 			return nil, err
 		}
 		run.command = append(run.command, "--session-dir", filepath.Join(root, "quaver-sessions"))
+	}
+	if session.Eval != nil {
+		if _, ok := run.host.(evalHost); !ok || opts.ExtensionPath == "" {
+			return nil, errors.New("controlled session requires the Legato extension and eval host")
+		}
+		window := 0
+		if session.Eval.ContextWindow != nil {
+			window = *session.Eval.ContextWindow
+		}
+		run.env = append(run.env, fmt.Sprintf("LEGATO_PI_EVAL_WINDOW=%d", window))
 	}
 	run.session = session
 	run.out = newTranscript(opts.Transcript, "Pi")
@@ -209,6 +225,14 @@ func (r *piRun) bridgeOptions(ctx context.Context, agent ACPAgentProcess) pibrid
 		OnTools: reportToolCalls(ctx, host, kind),
 		OnEvent: r.out.event,
 	}
+	if r.session.Eval != nil {
+		h := host.(evalHost)
+		opts.Eval = r.session.Eval
+		opts.OnEval = func(report evalsession.Report) error { return h.ObserveEval(ctx, &report) }
+		if r.session.Verify {
+			opts.OnToolResult = func() error { return h.ObserveEval(ctx, nil) }
+		}
+	}
 	if uh, ok := host.(chimeraUsageHost); ok {
 		opts.OnUsage = func(u pibridge.UsageReport) {
 			usage := service.ChimeraUsage{
@@ -264,7 +288,7 @@ func (r *piRun) open(ctx context.Context, bridge *pibridge.Bridge, agent ACPAgen
 		} else {
 			r.out.line("Pi error: " + err.Error())
 		}
-		if r.session.AgentKind == "quaver" {
+		if r.session.AgentKind == "quaver" || r.session.Eval != nil {
 			return err
 		}
 		// If Pi already exited (e.g. missing resume session, invalid flag),

@@ -31,7 +31,21 @@ export type TraceSums = {
   plans: Signal<number>
 }
 
+type ContextSize = { tokens: number; source: "estimate" | "provider" } | null
+export type SessionTrace = {
+  requested_window: number | null
+  observed_window: number
+  capacity: number
+  reserve: number
+  turns: number
+  reopens: number
+  verified: boolean | null
+  first_verified_ms: number | null
+  compactions: { duration_ms: number; before: ContextSize; after: ContextSize; next_input: ContextSize }[]
+}
+
 export type AttemptTrace = TraceSums & {
+  session?: SessionTrace | null
   id: string
   number: number
   status: string

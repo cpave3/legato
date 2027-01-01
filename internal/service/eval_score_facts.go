@@ -274,6 +274,52 @@ func (f *scoreFacts) traceRoot(target scoreTarget) (map[string]any, map[string]s
 		}
 		setPath(root, strings.Split(strings.TrimPrefix(path, "trace."), "."), value)
 	}
+	// Session counters and window observations belong to a single
+	// attempt. A run with multiple agents has no single window or edit clock.
+	attempt, _ := f.targetTrace(target)
+	if attempt == nil && len(f.trace.Steps) == 1 && len(f.trace.Steps[0].Attempts) == 1 {
+		attempt = &f.trace.Steps[0].Attempts[0]
+	}
+	for _, name := range []string{"compactions", "compaction_s", "reopens", "first_verified_s", "verified", "requested_window", "observed_window", "context_before", "context_after", "next_input"} {
+		unknown["trace."+name] = "not_captured (session)"
+	}
+	if attempt != nil && attempt.Session != nil {
+		r := attempt.Session
+		put := func(name string, value any) { delete(unknown, "trace."+name); root[name] = value }
+		put("compactions", len(r.Compactions))
+		put("reopens", r.Reopens)
+		put("observed_window", r.Observed)
+		if r.Requested != nil {
+			put("requested_window", *r.Requested)
+		}
+		var ms int64
+		for _, c := range r.Compactions {
+			ms += c.DurationMS
+		}
+		put("compaction_s", float64(ms)/1000)
+		if r.FirstVerifiedMS != nil {
+			put("first_verified_s", float64(*r.FirstVerifiedMS)/1000)
+		}
+		if r.Verified != nil {
+			passed := 0
+			if *r.Verified {
+				passed = 1
+			}
+			put("verified", passed)
+		}
+		if n := len(r.Compactions); n > 0 {
+			last := r.Compactions[n-1]
+			if last.Before != nil {
+				put("context_before", last.Before.Tokens)
+			}
+			if last.After != nil {
+				put("context_after", last.After.Tokens)
+			}
+			if last.NextInput != nil {
+				put("next_input", last.NextInput.Tokens)
+			}
+		}
+	}
 	return root, unknown, partial
 }
 

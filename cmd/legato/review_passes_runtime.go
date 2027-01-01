@@ -43,7 +43,7 @@ func reviewPassesAdvert(cfg *config.Config, db *store.Store) func() *service.Rev
 			}
 			advert.Defaults = defaults
 		}
-		for _, name := range []string{"chimera", "claude-code", "codex", "antigravity", "pi"} {
+		for _, name := range []string{"chimera", "claude-code", "codex", "antigravity", "pi", "quaver"} {
 			adapter := service.ReviewAdapter{Name: name}
 			for tier := range cfg.Adapters[name].Tiers {
 				adapter.Tiers = append(adapter.Tiers, tier)

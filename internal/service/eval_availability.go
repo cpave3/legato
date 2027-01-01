@@ -45,6 +45,8 @@ type EvalAvailabilityOptions struct {
 	// Tools are the agent tools Legato can start (its adapters' names);
 	// nil does not check the tool's name.
 	Tools func() []string
+	// SessionCapable is the registered adapter's settled-turn capability.
+	SessionCapable func(string) bool
 	// Doctor runs a tool's checks; nil checks no tool.
 	Doctor EvalToolDoctor
 	// MaxAge is how long a tool's checks are taken as they are; 0 is
@@ -115,11 +117,14 @@ func (a *EvalAvailability) Variant(ctx context.Context, v workflowengine.Variant
 	if a.opts.Tools != nil && !slices.Contains(a.opts.Tools(), tool) {
 		return skip(EvalSkipNotConfigured, "%q is not an agent tool Legato can start", tool), nil
 	}
+	if v.Session != nil && (a.opts.SessionCapable == nil || !a.opts.SessionCapable(tool)) {
+		return skip(EvalSkipNotConfigured, "%s does not support controlled sessions", tool), nil
+	}
 	if err := cfg.ValidateAccountSelection(tool, account); err != nil {
 		return skip(EvalSkipNotConfigured, "%v", err), nil
 	}
 	if tier != "" {
-		if _, ok := cfg.Adapters[tool].Tiers[tier]; !ok {
+		if _, ok := cfg.RuntimeAdapter(tool).Tiers[tier]; !ok {
 			return skip(EvalSkipUnknownTier, "tier %q is not in adapters.%s.tiers", tier, tool), nil
 		}
 	}

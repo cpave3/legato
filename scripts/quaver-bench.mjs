@@ -27,31 +27,6 @@ const usage = {
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 }
 
-// Explicit opt-in only. The reply never reaches Pi or a tool executor.
-async function probe(payload) {
-  const [, , , endpoint, model] = process.argv
-  if (!endpoint) return
-  const url = new URL(endpoint)
-  assert.ok(model && url.protocol === "http:" && url.hostname === "127.0.0.1")
-  const start = performance.now()
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...payload, model, stream: false, stream_options: undefined }),
-    redirect: "error",
-    signal: AbortSignal.timeout(180000),
-  })
-  assert.ok(response.ok, "local provider returned " + response.status)
-  const data = await response.json()
-  const proposal = data.choices[0].message.tool_calls?.[0]?.function
-  console.log({
-    probeMs: Math.round(performance.now() - start),
-    promptTokens: data.usage?.prompt_tokens,
-    tool: proposal?.name,
-    exactEdit: proposal?.name === "edit" && JSON.stringify(JSON.parse(proposal.arguments)) === JSON.stringify(edit),
-  })
-}
-
 function seed(dir, size, file, id) {
   const write = (name, data) => writeFileSync(join(dir, name), data)
   write("price.py", "def price(dollars):\n    return dollars * 10\n")
@@ -193,7 +168,7 @@ async function run(quaver, size, window, reset = true) {
               api: "openai-completions",
               apiKey: "dummy",
               baseUrl: "http://127.0.0.1:" + server.address().port + "/v1",
-              models: [{ id: "fixture", name: "fixture", contextWindow, maxTokens: 8192 }],
+              models: [{ id: "fixture", name: "fixture", contextWindow: 524288, maxTokens: 8192 }],
             },
           },
         }),
@@ -218,7 +193,7 @@ async function run(quaver, size, window, reset = true) {
         ],
         {
           cwd: dir,
-          env: { HOME: dir, PATH: process.env.PATH, PI_CODING_AGENT_DIR: join(dir, "agent") },
+          env: { LEGATO_PI_EVAL_WINDOW: String(contextWindow), HOME: dir, PATH: process.env.PATH, PI_CODING_AGENT_DIR: join(dir, "agent") },
           stdio: ["pipe", "pipe", "inherit"],
         },
       )
@@ -248,6 +223,7 @@ async function run(quaver, size, window, reset = true) {
       const state = await rpc("get_state")
 
       assert.equal(state.model.contextWindow, contextWindow)
+      assert.equal(state.model.legatoCapacity, 524288)
       assert.equal(state.sessionId, id)
       assert.equal(
         (await rpc("get_commands")).commands.some((c) => c.name === "quaver-status" && c.source === "extension"),
@@ -287,6 +263,14 @@ async function run(quaver, size, window, reset = true) {
     const start = performance.now()
     if (reset) await rpc("compact")
     const compactMs = performance.now() - start
+    if (reset) {
+      await rpc("abort")
+      const reopened = await rpc("switch_session", { sessionPath: file })
+      assert.ok(!reopened.cancelled)
+      const state = await rpc("get_state")
+      assert.equal(state.sessionId, id)
+      assert.equal(state.model.contextWindow, window)
+    }
     phase = "act"
     await rpc("prompt", { message: "Proceed with the fix." })
     await done
@@ -324,7 +308,6 @@ async function run(quaver, size, window, reset = true) {
     assert.equal(summaries.length === 0, quaver || !reset)
     assert.ok(useful && fixed)
     assert.deepEqual(calls, ["bash", "edit"])
-    if (reset) await probe(next)
     if (quaver) {
       assert.ok(next.messages.some((m) => m.role === "tool" && JSON.stringify(m).includes(failure)))
       if (!reset) assert.ok(JSON.stringify(next).includes("valuable-late-evidence") && tokens(next) > 262144)

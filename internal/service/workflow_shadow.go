@@ -167,6 +167,14 @@ func (s *WorkflowService) startStep(ctx context.Context, run store.WorkflowRun, 
 		return WorkflowExecutionResult{}, &WorkflowStepError{Code: WorkflowStepShadowRefused,
 			Message: fmt.Sprintf("%s declares no shadow mode, so a %s run refuses it", step.Type, run.TrialMode)}
 	}
+	if step.Variant != nil && step.Variant.Variant.Session != nil {
+		if run.TrialMode != store.TrialPure {
+			return WorkflowExecutionResult{}, trialSpawnError(run.TrialMode, fmt.Errorf("controlled session requires a pure trial"))
+		}
+		if err := workflowengine.CheckSessionStep(workflowengine.Step{Type: step.Type, Outputs: step.Outputs, WaitFor: step.WaitFor, With: step.With}); err != nil {
+			return WorkflowExecutionResult{}, trialSpawnError(run.TrialMode, err)
+		}
+	}
 	if err := s.placeInTrialWorld(ctx, run, &step); err != nil {
 		return WorkflowExecutionResult{}, err
 	}

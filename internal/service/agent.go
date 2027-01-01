@@ -25,6 +25,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/engine/swarm"
 	enginetmux "github.com/cpave3/legato/internal/engine/tmux"
+	"github.com/cpave3/legato/internal/leaf/evalsession"
 )
 
 // TmuxManager abstracts tmux operations for testability.
@@ -216,6 +217,7 @@ type DurationData struct {
 // to inject role tags, scope-based conflict checks, a role system prompt, and
 // the per-worker initial brief that the launch command delivers.
 type AgentSpawnOptions struct {
+	EvalSession *evalsession.Plan
 	// Start is what starts the agent. Every caller names one
 	// (TestEveryAgentStartNamesItsKind); a start without is StartUnknown.
 	Start StartKind

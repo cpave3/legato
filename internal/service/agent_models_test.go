@@ -365,11 +365,20 @@ func TestQuaverSpawnUsesPiModelValidation(t *testing.T) {
 	createTask(t, s, "local")
 	tm := newMockTmux()
 	pi := hooks.NewPiAdapter("legato", "pi")
-	pi.SetModDir("/mods/legato")
+	root := t.TempDir()
+	common, err := hooks.InstallPiMod(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ext, err := hooks.InstallQuaverMod(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pi.SetModDir(common)
 	pi.SetModelsFileReader(func(string) ([]byte, error) {
 		return []byte(`{"providers":{"local":{"models":[{"id":"coder","name":"small"}]}}}`), nil
 	}, func(string) string { return "/fixture" })
-	q := pi.Quaver("/mods/quaver")
+	q := pi.Quaver(ext)
 	svc := NewAgentService(s, tm, t.TempDir(), AgentServiceOptions{Adapter: pi, Adapters: map[string]AIToolAdapter{"pi": pi, "quaver": q}})
 	if !slices.Contains(svc.RegisteredAdapters(), "quaver") || !CanCompact("quaver") {
 		t.Fatal("Quaver not selectable or compactable")
@@ -383,7 +392,7 @@ func TestQuaverSpawnUsesPiModelValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	launch := strings.Join(tm.sentLinesFor("legato-local"), " ")
-	if !strings.Contains(launch, "-e /mods/quaver/index.ts") || !strings.Contains(launch, "--model local/coder") {
+	if !strings.Contains(launch, "-e "+filepath.Join(ext, "index.ts")) || !strings.Contains(launch, "--model local/coder") {
 		t.Fatal(launch)
 	}
 }

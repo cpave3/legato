@@ -78,8 +78,8 @@ func VariantCheck(opts VariantCheckOptions) workflowengine.EvalCheck {
 				}
 				// No tier is the tool's base launch: its default model, or
 				// the variant's model (LEG-1031).
-				if _, ok := cfg.Adapters[agent].Tiers[v.Tier]; v.Tier != "" && !ok {
-					add(at+".tier", "tier %q is not configured for %s: adapters.%s.tiers has %s", v.Tier, agent, agent, listOrNone(tierNames(cfg.Adapters[agent].Tiers)))
+				if _, ok := cfg.RuntimeAdapter(agent).Tiers[v.Tier]; v.Tier != "" && !ok {
+					add(at+".tier", "tier %q is not configured for %s: adapters.%s.tiers has %s", v.Tier, agent, agent, listOrNone(tierNames(cfg.RuntimeAdapter(agent).Tiers)))
 				}
 				if err := cfg.ValidateAccountSelection(agent, v.Account); err != nil {
 					add(at+".account", "variant %q: %v", v.Name, err)

@@ -10,6 +10,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/broker"
 	"github.com/cpave3/legato/internal/engine/ipc"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/leaf/evalsession"
 	"github.com/cpave3/legato/internal/leaf/toolclock"
 	"github.com/cpave3/legato/internal/service"
 )
@@ -51,7 +52,9 @@ type BridgeHost interface {
 
 // BridgeSession is the running agent session a bridge serves.
 type BridgeSession struct {
-	AgentKind string `json:"agent_kind,omitempty"`
+	Eval      *evalsession.Plan `json:"eval,omitempty"`
+	Verify    bool              `json:"verify,omitempty"`
+	AgentKind string            `json:"agent_kind,omitempty"`
 	// Endpoint is the endpoint bound now, "" when none.
 	Endpoint string `json:"endpoint"`
 	// RecordsIdentity is false for a session whose conversation the task
@@ -101,6 +104,17 @@ func (h *storeBridgeHost) Session(ctx context.Context, taskID, executionID strin
 		return BridgeSession{}, fmt.Errorf("checking whether task %s resumes this agent's conversation: %w", taskID, err)
 	}
 	out := BridgeSession{AgentKind: session.AgentKind, RecordsIdentity: owns}
+	if session.ExecutionID != "" {
+		plan, err := h.s.EvalSessionPlan(ctx, session.ExecutionID)
+		if err != nil {
+			return BridgeSession{}, err
+		}
+		if plan != nil {
+			out.Verify = len(plan.Verify) > 0
+			plan.Verify = nil // expected content stays on the host
+			out.Eval = plan
+		}
+	}
 	// Chimera pushes its binding instead of reattaching from this reply;
 	// its secret-bearing URL must not cross the agent's broker.
 	if session.ChimeraEndpoint != nil && session.AgentKind != "chimera" {
@@ -248,6 +262,17 @@ func reportToolCalls(ctx context.Context, host BridgeHost, tool string) func(too
 	}
 }
 
+type evalHost interface {
+	ObserveEval(context.Context, *evalsession.Report) error
+}
+
+func (h *storeBridgeHost) ObserveEval(ctx context.Context, r *evalsession.Report) error {
+	return service.ObserveEvalSession(ctx, h.s, h.session.ExecutionID, r)
+}
+func (h *brokerBridgeHost) ObserveEval(ctx context.Context, r *evalsession.Report) error {
+	return h.call(ctx, "endpoint.eval", struct{ Report *evalsession.Report }{r}, nil)
+}
+
 // bridgeOps serve BridgeHost over the broker, through the store, for the
 // caller's own task.
 func bridgeOps(db *store.Store, deps BrokerDeps) map[string]BrokerOp {
@@ -268,6 +293,16 @@ func bridgeOps(db *store.Store, deps BrokerDeps) map[string]BrokerOp {
 		return args.Endpoint, nil
 	}
 	return map[string]BrokerOp{
+		"endpoint.eval": func(ctx context.Context, caller BrokerCaller, raw json.RawMessage) (any, error) {
+			var args struct{ Report *evalsession.Report }
+			if err := json.Unmarshal(raw, &args); err != nil {
+				return nil, err
+			}
+			if caller.ExecutionID == "" {
+				return nil, refuse("rejected", "missing execution")
+			}
+			return nil, service.ObserveEvalSession(ctx, db, caller.ExecutionID, args.Report)
+		},
 		"endpoint.session": func(ctx context.Context, caller BrokerCaller, _ json.RawMessage) (any, error) {
 			h := &storeBridgeHost{s: db}
 			session, err := h.Session(ctx, caller.TaskID, caller.ExecutionID)
