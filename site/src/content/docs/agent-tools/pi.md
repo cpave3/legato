@@ -113,7 +113,9 @@ For how the bridge works inside, see [Pi native integration](https://github.com/
 
 Pick **Quaver** in the task agent picker or pass `agent_kind: quaver`. Choose a configured Pi model. Quaver uses the same Pi installation and permissions. Its sessions live in `quaver-sessions` under the Pi agent directory. Resume them through Quaver. Plain Pi keeps its existing sessions.
 
-Compact between turns. Quaver keeps the conversation in Pi's session file and shortens older tool output for the next request without asking a model for a summary. It accepts no focus instructions. Check the original result before relying on an excerpt. If Quaver reports an unresolved tool call, check what happened before repeating it. A missing extension or an oversized request raises an error.
+Quaver shortens older tool output as the context fills. It saves checkpoints in Pi's session file and reuses them when you resume. You can also compact between turns without focus instructions. Neither operation asks a model for a summary.
+
+When space is tight, Quaver can leave older successful tool calls and results out of the next request. The session file keeps the original messages. Check it before relying on an excerpt or repeating an operation. If Quaver reports an unresolved tool call, check what happened before repeating it. A missing extension or an oversized request raises an error.
 
 Start from the host with `legato agent start <task-id> --agent-kind quaver --model local/coder`. Use your provider and model. Set `with.agent` to `quaver` in an `agent.run` workflow step. Both adapters use `adapters.pi` and the Pi doctor checks.
 

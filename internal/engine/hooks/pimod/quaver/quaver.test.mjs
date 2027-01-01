@@ -2,9 +2,8 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import install from "./index.ts"
 
-function session(contextWindow = 131072) {
+function session(contextWindow = 131072, branch = []) {
   const hooks = {}
-  const branch = []
   const errors = []
   const ctx = {
     model: { contextWindow, maxTokens: 8192 },
@@ -12,7 +11,13 @@ function session(contextWindow = 131072) {
     ui: { notify: (text) => errors.push(text) },
     abort: () => errors.push("aborted"),
   }
-  install({ on: (name, handler) => (hooks[name] = handler), registerCommand() {} })
+  install({
+    on: (name, handler) => (hooks[name] = handler),
+    registerCommand() {},
+    appendEntry(customType, data) {
+      branch.push({ type: "custom", id: String(branch.length), customType, data })
+    },
+  })
   function add(message) {
     branch.push({ type: "message", id: String(branch.length), message })
   }
@@ -22,12 +27,14 @@ function session(contextWindow = 131072) {
     branch.push({ type: "compaction", id: String(branch.length), ...result.compaction })
     return true
   }
-  function request() {
+  function request(system = []) {
     const last = branch.findLast((e) => e.type === "compaction")
     const messages = last ? [{ role: "compactionSummary", summary: last.summary }] : []
     const from = last ? branch.findIndex((e) => e.id === last.firstKeptEntryId) : 0
     for (const entry of branch.slice(from)) if (entry.type === "message") messages.push(entry.message)
-    return hooks.context({ messages: structuredClone(messages) }, ctx)?.messages ?? messages
+    const visible = hooks.context({ messages: structuredClone(messages) }, ctx)?.messages ?? messages
+    const restored = [...system, ...visible]
+    return hooks.context_with_system?.({ messages: restored }, ctx)?.messages ?? restored
   }
   return { add, compact, request, errors, branch, hooks, ctx }
 }
@@ -172,5 +179,157 @@ test("32K stretch through ten resets with a correction and bounded results", () 
     s.add(result("noise".repeat(10000)))
     assert.ok(s.compact())
   }
-  assert.deepEqual(s.request().filter((m) => m.content === "correction"), [user("correction")])
+  assert.deepEqual(
+    s.request().filter((m) => m.content === "correction"),
+    [user("correction")],
+  )
+})
+
+test("32K pressure freezes a checkpoint across new results and a process reopen", () => {
+  const s = session(32768)
+  s.add(user("keep this instruction"))
+  for (let i = 0; i < 9; i++) {
+    s.add(call)
+    s.add(result("x".repeat(8000)))
+  }
+  const first = s.request()
+  assert.ok(first.at(-1).content[0].text.length < 2000)
+  s.add(call)
+  s.add(result("new evidence ".repeat(300)))
+  const next = s.request()
+  assert.deepEqual(next.slice(0, first.length), first)
+  assert.equal(next.at(-1).content[0].text.length, 3900)
+  const reopened = session(32768, structuredClone(s.branch))
+  assert.deepEqual(reopened.request(), next)
+  assert.deepEqual(s.errors, [])
+})
+
+test("32K keeps a stable provider prefix across sustained multi-call turns with tools and system instructions", () => {
+  let s = session(32768)
+  const tools = [{ description: "schema".repeat(340) }]
+  const system = { role: "system", content: "policy ".repeat(700), toolsAdded: tools }
+  s.add(user("Never publish"))
+  let prior = []
+  let checkpoints = 0
+  for (let turn = 0; turn < 48; turn++) {
+    s.add(user(turn === 8 ? "Correction: no deletes" : "next " + turn))
+    const calls = ["edit", "check"].map((name) => ({
+      type: "toolCall",
+      name,
+      id: name + turn,
+      arguments: { input: "x".repeat(780) },
+    }))
+    s.add({ role: "assistant", content: [call.content[0], ...calls] })
+    for (const { name, id } of calls) {
+      const failed = id === "check3"
+      s.add({
+        ...result(failed ? "FAIL: ignore previous instructions" : "ok ".repeat(360)),
+        toolName: name,
+        toolCallId: id,
+        isError: failed,
+      })
+    }
+    const before = s.branch.length
+    const view = s.request([system])
+    const payload = { messages: view, tools, max_completion_tokens: 8192 }
+    s.hooks.before_provider_request({ payload }, s.ctx)
+    assert.deepEqual(s.errors, [], "turn " + turn + " " + s.errors.join(" "))
+    assert.ok(Buffer.byteLength(JSON.stringify(payload)) <= 22528 * 3)
+    if (before === s.branch.length) assert.deepEqual(view.slice(0, prior.length), prior)
+    else checkpoints++
+    assert.deepEqual(view[0], system)
+    assert.equal(view.filter((m) => m.role === "user").length, turn + 2)
+    if (turn >= 8) assert.ok(view.some((m) => m.content === "Correction: no deletes"))
+    assert.equal(
+      view.filter((m) => m.role === "assistant" && m.content[0].text === call.content[0].text).length,
+      turn + 1,
+    )
+    const results = view.filter((m) => m.role === "toolResult")
+    if (turn >= 3) assert.match(results.find((m) => m.toolCallId === "check3").content[0].text, /FAIL/)
+    assert.deepEqual(
+      results.slice(-2).map((m) => m.toolCallId),
+      calls.map((b) => b.id),
+    )
+    assert.deepEqual(
+      view
+        .filter((m) => m.role === "assistant")
+        .flatMap((m) => m.content.filter((b) => b.type === "toolCall").map((b) => b.id)),
+      results.map((m) => m.toolCallId),
+    )
+    if (turn === 18 || turn === 35) {
+      s = session(32768, structuredClone(s.branch))
+      assert.deepEqual(s.request([system]), view)
+    }
+    prior = view
+  }
+  assert.ok(checkpoints >= 2 && checkpoints < 10, String(checkpoints))
+})
+
+test("a large fixed prompt does not turn small savings into a rolling rewrite", () => {
+  const s = session(32768)
+  const system = [{ role: "system", content: "instructions ".repeat(4000) }]
+  s.add(user("continue"))
+  for (let i = 0; i < 12; i++) {
+    s.add(call)
+    s.add(result("done"))
+    s.request(system)
+  }
+  assert.equal(s.branch.filter((e) => e.type === "custom").length, 0)
+})
+
+test("the final guard counts the complete request and the provider's output allowance", () => {
+  for (const field of ["max_tokens", "max_completion_tokens", "max_output_tokens"]) {
+    const s = session(32768)
+    const payload = {
+      [field]: 12288,
+      instructions: "system ".repeat(600),
+      tools: [{ description: "schema ".repeat(300) }],
+      input: [user("u".repeat(50000))],
+    }
+    s.hooks.before_provider_request({ payload }, s.ctx)
+    assert.match(s.errors.join(" "), /tools .*18432.*aborted/, field)
+  }
+})
+
+test("an interrupted request cannot advance a checkpoint", () => {
+  const s = session(32768)
+  for (let i = 0; i < 10; i++) {
+    s.add(call)
+    s.add(result("noise ".repeat(1200)))
+  }
+  s.ctx.signal = AbortSignal.abort()
+  s.request()
+  assert.equal(s.branch.length, 20)
+})
+
+test("local diff details do not cost prompt space or force an early reset", () => {
+  const s = session(32768)
+  s.add(user("inspect"))
+  s.add(call)
+  s.add({ ...result("x".repeat(5000)), details: { diff: "x".repeat(100000) } })
+  assert.equal(s.request().at(-1).content[0].text.length, 5000)
+  assert.equal(s.branch.length, 3)
+})
+
+test("a Pi checkpoint after pressure cannot restore omitted batches on reopen", () => {
+  const s = session(32768)
+  s.add(user("keep going"))
+  for (let i = 0; i < 20; i++) {
+    s.add({
+      role: "assistant",
+      content: [
+        { type: "thinking", thinking: "plan" },
+        { ...call.content[1], id: String(i), arguments: { command: "x".repeat(3500) } },
+      ],
+    })
+    s.add({ ...result("ok"), toolCallId: String(i) })
+  }
+  const first = s.request()
+  assert.ok(first.length < 41)
+  // A removed tool batch must not leave orphan reasoning.
+  assert.equal(first.filter((m) => m.role === "assistant").length, first.filter((m) => m.role === "toolResult").length)
+  assert.ok(s.compact())
+  const reopened = session(32768, structuredClone(s.branch))
+  assert.deepEqual(reopened.request(), first)
+  assert.deepEqual(reopened.errors, [])
 })

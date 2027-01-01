@@ -4,6 +4,7 @@ import type { ExtensionAPI, ExtensionContext, SessionEntry } from "@earendil-wor
 import type { AgentMessage } from "@earendil-works/pi-agent-core"
 
 const marker = "Quaver v1: earlier messages projected from the saved session."
+const checkpoint = "quaver.projection.v1"
 
 const diagnostic = /\b(?:fail(?:ed|ure|ures)?|error|panic|fatal|exception|assertionerror)\b/i
 
@@ -22,22 +23,97 @@ function excerpt(text: string, limit: number, id: string) {
   )
 }
 
-// Keep each call and result paired. Only change the model-facing text.
-// Recent reads made *after* a checkpoint still get the larger allowance.
-function project(messages: AgentMessage[], compactThrough: number): AgentMessage[] {
-  return messages.map((m, i) => {
-    if (m.role !== "toolResult") return m
-    const limit = i < compactThrough ? 1024 : 8192
-    const text = m.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n")
-    const images = m.content.filter((b) => b.type === "image")
-    const oldRead =
-      i < compactThrough - 16 && !m.isError && m.toolName === "read" && text.length > 300 && !diagnostic.test(text)
-    if (!oldRead && text.length <= limit) return m
-    const preview = oldRead
-      ? "[Earlier read succeeded. Full result in Pi session: " + m.toolCallId + "]"
-      : excerpt(text, limit, m.toolCallId)
-    return { ...m, content: [{ type: "text" as const, text: preview }, ...images] }
-  })
+// Both cursors count non-system messages in the original branch, never the
+// shortened view. Pi may replace its system messages between requests.
+type Projection = { through: number; omitBefore: number }
+
+function savedProjection(branch: SessionEntry[]): Projection {
+  const entry = branch.findLast((e) => e.type === "compaction" || (e.type === "custom" && e.customType === checkpoint))
+  if (entry?.type === "custom") return entry.data as Projection
+  if (entry?.type === "compaction") {
+    // Older Quaver checkpoints have only a size in details.
+    const details = entry.details as { projection?: Projection } | undefined
+    return details?.projection ?? { through: history(branch.slice(0, branch.indexOf(entry))).length, omitBefore: 0 }
+  }
+  return { through: 0, omitBefore: 0 }
+}
+
+function previewResult(m: Extract<AgentMessage, { role: "toolResult" }>, ageAtCheckpoint: number): AgentMessage {
+  const limit = ageAtCheckpoint > 0 ? 1024 : 8192
+  const text = m.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n")
+  const oldRead =
+    ageAtCheckpoint > 16 && !m.isError && m.toolName === "read" && text.length > 300 && !diagnostic.test(text)
+  if (!oldRead && text.length <= limit) return m
+  const preview = oldRead
+    ? "[Earlier read succeeded. Full result in Pi session: " + m.toolCallId + "]"
+    : excerpt(text, limit, m.toolCallId)
+  const images = m.content.filter((b) => b.type === "image")
+  return { ...m, content: [{ type: "text", text: preview }, ...images] }
+}
+
+function project(messages: AgentMessage[], { through, omitBefore }: Projection): AgentMessage[] {
+  const view: AgentMessage[] = []
+  let index = 0
+  for (let pos = 0; pos < messages.length; pos++) {
+    const m = messages[pos]
+    if (m.role === "system") {
+      view.push(m)
+      continue
+    }
+    const i = index++
+    if (i < omitBefore && m.role === "assistant") {
+      const calls = m.content.filter((b) => b.type === "toolCall")
+      const results = messages.slice(pos + 1, pos + 1 + calls.length)
+      // Validation precedes projection. Keep a parallel batch intact if
+      // any result failed, looks diagnostic or carries non-text evidence.
+      if (
+        calls.length &&
+        results.length === calls.length &&
+        results.every(
+          (r) =>
+            r.role === "toolResult" &&
+            !r.isError &&
+            r.content.every((b) => b.type === "text" && !diagnostic.test(b.text)),
+        )
+      ) {
+        const content = m.content.filter((b) => b.type === "text")
+        if (content.length) view.push({ ...m, content })
+        pos += calls.length
+        index += calls.length
+        continue
+      }
+    }
+    view.push(m.role === "toolResult" ? previewResult(m, through - i) : m)
+  }
+  return view
+}
+
+// Ignore Pi's local tool details (often another copy of a diff) and usage
+// records. The provider guard below still measures every serialized field.
+function inputSize(messages: AgentMessage[]) {
+  return estimate(
+    messages.map((m) => {
+      if (m.role === "assistant") return { role: m.role, content: m.content }
+      if (m.role === "toolResult") return { role: m.role, toolCallId: m.toolCallId, content: m.content }
+      return m
+    }),
+  )
+}
+
+function compact(messages: AgentMessage[], prior: Projection, available: number) {
+  const visible = messages.filter((m) => m.role !== "system")
+  const projection = { through: visible.length, omitBefore: prior.omitBefore }
+  let view = project(messages, projection)
+  // Leave room for several turns. Excerpts alone cannot bound a growing
+  // backlog of tool arguments. Always retain the two newest batches.
+  if (inputSize(view) > available * 0.55) {
+    const batches = visible.flatMap((m, i) =>
+      m.role === "assistant" && m.content.some((b) => b.type === "toolCall") ? [i] : [],
+    )
+    projection.omitBefore = Math.max(prior.omitBefore, batches.at(-2) ?? 0)
+    view = project(messages, projection)
+  }
+  return { view, projection }
 }
 
 function history(branch: SessionEntry[]): AgentMessage[] {
@@ -61,7 +137,7 @@ function prefix(branch: SessionEntry[], until: string): AgentMessage[] {
 
 // Pi catches exceptions from extensions and continues. Explicitly cancel
 // compaction or abort the request instead of falling back to summarization.
-function checked(messages: AgentMessage[], compactThrough: number) {
+function validate(messages: AgentMessage[]) {
   const pending = new Map<string, string>()
   for (const m of messages) {
     if (pending.size && m.role !== "toolResult") throw new Error("message interrupts a tool batch")
@@ -78,7 +154,6 @@ function checked(messages: AgentMessage[], compactThrough: number) {
     }
   }
   if (pending.size) throw new Error("reconcile unconfirmed calls before retrying: " + [...pending.keys()].join(", "))
-  return project(messages, compactThrough)
 }
 
 // Conservative estimate for ordinary local coding text, not a tokenizer.
@@ -110,9 +185,19 @@ export default function quaver(pi: ExtensionAPI) {
       )
       if (!anchor) throw new Error("no safe boundary")
       const messages = history(branchEntries)
-      const size = estimate(checked(messages, messages.length))
-      if (size > budget(ctx)) throw new Error("essential history ~" + size + " exceeds input budget " + budget(ctx))
-      return { compaction: { summary: marker, firstKeptEntryId: anchor.id, tokensBefore: preparation.tokensBefore, details: { projectedTokens: size } } }
+      validate(messages)
+      const available = budget(ctx)
+      const { view, projection } = compact(messages, savedProjection(branchEntries), available)
+      const size = inputSize(view)
+      if (size > available) throw new Error("essential history ~" + size + " exceeds input budget " + available)
+      return {
+        compaction: {
+          summary: marker,
+          firstKeptEntryId: anchor.id,
+          tokensBefore: preparation.tokensBefore,
+          details: { projectedTokens: size, projection },
+        },
+      }
     } catch (err) {
       ctx.ui.notify("Quaver: " + String(err), "error")
       return { cancel: true }
@@ -121,7 +206,6 @@ export default function quaver(pi: ExtensionAPI) {
 
   pi.on("context", ({ messages }, ctx) => {
     try {
-      let boundary = 0
       const head = messages[0]
       if (head?.role === "compactionSummary") {
         if (head.summary !== marker) throw new Error("foreign compaction")
@@ -129,10 +213,33 @@ export default function quaver(pi: ExtensionAPI) {
         const last = branch.findLast((e) => e.type === "compaction")
         if (!last || last.summary !== marker) throw new Error("missing checkpoint")
         messages = [...prefix(branch, last.firstKeptEntryId), ...messages.slice(1)]
-        boundary = history(branch.slice(0, branch.indexOf(last))).length
       }
-      const view = checked(messages, boundary)
-      return { messages: estimate(view) > budget(ctx) ? project(messages, messages.length) : view }
+      validate(messages)
+      return { messages }
+    } catch (err) {
+      stop(ctx, err)
+    }
+  })
+
+  // Pi restores the prompt and tool declarations between the two context hooks.
+  // A custom entry is invisible to the model and follows the branch on reopen.
+  pi.on("context_with_system", ({ messages }, ctx) => {
+    if (ctx.signal?.aborted) return
+    try {
+      const branch = ctx.sessionManager.getBranch()
+      const prior = savedProjection(branch)
+      const view = project(messages, prior)
+      const available = budget(ctx)
+      const size = inputSize(view)
+      const headroom = Math.min(6144, available / 4)
+      if (size <= available - headroom) return { messages: view }
+      const next = compact(messages, prior, available)
+      // A large fixed prompt can itself exceed the soft threshold. Wait
+      // for worthwhile savings unless we are close to the hard guard.
+      const saved = size - inputSize(next.view)
+      if (saved <= 0 || (saved < headroom / 3 && size < available - 2048)) return { messages: view }
+      pi.appendEntry(checkpoint, next.projection)
+      return { messages: next.view }
     } catch (err) {
       stop(ctx, err)
     }
@@ -140,8 +247,13 @@ export default function quaver(pi: ExtensionAPI) {
 
   pi.on("before_provider_request", ({ payload }, ctx) => {
     try {
-      const p = payload as { max_tokens?: number; max_completion_tokens?: number; tools?: unknown }
-      const available = budget(ctx, p.max_completion_tokens ?? p.max_tokens)
+      const p = payload as {
+        max_tokens?: number
+        max_completion_tokens?: number
+        max_output_tokens?: number
+        tools?: unknown
+      }
+      const available = budget(ctx, p.max_completion_tokens ?? p.max_output_tokens ?? p.max_tokens)
       const total = estimate(payload)
       if (total > available)
         throw new Error("request ~" + total + " (tools ~" + estimate(p.tools) + ") exceeds input budget " + available)
