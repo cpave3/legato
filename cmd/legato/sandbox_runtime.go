@@ -59,6 +59,7 @@ func sandboxSettings(cfg *config.Config, db *store.Store) *service.SandboxSettin
 	}
 	miseData, miseConfig := service.MiseDirs(home, os.Getenv)
 	return &service.SandboxSettings{
+		Workloads:   cfg.Agents.Sandbox.Workloads,
 		Backend:     sandboxBackend(cfg),
 		ClaudeToken: sandboxClaudeToken(cfg, db),
 		Base: service.SandboxPlanInput{

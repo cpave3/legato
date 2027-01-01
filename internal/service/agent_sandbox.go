@@ -19,7 +19,8 @@ import (
 
 // SandboxSettings is Legato's sandbox for the agents a service spawns.
 type SandboxSettings struct {
-	Backend sandbox.Backend
+	Workloads []config.SandboxWorkload
+	Backend   sandbox.Backend
 	// Base is the plan's input that does not change from agent to agent:
 	// home, runtime and data folders, toolchains, configured mounts.
 	Base SandboxPlanInput
@@ -238,7 +239,7 @@ func (a *agentService) sandboxPrefix(ctx context.Context, l sandboxLaunch) (stri
 		}
 	}
 	in.GitCommonDir = gitCommonDir(ctx, l.workDir)
-	jobDir, err := a.taskJobClone(ctx, in.DataDir, l.workDir, l.taskID, l.attributionTaskID)
+	jobDir, jobRepo, err := a.taskJobClone(ctx, in.DataDir, l.workDir, l.taskID, l.attributionTaskID)
 	if err != nil {
 		return "", nil, err
 	}
@@ -367,6 +368,15 @@ func (a *agentService) sandboxPrefix(ctx context.Context, l sandboxLaunch) (stri
 	if in.BrokerSocket != "" {
 		if err := os.MkdirAll(filepath.Dir(in.BrokerSocket), 0o700); err != nil {
 			return "", nil, err
+		}
+	}
+	// Add agent-only grants after constructing the Docker proxy view.
+	if w := a.sandbox.workload(l, plan.Chdir, jobRepo); w != nil {
+		if backend.Name() != "bwrap" || in.RuntimeDir == "" {
+			return "", nil, errors.New("repository workloads need Linux bubblewrap and a runtime folder")
+		}
+		if err := addWorkload(&plan, in, *w); err != nil {
+			return "", nil, fmt.Errorf("workload for %s: %w", w.Repo, err)
 		}
 	}
 	args, err := backend.Wrap(plan, []string{"true"})
@@ -565,7 +575,7 @@ func realCommands(name, skip string) []string {
 	return out
 }
 
-// taskJobClone is the job clone that holds workDir when one of taskIDs
+// taskJobClone returns the clone root and recorded repo when one of taskIDs
 // works in it (Legato made it for the task, or the task joined it), ""
 // otherwise. Only such a clone of Legato's data folder can be a sandboxed
 // agent's work: also when the agent is started again in it, and for a
@@ -575,19 +585,19 @@ func realCommands(name, skip string) []string {
 // The paths are compared where they really are: the data folder and the
 // clone's record may name it through a link (a /home that is var/home)
 // while a working folder read back from the agent's pane does not.
-func (a *agentService) taskJobClone(ctx context.Context, dataDir, workDir string, taskIDs ...string) (string, error) {
+func (a *agentService) taskJobClone(ctx context.Context, dataDir, workDir string, taskIDs ...string) (dir, repo string, err error) {
 	if dataDir == "" {
-		return "", nil
+		return "", "", nil
 	}
 	jobs := filepath.Join(dataDir, "jobs")
 	realJobs := HostFS{}.Real(jobs)
 	rel, err := filepath.Rel(realJobs, HostFS{}.Real(workDir))
 	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
-		return "", nil
+		return "", "", nil
 	}
 	parts := strings.Split(rel, string(filepath.Separator))
 	if len(parts) < 2 {
-		return "", nil
+		return "", "", nil
 	}
 	cloneRoot := filepath.Join(realJobs, parts[0], parts[1])
 	for _, taskID := range taskIDs {
@@ -596,15 +606,15 @@ func (a *agentService) taskJobClone(ctx context.Context, dataDir, workDir string
 		}
 		clones, err := a.store.ListLiveTaskJobClones(ctx, taskID)
 		if err != nil {
-			return "", fmt.Errorf("finding task %s's job clone: %w", taskID, err)
+			return "", "", fmt.Errorf("finding task %s's job clone: %w", taskID, err)
 		}
 		for _, clone := range clones {
 			if (HostFS{}).Real(clone.Path) == cloneRoot {
-				return cloneRoot, nil
+				return cloneRoot, clone.Repo, nil
 			}
 		}
 	}
-	return "", nil
+	return "", "", nil
 }
 
 // sessionEnvValues are the variables of a session's environment that Legato

@@ -182,3 +182,46 @@ func TestTheSandboxsClaudeTokenNamesASecret(t *testing.T) {
 		t.Fatalf("sandbox = %+v", sb)
 	}
 }
+
+func TestSandboxWorkloadsRequireExplicitRepositoriesAndNarrowGrants(t *testing.T) {
+	writeTestConfig(t, `
+agents:
+  sandbox:
+    workloads:
+      - repo: Acme/Test
+        flatpaks: [user/app/org.example.Editor/x86_64/stable, system/runtime/org.example.SDK/x86_64/26.08]
+        amd_pci: "0000:03:00.0"
+        gate: build-tests
+`)
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := cfg.Agents.Sandbox.Workloads
+	if len(list) != 1 || list[0].Repo != "github.com/acme/test" || len(list[0].Flatpaks) != 2 || list[0].AMDPCI != "0000:03:00.0" || list[0].Gate != "build-tests" {
+		t.Fatalf("workloads: %+v", list)
+	}
+	for _, bad := range []string{"gate: ../bus", "amd_pci: /dev/dri/card1", "flatpaks: [user/app/../../anything]", "flatpaks: [system/runtime/org.example.SDK/x86_64/26.08]", "gate: ok\n      - repo: acme/test\n        gate: second"} {
+		writeTestConfig(t, "agents:\n  sandbox:\n    workloads:\n      - repo: Acme/Test\n        "+bad+"\n")
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "workloads") {
+			t.Errorf("accepted %s: %v", bad, err)
+		}
+	}
+}
+
+func TestSandboxWorkloadPinsExistingCheckout(t *testing.T) {
+	dir := t.TempDir()
+	for _, p := range []string{"relative", "/", dir + "/missing", dir} {
+		writeTestConfig(t, "agents:\n  sandbox:\n    workloads:\n      - repo: acme/game\n        checkout: "+p+"\n        gate: game\n")
+		cfg, err := Load()
+		if p != dir {
+			if err == nil {
+				t.Errorf("allowed %q", p)
+			}
+			continue
+		}
+		if err != nil || cfg.Agents.Sandbox.Workloads[0].Checkout != realPath(dir) {
+			t.Fatalf("checkout: %v", err)
+		}
+	}
+}
