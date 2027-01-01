@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"strings"
 
 	"github.com/cpave3/legato/internal/engine/mcpserver"
 	"github.com/cpave3/legato/internal/service"
@@ -57,19 +59,30 @@ func (m *mcpTools) createWorkspace() mcpserver.Tool {
 
 		switch out.State {
 		case "done":
-			// The set ran: re-read the store so the answer is the
-			// persisted workspace, not the request.
-			if found, ok, err := m.findWorkspace(ctx, name); err != nil {
-				return mcpserver.Result{}, err
-			} else if ok {
-				return workspaceResult(found, "created", fmt.Sprintf("Created workspace %q (id %d, colour %s).", found.Name, found.ID, found.Color)), nil
+			// The set ran. Trust only the applied response the run
+			// captured (its status and body), never a name lookup:
+			// a rival may have created the same normalized name
+			// first, and a name re-read would report the rival's
+			// id and colour as ours.
+			if applied, ok := appliedWorkspace(out, name); ok {
+				return workspaceResult(applied, "created", fmt.Sprintf("Created workspace %q (id %d, colour %s).", applied.Name, applied.ID, applied.Color)), nil
 			}
-			return mcpserver.Result{}, fmt.Errorf("change set %s reported done, but no workspace named %q is persisted", out.ID, name)
+			if firstCallStatus(out) == http.StatusConflict {
+				// Our POST found the name taken at apply time.
+				// Say so, with the workspace that holds it.
+				if found, ok, err := m.findWorkspace(ctx, name); err == nil && ok {
+					return workspaceResult(found, "already_exists", fmt.Sprintf("A workspace named %q already exists (id %d, colour %s); the change set did not create a second one.", found.Name, found.ID, found.Color)), nil
+				}
+			}
+			return mcpserver.Result{}, fmt.Errorf("change set %s reported done, but its applied response could not be verified as creating the workspace %q", out.ID, name)
 		case "failed":
-			// A name taken while the set ran is an existing workspace,
-			// not a failure to report as one.
-			if found, ok, err := m.findWorkspace(ctx, name); err == nil && ok {
-				return workspaceResult(found, "already_exists", fmt.Sprintf("A workspace named %q already exists (id %d, colour %s); the change set did not create a second one.", found.Name, found.ID, found.Color)), nil
+			// Only a 409 proves the name was taken when the call
+			// ran. Any other failure is a failure, even if a
+			// workspace of that name appeared meanwhile.
+			if firstCallStatus(out) == http.StatusConflict {
+				if found, ok, err := m.findWorkspace(ctx, name); err == nil && ok {
+					return workspaceResult(found, "already_exists", fmt.Sprintf("A workspace named %q already exists (id %d, colour %s); the change set did not create a second one.", found.Name, found.ID, found.Color)), nil
+				}
 			}
 			return mcpserver.Result{}, fmt.Errorf("change set %s failed: %s", out.ID, out.Report)
 		case "denied":
@@ -83,6 +96,42 @@ func (m *mcpTools) createWorkspace() mcpserver.Tool {
 			}, nil
 		}
 	})
+}
+
+// appliedWorkspace reads the workspace our POST created out of the
+// applied response the change-set run captured for its first call: a
+// 2xx status and a body naming the id, name and colour. Anything
+// else (no results, a non-2xx status, an unparsable body) is not a
+// verified creation.
+func appliedWorkspace(out service.ChangeSetOutcome, name string) (service.Workspace, bool) {
+	if len(out.Results) == 0 {
+		return service.Workspace{}, false
+	}
+	r := out.Results[0]
+	if r.Status < 200 || r.Status >= 300 {
+		return service.Workspace{}, false
+	}
+	var created struct {
+		ID    int    `json:"id"`
+		Name  string `json:"name"`
+		Color string `json:"color"`
+	}
+	if err := json.Unmarshal([]byte(r.Detail), &created); err != nil || created.ID <= 0 || created.Name == "" {
+		return service.Workspace{}, false
+	}
+	if !strings.EqualFold(strings.TrimSpace(created.Name), strings.TrimSpace(name)) {
+		return service.Workspace{}, false
+	}
+	return service.Workspace{ID: created.ID, Name: created.Name, Color: created.Color}, true
+}
+
+// firstCallStatus is the HTTP status the run recorded for our POST,
+// or 0 when the outcome carries no such result.
+func firstCallStatus(out service.ChangeSetOutcome) int {
+	if len(out.Results) == 0 {
+		return 0
+	}
+	return out.Results[0].Status
 }
 
 // findWorkspace looks a workspace up by name, ignoring case, in the store

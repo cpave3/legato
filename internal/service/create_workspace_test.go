@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+
+	"github.com/cpave3/legato/config"
 	"strings"
 	"testing"
 
@@ -109,5 +111,34 @@ func TestCreateWorkspaceDuplicateAgainstSeededWorkspace(t *testing.T) {
 	}
 	if !exists || got.ID != seeded || got.Color != "#00ff00" {
 		t.Fatalf("duplicate of seeded = %+v exists=%v", got, exists)
+	}
+}
+
+func TestSeedWorkspacesAfterBoardCreationKeepsIDAndTaskAssignment(t *testing.T) {
+	t.Parallel()
+	s, _, svc := setupTestBoard(t)
+	ctx := context.Background()
+
+	// A board-only workspace with a task assigned to it.
+	created, _, err := svc.CreateWorkspace(ctx, CreateWorkspaceInput{Name: "Harbour", Color: "#111111"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateTask(ctx, store.Task{ID: "t-harbour", Title: "Assigned", Status: "Backlog", WorkspaceID: &created.ID}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Later, Settings seeds a case variant with a different colour:
+	// same row, same ID, the task stays put.
+	if err := SeedWorkspaces(ctx, s, []config.WorkspaceConfig{{Name: "harbour", Color: "#222222"}}); err != nil {
+		t.Fatal(err)
+	}
+	task, err := s.GetTask(ctx, "t-harbour")
+	if err != nil || task.WorkspaceID == nil || *task.WorkspaceID != created.ID {
+		t.Fatalf("task assignment moved: %+v err %v", task, err)
+	}
+	ws, _ := s.ListWorkspaces(ctx)
+	if len(ws) != 1 || ws[0].ID != created.ID || ws[0].Name != "Harbour" {
+		t.Fatalf("workspaces = %+v, want the one board-created row", ws)
 	}
 }

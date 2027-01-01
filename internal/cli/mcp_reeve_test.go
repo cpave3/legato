@@ -111,13 +111,17 @@ func TestTheReeveCallsTheAPIWithItsOwnToken(t *testing.T) {
 }
 
 type fakeChangeSets struct {
-	reason string
-	calls  []service.ChangeCall
-	out    *service.ChangeSetOutcome
+	reason  string
+	calls   []service.ChangeCall
+	out     *service.ChangeSetOutcome
+	propose func(calls []service.ChangeCall)
 }
 
 func (f *fakeChangeSets) Propose(_ context.Context, _ string, reason string, calls []service.ChangeCall) (service.ChangeSetOutcome, error) {
 	f.reason, f.calls = reason, calls
+	if f.propose != nil {
+		f.propose(calls)
+	}
 	if f.out != nil {
 		return *f.out, nil
 	}

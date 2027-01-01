@@ -268,7 +268,15 @@ func (s *Server) workspacesHandler() http.HandlerFunc {
 				Name  string `json:"name"`
 				Color string `json:"color,omitempty"`
 			}
-			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			// Read the whole body and Unmarshal it: Decode alone
+			// would accept a second JSON value (or garbage) after
+			// the first and create a row from a malformed request.
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				s.writeError(w, http.StatusBadRequest, "failed to read body")
+				return
+			}
+			if err := json.Unmarshal(body, &req); err != nil {
 				s.writeError(w, http.StatusBadRequest, "invalid JSON")
 				return
 			}

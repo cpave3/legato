@@ -52,16 +52,16 @@ type CreateWorkspaceInput struct {
 	Color string
 }
 
-// FindWorkspaceByName finds a workspace by name, ignoring case and
-// surrounding whitespace: the duplicate check every creation reuses, so
-// a name seeded from config and a board-only name count alike.
+// FindWorkspaceByName finds a workspace by name, by normalized name
+// (trimmed, case-folded, final sigma folded): a name seeded from
+// config and a board-only name count alike, sigma variants too.
 func FindWorkspaceByName(workspaces []Workspace, name string) (Workspace, bool) {
-	want := strings.ToLower(strings.TrimSpace(name))
+	want := store.WorkspaceNameKey(name)
 	if want == "" {
 		return Workspace{}, false
 	}
 	for _, workspace := range workspaces {
-		if strings.ToLower(strings.TrimSpace(workspace.Name)) == want {
+		if store.WorkspaceNameKey(workspace.Name) == want {
 			return workspace, true
 		}
 	}

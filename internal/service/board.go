@@ -648,11 +648,14 @@ func (b *boardService) UpdateTaskWorkspace(ctx context.Context, id string, works
 }
 
 // CreateWorkspace creates a workspace by name and optional colour, or
-// reports the one that already has the name. Names match ignoring case
-// (and surrounding whitespace), so a name seeded from config is a
-// duplicate too, and a duplicate is returned as stored: its colour, path
-// and tasks are never overwritten. The second result is whether the
-// workspace already existed. A new workspace goes after the last one.
+// reports the one that already has the name. Names match by
+// normalized name (trimmed, case-folded, sigma variants folded), so a
+// name seeded from config is a duplicate too, and a duplicate is
+// returned as stored: its colour, path and tasks are never
+// overwritten. The second result is whether the workspace already
+// existed. The check and insert are one atomic store operation, so
+// concurrent case variants cannot both create a row. A new workspace
+// goes after the last one.
 func (b *boardService) CreateWorkspace(ctx context.Context, input CreateWorkspaceInput) (Workspace, bool, error) {
 	name, err := ValidateWorkspaceName(input.Name)
 	if err != nil {
@@ -666,40 +669,34 @@ func (b *boardService) CreateWorkspace(ctx context.Context, input CreateWorkspac
 	if err != nil {
 		return Workspace{}, false, err
 	}
-	if found, ok := FindWorkspaceByName(storeWorkspacesToService(existing), name); ok {
-		return found, true, nil
-	}
 	sortOrder := 0
 	for _, workspace := range existing {
 		if workspace.SortOrder+1 > sortOrder {
 			sortOrder = workspace.SortOrder + 1
 		}
 	}
-	id, err := b.store.CreateWorkspace(ctx, store.Workspace{Name: name, Color: &color, SortOrder: sortOrder})
+	id, existed, err := b.store.CreateWorkspaceIfAbsent(ctx, store.Workspace{Name: name, Color: &color, SortOrder: sortOrder})
 	if err != nil {
-		// A name taken between the check and the insert: report the
-		// existing one instead of failing the creation.
-		if stored, listErr := b.store.ListWorkspaces(ctx); listErr == nil {
-			if found, ok := FindWorkspaceByName(storeWorkspacesToService(stored), name); ok {
-				return found, true, nil
-			}
-		}
 		return Workspace{}, false, err
 	}
-	return Workspace{ID: id, Name: name, Color: color}, false, nil
-}
-
-// storeWorkspacesToService converts stored workspaces to the service's
-// shape, for a duplicate lookup.
-func storeWorkspacesToService(stored []store.Workspace) []Workspace {
-	result := make([]Workspace, len(stored))
-	for i, w := range stored {
-		result[i] = Workspace{ID: w.ID, Name: w.Name}
-		if w.Color != nil {
-			result[i].Color = *w.Color
+	if existed {
+		found, err := b.store.GetWorkspace(ctx, id)
+		if err != nil {
+			return Workspace{}, false, err
 		}
+		result := Workspace{ID: found.ID, Name: found.Name}
+		if found.Color != nil {
+			result.Color = *found.Color
+		}
+		return result, true, nil
 	}
-	return result
+	// A new workspace changes every board view's workspace list:
+	// say so, so other boards read the list again instead of
+	// showing their cached one.
+	if b.bus != nil {
+		b.refreshed()
+	}
+	return Workspace{ID: id, Name: name, Color: color}, false, nil
 }
 
 func (b *boardService) ListWorkspaces(ctx context.Context) ([]Workspace, error) {

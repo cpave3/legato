@@ -74,3 +74,23 @@ func TestWorkspacesHandlerRejectsOtherMethods(t *testing.T) {
 		t.Fatalf("status = %d", rec.Code)
 	}
 }
+
+func TestCreateWorkspaceHandlerRejectsTrailingJSONBeforeCreating(t *testing.T) {
+	t.Parallel()
+	for _, body := range []string{
+		`{"name":"Harbour"} {"name":"Other"}`,
+		`{"name":"Harbour"} garbage`,
+		`{"name":"Harbour"} ` + "\n" + `{"name":"Other"}`,
+	} {
+		mock := &mockBoardService{workspaceResult: service.Workspace{ID: 7, Name: "Harbour"}}
+		srv := New(mock, nil, nil, ":0")
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/workspaces", strings.NewReader(body)))
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("%q: status = %d, body %s", body, rec.Code, rec.Body.String())
+		}
+		if mock.createdWorkspaceInput.Name != "" {
+			t.Fatalf("%q: service was called despite trailing data: %+v", body, mock.createdWorkspaceInput)
+		}
+	}
+}
