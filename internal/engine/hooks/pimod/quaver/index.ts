@@ -23,9 +23,9 @@ function excerpt(text: string, limit: number, id: string) {
   )
 }
 
-// Both cursors count non-system messages in the original branch, never the
+// Positions count non-system messages in the original branch, never the
 // shortened view. Pi may replace its system messages between requests.
-type Projection = { through: number; omitBefore: number }
+type Projection = { through: number; omitBefore: number; keep?: number[] }
 
 function savedProjection(branch: SessionEntry[]): Projection {
   const entry = branch.findLast((e) => e.type === "compaction" || (e.type === "custom" && e.customType === checkpoint))
@@ -51,7 +51,8 @@ function previewResult(m: Extract<AgentMessage, { role: "toolResult" }>, ageAtCh
   return { ...m, content: [{ type: "text", text: preview }, ...images] }
 }
 
-function project(messages: AgentMessage[], { through, omitBefore }: Projection): AgentMessage[] {
+function project(messages: AgentMessage[], { through, omitBefore, keep }: Projection): AgentMessage[] {
+  const retained = new Set(keep)
   const view: AgentMessage[] = []
   let index = 0
   for (let pos = 0; pos < messages.length; pos++) {
@@ -61,8 +62,9 @@ function project(messages: AgentMessage[], { through, omitBefore }: Projection):
       continue
     }
     const i = index++
-    if (i < omitBefore && m.role === "assistant") {
+    if (m.role === "assistant" && i < omitBefore && !retained.has(i)) {
       const calls = m.content.filter((b) => b.type === "toolCall")
+      if (!calls.length && keep) continue
       const results = messages.slice(pos + 1, pos + 1 + calls.length)
       // Validation precedes projection. Keep a parallel batch intact if
       // any result failed, looks diagnostic or carries non-text evidence.
@@ -76,8 +78,11 @@ function project(messages: AgentMessage[], { through, omitBefore }: Projection):
             r.content.every((b) => b.type === "text" && !diagnostic.test(b.text)),
         )
       ) {
-        const content = m.content.filter((b) => b.type === "text")
-        if (content.length) view.push({ ...m, content })
+        // Preserve the original view of older checkpoints up to the next reset.
+        if (!keep) {
+          const content = m.content.filter((b) => b.type === "text")
+          if (content.length) view.push({ ...m, content })
+        }
         pos += calls.length
         index += calls.length
         continue
@@ -100,18 +105,82 @@ function inputSize(messages: AgentMessage[]) {
   )
 }
 
+function excerptSize(messages: AgentMessage[]) {
+  return inputSize(project(messages, { through: messages.length, omitBefore: 0 }))
+}
+
+// Select whole exchanges, including the assistant's report, newest first.
+// A report without the actions behind it would teach a different behavior.
+// Keep examples across tools even after a stretch of text-only exchanges.
+function selectExamples(messages: AgentMessage[], available: number, tight: boolean) {
+  const keep: number[] = []
+  const seen = new Set<string>()
+  let actions = 0
+  let replies = 0
+  let actionBudget = available * (tight ? 0.08 : 0.18)
+  let replyBudget = tight ? 0 : available * 0.05
+  let end = messages.length
+  for (let start = end - 1; start >= -1; start--) {
+    if (start >= 0 && messages[start].role !== "user") continue
+    const active = end === messages.length
+    const group = messages.slice(start + 1, end)
+    end = start
+    const assistants = group.flatMap((m, i) => (m.role === "assistant" ? [start + 1 + i] : []))
+    if (!assistants.length) continue
+    const tools = group.flatMap((m) => (m.role === "toolResult" && !m.isError ? [m.toolName] : []))
+    if (!tools.length) {
+      if (!active && replies >= 2) continue
+      const size = inputSize(group)
+      if (active || size <= replyBudget) {
+        for (const i of assistants) keep.push(i)
+        replyBudget -= size
+        replies++
+      }
+      continue
+    }
+    if (tight && actions > 0) break
+    if (actions >= 2 && tools.every((name) => seen.has(name))) continue
+    const size = excerptSize(group)
+    if (size <= actionBudget) {
+      for (const i of assistants) keep.push(i)
+      for (const name of tools) seen.add(name)
+      actionBudget -= size
+      actions++
+      continue
+    }
+    // One long operation can fill the window. Keep recent complete
+    // batches and tool diversity without replaying a detached conclusion.
+    for (const i of assistants.reverse()) {
+      const m = messages[i]
+      if (m.role !== "assistant") continue
+      const calls = m.content.filter((b) => b.type === "toolCall")
+      if (!calls.length || (actions >= 2 && calls.every((c) => seen.has(c.name)))) continue
+      const batch = messages.slice(i, i + 1 + calls.length)
+      const cost = excerptSize(batch)
+      if (actions >= 2 && cost > actionBudget) continue
+      keep.push(i)
+      actionBudget -= cost
+      actions++
+      for (const c of calls) seen.add(c.name)
+    }
+  }
+  return keep
+}
+
 function compact(messages: AgentMessage[], prior: Projection, available: number) {
   const visible = messages.filter((m) => m.role !== "system")
-  const projection = { through: visible.length, omitBefore: prior.omitBefore }
+  const projection: Projection = { ...prior, through: visible.length }
   let view = project(messages, projection)
   // Leave room for several turns. Excerpts alone cannot bound a growing
-  // backlog of tool arguments. Always retain the two newest batches.
+  // backlog of tool arguments and assistant replies.
   if (inputSize(view) > available * 0.55) {
-    const batches = visible.flatMap((m, i) =>
-      m.role === "assistant" && m.content.some((b) => b.type === "toolCall") ? [i] : [],
-    )
-    projection.omitBefore = Math.max(prior.omitBefore, batches.at(-2) ?? 0)
+    projection.omitBefore = visible.length
+    projection.keep = selectExamples(visible, available, false)
     view = project(messages, projection)
+    if (inputSize(view) > available - 2048) {
+      projection.keep = selectExamples(visible, available, true)
+      view = project(messages, projection)
+    }
   }
   return { view, projection }
 }

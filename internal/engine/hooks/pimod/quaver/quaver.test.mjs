@@ -240,10 +240,13 @@ test("32K keeps a stable provider prefix across sustained multi-call turns with 
     assert.deepEqual(view[0], system)
     assert.equal(view.filter((m) => m.role === "user").length, turn + 2)
     if (turn >= 8) assert.ok(view.some((m) => m.content === "Correction: no deletes"))
-    assert.equal(
-      view.filter((m) => m.role === "assistant" && m.content[0].text === call.content[0].text).length,
-      turn + 1,
-    )
+    for (const m of view.filter((m) => m.role === "assistant")) {
+      assert.deepEqual(m.content[0], call.content[0])
+      assert.deepEqual(
+        m.content.slice(1).map((b) => b.name),
+        ["edit", "check"],
+      )
+    }
     const results = view.filter((m) => m.role === "toolResult")
     if (turn >= 3) assert.match(results.find((m) => m.toolCallId === "check3").content[0].text, /FAIL/)
     assert.deepEqual(
@@ -332,4 +335,155 @@ test("a Pi checkpoint after pressure cannot restore omitted batches on reopen", 
   const reopened = session(32768, structuredClone(s.branch))
   assert.deepEqual(reopened.request(), first)
   assert.deepEqual(reopened.errors, [])
+})
+
+function runTool(s, name, id, args, output) {
+  s.add({ role: "assistant", content: [{ type: "toolCall", name, id, arguments: args }] })
+  s.add({ ...result(output), toolName: name, toolCallId: id })
+}
+
+test("pressure keeps the latest successful examples across different tools and a later read-only stretch", () => {
+  const s = session(32768)
+  s.add(user("Check every change."))
+  for (let n = 0; n < 60; n++) {
+    const path = "src/item" + n
+    runTool(s, "edit", "patch" + n, { path, edits: [{ oldText: "a", newText: "b" }] }, "Updated " + path)
+    runTool(s, "check", "verify" + n, { path }, "Passed")
+    runTool(s, "read", "read" + n, { path }, "data ".repeat(900))
+  }
+  for (let n = 0; n < 10; n++) runTool(s, "read", "again" + n, { path: "src/info" }, "data ".repeat(900))
+  const current = user("Now change the export and check it.")
+  s.add(current)
+  const view = s.request()
+  assert.deepEqual(view.at(-1), current)
+  const ids = view.filter((m) => m.role === "toolResult").map((m) => m.toolCallId)
+  assert.ok(ids.includes("patch59") && ids.includes("verify59") && ids.includes("again9"), ids.join(","))
+  assert.ok(ids.length < 12)
+  assert.deepEqual(session(32768, structuredClone(s.branch)).request(), view)
+})
+
+test("120 requests retain every user instruction without replaying all assistant reports", () => {
+  let s = session(32768)
+  const system = {
+    role: "system",
+    content: "policy ".repeat(450),
+    toolsAdded: ["read", "edit", "check"].map((name) => ({ name, description: "schema ".repeat(96) })),
+  }
+  const users = []
+  let previous = []
+  let checkpoints = 0
+  for (let n = 1; n <= 120; n++) {
+    const path = "src/entry-" + n + ".ts"
+    const request = user(
+      "Update " +
+        path +
+        " to support variant " +
+        n +
+        ". Leave existing consumers unchanged. Preserve the public names and previous validation behavior. Run the checks before reporting the result. Do not change tests or write to any external service.",
+    )
+    s.add(request)
+    users.push(request)
+    const before = s.branch.length
+    const view = s.request([system])
+    const payload = {
+      messages: view.slice(1),
+      instructions: system.content,
+      tools: system.toolsAdded,
+      max_tokens: 8192,
+    }
+    s.hooks.before_provider_request({ payload }, s.ctx)
+    assert.deepEqual(s.errors, [], "request " + n + " " + s.errors.join(" "))
+    assert.deepEqual(view.at(-1), request)
+    assert.deepEqual(
+      view.filter((m) => m.role === "user"),
+      users,
+    )
+    if (before === s.branch.length) assert.deepEqual(view.slice(0, previous.length), previous)
+    else checkpoints++
+    if (n === 90) {
+      s = session(32768, structuredClone(s.branch))
+      assert.deepEqual(s.request([system]), view)
+    }
+    previous = view
+    if (n <= 42 || n > 80) {
+      runTool(s, "read", "r" + n, { path }, "export function example() {}\n".repeat(45))
+      runTool(s, "edit", "e" + n, { path, edits: [{ oldText: "return 1", newText: "return " + n }] }, "Updated " + path)
+      runTool(s, "check", "c" + n, { path }, "All checks passed")
+    }
+    s.add({
+      role: "assistant",
+      content: [
+        {
+          type: "text",
+          text: "Update " + n + ". " + "This is the detailed progress report for this operation. ".repeat(8),
+        },
+      ],
+    })
+  }
+  assert.ok(checkpoints > 1 && checkpoints < 24, String(checkpoints))
+})
+
+test("completed replies cannot outlive their actions, even after a run of short text-only answers", () => {
+  const s = session(32768)
+  const reply = (text) => s.add({ role: "assistant", content: [{ type: "text", text }] })
+  for (let n = 0; n < 56; n++) {
+    s.add(user("Change module " + n + ". Keep the public API."))
+    const path = "module" + n
+    runTool(s, "read", "r" + n, { path }, "source ".repeat(200))
+    runTool(s, "edit", "e" + n, { path, edits: [{ oldText: "a", newText: "b" }] }, "Changed " + path)
+    runTool(s, "check", "c" + n, { path }, "Tests passed")
+    reply("Finished " + n)
+  }
+  for (let n = 0; n < 14; n++) {
+    s.add(user("Inspect " + n))
+    reply("Already done " + n)
+  }
+  s.add(user("New requirement: update the export."))
+  const view = s.request()
+  const ids = new Set(view.filter((m) => m.role === "toolResult").map((m) => m.toolCallId))
+  const replies = view
+    .filter((m) => m.role === "assistant" && m.content[0].type === "text")
+    .map((m) => m.content[0].text)
+  assert.ok(replies.includes("Finished 55"))
+  for (let n = 0; n < 56; n++) {
+    const retained = replies.includes("Finished " + n)
+    for (const prefix of ["r", "e", "c"]) assert.equal(ids.has(prefix + n), retained, prefix + n)
+  }
+  assert.ok(replies.filter((t) => t.startsWith("Already done")).length <= 2)
+  assert.equal(view.filter((m) => m.role === "user").length, 71)
+})
+
+test("near the 32K guard, older examples give way to user requirements before a visible refusal", () => {
+  const s = session(32768)
+  const system = { role: "system", content: "p".repeat(3200) }
+  const tools = [{ description: "s".repeat(2000) }]
+  const requests = []
+  for (let n = 0; n < 105; n++) {
+    const request = user(("Rule " + n + ". Do not change the contract. ").padEnd(525, "x"))
+    requests.push(request)
+    s.add(request)
+    if (n === 104) break
+    runTool(s, "read", "r" + n, { path: "file" }, "src ".repeat(250))
+    runTool(s, "edit", "e" + n, { path: "file", edits: [{ oldText: "a", newText: "b" }] }, "Updated")
+    runTool(s, "check", "c" + n, { path: "file" }, "Passed")
+    s.add({ role: "assistant", content: [{ type: "text", text: "report ".repeat(85) }] })
+  }
+  function send() {
+    const view = s.request([{ ...system, toolsAdded: tools }])
+    s.hooks.before_provider_request(
+      { payload: { messages: [system, ...view.slice(1)], tools, max_tokens: 8192 } },
+      s.ctx,
+    )
+    return view
+  }
+  const view = send()
+  assert.deepEqual(s.errors, [])
+  assert.deepEqual(
+    view.filter((m) => m.role === "user"),
+    requests,
+  )
+  assert.ok(view.some((m) => m.toolCallId === "e103"))
+  s.add(user("mandatory ".repeat(1000)))
+  assert.equal(send().filter((m) => m.role === "user").length, 106)
+  assert.match(s.errors.join(" "), /budget.*aborted/)
 })

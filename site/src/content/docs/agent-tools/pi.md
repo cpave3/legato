@@ -115,7 +115,9 @@ Pick **Quaver** in the task agent picker or pass `agent_kind: quaver`. Choose a 
 
 Quaver shortens older tool output as the context fills. It saves checkpoints in Pi's session file and reuses them when you resume. You can also compact between turns without focus instructions. Neither operation asks a model for a summary.
 
-When space is tight, Quaver can leave older successful tool calls and results out of the next request. The session file keeps the original messages. Check it before relying on an excerpt or repeating an operation. If Quaver reports an unresolved tool call, check what happened before repeating it. A missing extension or an oversized request raises an error.
+When space is tight, Quaver keeps recent examples of tool use and can omit older actions and the assistant replies that described them. It keeps your messages intact. Check the session file before relying on an excerpt or repeating an operation, especially if Quaver reports an unresolved tool call.
+
+Your instructions and the remaining evidence can eventually fill the window. Quaver stops with an error if the request is too large. Use a larger window or start a fresh session and carry over the rules and open work you need.
 
 Start from the host with `legato agent start <task-id> --agent-kind quaver --model local/coder`. Use your provider and model. Set `with.agent` to `quaver` in an `agent.run` workflow step. Both adapters use `adapters.pi` and the Pi doctor checks.
 
