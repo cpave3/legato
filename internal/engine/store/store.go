@@ -959,11 +959,26 @@ func (s *Store) ListWorkspaces(ctx context.Context) ([]Workspace, error) {
 }
 
 // EnsureWorkspace inserts a workspace if no workspace has its
-// normalized name, or updates the existing one's colour and sort
-// order when one does. The existing row's ID and canonical name are
-// preserved, so tasks assigned to it stay assigned, whether the
-// existing row came from the board, from Settings, or from a pinned
-// config entry.
+// normalized name, or updates the existing one's sort order (and its
+// colour, when the caller gives one) when one does. The existing
+// row's ID and canonical name are preserved, so tasks assigned to it
+// stay assigned, whether the existing row came from the board, from
+// Settings, or from a pinned config entry. A caller that omits the
+// colour — a Settings entry with no swatch chosen, an incidental
+// reseed of the same config — never clears a colour already on the
+// row; only an explicit colour reaches the row.
+// updateExistingWorkspace applies a seed to a workspace that already
+// exists: its sort order follows the config, and its colour only
+// when the seed names one.
+func updateExistingWorkspace(ctx context.Context, tx *sqlx.Tx, id int, w Workspace) error {
+	if w.Color != nil {
+		_, err := tx.ExecContext(ctx, "UPDATE workspaces SET color = ?, sort_order = ? WHERE id = ?", w.Color, w.SortOrder, id)
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE workspaces SET sort_order = ? WHERE id = ?", w.SortOrder, id)
+	return err
+}
+
 func (s *Store) EnsureWorkspace(ctx context.Context, w Workspace) (int, error) {
 	w.Name = strings.TrimSpace(w.Name)
 	if w.Name == "" {
@@ -977,7 +992,7 @@ func (s *Store) EnsureWorkspace(ctx context.Context, w Workspace) (int, error) {
 	defer tx.Rollback()
 	var existingID int
 	if err := tx.GetContext(ctx, &existingID, "SELECT id FROM workspaces WHERE name_key = ?", w.NameKey); err == nil {
-		if _, err := tx.ExecContext(ctx, "UPDATE workspaces SET color = ?, sort_order = ? WHERE id = ?", w.Color, w.SortOrder, existingID); err != nil {
+		if err := updateExistingWorkspace(ctx, tx, existingID, w); err != nil {
 			return 0, err
 		}
 		if err := tx.Commit(); err != nil {
@@ -993,7 +1008,7 @@ func (s *Store) EnsureWorkspace(ctx context.Context, w Workspace) (int, error) {
 		// winner instead of failing the seed.
 		_ = tx.Rollback()
 		if id, readErr := s.workspaceIDByKey(ctx, w.NameKey); readErr == nil {
-			if _, updErr := s.db.ExecContext(ctx, "UPDATE workspaces SET color = ?, sort_order = ? WHERE id = ?", w.Color, w.SortOrder, id); updErr != nil {
+			if _, updErr := s.db.ExecContext(ctx, "UPDATE workspaces SET sort_order = ? WHERE id = ?", w.SortOrder, id); updErr != nil {
 				return 0, updErr
 			}
 			return id, nil
