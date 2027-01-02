@@ -268,9 +268,15 @@ func (s *Server) openAgentImage(r *http.Request, taskID, rawPath, callID string)
 // path is not bound to a sandboxed execution, so the caller opens it as
 // a host path; decided true carries the file, or nil when the execution's
 // own file is unavailable (missing, gone with its execution, or a macOS
-// /tmp, which is the host's) and the host must not stand in for it.
+// /tmp, which is the host's) and the host must not stand in for it. A
+// stale binding (an uncaptured call the live session cannot prove its
+// own) is decided unavailable too: the current session must not stand
+// in for a previous execution.
 func (s *Server) openSandboxTmp(r *http.Request, taskID, callID, remainder string, darwin bool) (*openedImage, bool) {
-	executionID, sandboxed, bound := s.imageBinding(r, taskID, callID)
+	executionID, sandboxed, bound, stale := s.imageBinding(r, taskID, callID)
+	if stale {
+		return nil, true
+	}
 	if !bound || !sandboxed {
 		return nil, false
 	}
@@ -290,36 +296,100 @@ func (s *Server) openSandboxTmp(r *http.Request, taskID, callID, remainder strin
 }
 
 // imageBinding names the execution a preview belongs to and whether it
-// ran in the sandbox: the captured tool call's execution when the call
-// was recorded, else the session now running in the slot. A capture
-// that names an execution is never replaced by the current session; an
-// ambiguous capture (one call ID, several executions) binds as
-// sandboxed with no execution, so a /tmp path is unavailable rather
-// than resolved against a host file.
-func (s *Server) imageBinding(r *http.Request, taskID, callID string) (executionID string, sandboxed, bound bool) {
+// ran in the sandbox, and whether a named call is stale: the call was
+// not captured and the session now running cannot prove it is its own,
+// so a /tmp path is unavailable rather than resolved against the
+// current session or a host file. A capture that names an execution is
+// never replaced by the current session; an ambiguous capture (one
+// call ID, several executions) binds as sandboxed with no execution, so
+// a /tmp path is unavailable rather than resolved against a host file.
+// A request with no call ID has no identity to be stale about, so it
+// takes the session now running in the slot.
+func (s *Server) imageBinding(r *http.Request, taskID, callID string) (executionID string, sandboxed, bound, stale bool) {
 	if callID != "" && s.agents != nil {
 		if resolver, ok := s.agents.(toolCallExecutionResolver); ok {
 			id, sb, found, err := resolver.ToolCallExecution(r.Context(), taskID, callID)
 			if err == nil && found && id != "" {
-				return id, sb, true
+				return id, sb, true, false
 			}
 			if errors.Is(err, store.ErrAmbiguousToolCall) {
 				// One call ID for several executions: the preview must
 				// not pick one, and a /tmp path must not fall through to
 				// a host file, so bind it as sandboxed with no execution
 				// (openSandboxTmp answers unavailable).
-				return "", true, true
+				return "", true, true, false
 			}
 		}
+		// Uncaptured (Pi, Codex, a named slot without a capture): the
+		// current session is a claim, not a proof. Only a call the
+		// session's own live snapshot holds, started within that
+		// session, belongs to it; anything else (gone from the
+		// snapshot, started before the session, no endpoint to ask)
+		// is a previous execution's row and is stale. No client
+		// identity is trusted: the endpoint and the session row are
+		// Legato's, and the execution comes from the session row.
+		return s.liveCallBinding(r, taskID, callID)
 	}
 	if s.agents == nil {
-		return "", false, false
+		return "", false, false, false
 	}
 	session, err := s.agents.GetAgentSession(r.Context(), taskID)
 	if err != nil || session == nil {
-		return "", false, false
+		return "", false, false, false
 	}
-	return session.ExecutionID, session.Sandboxed, true
+	return session.ExecutionID, session.Sandboxed, true, false
+}
+
+// liveCallBinding proves an uncaptured call belongs to the session
+// now running in the slot, from that session's own live snapshot. It
+// returns stale when the proof fails for any reason: no bound
+// endpoint, a snapshot that is not the bound session's, a call the
+// snapshot no longer holds, a call started before the session, or a
+// call with no start recorded (identity ambiguous).
+func (s *Server) liveCallBinding(r *http.Request, taskID, callID string) (executionID string, sandboxed, bound, stale bool) {
+	if s.agents == nil {
+		return "", false, false, true
+	}
+	session, err := s.agents.GetAgentSession(r.Context(), taskID)
+	if err != nil || session == nil || session.ChimeraEndpoint == nil || session.ChimeraSessionID == nil {
+		return "", false, false, true
+	}
+	snapshot, err := chimera.NewClient(*session.ChimeraEndpoint).GetSession(r.Context(), *session.ChimeraSessionID)
+	if err != nil || snapshot.ID != *session.ChimeraSessionID {
+		return "", false, false, true
+	}
+	startedMs, ok := sessionStartedMs(session)
+	if !ok {
+		return "", false, false, true
+	}
+	var calls []struct {
+		CallID    string `json:"callId"`
+		StartedAt int64  `json:"startedAt"`
+	}
+	if json.Unmarshal(snapshot.ToolCalls, &calls) != nil {
+		return "", false, false, true
+	}
+	for _, call := range calls {
+		if call.CallID == callID {
+			if call.StartedAt <= 0 || call.StartedAt < startedMs {
+				return "", false, false, true
+			}
+			return session.ExecutionID, session.Sandboxed, true, false
+		}
+	}
+	return "", false, false, true
+}
+
+// sessionStartedMs is when a session row began, as a snapshot's
+// startedAt counts it (milliseconds since the epoch). Session rows
+// record it as a store time, in one of these layouts.
+func sessionStartedMs(session *store.AgentSession) (int64, bool) {
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02 15:04:05"} {
+		if started, err := time.Parse(layout, session.StartedAt); err == nil {
+			return started.UnixMilli(), true
+		}
+	}
+	return 0, false
 }
 
 func (s *Server) readAgentImage(w http.ResponseWriter, r *http.Request) {

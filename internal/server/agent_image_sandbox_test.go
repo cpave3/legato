@@ -3,8 +3,10 @@ package server
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -48,6 +50,48 @@ func (f *imageAgents) ToolCallExecution(_ context.Context, _ string, callID stri
 
 func sandboxSession(id int, taskID, executionID string) *store.AgentSession {
 	return &store.AgentSession{ID: id, TaskID: taskID, ExecutionID: executionID, Sandboxed: true, Status: "running"}
+}
+
+// sessionStartedMs is the moment the bound session in the uncaptured
+// tests started, as a session row records it and as a snapshot's
+// startedAt (milliseconds since the epoch) counts it.
+const sessionStartedAt = "2026-01-01 00:00:00"
+
+const (
+	liveCallStartedMs = 1767225601000 // one second into the session
+	oldCallStartedMs  = 1767225599000 // one second before it
+)
+
+type snapshotCall struct {
+	CallID    string `json:"callId"`
+	StartedAt int64  `json:"startedAt"`
+}
+
+// snapshotEndpoint answers a native endpoint's session read with the
+// tool calls a snapshot holds, as the server's live-snapshot check
+// reads them.
+func snapshotEndpoint(t *testing.T, sessionID string, calls []snapshotCall) *httptest.Server {
+	t.Helper()
+	raw, err := json.Marshal(calls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	native := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/sessions/"+sessionID {
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprintf(w, `{"id":%q,"status":"idle","toolCalls":%s}`, sessionID, raw)
+	}))
+	t.Cleanup(native.Close)
+	return native
+}
+
+func boundSession(id int, taskID, executionID string, sandboxed bool, endpoint *httptest.Server, sessionID string) *store.AgentSession {
+	return &store.AgentSession{
+		ID: id, TaskID: taskID, ExecutionID: executionID, Sandboxed: sandboxed, Status: "running",
+		StartedAt: sessionStartedAt, ChimeraSessionID: &sessionID, ChimeraEndpoint: &endpoint.URL,
+	}
 }
 
 // A sandboxed agent's /tmp is its execution's own folder on the host, not
@@ -264,5 +308,89 @@ func TestAgentImageServesAPastedImageForASandboxedSession(t *testing.T) {
 
 	if response.Code != http.StatusOK || len(response.Body.Bytes()) != len(content) {
 		t.Fatalf("status=%d, %d bytes: %s", response.Code, response.Body.Len(), response.Body.String())
+	}
+}
+
+// An uncaptured Read (Pi, Codex, a named slot: no ToolCallStream
+// capture) whose call the live snapshot still holds, started within
+// the session now running, is this session's own: its /tmp image
+// serves from its execution, not the host's.
+func TestAgentImageServesALiveUncapturedTmpReadFromItsExecution(t *testing.T) {
+	t.Parallel()
+	scratch := t.TempDir()
+	sandboxContent := pngBytes(t)
+	hostContent := append(append([]byte(nil), pngBytes(t)...), []byte("host-only")...)
+	hostDir, err := os.MkdirTemp("/tmp", "legato-host-tmp-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(hostDir) })
+	writeFile(t, filepath.Join(hostDir, "shot.png"), hostContent)
+	writeFile(t, filepath.Join(scratch, "ex-2", "tmp", filepath.Base(hostDir), "shot.png"), sandboxContent)
+	native := snapshotEndpoint(t, "sess-2", []snapshotCall{{CallID: "c-live", StartedAt: liveCallStartedMs}})
+	server := New(nil, &imageAgents{sessions: map[string]*store.AgentSession{"task-1": boundSession(1, "task-1", "ex-2", true, native, "sess-2")}}, nil, ":0")
+	server.SetSandboxScratchRoot(scratch)
+
+	response := getAgentImageWithCall(t, server, "task-1", filepath.Join(hostDir, "shot.png"), "c-live")
+
+	if response.Code != http.StatusOK || !bytes.Equal(response.Body.Bytes(), sandboxContent) {
+		t.Fatalf("status=%d, %d bytes: %s", response.Code, response.Body.Len(), response.Body.String())
+	}
+}
+
+// A historical uncaptured row from a previous execution, kept in a
+// resumed snapshot, must not resolve against the replacement
+// execution's file at the same /tmp path, nor the host's.
+func TestAgentImageRefusesAnUncapturedCallFromBeforeTheSessionStarted(t *testing.T) {
+	t.Parallel()
+	scratch := t.TempDir()
+	hostContent := append(append([]byte(nil), pngBytes(t)...), []byte("host-only")...)
+	hostDir, err := os.MkdirTemp("/tmp", "legato-host-tmp-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(hostDir) })
+	writeFile(t, filepath.Join(hostDir, "shot.png"), hostContent)
+	writeFile(t, filepath.Join(scratch, "ex-2", "tmp", filepath.Base(hostDir), "shot.png"), append(append([]byte(nil), pngBytes(t)...), []byte("replacement")...))
+	native := snapshotEndpoint(t, "sess-2", []snapshotCall{{CallID: "c-old", StartedAt: oldCallStartedMs}})
+	server := New(nil, &imageAgents{sessions: map[string]*store.AgentSession{"task-1": boundSession(1, "task-1", "ex-2", true, native, "sess-2")}}, nil, ":0")
+	server.SetSandboxScratchRoot(scratch)
+
+	if response := getAgentImageWithCall(t, server, "task-1", filepath.Join(hostDir, "shot.png"), "c-old"); response.Code != http.StatusNotFound {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+// An uncaptured call the live snapshot no longer holds (cleaned up)
+// is unavailable, not the current execution's file at that path.
+func TestAgentImageRefusesAnUncapturedCallMissingFromTheLiveSnapshot(t *testing.T) {
+	t.Parallel()
+	scratch := t.TempDir()
+	writeFile(t, filepath.Join(scratch, "ex-2", "tmp", "shot.png"), pngBytes(t))
+	native := snapshotEndpoint(t, "sess-2", []snapshotCall{{CallID: "c-other", StartedAt: liveCallStartedMs}})
+	server := New(nil, &imageAgents{sessions: map[string]*store.AgentSession{"task-1": boundSession(1, "task-1", "ex-2", true, native, "sess-2")}}, nil, ":0")
+	server.SetSandboxScratchRoot(scratch)
+
+	if response := getAgentImageWithCall(t, server, "task-1", "/tmp/shot.png", "c-gone"); response.Code != http.StatusNotFound {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+// After a switch to an unsandboxed session, a previous sandboxed
+// call's /tmp path must not fall through to the host's file.
+func TestAgentImageRefusesAnUncapturedCallAfterSwitchToUnsandboxed(t *testing.T) {
+	t.Parallel()
+	hostDir, err := os.MkdirTemp("/tmp", "legato-host-tmp-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(hostDir) })
+	writeFile(t, filepath.Join(hostDir, "shot.png"), pngBytes(t))
+	native := snapshotEndpoint(t, "sess-2", []snapshotCall{{CallID: "c-old", StartedAt: oldCallStartedMs}})
+	server := New(nil, &imageAgents{sessions: map[string]*store.AgentSession{"task-1": boundSession(1, "task-1", "ex-2", false, native, "sess-2")}}, nil, ":0")
+	server.SetSandboxScratchRoot(t.TempDir())
+
+	if response := getAgentImageWithCall(t, server, "task-1", filepath.Join(hostDir, "shot.png"), "c-old"); response.Code != http.StatusNotFound {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
 }
