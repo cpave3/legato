@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestReeveLargeRound(t *testing.T) {
@@ -249,5 +250,74 @@ func TestReeveSupervisionProtectsSecrets(t *testing.T) {
 	start := callMCP(t, client, "workflow_manage", map[string]any{"action": "start", "name": "standup", "reason": "demo", "inputs": map[string]any{"passphrase": "hidden"}})
 	if !start.IsError || len(sets.calls) > 0 {
 		t.Error("stored secret input in approval")
+	}
+}
+
+// Run the complete supervision sequence over MCP pipes. Only the native
+// provider, API responses and approval boundary are fakes.
+func TestReeveOfflineSupervision(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := newTestStore(t)
+	task, ex := seedReeve(t, db)
+	sets := &fakeChangeSets{}
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") && r.Header.Get("Authorization") != "Bearer lgr_test" {
+			t.Error("missing session")
+		}
+		switch r.URL.Path {
+		case "/api/workflows/standup/file":
+			json.NewEncoder(w).Encode(map[string]any{"yaml": reeveDraft, "editable": true, "digest": "v1"})
+		case "/api/reeve/tickets/read":
+			fmt.Fprint(w, `{"key":"DEM-8","revision":3}`)
+		case "/v1/sessions/check":
+			fmt.Fprint(w, `{"id":"check","status":"idle","messages":[{"role":"assistant","content":"paused"}]}`)
+		default:
+			t.Errorf("unexpected call %s", r.URL)
+		}
+	}))
+	defer api.Close()
+	client := connectMCP(t, cli.MCPOptions{Store: db, TaskID: task, ExecutionID: ex, Reeve: &cli.MCPReeve{APIBase: api.URL, ChangeSets: sets}})
+	const run, path, attempt = "wr-check", "round/2/tickets/23/review", "wa-check"
+	seedTask(t, db, "job", "Doing")
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(db.CreateWorkflowRun(ctx, store.WorkflowRun{ID: run, WorkflowName: "standup", Status: "running", CurrentStepID: path}, []store.WorkflowStep{{RunID: run, Path: path, StepID: "review", Status: "pending", ExecutorType: "agent.run"}}))
+	check(db.StartWorkflowStepAttempt(ctx, store.WorkflowStepAttempt{ID: attempt, RunID: run, Path: path, StepID: "review", AttemptNumber: 1, Status: "running", ExecutorType: "agent.run"}, "{}"))
+	id, err := db.InsertAgentSessionReturningID(ctx, store.AgentSession{TaskID: "job", Slot: "reviewer", TmuxSession: "check", AgentKind: "codex", Status: "running"})
+	check(err)
+	check(db.CreateExecution(ctx, store.Execution{ID: "ex-review", Kind: store.ExecutionWorkflowAgent, Status: store.ExecutionRunning, TaskID: "job", ExecutionTaskID: "job", Slot: "reviewer", WorkflowRunID: run, WorkflowAttemptID: attempt, AgentSessionID: &id, StartedAt: time.Now().UTC()}))
+	check(db.LinkExecutionAgentSession(ctx, "ex-review", id))
+	check(db.UpdateChimeraDiscoveryForSession(ctx, id, "check", api.URL))
+	agent, err := db.GetAgentSessionByID(ctx, id)
+	check(err)
+	check(db.MarkWorkflowStepWaiting(ctx, run, path, attempt, agent, "", "job"))
+	do := func(tool string, args map[string]any, want string) {
+		t.Helper()
+		res := callMCP(t, client, tool, args)
+		if res.IsError || !strings.Contains(mcpText(res), want) {
+			t.Errorf("%s: expected %s, got %s", tool, want, mcpText(res))
+		}
+	}
+	do("workflow_manage", map[string]any{"action": "read", "name": "standup"}, "v1")
+	do("workflow_manage", map[string]any{"action": "save", "name": "standup", "yaml": strings.Replace(reeveDraft, "body: hi", "body: new", 1), "reason": "edit", "digest": "v1"}, "cs-1")
+	if !callMCP(t, client, "workflow_manage", map[string]any{"action": "save", "name": "standup", "yaml": strings.Replace(reeveDraft, "enabled: true", "enabled: false", 1), "reason": "edit", "digest": "v1"}).IsError {
+		t.Error("trigger change permitted")
+	}
+	do("workflow_run", map[string]any{"run_id": run, "path": path}, "reviewer")
+	do("workflow_watch", map[string]any{"action": "watch", "event": "completion", "run_id": run}, run)
+	do("agent_inspect", map[string]any{"task_id": "job", "slot": "reviewer", "attempt_id": attempt}, "idle_expected_continuation")
+	msg := map[string]any{"task_id": "job", "slot": "reviewer", "attempt_id": attempt, "execution_id": "ex-review", "content": "continue", "reason": "resume review"}
+	do("agent_message", msg, "cs-1")
+	do("ticket_manage", map[string]any{"action": "read", "provider": "burnlite", "project": "DEM", "key": "DEM-8"}, "revision")
+	do("usage_report", map[string]any{"run_id": run}, "No attributable requests")
+	do("workflow_watch", map[string]any{"action": "unwatch", "id": 1}, `"subscriptions":[]`)
+	check(db.CancelWorkflowRun(ctx, run, "cancelled"))
+	if !callMCP(t, client, "agent_message", msg).IsError {
+		t.Error("messaged a cancelled attempt")
 	}
 }

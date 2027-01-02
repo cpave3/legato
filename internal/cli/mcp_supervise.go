@@ -102,6 +102,11 @@ func (m *mcpTools) workflowRun() mcpserver.Tool {
 				if q.Attempt != 0 && len(history) == 0 {
 					return nil, fmt.Errorf("no such attempt at this path")
 				}
+				if a := attempts[s.Path]; a.AgentSessionID != nil && (q.Attempt == 0 || q.Attempt == a.AttemptNumber) {
+					if agent, err := m.opts.Store.GetAgentSessionByID(ctx, *a.AgentSessionID); err == nil && agent.WorkflowAttemptID == a.ID {
+						row["agent"] = map[string]string{"slot": agent.Slot, "task_id": agent.TaskID, "execution_id": agent.ExecutionID, "attempt_id": a.ID}
+					}
+				}
 				out["step"] = row
 				if q.Output == "" {
 					return resultPage(out, "attempts", history, q.Offset, 40)
