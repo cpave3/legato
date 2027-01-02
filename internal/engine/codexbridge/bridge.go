@@ -43,6 +43,11 @@ type Options struct {
 	// working directory until the terminal has opened a thread, which then
 	// says where it works.
 	CWD string
+	// ResumeThreadID selects the saved conversation. Nil lets the terminal
+	// open a new one.
+	ResumeThreadID *string
+	// ResumeTimeout bounds the initial join. Zero means ten seconds.
+	ResumeTimeout time.Duration
 	// OnIdentity records the selected top-level provider conversation in event
 	// order, off the RPC reader. A failure is returned by Run as IdentityError.
 	OnIdentity func(sessionID, cwd string) error
@@ -98,10 +103,15 @@ type Bridge struct {
 	ended  chan struct{}
 	endErr error
 
-	closeOnce  sync.Once
-	closed     chan struct{}
-	attachOnce sync.Once
-	attached   chan struct{}
+	closeOnce      sync.Once
+	closed         chan struct{}
+	resumeThreadID string
+	resumeTimeout  time.Duration
+	// On resume, the first delivery waits for the explicit join. Each
+	// subsequent request waits for its predecessor to finish sending.
+	resumeDelivery chan struct{}
+	attachOnce     sync.Once
+	attached       chan struct{}
 
 	mu      sync.Mutex
 	session *session
@@ -175,6 +185,14 @@ func New(opts Options) *Bridge {
 		session:      session,
 		stream:       replaystream.New(randomHex(4), replayLimit, subscriberBuffer),
 	}
+	if opts.ResumeThreadID != nil {
+		b.resumeThreadID = *opts.ResumeThreadID
+		b.resumeTimeout = opts.ResumeTimeout
+		if b.resumeTimeout <= 0 {
+			b.resumeTimeout = 10 * time.Second
+		}
+		b.resumeDelivery = make(chan struct{}, 1)
+	}
 	return b
 }
 
@@ -202,6 +220,9 @@ func (b *Bridge) Connect(ctx context.Context) error {
 	if err := client.notify(callCtx, "initialized"); err != nil {
 		client.close()
 		return err
+	}
+	if b.resumeDelivery != nil {
+		go b.resume(b.resumeThreadID)
 	}
 	go func() {
 		listCtx, stop := context.WithTimeout(context.Background(), callTimeout)
@@ -329,14 +350,13 @@ func (b *Bridge) handle(incoming frame) {
 			return
 		}
 		b.mu.Lock()
-		b.publish(b.session.follow(params.Thread))
-		if b.onIdentity != nil {
-			b.identityQueue = append(b.identityQueue, providerIdentity{params.Thread.ID, b.session.cwd})
-			select {
-			case b.identityWake <- struct{}{}:
-			default:
-			}
+		// On reload only the resume reply can select the initial thread.
+		// A duplicate announcement must not load or save it a second time.
+		if b.resumeDelivery != nil && (b.session.threadID == "" || params.Thread.ID == b.resumeThreadID) {
+			b.mu.Unlock()
+			return
 		}
+		b.follow(params.Thread)
 		b.mu.Unlock()
 		b.attachOnce.Do(func() { close(b.attached) })
 		go func() {
@@ -511,6 +531,59 @@ func (b *Bridge) onThread(threadID string, apply func(*session) []nativeEvent) {
 	b.publish(toolclock.Follow(b.tools, apply(b.session), b.now()))
 }
 
+// follow selects the conversation and records its identity under b.mu.
+func (b *Bridge) follow(thread threadInfo) {
+	b.publish(b.session.follow(thread))
+	if b.onIdentity != nil {
+		b.identityQueue = append(b.identityQueue, providerIdentity{thread.ID, b.session.cwd})
+		select {
+		case b.identityWake <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// A remote terminal can resume without ever announcing thread/started.
+// Join the saved thread independently, keeping the endpoint bound even on
+// failure so pending sends get a definite refusal.
+func (b *Bridge) resume(id string) {
+	defer func() { b.resumeDelivery <- struct{}{} }()
+	if id == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), b.resumeTimeout)
+	defer cancel()
+	thread, err := b.resumeThread(ctx, id)
+	if err != nil || thread.ID != id || !thread.isOwnConversation() {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.follow(thread)
+	b.publish(b.session.load(thread, b.now()))
+	b.attachOnce.Do(func() { close(b.attached) })
+}
+
+func (b *Bridge) resumeThread(ctx context.Context, threadID string) (threadInfo, error) {
+	var joined struct {
+		Thread          threadInfo `json:"thread"`
+		Model           string     `json:"model"`
+		ReasoningEffort *string    `json:"reasoningEffort"`
+	}
+	err := b.client.call(ctx, "thread/resume", map[string]any{"threadId": threadID}, &joined)
+	if err != nil {
+		return threadInfo{}, err
+	}
+	if joined.Model != "" {
+		joined.Thread.Model = &joined.Model
+	}
+	if joined.ReasoningEffort != nil {
+		joined.Thread.ReasoningEffort = joined.ReasoningEffort
+	}
+
+	return joined.Thread, nil
+}
+
 // join subscribes the bridge to a thread's events and loads its history. A
 // thread has none until its first turn starts, so a join made as that turn
 // starts is retried for a moment.
@@ -554,26 +627,15 @@ func (b *Bridge) join(threadID string, attempts int) {
 			case <-time.After(b.rejoinEvery):
 			}
 		}
-		var joined struct {
-			Thread          threadInfo `json:"thread"`
-			Model           string     `json:"model"`
-			ReasoningEffort *string    `json:"reasoningEffort"`
-		}
 		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
-		err := b.client.call(ctx, "thread/resume", map[string]any{"threadId": threadID}, &joined)
+		thread, err := b.resumeThread(ctx, threadID)
 		cancel()
 		if err != nil {
 			continue
 		}
-		if joined.Model != "" {
-			joined.Thread.Model = &joined.Model
-		}
-		if joined.ReasoningEffort != nil {
-			joined.Thread.ReasoningEffort = joined.ReasoningEffort
-		}
 		b.mu.Lock()
 		if b.session.threadID == threadID && !b.session.joined {
-			b.publish(b.session.load(joined.Thread, b.now()))
+			b.publish(b.session.load(thread, b.now()))
 		}
 		b.mu.Unlock()
 		return

@@ -43,7 +43,7 @@ Codex opens with a menu when a newer version is out, and nothing gets past it un
 
 ## Following the terminal's thread
 
-The bridge does not create the thread; the terminal UI does, and the bridge learns of it from the server.
+For a new session the terminal UI creates the thread and the bridge learns of it from the server. On a resume both clients already know which thread to join.
 
 - **`thread/started`** is sent to every client. A thread that is not `ephemeral` and has no `parentThreadId` is the session's conversation; Codex also runs short-lived helper threads on the same server (one names the session, `threadSource: "thread_title"`) and subagent threads, which are ignored.
 - **Joining.** `thread/resume` subscribes a client to a thread's events and returns its history, but fails with `no rollout found` until the thread's first turn has started: a new thread has nothing saved. So the bridge joins when the thread turns `active` (`thread/status/changed`, which unjoined clients do receive), retrying for about three seconds, or at once when the terminal resumed a thread with history (`codex resume`). One join runs at a time; a join asked for while one is in flight (the thread turning `active` during the first try on `thread/started`) adds its retries to that one rather than being dropped. Until joined it hears only `thread/started`, `thread/status/changed` and `thread/name/updated`.
@@ -52,7 +52,9 @@ The bridge does not create the thread; the terminal UI does, and the bridge lear
 
 ## Task launch resumption
 
-Legato saves the selected top-level thread ID and working directory through the bridge. The task launch dialog and TUI offer Resume/New when that provider has a saved conversation. Resume launches `legato agent codex -- resume <saved-thread-id> ...`. The terminal selects that thread on its app server, and the bridge joins it through the existing `thread/resume` path.
+Legato saves the selected top-level thread ID and working directory through the bridge. The task launch dialog and TUI offer Resume/New when that provider has a saved conversation. Resume launches `legato agent codex -- resume <saved-thread-id> ...`. Codex 0.179.0 can resume in the terminal without broadcasting `thread/started` (LEG-1139). With `LEGATO_SESSION_POLICY=resume`, the bridge calls `thread/resume` for `LEGATO_RESUME_SESSION_ID` as soon as it connects. Only a matching top-level conversation can supply the history and saved identity. The bridge ignores thread announcements during attachment and duplicate announcements of the saved ID. A later `/new` still replaces the conversation.
+
+Messages to a resuming session wait in order for the join, which has a ten-second deadline. The native endpoint stays bound on failure and refuses delivery. HTTP 412 with `codex_resume_failed` tells the native client to return a reload instruction through the existing message error path. The panel clears unconfirmed Working and marks the message **Not sent**. No held copy can be sent later. The early-message behaviour below applies to new sessions.
 
 Resume restores the saved directory and `CODEX_HOME`. It does not inject fresh-session onboarding or replay the brief kickoff. A terminal thread change updates the saved record without changing the task-ID panel binding. Helper threads and child agents do not replace the record. An ephemeral agent saves its thread too, for **Reload agent** (see [Claude Code native integration](claude-code-native.md) § Reloading an agent). Saved IDs survive bridge shutdown. A missing provider transcript produces a visible error rather than a fresh conversation. Legato does not import previously stopped sessions whose IDs it never recorded.
 
@@ -64,7 +66,7 @@ The storage root is the captured `CODEX_HOME`, or the launching user's `~/.codex
 
 ## Behaviour
 
-**Messages.** To an idle thread a message is `turn/start`; during a turn it is `turn/steer` with the turn's ID, which folds it into the turn. A steer the server refuses (the turn ended meanwhile) becomes a `turn/start`. `turn/start` works on a thread the bridge has not joined, which is how a message can open a thread's first turn; the bridge joins right after. The bridge never answers "busy".
+**Messages.** To an idle thread a message is `turn/start`; during a turn it is `turn/steer` with the turn's ID, which folds it into the turn. On a joined thread the bridge also reads the active turn ID from the `turn/start` reply, so an immediate follow-up can steer the turn before `turn/started` arrives. A steer the server refuses (the turn ended meanwhile) becomes a `turn/start`. `turn/start` works on a thread the bridge has not joined, which is how a message can open a thread's first turn; the bridge joins right after. The bridge never answers "busy".
 
 **Messages before the terminal is ready.** The agent is bound before the terminal is even started, so the panel is native from the first moment and can show what the terminal asks on its way up. A message sent before the terminal has opened a thread is held, shown in the conversation at once, and delivered as one turn when the thread appears. The bridge reports the directory it was launched in as the session's working directory until the thread says where it works; without one, Legato's message path refuses a message before it reaches the bridge.
 

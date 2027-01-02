@@ -234,14 +234,17 @@ func newHarness(t *testing.T, identity ...func(string, string) error) *harness {
 	if len(identity) > 0 {
 		onIdentity = identity[0]
 	}
-	bridge := New(Options{
-		OnIdentity:     onIdentity,
-		TaskID:         "task-1",
-		AppServerURL:   codex.url(),
-		AppServerToken: appServerToken,
-		Now:            func() time.Time { return time.UnixMilli(1_700_000_000_000) },
-		RejoinEvery:    5 * time.Millisecond,
-	})
+	return connectHarness(t, codex, Options{OnIdentity: onIdentity})
+}
+
+func connectHarness(t *testing.T, codex *appServer, opts Options) *harness {
+	t.Helper()
+	opts.TaskID = "task-1"
+	opts.AppServerURL = codex.url()
+	opts.AppServerToken = appServerToken
+	opts.Now = func() time.Time { return time.UnixMilli(1_700_000_000_000) }
+	opts.RejoinEvery = 5 * time.Millisecond
+	bridge := New(opts)
 	if err := bridge.Connect(context.Background()); err != nil {
 		t.Fatalf("connecting to the app server: %v", err)
 	}
@@ -727,5 +730,79 @@ func TestATurnThatStartsDuringTheFirstJoinIsJoined(t *testing.T) {
 			t.Fatal("the bridge never joined the thread")
 		case <-time.After(2 * time.Millisecond):
 		}
+	}
+}
+
+func TestResumeTimeoutNeverReplaysRefusedInput(t *testing.T) {
+	t.Parallel()
+	codex := newAppServer(t)
+	release := make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	codex.on("thread/resume", func(map[string]any) (any, *rpcError) {
+		<-release
+		return map[string]any{"thread": terminalThread(nil)}, nil
+	})
+	id := threadID
+	h := connectHarness(t, codex, Options{ResumeThreadID: &id, ResumeTimeout: 100 * time.Millisecond})
+	codex.called("thread/resume")
+	if code, body := h.post("/v1/sessions/task-1/messages", map[string]any{"content": "before timeout"}); code != http.StatusPreconditionFailed {
+		t.Fatalf("delivery = %d %s", code, body)
+	}
+	unblock()
+	codex.notify("thread/started", map[string]any{"thread": terminalThread(nil)})
+	// A round trip on the same socket puts both late frames behind us.
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	if err := h.bridge.client.call(ctx, "model/list", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := h.post("/v1/sessions/task-1/messages", map[string]any{"content": "retry"}); code != http.StatusPreconditionFailed {
+		t.Fatalf("accepted message after timeout: %d", code)
+	}
+	if snap := h.snapshot(); snap.Status != "idle" || len(snap.Messages) != 1 || codex.count("turn/start") != 0 {
+		t.Fatalf("failed resume left pending input: %+v", snap)
+	}
+}
+
+func TestOnlyTheSavedThreadCanWinAConcurrentResume(t *testing.T) {
+	t.Parallel()
+	codex := newAppServer(t)
+	id := threadID
+	codex.on("thread/resume", func(params map[string]any) (any, *rpcError) {
+		if params["threadId"] != id {
+			return nil, &rpcError{Message: "wrong thread"}
+		}
+		// Both announcements reach the observer before the resume result.
+		for _, announced := range []string{"unrelated", id} {
+			if err := codex.send(map[string]any{"method": "thread/started", "params": map[string]any{"thread": terminalThread(map[string]any{"id": announced, "cwd": "/wrong"})}}); err != nil {
+				return nil, &rpcError{Message: err.Error()}
+			}
+		}
+		return map[string]any{"thread": terminalThread(map[string]any{"turns": []any{
+			map[string]any{"id": "past", "status": "completed", "items": []any{userMessage("original", "old input")}},
+		}})}, nil
+	})
+	identities := make(chan providerIdentity, 4)
+	h := connectHarness(t, codex, Options{ResumeThreadID: &id, OnIdentity: func(id, cwd string) error {
+		identities <- providerIdentity{id, cwd}
+		return nil
+	}})
+	if code, body := h.post("/v1/sessions/task-1/messages", map[string]any{"content": "next"}); code != http.StatusAccepted {
+		t.Fatalf("delivery = %d %s", code, body)
+	}
+	select {
+	case saved := <-identities:
+		if saved.id != id || saved.cwd != "/work/repo" {
+			t.Fatalf("saved %+v", saved)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no identity captured")
+	}
+	if start := codex.called("turn/start"); start["threadId"] != id || codex.count("turn/start") != 1 || codex.count("thread/resume") != 1 {
+		t.Fatalf("expected one resume and one turn on %s, got %v", id, start)
+	}
+	if snap := h.snapshot(); len(snap.Messages) != 2 || snap.Messages[1].Content != "old input" || snap.Model.ModelID != "gpt-6-astra" {
+		t.Fatalf("snapshot = %+v", snap)
 	}
 }
