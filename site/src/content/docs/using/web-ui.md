@@ -164,7 +164,7 @@ If the agent's branch carries a review briefing (HTML pages under `.review/` tha
 
 ### Images
 
-When an agent reads an image file, its row in the conversation opens to show the image. Click the image to see it full size.
+When an agent reads an image file, its row in the conversation opens to show the image. Click the image to see it full size. This includes images in a sandboxed agent's private temporary folder: Legato shows the image from that agent's own run, not a same-named file on the host.
 
 To give an agent an image, paste it into the message box, drop an image file on the box, or press **Attach image** (the picture icon under the box) and choose one. On a phone, **Attach image** opens your photos. Legato stores the image in a temporary folder and puts the file's path in your message, where the agent can read it. An image at the very start of the message comes in as `Image: <path>`, because Claude Code, in its conversation view, turns away a message from Legato that starts with `/`. A thumbnail above the box stands for each image. Legato keeps a task's newest 20 images, up to 10 MiB each, in PNG, JPEG, GIF, WebP or BMP.
 

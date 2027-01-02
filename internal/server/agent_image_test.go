@@ -43,6 +43,18 @@ func writeFile(t *testing.T, path string, content []byte) string {
 	return path
 }
 
+func getAgentImageWithCall(t *testing.T, server *Server, taskID, path, callID string) *httptest.ResponseRecorder {
+	t.Helper()
+	query := "path=" + url.QueryEscape(path)
+	if callID != "" {
+		query += "&call=" + url.QueryEscape(callID)
+	}
+	request := httptest.NewRequest(http.MethodGet, "/api/agents/"+taskID+"/image?"+query, nil)
+	response := httptest.NewRecorder()
+	server.Handler().ServeHTTP(response, request)
+	return response
+}
+
 func getAgentImage(t *testing.T, server *Server, taskID, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, "/api/agents/"+taskID+"/image?path="+url.QueryEscape(path), nil)
