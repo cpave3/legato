@@ -26,7 +26,7 @@ func TestConfiguredAdaptersUsesWorkerDefaultAndConfiguredLaunchSettings(t *testi
 		},
 	}
 	defaultAdapter, adapters := configuredAdapters(cfg, "legato")
-	if defaultAdapter.Name() != "chimera" || len(adapters) != 4 {
+	if defaultAdapter.Name() != "chimera" || len(adapters) != 6 || adapters["pi"] == nil {
 		t.Fatalf("default = %q, adapters = %d", defaultAdapter.Name(), len(adapters))
 	}
 	launcher := adapters["chimera"].(service.LaunchCommandAdapter)
@@ -447,6 +447,28 @@ func TestConfiguredChimeraModPreservesHandoffBranchGuidance(t *testing.T) {
 		}
 		if strings.Contains(prompt, "## Legato tools") || strings.Contains(prompt, "show_artifact") {
 			t.Errorf("handoff repeats MCP guidance: %s", prompt)
+		}
+	}
+}
+
+func TestQuaverSharesPiConfigurationButAloneLoadsCompaction(t *testing.T) {
+	cfg := &config.Config{Adapters: map[string]config.AdapterConfig{"pi": {Command: "/opt/pi", LaunchArgs: []string{"--offline"}}}}
+	cfg.DataDir = t.TempDir()
+	_, adapters := configuredAdapters(cfg, "legato")
+	for _, kind := range []string{"pi", "quaver"} {
+		a, ok := adapters[kind].(service.LaunchCommandAdapter)
+		if !ok || adapters[kind].Name() != kind {
+			t.Fatalf("missing %s", kind)
+		}
+		for _, policy := range []string{"fresh", "resume"} {
+			cmd := a.LaunchCommand(map[string]string{"LEGATO_SESSION_POLICY": policy}, "", "", "")
+			ext := filepath.Join(cfg.DataDir, "pi-mod", "quaver", "index.ts")
+			if !strings.Contains(cmd, "/opt/pi --mode rpc") || !strings.Contains(cmd, "--offline") || strings.Contains(cmd, ext) != (kind == "quaver") {
+				t.Fatal(cmd)
+			}
+			if _, err := os.Stat(ext); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 }

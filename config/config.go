@@ -251,8 +251,8 @@ type AdapterConfig struct {
 	// `/model` accepts: a choice is applied to each request as it is sent,
 	// where the engine no longer resolves aliases.
 	Models []string `yaml:"models"`
-	// Command is the tool's executable, for a tool installed off PATH. Only
-	// `antigravity` reads it: unset, agy on PATH, else ~/.local/bin/agy.
+	// Command is the tool's executable, for a tool installed off PATH.
+	// `antigravity` and `pi` read it (unset: on PATH, else ~/.local/bin/<tool>).
 	Command string `yaml:"command"`
 }
 
@@ -396,23 +396,6 @@ type RailConfig struct {
 	// Legato: security incidents, devices reset, a restart rolled back,
 	// handoffs and workers, and any kind with no group of its own.
 	Legato *bool `yaml:"legato"`
-	// Snooze is how long the phone's Attention sheet stays closed after the
-	// operator closes it, before it opens by itself again (a Go duration;
-	// unset, DefaultRailSnooze). A new item that holds work ends it sooner.
-	Snooze string `yaml:"snooze"`
-}
-
-// DefaultRailSnooze is how long a closed Attention sheet stays away when
-// web.rail.snooze is unset.
-const DefaultRailSnooze = 30 * time.Minute
-
-// SnoozeDuration is the snooze as a duration: DefaultRailSnooze when unset
-// or not a positive duration.
-func (r RailConfig) SnoozeDuration() time.Duration {
-	if d, err := time.ParseDuration(r.Snooze); err == nil && d > 0 {
-		return d
-	}
-	return DefaultRailSnooze
 }
 
 // RailGroups are the rail's groups, in the order Settings lists them.
@@ -946,11 +929,21 @@ func extractMacrosRaw(data []byte) ([]Macro, error) {
 	return raw.Macros, nil
 }
 
+// RuntimeAdapter returns the shared command, models and tiers of a tool.
+func (c *Config) RuntimeAdapter(tool string) AdapterConfig {
+	if tool == "quaver" {
+		tool = "pi"
+	}
+	return c.Adapters[tool]
+}
+
 var supportedSwarmAgents = map[string]struct{}{
 	"claude-code": {},
 	"chimera":     {},
 	"codex":       {},
 	"antigravity": {},
+	"pi":          {},
+	"quaver":      {},
 }
 
 func validateRemovedSwarmKeys(data []byte) error {

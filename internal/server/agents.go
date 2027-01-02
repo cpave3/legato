@@ -237,6 +237,9 @@ func (s *Server) spawnAgentHandler() http.HandlerFunc {
 			Title     string `json:"title"`
 			AgentKind string `json:"agent_kind"`
 			Account   string `json:"account"`
+			// Model is an optional launch-scoped model override; empty keeps
+			// adapter/profile defaults and tier behavior.
+			Model string `json:"model"`
 			// Tier is one of the agent tool's tiers; "" for none.
 			Tier       string   `json:"tier"`
 			WorkingDir string   `json:"working_dir"`
@@ -273,7 +276,9 @@ func (s *Server) spawnAgentHandler() http.HandlerFunc {
 			// that is no managed hook is ignored, with a note on the task.
 			HooksOff []string `json:"hooks_off"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		decoder := json.NewDecoder(r.Body)
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&req); err != nil {
 			http.Error(w, "invalid JSON", http.StatusBadRequest)
 			return
 		}
@@ -307,6 +312,7 @@ func (s *Server) spawnAgentHandler() http.HandlerFunc {
 			Start:               service.StartEphemeral,
 			AgentKind:           req.AgentKind,
 			Account:             strings.TrimSpace(req.Account),
+			Model:               strings.TrimSpace(req.Model),
 			Tier:                strings.TrimSpace(req.Tier),
 			WorkingDir:          req.WorkingDir,
 			WorkingDirDefaulted: workingDirDefaulted,
@@ -324,6 +330,10 @@ func (s *Server) spawnAgentHandler() http.HandlerFunc {
 		}
 		if err := s.checkDockerHostNetwork(r.Context(), "", opts); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if err := s.validateLaunchModel(r.Context(), "", opts); err != nil {
+			http.Error(w, err.Error(), taskSpawnStatus(err))
 			return
 		}
 		s.rememberEngram(r.Context(), req.RememberEngram, opts.WorkingDir, opts.Repo, opts.Engram)
@@ -344,8 +354,10 @@ func (s *Server) spawnAgentHandler() http.HandlerFunc {
 		var report service.SpawnReport
 		if err := s.agents.SpawnEphemeralAgent(service.WithSpawnReport(context.Background(), &report), req.Title, 0, 0, opts); err != nil {
 			status := http.StatusInternalServerError
-			if errors.Is(err, service.ErrDockerHostNetwork) {
+			if errors.Is(err, service.ErrDockerHostNetwork) || errors.Is(err, service.ErrInvalidModel) {
 				status = http.StatusBadRequest
+			} else if errors.Is(err, service.ErrModelConflict) {
+				status = http.StatusConflict
 			} else if refused := spawnRefusalStatus(err); refused != 0 {
 				status = refused
 			}
@@ -588,7 +600,9 @@ func (s *Server) agentNotifyHandler() http.HandlerFunc {
 		var req struct {
 			Enabled bool `json:"enabled"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		decoder := json.NewDecoder(r.Body)
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&req); err != nil {
 			http.Error(w, "invalid JSON", http.StatusBadRequest)
 			return
 		}
@@ -718,6 +732,9 @@ func (s *Server) taskAgentHandler() http.HandlerFunc {
 		var req struct {
 			AgentKind string `json:"agent_kind"`
 			Account   string `json:"account"`
+			// Model is an optional launch-scoped model override; empty keeps
+			// adapter/profile defaults and tier behavior.
+			Model string `json:"model"`
 			// Tier is one of the agent tool's tiers; "" for none.
 			Tier          string   `json:"tier"`
 			WorkingDir    string   `json:"working_dir"`
@@ -767,7 +784,7 @@ func (s *Server) taskAgentHandler() http.HandlerFunc {
 			return
 		}
 		if _, err := agents.CaptureOutput(r.Context(), taskID); err == nil {
-			if msg := runningRefusal(r.Context(), agents, taskID, runningAsk{DockerHostNetwork: req.DockerHostNetwork, AgentKind: req.AgentKind, SessionPolicy: req.SessionPolicy, Account: req.Account}); msg != "" {
+			if msg := runningRefusal(r.Context(), agents, taskID, runningAsk{DockerHostNetwork: req.DockerHostNetwork, AgentKind: req.AgentKind, SessionPolicy: req.SessionPolicy, Account: req.Account, Model: req.Model}); msg != "" {
 				http.Error(w, msg, http.StatusConflict)
 				return
 			}
@@ -799,7 +816,7 @@ func (s *Server) taskAgentHandler() http.HandlerFunc {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		opts := service.AgentSpawnOptions{Start: service.StartBoard, AgentKind: req.AgentKind, Account: strings.TrimSpace(req.Account), Tier: strings.TrimSpace(req.Tier), WorkingDir: req.WorkingDir, Repo: req.Repo, Ref: req.Ref, Branch: strings.TrimSpace(req.Branch), Clone: req.CloneID, Resources: resources, Unsandboxed: req.Sandbox != nil && !*req.Sandbox, Prompt: req.Prompt, Engram: strings.TrimSpace(req.Engram), DockerHostNetwork: req.DockerHostNetwork, HooksOff: req.HooksOff}
+		opts := service.AgentSpawnOptions{Start: service.StartBoard, AgentKind: req.AgentKind, Account: strings.TrimSpace(req.Account), Model: strings.TrimSpace(req.Model), Tier: strings.TrimSpace(req.Tier), WorkingDir: req.WorkingDir, Repo: req.Repo, Ref: req.Ref, Branch: strings.TrimSpace(req.Branch), Clone: req.CloneID, Resources: resources, Unsandboxed: req.Sandbox != nil && !*req.Sandbox, Prompt: req.Prompt, Engram: strings.TrimSpace(req.Engram), DockerHostNetwork: req.DockerHostNetwork, HooksOff: req.HooksOff}
 		if opts.Account != "" && opts.AgentKind == "" {
 			opts.AgentKind = "claude-code"
 			req.AgentKind = "claude-code"
@@ -858,6 +875,10 @@ func (s *Server) taskAgentHandler() http.HandlerFunc {
 			if opts.SessionPolicy == "resume" && opts.ResumeWorkingDir != "" {
 				opts.WorkingDir = opts.ResumeWorkingDir
 			}
+		}
+		if err := s.validateLaunchModel(r.Context(), taskID, opts); err != nil {
+			http.Error(w, err.Error(), taskSpawnStatus(err))
+			return
 		}
 		if away, ok := s.board.(interface {
 			RefuseAway(ctx context.Context, taskID string) error
@@ -919,14 +940,18 @@ type runningAsk struct {
 	AgentKind         string
 	SessionPolicy     string
 	Account           string
+	Model             string
 }
 
 // runningRefusal is why a request cannot be made of the task's running
-// agent here, "" when it can: its containers' network and its account
-// change by restarting it.
+// agent here, "" when it can: its containers' network, launch model and
+// account cannot be silently changed while it runs.
 func runningRefusal(ctx context.Context, agents taskAgentService, taskID string, ask runningAsk) string {
 	if ask.DockerHostNetwork {
 		return "the agent is running: restart it with docker_host_network (POST /api/agents/" + taskID + "/restart) to change its containers' network"
+	}
+	if model := strings.TrimSpace(ask.Model); model != "" {
+		return "the agent is running: switch its model in the panel or stop it to start a new session with model " + model
 	}
 	if ask.SessionPolicy != "resume" || strings.TrimSpace(ask.Account) == "" {
 		return ""
@@ -937,12 +962,21 @@ func runningRefusal(ctx context.Context, agents taskAgentService, taskID string,
 	return "the agent is running: restart it with account (POST /api/agents/" + taskID + "/restart) to move its conversation to another Claude account"
 }
 
+// validateLaunchModel runs synchronous launch-model validation ahead of
+// background clone spawns so invalid/conflicting models fail immediately.
+func (s *Server) validateLaunchModel(ctx context.Context, taskID string, opts service.AgentSpawnOptions) error {
+	if validator, ok := s.agents.(service.LaunchModelValidator); ok {
+		return validator.ValidateLaunchModel(ctx, taskID, opts)
+	}
+	return nil
+}
+
 // taskSpawnStatus is the status of a task agent start that failed.
 func taskSpawnStatus(err error) int {
 	switch {
-	case errors.Is(err, service.ErrTaskResumeConflict):
+	case errors.Is(err, service.ErrTaskResumeConflict), errors.Is(err, service.ErrModelConflict):
 		return http.StatusConflict
-	case errors.Is(err, service.ErrDockerHostNetwork), errors.Is(err, service.ErrUnknownClaudeAccount):
+	case errors.Is(err, service.ErrDockerHostNetwork), errors.Is(err, service.ErrUnknownClaudeAccount), errors.Is(err, service.ErrInvalidModel):
 		return http.StatusBadRequest
 	}
 	return taskErrorStatus(err)

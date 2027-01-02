@@ -150,6 +150,13 @@ func (e *Eval) variantProblems() []*PathError {
 			add(at+".name", "variant %q is named twice", v.Name)
 		}
 		names[v.Name] = true
+		if plan := v.Session; plan != nil {
+			if e.Kind != EvalPure || v.Agent == "" || reviews || e.Subject.Step == "" || len(e.Steps) != 0 {
+				add(at+".session", "session controls require a pure eval, an explicit agent and one subject.step")
+			} else if err := plan.Validate(); err != nil {
+				add(at+".session", "%v", err)
+			}
+		}
 		// A review-loop variant's tier, model or account without its agent
 		// is the default reviewer tool's. Its reviewer reads no profile,
 		// whatever else the variant names.
@@ -820,7 +827,13 @@ func (e *Eval) envProblems(env EvalEnv) (problems []*PathError, warnings []*Path
 		return step
 	}
 	if e.Subject.Step != "" {
-		if step := find("subject.step", e.Subject.Step); step != nil && pinsAccount(*step) && e.overridesAgent() {
+		step := find("subject.step", e.Subject.Step)
+		if step != nil && slices.ContainsFunc(e.Variants, func(v Variant) bool { return v.Session != nil }) {
+			if err := CheckSessionStep(*step); err != nil {
+				add("subject.step", "%v", err)
+			}
+		}
+		if step != nil && pinsAccount(*step) && e.overridesAgent() {
 			warnings = append(warnings, within("subject.step", fmt.Errorf("step %q pins its account: a variant with an agent overrides it", e.Subject.Step)))
 		}
 	}
@@ -864,6 +877,20 @@ func (e *Eval) overridesAgent() bool {
 		}
 	}
 	return false
+}
+
+// CheckSessionStep ensures a controlled trial owns the agent and its entire
+// completion contract. Check the resolved step again at execution time.
+func CheckSessionStep(step Step) error {
+	if step.Type != "agent.run" || len(step.Outputs) > 0 || !slices.Equal(EffectiveWaitFor(step), []string{SignalComplete}) {
+		return fmt.Errorf("controlled sessions require a fresh agent.run with default wait and no declared outputs")
+	}
+	for _, key := range []string{"on", "task", "repo", "working_dir", "scratch", "clone", "reuse"} {
+		if _, ok := step.With[key]; ok {
+			return fmt.Errorf("controlled session cannot set %s", key)
+		}
+	}
+	return nil
 }
 
 // pinsAccount says the step names the account its agent uses.

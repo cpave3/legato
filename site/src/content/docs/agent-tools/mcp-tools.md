@@ -7,7 +7,7 @@ sidebar:
 
 Every agent that Legato starts gets a set of Legato's own tools, through an MCP server that Legato adds to the session: `legato mcp serve`. With these tools an agent can show you something better than a wall of text, read the task it works on, leave a note on it, and talk to the other agents in its worktree.
 
-The tools work the same for [Claude Code](/legato/agent-tools/claude-code/), [Codex](/legato/agent-tools/codex/) and [Chimera](/legato/agent-tools/chimera/). You install nothing, and Legato writes nothing to the agent tool's own configuration.
+The tools work the same for [Claude Code](/legato/agent-tools/claude-code/), [Codex](/legato/agent-tools/codex/), [Chimera](/legato/agent-tools/chimera/), [Antigravity](/legato/agent-tools/antigravity/) and [Pi](/legato/agent-tools/pi/). You install nothing, and Legato writes nothing to the agent tool's own configuration.
 
 ## Turn them on or off
 
@@ -51,6 +51,10 @@ Each agent tool runs Legato's tools without asking you first. Legato also tells 
 | `declare_block` | Says that the agent's own card waits for something: a pull request to merge, a ticket to close, or a Legato instance to run something. Only for its own card, not for a reviewer, and only for pull requests in repositories Legato works in. Agents are asked to declare what they know, never a guess. See [Declaring what a card waits for](/legato/reference/cli/#work-items). |
 | `clear_block` | Clears one that no longer holds. An agent cannot clear one you declared. The Reeve has neither tool: it declares on any card, as itself. |
 | `message_reeve` | Sends a message to this Legato's [Reeve](/legato/using/reeve/), of kind `report` (what the agent did; a final status report is one) or `question` (something it needs answered). Only a question shows the agent as waiting on the Reeve. Every agent but the Reeve has it. |
+| `workflow_run`, `workflow_watch` | The Reeve reads one run or subscribes to its outcomes. |
+| `agent_inspect`, `agent_message` | The Reeve checks one agent slot or proposes a message to that execution. |
+| `workflow_manage`, `ticket_manage` | The Reeve manages workflow definitions and Burnlite tasks through change sets. |
+| `usage_report` | The Reeve compares recorded usage by run or PR. See [examples](/legato/using/reeve/#supervising-a-run). |
 | `work_items` | Only for the Reeve: reads where work stands, as [Mission Control](/legato/using/mission-control/) has it. |
 | `request_access` | Asks you for a credential that Legato holds. See [Credential broker](/legato/security/credential-broker/). |
 | `reply_case` | Answers a case from Argus. See [Argus](/legato/integrations/argus/). |

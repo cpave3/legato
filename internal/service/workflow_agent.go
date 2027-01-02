@@ -275,6 +275,9 @@ func (e *AgentRunExecutor) Start(ctx context.Context, step ResolvedWorkflowStep)
 	if err != nil {
 		return WorkflowExecutionResult{}, err
 	}
+	if step.scratchSlot != "" {
+		slot = step.scratchSlot
+	}
 	macro, fromMacro, err := stepMacro(ctx, e.macros, step.With)
 	if err != nil {
 		return WorkflowExecutionResult{}, err
@@ -356,6 +359,10 @@ func (e *AgentRunExecutor) Start(ctx context.Context, step ResolvedWorkflowStep)
 	opts.ChosenHooksOff = hooksOff
 	stepCloneOptions(step, spawnTask, &opts)
 	trialSpawnOptions(step.TrialMode, &opts)
+	if step.Variant != nil && step.Variant.Variant.Session != nil {
+		opts.EvalSession = step.Variant.Variant.Session
+		opts.Assignment = prompt + "\n\nEnd each turn with a short answer. Legato controls the trial and completes the step."
+	}
 	session, err := e.agents.SpawnWorkflowAgent(ctx, spawnTask, name, opts)
 	if err != nil {
 		return WorkflowExecutionResult{}, trialSpawnError(step.TrialMode, err)

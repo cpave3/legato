@@ -7,6 +7,8 @@ import { agentToolLabel } from "../lib/agentKind"
 import { formatAgentTime, stateSeconds } from "../lib/agentList"
 import { taskEntries, taskGroupOf, taskSections, type TaskEntry, type TaskGroup, type TaskSlot } from "../lib/agentTasks"
 import { AgentCount, GroupNeedsMark, SlotLabel, SlotMark } from "./AgentSidebarTask"
+import { AgentToolLogo } from "./agent-tool-mark/AgentToolMark"
+import { useAgentToolLogos } from "../lib/appearancePreferences"
 import { AgentRowMarks } from "./AgentRowMarks"
 import { ActivityBar } from "./AgentMeters"
 import { agentContextShare, agentRowTitle, taskGroupName, taskGroupTitle } from "../lib/agentRows"
@@ -133,6 +135,7 @@ function SelectedBar() {
 function AgentRow({ agent, selected, onSelect, ...item }: { agent: AgentInfo; selected: boolean; onSelect: (taskId: string) => void } & ItemProps) {
   const time = formatAgentTime(stateSeconds(agent))
   const share = agentContextShare(agent)
+  const logos = useAgentToolLogos()
   return (
     <div
       {...itemAttrs(item)}
@@ -150,6 +153,7 @@ function AgentRow({ agent, selected, onSelect, ...item }: { agent: AgentInfo; se
     >
       {selected && <SelectedBar />}
       <span className="flex min-w-0 items-center gap-1.5">
+        {logos && <AgentToolLogo kind={agent.agent_kind} />}
         <RoleBadge agent={agent} />
         <span className="min-w-0 truncate font-lw-mono text-xs text-lw-text-2">{agent.task_id}</span>
         <AgentRowMarks agent={agent} contextShare={share} />
@@ -240,6 +244,7 @@ function SlotRow({ slot, taskKey, selected, onSelect, active }: { slot: TaskSlot
   const agent = slot.agent
   const section = glanceSection(agent)
   const share = agentContextShare(agent)
+  const logos = useAgentToolLogos()
   return (
     <div
       {...itemAttrs({ itemId: `agent:${agent.task_id}`, active })}
@@ -257,6 +262,7 @@ function SlotRow({ slot, taskKey, selected, onSelect, active }: { slot: TaskSlot
       )}
     >
       {selected && <SelectedBar />}
+      {logos && <AgentToolLogo kind={agent.agent_kind} />}
       <SlotLabel slot={slot} muted={section === "finished" || section === "ended"} />
       <AgentRowMarks agent={agent} contextShare={share} />
       <ActivityBar quiet states={agent.state_timeline} className="ml-auto" />

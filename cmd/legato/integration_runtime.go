@@ -36,6 +36,9 @@ type integrationDeps struct {
 	// engine is the process's review-pass engine (startReviewEngine),
 	// which the host starts before its web server; nil for none.
 	engine *reviewEngine
+	// sync is the ticket sync, from which each review pass reads its
+	// card's ticket now (service.TicketRefresher, LEG-1119); nil for none.
+	sync service.SyncService
 }
 
 // wireIntegrations gives a web server what integrations (Argus) use on

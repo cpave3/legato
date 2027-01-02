@@ -9,7 +9,7 @@ import { Stream } from "./Stream"
 import { useStream } from "../../hooks/useNeedsYou"
 import { Chip } from "../ui/Chip"
 
-// NeedsYouSheet is the Attention rail on a phone: the same list, in a sheet over the page that Mission Control's bell opens.
+// NeedsYouSheet is the Attention rail on a phone: the same list, in a sheet over the page opened from More or Mission Control's bell.
 export function NeedsYouSheet({ onClose }: { onClose: () => void }) {
   const { list, approvals, count } = useStream()
   const focusMode = useFocusMode()

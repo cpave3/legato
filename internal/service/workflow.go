@@ -20,6 +20,8 @@ import (
 )
 
 type ResolvedWorkflowStep struct {
+	// scratchSlot isolates concurrent scratch agents on the run task.
+	scratchSlot   string
 	RunID         string
 	AttemptID     string
 	TaskID        string
@@ -762,11 +764,15 @@ func (s *WorkflowService) end(ctx context.Context, runID, reason string, write f
 	if err != nil {
 		return nil, err
 	}
+	stopped := map[int]bool{}
 	for _, attempt := range view.Attempts {
 		if attempt.Status == "running" || attempt.Status == "waiting_agent" || attempt.Status == WorkflowStepWaiting {
 			if executor := s.executors[attempt.ExecutorType]; executor != nil {
 				if err := executor.Cancel(ctx, attempt); err != nil {
 					return nil, err
+				}
+				if attempt.AgentSessionID != nil {
+					stopped[*attempt.AgentSessionID] = true
 				}
 			}
 		}
@@ -779,7 +785,22 @@ func (s *WorkflowService) end(ctx context.Context, runID, reason string, write f
 	// Its children go after its own end is written, so that their
 	// cancellation never settles one of its steps (LEG-489).
 	s.cancelChildren(ctx, runID)
-	return s.store.GetWorkflowRun(ctx, runID)
+	ended, err := s.store.GetWorkflowRun(ctx, runID)
+	if err != nil {
+		return nil, err
+	}
+	// Another host may have refilled a pass while we stopped the
+	// agents above. After the write no new session can bind. Stop any
+	// scratch session it cancelled that the initial snapshot missed.
+	for _, a := range ended.Attempts {
+		if a.Status != "cancelled" || a.AgentSessionID == nil || stopped[*a.AgentSessionID] || a.TmuxSession != AgentTmuxSession(a.TaskID, a.ID) {
+			continue
+		}
+		if executor := s.executors[a.ExecutorType]; executor != nil {
+			err = errors.Join(err, executor.Cancel(ctx, a))
+		}
+	}
+	return ended, err
 }
 
 // Complete records an agent step's outputs. Where it runs inside the
@@ -797,6 +818,11 @@ func (s *WorkflowService) Complete(ctx context.Context, runID, stepID, attemptID
 		return nil, store.ErrWorkflowStateConflict
 	}
 	attempt := &view.Attempts[index]
+	if _, controlled, err := s.store.EvalSession(ctx, attempt.ID); err != nil {
+		return nil, err
+	} else if controlled {
+		return nil, errors.New("only the settled trial can complete this step")
+	}
 	outputs, err := s.collectOutputs(ctx, at, *attempt, values, artifacts)
 	if err != nil {
 		return nil, err

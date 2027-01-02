@@ -1,0 +1,209 @@
+diff --git a/crates/immurok-common/src/protocol.rs b/crates/immurok-common/src/protocol.rs
+index d5fe61f..da2620d 100644
+--- a/crates/immurok-common/src/protocol.rs
++++ b/crates/immurok-common/src/protocol.rs
+@@ -33,6 +33,9 @@ pub const CMD_PAIR_STATUS: u8 = 0x32;
+ pub const CMD_AUTH_REQUEST: u8 = 0x33;
+ pub const CMD_PAIR_BUTTON: u8 = 0x34;
+ pub const CMD_FACTORY_RESET: u8 = 0x36;
++/// Drops every fingerprint authorization the device holds (firmware 1.9.7+;
++/// older firmware answers `[0xFF]`, unknown command).
++pub const CMD_AUTH_REVOKE: u8 = 0x35;
+ pub const CMD_GATE_CANCEL: u8 = 0x37;
+ pub const CMD_CHALLENGE: u8 = 0x38;
+ // Dual-host slot commands (firmware 1.6.12+). See
+diff --git a/crates/immurok-daemon/Cargo.toml b/crates/immurok-daemon/Cargo.toml
+index 63aedef..26285ba 100644
+--- a/crates/immurok-daemon/Cargo.toml
++++ b/crates/immurok-daemon/Cargo.toml
+@@ -26,4 +26,6 @@ hex = "0.4"
+ rand = "0.8"
+ 
+ [dev-dependencies]
++# The paused clock of ble.rs's cooldown test.
++tokio = { version = "1", features = ["test-util"] }
+ tempfile = "3"
+diff --git a/crates/immurok-daemon/src/ble.rs b/crates/immurok-daemon/src/ble.rs
+index 4d26894..47152c3 100644
+--- a/crates/immurok-daemon/src/ble.rs
++++ b/crates/immurok-daemon/src/ble.rs
+@@ -236,6 +236,10 @@ struct BleState {
+     /// [0x34, 0x01] seen: the user pressed the button, the device is in the
+     /// parameter-wait + ECDH phase. `wait_pair_button` re-arms its deadline.
+     pair_button_confirmed: bool,
++    /// When the device's fingerprint cooldown is surely over: see
++    /// `close_touch_window`. None: no touch since this link came up (the
++    /// device clears its cooldown on a disconnect).
++    window_until: Option<tokio::time::Instant>,
+ }
+ 
+ impl BleState {
+@@ -252,6 +256,76 @@ impl BleState {
+             pair_button_tx: None,
+             pair_button_fp_ok: false,
+             pair_button_confirmed: false,
++            window_until: None,
++        }
++    }
++
++    /// A gated command ran, so a finger may have opened the cooldown.
++    fn window_opened(&mut self) {
++        self.window_until = Some(tokio::time::Instant::now() + FP_COOLDOWN);
++    }
++
++    /// A keystore command ran: one that rode the cooldown restarted it.
++    fn window_ridden(&mut self) {
++        if self.window_until.is_some_and(|t| t > tokio::time::Instant::now()) {
++            self.window_opened();
++        }
++    }
++}
++
++/// The firmware's cooldown (10 s, FP_GATE_COOLDOWN_MS) and a margin.
++const FP_COOLDOWN: Duration = Duration::from_millis(11_000);
++
++/// What the device made of AUTH_REVOKE.
++#[derive(Debug, PartialEq)]
++enum Revoked {
++    Yes,
++    /// Firmware before 1.9.7: unknown command.
++    Unsupported,
++    /// Busy enrolling, or an answer that is neither.
++    No,
++}
++
++fn revoked(rsp: &[u8]) -> Revoked {
++    match rsp {
++        [CMD_AUTH_REVOKE, RSP_OK, ..] => Revoked::Yes,
++        [RSP_ERROR] => Revoked::Unsupported,
++        _ => Revoked::No,
++    }
++}
++
++/// Makes the next KEY_SIGN need a touch of its own. For 10 s after a touch
++/// (a rolling 10 s) the firmware signs with no touch, for whoever asks: a
++/// touch for sudo would sign what another program sends. So the cooldown is
++/// revoked first, or, on firmware that cannot, waited out.
++async fn close_touch_window(
++    helper: &mut HelperIO,
++    state: &mut BleState,
++    coordinator: &Arc<Coordinator>,
++    notify_rx: &mut mpsc::Receiver<Vec<u8>>,
++) -> Result<(), String> {
++    let rsp = send_command_inner(helper, state, coordinator, notify_rx, CMD_AUTH_REVOKE, &[], BLE_COMMAND_TIMEOUT_SECS).await?;
++    match revoked(&rsp) {
++        Revoked::Yes => {
++            state.window_until = None;
++            return Ok(());
++        }
++        Revoked::Unsupported => {}
++        Revoked::No => return Err(format!("AUTH_REVOKE refused: [{}]", hex::encode(&rsp))),
++    }
++    let Some(until) = state.window_until else { return Ok(()) };
++    info!("KEY_SIGN: waiting out the fingerprint cooldown (firmware 1.9.7 needs no wait)");
++    let _gate_active = GateActiveGuard::arm(coordinator);
++    loop {
++        tokio::select! {
++            _ = tokio::time::sleep_until(until) => {
++                state.window_until = None;
++                return Ok(());
++            }
++            Some(data) = notify_rx.recv() => {
++                route_notification(&data, state, coordinator, helper).await;
++            }
++            _ = coordinator.gate_cancel.notified() => return Err("FP-gate cancelled".into()),
+         }
+     }
+ }
+@@ -2273,13 +2347,23 @@ async fn handle_ble_command(
+     match cmd {
+         BleCommand::SendCommand { cmd: c, payload, reply } => {
+             let result = send_command_inner(helper, state, coordinator, notify_rx, c, &payload, BLE_COMMAND_TIMEOUT_SECS).await;
++            state.window_ridden();
+             let _ = reply.send(match result {
+                 Ok(data) => { let s = data.first().copied().unwrap_or(RSP_ERROR); Ok((s, data[1..].to_vec())) }
+                 Err(e) => Err(e),
+             });
+         }
+         BleCommand::SendFpGated { cmd: c, payload, reply } => {
+-            let result = send_fp_gated_inner(helper, state, coordinator, notify_rx, c, &payload).await;
++            let closed = if c == CMD_KEY_SIGN {
++                close_touch_window(helper, state, coordinator, notify_rx).await
++            } else {
++                Ok(())
++            };
++            let result = match closed {
++                Ok(()) => send_fp_gated_inner(helper, state, coordinator, notify_rx, c, &payload).await,
++                Err(e) => Err(e),
++            };
++            state.window_opened();
+             let _ = reply.send(result);
+         }
+         BleCommand::Pair { reply } => {
+@@ -2296,6 +2380,7 @@ async fn handle_ble_command(
+         }
+         BleCommand::AuthRequest { reply } => {
+             let result = do_auth_request(helper, state, coordinator, notify_rx).await;
++            state.window_opened();
+             let _ = reply.send(result);
+         }
+         BleCommand::OtaWriteRead { data, timeout_ms, reply } => {
+@@ -2389,9 +2474,32 @@ fn find_helper_script() -> String {
+ 
+ #[cfg(test)]
+ mod tests {
+-    use super::{classify_session_end, is_challenge_not_paired, is_link_lost_error, LinkVerdict};
++    use super::{classify_session_end, is_challenge_not_paired, is_link_lost_error, revoked, BleState, LinkVerdict, Revoked, FP_COOLDOWN};
+     use immurok_common::protocol::{CMD_CHALLENGE, RSP_OK};
+ 
++    #[test]
++    fn a_revoke_is_told_from_firmware_that_has_none_and_from_a_refusal() {
++        assert_eq!(revoked(&[0x35, 0x00]), Revoked::Yes);
++        assert_eq!(revoked(&[0xFF]), Revoked::Unsupported);
++        assert_eq!(revoked(&[0xFD]), Revoked::No); // busy enrolling
++        assert_eq!(revoked(&[]), Revoked::No);
++    }
++
++    #[tokio::test(start_paused = true)]
++    async fn the_cooldown_is_over_only_after_the_last_command_that_rode_it() {
++        let mut state = BleState::new();
++        state.window_ridden();
++        assert!(state.window_until.is_none(), "no touch yet: nothing to wait out");
++        state.window_opened();
++        tokio::time::advance(FP_COOLDOWN / 2).await;
++        state.window_ridden();
++        assert_eq!(state.window_until, Some(tokio::time::Instant::now() + FP_COOLDOWN));
++        tokio::time::advance(FP_COOLDOWN * 2).await;
++        let over = state.window_until;
++        state.window_ridden();
++        assert_eq!(state.window_until, over, "a command after it rode nothing");
++    }
++
+     #[test]
+     fn challenge_not_paired_reply_is_recognised() {
+         assert!(is_challenge_not_paired(&[CMD_CHALLENGE, 0xFF]));
+diff --git a/crates/immurok-daemon/src/ssh_agent.rs b/crates/immurok-daemon/src/ssh_agent.rs
+index a8a2676..679c1cc 100644
+--- a/crates/immurok-daemon/src/ssh_agent.rs
++++ b/crates/immurok-daemon/src/ssh_agent.rs
+@@ -295,16 +295,17 @@ async fn handle_sign_request(
+     // mismatch ("✗ not recognized — N left"), and the approval status code
+     // ("✓ Verified — signing…") which the device sends ~2s *before* the
+     // signature returns. The final outcome is the gated call's own result.
+-    // Own 50s deadline = 30s FP gate + margin.
++    // Own 65s deadline = up to 11s for the cooldown to pass on firmware
++    // before 1.9.7 (ble::close_touch_window) + 30s FP gate + margin.
+     let mut gate_events = coord.subscribe_fp_gate();
+     let gate_fut = coord.ble_send_fp_gated(protocol::CMD_KEY_SIGN, sign_payload);
+     tokio::pin!(gate_fut);
+-    let deadline = tokio::time::sleep(Duration::from_secs(50));
++    let deadline = tokio::time::sleep(Duration::from_secs(65));
+     tokio::pin!(deadline);
+     // Watch the client socket for disconnect: if ssh (and thus git) is killed
+     // mid-sign — typically the user pressing Ctrl+C in the terminal — the
+     // connection closes. Without this, the FP gate would stay open (device LED
+-    // on) for the full 50s deadline. On disconnect we cancel the gate via
++    // on) for the full 65s deadline. On disconnect we cancel the gate via
+     // gate_cancel (NOT a queued GATE_CANCEL, which would block behind the
+     // parked BLE worker) and return. Mirrors the PAM path in socket.rs.
+     let mut disconnect_buf = [0u8; 1];

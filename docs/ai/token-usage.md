@@ -29,9 +29,13 @@ Migration `20261130T050228_token_usage.sql`, `internal/engine/store/token_usage.
 
 ### Chimera
 
-Reported directly by Legato's Chimera mod, not read from Manticore (which keys Chimera by task slot, names its model `gpt` and has no cache tokens for it). Chimera's snapshot and `usage_updated` carry running totals only, but `turn.step` has each request's `usage` after `next()`. The mod (`usageReporter` in `chimeramod/legato/index.mjs`) sends each to a `legato agent link chimera --usage` of its own, so usage never holds up a hook or fails the session's link, and does so inside subagents, where the mod does nothing else. The link calls broker op `agent.usage`; `service.RecordChimeraUsage` takes it only from a Chimera execution, for itself, bounds the counts and moves the time into the execution. The request ID is `<execution>:<process uuid>:<n>`, so a repeated write counts once. `inputTokens` includes the cached ones, which are taken out. `compaction.end` is estimated as for Claude Code.
+Reported directly by Legato's Chimera mod, not read from Manticore (which keys Chimera by task slot, names its model `gpt` and has no cache tokens for it). Chimera's snapshot and `usage_updated` carry running totals only, but `turn.step` has each request's `usage` after `next()`. The mod (`usageReporter` in `chimeramod/legato/index.mjs`) sends each to a `legato agent link chimera --usage` of its own, so usage never holds up a hook or fails the session's link, and does so inside subagents, where the mod does nothing else. The link calls broker op `agent.usage`; `service.RecordChimeraUsage` takes it only from a Chimera or Pi execution (§ Pi), for itself, bounds the counts and moves the time into the execution. The request ID is `<execution>:<process uuid>:<n>`, so a repeated write counts once. `inputTokens` includes the cached ones, which are taken out. `compaction.end` is estimated as for Claude Code.
 
 What Chimera would have to add (a CHIM follow-up, not filed): cache-write tokens (counted as input now), the compaction request's usage, and a request ID.
+
+### Pi
+
+Reported by the Pi bridge (`legato agent pi`): each assistant `message_end` that carries `usage` becomes one report (`pibridge.Options.OnUsage`), sent through the broker op `agent.usage` as the Chimera link's are (`chimeraUsageHost.recordUsage`, `internal/cli/pi_bridge.go`). The request ID is Pi's `responseId`, else `pi-<n>`, so a repeated write counts once; the model is provider-qualified (`provider/model`, Pi's session model when the message names none); `inputTokens` includes the cached reads, which are taken out. `service.RecordChimeraUsage` takes it from a Chimera or a Pi execution and records `tool` as the execution's kind, so Pi's requests are attributed to Pi. No meter is read for Pi: `usage_events.subscription` stays empty unless the model's provider prefix names a reader (`codex/`, `opencode/`).
 
 ### Subscription
 
@@ -84,3 +88,7 @@ An execution from before this (or whose spawn could not record one) gets a span 
 - A query that comes to at most 400 spans (a run, a loop, an agent) reads their events by span, any other by time. Without `from`, the last 7 days, or all that is kept when named runs, loops, executions, agents or tasks are asked for. A day in `to` is included. Where only daily sums are left, a range must begin and end at midnight: part of such a day is refused (`400`), since the sum cannot say what is in it.
 
 Surfaces: `GET /api/report/usage` (class read, so the Reeve may call it); `legato usage report` (Reeve class read, forwarded from the sandbox); the web Usage page at `/reports/usage` (`UsagePage`, its whole view in the address); `UsageLine` on the workflow run page; Agent info (`AgentUsage`); Shipping (`useLoopUsage`, one request for every row).
+
+## Reeve queries
+
+`TokenUsageReports.Supervision` reads the same sums, shares and call chains as Report. A PR filter prefers a loop link over the task link. It excludes ambiguous associations and counts them separately. A page contains 30 span/model rows and reads whole-attempt timing from up to four run traces. Never add timing across models. A repeat pass or retry indicates possible rework. The sums include child runs once. Only explicit local model prefixes count towards known local tokens. Actual spend has no source and stays null.

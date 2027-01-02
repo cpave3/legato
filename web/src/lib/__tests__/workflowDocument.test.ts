@@ -316,3 +316,22 @@ describe("properties", () => {
     })
   }
 })
+
+it("round-trips a concurrent loop when editing its nested reviewer", () => {
+  const text = `schema_version: 2
+name: reviews
+title: Reviews
+steps:
+  - id: each
+    loop: {over: [a, b], concurrency: 2} # reviewer limit
+    steps:
+      - id: ask
+        type: agent.run
+        with: {scratch: true, prompt: "Review it"}
+`
+  const edited = setField(text, ["steps", 0, "steps", 0, "with", "prompt"], "Check it").text
+  expect(edited).toContain("concurrency: 2} # reviewer limit")
+  expect(clean(edited)).toEqual([])
+  expect(clean(edited.replace("concurrency: 2", "concurrency: 0")).length).toBeGreaterThan(0)
+  expect(clean(edited.replace("over: [a, b]", "repeat: true")).length).toBeGreaterThan(0)
+})

@@ -137,6 +137,7 @@ These commands tell Legato which repository and branch a task works on, so it ca
 - `legato agent stage <stage> [--note <text>] [--json]`: report where the calling agent's work stands: `exploring`, `planning`, `implementing`, `reviewing` or `finished`. Agents without Legato's MCP tools use it in place of `report_stage`.
 - `legato agent state [<task-id>] --activity working|waiting|background|error|"" [--execution-id <id>] [--json]`: report what an agent is doing. The Codex and Chimera hooks Legato installs call it; an empty activity clears it.
 - `legato agent hook claude-code [<task-id>] [--execution-id <id>] [--working-dir <path>] [--json]`: report one Claude Code hook, its payload on stdin. Legato's `legato-state` plugin calls it; see [Claude Code](/legato/agent-tools/claude-code/).
+- `legato agent start <task-id> --agent-kind <tool> [--model <model>] [--session-policy new|resume] [--json]` starts a task agent through the running host's task API. The operator can select `pi` or `quaver` independently. Omit the policy to use the picker's saved conversation behavior. Acceptance can precede launch. Check the task for startup errors.
 - `legato agent resume <task-id> --account <name|default> [--json]`: move a task's Claude Code conversation to another Claude account and resume it there, for when the account it is on has run out of usage. A running agent is restarted on that account; an interrupted or stopped one is resumed on it. It asks the running Legato, and you run it yourself: an agent cannot run it. See [Moving a conversation to another account](/legato/agent-tools/claude-code/#moving-a-conversation-to-another-account).
 - `legato agent summary [--exclude <task-id>] [--json]`: count the agents that are working, waiting, in error and idle, formatted for a tmux status line.
 - `legato agent status [<task-id>] --format tmux [--json]`: a tmux status line for one task. A swarm task shows its progress; any other task shows the summary. See [tmux status line](/legato/integrations/tmux-status/).
@@ -457,6 +458,7 @@ Legato, its hooks and the agent tools it launches run these. You do not need to 
 - `legato agent bridge`: serves a Claude Code session to Legato's native panel. The Legato mod inside Claude Code starts it.
 - `legato agent codex -- <codex arguments>`: starts Codex with its bridge. Legato types it into the agent's terminal in place of `codex`.
 - `legato agent codex-bridge`: serves a Codex session to Legato's native panel. `legato agent codex` starts it.
+- `legato agent pi [--mcp] [--extension <path>] [--system-prompt-file <path>] -- <pi arguments>`: starts Pi in RPC mode with Legato's native bridge, serving the session to the native panel. Legato types it into the agent's terminal in place of `pi`.
 - `legato agent stopped`: turns Claude Code's stop hook into an agent activity.
 - `legato agent permission-resolved`: turns Chimera's permission answers into an agent activity.
 - `legato agent managed-hooks run`: runs your [managed hooks](/legato/agent-tools/managed-hooks/) in a Claude Code session and gives Claude Code their answer. The session's `legato-hooks` plugin runs it.

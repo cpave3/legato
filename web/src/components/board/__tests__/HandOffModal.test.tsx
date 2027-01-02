@@ -503,5 +503,64 @@ describe("HandOffModal", () => {
       expect(option.disabled).toBe(true)
       expect(option.textContent).toContain("its board has no columns")
     })
+
+    it("offers the worker's advertised models, clears stale choices on tool switch, and sends the chosen model", async () => {
+      vm1Advert = {
+        ...advert,
+        features: ["model"],
+        agents: [
+          {
+            name: "chimera",
+            installed: true,
+            tiers: [],
+            prompts_off: true,
+            models: {
+              adapter: "chimera",
+              supports_selection: true,
+              supports_enumeration: true,
+              allows_custom: true,
+              provider_qualified: true,
+              models: [{ id: "local/My Model", label: "Local", provider: "local" }],
+            },
+          },
+          {
+            name: "claude-code",
+            installed: true,
+            tiers: [],
+            prompts_off: true,
+            models: {
+              adapter: "claude-code",
+              supports_selection: true,
+              supports_enumeration: false,
+              allows_custom: true,
+              provider_qualified: false,
+              models: [],
+            },
+          },
+        ],
+      }
+      renderForm()
+      const dialog = screen.getByRole("dialog")
+      const modelTrigger = await within(dialog).findByRole("combobox", { name: "Model" })
+      fireEvent.click(modelTrigger)
+      fireEvent.click(await screen.findByRole("option", { name: /Local/ }))
+      expect(modelTrigger.textContent).toContain("local/My Model")
+
+      // Switching tool clears stale Chimera model and keeps Claude Code as a picker (not a text box).
+      const tool = within(dialog).getByRole("combobox", { name: "Agent tool" })
+      fireEvent.change(tool, { target: { value: "claude-code" } })
+      await waitFor(() => expect(within(dialog).getByRole("combobox", { name: "Model" }).textContent).toContain("Default"))
+      expect(within(dialog).queryByRole("textbox", { name: "Model" })).toBeNull()
+
+      // Switch back to chimera, pick model, choose repo, submit.
+      fireEvent.change(tool, { target: { value: "chimera" } })
+      fireEvent.click(within(dialog).getByRole("combobox", { name: "Model" }))
+      fireEvent.click(await screen.findByRole("option", { name: /Local/ }))
+      fireEvent.change(within(dialog).getByRole("combobox", { name: "Repository" }), { target: { value: "acme/widget" } })
+      fireEvent.click(within(dialog).getByRole("button", { name: "Hand off" }))
+
+      await waitFor(() => expect(posts).toHaveLength(1))
+      expect(posts[0].body).toMatchObject({ agent_kind: "chimera", model: "local/My Model" })
+    })
   })
 })

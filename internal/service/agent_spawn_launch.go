@@ -124,15 +124,21 @@ func (s *agentSpawn) launch(ctx context.Context) error {
 		lockfiles = snapshotChimeraLockfiles()
 	}
 	// The adapter is told its tool runs in the sandbox (Chimera then
-	// drops its own Docker sandbox); the pane's shell is not.
+	// drops its own Docker sandbox) and any launch-scoped provider override;
+	// the pane's shell is not.
 	toolEnv := s.env
-	if s.sandboxed {
+	if s.sandboxed || s.modelProvider != "" {
 		toolEnv = maps.Clone(s.env)
-		toolEnv["LEGATO_SANDBOXED"] = "1"
-		// Which sandbox: an agent tool whose own sandbox cannot run inside
-		// it (Seatbelt cannot be nested) turns its own off.
-		if s.a.sandbox.Backend != nil {
-			toolEnv["LEGATO_SANDBOX_BACKEND"] = s.a.sandbox.Backend.Name()
+		if s.sandboxed {
+			toolEnv["LEGATO_SANDBOXED"] = "1"
+			// Which sandbox: an agent tool whose own sandbox cannot run inside
+			// it (Seatbelt cannot be nested) turns its own off.
+			if s.a.sandbox.Backend != nil {
+				toolEnv["LEGATO_SANDBOX_BACKEND"] = s.a.sandbox.Backend.Name()
+			}
+		}
+		if s.modelProvider != "" {
+			toolEnv["LEGATO_MODEL_PROVIDER"] = s.modelProvider
 		}
 	}
 	setup := s.cloneSetupLine()

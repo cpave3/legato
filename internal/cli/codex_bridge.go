@@ -112,8 +112,14 @@ func RunCodexBridge(ctx context.Context, s *store.Store, opts CodexBridgeOptions
 	endpoint := fmt.Sprintf("http://127.0.0.1:%d/%s", port, token)
 
 	cwd, _ := os.Getwd()
+	var resume *string
+	if os.Getenv("LEGATO_SESSION_POLICY") == "resume" {
+		id := os.Getenv("LEGATO_RESUME_SESSION_ID")
+		resume = &id
+	}
 	bridge := codexbridge.New(codexbridge.Options{
-		TaskID: opts.TaskID, Token: token, AppServerURL: appServer.URL, AppServerToken: appServer.Token, CWD: cwd,
+		ResumeThreadID: resume,
+		TaskID:         opts.TaskID, Token: token, AppServerURL: appServer.URL, AppServerToken: appServer.Token, CWD: cwd,
 		OnIdentity: nativeIdentityRecorder(runCtx, host, opts.TaskID, session, "codex", ""),
 		// A turn interrupted or failed may fire no Codex hook.
 		OnTurnEnded: func(status string) {

@@ -183,7 +183,8 @@ func MCPServerOptions(opts MCPOptions) mcpserver.Options {
 func MCPToolNames() []string {
 	// The tools are only named here, never called, so they need nothing real
 	// behind them; the peers are present so that the peer tools are counted.
-	tools := (&mcpTools{opts: MCPOptions{Agents: noPeers{}, Credentials: noCredentials{}, Scope: noScope{}, Work: noWork{}}}).all()
+	m := &mcpTools{opts: MCPOptions{Agents: noPeers{}, Credentials: noCredentials{}, Scope: noScope{}, Work: noWork{}}}
+	tools := append(m.all(), m.supervisionTools()...)
 	names := make([]string, 0, len(tools)+1)
 	for _, tool := range tools {
 		names = append(names, tool.Name)

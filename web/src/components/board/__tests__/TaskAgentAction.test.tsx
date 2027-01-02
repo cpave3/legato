@@ -30,9 +30,16 @@ function pathField() {
 }
 
 // startsIn waits for the dialog to say where the agent starts: the path is
-// filled in once the dialog has asked the server for its presets.
+// filled in once the dialog has asked the server for its presets. It opens
+// More options too, so these suites can reach the advanced fields.
 async function startsIn(directory: string) {
   await vi.waitFor(() => expect(pathField().value).toBe(directory))
+  fireEvent.click(await screen.findByRole("button", { name: /^More options/ }))
+}
+
+// openMore opens the dialog's advanced fields.
+async function openMore() {
+  fireEvent.click(await screen.findByRole("button", { name: /^More options/ }))
 }
 
 // confirm presses the dialog's button, which waits for the adapters.
@@ -358,6 +365,7 @@ describe("TaskAgentAction", () => {
     render(<MemoryRouter><TaskAgentAction taskId="T-1" resumableAgentKinds={["chimera"]} /></MemoryRouter>)
     fireEvent.click(screen.getByRole("button", { name: "Open agent" }))
     await screen.findByRole("radio", { name: "Chimera" })
+    await openMore()
     pickAgent("Chimera")
 
     expect((screen.getByRole("radio", { name: "Resume previous session" }) as HTMLInputElement).checked).toBe(true)
@@ -380,6 +388,7 @@ describe("TaskAgentAction", () => {
     ))
     render(<MemoryRouter><TaskAgentAction taskId="T-1" resumableAgentKinds={[kind]} /></MemoryRouter>)
     fireEvent.click(screen.getByRole("button", { name: "Open agent" }))
+    await openMore()
 
     const resume = await screen.findByRole("radio", { name: "Resume previous session" }) as HTMLInputElement
     expect(resume.checked).toBe(true)
@@ -406,6 +415,7 @@ describe("TaskAgentAction", () => {
     ))
     render(<MemoryRouter><TaskAgentAction taskId="T-1" resumableAgentKinds={["chimera", "claude-code"]} /></MemoryRouter>)
     fireEvent.click(screen.getByRole("button", { name: "Open agent" }))
+    await openMore()
     await screen.findByRole("radio", { name: "Resume previous session" })
     fireEvent.click(screen.getByRole("radio", { name: "Start new session" }))
     pickAgent("Claude Code")
@@ -445,6 +455,7 @@ describe("TaskAgentAction", () => {
     const view = render(<MemoryRouter><TaskAgentAction taskId="T-1" resumableAgentKinds={[]} /></MemoryRouter>)
     fireEvent.click(screen.getByRole("button", { name: "Open agent" }))
     await screen.findByRole("radio", { name: "Codex" })
+    await openMore()
     pickAgent("Codex")
     expect(screen.queryByRole("radio", { name: "Resume previous session" })).toBeNull()
     view.rerender(<MemoryRouter><TaskAgentAction taskId="T-1" resumableAgentKinds={["codex"]} /></MemoryRouter>)
@@ -452,6 +463,7 @@ describe("TaskAgentAction", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Start new session" }))
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
     fireEvent.click(screen.getByRole("button", { name: "Open agent" }))
+    await openMore()
     expect((await screen.findByRole("radio", { name: "Resume previous session" }) as HTMLInputElement).checked).toBe(true)
     // The agent tool that was picked is kept from one opening to the next.
     expect(screen.getByRole("radio", { name: "Codex" }).getAttribute("aria-checked")).toBe("true")
@@ -468,6 +480,7 @@ describe("TaskAgentAction", () => {
 
     render(<MemoryRouter><TaskAgentAction taskId="T-1" resumableAgentKinds={["chimera"]} /></MemoryRouter>)
     fireEvent.click(screen.getByRole("button", { name: "Open agent" }))
+    await openMore()
     fireEvent.click(await screen.findByRole("radio", { name: "Start new session" }))
     await confirm()
 
@@ -485,6 +498,7 @@ describe("TaskAgentAction", () => {
 
     render(<MemoryRouter><TaskAgentAction taskId="T-1" resumableAgentKinds={["chimera"]} /></MemoryRouter>)
     fireEvent.click(screen.getByRole("button", { name: "Open agent" }))
+    await openMore()
     expect(await screen.findByRole("radio", { name: "Resume previous session" })).toBeTruthy()
     pickAgent("claude")
     expect(screen.queryByRole("radio", { name: "Resume previous session" })).toBeNull()
@@ -514,6 +528,7 @@ describe("TaskAgentAction", () => {
 
     render(<MemoryRouter><TaskAgentAction taskId="T-1" resumableAgentKinds={["chimera"]} /></MemoryRouter>)
     fireEvent.click(screen.getByRole("button", { name: "Open agent" }))
+    await openMore()
     await screen.findByRole("radio", { name: "Resume previous session" })
     await confirm()
 

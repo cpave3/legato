@@ -19,6 +19,8 @@ type AgentSpawnSubmitMsg struct {
 	TaskID    string // empty for ephemeral agents
 	Title     string // used when TaskID is empty
 	AgentKind string
+	// Model is an optional launch-scoped model override; empty keeps adapter/profile defaults.
+	Model string
 	// Account is a named Claude account; empty leaves policy and resume identity intact.
 	Account string
 	// WorkingDir is absolute when a listed directory or a suggestion was
@@ -69,6 +71,39 @@ type SpawnEngram struct {
 	Name    string
 	Summary string
 	Mark    string
+}
+
+// SpawnModelOption is one model choice an adapter offers in the TUI spawn overlay.
+type SpawnModelOption struct {
+	ID        string
+	Label     string
+	IsDefault bool
+}
+
+// SpawnModelCapabilities describes an adapter's launch-time model selection for
+// the TUI spawn overlay.
+type SpawnModelCapabilities struct {
+	SupportsSelection   bool
+	SupportsEnumeration bool
+	AllowsCustom        bool
+	ProviderQualified   bool
+	DefaultModel        string
+	Models              []SpawnModelOption
+	Note                string
+}
+
+// AgentSpawnModelsWantedMsg asks the app for the model capabilities of the
+// directory the agent would start in. The app answers with an
+// AgentSpawnModelsMsg naming the same directory.
+type AgentSpawnModelsWantedMsg struct {
+	Dir string
+}
+
+// AgentSpawnModelsMsg carries per-adapter model capabilities loaded
+// asynchronously for Dir, as the overlay asked for it.
+type AgentSpawnModelsMsg struct {
+	Dir    string
+	Models map[string]SpawnModelCapabilities
 }
 
 // AgentSpawnCancelledMsg is sent when the user cancels.
@@ -132,6 +167,7 @@ type spawnField int
 const (
 	spawnFocusTitle spawnField = iota
 	spawnFocusAgent
+	spawnFocusModel
 	spawnFocusWhere
 	spawnFocusResources
 	spawnFocusEngram
@@ -139,7 +175,7 @@ const (
 )
 
 // spawnFieldOrder is the order tab moves through the fields in.
-var spawnFieldOrder = []spawnField{spawnFocusTitle, spawnFocusAgent, spawnFocusAccount, spawnFocusEngram, spawnFocusResources, spawnFocusWhere}
+var spawnFieldOrder = []spawnField{spawnFocusTitle, spawnFocusAgent, spawnFocusModel, spawnFocusAccount, spawnFocusEngram, spawnFocusResources, spawnFocusWhere}
 
 // SpawnAccount offers only the local account name and display label.
 type SpawnAccount struct{ ID, Label string }
@@ -157,8 +193,15 @@ type AgentSpawnOverlay struct {
 	focus      spawnField
 	// defaultAdapter is the tool of the first agent choice.
 	defaultAdapter string
-	accounts       []SpawnAccount
-	accountIndex   int
+	models         map[string]SpawnModelCapabilities
+	modelIndex     int
+	customModel    string
+	// modelsAsked is the last directory model capabilities were asked
+	// for; the app fetches them for the first directory when the overlay
+	// opens, and the overlay asks again whenever the target moves.
+	modelsAsked  string
+	accounts     []SpawnAccount
+	accountIndex int
 
 	// engrams is the picker for engramFor, the directory it was given for;
 	// engramAsked is the last directory it was asked for. engramIndex 0 is
@@ -230,7 +273,11 @@ func NewAgentSpawn(adapters []string, defaultAdapter, defaultCWD, taskID, title 
 	}
 
 	m := AgentSpawnOverlay{taskID: taskID, title: title, agents: options, focus: focus, pick: -1, defaultAdapter: defaultAdapter}
-	return m.WithLocations(SpawnDir{Path: defaultCWD}, nil)
+	m = m.WithLocations(SpawnDir{Path: defaultCWD}, nil)
+	// The app loads model capabilities for the opening directory together
+	// with the overlay; remember it so the first key press does not re-ask.
+	m.modelsAsked = m.target().path
+	return m
 }
 
 // WithClaudeAccounts offers named accounts when Claude is selected.
@@ -251,11 +298,203 @@ func (m AgentSpawnOverlay) WithClaudeAccounts(accounts []SpawnAccount) AgentSpaw
 }
 
 func (m AgentSpawnOverlay) accountShown() bool {
+	return len(m.accounts) > 0 && m.effectiveAdapter() == "claude-code"
+}
+
+// WithModels supplies per-adapter launch model capabilities.
+func (m AgentSpawnOverlay) WithModels(models map[string]SpawnModelCapabilities) AgentSpawnOverlay {
+	m.models = models
+	m.revalidateModel()
+	return m
+}
+
+func (m AgentSpawnOverlay) effectiveAdapter() string {
 	kind := m.agents[m.agentIndex].value
 	if kind == "" {
-		kind = m.defaultAdapter
+		return m.defaultAdapter
 	}
-	return len(m.accounts) > 0 && kind == "claude-code"
+	return kind
+}
+
+func (m AgentSpawnOverlay) currentModelCaps() (SpawnModelCapabilities, bool) {
+	if len(m.models) == 0 {
+		return SpawnModelCapabilities{}, false
+	}
+	caps, ok := m.models[m.effectiveAdapter()]
+	return caps, ok
+}
+
+func (m AgentSpawnOverlay) modelRowShown() bool {
+	_, ok := m.currentModelCaps()
+	return ok
+}
+
+func (m AgentSpawnOverlay) modelFocusable() bool {
+	caps, ok := m.currentModelCaps()
+	return ok && caps.SupportsSelection
+}
+
+func (m AgentSpawnOverlay) modelTyping() bool {
+	caps, ok := m.currentModelCaps()
+	if !ok || !caps.SupportsSelection || !caps.AllowsCustom {
+		return false
+	}
+	return len(caps.Models) == 0 || m.modelIndex == len(caps.Models)+1
+}
+
+func (m *AgentSpawnOverlay) revalidateModel() {
+	caps, ok := m.currentModelCaps()
+	if !ok || !caps.SupportsSelection {
+		m.modelIndex = 0
+		m.customModel = ""
+		if m.focus == spawnFocusModel {
+			m.focus = spawnFocusAgent
+		}
+		return
+	}
+	maxIndex := len(caps.Models)
+	if caps.AllowsCustom && len(caps.Models) > 0 {
+		maxIndex++
+	}
+	if m.modelIndex > maxIndex {
+		m.modelIndex = 0
+	}
+	if !caps.AllowsCustom {
+		m.customModel = ""
+	}
+}
+
+func (m AgentSpawnOverlay) selectedModel() string {
+	caps, ok := m.currentModelCaps()
+	if !ok || !caps.SupportsSelection {
+		return ""
+	}
+	if len(caps.Models) == 0 {
+		if caps.AllowsCustom {
+			return strings.TrimSpace(m.customModel)
+		}
+		return ""
+	}
+	if m.modelIndex > 0 && m.modelIndex <= len(caps.Models) {
+		return caps.Models[m.modelIndex-1].ID
+	}
+	if caps.AllowsCustom && m.modelIndex == len(caps.Models)+1 {
+		return strings.TrimSpace(m.customModel)
+	}
+	return ""
+}
+
+func (m *AgentSpawnOverlay) handleModelKey(msg tea.KeyMsg) {
+	caps, ok := m.currentModelCaps()
+	if !ok || !caps.SupportsSelection {
+		return
+	}
+	if len(caps.Models) == 0 {
+		if caps.AllowsCustom {
+			m.customModel = editSpawnText(m.customModel, msg)
+		}
+		return
+	}
+	maxIndex := len(caps.Models)
+	if caps.AllowsCustom {
+		maxIndex++
+	}
+	// In custom slot: typing edits customModel; left with empty input returns to list.
+	if caps.AllowsCustom && m.modelIndex == len(caps.Models)+1 {
+		switch msg.String() {
+		case "left":
+			if m.customModel == "" {
+				m.modelIndex = len(caps.Models)
+				return
+			}
+		case "esc":
+			m.customModel = ""
+			m.modelIndex = 0
+			return
+		}
+		m.customModel = editSpawnText(m.customModel, msg)
+		return
+	}
+	switch msg.String() {
+	case "h", "left":
+		m.modelIndex = max(0, m.modelIndex-1)
+	case "l", "right":
+		m.modelIndex = min(maxIndex, m.modelIndex+1)
+	}
+}
+
+func (m AgentSpawnOverlay) modelValue(width int) string {
+	caps, ok := m.currentModelCaps()
+	if !ok {
+		return ""
+	}
+	if !caps.SupportsSelection {
+		note := caps.Note
+		if note == "" {
+			note = "not supported for this tool"
+		}
+		return lipgloss.NewStyle().Foreground(theme.TextFaint).Render(ansi.Truncate(note, max(width, 1), "…"))
+	}
+	style := lipgloss.NewStyle().Foreground(theme.TextPrimary)
+	if m.focus == spawnFocusModel {
+		style = style.Foreground(theme.Accent).Bold(true)
+	}
+	if len(caps.Models) == 0 {
+		if m.customModel == "" {
+			placeholder := "default (type model ID)"
+			if caps.ProviderQualified {
+				placeholder = "default (type provider/model)"
+			}
+			rendered := lipgloss.NewStyle().Foreground(theme.TextFaint).Render(ansi.Truncate(placeholder, max(width-1, 1), "…"))
+			if m.focus == spawnFocusModel {
+				return spawnCursor("") + " " + rendered
+			}
+			return rendered
+		}
+		text := ansi.Truncate(m.customModel, max(width-1, 1), "…")
+		if m.focus == spawnFocusModel {
+			return lipgloss.NewStyle().Foreground(theme.TextPrimary).Render(text) + spawnCursor("")
+		}
+		return lipgloss.NewStyle().Foreground(theme.TextPrimary).Render(text)
+	}
+	total := len(caps.Models) + 1
+	if caps.AllowsCustom {
+		total++
+	}
+	if caps.AllowsCustom && m.modelIndex == len(caps.Models)+1 {
+		prefix := style.Render("‹ custom › ")
+		avail := max(width-lipgloss.Width(prefix)-1, 1)
+		if m.customModel == "" {
+			placeholder := "type model ID"
+			if caps.ProviderQualified {
+				placeholder = "type provider/model"
+			}
+			if m.focus == spawnFocusModel {
+				return prefix + spawnCursor("") + " " + lipgloss.NewStyle().Foreground(theme.TextFaint).Render(ansi.Truncate(placeholder, avail, "…"))
+			}
+			return prefix + lipgloss.NewStyle().Foreground(theme.TextFaint).Render(ansi.Truncate(placeholder, avail, "…"))
+		}
+		text := ansi.Truncate(m.customModel, avail, "…")
+		if m.focus == spawnFocusModel {
+			return prefix + lipgloss.NewStyle().Foreground(theme.TextPrimary).Render(text) + spawnCursor("")
+		}
+		return prefix + lipgloss.NewStyle().Foreground(theme.TextPrimary).Render(text)
+	}
+	label := "default"
+	if caps.DefaultModel != "" {
+		label = "default (" + caps.DefaultModel + ")"
+	}
+	if m.modelIndex > 0 && m.modelIndex <= len(caps.Models) {
+		opt := caps.Models[m.modelIndex-1]
+		label = opt.ID
+		if opt.Label != "" && opt.Label != opt.ID {
+			label = opt.Label + " (" + opt.ID + ")"
+		}
+		if opt.IsDefault {
+			label += " · default"
+		}
+	}
+	return style.Render(ansi.Truncate(fmt.Sprintf("‹ %s ›  %d/%d", label, m.modelIndex+1, total), max(width, 1), "…"))
 }
 
 // The account row's choices: 0 follows the usage profile (which naming
@@ -418,6 +657,14 @@ func (m AgentSpawnOverlay) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case AgentSpawnModelsMsg:
+		if msg.Dir != "" && msg.Dir != m.target().path {
+			return m, nil
+		}
+		m.models = msg.Models
+		m.revalidateModel()
+		return m, nil
+
 	case AgentSpawnEngramsMsg:
 		if msg.Dir != m.target().path {
 			return m, nil
@@ -438,7 +685,10 @@ func (m AgentSpawnOverlay) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return next, cmd
 		}
 		if ask := spawn.askForEngrams(); ask != nil {
-			return spawn, tea.Batch(cmd, ask)
+			cmd = tea.Batch(cmd, ask)
+		}
+		if ask := spawn.askForModels(msg.String()); ask != nil {
+			cmd = tea.Batch(cmd, ask)
 		}
 		return spawn, cmd
 	}
@@ -456,6 +706,23 @@ func (m *AgentSpawnOverlay) askForEngrams() tea.Cmd {
 	m.engramAsked = dir
 	taskID := m.taskID
 	return func() tea.Msg { return AgentSpawnEngramsWantedMsg{Dir: dir, TaskID: taskID} }
+}
+
+// askForModels asks for the model capabilities of the directory the agent
+// would now start in, once that directory has not been asked for. Typing a
+// path is not choosing it — only a selected row or a picked suggestion asks —
+// and enter submits instead of asking, so a spawn never queues a fetch the
+// closed overlay cannot use.
+func (m *AgentSpawnOverlay) askForModels(key string) tea.Cmd {
+	if key == "enter" || (m.pathMode && m.pick < 0) {
+		return nil
+	}
+	dir := m.target().path
+	if strings.TrimSpace(dir) == "" || dir == m.modelsAsked {
+		return nil
+	}
+	m.modelsAsked = dir
+	return func() tea.Msg { return AgentSpawnModelsWantedMsg{Dir: dir} }
 }
 
 // engramShown says whether the engram row is offered: engrams are on, and
@@ -562,6 +829,8 @@ func (m AgentSpawnOverlay) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case spawnFocusAgent:
 		m.moveAgent(msg.String())
+	case spawnFocusModel:
+		m.handleModelKey(msg)
 	case spawnFocusAccount:
 		switch msg.String() {
 		case "h", "left":
@@ -600,6 +869,9 @@ func (m AgentSpawnOverlay) nextField(step int) spawnField {
 			continue
 		}
 		if focus == spawnFocusResources && len(m.resources) == 0 {
+			continue
+		}
+		if focus == spawnFocusModel && !m.modelFocusable() {
 			continue
 		}
 		if focus == spawnFocusAccount && !m.accountShown() {
@@ -656,6 +928,8 @@ func (m *AgentSpawnOverlay) moveAgent(key string) {
 	}
 	if before != m.agentIndex {
 		m.accountIndex = 0
+		m.modelIndex = 0
+		m.customModel = ""
 	}
 }
 
@@ -778,6 +1052,7 @@ func (m AgentSpawnOverlay) submit() (tea.Model, tea.Cmd) {
 		TaskID:     m.taskID,
 		Title:      title,
 		AgentKind:  m.agents[m.agentIndex].value,
+		Model:      m.selectedModel(),
 		Account:    m.account(),
 		WorkingDir: m.target().path,
 		Resources:  m.pickedResources(),
@@ -790,6 +1065,8 @@ func (m AgentSpawnOverlay) submit() (tea.Model, tea.Cmd) {
 	}
 	if submit.Account != "" {
 		submit.AgentKind = "claude-code"
+	} else if submit.Model != "" && submit.AgentKind == "" && m.defaultAdapter != "" {
+		submit.AgentKind = m.defaultAdapter
 	}
 	return m, func() tea.Msg { return submit }
 }
@@ -859,6 +1136,9 @@ func (m AgentSpawnOverlay) View() string {
 	if len(m.resources) > 0 {
 		fixed, gaps = fixed+1, gaps+1
 	}
+	if m.modelRowShown() {
+		fixed, gaps = fixed+1, gaps+1
+	}
 	if m.accountShown() {
 		fixed, gaps = fixed+1, gaps+1
 	}
@@ -917,6 +1197,10 @@ func (m AgentSpawnOverlay) View() string {
 	gap()
 	lines = append(lines, field("agent", spawnFocusAgent, []string{m.agentValue()})...)
 	gap()
+	if m.modelRowShown() {
+		lines = append(lines, field("model", spawnFocusModel, []string{m.modelValue(valueWidth)})...)
+		gap()
+	}
 	if m.accountShown() {
 		lines = append(lines, field("account", spawnFocusAccount, []string{m.accountValue(valueWidth)})...)
 		gap()
@@ -1228,6 +1512,9 @@ func (m AgentSpawnOverlay) summary(primary, secondary lipgloss.Style) string {
 		return arrow + secondary.Render("↵ to type a path")
 	}
 	agent := m.agents[m.agentIndex].label
+	if model := m.selectedModel(); model != "" {
+		agent += " (" + model + ")"
+	}
 	if engram := m.engram(); engram != "" {
 		agent += " as " + engram
 	}
@@ -1307,6 +1594,10 @@ func (m AgentSpawnOverlay) hints(width int) string {
 		left = join("tab", "field", presets, "preset", "h/l", "agent", "/", "path")
 	case m.focus == spawnFocusAccount:
 		left = join("tab", "field", "h/l", "account")
+	case m.focus == spawnFocusModel && m.modelTyping():
+		left = join("tab", "field", "type", "model ID")
+	case m.focus == spawnFocusModel:
+		left = join("tab", "field", "h/l", "model")
 	case m.focus == spawnFocusAgent:
 		left = join("tab", "field", "h/l", "agent")
 	case m.focus == spawnFocusEngram && m.canRemember():

@@ -330,7 +330,9 @@ func (b *Bridge) Start(ctx context.Context) error {
 			return &IdentityError{Err: fmt.Errorf("saving %s session %s for resume: %w", b.label(), id, err)}
 		}
 	}
-	b.choose(callCtx)
+	if err := b.choose(callCtx); err != nil {
+		return b.failed(err)
+	}
 	if b.opts.OnSessionOpen != nil {
 		if context := b.opts.OnSessionOpen(b.ctx, Opened{SessionID: id, CWD: cwd, Resumed: resumed}); context != "" {
 			b.mu.Lock()
@@ -482,12 +484,17 @@ func (b *Bridge) applyOpened(modes *modeSet, options []configOption) {
 	}
 }
 
-// choose applies the model and mode Legato chose for the session. A choice
-// the agent does not offer is reported, not fatal.
-func (b *Bridge) choose(ctx context.Context) {
-	if model := b.opts.Model; model != "" {
+// choose applies the model and mode Legato chose for the session. An explicit
+// launch model that the agent does not offer fails Start before any prompt is
+// sent, so Turn 1 never falls back to another model; a mode that is not
+// offered is reported as a notice.
+func (b *Bridge) choose(ctx context.Context) error {
+	if model := strings.TrimSpace(b.opts.Model); model != "" {
+		if b.profile.ModelProvider != "" {
+			model = strings.TrimPrefix(model, b.profile.ModelProvider+"/")
+		}
 		if err := b.setModel(ctx, model); err != nil {
-			b.notice(fmt.Sprintf("The model %s was not set: %v", model, err))
+			return fmt.Errorf("setting launch model %s: %w", b.opts.Model, err)
 		}
 	}
 	if mode := b.opts.Mode; mode != "" {
@@ -495,6 +502,7 @@ func (b *Bridge) choose(ctx context.Context) {
 			b.notice(fmt.Sprintf("The mode %s was not set: %v", mode, err))
 		}
 	}
+	return nil
 }
 
 func (b *Bridge) label() string {

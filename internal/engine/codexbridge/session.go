@@ -91,6 +91,8 @@ type session struct {
 	busy           bool
 	// turnID is the turn in progress, once the bridge knows it.
 	turnID string
+	// A turn can end before its turn/start reply is processed.
+	completions uint64
 	// compactAsked is set when Legato asked for a compaction, until Codex
 	// starts one; compactingFrom is the context's size when it started.
 	compactAsked   bool
@@ -216,6 +218,7 @@ func (s *session) startTurn(turnID string) []nativeEvent {
 // finishTurn ends the turn in progress. Requests nobody answered in Legato
 // went with it.
 func (s *session) finishTurn(status, failure string) []nativeEvent {
+	s.completions++
 	s.busy = false
 	s.turnID = ""
 	out := s.expireRequests()

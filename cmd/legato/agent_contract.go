@@ -23,6 +23,8 @@ func runAgentContract(args []string) int {
 		return renderCommandError("agent", usageError("missing_argument", "agent command is required"), false)
 	}
 	switch args[0] {
+	case "start":
+		return runAgentStartContract(args[1:])
 	case "state":
 		return runAgentStateContract(args[1:])
 	case "stage":
@@ -45,6 +47,8 @@ func runAgentContract(args []string) int {
 		return runAgentCodexBridgeContract(args[1:])
 	case "acp":
 		return runAgentACPContract(args[1:])
+	case "pi":
+		return runAgentPiContract(args[1:])
 	case "peers":
 		return runAgentPeersContract(args[1:])
 	case "message":

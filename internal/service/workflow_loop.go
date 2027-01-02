@@ -28,6 +28,7 @@ const WorkflowChangeLoopPass = "loop_pass"
 // runAt is a run at one of its step instances: what running, completing
 // or skipping the step needs.
 type runAt struct {
+	concurrent bool
 	view       *store.WorkflowRunView
 	definition *workflowengine.Definition
 	inputs     map[string]any
@@ -236,6 +237,11 @@ func (s *WorkflowService) runStep(ctx context.Context, at *runAt, triggered, for
 		executorType = workflowengine.LoopStepType
 	}
 	attempt := store.WorkflowStepAttempt{ID: attemptID, RunID: runID, Path: path, StepID: step.ID, AttemptNumber: at.row.LatestAttempt + 1, ExecutorType: executorType, TaskID: taskID, Status: "running"}
+	var scratchSlot string
+	if at.concurrent && step.Type == "agent.run" {
+		scratchSlot = attemptID
+		attempt.TmuxSession = AgentTmuxSession(taskID, scratchSlot)
+	}
 	if err := s.store.StartWorkflowStepAttempt(ctx, attempt, string(resolvedJSON)); err != nil {
 		return true, err
 	}
@@ -246,7 +252,7 @@ func (s *WorkflowService) runStep(ctx context.Context, at *runAt, triggered, for
 		}
 	}
 	s.changed(ctx, runID, path, WorkflowChangeStepStarted)
-	started := ResolvedWorkflowStep{RunID: runID, AttemptID: attemptID, TaskID: taskID, RelatedTaskID: at.view.Run.RelatedTaskID, StepID: path, Title: step.Title, Type: step.Type, With: resolved.With, Outputs: resolved.Outputs,
+	started := ResolvedWorkflowStep{scratchSlot: scratchSlot, RunID: runID, AttemptID: attemptID, TaskID: taskID, RelatedTaskID: at.view.Run.RelatedTaskID, StepID: path, Title: step.Title, Type: step.Type, With: resolved.With, Outputs: resolved.Outputs,
 		SchemaVersion: definition.SchemaVersion, WaitFor: workflowengine.EffectiveWaitFor(step), WorkflowHooksOff: definition.HooksOff(), TrialMode: at.view.Run.TrialMode,
 		DefinitionSource: at.view.Run.DefinitionSource}
 	variant, err := parseRunVariant(at.view.Run.VariantJSON)
@@ -308,6 +314,12 @@ func (s *WorkflowService) runStep(ctx context.Context, at *runAt, triggered, for
 			err = s.store.WaitWorkflowStepOnService(ctx, runID, path, attemptID)
 		}
 		if err != nil {
+			// A cancel can win while Spawn is returning. The session was never
+			// attached to the attempt, so the cancelling host cannot finish it.
+			if scratchSlot != "" && result.AgentSession != nil {
+				attempt.AgentSessionID = &result.AgentSession.ID
+				err = errors.Join(err, s.executors[step.Type].Cancel(context.WithoutCancel(ctx), attempt))
+			}
 			return true, err
 		}
 		s.changed(ctx, runID, path, WorkflowChangeStepWaiting)
@@ -370,6 +382,7 @@ func (s *WorkflowService) loopStarted(at *runAt, scope workflowengine.Scope, sta
 			state.Items, err = at.definition.LoopItems(at.path, scope)
 		}
 	}
+	state.Draining = ""
 	state.EndedBy = ""
 	return state, err
 }
@@ -401,6 +414,9 @@ func (s *WorkflowService) loopTick(ctx context.Context, at *runAt) (bool, error)
 			return false, conflictIsNotMoved(err)
 		}
 		return true, nil
+	}
+	if loop.Width() > 1 {
+		return s.concurrentTick(ctx, at, scope, state)
 	}
 	if open := state.Open(); open != nil {
 		query := at.rows[workflowengine.StepPath(workflowengine.PassPath(path, open.Index), workflowengine.NextStepID)]
@@ -435,22 +451,9 @@ func (s *WorkflowService) loopTick(ctx context.Context, at *runAt) (bool, error)
 	pass := workflowengine.LoopPass{Index: index, Open: true, Body: loop.Next == nil}
 	switch {
 	case loop.Over != nil:
-		found := false
-		for state.Cursor < len(state.Items) && !found {
-			item := state.Items[state.Cursor]
-			state.Cursor++
-			key, err := s.itemKey(at, scope, state, index, item)
-			if err != nil {
-				// An item the loop cannot tell apart fails it.
-				return s.failLoop(ctx, runID, path, attemptID, err, state.Outputs(), nil)
-			}
-			if loop.Key != "" && state.HasSeen(key) {
-				continue
-			}
-			found, pass.Item, pass.Key = true, item, key
-			if loop.Key != "" {
-				state.Seen = append(state.Seen, key)
-			}
+		found, err := s.takeItem(at, scope, &state, &pass)
+		if err != nil {
+			return s.failLoop(ctx, runID, path, attemptID, err, state.Outputs(), nil)
 		}
 		if !found {
 			return s.endLoop(ctx, at, old, state, workflowengine.LoopEndedItems)
@@ -635,4 +638,26 @@ func conflictIsNotMoved(err error) error {
 		return nil
 	}
 	return err
+}
+
+// takeItem consumes the next distinct item in input order.
+func (s *WorkflowService) takeItem(at *runAt, scope workflowengine.Scope, state *workflowengine.LoopState, pass *workflowengine.LoopPass) (bool, error) {
+	loop := at.step.Loop
+	for state.Cursor < len(state.Items) {
+		item := state.Items[state.Cursor]
+		state.Cursor++
+		key, err := s.itemKey(at, scope, *state, pass.Index, item)
+		if err != nil {
+			return false, err
+		}
+		if loop.Key != "" {
+			if state.HasSeen(key) {
+				continue
+			}
+			state.Seen = append(state.Seen, key)
+		}
+		pass.Item, pass.Key = item, key
+		return true, nil
+	}
+	return false, nil
 }

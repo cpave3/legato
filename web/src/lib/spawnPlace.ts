@@ -21,6 +21,7 @@ export function spawnPlace(request: SpawnAgentRequest): Record<string, string | 
 // sandbox, the host network, the first message and the tier.
 export function spawnStartFields(request: SpawnAgentRequest): Record<string, string | boolean | string[]> {
   return {
+    ...(request.model ? { model: request.model } : {}),
     ...(request.resources ? { resources: request.resources } : {}),
     ...(request.hooksOff ? { hooks_off: request.hooksOff } : {}),
     ...(request.sandbox === false ? { sandbox: false } : {}),

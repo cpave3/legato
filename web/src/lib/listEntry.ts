@@ -79,7 +79,9 @@ const listEntries = (lists: ConfigList[], key: string) => lists.find((l) => l.ke
 function fieldChoiceNames(field: FormField, draft: EntryValue, lists: ConfigList[], meters: string[]): string[] {
   if (field.optionsFrom === "usage_meters") return meters
   if (field.optionsFrom === "profiles") return listEntries(lists, "usage.profiles").map((e) => e.name)
-  const agent = listEntries(lists, "adapters").find((e) => e.name === fieldValue(draft, field.agentKey ?? "agent"))
+  const tool = fieldValue(draft, field.agentKey ?? "agent")
+  const runtime = tool === "quaver" ? "pi" : tool
+  const agent = listEntries(lists, "adapters").find((e) => e.name === runtime)
   return Object.keys(asObject(asObject(agent?.value).tiers))
 }
 

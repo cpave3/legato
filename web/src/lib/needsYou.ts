@@ -122,16 +122,13 @@ export interface RailView {
   fyi?: number
   // The groups switched off, as web.rail.<group> names them.
   hiddenNames: string[]
-  // How long the phone's sheet stays closed once closed (web.rail.snooze);
-  // absent from an older server.
-  snoozeSeconds?: number
 }
 
 export async function fetchRailAttention(baseUrl: string): Promise<RailView> {
   const resp = await apiFetch(baseUrl, "/api/attention?view=rail")
   if (!resp.ok) throw new Error(await resp.text())
-  const body = await resp.json() as { items?: AttentionItem[]; hidden_groups?: number; fyi?: number; hidden_names?: string[]; snooze_seconds?: number }
-  return { items: served(body.items ?? []), hidden: body.hidden_groups ?? 0, fyi: body.fyi ?? 0, hiddenNames: body.hidden_names ?? [], snoozeSeconds: body.snooze_seconds }
+  const body = await resp.json() as { items?: AttentionItem[]; hidden_groups?: number; fyi?: number; hidden_names?: string[] }
+  return { items: served(body.items ?? []), hidden: body.hidden_groups ?? 0, fyi: body.fyi ?? 0, hiddenNames: body.hidden_names ?? [] }
 }
 
 // served is the items in the server's order, the same for every client; of an

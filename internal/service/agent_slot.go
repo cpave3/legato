@@ -139,6 +139,15 @@ func (a *agentService) GetAgentSessionInSlot(ctx context.Context, taskID, slot s
 	return a.store.GetAgentSessionInSlot(ctx, taskID, slot)
 }
 
+// ToolCallExecution is the execution and sandbox flag of a recorded tool
+// call of the agent agentID names (a task ID, or a task and slot), for a
+// preview bound to the call's own execution. found is false when the call
+// was not captured; see store.GetToolCallExecution.
+func (a *agentService) ToolCallExecution(ctx context.Context, agentID, callID string) (string, bool, bool, error) {
+	taskID, slot := SplitAgentID(agentID)
+	return a.store.GetToolCallExecution(ctx, taskID, slot, callID)
+}
+
 func (a *agentService) StopTaskAgents(ctx context.Context, taskID string) error {
 	sessions, err := a.store.ListTaskAgentSessions(ctx, taskID)
 	if err != nil {

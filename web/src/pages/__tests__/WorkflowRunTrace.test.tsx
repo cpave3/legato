@@ -46,7 +46,11 @@ const trace = {
     { path: "plan", step_id: "plan", title: "Write the plan", executor_type: "agent.run", status: "succeeded", retries: known(1), total: sums(),
       attempts: [
         agentAttempt("a-1", 1, "failed", { tokens: gone("pruned"), cost_usd: gone("pruned"), models: gone("pruned") }),
-        agentAttempt("a-2", 2, "succeeded", { tool_calls: partial({ total: 14, errors: 2, by_name: { bash: 9, "legato/report_stage": 5 } }, "ring_overflow") }),
+        agentAttempt("a-2", 2, "succeeded", { session: {
+          requested_window: 32768, observed_window: 32768, capacity: 524288, reserve: 10240,
+          turns: 2, reopens: 1, first_verified_ms: null, verified: false,
+          compactions: [{ duration_ms: 12, before: { tokens: 123, source: "estimate" }, after: null, next_input: { tokens: 99, source: "provider" } }],
+        }, tool_calls: partial({ total: 14, errors: 2, by_name: { bash: 9, "legato/report_stage": 5 } }, "ring_overflow") }),
       ] },
   ],
 }
@@ -75,6 +79,10 @@ describe("a run's trace on its page", () => {
     const attempts = within(region).getAllByRole("article")
     expect(attempts.map(a => within(a).getByRole("heading").textContent)).toEqual(["Attempt 2 · succeeded", "Attempt 1 · failed"])
     const latest = attempts[0]
+    expect(signal(latest, "Context window")).toContain("32768 observed")
+    expect(signal(latest, "Compaction 1")).toContain("123 estimate → unavailable")
+    expect(signal(latest, "Compaction 1")).toContain("99 provider")
+    expect(signal(latest, "Verification")).toContain("Failed")
     expect(signal(latest, "Wall")).toBe("2m 05s")
     expect(signal(latest, "Working")).toBe("1m 30s")
     expect(signal(latest, "Error")).toBe("0s")

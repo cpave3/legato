@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 import { X } from "lucide-react"
 import { Button } from "./ui/Button"
+import { DisclosureIcon } from "./ui/DisclosureIcon"
 import { useModalLayer } from "./ui/useModalLayer"
 import { useServer } from "../hooks/useServer"
 import { useSettings } from "../hooks/useSettings"
@@ -18,6 +19,7 @@ import { ResourcesField } from "./spawn/ResourcesField"
 import { useManagedHooks } from "./spawn/useManagedHooks"
 import { ManagedHooksField } from "./spawn/ManagedHooksField"
 import { AccountField, AgentField } from "./spawn/AgentField"
+import { ModelField } from "./spawn/ModelField"
 import { SessionPolicyField } from "./spawn/SessionPolicyField"
 import { MacroField } from "./spawn/MacroField"
 import { EngramField } from "./spawn/EngramField"
@@ -80,9 +82,14 @@ export function SpawnAgentDialog({
   useLayoutEffect(() => { settingsRef.current = settings.data })
   // Changes whenever the dialog opens afresh, when each part starts over.
   const openKey = open ? JSON.stringify([baseUrl, initialWorkingDir, defaultBranch, taskId]) : ""
-  const agent = useAgentChoice({ open, openKey, baseUrl, resumableAgentKinds })
+  const clone = useCloneChoice({ openKey, baseUrl, taskId, defaultBranch, settings: settings.data, settingsRef })
+  const { inClone, repository: cloneRepository } = clone
+  const dir = useDirectoryField({ openKey, baseUrl, initialWorkingDir, settingsRef, folder: clone.whereKind === "folder" })
+  const { path, selected } = dir
+  const agent = useAgentChoice({ open, openKey, baseUrl, resumableAgentKinds, workingDir: inClone ? "" : path })
   const { agentKind, setAgentKind, account, setAccount, effectiveAdapter, offersSessionChoice, sessionPolicy, ready } = agent
 
+  const [moreOpen, setMoreOpen] = useState(false)
   const [title, setTitle] = useState("")
   // Out of Legato's sandbox for this one agent: asked afresh each time.
   const [unsandboxed, setUnsandboxed] = useState(false)
@@ -101,10 +108,6 @@ export function SpawnAgentDialog({
   useModalLayer({ open, onClose, containerRef: formRef, dismissible: !loading })
   const listId = useId()
 
-  const clone = useCloneChoice({ openKey, baseUrl, taskId, defaultBranch, settings: settings.data, settingsRef })
-  const { inClone, repository: cloneRepository } = clone
-  const dir = useDirectoryField({ openKey, baseUrl, initialWorkingDir, settingsRef, folder: clone.whereKind === "folder" })
-  const { path, selected } = dir
   const engram = useEngramChoice({
     open, openKey, baseUrl, taskId, adapter: effectiveAdapter,
     dir: inClone ? "" : path.trim(),
@@ -113,11 +116,27 @@ export function SpawnAgentDialog({
 
   useEffect(() => {
     if (!openKey) return
+    setMoreOpen(false)
     setTitle("")
     setUnsandboxed(false)
     setHostNetwork(false)
     setPrompt("")
   }, [openKey])
+
+  // What "More options" hides from its default, so the disclosure says
+  // when something inside differs, without showing it first.
+  const moreChanges = [
+    offersSessionChoice && sessionPolicy !== "resume",
+    engram.shown && (engram.engram !== "" || engram.remember),
+    macro.macroName !== "",
+    prompt.trim() !== "",
+    resources.picked.length > 0,
+    managedHooks.off.length > 0,
+    unsandboxed,
+    hostNetworkOffered && hostNetwork,
+  ].filter(Boolean).length
+  const safetyChanges = [unsandboxed, hostNetworkOffered && hostNetwork].filter(Boolean).length
+  const modelAccountPaired = Boolean(agent.modelCaps && agent.accountsShown)
 
   const where = whereName(inClone, cloneRepository?.name, selected, path)
   const canSave = canSavePath(inClone, dir.serverKnowsDirectories, path, selected)
@@ -126,7 +145,7 @@ export function SpawnAgentDialog({
     if (loading || !ready) return
     const savePreset = dir.savePath && canSave ? () => saveDirectoryPreset(baseUrl, spawnWorkingDir({ inClone, path })) : null
     void sending.run(savePreset, () => buildSpawnRequest({
-      title, agentKind, effectiveAdapter, account, path, inClone, jobClone: clone.jobClone, cloneRepo: cloneRepository?.repo,
+      title, agentKind, effectiveAdapter, account, model: agent.model, path, inClone, jobClone: clone.jobClone, cloneRepo: cloneRepository?.repo,
       branch: clone.branch, baseBranch: clone.baseBranch, offersSessionChoice, sessionPolicy, resources: resources.picked,
       hooksOff: managedHooks.off, unsandboxed, hostNetworkOffered, hostNetwork, prompt, tier: macro.tier,
       engramShown: engram.shown, engram: engram.engram, canRemember: engram.canRemember, rememberEngram: engram.remember,
@@ -157,7 +176,7 @@ export function SpawnAgentDialog({
         </Button>
       </div>
 
-      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-4 pb-4 pt-2 sm:px-5 sm:pt-1">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pb-4 pt-2 sm:px-5 sm:pt-1">
         <ErrorNote message={clone.jobClonesError} />
         <ErrorNote message={error} />
 
@@ -178,38 +197,82 @@ export function SpawnAgentDialog({
 
         <AgentField agent={agent} />
 
-        {agent.accountsShown && <AccountField agent={agent} />}
+        {(agent.modelCaps || agent.accountsShown) && (
+          <div className={`flex flex-col gap-4 ${modelAccountPaired ? "sm:grid sm:grid-cols-2" : ""}`}>
+            {agent.modelCaps && (
+              <div className="min-w-0">
+                <ModelField
+                  caps={agent.modelCaps}
+                  value={agent.model}
+                  onChange={agent.setModel}
+                  resuming={agent.resuming}
+                  overridesTier={macro.tier}
+                  onRefresh={agent.refreshModels}
+                  refreshing={agent.refreshingModels}
+                />
+              </div>
+            )}
+            {agent.accountsShown && (
+              <div className="min-w-0">
+                <AccountField agent={agent} />
+              </div>
+            )}
+          </div>
+        )}
 
-        {engram.shown && <EngramField engram={engram} />}
+        <WhereField dir={dir} clone={clone} listId={listId} customPathShown={customPathShown} layoutKey={JSON.stringify([error, offersSessionChoice])} save={{ visibility: pathVisibility(inClone, customPathShown, "flex"), canSave, savePath: dir.savePath, setSavePath: dir.setSavePath }} />
 
-        {offersSessionChoice && <SessionPolicyField agent={agent} name={`${listId}-session`} />}
-
-        <WhereField dir={dir} clone={clone} listId={listId} customPathShown={customPathShown} layoutKey={JSON.stringify([error, offersSessionChoice])} />
-        {resources.resources.length > 0 && <ResourcesField choice={resources} />}
-        <ManagedHooksField choice={managedHooks} />
-        {macro.macros.favorites.length + macro.macros.rest.length > 0 && <MacroField macro={macro} />}
-        {/* The agent's first message, sent once it is ready. */}
-        <label className="flex flex-col gap-1.5">
-          <span className={fieldLabel}>
-            First message <span className="text-lw-faint">· optional</span>
-          </span>
-          <textarea
-            aria-label="First message"
-            value={prompt}
-            onChange={(event) => setPrompt(event.target.value)}
-            rows={3}
-            placeholder="What the agent should start on. Sent once it is ready."
-            className={`min-h-24 resize-y rounded-md border border-lw-line-strong bg-lw-ground px-3.5 py-2.5 text-base text-lw-text outline-none placeholder:text-lw-faint sm:min-h-18 sm:px-3 sm:py-2 sm:text-sm ${focusRing}`}
-          />
-        </label>
-        <SandboxToggles
-          sandboxed={sandboxed}
-          unsandboxed={unsandboxed}
-          setUnsandboxed={setUnsandboxed}
-          hostNetworkOffered={hostNetworkOffered}
-          hostNetwork={hostNetwork}
-          setHostNetwork={setHostNetwork}
-        />
+        <div>
+          <button
+            type="button"
+            aria-expanded={moreOpen}
+            aria-controls={`${listId}-more`}
+            onClick={() => setMoreOpen((was) => !was)}
+            className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-lw-line bg-lw-raised px-3 py-2 text-sm text-lw-text transition-colors sm:min-h-9 sm:text-[13px]"
+          >
+            <span className="flex items-center gap-2">
+              More options
+              {moreChanges > 0 && (
+                <span className="rounded-sm bg-lw-accent-soft px-1.5 py-0.5 text-xs text-lw-accent-text">{moreChanges} changed</span>
+              )}
+              {safetyChanges > 0 && (
+                <span className="rounded-sm bg-lw-needs-soft px-1.5 py-0.5 text-xs text-lw-needs">{safetyChanges} safety setting{safetyChanges === 1 ? "" : "s"} on</span>
+              )}
+            </span>
+            <DisclosureIcon open={moreOpen} />
+          </button>
+          {moreOpen && (
+            <div id={`${listId}-more`} className="flex flex-col gap-4 pt-4">
+              {offersSessionChoice && <SessionPolicyField agent={agent} name={`${listId}-session`} />}
+              {engram.shown && <EngramField engram={engram} />}
+              {resources.resources.length > 0 && <ResourcesField choice={resources} />}
+              <ManagedHooksField choice={managedHooks} />
+              {macro.macros.favorites.length + macro.macros.rest.length > 0 && <MacroField macro={macro} />}
+              {/* The agent's first message, sent once it is ready. */}
+              <label className="flex flex-col gap-1.5">
+                <span className={fieldLabel}>
+                  First message <span className="text-lw-faint">· optional</span>
+                </span>
+                <textarea
+                  aria-label="First message"
+                  value={prompt}
+                  onChange={(event) => setPrompt(event.target.value)}
+                  rows={3}
+                  placeholder="What the agent should start on. Sent once it is ready."
+                  className={`min-h-24 resize-y rounded-md border border-lw-line-strong bg-lw-ground px-3.5 py-2.5 text-base text-lw-text outline-none placeholder:text-lw-faint sm:min-h-18 sm:px-3 sm:py-2 sm:text-sm ${focusRing}`}
+                />
+              </label>
+              <SandboxToggles
+                sandboxed={sandboxed}
+                unsandboxed={unsandboxed}
+                setUnsandboxed={setUnsandboxed}
+                hostNetworkOffered={hostNetworkOffered}
+                hostNetwork={hostNetwork}
+                setHostNetwork={setHostNetwork}
+              />
+            </div>
+          )}
+        </div>
       </div>
 
       <SpawnFooter
@@ -219,10 +282,6 @@ export function SpawnAgentDialog({
         busy={loading || !ready}
         loading={loading}
         onClose={close}
-        saveVisibility={pathVisibility(inClone, customPathShown, "flex")}
-        canSave={canSave}
-        savePath={dir.savePath}
-        setSavePath={dir.setSavePath}
       />
     </SpawnSheet>
   )

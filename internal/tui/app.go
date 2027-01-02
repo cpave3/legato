@@ -1602,8 +1602,8 @@ func (a App) openAgentSpawnOverlay(taskID, title string) (tea.Model, tea.Cmd) {
 	sized, _ := spawnModel.Update(tea.WindowSizeMsg{Width: a.width, Height: a.height})
 	a.activeOverlay = sized
 	a.overlayType = overlayAgentSpawn
-	// The engram row is offered once engram answers for where it starts.
-	return a, a.spawnEngrams(defaultDir, taskID)
+	// The engram and model rows populate once their readers answer for where it starts.
+	return a, tea.Batch(a.spawnEngrams(defaultDir, taskID), a.spawnModels(defaultDir))
 }
 
 func (a App) handleAgentSpawnSubmit(msg overlay.AgentSpawnSubmitMsg) (tea.Model, tea.Cmd) {
@@ -1632,6 +1632,7 @@ func (a App) handleAgentSpawnSubmit(msg overlay.AgentSpawnSubmitMsg) (tea.Model,
 	opts := service.AgentSpawnOptions{
 		Start:       service.StartTUI,
 		AgentKind:   msg.AgentKind,
+		Model:       msg.Model,
 		Account:     msg.Account,
 		WorkingDir:  msg.WorkingDir,
 		Resources:   resources,
@@ -1687,7 +1688,7 @@ func (a App) spawnTaskAgent(msg overlay.AgentSpawnSubmitMsg, sessionPolicy, resu
 	if err != nil {
 		return a, func() tea.Msg { return statusbar.ErrorMsg{Text: "spawn failed: " + err.Error()} }
 	}
-	opts := service.AgentSpawnOptions{Start: service.StartTUI, AgentKind: msg.AgentKind, Account: msg.Account, WorkingDir: msg.WorkingDir, SessionPolicy: sessionPolicy, ResumeSessionID: resumeSessionID, ResumeWorkingDir: resumeWorkingDir, Resources: resources, Unsandboxed: msg.Unsandboxed, Engram: msg.Engram, DockerHostNetwork: msg.DockerHostNetwork}
+	opts := service.AgentSpawnOptions{Start: service.StartTUI, AgentKind: msg.AgentKind, Model: msg.Model, Account: msg.Account, WorkingDir: msg.WorkingDir, SessionPolicy: sessionPolicy, ResumeSessionID: resumeSessionID, ResumeWorkingDir: resumeWorkingDir, Resources: resources, Unsandboxed: msg.Unsandboxed, Engram: msg.Engram, DockerHostNetwork: msg.DockerHostNetwork}
 	a.rememberSpawnEngram(msg)
 
 	// Task-bound agent: switch to agent view and spawn with options

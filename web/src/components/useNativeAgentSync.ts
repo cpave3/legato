@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { useAgentReselected } from "../hooks/useAgentSelection"
 import { apiFetch } from "../lib/api"
 import {
-  createNativeSyncState, reconcileNativeSnapshot, reduceNativeEvent,
+  createNativeSyncState, prependOlderMessages, reconcileNativeSnapshot, reduceNativeEvent, unsettledCalls,
   type NativeEvent, type NativeSnapshot, type NativeSyncState,
 } from "../lib/nativeAgentSync"
 import { reasonText } from "../lib/nativeAgentView"
@@ -63,8 +63,16 @@ export function useNativeSyncState() {
 
 export type NativeSync = ReturnType<typeof useNativeSyncState>
 
-async function fetchSnapshot(baseUrl: string, agentId: string, initialHydration: boolean): Promise<NativeSnapshot> {
-  const response = await apiFetch(baseUrl, `/api/agents/${agentId}/chimera/snapshot${initialHydration ? "?initial=true" : ""}`)
+// The newest window of the conversation, or, from a panel that holds one,
+// what followed it.
+async function fetchSnapshot(baseUrl: string, agentId: string, initialHydration: boolean, held: NativeSyncState): Promise<NativeSnapshot> {
+  const query = new URLSearchParams()
+  if (initialHydration) query.set("initial", "true")
+  if (held.history?.after) {
+    query.set("after", held.history.after)
+    for (const call of unsettledCalls(held)) query.append("call", call)
+  }
+  const response = await apiFetch(baseUrl, `/api/agents/${agentId}/chimera/snapshot${query.size > 0 ? `?${query}` : ""}`)
   if (!response.ok) throw new Error(`snapshot: ${response.status}`)
   return response.json()
 }
@@ -115,7 +123,7 @@ export function useSnapshotResync(
     if (viewport) setSyncing(true)
     else setLoading(true)
     try {
-      const snapshot = await fetchSnapshot(baseUrl, agentId, initialHydration)
+      const snapshot = await fetchSnapshot(baseUrl, agentId, initialHydration, syncStateRef.current)
       if (!latest()) return
       applySnapshot(snapshot, eventQueue, { setMode, workingUnconfirmedRef, syncStateRef, replaceSyncState })
       onResync?.(snapshot, initialHydration)
@@ -144,4 +152,54 @@ export function useSnapshotResync(
   useAgentReselected(agentId, resync)
 
   return resync
+}
+
+// Older messages are loaded from this many viewports before the oldest one.
+const LOAD_AHEAD = 2
+
+// useOlderMessages loads the messages before those the panel holds, a window
+// at a time, as the reader nears them. After a failure it waits to be asked.
+export function useOlderMessages(agentId: string, baseUrl: string, sync: NativeSync, scrollRef: RefObject<HTMLDivElement | null>, resync: () => Promise<void>) {
+  const { syncState, syncStateRef, replaceSyncState } = sync
+  const { items } = syncState
+  const hasOlder = Boolean(syncState.history?.before)
+  const [loading, setLoading] = useState(false)
+  const loadingRef = useRef(false)
+  const [failure, setFailure] = useState<{ agentId: string; error: string } | null>(null)
+  const error = failure?.agentId === agentId ? failure.error : null
+
+  const load = useCallback(async () => {
+    const before = syncStateRef.current.history?.before
+    if (!before || loadingRef.current) return
+    loadingRef.current = true
+    setLoading(true)
+    setFailure(null)
+    try {
+      const response = await apiFetch(baseUrl, `/api/agents/${agentId}/chimera/snapshot?${new URLSearchParams({ before })}`)
+      if (response.status === 409) {
+        // The conversation was compacted or cleared: read it again.
+        await resync()
+        return
+      }
+      if (!response.ok) throw new Error(`snapshot: ${response.status}`)
+      const page = await response.json() as NativeSnapshot
+      // A refresh may have replaced what this page goes before.
+      if (syncStateRef.current.history?.before === before) replaceSyncState(prependOlderMessages(syncStateRef.current, page))
+    } catch (reason) {
+      setFailure({ agentId, error: reasonText(reason) })
+    } finally {
+      loadingRef.current = false
+      setLoading(false)
+    }
+  }, [agentId, baseUrl, replaceSyncState, resync, syncStateRef])
+
+  const loadIfNear = useCallback(() => {
+    const el = scrollRef.current
+    if (el && el.clientHeight > 0 && error === null && el.scrollTop < LOAD_AHEAD * el.clientHeight) void load()
+  }, [error, load, scrollRef])
+  useEffect(() => {
+    if (hasOlder && !loading) loadIfNear()
+  }, [hasOlder, loading, items, loadIfNear])
+
+  return { hasOlder, loading, error, load, loadIfNear }
 }

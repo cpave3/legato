@@ -2,7 +2,7 @@
 
 Codex sessions that Legato launches are connected to Legato directly, not only through their tmux pane. Legato can start and steer turns, interrupt them and answer approvals without send-keys, and the web UI shows the session in the same native panel it uses for Chimera and Claude Code.
 
-Unlike Claude Code, Codex needs no mod: it serves a protocol of its own. `codex app-server` holds the conversation, and the Codex terminal UI can run as one client of it (`codex --remote`). Legato's bridge is a second client of the same server. The app-server protocol is marked experimental and changes between Codex releases; the integration was built and verified against Codex 0.157.1.
+Unlike Claude Code, Codex needs no mod: it serves a protocol of its own. `codex app-server` holds the conversation, and the Codex terminal UI can run as one client of it (`codex --remote`). Legato's bridge is a second client of the same server. The app-server protocol is marked experimental and changes between Codex releases; the integration was built and verified against Codex 0.157.1, and resuming was checked again against 0.179.0 (see Task launch resumption).
 
 ## How it fits together
 
@@ -43,7 +43,7 @@ Codex opens with a menu when a newer version is out, and nothing gets past it un
 
 ## Following the terminal's thread
 
-The bridge does not create the thread; the terminal UI does, and the bridge learns of it from the server.
+For a new session the terminal UI creates the thread and the bridge learns of it from the server. On a resume both clients already know which thread to join.
 
 - **`thread/started`** is sent to every client. A thread that is not `ephemeral` and has no `parentThreadId` is the session's conversation; Codex also runs short-lived helper threads on the same server (one names the session, `threadSource: "thread_title"`) and subagent threads, which are ignored.
 - **Joining.** `thread/resume` subscribes a client to a thread's events and returns its history, but fails with `no rollout found` until the thread's first turn has started: a new thread has nothing saved. So the bridge joins when the thread turns `active` (`thread/status/changed`, which unjoined clients do receive), retrying for about three seconds, or at once when the terminal resumed a thread with history (`codex resume`). One join runs at a time; a join asked for while one is in flight (the thread turning `active` during the first try on `thread/started`) adds its retries to that one rather than being dropped. Until joined it hears only `thread/started`, `thread/status/changed` and `thread/name/updated`.
@@ -52,9 +52,13 @@ The bridge does not create the thread; the terminal UI does, and the bridge lear
 
 ## Task launch resumption
 
-Legato saves the selected top-level thread ID and working directory through the bridge. The task launch dialog and TUI offer Resume/New when that provider has a saved conversation. Resume launches `legato agent codex -- resume <saved-thread-id> ...`. The terminal selects that thread on its app server, and the bridge joins it through the existing `thread/resume` path.
+Legato saves the selected top-level thread ID and working directory through the bridge. The task launch dialog and TUI offer Resume/New when that provider has a saved conversation. Resume launches `legato agent codex -- resume <saved-thread-id> ...`. Codex 0.179.0 can resume in the terminal without broadcasting `thread/started` (LEG-1139). With `LEGATO_SESSION_POLICY=resume`, the bridge calls `thread/resume` for `LEGATO_RESUME_SESSION_ID` as soon as it connects. Only a matching top-level conversation can supply the history and saved identity. The bridge ignores thread announcements during attachment and duplicate announcements of the saved ID. A later `/new` still replaces the conversation.
+
+Messages to a resuming session wait in order for the join, which has a ten-second deadline. The native endpoint stays bound on failure and refuses delivery. HTTP 412 with `codex_resume_failed` tells the native client to return a reload instruction through the existing message error path. The panel clears unconfirmed Working and marks the message **Not sent**. No held copy can be sent later. The early-message behaviour below applies to new sessions.
 
 Resume restores the saved directory and `CODEX_HOME`. It does not inject fresh-session onboarding or replay the brief kickoff. A terminal thread change updates the saved record without changing the task-ID panel binding. Helper threads and child agents do not replace the record. An ephemeral agent saves its thread too, for **Reload agent** (see [Claude Code native integration](claude-code-native.md) § Reloading an agent). Saved IDs survive bridge shutdown. A missing provider transcript produces a visible error rather than a fresh conversation. Legato does not import previously stopped sessions whose IDs it never recorded.
+
+**No permission overrides on a resume.** Since 0.179 the Codex terminal UI ends at once when it resumes a thread on a remote app server with a permission choice on its own command line: `Error: Permission overrides are not supported when resuming a remote task.` (`ResumePermissions` in Codex's `tui/src/resume_permissions.rs`). It counts a `-c`/`--config` for `approval_policy`, `approvals_reviewer`, `default_permissions`, `sandbox_mode`, `sandbox_workspace_write.*`, `permissions.*` or `network.*`, and the flags `-s`/`--sandbox`, `-a`/`--ask-for-approval`, `--approve-for-me` and `--dangerously-bypass-approvals-and-sandbox`. Legato writes such arguments itself: `PromptsOffArgs` for an unattended agent (a reviewer resumed for a later pass, a handed-off task), `sandbox_mode` under Seatbelt, and whatever `launch_args` or a tier holds. So on a resume the launcher leaves them out of the terminal's command line (`codexTerminalArgs` in `cmd/legato/agent_codex.go`) and names them on stderr; the app server still gets the `-c` ones, which a thread opened later with `/new` starts with. A new conversation's terminal keeps them all, and so does a session started without the bridge. Codex restores the permissions the thread was saved with, whatever the app server's configuration says (checked: a thread first started with `approval_policy="never"` and `sandbox_mode="danger-full-access"` resumes as Full Access); to change a saved conversation's permissions, change them in its terminal (`/permissions`) or start a new conversation. `config.toml` is not an override: `approval_policy` and `sandbox_mode` in `~/.codex/config.toml` or a trusted project's `.codex/config.toml` do not stop a resume (checked).
 
 The storage root is the captured `CODEX_HOME`, or the launching user's `~/.codex`. A deleted transcript leaves the saved ID intact and reports the provider's error in the terminal. Choose **Start new session** to replace it after the new thread reports its identity. Missing or mismatched workspaces and conflicting session/workspace launch flags are launch errors, not permission to start fresh.
 
@@ -62,7 +66,7 @@ The storage root is the captured `CODEX_HOME`, or the launching user's `~/.codex
 
 ## Behaviour
 
-**Messages.** To an idle thread a message is `turn/start`; during a turn it is `turn/steer` with the turn's ID, which folds it into the turn. A steer the server refuses (the turn ended meanwhile) becomes a `turn/start`. `turn/start` works on a thread the bridge has not joined, which is how a message can open a thread's first turn; the bridge joins right after. The bridge never answers "busy".
+**Messages.** To an idle thread a message is `turn/start`; during a turn it is `turn/steer` with the turn's ID, which folds it into the turn. On a joined thread the bridge also reads the active turn ID from the `turn/start` reply, so an immediate follow-up can steer the turn before `turn/started` arrives. A steer the server refuses (the turn ended meanwhile) becomes a `turn/start`. `turn/start` works on a thread the bridge has not joined, which is how a message can open a thread's first turn; the bridge joins right after. The bridge never answers "busy".
 
 **Messages before the terminal is ready.** The agent is bound before the terminal is even started, so the panel is native from the first moment and can show what the terminal asks on its way up. A message sent before the terminal has opened a thread is held, shown in the conversation at once, and delivered as one turn when the thread appears. The bridge reports the directory it was launched in as the session's working directory until the thread says where it works; without one, Legato's message path refuses a message before it reaches the bridge.
 
@@ -79,7 +83,7 @@ Codex makes a summary only when told to. By default the item arrives with an emp
 model_reasoning_summary = "detailed"   # or "concise"
 ```
 
-or, for the sessions Legato launches only, `adapters.codex.launch_args: ["-c", "model_reasoning_summary=\"detailed\""]`: the launcher gives every `-c` to the app server.
+Codex 0.179 deprecates `-c` for this key (it still applies, with a warning in the terminal at each start), so it is no longer the example for `adapters.codex.launch_args`.
 
 **Approvals.** The app server sends an approval to every client as a request (`item/commandExecution/requestApproval`, `item/fileChange/requestApproval`); whichever client answers first settles it, and the others are told by `serverRequest/resolved`. The bridge raises each as a native permission request, so the panel's card and the terminal's own dialog are up together. A command approval lists the server's `availableDecisions` as options: **Allow once** (`accept`), **Allow for this session** (`acceptForSession`), **Allow, and don't ask again for commands that start with …** (`acceptWithExecpolicyAmendment`), handed back to the server unchanged. A file-change approval shows the change and offers once or for the session. Denying sends `decline` where the request can be declined; a request that offers only `cancel` is cancelled, which ends the turn. Unlike a Claude Code request, an approval is raised whether or not a viewer is attached: it is in the snapshot for a panel opened later.
 
@@ -100,6 +104,10 @@ or, for the sessions Legato launches only, `adapters.codex.launch_args: ["-c", "
 ## Legato's tools in a session
 
 With `agents.mcp.enabled`, `CodexAdapter.LaunchCommand` defines Legato's MCP server for the session through configuration overrides, ahead of the person's `launch_args`: `-c mcp_servers.legato.command="<legato>"`, `-c mcp_servers.legato.args=["mcp","serve"]` and `-c mcp_servers.legato.env_vars=[…]`. Nothing is written to `~/.codex/config.toml`. Because the launcher gives every `-c` to the app server, the server process that starts MCP servers gets them, bridge or no bridge.
+
+On both start and resume, `mcp_servers.legato.env_vars` includes `LEGATO_BROKER_SOCKET`, `LEGATO_BROKER_TOKEN` and `LEGATO_SANDBOXED`. Only the names go on the command line. The host broker identifies the execution by its token and supplies that session's tools. The sandbox flag prevents a fallback to the local store if the broker is unreachable.
+
+Without the broker variables, a sandboxed MCP server can list generic tools from a local store that has no running session. In that case `session_info` fails even though a shell in the same pane can reach the broker. Checked with Codex 0.179.0 in isolation on new and resumed threads. The app server's `mcpServerStatus/list` and the provider request both contained the same partial list. Restoring the variables brought back the Reeve's tools only for the Reeve, including on the same saved thread.
 
 Checked against Codex 0.157.1:
 
@@ -143,6 +151,7 @@ adapters:
 
 - LEG-686's host-owned operator-key boundary is Claude-first. Codex's app-server token still reaches the terminal through `LEGATO_CODEX_REMOTE_TOKEN` and a runtime token file; protecting Claude's bridge does not close this upstream access path or establish Codex isolation from self-authorization. The shared native client supports private Basic-auth URLs and refuses credential-bearing redirects, but that alone does not secure Codex's app server.
 
+- A resumed conversation keeps the permissions it was saved with: permission arguments are not sent with a resume (see Task launch resumption). So a conversation saved outside Legato's Seatbelt sandbox and resumed inside it keeps Codex's own sandbox, which cannot start there. Not exercised.
 - The app-server protocol is experimental. A Codex without `app-server`, `--remote` and `--remote-auth-token-env` is started without the bridge.
 - A model or effort chosen in the panel takes effect with the next turn Legato starts, not at once.
 - Reasoning is shown only when Codex makes a summary of it, which it does not by default (see Reasoning).
@@ -151,3 +160,5 @@ adapters:
 - Resolved approval cards are appended after the conversation when the panel re-reads its snapshot, as they are for the other native agents.
 - The shell hooks from `legato hooks install --tool codex` still own activity (working, waiting, idle). The bridge adds only a turn that did not complete: `turn/completed` with status `interrupted` or `failed` is reported as `TurnEnded` (`Options.OnTurnEnded`, after `TurnEndedDelay` and only when no new turn has begun), which moves a session still working or waiting to idle or `error`. See [Agent states](agent-states.md).
 - Each user message it sees reach the thread live (not the history loaded on joining) goes to `Options.OnUserMessage`, which `legato agent codex-bridge` reports as `BridgeHost.OperatorTurn`: an untagged one closes the agent's operator items. See [Agent states](agent-states.md) § Operator items beside activity.
+
+With a native binding the generic PermissionRequest hook also precedes automatic review. AgentState ignores that hint. ApprovalWatcher records actual pending bridge requests independently of ongoing work.

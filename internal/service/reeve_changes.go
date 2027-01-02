@@ -491,7 +491,8 @@ func (c *ChangeSetService) propose(ctx context.Context, taskID, reason string, c
 		Title: title, Summary: changeSetSummary(details), Details: details,
 		Signed: details.Level == LevelSigned || details.Level == LevelVerified, Verified: details.Level == LevelVerified,
 		Options: options,
-		// An auto set is decided as it is made: nobody is told to decide it.
+		// An auto set is decided as it is made: nobody is told to decide it,
+		// nor is it announced, or Attention could list it as waiting.
 		Quiet: auto,
 	})
 	if err != nil {
@@ -510,6 +511,7 @@ func (c *ChangeSetService) propose(ctx context.Context, taskID, reason string, c
 		}
 		_ = c.opts.Store.SetReeveChangeSetWaiting(context.Background(), details.ID, false)
 		if _, err := c.opts.Approvals.Decide(ctx, approval.ID, ApprovalDecision{Decision: ApprovalAllow, Option: "allow", By: autoBy(details.Calls)}); err != nil {
+			c.opts.Approvals.announceWaiting(ctx, approval.ID)
 			c.hold(details.ID, false)
 			return out, err
 		}
@@ -760,6 +762,18 @@ func (c *ChangeSetService) run(ctx context.Context, set store.ReeveChangeSet, no
 		default:
 			status, body, err := c.opts.Run(ctx, call.Method, call.Path, call.Body)
 			results[i].Status = status
+			if workflowMutation(call.ChangeCall) {
+				// File conflicts include the current YAML. Starts include a
+				// snapshot and graph. Neither belongs in a change report.
+				switch {
+				case status == 409 && call.Method == "PUT":
+					body = "stale or conflicting file, read again and check triggers"
+				case status < 300 && call.Method == "POST":
+					body = workflowStartReceipt(body)
+				default:
+					body = RedactReeveText(body)
+				}
+			}
 			switch {
 			case err != nil:
 				results[i].State, results[i].Detail, failed = "failed", err.Error(), true
@@ -836,6 +850,8 @@ func agentStartedBy(call ChangeCall, body string) string {
 		return parts[2]
 	case len(parts) == 4 && parts[0] == "api" && parts[1] == "agents" && (parts[3] == "restart" || parts[3] == "resume"):
 		return parts[2]
+	case len(parts) == 4 && parts[0] == "api" && parts[1] == "agents" && parts[3] == "message-exact":
+		return parts[2]
 	case len(parts) == 5 && parts[0] == "api" && parts[1] == "agents" && parts[3] == "chimera" && parts[4] == "send":
 		return parts[2]
 	}
@@ -904,6 +920,29 @@ func LegatoEvent(text string) (label, summary string, ok bool) {
 	return label, summary, true
 }
 
+func workflowMutation(c ChangeCall) bool {
+	parts := strings.Split(c.Path, "/")
+	return len(parts) == 5 && parts[1] == "api" && parts[2] == "workflows" &&
+		(c.Method == "POST" && parts[4] == "runs" || c.Method == "PUT" && parts[4] == "file")
+}
+
+// WorkflowRunView starts with run.id, before the definition that can
+// exceed localAPI's response limit. Stop decoding at the identifier.
+func workflowStartReceipt(body string) string {
+	const fallback = "workflow started, see the change set and workflow runs"
+	dec := json.NewDecoder(strings.NewReader(body))
+	for _, want := range []any{json.Delim('{'), "run", json.Delim('{'), "id"} {
+		if got, err := dec.Token(); err != nil || got != want {
+			return fallback
+		}
+	}
+	var id string
+	if dec.Decode(&id) != nil || id == "" {
+		return fallback
+	}
+	return "run_id=" + id
+}
+
 // changeSetReportBody is what each call of a set did: its first line the
 // set, its reason and how many calls ran, then a line for each call.
 func changeSetReportBody(id, reason string, calls []ProposedCall, results []CallResult, restarting bool) string {
@@ -936,10 +975,9 @@ func changeSetReportBody(id, reason string, calls []ProposedCall, results []Call
 		if r.Status != 0 {
 			fmt.Fprintf(&b, " (%d)", r.Status)
 		}
-		// A failure says why. A host call's output is reported when it
-		// ran too: it is what the Reeve asked for. Other calls' output is
-		// not (a legato command's may hold a token).
-		outputShown := i < len(calls) && (isHostCall(calls[i].Kind) || calls[i].Kind == CallConfigEdit)
+		// Report failures, requested host output and compact receipts.
+		// Other calls can return credentials even on success.
+		outputShown := i < len(calls) && (isHostCall(calls[i].Kind) || calls[i].Kind == CallConfigEdit || workflowMutation(calls[i].ChangeCall) && calls[i].Method == "POST" || calls[i].Path == "/api/reeve/tickets/write")
 		if r.Detail != "" && (r.State == "failed" || outputShown) {
 			fmt.Fprintf(&b, ": %s", r.Detail)
 		}

@@ -90,6 +90,10 @@ function pathField() {
   return screen.getByRole("combobox", { name: "Path" }) as HTMLInputElement
 }
 
+async function openMore() {
+  fireEvent.click(await screen.findByRole("button", { name: /^More options/ }))
+}
+
 describe("SpawnAgentDialog", () => {
   beforeEach(() => {
     apiFetch.mockReset()
@@ -98,6 +102,16 @@ describe("SpawnAgentDialog", () => {
     onSubmit = vi.fn(async (request: SpawnAgentRequest) => { submitted.push(request) })
   })
   afterEach(cleanup)
+
+  it("keeps the advanced fields behind More options, collapsed until opened", async () => {
+    await openDialog()
+    const more = screen.getByRole("button", { name: /^More options/ }) as HTMLButtonElement
+    expect(more.getAttribute("aria-expanded")).toBe("false")
+    expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull()
+    fireEvent.click(more)
+    expect(more.getAttribute("aria-expanded")).toBe("true")
+    expect(screen.getByRole("textbox", { name: "First message" })).toBeTruthy()
+  })
 
   it("hands over the default choices: no title, the default agent and the default folder", async () => {
     await openDialog()
@@ -270,6 +284,7 @@ describe("SpawnAgentDialog", () => {
   describe("the session policy", () => {
     it("offers to resume the tool's saved session, and hands over the choice", async () => {
       await openDialog({ resumableAgentKinds: ["chimera"] })
+      await openMore()
       const group = screen.getByRole("group", { name: "Existing Chimera session" })
       expect((within(group).getByRole("radio", { name: "Resume previous session" }) as HTMLInputElement).checked).toBe(true)
       expect(within(group).getByText("Continue with the previous Chimera context.")).toBeTruthy()
@@ -284,6 +299,7 @@ describe("SpawnAgentDialog", () => {
 
     it("asks nothing for a tool with no saved session", async () => {
       await openDialog({ resumableAgentKinds: ["chimera"] })
+      await openMore()
       fireEvent.click(screen.getByRole("radio", { name: "Codex" }))
       expect(screen.queryByRole("group", { name: /session/ })).toBeNull()
       expect(await submit("Start in legato")).toEqual({ title: "", agentKind: "codex", workingDir: "~/Projects/legato" })
@@ -292,6 +308,7 @@ describe("SpawnAgentDialog", () => {
     it("keeps the saved session's account while resuming, and sends the chosen one for a new session", async () => {
       serve({ "GET /api/adapters": () => json({ adapters: ["claude-code"], default: "claude-code", accounts: [{ name: "work", label: "Work", provider: "claude" }] }) })
       await openDialog({ resumableAgentKinds: ["claude-code"] })
+      await openMore()
       const account = screen.getByRole("combobox", { name: "Account" }) as HTMLSelectElement
       expect(account.disabled).toBe(true)
       expect(account.options[0].textContent).toBe("Saved session account")
@@ -307,6 +324,7 @@ describe("SpawnAgentDialog", () => {
     it("sends no account while resuming the saved session", async () => {
       serve({ "GET /api/adapters": () => json({ adapters: ["claude-code"], default: "claude-code", accounts: [{ name: "work", label: "Work", provider: "claude" }] }) })
       await openDialog({ resumableAgentKinds: ["claude-code"] })
+      await openMore()
       fireEvent.click(screen.getByRole("radio", { name: "Start new session" }))
       fireEvent.change(screen.getByRole("combobox", { name: "Account" }), { target: { value: "work" } })
       fireEvent.click(screen.getByRole("radio", { name: "Resume previous session" }))
@@ -391,6 +409,7 @@ describe("SpawnAgentDialog", () => {
     it("ticks each hook that would apply to the chosen tool, and follows the tool", async () => {
       hooksServed()
       await openDialog()
+      await openMore()
       fireEvent.click(screen.getByRole("radio", { name: "Claude Code" }))
       await vi.waitFor(() => expect(hookBoxes()).toEqual([["codeeval", true], ["lint", true]]))
 
@@ -405,6 +424,7 @@ describe("SpawnAgentDialog", () => {
     it("sends a hook unticked as hooks_off, and sends nothing while every box is ticked", async () => {
       hooksServed()
       await openDialog()
+      await openMore()
       fireEvent.click(screen.getByRole("radio", { name: "Claude Code" }))
       const lint = await screen.findByRole("checkbox", { name: "lint" })
       fireEvent.click(lint)
@@ -415,6 +435,7 @@ describe("SpawnAgentDialog", () => {
     it("sends no off for a hook unticked under another tool", async () => {
       hooksServed(["claude-code", "codex"])
       await openDialog()
+      await openMore()
       fireEvent.click(screen.getByRole("radio", { name: "Claude Code" }))
       fireEvent.click(await screen.findByRole("checkbox", { name: "lint" }))
       fireEvent.click(screen.getByRole("radio", { name: "Codex" }))
@@ -425,6 +446,7 @@ describe("SpawnAgentDialog", () => {
     it("shows no section without a hook that applies, or on a server without managed hooks", async () => {
       serve({ "GET /api/settings/managed-hooks": () => json({ error: "managed hooks are not available here" }, 503) })
       await openDialog()
+      await openMore()
       fireEvent.click(screen.getByRole("radio", { name: "Claude Code" }))
       await vi.waitFor(() => expect(apiFetch.mock.calls.some(([, path]) => path === "/api/settings/managed-hooks")).toBe(true))
       expect(screen.queryByRole("group", { name: "Managed hooks" })).toBeNull()
@@ -433,6 +455,7 @@ describe("SpawnAgentDialog", () => {
       // An older server names no tool that runs them.
       serve({ "GET /api/settings/managed-hooks": () => json({ dir: "/hooks", hooks: [hook("codeeval")] }) })
       await openDialog()
+      await openMore()
       fireEvent.click(screen.getByRole("radio", { name: "Claude Code" }))
       await vi.waitFor(() => expect(apiFetch.mock.calls.some(([, path]) => path === "/api/settings/managed-hooks")).toBe(true))
       expect(screen.queryByRole("group", { name: "Managed hooks" })).toBeNull()
@@ -445,8 +468,9 @@ describe("SpawnAgentDialog", () => {
       { id: 2, name: "Specs", configured: false, paths: [{ path: "/srv/specs", access: "read" }] },
     ] }) })
     await openDialog()
+    await openMore()
     const vault = await screen.findByRole("checkbox", { name: /Vault/ })
-    expect(vault.closest("label")?.getAttribute("title")).toBe("/home/me/Vault (read and write)")
+    expect(vault.closest("label")?.textContent).toContain("Write access · 1 path")
     fireEvent.click(vault)
     fireEvent.click(screen.getByRole("checkbox", { name: /Specs/ }))
     fireEvent.click(vault)
@@ -459,6 +483,7 @@ describe("SpawnAgentDialog", () => {
       { name: "Work", keys: "Do the work.", account: "work", tier: "smart" },
     ] }) })
     await openDialog()
+    await openMore()
     const macro = await screen.findByRole("combobox", { name: "Start with macro" })
     await vi.waitFor(() => expect(screen.getByRole("option", { name: "Work" })).toBeTruthy())
     fireEvent.change(macro, { target: { value: "Work" } })
@@ -473,6 +498,7 @@ describe("SpawnAgentDialog", () => {
   it("clears the tier when None is picked again", async () => {
     serve({ "GET /api/macros": () => json({ macros: [{ name: "Deep", keys: "Go deep.", agent: "codex", tier: "smart" }] }) })
     await openDialog()
+    await openMore()
     const macro = await screen.findByRole("combobox", { name: "Start with macro" })
     await vi.waitFor(() => expect(screen.getByRole("option", { name: "Deep" })).toBeTruthy())
     fireEvent.change(macro, { target: { value: "Deep" } })
@@ -483,6 +509,7 @@ describe("SpawnAgentDialog", () => {
 
   it("trims the first message, and sends none that is only spaces", async () => {
     await openDialog()
+    await openMore()
     fireEvent.change(screen.getByRole("textbox", { name: "First message" }), { target: { value: "   " } })
     expect((await submit("Start in legato")).prompt).toBeUndefined()
   })
@@ -493,12 +520,14 @@ describe("SpawnAgentDialog", () => {
 
     it("hands over the host network for the agent's containers", async () => {
       await openDialog()
+      await openMore()
       fireEvent.click(screen.getByRole("checkbox", { name: /host network/ }))
       expect(await submit("Start in legato")).toEqual({ title: "", agentKind: "", workingDir: "~/Projects/legato", dockerHostNetwork: true })
     })
 
     it("drops the host network for an agent outside the sandbox", async () => {
       await openDialog()
+      await openMore()
       fireEvent.click(screen.getByRole("checkbox", { name: /host network/ }))
       fireEvent.click(screen.getByRole("checkbox", { name: /Run without sandbox/ }))
       expect(screen.queryByRole("checkbox", { name: /host network/ })).toBeNull()
@@ -514,6 +543,7 @@ describe("SpawnAgentDialog", () => {
       agent_tools: ["chimera", "claude-code", "codex"],
     }) })
     await openDialog()
+    await openMore()
     fireEvent.change(await screen.findByRole("combobox", { name: "Engram" }), { target: { value: "argus" } })
     fireEvent.click(screen.getByRole("checkbox", { name: /Remember for this folder/ }))
     expect(await submit("Start in legato")).toEqual({

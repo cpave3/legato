@@ -79,7 +79,7 @@ type Flow struct {
 }
 
 // agentTools are the agent tools setup offers, by check ID.
-var agentTools = []string{"claude-code", "codex", "chimera", "antigravity"}
+var agentTools = []string{"claude-code", "codex", "chimera", "antigravity", "pi"}
 
 // setupStep is one titled step of the flow.
 type setupStep struct {

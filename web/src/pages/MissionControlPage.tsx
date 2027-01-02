@@ -16,6 +16,7 @@ import { useNavigationSummary } from "../hooks/useNavigationSummary"
 import { useNow } from "../hooks/useNow"
 import { useWorkItems } from "../hooks/useWorkItems"
 import { agoText, buildMission, clock, machineText, missionTab, workerNames, type Mission, type MissionTab } from "../lib/mission"
+import { attentionWaiting } from "../lib/navigationSummary"
 import { openNeedsYou } from "../lib/railState"
 import type { WorkLoad, WorkView } from "../lib/workItems"
 import { cn } from "../lib/utils"
@@ -229,7 +230,7 @@ function PulseFooter({ view, late, now }: { view: WorkView; late: boolean; now: 
 // AttentionBell opens the Attention sheet on a phone, where the rail is not.
 function AttentionBell() {
   const { data: summary } = useNavigationSummary()
-  const waiting = (summary?.rail ?? 0) + (summary?.peer_approvals ?? 0)
+  const waiting = attentionWaiting(summary)
   return (
     <Button variant="outline" size="sm" className="min-h-11 md:hidden" aria-label={`Attention: ${waiting}`} onClick={openNeedsYou}>
       <Bell size={16} aria-hidden="true" />{waiting > 0 && <span aria-hidden="true" className="font-lw-mono text-lw-needs tabular-nums">{waiting}</span>}

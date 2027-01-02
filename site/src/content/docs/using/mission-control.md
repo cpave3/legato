@@ -58,6 +58,6 @@ A run, review loop, agent or pull request that Legato cannot tie to a card lives
 
 ## On a phone
 
-**Mission** is the first tab. The bell in its header opens the [Attention sheet](/legato/using/attention/#the-rail). While you are on this page, only an approval opens the sheet by itself.
+**Mission** is the first tab. The bell in its header opens the [Attention sheet](/legato/using/attention/#the-rail). On any page, **More › Attention** opens the same sheet. New approvals update the count without opening it.
 
 On a wide screen the rail on the right is folded on this page until you open it, and Legato remembers that for this page alone.

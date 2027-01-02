@@ -90,7 +90,7 @@ var burnliteProjectPattern = regexp.MustCompile(`^[A-Z]{2,6}[0-9]{0,4}$`)
 
 var registry = []Setting{
 	// Agents.
-	{Key: "agents.default_tool", Title: "Default agent", Help: "The agent tool Legato starts when you name none. Unset, the workers' agent of swarms, else Claude Code.", DefaultLabel: "Workers' agent, else claude-code", Kind: KindEnum, Enum: []string{"", "claude-code", "codex", "chimera", "antigravity"}, Class: ClassChange, Mode: ModeRestart},
+	{Key: "agents.default_tool", Title: "Default agent", Help: "The agent tool Legato starts when you name none. Unset, the workers' agent of swarms, else Claude Code.", DefaultLabel: "Workers' agent, else claude-code", Kind: KindEnum, Enum: []string{"", "claude-code", "codex", "chimera", "antigravity", "pi", "quaver"}, Class: ClassChange, Mode: ModeRestart},
 	{Key: "agents.escape_key", Title: "Key to leave an agent's terminal", Help: "Detaches you from an agent's terminal after you attach to it from the TUI, written as ctrl+].", Kind: KindString, Class: ClassChange, Mode: ModeRestart},
 	{Key: "agents.sparkline_window", Title: "Activity bar covers", Help: "The stretch of time each agent's activity bar shows, in the TUI and the web UI.", Kind: KindDuration, Class: ClassChange, Mode: ModeRestart},
 	{Key: "agents.peer_awareness", Title: "Tell agents about each other", Help: "Tells an agent when others work in the same folder. Off, no notices; agents can still message each other.", Kind: KindBool, Class: ClassChange, Mode: ModeRestart},
@@ -152,7 +152,6 @@ var registry = []Setting{
 	{Key: "web.rail.review", Title: "Ready for review", Help: "Cards a worker is done with, to bring home.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
 	{Key: "web.rail.merge", Title: "Merge blockers", Help: "Pull requests to merge or to review, and Argus's cases that need you.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
 	{Key: "work.stall_multiplier", Title: "Call work stalled later", Help: "Multiplies every time after which work that makes no progress is stalled: 2 waits twice as long, 0.5 half as long.", DefaultLabel: "1", Kind: KindString, Class: ClassChange, Mode: ModeLive, Check: checkStallMultiplier},
-	{Key: "web.rail.snooze", Title: "After you close it on a phone", Help: "How long the Attention sheet stays closed before it opens by itself again. A new approval, question, plan or gate opens it sooner.", DefaultLabel: "30m", Kind: KindDuration, Class: ClassChange, Mode: ModeLive, Check: positiveDuration},
 	{Key: "web.rail.legato", Title: "Legato", Help: "Security incidents, a restart rolled back, and workers that cannot be reached or refuse this Legato.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
 	{Key: "web.discovery", Title: "Announce on the network", Help: "Announces the web server over mDNS so the phone app finds it. Off, you type its address.", Kind: KindBool, Class: ClassRisky, Mode: ModeRestart},
 	{Key: "agents.mcp.resource_domains", Title: "Hosts agents' pages may load from", Help: "Plain host names that pages agents show may load scripts, styles, fonts and images from. Empty, none.", Kind: KindStrings, Class: ClassRisky, Mode: ModeRestart},
@@ -371,15 +370,6 @@ func voicePause(v any) error {
 	if s := v.(string); s != "" {
 		if d, _ := time.ParseDuration(s); d < MinVoicePause || d > MaxVoicePause {
 			return errors.New("must be from 0.3s to 2s")
-		}
-	}
-	return nil
-}
-
-func positiveDuration(v any) error {
-	if s := v.(string); s != "" {
-		if d, _ := time.ParseDuration(s); d <= 0 {
-			return errors.New("must be longer than 0s")
 		}
 	}
 	return nil

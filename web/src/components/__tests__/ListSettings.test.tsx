@@ -44,12 +44,23 @@ describe("List forms", () => {
     fireEvent.click(await screen.findByRole("button", { name: "New profile" }))
     const markOf = (name: string) => screen.getByRole("combobox", { name }).parentElement?.querySelector("[data-agent-mark]")?.getAttribute("data-agent-mark")
     const agent = screen.getByRole("combobox", { name: "Agent" }) as HTMLSelectElement
-    expect(Array.from(agent.options).filter((option) => option.value).map((option) => option.textContent)).toEqual(["Claude Code", "Codex", "Antigravity", "Chimera"])
+    expect(Array.from(agent.options).filter((option) => option.value).map((option) => option.textContent)).toEqual(["Claude Code", "Codex", "Antigravity", "Chimera", "Pi", "Quaver"])
     expect(markOf("Agent")).toBeUndefined()
     fireEvent.change(agent, { target: { value: "antigravity" } })
     expect(markOf("Agent")).toBe("antigravity")
+    fireEvent.change(agent, { target: { value: "quaver" } })
+    expect(markOf("Agent")).toBe("pi")
     fireEvent.change(screen.getByRole("combobox", { name: "Reviewer agent" }), { target: { value: "chimera" } })
     expect(markOf("Reviewer agent")).toBe("chimera")
+  })
+
+  it("offers Pi tiers to Quaver in a usage profile", async () => {
+    show([list({ key: "usage.profiles", title: "Usage profiles", mode: "live" }), list({ key: "adapters", title: "Adapters", entries: [
+      { name: "pi", value: { tiers: { local: {} } }, source: "database", pinned: false },
+    ] })], ["usage.profiles"])
+    fireEvent.click(await screen.findByRole("button", { name: "New profile" }))
+    fireEvent.change(screen.getByRole("combobox", { name: "Agent" }), { target: { value: "quaver" } })
+    expect(screen.getByRole("option", { name: "local" })).toHaveValue("local")
   })
 
   it("saves a usage profile with adapter tiers and nested reviewer intent", async () => {

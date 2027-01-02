@@ -86,6 +86,15 @@ func workerReviewPassOptions(cfg *config.Config, db *store.Store, opts service.R
 	return opts
 }
 
+// ticketRefresher is the ticket sync as what reads a card's ticket now
+// (LEG-1119), nil when it cannot.
+func ticketRefresher(sync service.SyncService) service.TicketRefresher {
+	if refresher, ok := sync.(service.TicketRefresher); ok {
+		return refresher
+	}
+	return nil
+}
+
 // reviewEngine is this process's review-pass engine, its run caller (the
 // github.pr.review_passes step) and the handoff worker whose caller it
 // registered, nil fields when review passes are off.
@@ -126,6 +135,8 @@ func startReviewEngine(deps integrationDeps) *reviewEngine {
 	if prober, ok := deps.agents.(service.CheckoutOverlayProber); ok {
 		opts.Overlay = prober.CheckoutOverlayAvailable
 	}
+	// Each pass reads its card's ticket from its source first (LEG-1119).
+	opts.Tickets = ticketRefresher(deps.sync)
 	reviews := service.NewReviewPassService(deps.db, opts)
 	engine.reviews = reviews
 	engine.runs = attachReviewRuns(deps, reviews)

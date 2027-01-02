@@ -1,6 +1,6 @@
 ---
 title: The desktop app
-description: Every Legato server in one window, each paired by four words, with approvals signed by a touch of a security key or, on a Mac, Touch ID.
+description: Every Legato server in one window, each paired by four words, with approvals signed by a touch of a security key, an immurok or, on a Mac, Touch ID.
 sidebar:
   order: 35
 ---
@@ -69,6 +69,22 @@ When a server knows Touch ID, the sheet asks for your fingerprint instead of a t
 
 - If you add or remove a fingerprint in System Settings, the Mac retires the key: remove Touch ID in the app and add it again. Keep a security key enrolled as well, to sign that change and as a spare.
 - With the lid closed and a keyboard without Touch ID, sign with a security key.
+
+### An immurok
+
+An [immurok](https://immurok.com) is a Bluetooth fingerprint key for Linux and macOS. It is not a passkey or a security key, so the app asks immurok's own software to sign, through the SSH agent it runs on your computer.
+
+1. Install immurok's software, link the device and enroll your finger, as immurok's own guide says.
+2. Make a key on the device just for Legato: `immurok-cli key generate-ssh legato`. Do not import a key you have used elsewhere, since a copy of it could sign without the device.
+3. In **Servers & keys**, click **Add an immurok**, choose the key and click **Add**. Touch the immurok when it blinks.
+
+From then on it works as a security key does. The app enrolls it on every server, and the sheet asks for a touch of your immurok. When a security key is plugged in too, the sheet uses the immurok, and **Use** beside the other key's name switches to it. If the immurok is out of reach, the signature fails after a few seconds; open the approval again to retry.
+
+What a touch of it means:
+
+- A decision is recorded as signed with a touch, never as verified. The immurok checks your fingerprint, but its signature does not say so. An approval that needs a verification, such as a command run as root, still wants your phone, a passkey with a PIN or fingerprint, or Touch ID.
+- For 10 seconds after a touch the immurok signs again without one, and each signature starts the 10 seconds again. A touch for `sudo` counts too. Legato's [patch for immurok's Linux software](https://github.com/cpave3/legato/tree/main/contrib/immurok) makes every signature need a touch of its own.
+- An agent in the [sandbox](/legato/security/sandbox/) cannot reach the immurok. An agent running outside it runs as you: it can ask the immurok to sign, and the device does not show what it signs. If you run agents that way and do not trust them, sign with your phone.
 
 ## The window
 

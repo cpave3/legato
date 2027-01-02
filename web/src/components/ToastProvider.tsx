@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef } from "react"
 import { railEdgeStyle, useRailState } from "../lib/railState"
+import { useMediaQuery } from "../hooks/useMediaQuery"
 import { ToastContext, type ToastItem } from "../hooks/useToast"
 import { InlineNotice } from "./ui/InlineNotice"
 
@@ -25,22 +26,27 @@ function useToastProvider() {
   return { toasts, addToast, removeToast }
 }
 
+// ToastProvider keeps the page's toasts and shows them from md up. On a phone
+// they would cover the page, so callers add them as ever and none is drawn.
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const value = useToastProvider()
-  // From md up the toasts sit left of the Attention rail.
+  const phone = useMediaQuery("(max-width: 767px)")
+  // The toasts sit left of the Attention rail.
   const rail = useRailState()
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div style={railEdgeStyle(rail)} className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 md:right-[var(--lw-rail-offset)]" aria-live="polite" aria-atomic="false">
-        {value.toasts.map((toast) => (
-          // A toast is a notice on its state's wash: an error is an alert,
-          // the rest a status.
-          <InlineNotice key={toast.id} variant={toast.variant} className="shadow-(--shadow-lw-overlay)">
-            {toast.message}
-          </InlineNotice>
-        ))}
-      </div>
+      {!phone && (
+        <div style={railEdgeStyle(rail)} className="fixed bottom-4 right-[var(--lw-rail-offset)] z-50 flex flex-col gap-2" aria-live="polite" aria-atomic="false">
+          {value.toasts.map((toast) => (
+            // A toast is a notice on its state's wash: an error is an alert,
+            // the rest a status.
+            <InlineNotice key={toast.id} variant={toast.variant} className="shadow-(--shadow-lw-overlay)">
+              {toast.message}
+            </InlineNotice>
+          ))}
+        </div>
+      )}
     </ToastContext.Provider>
   )
 }

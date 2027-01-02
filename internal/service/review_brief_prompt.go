@@ -174,6 +174,7 @@ var briefRules = `## The rules of a brief
 - The state of the pipeline or the pull request is never an item, whatever the signals, the reviewer's summaries or the previous brief say of it: checks that run, fail, flake, were cancelled, skipped or re-run; waiting for CI; whether it is mergeable or has conflicts; branch protection or required reviews; "merge after X". Ship and the pull request's status already show those. Drop any item whose subject is CI, checks, pipelines, merge order or mergeability; Legato drops them too.
   - Bad: "Confirm Go and web CI finish successfully before merging". "The e2e check was cancelled". "Resolve conflicts with main". "Merge after #500".
   - Good: "The claimed CI time saving was never measured" (a claim of the change that nobody verified). "Lower stack layers no longer run the Go tests" (a design choice, though it is about CI). "Migration 172 drops a column that old binaries still read".
+- A ` + "`requirements`" + ` signal is a pass that saw the task's requirements change since the author was given them, or could not read them: give each an item (a ` + "`deviation`" + ` that starts "The ticket changed since …", or ` + "`unverified`" + ` when they could not be read), with source type requirements and the pass as its ref, saying what changed and whether the pull requests now meet it.
 - Each item has a kind:
   - ` + "`decision`" + `: a decision made for the operator (a triage open question, a choice the plan left open, a trade-off the implementer took);
   - ` + "`irreversible`" + `: irreversible or wide (a migration, a config default, a public API, permissions or credentials);
@@ -184,7 +185,7 @@ var briefRules = `## The rules of a brief
 - Each item needs ` + "`why_human`" + `: why an agent could not or should not settle it. "I changed X" or "This PR changes X" is not a reason. Keep your recommendation out of it.
 - When you recommend what the operator should do about an item (an open question, a choice, a risk), put it in ` + "`recommendation`" + `, not in ` + "`why_human`" + `: one or two sentences of plain text that say what to do, such as "Keep the default; revisit it if users ask." Leave it out when you have none.
 - Each item needs a ` + "`check`" + `: how the operator verifies it in under two minutes.
-- Each item names its ` + "`source`" + `: the finding's ID, the triage open question, the plan line, the path rule or the test it came from, or the changed file when you found it in the diff (type finding, triage, plan, path_rule, test or diff; ref and text).
+- Each item names its ` + "`source`" + `: the finding's ID, the triage open question, the plan line, the path rule or the test it came from, or the changed file when you found it in the diff (type finding, triage, plan, path_rule, test, diff or requirements; ref and text).
 - Anchors point at lines of a pull request's approved head (side RIGHT), or of its base for deleted lines (side LEFT): pr, path, start_line, end_line.
 - Severity is high, medium or low: how much it matters if the operator gets it wrong.
 

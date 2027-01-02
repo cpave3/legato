@@ -115,7 +115,10 @@ func buildSchema(version int) schemaObject {
 		loop := definitions["loop"].(schemaObject)
 		loop["allOf"] = []any{schemaObject{"oneOf": []any{
 			schemaObject{"required": []string{"over"}}, schemaObject{"required": []string{"next"}}, schemaObject{"required": []string{"repeat"}},
-		}}}
+		}}, schemaObject{
+			"if":   schemaObject{"required": []string{"concurrency"}, "properties": schemaObject{"concurrency": schemaObject{"minimum": 2}}},
+			"then": schemaObject{"required": []string{"over"}, "not": schemaObject{"required": []string{"until"}}},
+		}}
 		loop["dependencies"] = schemaObject{"next": []string{"key"}}
 	}
 
@@ -384,13 +387,14 @@ var fieldSchemas = map[string]schemaObject{
 	"Step.loop":       {"description": "Make the step a loop: it runs its steps pass after pass, over a list, a query's next item, or until a condition"},
 	"Step.steps":      {"description": "A loop's steps, run in order in each pass", "minItems": 1},
 
-	"Loop.over":       {"description": "A list, read once when the loop starts: a ${{ }} of a json value, or a list written out"},
-	"Loop.next":       {"description": "A query step run before each pass, whose items output the pass takes its item from: the first whose key no pass has used"},
-	"Loop.repeat":     {"description": "Run the steps with no item, until until or max"},
-	"Loop.key":        {"description": "What tells items apart, such as ${{ loop.item.key }}: required with next"},
-	"Loop.max":        {"description": "The most passes: 20 when 0 or absent, at most 100", "minimum": 0, "maximum": MaxLoopMax},
-	"Loop.until":      {"description": "Checked after each pass, with loop.last the pass that just ended: when it matches the loop ends"},
-	"Loop.on_failure": {"description": "What a pass whose step fails does: hold the run there (pause, the default), end the pass failed and go on (continue), or fail the loop (fail)", "enum": []string{OnFailurePause, OnFailureContinue, OnFailureFail}},
+	"Loop.over":        {"description": "A list, read once when the loop starts: a ${{ }} of a json value, or a list written out"},
+	"Loop.next":        {"description": "A query step run before each pass, whose items output the pass takes its item from: the first whose key no pass has used"},
+	"Loop.repeat":      {"description": "Run the steps with no item, until until or max"},
+	"Loop.key":         {"description": "What tells items apart, such as ${{ loop.item.key }}: required with next"},
+	"Loop.concurrency": {"description": "Maximum simultaneous independent over passes", "minimum": 1, "default": 1},
+	"Loop.max":         {"description": "The most passes: 20 when 0 or absent, at most 100", "minimum": 0, "maximum": MaxLoopMax},
+	"Loop.until":       {"description": "Checked after each pass, with loop.last the pass that just ended: when it matches the loop ends"},
+	"Loop.on_failure":  {"description": "What a pass whose step fails does: hold the run there (pause, the default), end the pass failed and go on (continue), or fail the loop (fail)", "enum": []string{OnFailurePause, OnFailureContinue, OnFailureFail}},
 
 	"LoopQuery.type": {"description": "The executor of the query, such as tickets.list", "required": true},
 	"LoopQuery.with": {"description": "The query's settings"},

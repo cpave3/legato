@@ -332,6 +332,10 @@ func commandTree() *commandDef {
 			[]argumentDef{arg("text", "Message text")},
 			[]commandFlag{valueFlag("task", "task-id", "Sender task; defaults to LEGATO_TASK_ID"), valueFlag("execution-id", "id", "Sender execution; defaults to LEGATO_EXECUTION_ID"), valueFlag("directory", "path", "Resolve peers for this directory"), jsonFlag},
 			"legato agent broadcast \"Working on cmd/legato/agent_contract.go\""),
+		leaf("start", "Start a task agent with the chosen adapter", runAgentStartContract,
+			[]argumentDef{arg("task-id", "Task to work on")},
+			[]commandFlag{valueFlag("agent-kind", "tool", "Registered adapter"), valueFlag("model", "model", "Launch model"), valueFlag("session-policy", "new|resume", "Start fresh or resume a saved conversation"), jsonFlag},
+			"legato agent start <task-id> --agent-kind quaver --model local/coder"),
 		leaf("resume", "Move a Claude Code agent's conversation to another Claude account and resume it there", runAgentResumeContract,
 			[]argumentDef{arg("task-id", "Task whose agent moves")},
 			[]commandFlag{valueFlag("account", "name|default", "The Claude account to move to"), jsonFlag},
@@ -359,6 +363,13 @@ func commandTree() *commandDef {
 				valueFlag("mode", "mode", "The mode to choose as the session opens"),
 				boolFlag("mcp", "Give the session Legato's MCP server")},
 			"legato agent acp --tool antigravity -- agy acp"),
+		leaf("pi", "Run the Pi coding agent for an agent session with its native bridge", runAgentPiContract,
+			[]argumentDef{optionalArg("task-id", "Defaults to LEGATO_TASK_ID")},
+			[]commandFlag{valueFlag("execution-id", "id", "Owning Legato execution ID; defaults to LEGATO_EXECUTION_ID"),
+				valueFlag("system-prompt-file", "path", "The role prompt to give the session"),
+				valueFlag("extension", "path", "Path to Legato's embedded Pi extension"),
+				boolFlag("mcp", "Give the session Legato's MCP server")},
+			"legato agent pi -- pi --mode rpc"),
 		leaf("bridge", "Serve a Claude Code session to Legato's native panel", runAgentBridgeContract,
 			[]argumentDef{optionalArg("task-id", "Defaults to LEGATO_TASK_ID")},
 			[]commandFlag{valueFlag("execution-id", "id", "Owning Legato execution ID; defaults to LEGATO_EXECUTION_ID")},
@@ -376,7 +387,7 @@ func commandTree() *commandDef {
 	)
 	agent.Children[1].Capabilities.Integration = true
 	for _, child := range agent.Children {
-		if child.Name == "bridge" || child.Name == "codex" || child.Name == "codex-bridge" || child.Name == "acp" {
+		if child.Name == "bridge" || child.Name == "codex" || child.Name == "codex-bridge" || child.Name == "acp" || child.Name == "pi" {
 			child.Capabilities = commandCapabilities{Integration: true, LongRunning: true}
 		}
 		if child.Name == "managed-hooks" {

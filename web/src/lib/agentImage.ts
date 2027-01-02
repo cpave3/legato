@@ -13,9 +13,12 @@ export function isImagePath(path: string): boolean {
 
 // fetchAgentImage reads an image file from the machine the agent runs on,
 // through Legato's server. A relative path is taken from the session's
-// working directory. It fails with the server's own reason.
-export async function fetchAgentImage(baseUrl: string, taskId: string, path: string): Promise<Blob> {
-  const response = await apiFetch(baseUrl, `/api/agents/${encodeURIComponent(taskId)}/image?path=${encodeURIComponent(path)}`)
+// working directory. A callId, when the row knows one, binds the image
+// to the execution that made the read, not to whatever runs in the slot
+// now. It fails with the server's own reason.
+export async function fetchAgentImage(baseUrl: string, taskId: string, path: string, callId?: string): Promise<Blob> {
+  const query = `path=${encodeURIComponent(path)}` + (callId ? `&call=${encodeURIComponent(callId)}` : "")
+  const response = await apiFetch(baseUrl, `/api/agents/${encodeURIComponent(taskId)}/image?${query}`)
   return (await ok(response)).blob()
 }
 

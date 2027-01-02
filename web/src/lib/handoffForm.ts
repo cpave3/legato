@@ -1,3 +1,4 @@
+import type { AdapterModelCapabilities } from "./adapters"
 import type { HandOffRequest, ReviewOverride, ReviewPassesAdvert } from "./away"
 import { advertCanClone, type Worker, type WorkerAdvert, type WorkerAdvertHook } from "./workers"
 
@@ -29,6 +30,8 @@ export interface HandOffDraft {
   repo: string
   branch: string
   tool: string
+  // Optional launch-scoped model override for the handed-off author agent.
+  model?: string
   // The worker's review passes, when it has them, and this handoff's
   // changes to them.
   advert: ReviewPassesAdvert | null
@@ -53,11 +56,20 @@ export function handOffReady(draft: Pick<HandOffDraft, "worker" | "repo" | "kind
 // when the person changed something.
 export function handOffRequest(draft: HandOffDraft): HandOffRequest {
   const request: HandOffRequest = { worker: draft.worker, purpose: draft.purpose, kind: draft.kind, repo: draft.repo.trim(), agent_kind: draft.tool }
+  const model = (draft.model ?? "").trim()
+  if (model) request.model = model
   if (draft.advert && draft.purpose === "make-change" && Object.keys(draft.review).length > 0) request.review = draft.review
   if (draft.kind === "pushed-branch") request.branch = draft.branch.trim()
   if (draft.workflow) request.workflow = draft.workflow
   if (draft.purpose === "make-change" && draft.hooksOff?.length) request.hooks_off = draft.hooksOff
   return request
+}
+
+// handoffModelCaps returns the worker's advertised launch model capabilities
+// for tool when the worker supports the model handoff feature.
+export function handoffModelCaps(advert: Pick<WorkerAdvert, "features" | "agents"> | undefined, tool: string): AdapterModelCapabilities | undefined {
+  if (!tool || !advert?.features.includes("model")) return undefined
+  return advert.agents.find((a) => a.name === tool)?.models
 }
 
 // handoffHooks are the worker's managed hooks the handed-off agent would

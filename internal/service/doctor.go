@@ -259,6 +259,11 @@ func doctorTools() []doctorTool {
 			signIn: func(ctx context.Context, d *Doctor, _ string) DoctorCheck {
 				return d.chimeraSignIn()
 			}},
+		{id: "pi", command: "pi", title: "Pi", args: []string{"--version"},
+			install: "Install Pi: npm install -g @earendil-works/pi-coding-agent (or set adapters.pi.command when installed off PATH).",
+			signIn: func(ctx context.Context, d *Doctor, _ string) DoctorCheck {
+				return d.piSignIn()
+			}},
 		{id: "gh", command: "gh", title: "GitHub CLI", args: []string{"--version"},
 			install: "Install the GitHub CLI: https://cli.github.com",
 			signIn: func(ctx context.Context, d *Doctor, path string) DoctorCheck {
@@ -362,7 +367,7 @@ func (d *Doctor) Check(ctx context.Context, cfg DoctorConfig, online bool) Docto
 	}()
 	wg.Wait()
 
-	defaultAgent := cfg.DefaultAgent
+	defaultAgent := runtimeTool(cfg.DefaultAgent)
 	if defaultAgent == "" {
 		defaultAgent = "claude-code"
 	}
@@ -376,7 +381,7 @@ func (d *Doctor) Check(ctx context.Context, cfg DoctorConfig, online bool) Docto
 		}
 	}
 	for id, by := range cfg.RequiredBy {
-		required[id] = by
+		required[runtimeTool(id)] = by
 	}
 	report := DoctorReport{Online: online, CheckedAt: d.opts.Now()}
 	for _, group := range groups {
@@ -390,11 +395,22 @@ func (d *Doctor) Check(ctx context.Context, cfg DoctorConfig, online bool) Docto
 	return report
 }
 
+// Quaver shares the Pi executable, credentials and version cache.
+func runtimeTool(id string) string {
+	if id == quaverAgentKind+".auth" {
+		return piAgentKind + ".auth"
+	}
+	if id == quaverAgentKind {
+		return piAgentKind
+	}
+	return id
+}
+
 // CheckTool runs only the installed-and-runnable check of one tool, by
 // check ID (such as claude-code), as a spawn does.
 func (d *Doctor) CheckTool(ctx context.Context, id string) (DoctorCheck, bool) {
 	for _, tool := range doctorTools() {
-		if tool.id == id {
+		if tool.id == runtimeTool(id) {
 			_, c := d.checkInstalled(ctx, tool)
 			return c, true
 		}
@@ -409,8 +425,12 @@ func (d *Doctor) CheckTool(ctx context.Context, id string) (DoctorCheck, bool) {
 // each variant's tool (LEG-925).
 func (d *Doctor) CheckAgentTool(ctx context.Context, id string) ([]DoctorCheck, bool) {
 	for _, tool := range doctorTools() {
-		if tool.id == id {
-			return d.checkTool(ctx, tool, false), true
+		if tool.id == runtimeTool(id) {
+			checks := d.checkTool(ctx, tool, false)
+			for i := range checks {
+				checks[i].ID = id + strings.TrimPrefix(checks[i].ID, tool.id)
+			}
+			return checks, true
 		}
 	}
 	return nil, false
@@ -470,6 +490,7 @@ func (e *AgentToolUnavailableError) Error() string {
 // lets the spawn go on and keeps running, so the next spawn knows. A tool
 // the doctor does not know is let through.
 func (d *Doctor) SpawnCheck(ctx context.Context, tool string) error {
+	tool = runtimeTool(tool)
 	var known doctorTool
 	for _, t := range doctorTools() {
 		if t.id == tool {
@@ -512,7 +533,7 @@ func (d *Doctor) SpawnCheck(ctx context.Context, tool string) error {
 func (d *Doctor) ToolVersion(_ context.Context, tool string) string {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	last, ok := d.installed[tool]
+	last, ok := d.installed[runtimeTool(tool)]
 	if !ok || last.check.Result != DoctorOK {
 		return ""
 	}
@@ -645,6 +666,41 @@ func (d *Doctor) antigravitySignIn(ctx context.Context, path string) DoctorCheck
 			Fix:    fix}
 	}
 	return DoctorCheck{Result: DoctorNotSignedIn, Detail: "`agy usage --json` says not signed in", Fix: fix}
+}
+
+var piProviderEnvKeys = []string{
+	"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY",
+	"GROQ_API_KEY", "XAI_API_KEY", "MISTRAL_API_KEY", "DEEPSEEK_API_KEY", "CEREBRAS_API_KEY",
+}
+
+// piSignIn checks whether Pi has provider credentials in auth.json, custom
+// providers in models.json, or a standard provider API key in the environment.
+func (d *Doctor) piSignIn() DoctorCheck {
+	agentDir := strings.TrimSpace(d.opts.Getenv("PI_CODING_AGENT_DIR"))
+	if agentDir == "" {
+		agentDir = filepath.Join(d.opts.Getenv("HOME"), ".pi", "agent")
+	}
+	fix := "Run `pi` and `/login`, set a provider API key, or configure a provider in ~/.pi/agent/models.json."
+	if data, err := d.opts.ReadFile(filepath.Join(agentDir, "auth.json")); err == nil {
+		var auth map[string]any
+		if json.Unmarshal(data, &auth) == nil && len(auth) > 0 {
+			return DoctorCheck{Result: DoctorOK, Detail: "credentials found in auth.json"}
+		}
+	}
+	if data, err := d.opts.ReadFile(filepath.Join(agentDir, "models.json")); err == nil {
+		var cfg struct {
+			Providers map[string]any `json:"providers"`
+		}
+		if json.Unmarshal(data, &cfg) == nil && len(cfg.Providers) > 0 {
+			return DoctorCheck{Result: DoctorOK, Detail: "custom providers configured in models.json"}
+		}
+	}
+	for _, key := range piProviderEnvKeys {
+		if strings.TrimSpace(d.opts.Getenv(key)) != "" {
+			return DoctorCheck{Result: DoctorOK, Detail: key + " is set"}
+		}
+	}
+	return DoctorCheck{Result: DoctorNotSignedIn, Detail: "no Pi credentials in auth.json, models.json, or provider environment variables", Fix: fix}
 }
 
 // chimeraSignIn reads Chimera's config: a provider and a default model,

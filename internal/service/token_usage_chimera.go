@@ -45,8 +45,8 @@ func RecordChimeraUsage(ctx context.Context, s *store.Store, executionID string,
 	if err != nil {
 		return err
 	}
-	if execution.AgentKind != "chimera" {
-		return fmt.Errorf("%w: execution %s is no Chimera agent", ErrUsageRefused, executionID)
+	if execution.AgentKind != "chimera" && !isPiAgentKind(execution.AgentKind) {
+		return fmt.Errorf("%w: execution %s is no Chimera or Pi agent", ErrUsageRefused, executionID)
 	}
 	if len(reports) > maxUsageRequests {
 		return fmt.Errorf("%w: at most %d requests at a time", ErrUsageRefused, maxUsageRequests)
@@ -65,7 +65,7 @@ func RecordChimeraUsage(ctx context.Context, s *store.Store, executionID string,
 			at = now
 		}
 		cached := min(r.CachedInputTokens, r.InputTokens)
-		events = append(events, store.UsageEvent{ExecutionID: executionID, At: at, Tool: "chimera", Model: r.Model,
+		events = append(events, store.UsageEvent{ExecutionID: executionID, At: at, Tool: execution.AgentKind, Model: r.Model,
 			// An agent's IDs are its own execution's: it cannot name another's.
 			RequestID:   executionID + ":" + r.RequestID,
 			InputTokens: r.InputTokens - cached, OutputTokens: r.OutputTokens, CacheReadTokens: cached,

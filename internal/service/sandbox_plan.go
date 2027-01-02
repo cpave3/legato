@@ -204,9 +204,11 @@ var linkDirs = []string{".local/bin", "go/bin", ".cargo/bin", ".asdf/shims", ".b
 // whose entries are often links to a shared folder (~/.agents/skills) that
 // links on again (a registry's checkout). Only the agent's own tool's.
 var skillDirs = map[string][]string{
-	"claude-code": {".claude/skills", ".claude/commands", ".claude/agents"},
-	"codex":       {".codex/skills", ".codex/prompts"},
-	"chimera":     {".chimera/skills", ".chimera/commands", ".chimera/agents", ".chimera/mods"},
+	"claude-code":   {".claude/skills", ".claude/commands", ".claude/agents"},
+	"codex":         {".codex/skills", ".codex/prompts"},
+	"chimera":       {".chimera/skills", ".chimera/commands", ".chimera/agents", ".chimera/mods"},
+	"pi":            {".pi/agent/skills", ".agents/skills"},
+	quaverAgentKind: {".pi/agent/skills", ".agents/skills"},
 }
 
 // linkStep is one link of a chain: the link at Path (its folder resolved)
@@ -317,6 +319,9 @@ var agentState = map[string][]string{
 	// its settings (~/.gemini/config) and its plugins' secrets. ~/.gemini is
 	// shared with Gemini CLI, whose login there is then seen too.
 	"antigravity": {".gemini", ".config/antigravity"},
+	// Pi keeps auth, models.json, settings, extensions and sessions under ~/.pi.
+	"pi":            {".pi"},
+	quaverAgentKind: {".pi"},
 }
 
 // secretVars are left out of a sandbox's environment whatever the pane holds.
@@ -436,7 +441,7 @@ func claudeToolDir(in SandboxPlanInput) string {
 // of Legato's runtime and data folders a session needs.
 func allowedInside(in SandboxPlanInput, path string) bool {
 	for _, ok := range []string{filepath.Dir(in.BrokerSocket), sshSocketMount(in), in.CredentialWrapperDir, in.GHConfigDir, in.JobDir, in.CapabilitiesDir, workflowScratchDir(in), evalEngramCopyDir(in),
-		filepath.Join(in.DataDir, "claude-mod"), filepath.Join(in.DataDir, "chimera-mod"), filepath.Join(in.DataDir, "repos"), claudeToolDir(in), filepath.Join(in.RuntimeDir, "sandbox", in.ExecutionID)} {
+		filepath.Join(in.DataDir, "claude-mod"), filepath.Join(in.DataDir, "chimera-mod"), filepath.Join(in.DataDir, "pi-mod"), filepath.Join(in.DataDir, "repos"), claudeToolDir(in), filepath.Join(in.RuntimeDir, "sandbox", in.ExecutionID)} {
 		if ok != "" && ok != "." && within(path, ok) {
 			return true
 		}
@@ -1200,7 +1205,7 @@ func dataFolderMounts(in SandboxPlanInput) []string {
 	}
 	// The repository cache is repositoryCacheMount's: a blind session sees
 	// only its own repository there.
-	paths := []string{filepath.Join(in.DataDir, "claude-mod"), filepath.Join(in.DataDir, "chimera-mod")}
+	paths := []string{filepath.Join(in.DataDir, "claude-mod"), filepath.Join(in.DataDir, "chimera-mod"), filepath.Join(in.DataDir, "pi-mod")}
 	if in.AgentKind == "claude-code" {
 		paths = append(paths, claudeToolDir(in))
 	}

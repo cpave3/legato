@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -235,5 +237,33 @@ func TestTheBriefsPlanIsTheNewestApprovedOrCompletedOne(t *testing.T) {
 	got := c.approvedPlan(ctx, "card-1", note)
 	if got == nil || got.ID != "pl-done" || got.Body != "the agreed scope" {
 		t.Fatalf("a completed plan: %+v", got)
+	}
+}
+
+// The brief is told of each pass that saw the requirements change or could
+// not read them, and of no other.
+func TestBriefSignalsHoldTheRequirementsChangesThePassesSaw(t *testing.T) {
+	t.Parallel()
+	manifest := func(r *ReviewRequirements) *string {
+		m, _ := json.Marshal(ReviewPassManifest{Digest: "sha256:x", Requirements: r})
+		s := string(m)
+		return &s
+	}
+	passes := []store.ReviewLoopPass{
+		{Pass: 1, Manifest: manifest(&ReviewRequirements{TaskID: "AG-1", Source: "jira", Key: "AG-1", Since: "the build started", Diff: "-old\n+new\n"})},
+		{Pass: 2, Manifest: manifest(&ReviewRequirements{TaskID: "AG-1", Source: "jira", Key: "AG-1", Since: "pass 1"})},
+		{Pass: 3, Manifest: manifest(&ReviewRequirements{TaskID: "AG-1", Source: "jira", Key: "AG-1", Since: "pass 2", Unread: "Jira answered 503"})},
+		{Pass: 4},
+	}
+	got := collectBriefSignals(briefInputs{Requirements: briefRequirements(passes)}).Requirements
+	want := []BriefRequirementsSignal{
+		{Pass: 1, Key: "AG-1", Source: "Jira", Text: "The ticket changed since the build started.", Diff: "-old\n+new\n"},
+		{Pass: 3, Key: "AG-1", Source: "Jira", Text: "Legato could not read AG-1 from Jira (Jira answered 503), so pass 3 used the last version it knew."},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("signals %+v\nwant %+v", got, want)
+	}
+	if signals := collectBriefSignals(briefInputs{}); signals.Requirements != nil {
+		t.Errorf("no passes: %+v", signals.Requirements)
 	}
 }

@@ -36,7 +36,11 @@ An **execution** is one independently startable and terminable unit of agent wor
 
 Migration 055 intentionally drops `state_intervals` without importing it because task-keyed intervals cannot be reliably associated with concurrent executions and include known orphan inflation. `reporting_metadata.activity_epoch` records the reset boundary. Tasks, workflows, attempts, sessions, swarms, reviews, plans, and non-duration history are preserved. Product reports treat pre-epoch activity as unavailable, not proven zero.
 
-Migration `20261207T125545_antigravity_agent_kind.sql` (LEG-890) makes `task_native_sessions` and `agent_conversations` again with `antigravity` in their `agent_kind` CHECK, keeping every row: `agent_conversation_runs` is copied aside and made again too, since dropping `agent_conversations` with foreign keys on would delete its runs. On a legacy database built in part, `agentKindsWhereTablesAreShaped` (`migration_legacy.go`) makes again only the tables in the shape it copies. `RecordTaskNativeSession` takes the kind as well.
+Migration `20270101T083100_eval_sessions.sql` adds `eval_sessions` keyed by execution with cascade deletion. A controlled pure trial stores its plan before launch, the first host-observed match in milliseconds and one final JSON report. Other executions have no row.
+
+Migration `20270101T054757_quaver_agent_kind.sql` extends the two Pi agent-kind checks with `quaver`, preserving native sessions, conversations and their runs.
+
+Migration `20261207T125545_antigravity_agent_kind.sql` (LEG-890) makes `task_native_sessions` and `agent_conversations` again with `antigravity` in their `agent_kind` CHECK, keeping every row: `agent_conversation_runs` is copied aside and made again too, since dropping `agent_conversations` with foreign keys on would delete its runs. On a legacy database built in part, `agentKindsWhereTablesAreShaped` (`migration_legacy.go`) makes again only the tables in the shape it copies. `RecordTaskNativeSession` takes the kind as well. Migration `20261231T044954_pi_agent_kind.sql` (LEG-1133) makes the same two tables again the same way with `pi` in their `agent_kind` CHECK.
 
 Migration `20261202T090729_plugins.sql` (LEG-759) adds `plugin_states` (whether each plugin is on, by folder name; no row is on) and `plugin_values` (what a plugin keeps for a card: JSON by plugin, card and key, with `ON DELETE CASCADE` on the card). See [Plugins](plugins.md).
 
@@ -484,3 +488,5 @@ Migration `20261130T213025_work_decisions.sql` (LEG-742) adds `decision`, `event
 Migration `20261203T043316_review_loop_slot_task.sql` (LEG-774) adds `review_loops.slot_task` (indexed) and sets it to `host_task` on every loop, so open loops finish where their reviewer runs. `ClosedLoopReviewers` sweeps the reviewer slots of `slot_task`: `reviewer` for each pass's execution, and each review part's `reviewer-<n>` for its execution (`review_pass_parts`, LEG-1098).
 
 Migration `20261130T050228_token_usage.sql` (LEG-734) adds `usage_events` (one model request, unique on `(tool, request_id)`), `usage_spans` (what an execution's requests are for, from a time on), `usage_rollups` (daily sums past retention), `usage_transcripts`, `usage_transcript_runs` and `usage_pruned`. None has a foreign key: usage outlives tasks, runs and executions. See [Token usage](token-usage.md).
+
+The Reeve stores run subscriptions in `reeve_run_watches` by run ID, event and full path. AdvanceRunWatch compares the previous attempt IDs and queues new events with the cursor change or removal in one transaction.

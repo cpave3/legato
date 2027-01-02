@@ -35,9 +35,53 @@ type BriefSignals struct {
 	ApprovalWithheld bool `json:"approval_withheld"`
 	// Heads are the approved head of each pull request.
 	Heads map[int]string `json:"heads"`
+	// Requirements are the passes that saw the task's requirements change
+	// since the author was given them, or could not read them (LEG-1119).
+	Requirements []BriefRequirementsSignal `json:"requirements,omitempty"`
 	// Errors are sources that could not be read: a missing signal, never a
 	// failure of the brief.
 	Errors []string `json:"errors,omitempty"`
+}
+
+// BriefRequirementsSignal is one pass's word on the requirements: that
+// they changed, with the diff, or could not be read.
+type BriefRequirementsSignal struct {
+	Pass   int    `json:"pass"`
+	Key    string `json:"key"`
+	Source string `json:"source"`
+	Text   string `json:"text"`
+	Diff   string `json:"diff,omitempty"`
+}
+
+// briefRequirementsLimit is the most of a change's diff given to the
+// briefer.
+const briefRequirementsLimit = 4 << 10
+
+// briefRequirements are the signals of the loop's passes on the
+// requirements: each pass that saw a change or could not read them.
+func briefRequirements(passes []store.ReviewLoopPass) []BriefRequirementsSignal {
+	var out []BriefRequirementsSignal
+	for _, p := range passes {
+		r := passRequirementsOf(store.HandoffReviewPass{Manifest: p.Manifest})
+		if r == nil || (!r.Changed() && r.Unread == "") {
+			continue
+		}
+		signal := BriefRequirementsSignal{Pass: p.Pass, Key: r.Key, Source: r.sourceLabel()}
+		var text []string
+		if r.Changed() {
+			text = append(text, fmt.Sprintf("The %s changed since %s.", r.noun(), r.Since))
+			signal.Diff = r.Diff
+			if len(signal.Diff) > briefRequirementsLimit {
+				signal.Diff = strings.ToValidUTF8(signal.Diff[:briefRequirementsLimit], "") + "\n…(cut)\n"
+			}
+		}
+		if r.Unread != "" {
+			text = append(text, fmt.Sprintf("Legato could not read %s from %s (%s), so pass %d used the last version it knew.", r.Key, r.sourceLabel(), r.Unread, p.Pass))
+		}
+		signal.Text = strings.Join(text, " ")
+		out = append(out, signal)
+	}
+	return out
 }
 
 // BriefFindingSignal is one finding of the loop, and why it is a signal:
@@ -119,6 +163,7 @@ type briefInputs struct {
 	Notes            []store.TaskNote
 	Plan             *briefPlan
 	Layers           []briefLayer
+	Requirements     []BriefRequirementsSignal
 	Errors           []string
 }
 
@@ -131,6 +176,7 @@ func collectBriefSignals(in briefInputs) BriefSignals {
 		Tests: []BriefPathSignal{}, Heads: map[int]string{}, ApprovalWithheld: in.ApprovalWithheld}
 	out.Errors = append(out.Errors, in.Errors...)
 	out.Findings = briefFindings(in.Findings, in.Items)
+	out.Requirements = in.Requirements
 	out.Triage = triageOpenQuestions(in.Task, in.Notes)
 	if in.Plan != nil {
 		text := strings.TrimSpace(strings.Join(nonEmptyTexts(in.Plan.Title, in.Plan.Summary, in.Plan.Body), "\n\n"))

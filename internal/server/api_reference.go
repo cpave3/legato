@@ -63,17 +63,17 @@ var everydayCalls = []everydayCall{
 
 // handOffBody is the Hand off form's request: see "Handing a task to a
 // worker" on the page.
-const handOffBody = `{"worker": "<instance_id>", "purpose": "make-change", "kind": "new-branch", "branch": "…", "repo": "owner/name", "agent_kind": "claude-code", "review": {"enabled": true, "agent": "codex", "model": "…", "tier": "…", "skill": "…", "max_passes": 3, "preset": "…"}, "workflow": "…", "hooks_off": ["…"]}`
+const handOffBody = `{"worker": "<instance_id>", "purpose": "make-change", "kind": "new-branch", "branch": "…", "repo": "owner/name", "agent_kind": "claude-code", "model": "…", "review": {"enabled": true, "agent": "codex", "model": "…", "tier": "…", "skill": "…", "max_passes": 3, "preset": "…"}, "workflow": "…", "hooks_off": ["…"]}`
 
 // routeBodies is the request body of the routes most called, by
 // "METHOD pattern"; … stands for a value of your own.
 var routeBodies = map[string]string{
 	"POST /api/tasks":                              `{"title": "…", "description": "…", "column": "Backlog", "priority": "", "workspace_id": 1}`,
 	"PATCH /api/tasks/{id}":                        `{"title": "…", "description": "…", "column": "Done", "before": "LEG-12", "workspace_id": 1}`,
-	"POST /api/tasks/{id}/agent":                   `{"agent_kind": "claude-code", "tier": "…", "prompt": "…", "working_dir": "…", "repo": "owner/name", "resources": ["…"], "hooks_off": ["…"]}`,
+	"POST /api/tasks/{id}/agent":                   `{"agent_kind": "claude-code", "model": "…", "tier": "…", "prompt": "…", "working_dir": "…", "repo": "owner/name", "resources": ["…"], "hooks_off": ["…"]}`,
 	"POST /api/tasks/{id}/macro":                   `{"name": "Review", "pr": {"repo": "owner/name", "pr_number": 12, "url": "…"}}`,
 	"POST /api/tasks/{id}/link-pr":                 `{"owner": "…", "repo": "…", "pr_number": 12}`,
-	"POST /api/agents/spawn":                       `{"title": "…", "agent_kind": "claude-code", "tier": "…", "working_dir": "…", "prompt": "…", "hooks_off": ["…"]}`,
+	"POST /api/agents/spawn":                       `{"title": "…", "agent_kind": "claude-code", "model": "…", "tier": "…", "working_dir": "…", "prompt": "…", "hooks_off": ["…"]}`,
 	"PUT /api/workflows/{name}/triggers/{trigger}": `{"enabled": false}`,
 	"PUT /api/page-favorites/{kind}":               `{"workflows": ["review-loop", "discuss-pr"]}`,
 	"POST /api/workflow-templates/{template}":      `{"name": "…", "folder": "global"}`,
@@ -92,6 +92,9 @@ var routeBodies = map[string]string{
 	"PUT /api/agents/{task_id}/stage":              `{"stage": "finished", "reason": "…"}`,
 	"PUT /api/agent-groups/{name}":                 `{"name": "…"}`,
 	"POST /api/agents/{task_id}/chimera/send":      `{"content": "…"}`,
+	"POST /api/agents/{task_id}/message-exact":     `{"task_id":"...","slot":"main","execution_id":"ex-...","attempt_id":"wa-...","content":"..."}`,
+	"POST /api/reeve/tickets/read":                 `{"provider":"burnlite","project":"DEM","key":"DEM-1","action":"read"}`,
+	"POST /api/reeve/tickets/write":                `{"provider":"burnlite","project":"DEM","key":"DEM-1","action":"update","expected_revision":0,"holder":"review","description":"…","request_id":"edit-1","reason":"Refine scope"}`,
 	"PUT /api/config/settings/{key}":               `{"value": …}`,
 	"POST /api/attention/{id}/actions/{action_id}": `{"expected_revision": "<source_revision>", "text": "…", "confirmed": false}`,
 	"POST /api/attention/{id}/dismiss":             `{"expected_revision": "<source_revision>"}`,

@@ -11,13 +11,13 @@ import { useApprovalLink } from "../../hooks/useApprovalLink"
 import { NeedsYouSheet } from "../attention/NeedsYouSheet"
 import { useRailState } from "../../lib/railState"
 import { useMediaQuery } from "../../hooks/useMediaQuery"
-import { NeedsYouAutoOpen } from "../../hooks/useSheetAutoOpen"
 import { AutoRunNotice } from "../AutoRunNotice"
 import { ApprovalNotifier } from "../ApprovalNotifier"
 import { useMissionPresence } from "../../hooks/useMissionPresence"
 import { notificationsSupported } from "../../lib/approvalNotifications"
 import { AgentSelectionProvider } from "../../hooks/useAgentSelection"
 import { useNavigationSummary } from "../../hooks/useNavigationSummary"
+import { attentionWaiting } from "../../lib/navigationSummary"
 import { navSections } from "../../lib/navSections"
 import { NavRail } from "../NavRail"
 import { MobileTabBar, MoreSheet } from "../MobileNav"
@@ -71,8 +71,7 @@ export function Layout() {
   const tint = settings?.tint
   const sections = useMemo(() => navSections(summary), [summary])
   const [moreOpen, setMoreOpen] = useState(false)
-  // On a phone the Attention rail is a sheet that Mission Control's bell
-  // opens.
+  // More and Mission Control’s bell open the same Attention sheet on phones.
   const [needsYouOpen, setNeedsYouOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const openPalette = useCallback(() => {
@@ -93,15 +92,11 @@ export function Layout() {
   const mainWidth = useElementWidth(mainRef)
 
   useLeft(() => { setMoreOpen(false); setNeedsYouOpen(false); setPaletteOpen(false) })
-  // ?approval= or a notification opens the sheet on a phone, as the rail
-  // opens on it from md up.
   const phone = useMediaQuery("(max-width: 767px)")
-  const { wanted, opens } = useRailState()
-  useEffect(() => {
-    if (wanted && phone) { setMoreOpen(false); setNeedsYouOpen(true) }
-  }, [wanted, phone])
-  // Each request to show the rail's content (a card's Answer or Open) opens
-  // the sheet on a phone, even for the approval it showed before.
+  const attentionCount = attentionWaiting(summary)
+  // Only a fresh request opens the sheet. The last requested approval
+  // remains selected even after closing or changing screen width.
+  const { opens } = useRailState()
   const handledOpens = useRef(opens)
   useEffect(() => {
     if (opens === handledOpens.current) return
@@ -139,13 +134,10 @@ export function Layout() {
         </MainWidthContext.Provider>
       </main>
       <NeedsYouRail />
-      <MobileTabBar sections={sections} connected={connected} moreOpen={moreOpen} onMore={() => { setNeedsYouOpen(false); setMoreOpen((open) => !open) }} />
-      {/* On a phone the sheet also opens by itself when something waits,
-          and a close keeps it away for web.rail.snooze. */}
-      {phone && <NeedsYouAutoOpen open={needsYouOpen} blocked={moreOpen} onOpen={() => setNeedsYouOpen(true)} />}
+      <MobileTabBar attentionCount={attentionCount} sections={sections} connected={connected} moreOpen={moreOpen} onMore={() => { setNeedsYouOpen(false); setMoreOpen((open) => !open) }} />
       {needsYouOpen && <NeedsYouSheet onClose={() => setNeedsYouOpen(false)} />}
       {moreOpen && (
-        <MoreSheet sections={sections} connected={connected} servers={servers} activeServerName={activeServerName} baseUrl={baseUrl}
+        <MoreSheet attentionCount={attentionCount} sections={sections} connected={connected} servers={servers} activeServerName={activeServerName} baseUrl={baseUrl}
           onSwitchServer={setActiveServer} onClose={() => setMoreOpen(false)} />
       )}
 
@@ -158,7 +150,8 @@ export function Layout() {
       )}
       {!updateRequired && <UpdateNotice status={settings?.updates} baseUrl={baseUrl} />}
       {((summary?.approvals ?? 0) > 0 || focusMode) && <ApprovalFocus />}
-      <AutoRunNotice />
+      {/* A toast in all but name, so a phone shows none (ToastProvider). */}
+      {!phone && <AutoRunNotice />}
       {notificationsSupported() && <ApprovalNotifier />}
       <OfflineDialog />
       <PlanApprovalModal />

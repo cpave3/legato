@@ -83,21 +83,26 @@ A swarm worker's own identity is its sub-task, which has no description or notes
 
 ### The Reeve's tools
 
+The authenticated broker lists workflow_run, workflow_manage, workflow_watch, agent_inspect, agent_message, ticket_manage and usage_report for the Reeve. Each handler checks the current execution and running Reeve session again. The launch and resume guidance in reeve_prompt.go names each tool. See [The Reeve](reeve.md) for paging, subscriptions and change sets.
+
 A session of the Reeve (a task of kind `reeve`) also gets `docs`, `instance_status`, `read_logs`, `legato_api`, `settings`, `propose_changes`, `restart_legato`, `propose_config_edit`, `request_secret`, `legato`, `watch_agent`, `unwatch_agent` and `list_watches` (see [The Reeve](reeve.md) § Watching agents), and `work_items` (`lane?`, `task?`: the JSON of `GET /api/work-items` or of one item, from the same engine; with `MCPOptions.Work`) (`internal/cli/mcp_reeve.go`, `MCPOptions.Reeve`, wired by `reeveTools` in `cmd/legato/reeve_runtime.go`). It is not offered `declare_block` and `clear_block`: it has no card. Every other session is offered none of them, and each call checks the session again. `MCPToolNames` names them, so an agent tool can be told to run them without asking. See [The Reeve](reeve.md) § What it knows.
 
 ## How each agent gets the server
 
-`agents.mcp.enabled` (default `true`) turns injection on for all three adapters, in `configuredAdapters`.
+`agents.mcp.enabled` (default `true`) turns injection on for every adapter, in `configuredAdapters`.
 
 | Agent | How the server is added | Identity reaches the server | Tool names the model sees |
 | --- | --- | --- | --- |
 | Claude Code | A third plugin, `legato-tools` (`internal/engine/hooks/claudemod/tools/`), installed to `<data_dir>/claude-mod/legato-tools` and added to the pane's `CLAUDE_CODE_PLUGIN_DIRS`. Its `.mcp.json` starts `${LEGATO_BIN} mcp serve`. | Claude Code gives a plugin's MCP server the session's whole environment. | `mcp__plugin_legato-tools_legato__show_card` |
-| Codex | Launch overrides: `-c mcp_servers.legato.command=…`, `….args=["mcp","serve"]`, `….env_vars=[…]`. `legato agent codex` passes every `-c` to the session's app server, which is the process that starts MCP servers. | Codex starts an MCP server with a short list of variables; `env_vars` adds the ones in `mcpServerEnv` (session IDs, `LEGATO_CONFIG`, `LEGATO_HOME`, the XDG directories, tmux). | `mcp__legato__show_card` (`legato.show_card` in the native panel) |
+| Codex | Launch overrides: `-c mcp_servers.legato.command=…`, `….args=["mcp","serve"]`, `….env_vars=[…]`. `legato agent codex` passes every `-c` to the session's app server, which is the process that starts MCP servers. | Codex starts an MCP server with a short list of variables; `env_vars` adds the ones in `mcpServerEnv` (broker socket and token, sandbox flag, session IDs, `LEGATO_CONFIG`, `LEGATO_HOME`, the XDG directories, tmux). | `mcp__legato__show_card` (`legato.show_card` in the native panel) |
 | Chimera | Legato's v1 mod manifest bundles `legato mcp serve`; with `native_bridge: false`, legacy `--mcp-config` injection remains. | A nonempty `env` map (`LEGATO_TASK_ID: env:LEGATO_TASK_ID`) inherits Chimera's full secret-scrubbed environment, including optional broker variables. | `mcp_legato_show_x00005f_card` |
+| Antigravity | `--mcp` on `legato agent acp` names `${LEGATO_BIN} mcp serve` among the `mcpServers` of `session/new` (`session/load` on resume). | every `LEGATO_*` variable of the session is passed in the server's entry (see [ACP native integration](acp-native.md)). | the names agy gives them; the bridge maps a call named `server.tool`, `mcp__server__tool` or `mcp_server_tool` to that MCP tool |
+| Pi | `--mcp` on `legato agent pi` sets `LEGATO_PI_MCP=1` and `LEGATO_BIN`; the extension loaded with `-e` (`internal/engine/hooks/pimod/legato/index.ts`) registers `${LEGATO_BIN} mcp serve` with `pi.registerMcpServer(..., exposure: "direct")`, writing nothing into `~/.pi/agent/mcp.json` or `.pi/mcp.json`. | the extension passes the session's `LEGATO_*` variables (task and execution IDs, the broker and agent sockets, workflow IDs, XDG, tmux, `HOME`, `PATH`) in the server's `env`. | `mcp__legato__show_card` |
 
 - The plugin is separate from the bridge mod, so the tools do not depend on `native_bridge`, and a change to it reloads no bridge. Because it is loaded from the pane's environment, a `claude` the person starts by hand in the pane gets the tools too.
 - The overrides come before the person's `launch_args`, so an entry of their own for a server named `legato` wins.
 - A Chimera mod launch adds no `--mcp-config` and performs no help probe. The manifest uses the concrete `LEGATO_BIN` path captured by the installer, because v1 command expansion only guarantees `${MOD_DIR}`. `agents.mcp.enabled: false` installs a manifest without servers. With the mod disabled, the legacy help probe and flag remain; an operator's own flag replaces Legato's only on that path. See [Chimera native integration](chimera-native.md).
+- Pi's extension is loaded with `-e` for that session only: the operator's own `~/.pi/agent/mcp.json` and `.pi/mcp.json` are untouched, and a `pi` the person starts by hand in the pane gets no Legato tools. The extension is installed to `<data_dir>/pi-mod/legato/index.ts` at start-up, rewritten only when the embedded copy differs. See [Pi native integration](pi-native.md).
 
 **No approval prompt.** Each agent tool is told to run these tools without asking:
 

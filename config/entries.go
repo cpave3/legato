@@ -42,7 +42,7 @@ var entryListDefs = []EntryList{
 	{Key: "usage.repositories", Title: "Repository defaults", Class: ClassChange, Mode: ModeLive, NameField: "repository"},
 	{Key: "workspaces", Title: "Workspaces", Class: ClassChange, Mode: ModeLive, NameField: "name"},
 	{Key: "macros", Title: "Macros", Class: ClassChange, Mode: ModeLive, NameField: "name"},
-	{Key: "adapters", Title: "Claude Code, Codex and Chimera", Class: ClassChange, Mode: ModeRestart},
+	{Key: "adapters", Title: "Claude Code, Codex, Chimera, Antigravity and Pi", Class: ClassChange, Mode: ModeRestart},
 	{Key: "credentials", Title: "Credentials", Class: ClassRisky, Mode: ModeLive, NameField: "name"},
 	{Key: "credential_sources", Title: "Credential sources", Class: ClassRisky, Mode: ModeRestart, NameField: "vault"},
 	{Key: "agents.tmux_options", Title: "tmux options", Class: ClassChange, Mode: ModeNewAgents},

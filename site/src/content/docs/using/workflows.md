@@ -1013,7 +1013,7 @@ Legato ships a workflow of its own, `legato-job`: one agent on one prompt, with 
 | Input | Required | Meaning |
 | --- | --- | --- |
 | `prompt` | yes | What the agent is asked to do |
-| `agent` | no | The agent tool (`claude-code`, `codex`, `chimera`); the default agent tool when empty. A name that is not a configured agent tool is refused when the run starts, and no run is created |
+| `agent` | no | The agent tool (`claude-code`, `codex`, `chimera`, `antigravity`, `pi`); the default agent tool when empty. A name that is not a configured agent tool is refused when the run starts, and no run is created |
 | `working_dir` | no | The directory the agent works in; Legato's default directory for agents when empty |
 | `repo`, `ref`, `branch` | no | A GitHub repository (`owner/name`), the branch, tag or commit the job starts from (the default branch when empty), and the branch it works on (`legato/<task id>` when empty, which the GitHub credential lets agents push; GitHub's branch of that name is checked out when it exists). The agent works in a fresh clone made for it at `<data_dir>/jobs/<execution>/<name>`, which borrows the objects of Legato's cache of the repository; give this or `working_dir`, not both. Needs a `github` credential that lists the repository |
 
@@ -1431,6 +1431,35 @@ The rest of `loop:`:
 - `max:` is the most passes, 20 when it says none, at most 100. It stops a loop that would run away.
 - `until:` is a condition checked after each pass; when it is true the loop ends. It reads `loop.last`, the result of the pass that just ended.
 - `on_failure:` is what a pass does when one of its steps fails (a step with its own `on_failure: continue` goes on in its pass instead). `pause`, the default, holds the run at that step with **Retry**, **Skip** and **Stop**, so you can retry it and the pass goes on. `continue` ends the pass as failed and starts the next. `fail` ends the pass and fails the loop step, whose own `on_failure` then applies; **Retry** on the loop goes on with the next pass.
+
+For independent items in a version 2 `over` loop, set `concurrency` to the number of passes that may run at once. Omit it or use 1 for serial passes. Each pass runs its steps in order. As soon as a pass finishes, another can start. The next step after the loop receives all results in input order. The total number of passes still respects `max`.
+
+For example, give two reviewers at a time their own scratch folders. The author sees all three answers together.
+
+```yaml
+schema_version: 2
+name: independent-reviews
+title: Independent reviews
+steps:
+  - id: reviews
+    loop: {over: [red, blue, green], concurrency: 2}
+    steps:
+      - id: ask
+        type: agent.run
+        with: {agent: pi, scratch: true, prompt: "Suggest one shade of ${{ loop.item }}. Return it as shade."}
+        outputs: {shade: {type: string}}
+    outputs:
+      shade: {type: string, value: "${{ steps.ask.outputs.shade }}"}
+  - id: author
+    type: agent.run
+    with: {agent: codex, scratch: true, prompt: "Describe this palette. ${{ steps.reviews.outputs.results }}"}
+```
+
+Use automatic steps inside the concurrent loop. Each `agent.run` needs literal `scratch: true` and gets its own agent slot. Leave out task targets, slots, reuse, keep, engrams and checkout settings. You can also use `task.context`, `task.working_dir.resolve`, `tasks.list`, `tickets.list`, `knowledge.read`, `knowledge.search`, `plan.read`, `chat.thread.read` and `github.pr.wait`. Keep other step types and nested loops outside the concurrent body.
+
+Concurrent passes cannot use `until`, `loop.previous` or `loop.results`. Keep `next` and `repeat` loops serial. A serial loop can contain a concurrent loop.
+
+A pause prevents new steps from starting. Other active steps can finish. Retry or skip each paused step to resume. With `on_failure: fail`, Legato waits for active steps to finish before failing the loop. Retrying the loop keeps their work and continues from the remaining steps.
 
 Inside a pass:
 

@@ -54,6 +54,8 @@ func (s *agentSpawn) sessionEnv() map[string]string {
 	case antigravityAgentKind:
 		// agy keeps its conversations under ~/.gemini, which no variable moves.
 		s.setNativeConversation(env, "")
+	case piAgentKind, quaverAgentKind:
+		s.setNativeConversation(env, "PI_CODING_AGENT_DIR")
 	}
 	set("LEGATO_AGENT_ROLE", opt.Role)
 	set("LEGATO_PARENT_TASK_ID", opt.ParentTaskID)

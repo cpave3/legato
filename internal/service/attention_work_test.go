@@ -181,7 +181,7 @@ func TestTheStreamSaysWhatMissionControlSays(t *testing.T) {
 	if last := stream[len(stream)-1]; last.SourceKey != "restart-1" || last.Rank != len(stream) || listed[len(listed)-1].SourceKey != "update" {
 		t.Errorf("last %+v", last)
 	}
-	webFixture(t, "attention-stream", map[string]any{"mission": view, "rail": map[string]any{"items": stream, "total": len(stream), "hidden_groups": 0, "hidden_names": []string{}, "fyi": len(listed) - len(stream), "snooze_seconds": 0}})
+	webFixture(t, "attention-stream", map[string]any{"mission": view, "rail": map[string]any{"items": stream, "total": len(stream), "hidden_groups": 0, "hidden_names": []string{}, "fyi": len(listed) - len(stream)}})
 }
 
 // Acting where the stream's entry is and acting on Mission Control clear both:

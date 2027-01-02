@@ -16,13 +16,13 @@ use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, State, We
 
 use crate::legato::{self, Client};
 use crate::applink::{self, ImportLink};
-use crate::store::{Anchor, ImportTarget, Keyring, Offset, ScreenId, Server, Store};
+use crate::store::{Reach, Anchor, ImportTarget, Keyring, Offset, ScreenId, Server, Store};
 use crate::updates;
 use crate::webauthn::{self, Attachment, ORIGIN, RP_ID};
 use crate::discovery::{Browser, Found};
 use crate::links;
 use crate::bridge::{self, PageMessage, StreamAction, StreamEvent, VoiceAction, VoiceEvent};
-use crate::{fido, hostline, lifecycle, screens, systrust, touchid, tray, voice, voiceclient, voicekey, voicemain, voicewidget, widgetapprovals, widgetitems, workers};
+use crate::{fido, hostline, immurok, lifecycle, screens, systrust, touchid, tray, voice, voiceclient, voicekey, voicemain, voicewidget, widgetapprovals, widgetitems, workers};
 use crate::voiceclient::{Command, Ui};
 use crate::voicekey::{Backend, Input, KeyBackend, VoiceKey};
 
@@ -40,11 +40,16 @@ struct Prepared {
     device: String,
     challenge: String,
     canonical: String,
-    rp_id: String,
-    origin: String,
-    credential: Vec<u8>,
-    /// A Touch ID key's Secure Enclave blob; None for a security key.
-    enclave: Option<Vec<u8>>,
+    signer: Signer,
+}
+
+/// What signs a prepared request.
+enum Signer {
+    /// A credential of the app's own: a security key's, or a Touch ID key's
+    /// with its Secure Enclave blob.
+    Passkey { rp_id: String, origin: String, credential: Vec<u8>, enclave: Option<Vec<u8>> },
+    /// An immurok's key: its SSH public key, base64.
+    Immurok(String),
 }
 
 pub struct Desktop {
@@ -2494,18 +2499,30 @@ async fn poll_server(id: String, connection: Result<Client, String>, mut metadat
 pub struct KeyView {
     id: String,
     name: String,
-    /// "security-key" or "touch-id".
+    /// "security-key", "touch-id" or "immurok".
     kind: &'static str,
-    /// A security key is plugged in; Touch ID is set up on this Mac.
+    /// A security key is plugged in; Touch ID is set up on this Mac; the
+    /// immurok's software has the key.
     plugged: bool,
     /// By server ID: "active", "pending", or absent.
     servers: HashMap<String, String>,
 }
 
-/// The credentials of the security keys, which are asked over USB; a Touch
-/// ID key is not.
-fn security_key_credentials(keys: &[crate::store::Key]) -> Vec<Vec<u8>> {
-    keys.iter().filter(|k| !k.is_touch_id()).map(|k| URL_SAFE_NO_PAD.decode(&k.credential_id).unwrap_or_default()).collect()
+/// Which of the keys can sign now. Only the kinds the app has are asked: the
+/// security keys over USB, an immurok's software on its socket.
+async fn reach(keys: &[crate::store::Key]) -> Result<Reach, String> {
+    let credentials: Vec<Vec<u8>> =
+        keys.iter().filter(|k| k.kind() == "security-key").map(|k| URL_SAFE_NO_PAD.decode(&k.credential_id).unwrap_or_default()).collect();
+    let has_immurok = keys.iter().any(|k| k.kind() == "immurok");
+    tauri::async_runtime::spawn_blocking(move || Reach {
+        plugged: fido::held(RP_ID, &credentials).iter().map(|c| URL_SAFE_NO_PAD.encode(c)).collect(),
+        touch_id: touchid::this_mac().is_ok(),
+        // Software that does not answer has no key in reach, which the
+        // panel and the sheet show.
+        immurok: if has_immurok { immurok::keys(&immurok::socket()).unwrap_or_default().into_iter().map(|k| k.key).collect() } else { Vec::new() },
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 /// The keys, whether each is plugged in, and how each server has it.
@@ -2516,9 +2533,7 @@ async fn keys(desktop: State<'_, Desktop>) -> Result<Vec<KeyView>, String> {
         let servers: Vec<(Server, Result<Client, String>)> = store.state.servers.iter().map(|s| (s.clone(), client(&store, &s.id))).collect();
         (store.state.keys.clone(), servers)
     };
-    let credentials = security_key_credentials(&keys);
-    let plugged = tauri::async_runtime::spawn_blocking(move || fido::held(RP_ID, &credentials)).await.map_err(|e| e.to_string())?;
-    let touch_id = touchid::this_mac().is_ok();
+    let reach = reach(&keys).await?;
 
     let mut statuses: HashMap<(String, String), String> = HashMap::new();
     let mut gone: Vec<(String, String)> = Vec::new();
@@ -2550,8 +2565,8 @@ async fn keys(desktop: State<'_, Desktop>) -> Result<Vec<KeyView>, String> {
         .map(|k| KeyView {
             id: k.id.clone(),
             name: k.name.clone(),
-            kind: if k.is_touch_id() { "touch-id" } else { "security-key" },
-            plugged: if k.is_touch_id() { touch_id } else { plugged.iter().any(|c| URL_SAFE_NO_PAD.encode(c) == k.credential_id) },
+            kind: k.kind(),
+            plugged: reach.has(k),
             servers: servers.iter().filter_map(|(s, _)| statuses.get(&(k.id.clone(), s.id.clone())).map(|st| (s.id.clone(), st.clone()))).collect(),
         })
         .collect())
@@ -2565,6 +2580,11 @@ async fn enroll(desktop: &Desktop, key_id: &str, server_id: &str) -> Result<Stri
         let store = desktop.store.lock().unwrap();
         (client(&store, server_id)?, store.state.keys.iter().find(|k| k.id == key_id).cloned().ok_or("no such key")?)
     };
+    if let Some(public) = &key.immurok {
+        let body = json!({ "kind": "immurok", "name": key.name, "public_key": immurok::public_line(public) });
+        let device = c.post("/api/devices", body).await.map_err(|e| immurok::explain_enrolment(&e))?;
+        return keep_enrolled(desktop, key_id, server_id, &device);
+    }
     let options = c.post("/api/devices/passkey/options", json!({ "origin": ORIGIN })).await?;
     let challenge = options["publicKey"]["challenge"].as_str().ok_or("the server gave no challenge")?;
     let client_data = webauthn::client_data("webauthn.create", challenge, ORIGIN);
@@ -2572,6 +2592,11 @@ async fn enroll(desktop: &Desktop, key_id: &str, server_id: &str) -> Result<Stri
     let auth_data = URL_SAFE_NO_PAD.decode(&key.auth_data).map_err(|e| e.to_string())?;
     let attachment = if key.is_touch_id() { Attachment::TouchId } else { Attachment::SecurityKey };
     let device = c.post("/api/devices", webauthn::registration(&key.name, &credential, &auth_data, &client_data, attachment)).await?;
+    keep_enrolled(desktop, key_id, server_id, &device)
+}
+
+/// Keeps which device a server made of a key, and says its status.
+fn keep_enrolled(desktop: &Desktop, key_id: &str, server_id: &str, device: &Value) -> Result<String, String> {
     let id = device["id"].as_str().ok_or("the server did not say which device")?.to_string();
     let mut store = desktop.store.lock().unwrap();
     if let Some(s) = store.server_mut(server_id) {
@@ -2651,6 +2676,31 @@ async fn add_touch_id(desktop: State<'_, Desktop>, name: String) -> Result<Value
     Ok(enroll_everywhere(&desktop, &key.id).await)
 }
 
+/// The keys on the immurok its software serves here, to choose one to add.
+#[tauri::command]
+async fn immurok_keys() -> Result<Vec<immurok::Held>, String> {
+    tauri::async_runtime::spawn_blocking(|| immurok::keys(&immurok::socket())).await.map_err(|e| e.to_string())?
+}
+
+/// Adds one of the immurok's keys: a touch, which shows that it signs, then
+/// it is enrolled on every server.
+#[tauri::command]
+async fn add_immurok(desktop: State<'_, Desktop>, name: String, key: String) -> Result<Value, String> {
+    let mut nonce = [0u8; 32];
+    rand::rngs::OsRng.fill_bytes(&mut nonce);
+    let public = key.clone();
+    tauri::async_runtime::spawn_blocking(move || immurok::sign(&immurok::socket(), &public, immurok::ADD_NAMESPACE, &nonce))
+        .await
+        .map_err(|e| e.to_string())??;
+    let added = {
+        let mut store = desktop.store.lock().unwrap();
+        let k = store.add_immurok_key(name.trim(), &key)?;
+        store.save()?;
+        k
+    };
+    Ok(enroll_everywhere(&desktop, &added.id).await)
+}
+
 #[tauri::command]
 async fn enroll_key(desktop: State<'_, Desktop>, key: String, server: String) -> Result<String, String> {
     enroll(&desktop, &key, &server).await
@@ -2680,32 +2730,15 @@ async fn revoke_key(desktop: State<'_, Desktop>, key: String) -> Result<Value, S
 
 // ---- Approvals ----
 
-/// The key to sign with on a server, and the device the server knows it
-/// as: Touch ID when this Mac has it and the server knows it, else a
-/// plugged-in security key the server knows.
-fn signing_key(desktop: &Desktop, server_id: &str, plugged: &[Vec<u8>], touch_id: bool) -> Option<(crate::store::Key, String)> {
-    let store = desktop.store.lock().unwrap();
-    let server = store.server(server_id)?;
-    let usable = |k: &&crate::store::Key| {
-        if k.is_touch_id() {
-            touch_id
-        } else {
-            plugged.iter().any(|c| URL_SAFE_NO_PAD.encode(c) == k.credential_id)
-        }
-    };
-    let mut keys: Vec<&crate::store::Key> = store.state.keys.iter().filter(usable).collect();
-    keys.sort_by_key(|k| !k.is_touch_id());
-    keys.into_iter().find_map(|k| server.devices.get(&k.id).map(|d| (k.clone(), d.clone())))
-}
-
 /// prepare's answer when the server knows a key and none is plugged in;
 /// the shell's sheet (ApprovalSheet.tsx) waits on these words.
 const NO_KEY_PLUGGED: &str = "Plug in a key this server knows.";
 
 /// Fetches the request a key would sign for an approval, and keeps it. The
-/// sheet is drawn from what this returns.
+/// sheet is drawn from what this returns. key chooses among the keys that
+/// can sign; without it, or once it is out of reach, the first does.
 #[tauri::command]
-async fn prepare(desktop: State<'_, Desktop>, server: String, approval: String) -> Result<Value, String> {
+async fn prepare(desktop: State<'_, Desktop>, server: String, approval: String, key: Option<String>) -> Result<Value, String> {
     let (c, keys) = {
         let store = desktop.store.lock().unwrap();
         (client(&store, &server)?, store.state.keys.clone())
@@ -2713,36 +2746,42 @@ async fn prepare(desktop: State<'_, Desktop>, server: String, approval: String) 
     if keys.is_empty() {
         return Err("Add a key first: Servers & keys, at the foot of the dock.".into());
     }
-    let credentials = security_key_credentials(&keys);
-    let plugged = tauri::async_runtime::spawn_blocking(move || fido::held(RP_ID, &credentials)).await.map_err(|e| e.to_string())?;
-    let touch_id = touchid::this_mac().is_ok();
-    let knows_any = desktop.store.lock().unwrap().server(&server).is_some_and(|s| keys.iter().any(|k| s.devices.contains_key(&k.id)));
-    let (key, device) = signing_key(&desktop, &server, &plugged, touch_id).ok_or(if !knows_any {
-        "This server knows none of your keys. Enrol one in Servers & keys, at the foot of the dock."
-    } else {
-        // The sheet waits on this one, and asks again until a key is plugged in.
-        NO_KEY_PLUGGED
-    })?;
-    let enclave = match &key.enclave {
-        Some(blob) => Some(URL_SAFE_NO_PAD.decode(blob).map_err(|e| e.to_string())?),
-        None => None,
-    };
+    let reach = reach(&keys).await?;
+    let known = desktop.store.lock().unwrap().server(&server).cloned().ok_or("no such server")?;
+    if !keys.iter().any(|k| known.devices.contains_key(&k.id)) {
+        return Err("This server knows none of your keys. Enrol one in Servers & keys, at the foot of the dock.".into());
+    }
+    let signers = reach.signers(&keys, &known);
+    let chosen = signers.iter().find(|(k, _)| key.as_deref() == Some(k.id.as_str())).or(signers.first());
+    // The sheet waits on this one, and asks again until a key is in reach.
+    let (signing, device) = chosen.cloned().ok_or(NO_KEY_PLUGGED)?;
     let given = c.post(&format!("/api/approvals/{approval}/challenge"), json!({ "device": device })).await?;
     let canonical = String::from_utf8(STANDARD.decode(given["canonical"].as_str().unwrap_or_default()).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    let passkey = &given["passkey"];
+    let signer = match &signing.immurok {
+        Some(public) => Signer::Immurok(public.clone()),
+        None => {
+            let passkey = &given["passkey"];
+            Signer::Passkey {
+                rp_id: passkey["rp_id"].as_str().ok_or("the server did not name the key")?.to_string(),
+                origin: passkey["origin"].as_str().unwrap_or(ORIGIN).to_string(),
+                credential: URL_SAFE_NO_PAD.decode(passkey["credential_id"].as_str().unwrap_or_default()).map_err(|e| e.to_string())?,
+                enclave: match &signing.enclave {
+                    Some(blob) => Some(URL_SAFE_NO_PAD.decode(blob).map_err(|e| e.to_string())?),
+                    None => None,
+                },
+            }
+        }
+    };
     let prepared = Prepared {
         device: device.clone(),
         challenge: given["challenge"].as_str().ok_or("no challenge")?.to_string(),
-        rp_id: passkey["rp_id"].as_str().ok_or("the server did not name the key")?.to_string(),
-        origin: passkey["origin"].as_str().unwrap_or(ORIGIN).to_string(),
-        credential: URL_SAFE_NO_PAD.decode(passkey["credential_id"].as_str().unwrap_or_default()).map_err(|e| e.to_string())?,
         canonical: canonical.clone(),
-        enclave,
+        signer,
     };
-    let with = if prepared.enclave.is_some() { "touch-id" } else { "security-key" };
     desktop.prepared.lock().unwrap().insert(format!("{server}/{approval}"), prepared);
+    let others: Vec<Value> = signers.iter().filter(|(k, _)| k.id != signing.id).map(|(k, _)| json!({ "id": k.id, "name": k.name })).collect();
     let request: Value = serde_json::from_str(&canonical).map_err(|e| e.to_string())?;
-    Ok(json!({ "request": request, "device": device, "with": with }))
+    Ok(json!({ "request": request, "device": device, "with": signing.kind(), "others": others }))
 }
 
 /// What the Touch ID dialog says after "Legato is trying to".
@@ -2763,19 +2802,35 @@ async fn sign(desktop: State<'_, Desktop>, server: String, approval: String, opt
         return Err(format!("{option} is not one of this request's allow options"));
     }
     let message = webauthn::signed_message(&p.challenge, &p.device, &option, &p.canonical);
-    let client_data = webauthn::client_data("webauthn.get", &webauthn::decision_challenge(&message), &p.origin);
-    let (cd, rp, cred) = (client_data.clone(), p.rp_id.clone(), p.credential.clone());
-    let signed = match p.enclave.clone() {
-        Some(blob) => {
-            let name = desktop.store.lock().unwrap().server(&server).map(|s| s.name.clone()).unwrap_or_default();
-            let reason = touch_id_reason(&request, &name);
-            tauri::async_runtime::spawn_blocking(move || touchid::this_mac().and_then(|mac| touchid::sign(mac.as_ref(), &blob, &cd, &reason)))
-                .await
-                .map_err(|e| e.to_string())??
+    // What goes to the server, what the seal shows of it, and what the key
+    // says: whether it verified the person, and its counter if it keeps one.
+    let (value, shown, verified, counter) = match p.signer {
+        Signer::Passkey { rp_id, origin, credential, enclave } => {
+            let client_data = webauthn::client_data("webauthn.get", &webauthn::decision_challenge(&message), &origin);
+            let (cd, cred) = (client_data.clone(), credential.clone());
+            let signed = match enclave {
+                Some(blob) => {
+                    let name = desktop.store.lock().unwrap().server(&server).map(|s| s.name.clone()).unwrap_or_default();
+                    let reason = touch_id_reason(&request, &name);
+                    tauri::async_runtime::spawn_blocking(move || touchid::this_mac().and_then(|mac| touchid::sign(mac.as_ref(), &blob, &cd, &reason)))
+                        .await
+                        .map_err(|e| e.to_string())??
+                }
+                None => tauri::async_runtime::spawn_blocking(move || fido::sign(&rp_id, &cd, &cred)).await.map_err(|e| e.to_string())??,
+            };
+            let value = webauthn::assertion(&credential, &signed.auth_data, &signed.signature, &client_data);
+            (value, signed.signature, signed.verified, Some(signed.counter))
         }
-        None => tauri::async_runtime::spawn_blocking(move || fido::sign(&rp, &cd, &cred)).await.map_err(|e| e.to_string())??,
+        Signer::Immurok(public) => {
+            let m = message.clone();
+            let signature = tauri::async_runtime::spawn_blocking(move || immurok::sign(&immurok::socket(), &public, immurok::NAMESPACE, m.as_bytes()))
+                .await
+                .map_err(|e| e.to_string())??;
+            // Its end is the signature proper; it begins with the key's.
+            let shown = signature[signature.len().saturating_sub(32)..].to_vec();
+            (STANDARD.encode(&signature), shown, false, None)
+        }
     };
-    let value = webauthn::assertion(&p.credential, &signed.auth_data, &signed.signature, &client_data);
     let c = {
         let store = desktop.store.lock().unwrap();
         client(&store, &server)?
@@ -2785,14 +2840,14 @@ async fn sign(desktop: State<'_, Desktop>, server: String, approval: String, opt
         json!({ "decision": "allow", "option": option, "by": "desktop", "signature": { "device": p.device, "challenge": p.challenge, "value": value } }),
     )
     .await
-    .map_err(|e| webauthn::explain_refusal(&e, signed.verified))?;
+    .map_err(|e| webauthn::explain_refusal(&e, verified))?;
     use sha2::Digest;
     Ok(json!({
         "device": p.device,
         "message_sha256": hex::encode(sha2::Sha256::digest(message.as_bytes())),
-        "signature": hex::encode(&signed.signature),
-        "verified": signed.verified,
-        "counter": signed.counter,
+        "signature": hex::encode(&shown),
+        "verified": verified,
+        "counter": counter,
     }))
 }
 
@@ -3289,6 +3344,8 @@ pub fn run() {
             add_key,
             touch_id,
             add_touch_id,
+            immurok_keys,
+            add_immurok,
             enroll_key,
             revoke_key,
             prepare,

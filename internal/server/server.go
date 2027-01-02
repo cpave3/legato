@@ -169,6 +169,7 @@ type Server struct {
 	pairingAddresses         func() []string
 	sandboxEnabled           bool
 	sandboxDockerEnabled     bool
+	sandboxScratchRoot       string
 	freshClonesEnabled       bool
 	integrationAuth          IntegrationAuthenticator
 	owners                   OwnerLookup
@@ -538,7 +539,9 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/agents/{task_id}/chimera/discover", s.chimeraDiscoverHandler())
 	mux.HandleFunc("/api/agents/{task_id}/chimera/downgrade", s.chimeraDowngradeHandler())
 	mux.HandleFunc("/api/agents/{task_id}/chimera/snapshot", s.chimeraSnapshotHandler())
+	mux.HandleFunc("/api/agents/{task_id}/chimera/tool-calls/{call_id}", s.chimeraToolCallHandler())
 	mux.HandleFunc("/api/agents/{task_id}/chimera/send", s.chimeraSendHandler())
+	mux.HandleFunc("/api/agents/{task_id}/message-exact", s.exactMessageHandler)
 	mux.HandleFunc("/api/agents/{task_id}/chimera/interrupt", s.chimeraInterruptHandler())
 	mux.HandleFunc("/api/agents/{task_id}/chimera/permission", s.chimeraPermissionHandler())
 	mux.HandleFunc("/api/agents/{task_id}/chimera/modes", s.chimeraModesHandler())
@@ -657,6 +660,11 @@ func (s *Server) SetReflectionWorkflowService(workflows ReflectionWorkflowServic
 // SetSandboxEnabled says that agents run in Legato's sandbox unless their
 // spawn opts out, for the spawn dialog and the agent list.
 func (s *Server) SetSandboxEnabled(enabled bool) { s.sandboxEnabled = enabled }
+
+// SetSandboxScratchRoot says where sandboxes keep each execution's
+// private /tmp (`<root>/<execution>/tmp`): the image preview reads a
+// sandboxed agent's /tmp from there, not from the host's.
+func (s *Server) SetSandboxScratchRoot(root string) { s.sandboxScratchRoot = root }
 
 // SetSandboxDockerEnabled says that sandboxed agents get a filtered Docker
 // socket, so a spawn may ask for the host network for its containers.
@@ -903,9 +911,10 @@ func (s *Server) adaptersHandler() http.HandlerFunc {
 			adapters = s.agents.RegisteredAdapters()
 		}
 		resp := struct {
-			Adapters []string                      `json:"adapters"`
-			Default  string                        `json:"default"`
-			Accounts []service.ClaudeAccountChoice `json:"accounts"`
+			Adapters []string                                    `json:"adapters"`
+			Default  string                                      `json:"default"`
+			Accounts []service.ClaudeAccountChoice               `json:"accounts"`
+			Models   map[string]service.AdapterModelCapabilities `json:"models,omitempty"`
 		}{
 			Adapters: adapters,
 			Default:  defaultAdapter,
@@ -914,6 +923,21 @@ func (s *Server) adaptersHandler() http.HandlerFunc {
 			ClaudeAccountChoices() []service.ClaudeAccountChoice
 		}); ok {
 			resp.Accounts = accounts.ClaudeAccountChoices()
+		}
+		if modelsReader, ok := s.agents.(service.AdapterModelCapabilitiesReader); ok {
+			workDir := strings.TrimSpace(r.URL.Query().Get("working_dir"))
+			if workDir != "" && s.directories != nil {
+				workDir = s.directories.Expand(workDir)
+			}
+			if workDir == "" {
+				workDir = s.workDir
+			}
+			refresh := r.URL.Query().Get("refresh") == "1" || r.URL.Query().Get("refresh") == "true"
+			if refresher, ok := s.agents.(service.AdapterModelCapabilitiesRefresher); refresh && ok {
+				resp.Models = refresher.RefreshAdapterModelCapabilities(r.Context(), workDir)
+			} else {
+				resp.Models = modelsReader.AdapterModelCapabilities(r.Context(), workDir)
+			}
 		}
 		_ = json.NewEncoder(w).Encode(resp)
 	}

@@ -470,7 +470,7 @@ When a pure eval's subject is `review-loop` (or a workflow that calls it), each 
 - The reviewer works in its own copy of the trial's clone, checked out at each pull request's head.
 - Each review, reply, resolved thread and ready mark is kept on the run page as captured, never posted. A pass's reviews and findings are on its pass step, so a scorer reads them at `steps.pass.effects`, each with `payload.findings` (`title`, `body`, `path`, `line`). The trial still reports the preset its loop opened with; its pass records say the capture publisher stood in for the preset's publisher.
 - The author is scripted: after a pass, each push named for that pass moves its pull request's head, and the next pass starts, whether that pass asked for changes or approved. A pass with blocking findings and no push for that pass on one of the loop's pull requests ends the loop stuck at that pass's verdict, as does the pass limit; a pass that approved with no push after it ends the loop approved.
-- A trial's agents reach nothing real outside it. Besides Legato's own limits on what they may call, their sandbox gives Claude Code and Codex a copy of their settings without your own MCP servers (Claude Code's copy keeps only which folders you trust, and trusts the trial's own folder), and turns off Claude Code's claude.ai connectors, so a reviewer cannot read a real ticket a fixture's pull request names. The only task text it has is the fixture's `task`. Chimera's and Antigravity's own MCP settings are not stripped yet.
+- A trial's agents reach nothing real outside it. Besides Legato's own limits on what they may call, their sandbox gives Claude Code and Codex a copy of their settings without your own MCP servers (Claude Code's copy keeps only which folders you trust, and trusts the trial's own folder), and turns off Claude Code's claude.ai connectors, so a reviewer cannot read a real ticket a fixture's pull request names. The only task text it has is the fixture's `task`. Chimera's, Antigravity's and Pi's own MCP settings are not stripped yet.
 - `agent_author`, `steward` and `brief` are refused in a pure trial; a brief left to your setting is off.
 
 ### On a schedule
@@ -627,3 +627,31 @@ legato eval run review-presets
 ```
 
 Legato clones `cpave3/legato` into its repository cache to make each trial's fixture; nothing is written to GitHub. When the trials end, mark each trial's findings on its run page for `precision`, then read the eval's page. The scorecard has a row for each preset, labelled with the reviewer each trial ran and its preset, such as `preset legato-v1` or `preset scoped+nits`, so the presets compare side by side: read each `scoped+…` row against `scoped`'s. A variant that names a review preset is the reviewer of each review pass: its tool, tier and model are what those reviewers ran.
+
+## Controlled pure sessions
+
+To compare how agents recover from a reset, give each pure variant a `session`. Use a fresh `agent.run` at `subject.step` with an explicit variant agent, the default wait and no declared outputs. Legato supplies follow-up prompts in order and completes the step after the last settled turn. The agent works in its own fixture.
+
+```yaml
+variants:
+  - name: smaller
+    agent: quaver
+    model: local/coder
+    session:
+      context_window: 131072
+      checkpoints:
+        - prompt: "Correction. Keep the public name total. Inspect only."
+        - compact: true
+          reopen: true
+          prompt: "Apply the correction now."
+      verify:
+        price.py: |
+          def total(cents, qty):
+              return cents * qty
+```
+
+`compact` forces the runtime's compaction between turns. `reopen` interrupts the idle session and reloads its saved file before sending the prompt. It keeps the runtime process alive. The adapter must support the whole contract. Pi and Quaver do. Unsupported tools are skipped. A refused checkpoint or incompatible window makes the trial unscored. Leave `context_window` out to keep the provider window. A requested limit must fit that capacity and leave room for output.
+
+The host compares each listed file byte for byte after tools and at the end. Use small regular files inside the fixture. Preserve trailing newlines. `trace.verified` scores final correctness as 1 or 0. `trace.first_verified_s` measures time from execution start to the first passing check, including startup. No passing observation leaves that time unknown. Compare `trace.compactions`, `trace.compaction_s`, `trace.reopens`, `trace.requested_window`, `trace.observed_window`, `trace.context_before`, `trace.context_after` and `trace.next_input` with threshold scorers. Context scores use the last compaction. The trace lists all of them and labels estimates separately from measured input.
+
+The [runnable two-file example](https://github.com/cpave3/legato/tree/main/examples/session-eval) compares Pi and Quaver serially. For short histories use its isolated Pi settings. Pi can refuse a reset when all history fits its recent-message allowance.

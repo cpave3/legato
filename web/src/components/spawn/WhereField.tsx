@@ -1,5 +1,6 @@
 import { cloneNote } from "../../lib/spawnClones"
 import { pathVisibility } from "../../lib/spawnSuggestions"
+import { Checkbox } from "../ui/Checkbox"
 import { BranchFields, CloneSelects } from "./CloneFields"
 import { PathField } from "./PathField"
 import { PresetList } from "./PresetList"
@@ -21,11 +22,15 @@ interface WhereFieldProps {
   customPathShown: boolean
   // Changes whenever something above the path field may have moved it.
   layoutKey: string
+  // "Save path as preset": its display class (hidden on a phone until a
+  // custom path is asked for), whether a path can be saved, and whether
+  // it is ticked.
+  save: { visibility: string; canSave: boolean; savePath: boolean; setSavePath: (value: boolean) => void }
 }
 
 // WhereField is where the agent starts: a clone's repository, clone and
 // branches, or a folder's presets and typed path.
-export function WhereField({ dir, clone, listId, customPathShown, layoutKey }: WhereFieldProps) {
+export function WhereField({ dir, clone, listId, customPathShown, layoutKey, save }: WhereFieldProps) {
   const { inClone, repository } = clone
   return (
     <div className="flex flex-col gap-1.5">
@@ -63,6 +68,14 @@ export function WhereField({ dir, clone, listId, customPathShown, layoutKey }: W
       {!inClone && dir.presets.length > 0 && <PresetList dir={dir} />}
 
       <PathField dir={dir} listId={listId} visibility={pathVisibility(inClone, customPathShown, "block")} layoutKey={layoutKey} />
+      <div className={save.visibility}>
+        <Checkbox
+          checked={save.savePath && save.canSave}
+          disabled={!save.canSave}
+          onChange={save.setSavePath}
+          label="Save path as preset"
+        />
+      </div>
     </div>
   )
 }

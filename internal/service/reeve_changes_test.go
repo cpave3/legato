@@ -479,3 +479,27 @@ func TestTheReevesAnswerEndsTheAgentsWait(t *testing.T) {
 		t.Fatal("the Reeve answered the main agent and it still waits, or was not told")
 	}
 }
+
+func TestReeveSupervisionChangeReports(t *testing.T) {
+	f := newChangeSetFixture(t)
+	ctx := t.Context()
+	f.svc.opts.Run = func(_ context.Context, method, path string, _ []byte) (int, string, error) {
+		if method == "PUT" {
+			return 409, `{"error":"stale","yaml":"hidden"}`, nil
+		}
+		return 201, `{"run":{"id":"wr-demo","definition_json":"hidden`, nil // localAPI caps responses at 64 KiB
+	}
+	out, err := f.svc.Propose(ctx, f.reeve, "demo", []ChangeCall{
+		{Kind: CallAPI, Method: "POST", Path: "/api/workflows/demo/runs"},
+		{Kind: CallAPI, Method: "PUT", Path: "/api/workflows/demo/file"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.decide(t, out.ApprovalID, ApprovalAllow, "")
+	f.svc.RunQueued(ctx)
+	notes := strings.Join(f.notes, " ")
+	if strings.Contains(notes, "hidden") || !strings.Contains(notes, "wr-demo") || !strings.Contains(notes, "stale") {
+		t.Fatal(notes)
+	}
+}

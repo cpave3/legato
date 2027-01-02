@@ -41,6 +41,21 @@ func (a *CodexAdapter) ValidateSessionLaunch(policy, tier string) error {
 	return nil
 }
 
+// ValidateSessionLaunch rejects launch_args that select Pi's session
+// themselves: the bridge owns --session for resumes and starts fresh
+// sessions without one, so an operator's --session/--continue/--resume
+// would silently defeat the requested conversation.
+func (a *PiAdapter) ValidateSessionLaunch(_ string, tier string) error {
+	if a.quaver && (a.quaverDir == "" || a.modDir == "") {
+		return fmt.Errorf("Quaver requires the Legato and Quaver Pi extensions")
+	}
+	flags := []string{"--session", "-s", "--continue", "-c", "--resume", "-r", "--no-session", "--session-dir"}
+	if err := validateNativeResumeArgs(a.launchArgs, flags); err != nil {
+		return err
+	}
+	return validateNativeResumeArgs(a.tiers[tier], flags)
+}
+
 func validateNativeResumeArgs(args, flags []string) error {
 	for _, arg := range args {
 		for _, flag := range flags {

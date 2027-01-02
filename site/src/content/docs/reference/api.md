@@ -55,7 +55,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | See which reviewer or agent wins for a repository, and why | `GET /api/config/explain?key=review_passes.reviewer&repo=owner/name` |  |
 | List the workers this Legato hands tasks to | `GET /api/settings/workers` |  |
 | Read what a worker's review passes can do | `GET /api/settings/workers/<instance_id>/review-passes` |  |
-| Hand a task to a worker, with its review passes | `POST /api/tasks/<id>/handoff` | `{"worker": "<instance_id>", "purpose": "make-change", "kind": "new-branch", "branch": "…", "repo": "owner/name", "agent_kind": "claude-code", "review": {"enabled": true, "agent": "codex", "model": "…", "tier": "…", "skill": "…", "max_passes": 3, "preset": "…"}, "workflow": "…", "hooks_off": ["…"]}` |
+| Hand a task to a worker, with its review passes | `POST /api/tasks/<id>/handoff` | `{"worker": "<instance_id>", "purpose": "make-change", "kind": "new-branch", "branch": "…", "repo": "owner/name", "agent_kind": "claude-code", "model": "…", "review": {"enabled": true, "agent": "codex", "model": "…", "tier": "…", "skill": "…", "max_passes": 3, "preset": "…"}, "workflow": "…", "hooks_off": ["…"]}` |
 
 ## Handing a task to a worker
 
@@ -85,7 +85,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/tasks/{id}/designs` | read | List a task's designs |  |
 | `GET` | `/api/tasks/{id}/stacks` | read | List a task's branch stacks |  |
 | `GET` | `/api/tasks/{id}/stacks/{clone}/document` | read | Read a branch stack's import file |  |
-| `POST` | `/api/tasks/{id}/agent` | change | Start, resume or message a task's agent | `{"agent_kind": "claude-code", "tier": "…", "prompt": "…", "working_dir": "…", "repo": "owner/name", "resources": ["…"], "hooks_off": ["…"]}` |
+| `POST` | `/api/tasks/{id}/agent` | change | Start, resume or message a task's agent | `{"agent_kind": "claude-code", "model": "…", "tier": "…", "prompt": "…", "working_dir": "…", "repo": "owner/name", "resources": ["…"], "hooks_off": ["…"]}` |
 | `POST` | `/api/tasks/{id}/macro` | change | Start a macro on a task: its agent starts or is messaged | `{"name": "Review", "pr": {"repo": "owner/name", "pr_number": 12, "url": "…"}}` |
 | `POST` | `/api/tasks/{id}/worktree` | change | Create a worktree for a task |  |
 | `GET` | `/api/tasks/{id}/artifacts` | read | List a task's artifacts |  |
@@ -98,7 +98,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/tasks/{id}` | read | Read a task |  |
 | `PATCH` | `/api/tasks/{id}` | change | Edit or move a task | `{"title": "…", "description": "…", "column": "Done", "before": "LEG-12", "workspace_id": 1}` |
 | `DELETE` | `/api/tasks/{id}` | risky | Delete a task |  |
-| `POST` | `/api/tasks/{id}/handoff` | change | Hand a task to a worker | `{"worker": "<instance_id>", "purpose": "make-change", "kind": "new-branch", "branch": "…", "repo": "owner/name", "agent_kind": "claude-code", "review": {"enabled": true, "agent": "codex", "model": "…", "tier": "…", "skill": "…", "max_passes": 3, "preset": "…"}, "workflow": "…", "hooks_off": ["…"]}` |
+| `POST` | `/api/tasks/{id}/handoff` | change | Hand a task to a worker | `{"worker": "<instance_id>", "purpose": "make-change", "kind": "new-branch", "branch": "…", "repo": "owner/name", "agent_kind": "claude-code", "model": "…", "review": {"enabled": true, "agent": "codex", "model": "…", "tier": "…", "skill": "…", "max_passes": 3, "preset": "…"}, "workflow": "…", "hooks_off": ["…"]}` |
 | `POST` | `/api/tasks/{id}/return` | change | Return a finished task from its worker |  |
 | `POST` | `/api/tasks/{id}/recall` | risky | Recall a task from its worker, stopping its agents |  |
 | `POST` | `/api/tasks/{id}/take-back` | risky | Take a task back without its results |  |
@@ -109,7 +109,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | Method | Route | Class | What it does | Body |
 | --- | --- | --- | --- | --- |
 | `GET` | `/api/agents` | read | List the agents |  |
-| `POST` | `/api/agents/spawn` | change | Start an agent | `{"title": "…", "agent_kind": "claude-code", "tier": "…", "working_dir": "…", "prompt": "…", "hooks_off": ["…"]}` |
+| `POST` | `/api/agents/spawn` | change | Start an agent | `{"title": "…", "agent_kind": "claude-code", "model": "…", "tier": "…", "working_dir": "…", "prompt": "…", "hooks_off": ["…"]}` |
 | `POST` | `/api/agents/kill` | risky | Stop an agent | `{"task_id": "<id>"}` |
 | `PATCH` | `/api/agents/{task_id}/notify` | change | Turn an agent's notifications on or off | `{"enabled": true}` |
 | `PUT` | `/api/agents/{task_id}/group` | change | Put an agent's task in a group, or take it out | `{"group": "…"}` |
@@ -159,7 +159,9 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `POST` | `/api/agents/{task_id}/chimera/discover` | change | Connect to an agent's native session |  |
 | `POST` | `/api/agents/{task_id}/chimera/downgrade` | change | Switch an agent to its terminal |  |
 | `GET` | `/api/agents/{task_id}/chimera/snapshot` | read | Read an agent's conversation |  |
+| `GET` | `/api/agents/{task_id}/chimera/tool-calls/{call_id}` | read | Read one tool call of an agent's conversation in full |  |
 | `POST` | `/api/agents/{task_id}/chimera/send` | change | Send a message to an agent | `{"content": "…"}` |
+| `POST` | `/api/agents/{task_id}/message-exact` | change | Queue plain text only if this execution still owns the active native slot and attempt | `{"task_id":"...","slot":"main","execution_id":"ex-...","attempt_id":"wa-...","content":"..."}` |
 | `POST` | `/api/agents/{task_id}/chimera/interrupt` | risky | Interrupt an agent |  |
 | `POST` | `/api/agents/{task_id}/chimera/permission` | never | Answer an agent's permission request |  |
 | `GET` | `/api/agents/{task_id}/chimera/modes` | read | List an agent's modes |  |
@@ -211,6 +213,8 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `POST` | `/api/reeve/sessions/{task_id}/resume` | change | Resume a Reeve session |  |
 | `DELETE` | `/api/reeve/sessions/{task_id}` | risky | Delete a Reeve session |  |
 | `POST` | `/api/reeve/message` | change | Send the Reeve a message | `{"text": "…"}` |
+| `POST` | `/api/reeve/tickets/read` | read | Search or read a task in a configured Burnlite project | `{"provider":"burnlite","project":"DEM","key":"DEM-1","action":"read"}` |
+| `POST` | `/api/reeve/tickets/write` | risky | Create, claim, refine or link a Burnlite task, with a unique request ID and revision for edits | `{"provider":"burnlite","project":"DEM","key":"DEM-1","action":"update","expected_revision":0,"holder":"review","description":"…","request_id":"edit-1","reason":"Refine scope"}` |
 | `GET` | `/api/reeve/sessions/{task_id}/change-sets` | read | List a Reeve session's change sets |  |
 | `GET` | `/api/reeve/auto` | read | Show what the Reeve runs without asking, and the sets that ran so |  |
 | `POST` | `/api/reeve/auto/off` | change | Turn off everything the Reeve runs without asking (only makes it ask more) |  |
@@ -612,7 +616,7 @@ Each list of named entries kept beside config.yaml, and the route that saves one
 | Repository defaults | `usage.repositories` | change | `PUT /api/config/lists/usage.repositories/<name>` |
 | Workspaces | `workspaces` | change | `PUT /api/config/lists/workspaces/<name>` |
 | Macros | `macros` | change | `PUT /api/config/lists/macros/<name>` |
-| Claude Code, Codex and Chimera | `adapters` | change | `PUT /api/config/lists/adapters/<name>` |
+| Claude Code, Codex, Chimera, Antigravity and Pi | `adapters` | change | `PUT /api/config/lists/adapters/<name>` |
 | Credentials | `credentials` | risky | `PUT /api/config/lists/credentials/<name>` |
 | Credential sources | `credential_sources` | risky | `PUT /api/config/lists/credential_sources/<name>` |
 | tmux options | `agents.tmux_options` | change | `PUT /api/config/lists/agents.tmux_options/<name>` |

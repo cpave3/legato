@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import type { AttentionItem } from "../attention"
 import { attentionSection, fetchRailAttention, needsYouKind, needsYouKinds, streamRows } from "../needsYou"
 import { legatoHref } from "../navigation"
-import { holdsWork } from "../railSnooze"
 import type { Approval } from "../approvals"
 import type { PeerApproval } from "../reeve"
 
@@ -38,11 +37,6 @@ describe("needsYouKind", () => {
     expect(needsYouKind({ signal_kind: "work_untied", tier: "alert" })).toBe("alert")
     // Of an older server, which has no tiers.
     expect(needsYouKind({ signal_kind: "restart_rolled_back" })).toBe("failed")
-  })
-
-  it("keeps the snooze for what stops no work", () => {
-    expect(["work_question", "work_approval", "work_plan", "work_gate", "work_manual_step", "work_stuck_review"].map((signal_kind) => holdsWork({ signal_kind }))).toEqual([true, true, true, true, true, true])
-    expect(["work_merge", "work_review", "work_brief", "work_stall", "work_away", "work_untied"].some((signal_kind) => holdsWork({ signal_kind }))).toBe(false)
   })
 })
 

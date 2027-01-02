@@ -21,7 +21,9 @@ While Legato is not fully set up, a **Setup n/N** chip at the top right counts w
 
 An empty page offers the next step. An empty board offers **New card**. With no agents, the Agents page offers **Start an agent**. With no workflows, the Workflows page links to how to write one. When nothing waits but setup is not finished, the list of every Attention item says so and opens the setup checklist, so a quiet list is not mistaken for all clear.
 
-On a phone, a tab bar along the bottom holds **Mission**, **Board**, **Agents**, **Review** and **More**. The bell on Mission opens the rail's list as a sheet: the same entries and actions, with focus mode for agents' questions and **Close**; its foot links to the list of every Attention item. A link to an approval, or a notification, opens the sheet on it. The sheet also opens by itself when something waits, and once you close it, it stays closed for a while; see [the rail](/legato/using/attention/#the-rail). **More** opens the other pages, the server in use, and a few settings. While a sheet is open the tab bar still works: a tab goes to its page, and a tap on the dimmed page above the sheet closes it.
+On a phone, the bottom bar holds **Mission**, **Board**, **Agents**, **Review** and **More**. The number on **More** shows how many items wait in [Attention](/legato/using/attention/#the-rail). Tap **More › Attention** from any page to see them. The sheet opens only when you ask. The bell on Mission opens it too, and tapping an approval link or notification takes you straight to that request.
+
+Tap **Close** or the dimmed area above the sheet to return to your page. You can still use the tabs while the sheet is open. **More** also holds the other pages, the server in use and a few settings. The short messages that confirm an action in the corner of a wider screen do not show on a phone.
 
 | Page | What it is for |
 | --- | --- |
@@ -66,7 +68,7 @@ On a phone, the board shows one column at a time. Swipe sideways, or tap a colum
 
 The **Agents** page lists your running agents on the left, by state, as the TUI does. Open one to see it on the right.
 
-Each agent in the list starts with its tool's logo (Claude Code, Codex, Chimera, Antigravity; a terminal icon for a shell), so you can tell at a glance which tool it runs. Point at the logo for the tool's name. To hide the logos, turn off **Settings › Appearance › Agent tool logos**; the choice is kept in this browser.
+Each agent in the list starts with its tool's logo (Claude Code, Codex, Chimera, Antigravity, Pi; a terminal icon for a shell), so you can tell at a glance which tool it runs. Point at the logo for the tool's name. To hide the logos, turn off **Settings › Appearance › Agent tool logos**; the choice is kept in this browser.
 
 ### Agents of one task
 
@@ -117,6 +119,8 @@ Cards and tiles agree on whether a child is starting, running, successful, faile
 
 Choose **Commands and skills** in a native agent's composer, or type `/` in its message box to list its commands and skills. As you type, the best matches come first: the exact name, then names that start with what you typed, then names with a word that starts with it (`/review` finds `plugin:review`). Use `↑` and `↓` to move, and `Tab` or `Enter` to complete the highlighted one: it goes into the box and you keep typing, for example the skill's arguments. Nothing is sent until you press `Enter` again. A command that stands for a prompt puts that prompt in the box. `Esc` closes the list; type again to reopen it. The launcher also has All, Skills and Commands filters, search, full descriptions and source/plugin details. Selecting an item keeps existing draft notes and does not send. Loading and catalog failures are shown separately; Retry keeps the draft.
 
+Type `@` in the message box to mention another agent. The list shows agents from the same worktree as the open agent; in the Reeve's conversation it shows every active agent, across worktrees and repos, including agents without a repo. As you type, the list narrows by agent ID or display name. Use `↑` and `↓` to move, and `Tab` or `Enter` to insert the reference: it goes into the box as `@<agent-id>` and you keep typing, so nothing is sent until you press `Enter` again. `Esc` closes the list. Tapping a row inserts it the same way. Typing `@` inside an email address, or a path such as `@src/…`, does not open the list.
+
 When a native agent's terminal shows a numbered menu (an update notice, a trust question), the panel draws it as a card with a button for each choice.
 
 The **More actions** menu in the agent's header holds **Rename**, **Refresh from snapshot**, notifications, **Reload agent**, **Reload without sandbox** (or **Reload in sandbox**, for an agent you started outside it), **Reload with host network** (or **Reload without host network**), **Disconnect** and **Kill agent**. The sandbox entry is there only while Legato's sandbox is on. The host network entry is there only for a sandboxed agent, with Docker in the sandbox on, and never for the Reeve; see [Sandbox](/legato/security/sandbox/#the-host-network-for-one-agent). Right-click an agent in the sidebar for the same actions.
@@ -164,7 +168,7 @@ If the agent's branch carries a review briefing (HTML pages under `.review/` tha
 
 ### Images
 
-When an agent reads an image file, its row in the conversation opens to show the image. Click the image to see it full size.
+When an agent reads an image file, its row in the conversation opens to show the image. Click the image to see it full size. This includes images in a sandboxed agent's private temporary folder: Legato shows the image from that agent's own run, not a same-named file on the host.
 
 To give an agent an image, paste it into the message box, drop an image file on the box, or press **Attach image** (the picture icon under the box) and choose one. On a phone, **Attach image** opens your photos. Legato stores the image in a temporary folder and puts the file's path in your message, where the agent can read it. An image at the very start of the message comes in as `Image: <path>`, because Claude Code, in its conversation view, turns away a message from Legato that starts with `/`. A thumbnail above the box stands for each image. Legato keeps a task's newest 20 images, up to 10 MiB each, in PNG, JPEG, GIF, WebP or BMP.
 
@@ -174,7 +178,7 @@ If you copied text with the image, the text is pasted too. A task that is away o
 
 ### Context fill
 
-For a native agent, a meter in the agent list and on each ensemble tile shows how full its context window is. Legato pushes the reading as it changes. A terminal agent has no meter.
+For a native agent, a meter in the agent list and on each ensemble tile shows how full its context window is. Legato pushes the reading as it changes, and re-reads it at the end of each turn, so a reading an update event missed does not linger. While the fill is unknown — for example after a compaction that reports no size — the meter shows nothing rather than holding an older number. A terminal agent has no meter.
 
 ### Swarms
 

@@ -55,6 +55,11 @@ type ReviewPassManifest struct {
 	// Publisher is the Publisher that stood in for the preset's, and why:
 	// capture in a pure trial (LEG-1088); nil when the preset's ran.
 	Publisher *ReviewManifestReason `json:"publisher,omitempty"`
+	// Requirements are the task's requirements as the pass read them at
+	// its start, with what changed since the version compared with and
+	// why the source could not be read (LEG-1119); a later pass compares
+	// with these. Absent for a pass from before, or with no task.
+	Requirements *ReviewRequirements `json:"requirements,omitempty"`
 }
 
 // ReviewManifestModule is one module of a preset at its version.
@@ -243,13 +248,19 @@ func manifestBodyLines(module string, lines []ReviewBodyLine) []ReviewManifestBo
 }
 
 // passBodyLines are the body lines a pass's manifest holds for one pull
-// request, in order; none for a pass with no manifest.
+// request, in order, after what it says of the requirements (LEG-1119);
+// none for a pass with no manifest.
 func passBodyLines(p store.HandoffReviewPass, pr int) []string {
 	_, m := passManifestDigest(p)
 	if m == nil {
 		return nil
 	}
 	var out []string
+	if m.Requirements != nil {
+		if line := m.Requirements.Line(); line != "" {
+			out = append(out, line)
+		}
+	}
 	for _, l := range m.BodyLines {
 		if l.PR == pr {
 			out = append(out, l.Text)

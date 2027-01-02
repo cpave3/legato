@@ -112,3 +112,29 @@ func TestGetTaskReadsWhenItWasCreated(t *testing.T) {
 		t.Fatalf("task = %+v", task)
 	}
 }
+
+func TestReeveRefinementWire(t *testing.T) {
+	fake := &fakeBurnlite{token: "t1", results: map[string]func(map[string]any) *mcp.CallToolResult{
+		"get_task": func(map[string]any) *mcp.CallToolResult {
+			return structured(map[string]any{"task": map[string]any{"key": "DEM-1", "revision": 0, "milestoneId": "DEM-5"}})
+		},
+		"update_task": func(map[string]any) *mcp.CallToolResult {
+			return structured(map[string]any{"task": map[string]any{"key": "DEM-1"}})
+		},
+	}}
+	c := New(fake.server(t).URL, &tokens{current: "t1"}, nil)
+	defer c.Close()
+	task, err := c.GetTask(t.Context(), "DEM-1")
+	if err != nil || task.Revision == nil || *task.Revision != 0 || task.MilestoneID != "DEM-5" {
+		t.Fatal(task, err)
+	}
+	body := "refined"
+	err = c.UpdateTask(t.Context(), TaskEdit{Key: task.Key, Holder: "review", Revision: *task.Revision, Description: &body, AddBlockers: []string{"DEM-2"}, Milestone: "DEM-3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"taskId": "DEM-1", "holder": "review", "expected_revision": float64(0), "description": "refined", "add_blockers": []any{"DEM-2"}, "milestoneId": "DEM-3"}
+	if fake.calls[1] != "update_task" || !reflect.DeepEqual(fake.args[1], want) {
+		t.Fatal(fake.calls, fake.args)
+	}
+}

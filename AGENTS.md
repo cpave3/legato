@@ -101,6 +101,7 @@ The rest are not imported. Before changing an area, read its doc, and keep it cu
 - `docs/ai/claude-code-native.md` — Claude Code mod and bridge, permissions, scratch-instance setup
 - `docs/ai/chimera-native.md` — Chimera mod and link, state events, server secrets, fallback and host-test evidence
 - `docs/ai/codex-native.md` — Codex app-server bridge and launcher
+- `docs/ai/pi-native.md` — Pi RPC bridge, embedded extension, launch, resume, sandbox and the LEG-1131 model contract
 - `docs/ai/agent-mcp.md` — `legato mcp serve` tools, artifacts/cards, images, videos, studios, HTML sandbox
 - `docs/ai/integrations.md` — Argus: scoped tokens, owner lookup, delegations, replies, the OAuth connection, cases in Attention
 - `docs/ai/resources.md` — named file/folder resources given to agents
@@ -153,7 +154,7 @@ The documentation for people who use Legato is the Starlight site in `site/`, pu
 | `docs/ai/evals.md` | `using/evals`, `reference/cli`, `reference/api` |
 | `docs/ai/model-settings.md` | `agent-tools/model-settings` |
 | `docs/ai/sync.md`, `docs/ai/pr-tracking.md` | `integrations/jira`, `integrations/github` |
-| `docs/ai/claude-code-native.md`, `docs/ai/chimera-native.md`, `docs/ai/codex-native.md`, `docs/ai/agent-mcp.md`, `docs/ai/resources.md`, `docs/ai/skills.md`, `docs/ai/managed-hooks.md`, `docs/ai/plugins.md` | `agent-tools/*` |
+| `docs/ai/claude-code-native.md`, `docs/ai/chimera-native.md`, `docs/ai/codex-native.md`, `docs/ai/pi-native.md`, `docs/ai/agent-mcp.md`, `docs/ai/resources.md`, `docs/ai/skills.md`, `docs/ai/managed-hooks.md`, `docs/ai/plugins.md` | `agent-tools/*` |
 | `docs/ai/compaction.md` | `using/agents`, `agent-tools/*`, `reference/configuration` |
 | `docs/ai/credentials.md`, `docs/ai/sandbox.md` | `security/*`, `running/agent-server` |
 | `docs/ai/engram.md` | `agent-tools/engrams` |

@@ -288,6 +288,38 @@ func (s *Store) ImportTranscriptToolCalls(ctx context.Context, executionID strin
 	return after - before, tx.Commit()
 }
 
+// ErrAmbiguousToolCall means a call ID was recorded for more than one
+// execution of the same task and slot, so it names no one execution.
+var ErrAmbiguousToolCall = errors.New("tool call recorded for more than one execution")
+
+// GetToolCallExecution returns the execution and sandboxed flag of the
+// session a recorded tool call belongs to, for one task and slot. found
+// is false when the call was not captured (no native stream reported it,
+// or none was followed); ErrAmbiguousToolCall when one call ID names
+// more than one execution. It reads only what was captured: execution,
+// slot and sandbox flag, never the call's arguments.
+func (s *Store) GetToolCallExecution(ctx context.Context, taskID, slot, callID string) (executionID string, sandboxed bool, found bool, err error) {
+	var rows []struct {
+		ExecutionID string `db:"execution_id"`
+		Sandboxed   bool   `db:"sandboxed"`
+	}
+	err = s.db.SelectContext(ctx, &rows, `SELECT DISTINCT e.id AS execution_id, a.sandboxed
+		FROM agent_tool_calls c
+		JOIN executions e ON e.id = c.execution_id
+		JOIN agent_sessions a ON a.id = e.agent_session_id
+		WHERE c.call_id = ? AND a.task_id = ? AND a.slot = ?`, callID, taskID, slotOrMain(slot))
+	if err != nil {
+		return "", false, false, err
+	}
+	if len(rows) == 0 {
+		return "", false, false, nil
+	}
+	if len(rows) > 1 {
+		return "", false, false, ErrAmbiguousToolCall
+	}
+	return rows[0].ExecutionID, rows[0].Sandboxed, true, nil
+}
+
 // ListToolCalls returns an execution's tool calls, in the order they started.
 func (s *Store) ListToolCalls(ctx context.Context, executionID string) ([]AgentToolCall, error) {
 	var calls []AgentToolCall

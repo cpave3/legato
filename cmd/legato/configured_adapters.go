@@ -20,8 +20,10 @@ func configuredAdapters(cfg *config.Config, legatoBin string) (service.AIToolAda
 	chimera := hooks.NewChimeraAdapter(legatoBin)
 	codex := hooks.NewCodexAdapter(legatoBin)
 	antigravity := hooks.NewAntigravityAdapter(legatoBin, antigravityCommand(cfg))
+	pi := hooks.NewPiAdapter(legatoBin, piCommand(cfg))
 	claude.SetReviews(cfg.Agents.Reviews)
 	antigravity.SetReviews(cfg.Agents.Reviews)
+	pi.SetReviews(cfg.Agents.Reviews)
 	// Every Claude Code agent, whatever its account, launches the claude
 	// Legato keeps (or the operator's own, updates.claude.command).
 	claude.SetCommand(claudeLaunch(cfg))
@@ -34,9 +36,19 @@ func configuredAdapters(cfg *config.Config, legatoBin string) (service.AIToolAda
 	chimera.SetRoleOverrideSource(liveRoleOverrides(cfg, chimera.Name()))
 	codex.SetRoleOverrideSource(liveRoleOverrides(cfg, codex.Name()))
 	antigravity.SetRoleOverrideSource(liveRoleOverrides(cfg, antigravity.Name()))
+	claude.SetModelsSource(liveAdapterModels(cfg, claude.Name()))
+	chimera.SetModelsSource(liveAdapterModels(cfg, chimera.Name()))
+	codex.SetModelsSource(liveAdapterModels(cfg, codex.Name()))
+	antigravity.SetModelsSource(liveAdapterModels(cfg, antigravity.Name()))
+	pi.SetModelsSource(liveAdapterModels(cfg, pi.Name()))
+	pi.SetRoleOverrideSource(liveRoleOverrides(cfg, pi.Name()))
 	if configured, ok := cfg.Adapters[antigravity.Name()]; ok {
 		antigravity.SetLaunchArgs(configured.LaunchArgs)
 		antigravity.SetTiers(adapterTierLaunchArgs(configured))
+	}
+	if configured, ok := cfg.Adapters[pi.Name()]; ok {
+		pi.SetLaunchArgs(configured.LaunchArgs)
+		pi.SetTiers(adapterTierLaunchArgs(configured))
 	}
 	if configured, ok := cfg.Adapters[claude.Name()]; ok {
 		claude.SetLaunchArgs(configured.LaunchArgs)
@@ -62,6 +74,9 @@ func configuredAdapters(cfg *config.Config, legatoBin string) (service.AIToolAda
 	if mods.chimera != "" {
 		chimera.SetModDir(mods.chimera)
 	}
+	if mods.pi != "" {
+		pi.SetModDir(mods.pi)
+	}
 	if configured, ok := cfg.Adapters[codex.Name()]; ok {
 		codex.SetLaunchArgs(configured.LaunchArgs)
 		codex.SetTiers(adapterTierLaunchArgs(configured))
@@ -77,6 +92,7 @@ func configuredAdapters(cfg *config.Config, legatoBin string) (service.AIToolAda
 		}
 		codex.SetMCPTools(true)
 		antigravity.SetMCPTools(true)
+		pi.SetMCPTools(true)
 		chimera.SetMCPTools(true, cli.MCPToolNames())
 		// Mod-enabled Chimera receives the server's instructions itself.
 		// Keep credential/branch guidance separate so it still reaches the
@@ -84,6 +100,7 @@ func configuredAdapters(cfg *config.Config, legatoBin string) (service.AIToolAda
 		toolsPrompt := "## Legato tools\n\n" + cli.MCPGuidance + credentialPromptGuidance(cfg, hostStackSupport(), service.SessionBranches{})
 		codex.SetToolsPrompt(toolsPrompt)
 		antigravity.SetToolsPrompt(toolsPrompt)
+		pi.SetToolsPrompt(toolsPrompt)
 		chimera.SetToolsPrompt("## Legato tools\n\n" + cli.MCPGuidance)
 		chimera.SetCredentialPrompt(credentialPromptGuidance(cfg, hostStackSupport(), service.SessionBranches{}), func(base, given string, granted bool) string {
 			return credentialPromptGuidance(cfg, hostStackSupport(), service.SessionBranches{Base: base, Given: given, Granted: granted})
@@ -95,6 +112,7 @@ func configuredAdapters(cfg *config.Config, legatoBin string) (service.AIToolAda
 		}
 		codex.SetToolsPromptFor(toolsPromptFor)
 		antigravity.SetToolsPromptFor(toolsPromptFor)
+		pi.SetToolsPromptFor(toolsPromptFor)
 		if chimeraMCPConfigProbe != nil {
 			chimera.SetMCPConfigProbe(chimeraMCPConfigProbe)
 		}
@@ -107,6 +125,8 @@ func configuredAdapters(cfg *config.Config, legatoBin string) (service.AIToolAda
 		// Registered whether or not agy is installed, as the others are:
 		// `legato doctor` says when it is missing.
 		antigravity.Name(): antigravity,
+		pi.Name():          pi,
+		"quaver":           pi.Quaver(mods.quaver),
 	}
 	defaultAdapter := service.AIToolAdapter(claude)
 	if configured := adapters[cfg.DefaultAgentTool()]; configured != nil {
@@ -152,6 +172,7 @@ func credentialPromptGuidance(cfg *config.Config, stacks bool, branches service.
 type agentMods struct {
 	claudeState, claudeBridge, claudeUsage, claudeTools string
 	chimera                                             string
+	pi, quaver                                          string
 }
 
 // installAgentMods writes every agent tool's mod and hook files for this
@@ -213,6 +234,16 @@ func installAgentMods(cfg *config.Config, legatoBin string) agentMods {
 			mods.claudeTools = dir
 		}
 	}
+	if dir, err := hooks.InstallPiMod(filepath.Join(config.ResolveDataDir(cfg), "pi-mod")); err != nil {
+		log.Printf("pi extension unavailable: %v", err)
+	} else {
+		mods.pi = dir
+	}
+	if dir, err := hooks.InstallQuaverMod(filepath.Join(config.ResolveDataDir(cfg), "pi-mod")); err != nil {
+		log.Printf("Quaver extension unavailable: %v", err)
+	} else {
+		mods.quaver = dir
+	}
 	return mods
 }
 
@@ -224,7 +255,7 @@ func installAgentMods(cfg *config.Config, legatoBin string) agentMods {
 // every adapter configuredAdapters registers.
 func bareAdapters() map[string]service.AIToolAdapter {
 	adapters := map[string]service.AIToolAdapter{}
-	for _, adapter := range []service.AIToolAdapter{hooks.NewClaudeCodeAdapter("legato"), hooks.NewChimeraAdapter("legato"), hooks.NewCodexAdapter("legato"), hooks.NewAntigravityAdapter("legato", "")} {
+	for _, adapter := range []service.AIToolAdapter{hooks.NewClaudeCodeAdapter("legato"), hooks.NewChimeraAdapter("legato"), hooks.NewCodexAdapter("legato"), hooks.NewAntigravityAdapter("legato", ""), hooks.NewPiAdapter("legato", ""), hooks.NewPiAdapter("legato", "").Quaver("")} {
 		adapters[adapter.Name()] = adapter
 	}
 	return adapters
@@ -235,5 +266,20 @@ func bareAdapters() map[string]service.AIToolAdapter {
 func liveRoleOverrides(cfg *config.Config, adapterName string) hooks.RolePromptSource {
 	return func() hooks.RolePromptOverrides {
 		return buildAdapterRoleOverrides(liveConfig(cfg), adapterName)
+	}
+}
+
+// liveAdapterModels reads adapters.<name>.models from the live settings,
+// falling back to cfg, so added model choices reach the next launch.
+func liveAdapterModels(cfg *config.Config, adapterName string) func() []string {
+	return func() []string {
+		current := liveConfig(cfg)
+		if current == nil {
+			return nil
+		}
+		if configured, ok := current.Adapters[adapterName]; ok {
+			return configured.Models
+		}
+		return nil
 	}
 }

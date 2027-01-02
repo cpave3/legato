@@ -464,3 +464,25 @@ func TestAnEvalsJSONRoundTripsForATrialsSnapshot(t *testing.T) {
 		t.Fatalf("round trip = %+v", back.Scorers)
 	}
 }
+
+func TestControlledPureSession(t *testing.T) {
+	home := newEvalHome(t)
+	writeEvalFile(t, filepath.Join(home.evals, "fixtures", "small", "README.md"), "start")
+	for _, tc := range []struct {
+		session string
+		valid   bool
+	}{
+		{"context_window: 524288, checkpoints: [{compact: true, reopen: true, prompt: resume}], verify: {answer.txt: yes}", true},
+		{"context_window: 0", false}, {"checkpoints: [{compact: true}]", false}, {"verify: {../answer: x}", false},
+	} {
+		writeEvalFile(t, filepath.Join(home.evals, "prompts", "rubric.md"), "Score it.")
+		source := strings.Replace(pureEval, "tier: fast", "session: {"+tc.session+"}", 1)
+		source = strings.Replace(source, "      outputs:\n        summary: {type: string}\n", "", 1)
+		source = strings.Replace(source, "field: outputs.summary", "field: inputs.goal", 1)
+		writeEvalFile(t, filepath.Join(home.evals, "pure.eval.yaml"), source)
+		got := only(t, home.load(t))
+		if got.Valid != tc.valid {
+			t.Errorf("%s: valid %v: %v", tc.session, got.Valid, errorsOf(got))
+		}
+	}
+}
