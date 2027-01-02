@@ -47,7 +47,7 @@ func (b *Bridge) handleMessage(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-b.attached:
 		default:
-			http.Error(w, "Codex could not resume the saved conversation. Reload the agent and resend your message.", http.StatusPreconditionFailed)
+			jsonreply.Write(w, http.StatusPreconditionFailed, map[string]string{"code": "codex_resume_failed"})
 			return
 		}
 	}

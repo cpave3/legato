@@ -578,3 +578,42 @@ func TestCodexBridgeReeveResumeSteersFirstUserInputIntoSnapshotTurn(t *testing.T
 		t.Fatalf("runs = %+v, %v", runs, err)
 	}
 }
+
+func TestCodexBridgeRejectsMessagesWhenResumeFails(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		thread any
+	}{
+		{"missing", nil},
+		{"different", map[string]any{"id": "another"}},
+		{"child", map[string]any{"id": "saved", "parentThreadId": "parent"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("LEGATO_SESSION_POLICY", "resume")
+			t.Setenv("LEGATO_RESUME_SESSION_ID", "saved")
+			s := newTestStore(t)
+			seedRunningCodexAgent(t, s, "task1")
+			codex := newCodexAppServer(t)
+			codex.history = map[string]any{"saved": tc.thread}
+			_, _, stop := runningCodexBridge(t, s, cli.CodexBridgeOptions{TaskID: "task1", RuntimeDir: t.TempDir(), StartServer: codex.start})
+			adapter := service.NewChimeraInteractionAdapter(s, nil)
+			if err := adapter.QueueMessage(t.Context(), "task1", "[legato] reload"); err == nil {
+				t.Error("accepted launch message")
+			}
+			codex.terminalOpensThread(map[string]any{"id": "saved"})
+			err := adapter.SendMessage(t.Context(), "task1", "question")
+			if err == nil || !strings.Contains(err.Error(), "Reload the agent") {
+				t.Errorf("expected actionable delivery failure, got %v", err)
+			}
+			if err := stop(); err != nil {
+				t.Fatal(err)
+			}
+			assertNativeIdentity(t, s, "codex", "", "")
+			codex.mu.Lock()
+			defer codex.mu.Unlock()
+			if len(codex.turns) != 0 || codex.resumes != 1 {
+				t.Fatalf("resumes = %d, turns = %+v", codex.resumes, codex.turns)
+			}
+		})
+	}
+}

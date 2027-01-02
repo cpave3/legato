@@ -272,6 +272,16 @@ func (c *Client) postMessage(ctx context.Context, sessionID, content string, app
 	if resp.StatusCode == 409 {
 		return ErrBusy
 	}
+	if resp.StatusCode == http.StatusPreconditionFailed {
+		// Only show a known refusal. Raw provider errors may include private
+		// endpoint details and the client error reaches both logs and the UI.
+		var refusal struct {
+			Code string `json:"code"`
+		}
+		if json.NewDecoder(io.LimitReader(resp.Body, 1024)).Decode(&refusal) == nil && refusal.Code == "codex_resume_failed" {
+			return fmt.Errorf("Codex could not resume the saved conversation. Reload the agent and resend your message")
+		}
+	}
 	if resp.StatusCode >= 300 {
 		return fmt.Errorf("POST %s: %s", path, resp.Status)
 	}
