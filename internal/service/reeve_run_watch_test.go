@@ -99,3 +99,59 @@ func TestReeveWaitOnlyTellsOpenPromptOnce(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestReeveSelectiveCoalescesPromptAcrossWorkAndActivity(t *testing.T) {
+	t.Parallel()
+	f := newWatchFixture(t)
+	ctx := t.Context()
+	f.itemIs(t, f.task, WorkBuilding)
+	f.watchAll(t, f.task)
+	_, _, err := f.db.InsertApproval(ctx, store.Approval{ID: "question", TaskID: f.task, ExecutionID: "ex-" + f.task, Source: ApprovalSourceAgentQuestion, SourceKey: "ex-" + f.task + "/question", Title: "Which ticket?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.activity(t, f.task, store.ActivityWaiting)
+	f.itemIs(t, f.task, WorkNeedsDecision, func(item *WorkItem) {
+		item.Decision = &WorkDecision{Verb: "Answer", Target: "/agents?approval=question"}
+	})
+	f.watch.Check(ctx)
+	if _, err := f.db.CloseApproval(ctx, "question", store.ApprovalClose{Status: store.ApprovalWithdrawn}); err != nil {
+		t.Fatal(err)
+	}
+	f.activity(t, f.task, store.ActivityWorking)
+	f.itemIs(t, f.task, WorkBuilding)
+	if got := strings.Join(f.settle(t), ""); got != "" {
+		t.Fatal(got)
+	}
+}
+
+func TestReeveSelectiveCancellationAfterInterruption(t *testing.T) {
+	t.Parallel()
+	f := newWatchFixture(t)
+	ctx := t.Context()
+	const run = "wr-preview"
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(f.db.CreateWorkflowRun(ctx, store.WorkflowRun{ID: run, WorkflowName: "demo", Status: "running", CurrentStepID: "preview"}, []store.WorkflowStep{{RunID: run, Path: "preview", StepID: "preview", Status: "pending", DefinitionJSON: `{"on_failure":"pause"}`}}))
+	for _, event := range []string{"review_failure", "completion"} {
+		check(WatchRun(ctx, f.db, store.RunWatch{RunID: run, Event: event}))
+	}
+	check(f.db.StartWorkflowStepAttempt(ctx, store.WorkflowStepAttempt{ID: "a", RunID: run, Path: "preview", StepID: "preview", Status: "running", AttemptNumber: 1}, "{}"))
+	check(f.db.FailWorkflowStep(ctx, run, "preview", "a", "failed to preview"))
+	f.watch.Check(ctx)
+	f.watch = f.newWatcher()
+	check(f.db.ResetWorkflowStepForRetry(ctx, run, "preview"))
+	check(f.db.StartWorkflowStepAttempt(ctx, store.WorkflowStepAttempt{ID: "b", RunID: run, Path: "preview", StepID: "preview", Status: "running", AttemptNumber: 2}, "{}"))
+	check(f.db.UpdateWorkflowAttemptStatus(ctx, "b", "running", "interrupted", "restart"))
+	f.watch.Check(ctx)
+	f.watch = f.newWatcher()
+	check(f.db.CancelWorkflowRun(ctx, run, "operator cancelled"))
+	got := strings.Join(f.settle(t), "")
+	if strings.Contains(got, "review_failure") || strings.Count(got, "completion cancelled") != 1 || !strings.Contains(got, "attempt 2 b") {
+		t.Fatal(got)
+	}
+}

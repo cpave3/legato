@@ -7,6 +7,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/store"
 	"log"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -41,6 +42,10 @@ func WatchRun(ctx context.Context, db *store.Store, w store.RunWatch) error {
 	return db.AddRunWatch(ctx, w)
 }
 
+// A full path is authoritative. Without one, recognize review
+// executors and review steps by word, excluding names like preview.
+var reviewStep = regexp.MustCompile(`(?i)(^|[._/-])review(er|s)?([._/-]|$)`)
+
 func runNews(ctx context.Context, db *store.Store, w store.RunWatch, at time.Time) ([]string, string, bool, error) {
 	r, attempts, err := db.RunWatchState(ctx, w)
 	if err != nil {
@@ -72,7 +77,7 @@ func runNews(ctx context.Context, db *store.Store, w store.RunWatch, at time.Tim
 		add(r.Status, last, r.Error)
 	} else {
 		for _, a := range attempts {
-			if w.Event == "review_failure" && (a.Status != "failed" || w.Path == "" && !strings.Contains(a.ExecutorType, "review") && !strings.Contains(a.StepID, "review")) {
+			if w.Event == "review_failure" && (a.Status != "failed" || w.Path == "" && !reviewStep.MatchString(a.ExecutorType) && !reviewStep.MatchString(a.StepID)) {
 				continue
 			}
 			if !seen[a.ID] {

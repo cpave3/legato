@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
@@ -20,8 +21,9 @@ import (
 // watchWork is a watched agent's work item as last seen. Place is where it
 // was told to be: needs_you, stalled_nudge, or "" for anywhere else.
 type watchWork struct {
-	Card  string `json:"card"`
-	Place string `json:"place,omitempty"`
+	PromptID string `json:"prompt_id,omitempty"`
+	Card     string `json:"card"`
+	Place    string `json:"place,omitempty"`
 }
 
 // watchedItem is a card's work item now, nil for none.
@@ -83,6 +85,11 @@ func (w *ReeveWatcher) lookWork(ctx context.Context, taskID string, before *watc
 		return
 	}
 	seen.Work, seen.item = &watchWork{Card: card, Place: workPlace(item)}, item
+	if item != nil && item.Decision != nil {
+		if id, ok := strings.CutPrefix(item.Decision.Target, "/agents?approval="); ok {
+			seen.Work.PromptID = id
+		}
+	}
 }
 
 // workNews is the event of an item that entered or left a place the Reeve is
@@ -95,10 +102,10 @@ func workNews(before, now *watchWork, item *WorkItem, at time.Time) *WatchEvent 
 	if before.Card != now.Card {
 		from = ""
 	}
-	if from == now.Place {
+	if from == now.Place || before.PromptID != "" && now.Place == "" {
 		return nil
 	}
-	e := &WatchEvent{TaskID: now.Card, Kind: WatchWork, At: at, From: from, To: now.Place}
+	e := &WatchEvent{TaskID: now.Card, Kind: WatchWork, At: at, From: from, To: now.Place, PromptID: now.PromptID}
 	if item != nil {
 		e.Key, e.Title, e.State, e.Detail, e.Act = item.Key, item.Title, item.State, clipRunes(item.Reason, reeveWatchLastMessage), item.act()
 	}

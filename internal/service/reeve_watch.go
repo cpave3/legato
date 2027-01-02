@@ -501,6 +501,11 @@ func (w *ReeveWatcher) checkOne(ctx context.Context, taskID string, settings Ree
 		if !tells(asked, e) {
 			continue
 		}
+		// The same native request can appear as both a work decision
+		// and an agent question. Prefer the linked prompt if subscribed.
+		if e.Kind == WatchWork && e.PromptID != "" && asked[WatchWaiting] && slices.Contains(now.Prompts, e.PromptID) {
+			continue
+		}
 		if e.Kind != WatchWork {
 			e.Title = title
 		}
@@ -596,7 +601,7 @@ func (w *ReeveWatcher) news(ctx context.Context, taskID string, before watchSeen
 	if now.Told || now.State == WatchIdle && at.Sub(now.StateSince) < settle {
 		return events, false, now
 	}
-	if now.Cause == glanceItem {
+	if now.Cause == glanceItem || now.State == WatchWaiting && now.Cause == glanceAsks && len(now.Prompts) > 0 {
 		// The item it posted is told of itself.
 		now.Told = true
 		return events, false, now
@@ -714,6 +719,9 @@ func (w *ReeveWatcher) deliver(ctx context.Context, settings ReeveWatchSettings)
 		if json.Unmarshal([]byte(q.Body), &e) == nil && toldWatchKind(e.Kind) {
 			if e.PromptID != "" {
 				a, err := w.opts.Store.GetApproval(ctx, e.PromptID)
+				if errors.Is(err, store.ErrNotFound) {
+					continue
+				}
 				if err != nil {
 					return 0
 				}
