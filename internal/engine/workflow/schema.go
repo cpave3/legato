@@ -115,7 +115,10 @@ func buildSchema(version int) schemaObject {
 		loop := definitions["loop"].(schemaObject)
 		loop["allOf"] = []any{schemaObject{"oneOf": []any{
 			schemaObject{"required": []string{"over"}}, schemaObject{"required": []string{"next"}}, schemaObject{"required": []string{"repeat"}},
-		}}}
+		}}, schemaObject{
+			"if":   schemaObject{"required": []string{"concurrency"}, "properties": schemaObject{"concurrency": schemaObject{"minimum": 2}}},
+			"then": schemaObject{"required": []string{"over"}, "not": schemaObject{"required": []string{"until"}}},
+		}}
 		loop["dependencies"] = schemaObject{"next": []string{"key"}}
 	}
 

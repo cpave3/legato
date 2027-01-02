@@ -144,6 +144,28 @@
               ]
             }
           ]
+        },
+        {
+          "if": {
+            "properties": {
+              "concurrency": {
+                "minimum": 2
+              }
+            },
+            "required": [
+              "concurrency"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "until"
+              ]
+            },
+            "required": [
+              "over"
+            ]
+          }
         }
       ],
       "dependencies": {

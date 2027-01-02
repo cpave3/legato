@@ -7,6 +7,8 @@ import (
 	"maps"
 	"strconv"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
 // Loops (spec LEG-482 §1 and §9.8, Ship's repeat; LEG-490). A loop step
@@ -42,6 +44,21 @@ type Loop struct {
 	// OnFailureContinue ends the pass failed and starts the next;
 	// OnFailureFail ends the pass failed and fails the loop step.
 	OnFailure string `yaml:"on_failure,omitempty" json:"on_failure,omitempty"`
+}
+
+// UnmarshalYAML checks the scalar before yaml.v3 can truncate a float
+// or treat null as omission. Use the caller's decoder for the actual
+// fields so KnownFields and aliases still work inside loops.
+func (l *Loop) UnmarshalYAML(decode func(any) error) error {
+	var fields map[string]yaml.Node
+	if err := decode(&fields); err != nil {
+		return err
+	}
+	if value, ok := fields["concurrency"]; ok && resolveAlias(&value).ShortTag() != "!!int" {
+		return fmt.Errorf("line %d: loop concurrency must be a positive integer", value.Line)
+	}
+	type plain Loop
+	return decode((*plain)(l))
 }
 
 // LoopQuery is a next: loop's query step: an executor step with no ID.
