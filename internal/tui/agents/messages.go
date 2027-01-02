@@ -26,6 +26,12 @@ type AskReeveMsg struct {
 	State string
 }
 
+// OpenShellMsg asks for the operator's own shell in the folder of the agent
+// AgentID (an agent ID), and to attach to it.
+type OpenShellMsg struct {
+	AgentID string
+}
+
 // AttachSessionMsg requests attaching to a tmux session.
 type AttachSessionMsg struct {
 	TmuxSession string

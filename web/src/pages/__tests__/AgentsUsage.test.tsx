@@ -126,7 +126,7 @@ beforeEach(() => {
     const path = String(input)
     if (path === "/api/usage/refresh" && init?.method === "POST") { posted.push(path); return json({ status: "refreshing" }, 202) }
     if (path === "/api/usage") return json(usage)
-    if (path === "/api/agents") return json([agent])
+    if (path.replace("?shells=1", "") === "/api/agents") return json([agent])
     return json({})
   })
   localStorage.clear()
@@ -162,7 +162,7 @@ describe("on a phone", () => {
     mockFetch.mockImplementation(async (input: RequestInfo | URL) => {
       const path = String(input)
       if (path === "/api/usage") return json(usage)
-      if (path === "/api/agents") return new Promise<Response>((resolve) => { agentsArrive = resolve })
+      if (path.replace("?shells=1", "") === "/api/agents") return new Promise<Response>((resolve) => { agentsArrive = resolve })
       return json({})
     })
     open()

@@ -60,6 +60,12 @@ func (a *agentService) verifyPane(name, command string, answering bool) (err err
 		}
 		return nil
 	}
+	// The operator's own shell (LEG-1112) has no agent to protect: what
+	// reaches it is the operator's typing from the web UI, the only caller
+	// that names its session, since nothing resolves an agent to it.
+	if isOperatorShellSession(name) {
+		return nil
+	}
 	return fmt.Errorf("message not delivered: %s has no running agent", name)
 }
 

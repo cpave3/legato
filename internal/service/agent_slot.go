@@ -19,6 +19,9 @@ var slotName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
 // ValidateAgentSlot checks a slot name; "" is the main slot.
 func ValidateAgentSlot(slot string) error {
+	if slot == SlotShell {
+		return fmt.Errorf("agent slot %q: it holds the operator's own shell, never an agent", slot)
+	}
 	if slot == "" || slot == store.SlotMain || slotName.MatchString(slot) {
 		return nil
 	}

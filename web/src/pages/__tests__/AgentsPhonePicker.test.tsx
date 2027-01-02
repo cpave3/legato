@@ -83,7 +83,7 @@ function open() {
 
 beforeEach(() => {
   mockFetch.mockReset()
-  mockFetch.mockImplementation(async (input: RequestInfo | URL) => json(String(input) === "/api/agents" ? agents : {}))
+  mockFetch.mockImplementation(async (input: RequestInfo | URL) => json(String(input).replace("?shells=1", "") === "/api/agents" ? agents : {}))
   localStorage.clear()
   // A stage this browser chose before: the phone must not hide agents by it.
   localStorage.setItem(STAGE_FILTER_KEY, "finished")

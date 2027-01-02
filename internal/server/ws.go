@@ -345,6 +345,7 @@ func (s *Server) sendAgentList(client *wsClient) {
 		r.HasChimeraEndpoint = s.agents.HasChimeraEndpoint(context.Background(), a.TaskID)
 		resp[i] = r
 	}
+	resp = append(resp, s.shellResponses(context.Background())...)
 	client.send(WSMessage{Type: MsgAgentList, Agents: resp})
 }
 

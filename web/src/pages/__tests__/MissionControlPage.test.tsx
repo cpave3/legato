@@ -49,7 +49,7 @@ function open(view: WorkView | Error | "never", initialPath = "/mission") {
   servedAgents = []
   apiFetch.mockImplementation((_: string, path: string, init?: RequestInit) => {
     if (init?.method === "POST") return Promise.resolve(answer(200, {}))
-    if (path === "/api/agents") return Promise.resolve(answer(200, servedAgents))
+    if (path.replace("?shells=1", "") === "/api/agents") return Promise.resolve(answer(200, servedAgents))
     if (path === "/api/work-items") {
       if (served === "never") return new Promise(() => {})
       if (served instanceof Error) return Promise.resolve(answer(503, { error: served.message }))

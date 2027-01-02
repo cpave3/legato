@@ -823,6 +823,7 @@ func runServeCmd(args []string) int {
 	srv.SetMacroService(macrosFor(db, agentSvc))
 	srv.SetGroupDefaults(cfg.Groups.Defaults)
 	srv.SetTerminalAttacher(terminalAttacher(tmuxMgr))
+	srv.SetOperatorShells(operatorShells(db, tmuxMgr))
 	srv.SetSandboxEnabled(cfg.Agents.Sandbox.Enabled)
 	srv.SetSandboxDockerEnabled(cfg.Agents.Sandbox.Docker.Enabled)
 	srv.SetFreshClonesEnabled(cfg.RepositoryCache.Enabled)
@@ -1303,6 +1304,7 @@ func runTUI() int {
 			webSrv.SetMacroService(macrosFor(db, agentSvc))
 			webSrv.SetGroupDefaults(cfg.Groups.Defaults)
 			webSrv.SetTerminalAttacher(terminalAttacher(tmuxMgr))
+			webSrv.SetOperatorShells(operatorShells(db, tmuxMgr))
 			webSrv.SetSandboxEnabled(cfg.Agents.Sandbox.Enabled)
 			webSrv.SetSandboxDockerEnabled(cfg.Agents.Sandbox.Docker.Enabled)
 			webSrv.SetFreshClonesEnabled(cfg.RepositoryCache.Enabled)
@@ -1406,7 +1408,7 @@ func runTUI() int {
 	// Load workspaces for TUI
 	workspaces, _ := boardSvc.ListWorkspaces(context.Background())
 
-	app := tui.NewApp(tui.AppOptions{Board: boardSvc, Sync: syncSvc, Agents: agentSvc, PRs: prSvc, Reports: reportSvc, Icons: icons, Events: bus, Editor: editor, Workspaces: workspaces, Tmux: tmuxMgr, WorkDir: wd, Swarm: swarmSvc, Macros: cfg.Macros, Review: reviewSvc})
+	app := tui.NewApp(tui.AppOptions{Board: boardSvc, Sync: syncSvc, Agents: agentSvc, PRs: prSvc, Reports: reportSvc, Icons: icons, Events: bus, Editor: editor, Workspaces: workspaces, Tmux: tmuxMgr, WorkDir: wd, Swarm: swarmSvc, Macros: cfg.Macros, Review: reviewSvc, Shells: tuiOperatorShells(db, tmuxMgr)})
 	app.SetClaudeAccounts(cfg.ClaudeAccounts)
 	app.SetAgentsOff(agentsOff)
 	app.SetStarterTask(starterTask)

@@ -27,6 +27,9 @@ var routeClassTable = []routeClassEntry{
 	{"PUT", "/api/agent-groups/{name}", ClassChange, "Rename an agent group"},
 	{"DELETE", "/api/agent-groups/{name}", ClassChange, "Delete an agent group, leaving its agents ungrouped"},
 	{"GET", "/api/agents/{task_id}/terminal", ClassNever, "Type into an agent's terminal"},
+	// The operator's own shell beside an agent (LEG-1112): never the Reeve's.
+	{"POST", "/api/agents/{task_id}/shell", ClassNever, "Open the operator's own shell in an agent's folder"},
+	{"DELETE", "/api/agents/{task_id}/shell", ClassNever, "Close the operator's shell beside an agent"},
 
 	// Tasks
 	{"GET", "/api/tasks", ClassRead, "List the tasks"},

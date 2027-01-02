@@ -61,7 +61,7 @@ beforeEach(() => {
       return Promise.resolve(answer(status, body))
     }
     if (path.startsWith("/api/report/usage")) return Promise.resolve(answer(200, usage))
-    if (path === "/api/agents") return Promise.resolve(answer(200, agents))
+    if (path.replace("?shells=1", "") === "/api/agents") return Promise.resolve(answer(200, agents))
     const view = served[decodeURIComponent(path.replace("/api/work-items/", ""))]
     if (!view) return Promise.resolve(answer(404, { error: "no such work item" }))
     return Promise.resolve("error" in view ? answer(view.status, { error: view.error }) : answer(200, view))

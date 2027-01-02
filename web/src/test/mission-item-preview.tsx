@@ -31,7 +31,7 @@ window.fetch = async (input) => {
   const path = new URL(String(input), location.href).pathname
   if (path === `/api/work-items/${key}`) return as === "unknown" ? json({ error: "no such work item" }, 404) : json({ ...(items as Record<string, object>)[key], ...change[as ?? ""] })
   const agent = params.get("agent")
-  if (path === "/api/agents") return json(agent ? [{ id: 1, task_id: key, task_title: "Fixture agent", status: agent === "ended" ? "dead" : "running", activity: "working", started_at: "2026-11-30T05:00:00Z" }] : [])
+  if (path.replace("?shells=1", "") === "/api/agents") return json(agent ? [{ id: 1, task_id: key, task_title: "Fixture agent", status: agent === "ended" ? "dead" : "running", activity: "working", started_at: "2026-11-30T05:00:00Z" }] : [])
   if (path === "/api/report/usage") return json({ totals: { requests: params.has("cost") ? 9 : 0, tokens: 18_400_000, subscriptions: [{ id: "claude:work", name: "Claude · Work", requests: 9, tokens: 18_400_000, windows: [{ meter: "five_hour", label: "5-hour", percent: 42 }, { meter: "weekly", label: "weekly", percent: 6.4 }] }] }, rows: [] })
   return json({})
 }

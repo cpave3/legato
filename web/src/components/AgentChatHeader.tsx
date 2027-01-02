@@ -16,10 +16,13 @@ import type { BackgroundJob } from "../lib/agentWire"
 import type { AgentMenuEntry } from "../lib/agentMenu"
 import { totalsInWords, type ChangesTotals } from "../lib/agentChanges"
 import { SlotTabs } from "./SlotTabs"
+import { ShellButton } from "./ShellButton"
 import { DecisionLink, WorkLine } from "./WorkLine"
 import type { CardWork } from "../lib/card-work-types"
 
-export type AgentChatState = "needs-you" | "running" | "background" | "error" | "idle"
+// shell: your own shell beside the card's agents (LEG-1112), which is never
+// idle, working or waiting for you.
+export type AgentChatState = "needs-you" | "running" | "background" | "error" | "idle" | "shell"
 
 interface AgentChatHeaderProps {
   state: AgentChatState
@@ -66,6 +69,7 @@ const chips: Record<AgentChatState, { glyph: string; label: string; tone: string
   background: { glyph: "◌", label: "Background", tone: "bg-lw-live-soft text-lw-live" },
   error: { glyph: "✕", label: "Error", tone: "bg-lw-error-soft text-lw-error" },
   idle: { glyph: "○", label: "Idle", tone: "bg-lw-idle-soft text-lw-text-2" },
+  shell: { glyph: "", label: "Your shell", tone: "bg-lw-idle-soft text-lw-text-2" },
 }
 
 // What can be opened in the column beside an agent's chat.
@@ -216,7 +220,7 @@ export function AgentChatHeader({ state, time, gate, title, taskId, agentKind, e
   const fresh = phone ? panels?.artifacts.fresh ?? 0 : 0
   // On a phone the agent picker above says how long; the time is left out.
   const gateText = state === "running" && gate ? ` · ${gate}` : ""
-  const chipText = <><span aria-hidden="true">{chip.glyph} </span>{chip.label}{gateText}{time && <span className="max-sm:hidden"> {time}</span>}</>
+  const chipText = <>{chip.glyph && <span aria-hidden="true">{chip.glyph} </span>}{chip.label}{gateText}{time && <span className="max-sm:hidden"> {time}</span>}</>
   const chipClass = cn("shrink-0 rounded-sm px-2 text-xs font-medium tabular-nums", chip.tone)
   const request = state === "needs-you" && onShowRequest
     ? <button type="button" onClick={onShowRequest} aria-label="Needs you" className={cn(chipClass, "max-sm:h-11")}>{chipText}</button>
@@ -258,6 +262,7 @@ export function AgentChatHeader({ state, time, gate, title, taskId, agentKind, e
           {!phone && asking && <AskReeve brief={askReeve} />}
           {!phone && subagents && subagents.total > 0 && <SubagentSwitch {...subagents} />}
           {!phone && panels && <SidePanelSwitch {...panels} />}
+          <ShellButton agentId={taskId} />
           <AgentMoreMenu entries={entries} touch label={fresh > 0 ? `More actions, ${fresh} new artifact${fresh === 1 ? "" : "s"}` : undefined} marked={fresh > 0} />
         </div>
         {/* The other agents of its task; on a phone they are under the picker. */}

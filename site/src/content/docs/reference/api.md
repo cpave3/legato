@@ -116,6 +116,8 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `PUT` | `/api/agents/{task_id}/stage` | change | Set an agent's stage | `{"stage": "finished", "reason": "…"}` |
 | `GET` | `/api/agents/{task_id}/stage-history` | read | Read an agent's stage history |  |
 | `GET` | `/api/agents/{task_id}/terminal` | never | Type into an agent's terminal |  |
+| `POST` | `/api/agents/{task_id}/shell` | never | Open the operator's own shell in an agent's folder |  |
+| `DELETE` | `/api/agents/{task_id}/shell` | never | Close the operator's shell beside an agent |  |
 | `GET` | `/api/preparing-agents` | read | List the agents being prepared |  |
 | `DELETE` | `/api/preparing-agents/{task_id}` | change | Dismiss an agent that failed to start |  |
 | `GET` | `/api/agents/{task_id}/resources` | read | List an agent's resources |  |

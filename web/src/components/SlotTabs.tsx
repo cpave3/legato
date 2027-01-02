@@ -1,18 +1,11 @@
-import { createContext, useContext, useMemo, type ReactNode } from "react"
-import type { AgentInfo } from "../lib/agentWire"
+import { useMemo, type ReactNode } from "react"
+import { SquareTerminal } from "lucide-react"
 import { agentToolLabel } from "../lib/agentKind"
 import { taskGroupOf } from "../lib/agentTasks"
+import { isOperatorShell } from "../lib/operatorShell"
 import { cn } from "../lib/utils"
 import { AgentDot } from "./AgentDot"
-
-// The agents a page lists and how it puts one in view, for the tabs that
-// switch between the agents of one task wherever an agent's header is drawn.
-interface AgentSlotsValue {
-  agents: AgentInfo[]
-  onSelect: (taskId: string) => void
-}
-
-const AgentSlotsContext = createContext<AgentSlotsValue | null>(null)
+import { AgentSlotsContext, useAgentSlots, type AgentSlotsValue } from "../hooks/useAgentSlots"
 
 export function AgentSlotsProvider({ agents, onSelect, children }: AgentSlotsValue & { children: ReactNode }) {
   const value = useMemo(() => ({ agents, onSelect }), [agents, onSelect])
@@ -23,7 +16,7 @@ export function AgentSlotsProvider({ agents, onSelect, children }: AgentSlotsVal
 // each, and puts the chosen one in view. Nothing for a task with one agent,
 // for the Reeve, or outside an AgentSlotsProvider.
 export function SlotTabs({ taskId, phone = false, className }: { taskId: string; phone?: boolean; className?: string }) {
-  const slots = useContext(AgentSlotsContext)
+  const slots = useAgentSlots()
   const group = slots ? taskGroupOf(slots.agents, taskId) : undefined
   if (!slots || !group) return null
   return (
@@ -53,7 +46,8 @@ export function SlotTabs({ taskId, phone = false, className }: { taskId: string;
               selected ? "border-lw-accent-ring bg-lw-selected text-lw-text" : cn("text-lw-text-2 hover:bg-lw-raised hover:text-lw-text", phone ? "border-lw-line" : "border-transparent"),
             )}
           >
-            <AgentDot agent={agent} />
+            {/* The operator's shell has no state of its own: its mark, not a dot. */}
+            {isOperatorShell(agent) ? <SquareTerminal size={12} aria-hidden="true" className="text-lw-text-2" /> : <AgentDot agent={agent} />}
             <span className="font-medium">{label}</span>
             {!phone && <span className="text-[11px] text-lw-text-2">{agentToolLabel(agent.agent_kind, agent.engram)}</span>}
           </button>

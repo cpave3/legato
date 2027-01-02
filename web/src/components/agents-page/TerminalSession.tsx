@@ -5,6 +5,7 @@ import { AgentChatHeader, type SidePanelsProps } from "../AgentChatHeader"
 import { PromptBar, type PromptBarHandle } from "../PromptBar"
 import { ReeveStatus } from "../ReeveEntry"
 import { TerminalKeys } from "../TerminalKeys"
+import { isOperatorShell } from "../../lib/operatorShell"
 import { askReeveAbout, stageInfo, stateTime, terminalHeaderState } from "./agentHeader"
 import type { SelectedControls } from "./useSelectedControls"
 import type { usePanePrompt } from "./usePanePrompt"
@@ -20,6 +21,20 @@ export function TerminalHeader({ agent, baseUrl, pullRequest, panels, menu, upgr
   upgradeError: string
   workflowRun?: string
 }) {
+  // Your own shell is not an agent: no state, stage, panels or agent actions,
+  // only Close shell (ShellButton).
+  if (isOperatorShell(agent)) {
+    return (
+      <AgentChatHeader
+        state="shell"
+        title={agent.task_title || agent.task_id}
+        taskId={agent.task_id}
+        agentKind={agent.agent_kind}
+        menu={[]}
+        notes={agent.working_dir && <span className="truncate font-lw-mono" title={agent.working_dir}>{agent.working_dir}</span>}
+      />
+    )
+  }
   return (
     <AgentChatHeader
       state={terminalHeaderState(agent.activity)}
