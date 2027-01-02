@@ -65,6 +65,8 @@ var legacyFixes = []legacyFix{
 	{named("135_workflow_steps.sql"), onlyWithTables("workflow_runs", "workflow_step_runs", "workflow_step_attempts", "workflow_artifacts")},
 	{named("065_document_images.sql"), documentImagesWhereTablesExist},
 	{named("059_attention_signal_kind.sql"), onlyWithTables("attention_items")},
+	// A legacy database built in part may lack workspaces entirely.
+	{suffixed("_workspace_name_key.sql"), onlyWithTables("workspaces")},
 	{named("057_remote_description.sql"), remoteDescriptionWhereColumnsExist},
 }
 

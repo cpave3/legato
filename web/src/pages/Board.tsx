@@ -1,11 +1,13 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { useServer } from "../hooks/useServer"
 import { useBoard } from "../hooks/useBoard"
-import { fetchCard } from "../lib/board"
+import { createWorkspace, fetchCard, type CreatedWorkspace } from "../lib/board"
 import type { BoardCard, BoardColumn, BoardWorker, CardDetail, Workspace } from "../lib/board-types"
 import { BoardGrid } from "../components/board/BoardGrid"
 import { BoardHeader, MobileBoardHeader } from "../components/board/BoardHeader"
 import { BoardOverlays } from "../components/board/BoardOverlays"
+import { CreateWorkspaceModal } from "../components/board/CreateWorkspaceModal"
 import { noOverlay, type Overlay } from "../components/board/boardOverlay"
 import { CardMenus } from "../components/board/CardMenus"
 import { MobileBoardList } from "../components/board/MobileBoardList"
@@ -166,6 +168,7 @@ function SelectedCardAgent({ card, read }: { card: BoardCard; read: CardDetail |
 export function BoardPage() {
   const { baseUrl } = useServer()
   const [workspaceFilter, setWorkspaceFilter] = useState<string>("all")
+  const [creatingWorkspace, setCreatingWorkspace] = useState(false)
   const { columns: serverColumns, workspaces, workers = noWorkers, loading, error, refresh } = useBoard(workspaceFilter)
   // Away tasks leave their columns for the Away lane at the board's end,
   // which is there once a worker is paired.
@@ -256,8 +259,35 @@ export function BoardPage() {
     goTo({ col: 0, row: 0 })
   }
 
+  const queryClient = useQueryClient()
+  // A workspace just created (or an existing one chosen after a
+  // duplicate) is shown at once: switching the filter fetches its
+  // empty board and the workspaces list that holds it, so the create
+  // and move controls offer it without a reload.
+  const handleWorkspaceCreated = (workspace: CreatedWorkspace) => {
+    setCreatingWorkspace(false)
+    // The board cache is staleTime: Infinity, so every cached
+    // workspace view (All included) must be read again, or the
+    // picker and Move stay without the new workspace.
+    void queryClient.invalidateQueries({ queryKey: [baseUrl, "board"] })
+    setWorkspaceFilter(String(workspace.id))
+    goTo({ col: 0, row: 0 })
+  }
+
+  // A new card's workspace: the project the board shows, over a
+  // conflicting global default; Unassigned is an explicit null;
+  // All falls back to the configured default. A manual choice in
+  // the dialog still wins.
+  const filterWorkspaceId = /^\d+$/.test(workspaceFilter) ? Number(workspaceFilter) : null
+  const newTaskWorkspaceId =
+    workspaceFilter === "unassigned"
+      ? null
+      : filterWorkspaceId !== null && workspaces.some((workspace) => workspace.id === filterWorkspaceId)
+        ? filterWorkspaceId
+        : settings.data?.default_workspace_id ?? null
+
   const showWorkspace = workspaceFilter === "all"
-  const header = { count: shownCards.length, query, onQuery: handleQuery, workspaces, workspace: workspaceFilter, onWorkspace: handleWorkspace, onOpen: setOverlay }
+  const header = { count: shownCards.length, query, onQuery: handleQuery, workspaces, workspace: workspaceFilter, onWorkspace: handleWorkspace, onNewWorkspace: () => setCreatingWorkspace(true), onOpen: setOverlay }
 
   return (
     <div
@@ -354,6 +384,7 @@ export function BoardPage() {
           newTaskColumn: (phone && mobileColumn) || activeColumn?.name || (columnNames[0] ?? ""),
           workspaces,
           workspaceFilter,
+          defaultWorkspaceId: newTaskWorkspaceId,
           doneCount,
           refresh,
         }}
@@ -361,6 +392,13 @@ export function BoardPage() {
         detail={detail}
         follow={cursor.follow}
         onFound={handleFound}
+      />
+
+      <CreateWorkspaceModal
+        open={creatingWorkspace}
+        onClose={() => setCreatingWorkspace(false)}
+        onCreate={(input) => createWorkspace(baseUrl, input)}
+        onCreated={handleWorkspaceCreated}
       />
 
       {detail.card && (

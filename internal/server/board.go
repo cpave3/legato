@@ -246,25 +246,63 @@ func computeSwarmStats(ctx context.Context, swarm SwarmService, parentID string)
 	return stats
 }
 
-// ---------- GET /api/workspaces ----------
+// ---------- GET /api/workspaces and POST /api/workspaces ----------
 
 func (s *Server) workspacesHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
+		switch r.Method {
+		case http.MethodGet:
+			ctx := context.Background()
+			workspaces, err := s.board.ListWorkspaces(ctx)
+			if err != nil {
+				s.writeError(w, http.StatusInternalServerError, "failed to list workspaces")
+				return
+			}
+			resp := make([]WorkspaceResponse, len(workspaces))
+			for i, w := range workspaces {
+				resp[i] = WorkspaceResponse{ID: w.ID, Name: w.Name, Color: w.Color}
+			}
+			s.writeJSON(w, http.StatusOK, resp)
+		case http.MethodPost:
+			var req struct {
+				Name  string `json:"name"`
+				Color string `json:"color,omitempty"`
+			}
+			// Read the whole body and Unmarshal it: Decode alone
+			// would accept a second JSON value (or garbage) after
+			// the first and create a row from a malformed request.
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				s.writeError(w, http.StatusBadRequest, "failed to read body")
+				return
+			}
+			if err := json.Unmarshal(body, &req); err != nil {
+				s.writeError(w, http.StatusBadRequest, "invalid JSON")
+				return
+			}
+			created, alreadyExists, err := s.board.CreateWorkspace(r.Context(), service.CreateWorkspaceInput{Name: req.Name, Color: req.Color})
+			if err != nil {
+				if errors.Is(err, service.ErrInvalidWorkspace) {
+					s.writeError(w, http.StatusBadRequest, err.Error())
+					return
+				}
+				s.writeError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			resp := WorkspaceResponse{ID: created.ID, Name: created.Name, Color: created.Color}
+			if alreadyExists {
+				// The name is taken: say which workspace holds it, so
+				// the caller can select it instead of creating one.
+				s.writeJSON(w, http.StatusConflict, map[string]any{
+					"error":    "a workspace named " + strconv.Quote(created.Name) + " already exists",
+					"existing": resp,
+				})
+				return
+			}
+			s.writeJSON(w, http.StatusCreated, resp)
+		default:
 			s.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-			return
 		}
-		ctx := context.Background()
-		workspaces, err := s.board.ListWorkspaces(ctx)
-		if err != nil {
-			s.writeError(w, http.StatusInternalServerError, "failed to list workspaces")
-			return
-		}
-		resp := make([]WorkspaceResponse, len(workspaces))
-		for i, w := range workspaces {
-			resp[i] = WorkspaceResponse{ID: w.ID, Name: w.Name, Color: w.Color}
-		}
-		s.writeJSON(w, http.StatusOK, resp)
 	}
 }
 

@@ -196,9 +196,19 @@ func (s *Store) EnsureMainWorkspace(ctx context.Context, mainInstanceID, name st
 		suffix = suffix[len(suffix)-4:]
 	}
 	var made bool
+	// A workspace of the same normalized name already exists (any
+	// case variant): reuse it instead of making a duplicate.
+	if err := tx.GetContext(ctx, &id, `SELECT id FROM workspaces WHERE name_key = ?`, WorkspaceNameKey(name)); err == nil {
+		made = true
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return 0, err
+	}
 	for _, candidate := range []string{name, name + "-" + suffix, mainInstanceID} {
-		result, err := tx.ExecContext(ctx, `INSERT INTO workspaces (name, sort_order) VALUES (?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM workspaces))
-			ON CONFLICT(name) DO NOTHING`, candidate)
+		if made {
+			break
+		}
+		result, err := tx.ExecContext(ctx, `INSERT INTO workspaces (name, sort_order, name_key) VALUES (?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM workspaces), ?)
+			ON CONFLICT(name_key) DO NOTHING`, candidate, WorkspaceNameKey(candidate))
 		if err != nil {
 			return 0, err
 		}
@@ -208,7 +218,6 @@ func (s *Store) EnsureMainWorkspace(ctx context.Context, mainInstanceID, name st
 				return 0, err
 			}
 			id, made = int(last), true
-			break
 		}
 	}
 	if !made {

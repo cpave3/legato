@@ -2,12 +2,71 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/store"
 )
+
+// DefaultWorkspaceColor is the colour a workspace created without one
+// gets: the same indigo the board uses for a new workflow.
+const DefaultWorkspaceColor = "#6366f1"
+
+// ErrInvalidWorkspace marks a workspace creation refused by validation,
+// as distinct from a store failure.
+var ErrInvalidWorkspace = errors.New("invalid workspace")
+
+var workspaceColorPattern = regexp.MustCompile(`^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$`)
+
+// ValidateWorkspaceName trims a workspace name and refuses a blank one.
+// Names with spaces are kept as typed, apart from surrounding whitespace.
+func ValidateWorkspaceName(name string) (string, error) {
+	trimmed := strings.TrimSpace(name)
+	if trimmed == "" {
+		return "", fmt.Errorf("%w: workspace name must not be blank", ErrInvalidWorkspace)
+	}
+	return trimmed, nil
+}
+
+// NormalizeWorkspaceColor trims a workspace colour, applies the default
+// when none is given, and refuses anything that is not a #RGB or #RRGGBB
+// hex colour.
+func NormalizeWorkspaceColor(color string) (string, error) {
+	trimmed := strings.TrimSpace(color)
+	if trimmed == "" {
+		return DefaultWorkspaceColor, nil
+	}
+	if !workspaceColorPattern.MatchString(trimmed) {
+		return "", fmt.Errorf("%w: workspace color %q must be a hex color like #4A9EEF", ErrInvalidWorkspace, trimmed)
+	}
+	return trimmed, nil
+}
+
+// CreateWorkspaceInput is a workspace to create: a name, and an optional
+// colour (the default when empty).
+type CreateWorkspaceInput struct {
+	Name  string
+	Color string
+}
+
+// FindWorkspaceByName finds a workspace by name, by normalized name
+// (trimmed, case-folded, final sigma folded): a name seeded from
+// config and a board-only name count alike, sigma variants too.
+func FindWorkspaceByName(workspaces []Workspace, name string) (Workspace, bool) {
+	want := store.WorkspaceNameKey(name)
+	if want == "" {
+		return Workspace{}, false
+	}
+	for _, workspace := range workspaces {
+		if store.WorkspaceNameKey(workspace.Name) == want {
+			return workspace, true
+		}
+	}
+	return Workspace{}, false
+}
 
 // WorkspaceDefaults contains resolved workspace IDs for user task creation and provider imports.
 type WorkspaceDefaults struct {

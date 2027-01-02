@@ -60,6 +60,7 @@ var routeClassTable = []routeClassEntry{
 	{"POST", "/api/board/sync", ClassChange, "Sync the board with its ticket providers"},
 	{"POST", "/api/board/archive-done", ClassRisky, "Archive every done task"},
 	{"GET", "/api/workspaces", ClassRead, "List the workspaces"},
+	{"POST", "/api/workspaces", ClassChange, "Create a workspace"},
 
 	// Settings, updates and restart
 	{"GET", "/api/settings", ClassRead, "Read the settings"},

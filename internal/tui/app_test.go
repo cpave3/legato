@@ -155,6 +155,11 @@ func (f *fakeBoardService) UpdateTaskWorkspace(_ context.Context, taskID string,
 func (f *fakeBoardService) ListWorkspaces(_ context.Context) ([]service.Workspace, error) {
 	return nil, nil
 }
+// CreateWorkspace is not exercised by these tests; the stub only
+// satisfies service.BoardService.
+func (f *fakeBoardService) CreateWorkspace(_ context.Context, _ service.CreateWorkspaceInput) (service.Workspace, bool, error) {
+	return service.Workspace{}, false, nil
+}
 func (f *fakeBoardService) ArchiveDoneCards(_ context.Context) (int, error) { return 0, nil }
 func (f *fakeBoardService) ArchiveTask(_ context.Context, _ string) error   { return nil }
 func (f *fakeBoardService) ListArchivedTasks(_ context.Context) ([]service.Card, error) {

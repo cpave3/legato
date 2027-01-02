@@ -294,6 +294,34 @@ describe("Keys in a task's details", () => {
   })
 })
 
+describe("A new card's workspace default", () => {
+  const workspaceValue = () => (screen.getByRole("combobox", { name: "Workspace" }) as HTMLSelectElement).value
+
+  it("defaults to the configured default in All", () => {
+    settings.data.default_workspace_id = 1
+    renderBoard()
+    press("n")
+    expect(workspaceValue()).toBe("1")
+  })
+
+  it("defaults to the selected project over a conflicting global default", () => {
+    settings.data.default_workspace_id = 99
+    renderBoard()
+    press("w") // unassigned
+    press("w") // workspace 1
+    press("n")
+    expect(workspaceValue()).toBe("1")
+  })
+
+  it("uses an explicit null for Unassigned", () => {
+    settings.data.default_workspace_id = 1
+    renderBoard()
+    press("w") // unassigned
+    press("n")
+    expect(workspaceValue()).toBe("")
+  })
+})
+
 describe("Buttons in a task's details", () => {
   it("copies the description and the whole task, saying so", async () => {
     await openDetails()

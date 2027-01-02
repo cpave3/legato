@@ -313,6 +313,9 @@ type Workspace struct {
 	Name      string  `db:"name"`
 	Color     *string `db:"color"`
 	SortOrder int     `db:"sort_order"`
+	// NameKey is the normalized name (WorkspaceNameKey): the unique,
+	// case-insensitive identity of the workspace.
+	NameKey string `db:"name_key"`
 }
 
 type ColumnMapping struct {

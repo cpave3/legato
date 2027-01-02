@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log"
@@ -864,15 +865,81 @@ func (s *Store) CreateEphemeralTask(ctx context.Context, title string) (string, 
 
 // Workspace CRUD
 
+// ErrWorkspaceExists is returned by CreateWorkspace when a workspace
+// with the same normalized name already exists.
+var ErrWorkspaceExists = errors.New("workspace already exists")
+
+// WorkspaceNameKey is a workspace name's unique, case-insensitive
+// identity: trimmed, case-folded, with the final sigma (ς) folded to
+// the medial sigma (σ), so "Σigma", "σigma" and "ςigma" are one
+// workspace. It is stored in workspaces.name_key and enforced by its
+// unique index, so uniqueness holds atomically across writers.
+func WorkspaceNameKey(name string) string {
+	return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(name)), "ς", "σ")
+}
+
+// CreateWorkspace inserts a workspace, or returns ErrWorkspaceExists
+// when one with the same normalized name already exists.
 func (s *Store) CreateWorkspace(ctx context.Context, w Workspace) (int, error) {
-	result, err := s.db.NamedExecContext(ctx, `
-		INSERT INTO workspaces (name, color, sort_order)
-		VALUES (:name, :color, :sort_order)`, w)
+	id, existed, err := s.CreateWorkspaceIfAbsent(ctx, w)
 	if err != nil {
 		return 0, err
 	}
+	if existed {
+		return 0, ErrWorkspaceExists
+	}
+	return id, nil
+}
+
+// CreateWorkspaceIfAbsent inserts w, or reports the existing
+// workspace's ID when a workspace with the same normalized name
+// already exists (existed true, nothing inserted). The lookup and
+// insert run in one immediate transaction, and the unique index on
+// name_key backs it, so concurrent writers cannot both create a
+// case variant.
+func (s *Store) CreateWorkspaceIfAbsent(ctx context.Context, w Workspace) (int, bool, error) {
+	w.Name = strings.TrimSpace(w.Name)
+	if w.Name == "" {
+		return 0, false, fmt.Errorf("workspace name must not be blank")
+	}
+	w.NameKey = WorkspaceNameKey(w.Name)
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return 0, false, err
+	}
+	defer tx.Rollback()
+	var existingID int
+	if err := tx.GetContext(ctx, &existingID, "SELECT id FROM workspaces WHERE name_key = ?", w.NameKey); err == nil {
+		if err := tx.Commit(); err != nil {
+			return 0, false, err
+		}
+		return existingID, true, nil
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return 0, false, err
+	}
+	result, err := tx.ExecContext(ctx, `INSERT INTO workspaces (name, color, sort_order, name_key) VALUES (?, ?, ?, ?)`, w.Name, w.Color, w.SortOrder, w.NameKey)
+	if err != nil {
+		// The unique index decided a race: report the winner, if any.
+		_ = tx.Rollback()
+		if id, readErr := s.workspaceIDByKey(ctx, w.NameKey); readErr == nil {
+			return id, true, nil
+		}
+		return 0, false, err
+	}
 	id, err := result.LastInsertId()
-	return int(id), err
+	if err != nil {
+		return 0, false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, false, err
+	}
+	return int(id), false, nil
+}
+
+func (s *Store) workspaceIDByKey(ctx context.Context, nameKey string) (int, error) {
+	var id int
+	err := s.db.GetContext(ctx, &id, "SELECT id FROM workspaces WHERE name_key = ?", nameKey)
+	return id, err
 }
 
 func (s *Store) GetWorkspace(ctx context.Context, id int) (*Workspace, error) {
@@ -891,21 +958,71 @@ func (s *Store) ListWorkspaces(ctx context.Context) ([]Workspace, error) {
 	return workspaces, err
 }
 
-// EnsureWorkspace inserts a workspace if it doesn't exist by name, or updates color/sort_order if it does.
+// EnsureWorkspace inserts a workspace if no workspace has its
+// normalized name, or updates the existing one's sort order (and its
+// colour, when the caller gives one) when one does. The existing
+// row's ID and canonical name are preserved, so tasks assigned to it
+// stay assigned, whether the existing row came from the board, from
+// Settings, or from a pinned config entry. A caller that omits the
+// colour — a Settings entry with no swatch chosen, an incidental
+// reseed of the same config — never clears a colour already on the
+// row; only an explicit colour reaches the row.
+// updateExistingWorkspace applies a seed to a workspace that already
+// exists: its sort order follows the config, and its colour only
+// when the seed names one.
+func updateExistingWorkspace(ctx context.Context, tx *sqlx.Tx, id int, w Workspace) error {
+	if w.Color != nil {
+		_, err := tx.ExecContext(ctx, "UPDATE workspaces SET color = ?, sort_order = ? WHERE id = ?", w.Color, w.SortOrder, id)
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE workspaces SET sort_order = ? WHERE id = ?", w.SortOrder, id)
+	return err
+}
+
 func (s *Store) EnsureWorkspace(ctx context.Context, w Workspace) (int, error) {
-	_, err := s.db.NamedExecContext(ctx, `
-		INSERT INTO workspaces (name, color, sort_order)
-		VALUES (:name, :color, :sort_order)
-		ON CONFLICT(name) DO UPDATE SET
-			color = :color, sort_order = :sort_order`, w)
+	w.Name = strings.TrimSpace(w.Name)
+	if w.Name == "" {
+		return 0, fmt.Errorf("workspace name must not be blank")
+	}
+	w.NameKey = WorkspaceNameKey(w.Name)
+	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
-	var id int
-	if err := s.db.GetContext(ctx, &id, `SELECT id FROM workspaces WHERE name = ?`, w.Name); err != nil {
+	defer tx.Rollback()
+	var existingID int
+	if err := tx.GetContext(ctx, &existingID, "SELECT id FROM workspaces WHERE name_key = ?", w.NameKey); err == nil {
+		if err := updateExistingWorkspace(ctx, tx, existingID, w); err != nil {
+			return 0, err
+		}
+		if err := tx.Commit(); err != nil {
+			return 0, err
+		}
+		return existingID, nil
+	} else if !errors.Is(err, sql.ErrNoRows) {
 		return 0, err
 	}
-	return id, nil
+	result, err := tx.ExecContext(ctx, `INSERT INTO workspaces (name, color, sort_order, name_key) VALUES (?, ?, ?, ?)`, w.Name, w.Color, w.SortOrder, w.NameKey)
+	if err != nil {
+		// The unique index decided a race: apply the update to the
+		// winner instead of failing the seed.
+		_ = tx.Rollback()
+		if id, readErr := s.workspaceIDByKey(ctx, w.NameKey); readErr == nil {
+			if _, updErr := s.db.ExecContext(ctx, "UPDATE workspaces SET sort_order = ? WHERE id = ?", w.SortOrder, id); updErr != nil {
+				return 0, updErr
+			}
+			return id, nil
+		}
+		return 0, err
+	}
+	id, err := result.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return int(id), nil
 }
 
 // Column Mapping CRUD

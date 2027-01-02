@@ -40,6 +40,9 @@ interface BoardOverlaysProps {
     newTaskColumn: string
     workspaces: Workspace[]
     workspaceFilter: string
+    // A new card's workspace: the selected project, null for
+    // Unassigned, or the configured default when All is shown.
+    defaultWorkspaceId: number | null
     doneCount: number
     refresh: () => Promise<void>
   }
@@ -71,7 +74,7 @@ export function BoardOverlays(props: BoardOverlaysProps) {
         workspaces={workspaces}
         baseUrl={baseUrl}
         voiceEnabled={voiceEnabled}
-        defaultWorkspaceId={settings.data?.default_workspace_id ?? null}
+        defaultWorkspaceId={board.defaultWorkspaceId}
         onClose={close}
         onSubmit={changes.create}
         loading={changes.pending === "create"}
