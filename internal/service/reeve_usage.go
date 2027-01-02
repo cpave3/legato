@@ -29,7 +29,7 @@ type supervisionUsage struct {
 	From          time.Time        `json:"from"`
 	To            time.Time        `json:"to"`
 	Total         *UsageTotals     `json:"attributable"`
-	LocalTokens   int64            `json:"known_local_tokens"`
+	LocalTokens   *int64           `json:"known_local_tokens"`
 	ActualUSD     *float64         `json:"actual_spend_usd"`
 	MissingPrices int              `json:"unpriced_requests"`
 	Ambiguous     int              `json:"ambiguous_requests_excluded"`
@@ -164,7 +164,7 @@ func (r *TokenUsageReports) Supervision(ctx context.Context, q ReeveUsageQuery) 
 		return nil, err
 	}
 	index := indexUsagePRs(prs)
-	out := &supervisionUsage{From: from, To: to, Coverage: "Recorded requests only. Actual spend is unavailable. API equivalent uses list prices and is absent for incomplete pricing. Null timing means no matching trace on this page. Timing covers whole attempts and must not be summed across models. Only explicitly local providers count as local."}
+	out := &supervisionUsage{From: from, To: to, Coverage: "Recorded requests only. Actual spend is unavailable. API equivalent uses list prices and is absent for incomplete pricing. Null timing means no matching trace on this page. Timing covers whole attempts and must not be summed across models. Only explicitly local providers count as local. Null local tokens means none identified."}
 	type group struct {
 		id              int64
 		model, provider string
@@ -209,7 +209,10 @@ func (r *TokenUsageReports) Supervision(ctx context.Context, q ReeveUsageQuery) 
 	keys := make([]group, 0, len(groups))
 	for k, row := range groups {
 		if slices.Contains([]string{"local", "ollama", "llamacpp", "llama.cpp", "lmstudio"}, row.Provider) {
-			out.LocalTokens += row.Tokens
+			if out.LocalTokens == nil {
+				out.LocalTokens = new(int64)
+			}
+			*out.LocalTokens += row.Tokens
 		}
 		keys = append(keys, k)
 	}
