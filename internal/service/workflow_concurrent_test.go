@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -397,5 +398,56 @@ func TestConcurrentOverTwoHosts(t *testing.T) {
 	}
 	if len(agents.spawns) != 4 || agents.spawns[3].opts.ExtraEnv["LEGATO_WORKFLOW_STEP_ID"] != "round/0/author" {
 		t.Fatal("expected one author")
+	}
+}
+
+// A different host can receive a completion while cancellation is still
+// talking to the first agent. No slot may survive the cancelled run.
+type completingOnCancel struct {
+	*WorkflowAgentRunner
+	complete func()
+}
+
+func (r *completingOnCancel) KillAgent(ctx context.Context, id string) error {
+	if r.complete != nil {
+		complete := r.complete
+		r.complete = nil
+		complete()
+	}
+	return r.WorkflowAgentRunner.KillAgent(ctx, id)
+}
+
+func TestConcurrentOverCancelRacingRefill(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	f := newLaunchStepFixture(t)
+	runner := &completingOnCancel{WorkflowAgentRunner: f.runner}
+	executor := NewAgentRunExecutor(runner)
+	executor.SetScratchRoot(t.TempDir())
+	svc := NewWorkflowService(f.store, []WorkflowExecutor{executor})
+	view, err := svc.Start(ctx, loopDefinition(t, strings.ReplaceAll(scratchRounds, "agent: pi, ", "")), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner.complete = func() {
+		for _, a := range view.Attempts {
+			if a.Path == "round/0/reviews/1/ask" {
+				_, err := svc.Complete(ctx, a.RunID, a.Path, a.ID, map[string]string{"questions": "[]"}, nil)
+				if err != nil && !errors.Is(err, store.ErrWorkflowStateConflict) {
+					t.Error(err)
+				}
+			}
+		}
+	}
+	ended, err := svc.Cancel(ctx, view.Run.ID, "cancelled")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range ended.Attempts {
+		if a.ExecutorType == "agent.run" {
+			if _, err := f.store.GetAgentSessionInSlot(ctx, a.TaskID, a.ID); !errors.Is(err, store.ErrNotFound) {
+				t.Fatalf("orphan %s: %v", a.Path, err)
+			}
+		}
 	}
 }
