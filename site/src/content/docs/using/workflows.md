@@ -1432,6 +1432,35 @@ The rest of `loop:`:
 - `until:` is a condition checked after each pass; when it is true the loop ends. It reads `loop.last`, the result of the pass that just ended.
 - `on_failure:` is what a pass does when one of its steps fails (a step with its own `on_failure: continue` goes on in its pass instead). `pause`, the default, holds the run at that step with **Retry**, **Skip** and **Stop**, so you can retry it and the pass goes on. `continue` ends the pass as failed and starts the next. `fail` ends the pass and fails the loop step, whose own `on_failure` then applies; **Retry** on the loop goes on with the next pass.
 
+For independent items in a version 2 `over` loop, set `concurrency` to the number of passes that may run at once. Omit it or use 1 for serial passes. Each pass runs its steps in order. As soon as a pass finishes, another can start. The next step after the loop receives all results in input order. The total number of passes still respects `max`.
+
+For example, give two reviewers at a time their own scratch folders. The author sees all three answers together.
+
+```yaml
+schema_version: 2
+name: independent-reviews
+title: Independent reviews
+steps:
+  - id: reviews
+    loop: {over: [red, blue, green], concurrency: 2}
+    steps:
+      - id: ask
+        type: agent.run
+        with: {agent: pi, scratch: true, prompt: "Suggest one shade of ${{ loop.item }}. Return it as shade."}
+        outputs: {shade: {type: string}}
+    outputs:
+      shade: {type: string, value: "${{ steps.ask.outputs.shade }}"}
+  - id: author
+    type: agent.run
+    with: {agent: codex, scratch: true, prompt: "Describe this palette. ${{ steps.reviews.outputs.results }}"}
+```
+
+Use automatic steps inside the concurrent loop. Each `agent.run` needs literal `scratch: true` and gets its own agent slot. Leave out task targets, slots, reuse, keep, engrams and checkout settings. You can also use `task.context`, `task.working_dir.resolve`, `tasks.list`, `tickets.list`, `knowledge.read`, `knowledge.search`, `plan.read`, `chat.thread.read` and `github.pr.wait`. Keep other step types and nested loops outside the concurrent body.
+
+Concurrent passes cannot use `until`, `loop.previous` or `loop.results`. Keep `next` and `repeat` loops serial. A serial loop can contain a concurrent loop.
+
+A pause prevents new steps from starting. Other active steps can finish. Retry or skip each paused step to resume. With `on_failure: fail`, Legato waits for active steps to finish before failing the loop. Retrying the loop keeps their work and continues from the remaining steps.
+
 Inside a pass:
 
 - `steps.<id>` reads the nearest step of that ID: one earlier in the pass, else one before the loop, such as `${{ steps.open.outputs.loop_id }}`. So does `agent: {from: <id>}`. A pass's step may have the ID of a step outside the loop; the pass's own is the one it reads. A step after the loop cannot read the steps of its passes: read the loop's outputs.

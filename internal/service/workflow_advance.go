@@ -96,6 +96,16 @@ func (s *WorkflowService) processAdvance(ctx context.Context, advance store.Work
 			}
 		}
 	}
+	// Concurrent passes use advance_due as a barrier until the agent
+	// has finished. The running loop is itself a durable wake-up if the
+	// host exits between clearing the barrier and scheduling the next step.
+	if advance.Concurrent {
+		if err := s.store.FinishWorkflowAdvance(ctx, advance.Step.RunID, advance.Step.Path); err != nil {
+			return err
+		}
+		_, err := s.startNextStep(ctx, advance.Step)
+		return err
+	}
 	next, err := s.startNextStep(ctx, advance.Step)
 	if finishErr := s.store.FinishWorkflowAdvance(ctx, advance.Step.RunID, advance.Step.Path); finishErr != nil {
 		return errors.Join(err, finishErr)
