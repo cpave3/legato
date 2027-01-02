@@ -4,6 +4,8 @@ import { ContextGauge, ContextNotice, DictateButton, DictationBar, QueuedList, S
 import { ComposerModelMenu } from "./ComposerModelMenu"
 import { NativeModelSettingsForm } from "./NativeModelSettings"
 import { NativeSlashMenu } from "./NativeSlashMenu"
+import { NativeMentionMenu } from "./NativeMentionMenu"
+import type { MentionMenu } from "./useMentionMenu"
 import { PastedImageStrip } from "./PastedImageStrip"
 import { AttachImageButton } from "./AttachImageButton"
 import { ResourcesButton } from "./ResourcesButton"
@@ -57,6 +59,7 @@ export interface NativeComposerProps {
   pasted: PastedImages
   voice: VoiceRecorder
   slash: SlashMenu
+  mention: MentionMenu
   catalog: { loading: boolean; errors: string[]; empty: boolean; onRetry: () => void }
   onKeyDown: (e: React.KeyboardEvent) => void
   onSend: () => void
@@ -77,7 +80,7 @@ function composerBorder(isDictating: boolean, dragging: boolean): string {
 // the agent works (model, effort, mode, resources, macros) beside how full
 // its context is and the buttons that send and interrupt.
 export function NativeComposer(props: NativeComposerProps) {
-  const { enabled, pasted, voice, slash } = props
+  const { enabled, pasted, voice, slash, mention } = props
   return (
       <div className="px-3 pb-3 md:px-6 md:pb-[18px]">
         {/* An image dropped anywhere on the composer joins the message. */}
@@ -102,6 +105,22 @@ export function NativeComposer(props: NativeComposerProps) {
               active={slash.index}
               onHover={slash.setIndex}
               onPick={slash.select}
+            />
+          )}
+          {mention.open && (
+            <NativeMentionMenu
+              anchorRef={props.textareaRef}
+              onClose={mention.dismiss}
+              loading={mention.loading}
+              error={mention.error}
+              onRetry={mention.retry}
+              listId={mention.listId}
+              optionId={mention.optionId}
+              matches={mention.matches}
+              eligibleCount={mention.eligibleCount}
+              active={mention.index}
+              onHover={mention.setIndex}
+              onPick={mention.select}
             />
           )}
           {enabled && <button type="button" className="self-start min-h-11 px-3.5 text-sm text-lw-text-2 hover:text-lw-text focus-visible:outline-2 focus-visible:outline-lw-accent" aria-expanded={slash.open} aria-controls={slash.open ? slash.listId : undefined}
@@ -143,7 +162,7 @@ function messagePlaceholder(busy: boolean, queued: number, agentId: string): str
   return queued > 0 ? "Queue another" : "Queue a message. Sent after the current step."
 }
 
-function MessageBox({ agentId, busy, queuedEntries, draft, setDraft, textareaRef, isBang, pasted, slash, onKeyDown }: NativeComposerProps) {
+function MessageBox({ agentId, busy, queuedEntries, draft, setDraft, textareaRef, isBang, pasted, slash, mention, onKeyDown }: NativeComposerProps) {
   return (
             <div data-testid="agent-composer" className="relative">
               {isBang && (
@@ -156,12 +175,15 @@ function MessageBox({ agentId, busy, queuedEntries, draft, setDraft, textareaRef
                 ref={textareaRef}
                 aria-label="Message"
                 value={draft}
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={(e) => { setDraft(e.target.value); mention.noteCaret(e.target.selectionStart) }}
                 onKeyDown={onKeyDown}
+                onKeyUp={(e) => mention.noteCaret(e.currentTarget.selectionStart)}
+                onClick={(e) => mention.noteCaret(e.currentTarget.selectionStart)}
+                onSelect={(e) => mention.noteCaret(e.currentTarget.selectionStart)}
                 onPaste={pasted.onPaste}
                 aria-autocomplete="list"
-                aria-controls={slash.open ? slash.listId : undefined}
-                aria-activedescendant={slash.open && slash.matches.length > 0 ? slash.optionId(slash.index) : undefined}
+                aria-controls={slash.open ? slash.listId : mention.open ? mention.listId : undefined}
+                aria-activedescendant={slash.open && slash.matches.length > 0 ? slash.optionId(slash.index) : mention.open && mention.matches.length > 0 ? mention.optionId(mention.index) : undefined}
                 placeholder={messagePlaceholder(busy, queuedEntries.length, agentId)}
                 rows={2}
                 className={`block min-h-14 w-full resize-none border-0 bg-transparent px-3.5 pb-1 pt-3 text-sm text-lw-text placeholder:text-lw-faint focus:outline-none disabled:opacity-50 max-sm:text-base ${isBang ? "pt-8 shadow-[inset_0_0_0_1px] shadow-lw-needs/60" : ""}`}
