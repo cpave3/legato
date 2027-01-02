@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -14,14 +15,82 @@ import (
 type chimeraStreamAgents struct {
 	mu      sync.Mutex
 	session store.AgentSession
+	err     error
+	reads   int
 }
 
 func (a *chimeraStreamAgents) HasChimeraEndpoint(context.Context, string) bool { return true }
 func (a *chimeraStreamAgents) GetAgentSession(context.Context, string) (*store.AgentSession, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.reads++
+	if a.err != nil {
+		return nil, a.err
+	}
 	session := a.session
 	return &session, nil
+}
+
+func TestChimeraStreamStopsRefreshingEndedSession(t *testing.T) {
+	t.Parallel()
+	for _, open := range []bool{false, true} {
+		t.Run(fmt.Sprintf("panel_open=%t", open), func(t *testing.T) {
+			manager, emit := newTestChimeraStreamManager(t)
+			agents := manager.agents.(*chimeraStreamAgents)
+			client := newRecordingWSClient()
+			manager.subscribe(client.wsClient, "task", "")
+			defer manager.unsubscribeAll(client.wsClient)
+			emit(chimera.EventEnvelope{EventID: "old"})
+			old := manager.streams["task"]
+			defer old.cancel()
+			if !open {
+				manager.unsubscribe(client.wsClient, "task")
+			}
+			server := &Server{chimeraStreams: manager, hub: newHub()}
+			agents.mu.Lock()
+			agents.err = fmt.Errorf("database busy")
+			agents.mu.Unlock()
+			server.NotifyAgentsChanged()
+			if old.ctx.Err() != nil {
+				t.Fatal("transient lookup failure stopped the stream")
+			}
+			agents.mu.Lock()
+			agents.err = fmt.Errorf("lookup: %w", store.ErrNotFound)
+			before := agents.reads
+			agents.mu.Unlock()
+			for range 5 {
+				server.NotifyAgentsChanged()
+			}
+			agents.mu.Lock()
+			reads := agents.reads - before
+			agents.mu.Unlock()
+			if reads != 1 || old.ctx.Err() == nil {
+				t.Fatalf("ended session: %d reads, old upstream error %v", reads, old.ctx.Err())
+			}
+			if !open && manager.streams["task"] != nil {
+				t.Fatal("idle stream kept after the execution ended")
+			}
+			if open {
+				agents.mu.Lock()
+				agents.err = nil
+				agents.session.ExecutionID = "new"
+				agents.mu.Unlock()
+				manager.refreshBindings(true)
+				manager.mu.Lock()
+				current := manager.streams["task"]
+				manager.mu.Unlock()
+				if current == nil || current.executionID != "new" {
+					t.Fatal("open panel did not follow the next execution")
+				}
+				defer current.cancel()
+				manager.publish(current, chimera.EventEnvelope{EventID: "old"})
+				got := client.messages(4)
+				if len(got) != 4 || got[1].Type != MsgChimeraSyncRequired || got[2].Type != MsgChimeraSyncRequired || eventID(t, got[3]) != "old" {
+					t.Fatalf("replacement replayed the old cursor: %+v", got)
+				}
+			}
+		})
+	}
 }
 
 func TestChimeraStreamFollowsReplacementExecution(t *testing.T) {

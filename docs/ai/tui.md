@@ -1,5 +1,7 @@
 # TUI
 
+`cmd/legato/tui_panic.go` wraps the root model, its commands and batches. It logs a panic with the original stack to `legato.log` and re-panics so Bubble Tea restores the terminal. Go's runtime crash output only sees unhandled panics.
+
 How the terminal UI looks and how its screens are drawn. Keys are in the hotkey registry (`internal/tui/hotkey/defaults.go`); behaviour that is not about looks is in [development notes](dev-notes.md).
 
 ## Theme

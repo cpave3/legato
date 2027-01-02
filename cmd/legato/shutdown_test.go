@@ -1,14 +1,108 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log"
 	"os"
+	"os/exec"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
+
+type panickingModel struct{}
+
+func (panickingModel) Init() tea.Cmd { return func() tea.Msg { return "start" } }
+func (panickingModel) View() string  { return "" }
+func (panickingModel) Update(tea.Msg) (tea.Model, tea.Cmd) {
+	panic("update failed")
+}
+
+func TestRunProgramKeepsTheTraceBubbleTeaRecovers(t *testing.T) {
+	// Sequential because we capture the process logger.
+	var buf bytes.Buffer
+	defer log.SetOutput(log.Writer())
+	log.SetOutput(&buf)
+	p := tea.NewProgram(tracedModel{panickingModel{}}, tea.WithInput(nil), tea.WithOutput(io.Discard), tea.WithoutSignalHandler())
+	err := runProgram(p, nil)
+	if !errors.Is(err, tea.ErrProgramPanic) || !strings.Contains(buf.String(), "update failed") || !strings.Contains(buf.String(), "shutdown_test.go:") {
+		t.Fatalf("caught panic: %v, log %q", err, buf.String())
+	}
+}
+
+func TestHostExitOnSignal(t *testing.T) {
+	if os.Getenv("LEGATO_TEST_SIGNAL") != "" {
+		signals := hostSignals()
+		sig := syscall.SIGTERM
+		if os.Getenv("LEGATO_TEST_SIGNAL") == "SIGHUP" {
+			sig = syscall.SIGHUP
+		}
+		stopped := make(chan struct{})
+		err := runHTTPServer(signals, func() error {
+			if err := syscall.Kill(os.Getpid(), sig); err != nil {
+				return err
+			}
+			<-stopped
+			return nil
+		}, func(context.Context) error {
+			close(stopped)
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	t.Parallel()
+	for _, sig := range []string{"SIGHUP", "SIGTERM"} {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestHostExitOnSignal$", "-test.timeout=10s", "-test.v")
+		cmd.Env = append(os.Environ(), "LEGATO_TEST_SIGNAL="+sig)
+		out, err := cmd.CombinedOutput()
+		if err != nil || strings.Count(string(out), "serve stopping") != 1 || !strings.Contains(string(out), sig) {
+			t.Errorf("%s child: %v, output %s", sig, err, out)
+		}
+	}
+}
+
+func TestRunProgramRecordsWhyTheTUIStopped(t *testing.T) {
+	// Sequential because we capture the process logger.
+	defer log.SetOutput(log.Writer())
+	for _, tc := range []struct {
+		signal os.Signal
+		cause  error
+		want   string
+	}{
+		{nil, nil, "quit"},
+		{nil, syscall.EIO, syscall.EIO.Error()},
+		{nil, tea.ErrProgramPanic, tea.ErrProgramPanic.Error()},
+		{syscall.SIGHUP, nil, "SIGHUP"},
+		{syscall.SIGTERM, nil, "SIGTERM"},
+	} {
+		var buf bytes.Buffer
+		log.SetOutput(&buf)
+		p := &blockingProgram{quit: make(chan struct{})}
+		signals := make(chan os.Signal, 1)
+		if tc.signal != nil {
+			signals <- tc.signal
+		} else {
+			if tc.cause != nil {
+				p.runError = fmt.Errorf("%w: %w", tea.ErrProgramKilled, tc.cause)
+			}
+			p.stop()
+		}
+		err := runProgram(p, signals)
+		if !errors.Is(err, tc.cause) || strings.Count(buf.String(), "TUI stopping") != 1 || !strings.Contains(buf.String(), tc.want) {
+			t.Errorf("want %q, got error %v and log %q", tc.want, err, buf.String())
+		}
+	}
+}
 
 type blockingProgram struct {
 	quit       chan struct{}

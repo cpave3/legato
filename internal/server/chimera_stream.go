@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"sync"
 	"time"
@@ -93,7 +94,7 @@ func (m *chimeraStreamManager) subscribe(client *wsClient, taskID, cursor string
 		m.streams[taskID] = stream
 		created = true
 	}
-	if stream.endpoint == "" || stream.sessionID == "" {
+	if stream == nil || stream.ctx.Err() != nil || stream.endpoint == "" || stream.sessionID == "" {
 		m.mu.Unlock()
 		client.send(WSMessage{Type: MsgError, Error: "no chimera endpoint"})
 		return
@@ -273,17 +274,41 @@ func (m *chimeraStreamManager) publish(stream *chimeraStream, event chimera.Even
 
 // An open panel belongs to the task, but its replay history and upstream
 // connection belong to one execution. Keep its writers, not the old cursor.
-func (m *chimeraStreamManager) refreshBindings() {
+func (m *chimeraStreamManager) refreshBindings(mayHaveStarted bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	for taskID := range m.streams {
+	for taskID, stream := range m.streams {
+		// A panel can outlive its execution. Only a start, discovery or
+		// explicit subscription can bring back a stopped upstream.
+		if stream.ctx.Err() != nil && !mayHaveStarted {
+			continue
+		}
 		m.refreshBindingLocked(taskID)
 	}
 }
 
 func (m *chimeraStreamManager) refreshBindingLocked(taskID string) {
 	stream := m.streams[taskID]
-	session, err := m.agents.GetAgentSession(stream.ctx, taskID)
+	session, err := m.agents.GetAgentSession(context.Background(), taskID)
+	if errors.Is(err, store.ErrNotFound) {
+		if stream.ctx.Err() != nil {
+			return
+		}
+		stream.cancel()
+		stream.mu.Lock()
+		idle := len(stream.clients) == 0
+		if idle {
+			if stream.cleanupTimer != nil {
+				stream.cleanupTimer.Stop()
+			}
+			delete(m.streams, taskID)
+		}
+		stream.mu.Unlock()
+		if !idle {
+			m.requireSync(stream)
+		}
+		return
+	}
 	if err != nil {
 		log.Printf("refresh chimera stream binding for %s: %v", taskID, err)
 		return
@@ -292,7 +317,7 @@ func (m *chimeraStreamManager) refreshBindingLocked(taskID string) {
 	if session.ChimeraEndpoint != nil && session.ChimeraSessionID != nil {
 		endpoint, sessionID = *session.ChimeraEndpoint, *session.ChimeraSessionID
 	}
-	if stream.endpoint == endpoint && stream.sessionID == sessionID && stream.executionID == session.ExecutionID && stream.agentSessionID == session.ID {
+	if stream.ctx.Err() == nil && stream.endpoint == endpoint && stream.sessionID == sessionID && stream.executionID == session.ExecutionID && stream.agentSessionID == session.ID {
 		return
 	}
 	stream.mu.Lock()
