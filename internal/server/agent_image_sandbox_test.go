@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"net/http"
@@ -75,7 +76,7 @@ func TestAgentImageServesASandboxedTmpImageFromItsExecution(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
-	if len(response.Body.Bytes()) != len(sandboxContent) || string(response.Body.Bytes()) != string(sandboxContent) {
+	if !bytes.Equal(response.Body.Bytes(), sandboxContent) {
 		t.Fatalf("served %d bytes, want the execution's %d, not the host's %d", response.Body.Len(), len(sandboxContent), len(hostContent))
 	}
 }
