@@ -22,13 +22,14 @@ func (f *ticketFixture) UpdateTask(_ context.Context, edit burnlite.TaskEdit) er
 	if f.lost {
 		return errors.New("token=secret123")
 	}
-	f.task.Revision++
+	(*f.task.Revision)++
 	return nil
 }
 func TestReeveTicketWriteGuards(t *testing.T) {
 	t.Parallel()
 	db, ctx := burnliteCloseFixture(t)
-	fake := &ticketFixture{task: burnlite.Task{Key: "DEM-8", Revision: 3, ClaimHolder: "other"}}
+	current := 3
+	fake := &ticketFixture{task: burnlite.Task{Key: "DEM-8", Revision: &current, ClaimHolder: "other"}}
 	rev := 2
 	text := "refined"
 	q := TicketRequest{Provider: "burnlite", Action: "update", Project: "DEM", Key: "DEM-8", Revision: &rev, Description: &text, Holder: "review", RequestID: "edit-1", Reason: "refine"}
@@ -39,6 +40,12 @@ func TestReeveTicketWriteGuards(t *testing.T) {
 	if _, err := q.apply(ctx, db, fake); err == nil || fake.writes > 0 {
 		t.Fatal("stale edit")
 	}
+	fake.task.Revision = nil
+	rev = 0
+	if _, err := q.apply(ctx, db, fake); err == nil || fake.writes > 0 {
+		t.Fatal("missing revision treated as zero")
+	}
+	fake.task.Revision = &current
 	rev = 3
 	for range 2 {
 		out, err := q.apply(ctx, db, fake)

@@ -129,7 +129,7 @@ type TaskRow struct {
 
 // Task is one Task with its text.
 type Task struct {
-	Revision    int
+	Revision    *int
 	MilestoneID string
 	ID          string
 	Key         string
@@ -379,7 +379,7 @@ func (c *Client) GetMilestone(ctx context.Context, key string) (*Milestone, erro
 func (c *Client) GetTask(ctx context.Context, key string) (*Task, error) {
 	var out struct {
 		Task struct {
-			Revision          int        `json:"revision"`
+			Revision          *int       `json:"revision"`
 			MilestoneID       string     `json:"milestoneId"`
 			ID                string     `json:"id"`
 			Key               string     `json:"key"`

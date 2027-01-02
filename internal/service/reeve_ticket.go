@@ -57,6 +57,9 @@ func (q TicketRequest) Validate() error {
 	if q.Provider != "burnlite" || !burnliteProjectKey.MatchString(q.Project) {
 		return errors.New("specify provider burnlite and a project key")
 	}
+	if !slices.Contains([]string{"read", "search", "create", "update", "claim", "link"}, q.Action) {
+		return errors.New("unsupported Burnlite action")
+	}
 	if q.Action != "create" && q.Action != "search" && !q.validKey(q.Key) {
 		return errors.New("give a canonical task key in this project")
 	}
@@ -164,7 +167,10 @@ func (q TicketRequest) apply(ctx context.Context, db *store.Store, c ticketProvi
 		if t.ClaimHolder != "" && t.ClaimHolder != q.Holder {
 			return result, errors.New("claimed by another holder")
 		}
-		if q.Revision != nil && *q.Revision != t.Revision {
+		if t.Revision == nil {
+			return result, errors.New("Burnlite did not supply a revision, cannot verify the change")
+		}
+		if q.Revision != nil && *q.Revision != *t.Revision {
 			return result, errors.New("stale revision, read again")
 		}
 	}
@@ -201,10 +207,10 @@ func (q TicketRequest) apply(ctx context.Context, db *store.Store, c ticketProvi
 		return result, errUncertainTicket
 	}
 	t, err := c.GetTask(ctx, target)
-	if err != nil || t.Key != target {
+	if err != nil || t.Key != target || t.Revision == nil {
 		return result, errUncertainTicket
 	}
-	result = ticketReceipt{Key: t.Key, Revision: t.Revision, Digest: digest}
+	result = ticketReceipt{Key: t.Key, Revision: *t.Revision, Digest: digest}
 	receipt, _ := json.Marshal(result)
 	if err := db.SetInstanceValue(ctx, key, string(receipt)); err != nil {
 		return result, errUncertainTicket
@@ -244,7 +250,13 @@ func (b *BurnliteSettings) ManageTicket(ctx context.Context, q TicketRequest, re
 		if t.Key != q.Key {
 			return nil, errors.New("provider returned a different task")
 		}
-		return map[string]any{"key": t.Key, "revision": t.Revision, "name": RedactReeveText(t.Name), "description": RedactReeveText(t.Description), "plan": RedactReeveText(t.Plan), "holder": t.ClaimHolder, "blockers": t.Blockers, "labels": t.Labels, "size": t.Size, "uncertainty": t.Uncertainty, "state": t.State, "milestone_id": t.MilestoneID}, nil
+		for i := range t.Blockers {
+			t.Blockers[i].Name = RedactReeveText(t.Blockers[i].Name)
+		}
+		for i := range t.Labels {
+			t.Labels[i] = RedactReeveText(t.Labels[i])
+		}
+		return map[string]any{"key": t.Key, "revision": t.Revision, "name": RedactReeveText(t.Name), "description": RedactReeveText(t.Description), "plan": RedactReeveText(t.Plan), "holder": RedactReeveText(t.ClaimHolder), "blockers": t.Blockers, "labels": t.Labels, "size": t.Size, "uncertainty": t.Uncertainty, "state": t.State, "milestone_id": t.MilestoneID}, nil
 	}
 	rows, err := client.ListTasks(ctx, q.Project, "any")
 	if err != nil {
@@ -255,7 +267,7 @@ func (b *BurnliteSettings) ManageTicket(ctx context.Context, q TicketRequest, re
 		if !q.validKey(r.Key) || !strings.Contains(strings.ToLower(r.Key+" "+r.Name), strings.ToLower(q.Query)) {
 			continue
 		}
-		matches = append(matches, map[string]any{"key": r.Key, "name": clipRunes(RedactReeveText(r.Name), 200), "milestone": r.MilestoneKey, "holder": r.ClaimHolder, "state": r.State})
+		matches = append(matches, map[string]any{"key": r.Key, "name": clipRunes(RedactReeveText(r.Name), 200), "milestone": r.MilestoneKey, "holder": RedactReeveText(r.ClaimHolder), "state": r.State})
 	}
 	if q.Offset > len(matches) {
 		return nil, errors.New("offset out of range")
