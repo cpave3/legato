@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"regexp"
+
 	"strings"
 
 	"github.com/cpave3/legato/internal/engine/mcpserver"
@@ -37,9 +37,7 @@ func supervisionTool[T any](m *mcpTools, name, description string, read bool, ru
 	})
 }
 
-var sensitiveText = regexp.MustCompile(`(?i)(?:bearer\s+|(?:[\w.-]*(?:token|secret|password|api[_-]?key|authorization))["']?\s*[:=]\s*["']?)[^\s"',}]+|(?:gh[pousr]_|github_pat_|sk-|lgr_)[\w.-]+`)
-
-func safeText(s string) string { return sensitiveText.ReplaceAllString(s, "[redacted]") }
+func safeText(s string) string { return service.RedactReeveText(s) }
 
 type runQuery struct {
 	Run     string `json:"run_id"`
@@ -128,7 +126,7 @@ func (m *mcpTools) workflowRun() mcpserver.Tool {
 				return textPage(out, "output", safeText(text), q.Offset)
 			}
 			switch s.Status {
-			case "running", "waiting", "failed", "paused", "suspended", "interrupted":
+			case "running", "waiting_agent", "waiting_manual", "waiting", "failed", "paused", "suspended", "interrupted":
 				active = append(active, row)
 			default:
 				other = append(other, row)
@@ -159,4 +157,41 @@ func textPage(out map[string]any, key, text string, offset int) (any, error) {
 	}
 	out[key] = string(out[key].([]rune))
 	return out, nil
+}
+
+func (m *mcpTools) workflowWatch() mcpserver.Tool {
+	type input struct {
+		Action string `json:"action" jsonschema:"watch, list or unwatch"`
+		Run    string `json:"run_id,omitempty"`
+		Event  string `json:"event,omitempty" jsonschema:"completion, step_finished or review_failure"`
+		Path   string `json:"path,omitempty" jsonschema:"exact full path, required for step_finished, optional for review_failure"`
+		ID     int64  `json:"id,omitempty" jsonschema:"subscription id for unwatch"`
+	}
+	return supervisionTool(m, "workflow_watch", "Subscribe instead of polling. Watch a run for completion including cancellation, review failure, or a full step path finishing. List or unwatch by id. Survives restart, follows Reeve wake preferences.", false, func(ctx context.Context, q input) (any, error) {
+		db := m.opts.Store
+		switch q.Action {
+		case "watch":
+			if q.ID != 0 || q.Run == "" {
+				return nil, fmt.Errorf("give run_id and event")
+			}
+			if err := service.WatchRun(ctx, db, store.RunWatch{RunID: q.Run, Path: q.Path, Event: q.Event}); err != nil {
+				return nil, err
+			}
+		case "unwatch":
+			if q.ID <= 0 || q.Run+q.Event+q.Path != "" {
+				return nil, fmt.Errorf("unwatch takes id alone")
+			}
+			if err := db.RemoveRunWatch(ctx, q.ID); err != nil {
+				return nil, err
+			}
+		case "list":
+			if q.ID != 0 || q.Run+q.Event+q.Path != "" {
+				return nil, fmt.Errorf("list takes no selector")
+			}
+		default:
+			return nil, fmt.Errorf("choose watch, list or unwatch")
+		}
+		rows, err := db.RunWatches(ctx)
+		return map[string]any{"subscriptions": rows}, err
+	})
 }
