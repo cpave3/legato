@@ -146,3 +146,64 @@ func TestReeveRefinementOnlyProposesTicketWrite(t *testing.T) {
 		t.Fatal(mcpText(res))
 	}
 }
+
+func TestReeveUsageBroker(t *testing.T) {
+	t.Parallel()
+	db := newTestStore(t)
+	task, ex := seedReeve(t, db)
+	ctx := t.Context()
+	const token = "lgb_demo"
+	if err := db.SetExecutionBrokerToken(ctx, ex, service.HashBrokerToken(token)); err != nil {
+		t.Fatal(err)
+	}
+	_, ordinary := brokerSession(t, db, "ordinary")
+	ops := cli.MCPBrokerOps(func(cli.BrokerCaller) cli.MCPOptions {
+		return cli.MCPOptions{Store: db, Reeve: &cli.MCPReeve{ChangeSets: &fakeChangeSets{}}}
+	})
+	h := cli.NewBrokerHandler(db, cli.BrokerDeps{Ops: ops})
+	names := []string{"workflow_run", "agent_inspect", "agent_message", "workflow_manage", "ticket_manage", "usage_report", "workflow_watch"}
+	for _, auth := range []string{ordinary, token, "lgb_resumed"} {
+		if auth == "lgb_resumed" {
+			if err := db.SetReeveSessionState(ctx, task, store.ReeveEnded); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.ResumeReeveSession(ctx, store.ReeveSession{TaskID: task, APIToken: "lgr_resume", APITokenHash: "resume"}); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.SetExecutionBrokerToken(ctx, ex, service.HashBrokerToken(auth)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		list, err := call(h, auth, "mcp.list", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := json.Marshal(list)
+		for _, name := range names {
+			if strings.Contains(string(raw), `"Name":"`+name+`"`) != (auth != ordinary) {
+				t.Fatalf("incorrect listing of %s", name)
+			}
+			args := map[string]any{}
+			if name == "workflow_watch" {
+				args["action"] = "list"
+			}
+			got, err := call(h, auth, "mcp.call", map[string]any{"name": name, "arguments": args})
+			if auth == ordinary {
+				if code(err) != "unknown_tool" {
+					t.Fatal(name, err)
+				}
+				continue
+			}
+			if err != nil {
+				t.Fatal(name, err)
+			}
+			result, _ := json.Marshal(got)
+			if name == "usage_report" && !strings.Contains(string(result), "coverage") {
+				t.Fatal(string(result))
+			}
+			if name == "workflow_watch" && !strings.Contains(string(result), "subscriptions") {
+				t.Fatal(string(result))
+			}
+		}
+	}
+}

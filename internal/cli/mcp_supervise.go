@@ -195,3 +195,9 @@ func (m *mcpTools) workflowWatch() mcpserver.Tool {
 		return map[string]any{"subscriptions": rows}, err
 	})
 }
+
+func (m *mcpTools) usageReport() mcpserver.Tool {
+	return supervisionTool(m, "usage_report", "Compare recorded requests, tokens, cache and trace timings by run, step, agent, role, provider, model or repo and pr. Includes nested calls once. API-equivalent estimates are not bills. Use next_offset for more.", true, func(ctx context.Context, q service.ReeveUsageQuery) (any, error) {
+		return service.NewTokenUsageReports(m.opts.Store).Supervision(ctx, q)
+	})
+}
