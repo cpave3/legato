@@ -62,6 +62,7 @@ func (s *WorkflowService) concurrentTick(ctx context.Context, at *runAt, scope w
 		if child.row.Status != "pending" || child.view.Run.Status != "running" || child.view.Run.CurrentStepID != at.path {
 			return false, nil
 		}
+		child.concurrent = true
 		if _, err := s.runStep(ctx, child, false, false); err != nil {
 			return false, conflictIsNotMoved(err)
 		}

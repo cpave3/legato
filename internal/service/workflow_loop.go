@@ -28,6 +28,7 @@ const WorkflowChangeLoopPass = "loop_pass"
 // runAt is a run at one of its step instances: what running, completing
 // or skipping the step needs.
 type runAt struct {
+	concurrent bool
 	view       *store.WorkflowRunView
 	definition *workflowengine.Definition
 	inputs     map[string]any
@@ -236,6 +237,11 @@ func (s *WorkflowService) runStep(ctx context.Context, at *runAt, triggered, for
 		executorType = workflowengine.LoopStepType
 	}
 	attempt := store.WorkflowStepAttempt{ID: attemptID, RunID: runID, Path: path, StepID: step.ID, AttemptNumber: at.row.LatestAttempt + 1, ExecutorType: executorType, TaskID: taskID, Status: "running"}
+	var scratchSlot string
+	if at.concurrent && step.Type == "agent.run" {
+		scratchSlot = attemptID
+		attempt.TmuxSession = AgentTmuxSession(taskID, scratchSlot)
+	}
 	if err := s.store.StartWorkflowStepAttempt(ctx, attempt, string(resolvedJSON)); err != nil {
 		return true, err
 	}
@@ -246,7 +252,7 @@ func (s *WorkflowService) runStep(ctx context.Context, at *runAt, triggered, for
 		}
 	}
 	s.changed(ctx, runID, path, WorkflowChangeStepStarted)
-	started := ResolvedWorkflowStep{RunID: runID, AttemptID: attemptID, TaskID: taskID, RelatedTaskID: at.view.Run.RelatedTaskID, StepID: path, Title: step.Title, Type: step.Type, With: resolved.With, Outputs: resolved.Outputs,
+	started := ResolvedWorkflowStep{scratchSlot: scratchSlot, RunID: runID, AttemptID: attemptID, TaskID: taskID, RelatedTaskID: at.view.Run.RelatedTaskID, StepID: path, Title: step.Title, Type: step.Type, With: resolved.With, Outputs: resolved.Outputs,
 		SchemaVersion: definition.SchemaVersion, WaitFor: workflowengine.EffectiveWaitFor(step), WorkflowHooksOff: definition.HooksOff(), TrialMode: at.view.Run.TrialMode,
 		DefinitionSource: at.view.Run.DefinitionSource}
 	variant, err := parseRunVariant(at.view.Run.VariantJSON)
@@ -308,6 +314,12 @@ func (s *WorkflowService) runStep(ctx context.Context, at *runAt, triggered, for
 			err = s.store.WaitWorkflowStepOnService(ctx, runID, path, attemptID)
 		}
 		if err != nil {
+			// A cancel can win while Spawn is returning. The session was never
+			// attached to the attempt, so the cancelling host cannot finish it.
+			if scratchSlot != "" && result.AgentSession != nil {
+				attempt.AgentSessionID = &result.AgentSession.ID
+				err = errors.Join(err, s.executors[step.Type].Cancel(context.WithoutCancel(ctx), attempt))
+			}
 			return true, err
 		}
 		s.changed(ctx, runID, path, WorkflowChangeStepWaiting)

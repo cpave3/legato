@@ -275,6 +275,9 @@ func (e *AgentRunExecutor) Start(ctx context.Context, step ResolvedWorkflowStep)
 	if err != nil {
 		return WorkflowExecutionResult{}, err
 	}
+	if step.scratchSlot != "" {
+		slot = step.scratchSlot
+	}
 	macro, fromMacro, err := stepMacro(ctx, e.macros, step.With)
 	if err != nil {
 		return WorkflowExecutionResult{}, err

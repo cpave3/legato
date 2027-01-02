@@ -204,8 +204,8 @@ func (scope stepScope) checkLoop(step *Step, at string, seen map[string]bool) []
 	if loop.Width() > 1 {
 		inPass = refs("index", "item")
 		for i, child := range step.Steps {
-			if child.Type != "task.context" || child.WaitsForPerson() {
-				return problem(fmt.Sprintf("steps[%d]", i), fmt.Errorf("step %q does not support concurrent passes", child.ID))
+			if err := independentStep(child); err != nil {
+				return problem(fmt.Sprintf("steps[%d]", i), fmt.Errorf("concurrent step %q: %w", child.ID, err))
 			}
 		}
 	}
@@ -818,4 +818,28 @@ func (d *Definition) PassResult(loopPath string, scope Scope, status, errorText 
 // reads; a missing value is one the condition's rules say how to take.
 func conditionHolds(condition Condition, scope resolveScope) (bool, error) {
 	return condition.evaluate(scope.field)
+}
+
+// independentStep admits read operations and fresh scratch agents.
+// A new executor must opt in after its resource ownership is checked.
+func independentStep(step Step) error {
+	if step.WaitsForPerson() || step.Loop != nil {
+		return fmt.Errorf("manual starts and inner loops require serial passes")
+	}
+	switch step.Type {
+	case "task.context", "task.working_dir.resolve", TasksListStepType, TicketsListStepType, KnowledgeReadStepType, KnowledgeSearchStepType, PlanReadStepType, "chat.thread.read", "github.pr.wait":
+		return nil
+	case "agent.run":
+		if step.With["scratch"] != true {
+			return fmt.Errorf("agent.run requires literal scratch: true")
+		}
+		for _, key := range []string{"task", "on", "slot", "repo", "working_dir", "clone", "reuse", "keep", "keep_agent", "engram"} {
+			if _, ok := step.With[key]; ok {
+				return fmt.Errorf("agent.run cannot share or keep an agent or checkout (with.%s)", key)
+			}
+		}
+		return nil
+	default:
+		return fmt.Errorf("%s requires serial passes", step.Type)
+	}
 }

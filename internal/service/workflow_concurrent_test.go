@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -167,5 +168,81 @@ func TestConcurrentOverFailurePolicy(t *testing.T) {
 				t.Fatalf("results %v", results)
 			}
 		})
+	}
+}
+
+const scratchRounds = `schema_version: 2
+name: rounds
+title: Review rounds
+steps:
+  - id: round
+    loop: {repeat: true, max: 2}
+    steps:
+      - id: reviews
+        loop: {over: [red, blue, green], concurrency: 2}
+        steps:
+          - id: ask
+            type: agent.run
+            with: {agent: pi, scratch: true, prompt: "Review ${{ loop.item }}"}
+            outputs: {questions: {type: json}}
+        outputs:
+          questions: {type: json, value: "${{ steps.ask.outputs.questions }}"}
+      - id: author
+        type: agent.run
+        with: {agent: codex, scratch: true, prompt: "Resolve ${{ steps.reviews.outputs.results }}"}
+`
+
+func TestConcurrentOverScratchRounds(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	_, db := controlService(t)
+	agents := newFakeRefineAgents(t, db)
+	agents.executions = true
+	executor := NewAgentRunExecutor(agents)
+	executor.SetScratchRoot(t.TempDir())
+	svc := NewWorkflowService(db, []WorkflowExecutor{executor})
+	view, err := svc.Start(ctx, loopDefinition(t, scratchRounds), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for round := range 2 {
+		base := round * 4
+		if len(agents.spawns) != base+2 {
+			t.Fatalf("round %d: %d starts (%s)", round, len(agents.spawns), view.Run.Status)
+		}
+		for _, i := range []int{1, 2, 0} {
+			spawn := agents.spawns[base+i]
+			opts := spawn.opts
+			path := fmt.Sprintf("round/%d/reviews/%d/ask", round, i)
+			if !IsNamedSlot(opts.Slot) || opts.ExtraEnv["LEGATO_WORKFLOW_STEP_ID"] != path || !strings.Contains(opts.Assignment, "Review "+[]string{"red", "blue", "green"}[i]) || filepath.Base(opts.WorkingDir) != opts.WorkflowAttemptID {
+				t.Fatalf("review %s slot %q dir %q", path, opts.Slot, opts.WorkingDir)
+			}
+			if i == 1 && (agents.spawns[base].session.ID == spawn.session.ID || agents.spawns[base].opts.Slot == opts.Slot || agents.spawns[base].opts.WorkingDir == opts.WorkingDir) {
+				t.Fatal("reviews shared a session, slot or directory")
+			}
+			svc = NewWorkflowService(db, []WorkflowExecutor{executor})
+			view, err = svc.Complete(ctx, view.Run.ID, path, opts.WorkflowAttemptID, map[string]string{"questions": fmt.Sprintf(`["q%d"]`, i)}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if i != 0 && len(agents.spawns) != base+3 {
+				t.Fatal("author started early or refill missing")
+			}
+		}
+		if len(agents.spawns) != base+4 {
+			t.Fatal("expected one author")
+		}
+		author := agents.spawns[base+3].opts
+		a, b, c := strings.Index(author.Assignment, "q0"), strings.Index(author.Assignment, "q1"), strings.Index(author.Assignment, "q2")
+		if a < 0 || b <= a || c <= b || IsNamedSlot(author.Slot) {
+			t.Fatalf("author %q", author.Assignment)
+		}
+		view, err = svc.Complete(ctx, view.Run.ID, fmt.Sprintf("round/%d/author", round), author.WorkflowAttemptID, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if view.Run.Status != "succeeded" || len(agents.spawns) != 8 {
+		t.Fatal("rounds did not settle")
 	}
 }

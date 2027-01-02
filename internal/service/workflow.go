@@ -20,6 +20,8 @@ import (
 )
 
 type ResolvedWorkflowStep struct {
+	// scratchSlot isolates concurrent scratch agents on the run task.
+	scratchSlot   string
 	RunID         string
 	AttemptID     string
 	TaskID        string
