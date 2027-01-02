@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"github.com/cpave3/legato/internal/cli"
 	"github.com/cpave3/legato/internal/engine/store"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -41,5 +43,34 @@ func TestReeveLargeRound(t *testing.T) {
 	got = mcpText(callMCP(t, client, "workflow_run", args))
 	if !strings.Contains(got, "result-23") || strings.Contains(got, "hidden") || strings.Contains(got, "result-22") {
 		t.Fatal(got)
+	}
+}
+
+func TestReeveManageWorkflow(t *testing.T) {
+	t.Parallel()
+	db := newTestStore(t)
+	task, ex := seedReeve(t, db)
+	sets := &fakeChangeSets{}
+	yaml := strings.Replace(reeveDraft, "steps:", "inputs:\n  count: {type: integer, required: true}\nsteps:", 1)
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/api/workflows/standup/file" || r.Header.Get("Authorization") != "Bearer lgr_test" {
+			t.Errorf("unexpected request %s", r.URL)
+		}
+		json.NewEncoder(w).Encode(map[string]any{"yaml": yaml, "editable": true, "digest": "v1"})
+	}))
+	defer api.Close()
+	client := connectMCP(t, cli.MCPOptions{Store: db, TaskID: task, ExecutionID: ex, Reeve: &cli.MCPReeve{APIBase: api.URL, ChangeSets: sets}})
+	for _, a := range []map[string]any{
+		{"action": "save", "reason": "test", "name": "standup", "digest": "v0", "yaml": yaml},
+		{"action": "start", "reason": "test", "name": "standup", "inputs": map[string]any{"count": true}},
+		{"action": "read", "name": "standup", "yaml": "ignored"},
+	} {
+		if !callMCP(t, client, "workflow_manage", a).IsError || len(sets.calls) > 0 {
+			t.Fatal(a)
+		}
+	}
+	got := callMCP(t, client, "workflow_manage", map[string]any{"action": "start", "reason": "test", "name": "standup", "inputs": map[string]any{"count": 3}})
+	if got.IsError || len(sets.calls) != 1 || sets.calls[0].Path != "/api/workflows/standup/runs" || !strings.Contains(string(sets.calls[0].Body), `"count":"3"`) {
+		t.Fatal(mcpText(got))
 	}
 }

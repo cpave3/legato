@@ -100,7 +100,7 @@ func (m *mcpTools) reeveSession() bool {
 }
 
 func (m *mcpTools) reeveTools() []mcpserver.Tool {
-	tools := []mcpserver.Tool{m.workflowRun(), m.reeveDocs(), m.reeveStatus(), m.reeveLogs(), m.reeveAPI(), m.reeveSettings(), m.watchAgent(), m.unwatchAgent(), m.listWatches()}
+	tools := []mcpserver.Tool{m.workflowManage(), m.workflowRun(), m.reeveDocs(), m.reeveStatus(), m.reeveLogs(), m.reeveAPI(), m.reeveSettings(), m.watchAgent(), m.unwatchAgent(), m.listWatches()}
 	tools = append(tools, m.workTools()...)
 	if m.opts.Reeve.ChangeSets != nil {
 		tools = append(tools, m.proposeChanges(), m.restartLegato(), m.proposeConfigEdit(), m.draftWorkflow())
@@ -279,6 +279,9 @@ func (m *mcpTools) reeveAPI() mcpserver.Tool {
 // callAPI calls a route of this Legato's API with the session's own token
 // and answers its status and body (cut at 256 KiB).
 func (m *mcpTools) callAPI(ctx context.Context, method, path string, raw json.RawMessage) (int, []byte, error) {
+	return m.apiBytes(ctx, method, path, raw, 256<<10)
+}
+func (m *mcpTools) apiBytes(ctx context.Context, method, path string, raw json.RawMessage, limit int64) (int, []byte, error) {
 	if m.opts.Reeve.APIBase == "" {
 		return 0, nil, fmt.Errorf("this Legato runs no web server, so its API cannot be called")
 	}
@@ -307,7 +310,7 @@ func (m *mcpTools) callAPI(ctx context.Context, method, path string, raw json.Ra
 		return 0, nil, err
 	}
 	defer resp.Body.Close()
-	out, _ := io.ReadAll(io.LimitReader(resp.Body, 256<<10))
+	out, _ := io.ReadAll(io.LimitReader(resp.Body, limit))
 	_ = m.opts.Store.TouchReeveSession(ctx, m.opts.TaskID)
 	return resp.StatusCode, out, nil
 }
