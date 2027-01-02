@@ -221,3 +221,33 @@ func TestReeveSupervisionGuidanceMatchesShippedTools(t *testing.T) {
 		}
 	}
 }
+
+func TestReeveSupervisionProtectsSecrets(t *testing.T) {
+	t.Parallel()
+	for _, value := range []string{`Authorization: Bearer hidden`, `password: "two hidden words"`, `--api-key hidden`, `{"secret":"two hidden words"}`} {
+		if strings.Contains(service.RedactReeveText(value), "hidden") {
+			t.Errorf("exposed credential in %q", value)
+		}
+	}
+	if got := service.RedactReeveText("task-123"); got != "task-123" {
+		t.Errorf("corrupted task address %s", got)
+	}
+	db := newTestStore(t)
+	task, ex := seedReeve(t, db)
+	sets := &fakeChangeSets{}
+	yaml := strings.Replace(reeveDraft, "steps:", "inputs:\n  passphrase: {type: string, secret: true, default: hidden}\nsteps:", 1)
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"yaml": yaml, "editable": true, "digest": "v1"})
+	}))
+	defer api.Close()
+	client := connectMCP(t, cli.MCPOptions{Store: db, TaskID: task, ExecutionID: ex, Reeve: &cli.MCPReeve{APIBase: api.URL, ChangeSets: sets}})
+	read := callMCP(t, client, "workflow_manage", map[string]any{"action": "read", "name": "standup"})
+	encoded, _ := json.Marshal(read)
+	if read.IsError || strings.Contains(string(encoded), "hidden") || !strings.Contains(string(encoded), "passphrase") {
+		t.Errorf("unexpected secret input projection %s", encoded)
+	}
+	start := callMCP(t, client, "workflow_manage", map[string]any{"action": "start", "name": "standup", "reason": "demo", "inputs": map[string]any{"passphrase": "hidden"}})
+	if !start.IsError || len(sets.calls) > 0 {
+		t.Error("stored secret input in approval")
+	}
+}

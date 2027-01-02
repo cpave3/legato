@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-
 	"strings"
 
 	"github.com/cpave3/legato/internal/engine/mcpserver"
@@ -24,7 +23,7 @@ func supervisionTool[T any](m *mcpTools, name, description string, read bool, ru
 		}
 		out, err := run(ctx, in)
 		if err != nil {
-			return mcpserver.Result{}, err
+			return mcpserver.Result{}, fmt.Errorf("%s", clipLine(safeText(err.Error()), 800))
 		}
 		if result, ok := out.(mcpserver.Result); ok {
 			return result, nil

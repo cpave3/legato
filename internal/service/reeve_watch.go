@@ -544,7 +544,7 @@ func (w *ReeveWatcher) news(ctx context.Context, taskID string, before watchSeen
 		}
 		now.Prompts = append(now.Prompts, a.ID)
 		if !slices.Contains(before.Prompts, a.ID) {
-			events = append(events, WatchEvent{TaskID: taskID, Kind: WatchWaiting, PromptID: a.ID, At: at, To: WatchWaiting, Asks: clipRunes(oneLine(a.Title), 180) + " /agents?approval=" + a.ID})
+			events = append(events, WatchEvent{TaskID: taskID, Kind: WatchWaiting, PromptID: a.ID, At: at, To: WatchWaiting, Asks: clipRunes(oneLine(RedactReeveText(a.Title)), 180) + " /agents?approval=" + a.ID})
 		}
 	}
 	if e := workNews(w.workBefore(ctx, taskID, before.Work, now.Work), now.Work, now.item, at); e != nil {

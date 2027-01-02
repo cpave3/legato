@@ -93,6 +93,9 @@ func (m *mcpTools) manageWorkflow(ctx context.Context, q manageQuery) (any, erro
 			return nil, err
 		}
 		out["valid"] = check.Definition != nil
+		for i := range check.Diagnostics {
+			check.Diagnostics[i].Message = safeText(check.Diagnostics[i].Message)
+		}
 		out["diagnostics"] = check.Diagnostics
 		return out, nil
 	case "read", "save", "start":
@@ -118,6 +121,13 @@ func (m *mcpTools) manageWorkflow(ctx context.Context, q manageQuery) (any, erro
 	case "read":
 		out["name"], out["inputs"], out["digest"], out["editable"], out["reason"] = d.Name, d.Inputs, file.Digest, file.Editable, file.Reason
 		text := safeText(file.YAML)
+		for key, input := range d.Inputs {
+			raw, _ := json.Marshal(input)
+			if input.Secret || safeText(key+"=value") != key+"=value" || safeText(string(raw)) != string(raw) {
+				d.Inputs[key] = workflow.Input{Type: input.Type, Required: input.Required, Secret: true}
+				text = "[redacted] workflow contains sensitive inputs"
+			}
+		}
 		out["redacted"] = text != file.YAML
 		return textPage(out, "yaml", text, q.Offset)
 	case "save":
@@ -128,7 +138,7 @@ func (m *mcpTools) manageWorkflow(ctx context.Context, q manageQuery) (any, erro
 		if err != nil {
 			return nil, err
 		}
-		if next.Name != d.Name || !reflect.DeepEqual(next.On, d.On) || strings.Contains(q.YAML, "[redacted]") {
+		if next.Name != d.Name || !reflect.DeepEqual(next.On, d.On) || strings.Contains(q.YAML, "[redacted]") || safeText(q.YAML) != q.YAML || safeText(file.YAML) != file.YAML {
 			return nil, fmt.Errorf("keep the name and triggers unchanged and never save redacted text")
 		}
 		return m.change(ctx, q.Reason, "PUT", path+"/file", map[string]string{"yaml": q.YAML, "digest": q.Digest})
@@ -139,12 +149,17 @@ func (m *mcpTools) manageWorkflow(ctx context.Context, q manageQuery) (any, erro
 		if !ok {
 			return nil, fmt.Errorf("unknown input %q", k)
 		}
+		if spec.Secret || safeText(k+"=value") != k+"=value" {
+			return nil, fmt.Errorf("use the operator workflow form for sensitive inputs")
+		}
 		switch spec.Type {
 		case "json":
 			b, _ := json.Marshal(v)
 			inputs[k] = string(b)
 		case "integer", "boolean":
-			if _, ok := v.(string); ok || v == nil {
+			_, boolean := v.(bool)
+			_, number := v.(float64)
+			if spec.Type == "boolean" && !boolean || spec.Type == "integer" && !number {
 				return nil, fmt.Errorf("%s requires a JSON %s", k, spec.Type)
 			}
 			inputs[k] = fmt.Sprint(v)
