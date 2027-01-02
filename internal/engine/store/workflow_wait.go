@@ -271,6 +271,11 @@ func (s *Store) FailRecordedWorkflowStep(ctx context.Context, runID, path, attem
 			stepStatus, failure.Message, string(encoded), goesOn, goesOn, runID, path); err != nil {
 			return err
 		}
+		if loop, err := concurrentParent(ctx, tx, runID, path); err != nil {
+			return err
+		} else if loop != "" {
+			return concurrentFailure(ctx, tx, runID, path, loop, mode)
+		}
 		// The step after it has not started: pending, or after a pass's
 		// last step its loop, running and not moved on.
 		nextStatus := "pending"

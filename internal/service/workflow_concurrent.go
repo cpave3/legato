@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
@@ -14,6 +15,7 @@ import (
 func (s *WorkflowService) concurrentTick(ctx context.Context, at *runAt, scope workflowengine.Scope, state workflowengine.LoopState) (bool, error) {
 	runID, old, loop := at.view.Run.ID, at.row.LoopStateJSON, at.step.Loop
 	active := 0
+	var pending string
 	for i := range state.Passes {
 		pass := &state.Passes[i]
 		if !pass.Open {
@@ -29,25 +31,41 @@ func (s *WorkflowService) concurrentTick(ctx context.Context, at *runAt, scope w
 			status, reason := passOutcome(at.view, parent)
 			pass.Result = at.definition.PassResult(at.path, inner, status, reason)
 			pass.Open = false
+			if pass.Result["status"] == workflowengine.PassFailed && loop.Failure() != workflowengine.OnFailureContinue {
+				state.Draining = fmt.Sprintf("pass %d failed: %v", i, pass.Result["error"])
+			}
 			if err := s.store.SetWorkflowLoopState(ctx, runID, at.path, old, state.Encode()); err != nil {
 				return false, conflictIsNotMoved(err)
 			}
 			return true, nil
 		}
 		if row.Status == "pending" {
-			child, err := s.loadExecution(ctx, runID, row.Path)
-			if err != nil {
-				return false, err
+			if pending == "" {
+				pending = row.Path
 			}
-			if child.row.Status != "pending" || child.view.Run.Status != "running" || child.view.Run.CurrentStepID != at.path {
-				return false, nil
-			}
-			if _, err := s.runStep(ctx, child, false, false); err != nil {
-				return false, conflictIsNotMoved(err)
-			}
-			return true, nil
+		} else {
+			active++
 		}
-		active++
+	}
+	if state.Draining != "" {
+		if active > 0 {
+			return false, nil
+		}
+		state.EndedBy = workflowengine.LoopEndedFailure
+		return s.failLoop(ctx, runID, at.path, s.latestAttemptID(at.view, at.path, at.row.LatestAttempt), fmt.Errorf("%s", state.Draining), state.Outputs(), &store.LoopStateWrite{Old: old, New: state.Encode()})
+	}
+	if pending != "" {
+		child, err := s.loadExecution(ctx, runID, pending)
+		if err != nil {
+			return false, err
+		}
+		if child.row.Status != "pending" || child.view.Run.Status != "running" || child.view.Run.CurrentStepID != at.path {
+			return false, nil
+		}
+		if _, err := s.runStep(ctx, child, false, false); err != nil {
+			return false, conflictIsNotMoved(err)
+		}
+		return true, nil
 	}
 	if active >= loop.Width() {
 		return false, nil
@@ -58,7 +76,12 @@ func (s *WorkflowService) concurrentTick(ctx context.Context, at *runAt, scope w
 		pass := workflowengine.LoopPass{Index: index, Open: true, Body: true}
 		found, err := s.takeItem(at, scope, &state, &pass)
 		if err != nil {
-			return false, err
+			state.Cursor--
+			state.Draining = err.Error()
+			if err := s.store.SetWorkflowLoopState(ctx, runID, at.path, old, state.Encode()); err != nil {
+				return false, conflictIsNotMoved(err)
+			}
+			return true, nil
 		}
 		if found {
 			state.Passes = append(state.Passes, pass)

@@ -1436,6 +1436,8 @@ For independent items in a version 2 `over` loop, set `concurrency` to the numbe
 
 Concurrent passes cannot use `until`, `loop.previous` or `loop.results`. Keep `next` and `repeat` loops serial. A serial loop can contain a concurrent loop.
 
+A pause prevents new steps from starting. Other active steps can finish. Retry or skip each paused step to resume. With `on_failure: fail`, Legato waits for active steps to finish before failing the loop. Retrying the loop keeps their work and continues from the remaining steps.
+
 Inside a pass:
 
 - `steps.<id>` reads the nearest step of that ID: one earlier in the pass, else one before the loop, such as `${{ steps.open.outputs.loop_id }}`. So does `agent: {from: <id>}`. A pass's step may have the ID of a step outside the loop; the pass's own is the one it reads. A step after the loop cannot read the steps of its passes: read the loop's outputs.

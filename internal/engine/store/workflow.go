@@ -601,19 +601,20 @@ func (s *Store) StartWorkflowStepAttempt(ctx context.Context, attempt WorkflowSt
 		attempt.Path = attempt.StepID
 	}
 	return withTx(ctx, s.db, func(tx *sqlx.Tx) error {
-		result, err := tx.ExecContext(ctx, `UPDATE workflow_steps
-			SET status = 'running', resolved_json = ?, latest_attempt = ?, started_at = COALESCE(started_at, datetime('now')), error = ''
-			WHERE run_id = ? AND path = ? AND status IN ('pending','failed','interrupted')`,
-			resolvedInputsJSON, attempt.AttemptNumber, attempt.RunID, attempt.Path)
+		loop, err := concurrentParent(ctx, tx, attempt.RunID, attempt.Path)
 		if err != nil {
 			return err
 		}
-		rows, err := result.RowsAffected()
-		if err != nil {
+		// A scheduler that read the step before a pause, retry or terminal
+		// failure must not start it from its stale snapshot.
+		if err := execOne(ctx, tx, `UPDATE workflow_steps
+   SET status = 'running', resolved_json = ?, latest_attempt = ?, started_at = COALESCE(started_at, datetime('now')), error = ''
+   WHERE run_id = ? AND path = ? AND status IN ('pending','failed','interrupted')
+     AND (? = '' OR (status='pending' AND latest_attempt=? AND EXISTS (
+       SELECT 1 FROM workflow_runs r JOIN workflow_steps l ON l.run_id=r.id AND l.path=r.current_step_id
+       WHERE r.id=? AND r.status='running' AND l.path=? AND json_extract(l.loop_state_json,'$.draining') IS NULL)))`,
+			resolvedInputsJSON, attempt.AttemptNumber, attempt.RunID, attempt.Path, loop, attempt.AttemptNumber-1, attempt.RunID, loop); err != nil {
 			return err
-		}
-		if rows != 1 {
-			return ErrWorkflowStateConflict
 		}
 		_, err = tx.NamedExecContext(ctx, `INSERT INTO workflow_step_attempts
 			(id, run_id, path, step_id, attempt_number, executor_type, agent_session_id, task_id, tmux_session, agent_kind, tier, working_dir, status, error)
@@ -644,13 +645,16 @@ func (s *Store) completeWorkflowStep(ctx context.Context, runID, path, attemptID
 
 // concurrentParent returns the scheduler that owns a pass step. Its
 // cursor stays on the loop while each pass moves through its own rows.
-func concurrentParent(ctx context.Context, tx *sqlx.Tx, runID, path string) (string, error) {
+func concurrentParent(ctx context.Context, tx sqlx.QueryerContext, runID, path string) (string, error) {
 	loop := passLoopPath(passLoopPath(path))
 	if loop == "" {
 		return "", nil
 	}
 	var concurrent bool
-	err := tx.GetContext(ctx, &concurrent, `SELECT COALESCE(json_extract(definition_json,'$.loop.concurrency'),1)>1 FROM workflow_steps WHERE run_id=? AND path=?`, runID, loop)
+	err := sqlx.GetContext(ctx, tx, &concurrent, `SELECT COALESCE(json_extract(definition_json,'$.loop.concurrency'),1)>1 FROM workflow_steps WHERE run_id=? AND path=?`, runID, loop)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
 	if err != nil || !concurrent {
 		return "", err
 	}
@@ -982,6 +986,11 @@ func (s *Store) FailWorkflowStepWith(ctx context.Context, runID, path, attemptID
 		if err := execOne(ctx, tx, `UPDATE workflow_steps SET status = ?, error = ?, outputs_json = ?, completed_at = datetime('now'), advance_due = ?, advance_claimed_at = NULL WHERE run_id = ? AND path = ? AND status IN ('running','waiting_agent','waiting','suspended')`, stepStatus, failure.Message, string(encoded), advanceDue, runID, path); err != nil {
 			return err
 		}
+		if loop, err := concurrentParent(ctx, tx, runID, path); err != nil {
+			return err
+		} else if loop != "" {
+			return concurrentFailure(ctx, tx, runID, path, loop, mode)
+		}
 		switch mode {
 		case FailurePaused:
 			return execOne(ctx, tx, `UPDATE workflow_runs SET status = 'waiting', error = '' WHERE id = ? AND current_step_id = ? AND status IN ('running','suspended')`, runID, path)
@@ -1007,6 +1016,11 @@ func (s *Store) SkipWorkflowStep(ctx context.Context, runID, path, nextPath stri
 	return withTx(ctx, s.db, func(tx *sqlx.Tx) error {
 		if err := execOne(ctx, tx, `UPDATE workflow_steps SET status = 'skipped', outputs_json = '{}', completed_at = datetime('now') WHERE run_id = ? AND path = ? AND status IN ('pending', 'paused')`, runID, path); err != nil {
 			return err
+		}
+		if loop, err := concurrentParent(ctx, tx, runID, path); err != nil {
+			return err
+		} else if loop != "" {
+			return resumeConcurrent(ctx, tx, runID, path, loop, true)
 		}
 		return moveRunPast(ctx, tx, runID, path, nextPath, "'running','waiting'")
 	})
@@ -1150,6 +1164,11 @@ func (s *Store) ResetWorkflowStepForRetry(ctx context.Context, runID, path strin
 		}
 		if rows != 1 {
 			return ErrWorkflowStateConflict
+		}
+		if loop, err := concurrentParent(ctx, tx, runID, path); err != nil {
+			return err
+		} else if loop != "" {
+			return resumeConcurrent(ctx, tx, runID, path, loop, false)
 		}
 		// A run failed at this step, or one waiting at it paused after a
 		// failure: never an earlier step that failed and was continued,
@@ -1424,8 +1443,9 @@ func (s *Store) endWorkflowRun(ctx context.Context, runID, status, reason string
 // WorkflowAdvance is a recorded step whose run a host process must move
 // on: the step, and the attempt that completed it.
 type WorkflowAdvance struct {
-	Step    WorkflowStep
-	Attempt WorkflowStepAttempt
+	Concurrent bool
+	Step       WorkflowStep
+	Attempt    WorkflowStepAttempt
 }
 
 // ClaimWorkflowAdvances claims the steps whose advance is due (or, with
@@ -1464,7 +1484,11 @@ func (s *Store) ClaimWorkflowAdvances(ctx context.Context, runID, path string, s
 			WHERE run_id = ? AND path = ? AND attempt_number = ?`, step.RunID, step.Path, step.LatestAttempt); err != nil {
 			return claimed, fmt.Errorf("workflow step %s/%s attempt %d: %w", step.RunID, step.Path, step.LatestAttempt, err)
 		}
-		claimed = append(claimed, WorkflowAdvance{Step: step, Attempt: attempt})
+		loop, err := concurrentParent(ctx, s.db, step.RunID, step.Path)
+		if err != nil {
+			return claimed, err
+		}
+		claimed = append(claimed, WorkflowAdvance{Step: step, Attempt: attempt, Concurrent: loop != ""})
 	}
 	return claimed, nil
 }
@@ -1512,4 +1536,38 @@ func (s *Store) TasksWithMetadataText(ctx context.Context, path []string, value 
 	err := s.db.SelectContext(ctx, &ids, `SELECT id FROM tasks WHERE json_extract(metadata, ?) = ? ORDER BY updated_at DESC, id DESC`,
 		"$."+strings.Join(path, "."), value)
 	return ids, err
+}
+
+// In-flight siblings may still finish or pause. Keep the first pause
+// selected until the operator has answered it.
+func concurrentFailure(ctx context.Context, tx *sqlx.Tx, runID, path, loop, mode string) error {
+	if mode == FailurePassEnded {
+		// Record the stop in the same transaction as the failure. A host
+		// scheduling from an older loop state now loses its comparison.
+		_, err := tx.ExecContext(ctx, `UPDATE workflow_steps SET loop_state_json=json_set(loop_state_json,'$.draining',?)
+ WHERE run_id=? AND path=? AND json_extract(definition_json,'$.loop.on_failure')='fail'
+ AND json_extract(loop_state_json,'$.draining') IS NULL`, path+" failed", runID, loop)
+		return err
+	}
+	if mode != FailurePaused {
+		return nil
+	}
+	return execOne(ctx, tx, `UPDATE workflow_runs SET status='waiting',
+ current_step_id=CASE WHEN status='waiting' THEN current_step_id ELSE ? END
+ WHERE id=? AND ((status='running' AND current_step_id=?) OR status='waiting')`, path, runID, loop)
+}
+
+// A retry or skip releases the scheduler only after the last pause.
+// A conditional skip while running leaves the cursor on the loop.
+func resumeConcurrent(ctx context.Context, tx *sqlx.Tx, runID, path, loop string, skip bool) error {
+	var next string
+	err := tx.GetContext(ctx, &next, `SELECT path FROM workflow_steps WHERE run_id=? AND status='paused' ORDER BY pass,step_order LIMIT 1`, runID)
+	status := "waiting"
+	if errors.Is(err, sql.ErrNoRows) {
+		status, next = "running", loop
+	} else if err != nil {
+		return err
+	}
+	return execOne(ctx, tx, `UPDATE workflow_runs SET status=?,current_step_id=? WHERE id=? AND
+ ((status='waiting' AND current_step_id=?) OR (? AND status='running' AND current_step_id=?))`, status, next, runID, path, skip, loop)
 }

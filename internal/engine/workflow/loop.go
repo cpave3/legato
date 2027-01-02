@@ -580,7 +580,10 @@ type LoopState struct {
 	Cursor int   `json:"cursor,omitempty"`
 	// Seen are the keys of the items passes have taken.
 	Seen []string `json:"seen,omitempty"`
-	// Passes are the passes so far; the last is Open while it runs.
+	// Draining stops admission after a concurrent failure until active
+	// attempts settle. Retry clears it and keeps completed work.
+	Draining string `json:"draining,omitempty"`
+	// Passes are in admission order. Several may be open.
 	Passes []LoopPass `json:"passes,omitempty"`
 	// EndedBy says what ended the loop, once it has.
 	EndedBy string `json:"ended_by,omitempty"`

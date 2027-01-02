@@ -370,6 +370,7 @@ func (s *WorkflowService) loopStarted(at *runAt, scope workflowengine.Scope, sta
 			state.Items, err = at.definition.LoopItems(at.path, scope)
 		}
 	}
+	state.Draining = ""
 	state.EndedBy = ""
 	return state, err
 }
