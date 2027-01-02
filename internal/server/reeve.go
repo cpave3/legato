@@ -37,6 +37,8 @@ func ReeveCaller(ctx context.Context) (service.ReeveIdentity, bool) {
 func (s *Server) SetReeveService(reeve ReeveSessions) { s.reeve = reeve }
 
 func (s *Server) registerReeveRoutes(mux *routeMux) {
+	mux.HandleFunc("POST /api/reeve/tickets/read", s.reeveTicketHandler(true))
+	mux.HandleFunc("POST /api/reeve/tickets/write", s.reeveTicketHandler(false))
 	mux.HandleFunc("GET /api/reeve", s.reeveOverviewHandler())
 	mux.HandleFunc("POST /api/reeve/sessions", s.reeveStartHandler())
 	mux.HandleFunc("POST /api/reeve/sessions/{task_id}/end", s.reeveEndHandler())
@@ -384,5 +386,30 @@ func (s *Server) reeveEngramRemoveHandler(remove func(ReeveEngramKeeper, context
 			return
 		}
 		s.writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	}
+}
+
+func (s *Server) reeveTicketHandler(read bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		tickets, ok := s.burnliteSettings.(interface {
+			ManageTicket(context.Context, service.TicketRequest, bool) (any, error)
+		})
+		if !ok {
+			http.Error(w, "Burnlite is not configured", http.StatusServiceUnavailable)
+			return
+		}
+		var q service.TicketRequest
+		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&q); err != nil {
+			http.Error(w, "invalid ticket request", http.StatusBadRequest)
+			return
+		}
+		result, err := tickets.ManageTicket(r.Context(), q, read)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		s.writeJSON(w, http.StatusOK, result)
 	}
 }

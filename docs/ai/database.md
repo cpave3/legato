@@ -488,3 +488,5 @@ Migration `20261130T213025_work_decisions.sql` (LEG-742) adds `decision`, `event
 Migration `20261203T043316_review_loop_slot_task.sql` (LEG-774) adds `review_loops.slot_task` (indexed) and sets it to `host_task` on every loop, so open loops finish where their reviewer runs. `ClosedLoopReviewers` sweeps the reviewer slots of `slot_task`: `reviewer` for each pass's execution, and each review part's `reviewer-<n>` for its execution (`review_pass_parts`, LEG-1098).
 
 Migration `20261130T050228_token_usage.sql` (LEG-734) adds `usage_events` (one model request, unique on `(tool, request_id)`), `usage_spans` (what an execution's requests are for, from a time on), `usage_rollups` (daily sums past retention), `usage_transcripts`, `usage_transcript_runs` and `usage_pruned`. None has a foreign key: usage outlives tasks, runs and executions. See [Token usage](token-usage.md).
+
+The Reeve stores run subscriptions in `reeve_run_watches` by run ID, event and full path. AdvanceRunWatch compares the previous attempt IDs and queues new events with the cursor change or removal in one transaction.

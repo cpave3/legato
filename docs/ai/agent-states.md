@@ -51,7 +51,7 @@ See [Web UI](web-ui.md) § Background shell tiles.
   ended without an answer (`claudebridge.Options.OnTurnEnded`, sent as the
   synthetic hook event `TurnEnded`). No hook fires for an interrupted turn.
 - **Codex:** the scripts `legato hooks install --tool codex` writes
-  (`UserPromptSubmit`, `PostToolUse` → `working`; `PermissionRequest` → `waiting`;
+  (`UserPromptSubmit`, `PostToolUse` → `working`; `PermissionRequest` → `waiting` only without a bound Codex bridge;
   `Stop` → idle) into `legato agent state`. The Codex bridge sees
   `turn/started`, `turn/completed` (with status) and `thread/status/changed`; it
   reports a turn that ended `interrupted` or `failed` as `TurnEnded`

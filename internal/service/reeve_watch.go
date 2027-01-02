@@ -21,7 +21,8 @@ import (
 // are kept in the database, so a restart of Legato or of the Reeve loses
 // nothing. Check runs in the process that serves the broker.
 type ReeveWatcher struct {
-	opts ReeveWatcherOptions
+	checkMu sync.Mutex
+	opts    ReeveWatcherOptions
 	// waitsAt is the last check's time, from which a wait on the Reeve
 	// going unanswered is told once.
 	waitsMu sync.Mutex
@@ -156,6 +157,7 @@ const (
 // watchSeen is what the watcher last saw of a task, kept as the watch's
 // JSON, so a restart neither repeats nor loses news.
 type watchSeen struct {
+	Prompts []string `json:"prompts,omitempty"`
 	// Notes are the IDs of the notes seen: notes made in the same second
 	// do not come in the order they were made.
 	Notes []string `json:"notes"`
@@ -197,10 +199,11 @@ type watchSeen struct {
 
 // WatchEvent is one thing a watched agent did, queued for the Reeve.
 type WatchEvent struct {
-	TaskID string    `json:"task_id"`
-	Title  string    `json:"title,omitempty"`
-	Kind   string    `json:"kind"`
-	At     time.Time `json:"at"`
+	PromptID string    `json:"prompt_id,omitempty"`
+	TaskID   string    `json:"task_id"`
+	Title    string    `json:"title,omitempty"`
+	Kind     string    `json:"kind"`
+	At       time.Time `json:"at"`
 	// For a change of state: from, to, and how long the agent was in from.
 	From string        `json:"from,omitempty"`
 	To   string        `json:"to,omitempty"`
@@ -443,6 +446,9 @@ func (w *ReeveWatcher) backgroundJobs(ctx context.Context, taskID string) string
 // told, and tells it when it is between turns (or, with Wake on, when no
 // session runs). It returns how many messages it sent.
 func (w *ReeveWatcher) Check(ctx context.Context) int {
+	w.checkMu.Lock()
+	defer w.checkMu.Unlock()
+	w.checkRuns(ctx)
 	w.checkWaits(ctx)
 	settings := w.opts.Settings(ctx)
 	if settings.Settle <= 0 {
@@ -495,6 +501,11 @@ func (w *ReeveWatcher) checkOne(ctx context.Context, taskID string, settings Ree
 		if !tells(asked, e) {
 			continue
 		}
+		// The same native request can appear as both a work decision
+		// and an agent question. Prefer the linked prompt if subscribed.
+		if e.Kind == WatchWork && e.PromptID != "" && asked[WatchWaiting] && slices.Contains(now.Prompts, e.PromptID) {
+			continue
+		}
 		if e.Kind != WatchWork {
 			e.Title = title
 		}
@@ -526,6 +537,23 @@ func (w *ReeveWatcher) news(ctx context.Context, taskID string, before watchSeen
 		before.State, before.StateSince = watchStarting, before.Since
 	}
 	events := append(w.newNotes(ctx, taskID, before.Notes, at), w.newItems(ctx, taskID, before.Items, at)...)
+	// Native prompts are independent of tool activity. Key by approval
+	// so further work cannot hide an unanswered question or re-raise it.
+	prompts, err := w.opts.Store.ListApprovals(ctx, store.ApprovalFilter{TaskID: taskID, Status: store.ApprovalPending})
+	// codeeval-ignore lost-errors/fallback: retain known IDs so the next successful check cannot repeat an open prompt
+	if err != nil {
+		now.Prompts = before.Prompts
+		prompts = nil
+	}
+	for _, a := range prompts {
+		if a.Source != ApprovalSourceAgentQuestion && a.Source != ApprovalSourceAgentPermission {
+			continue
+		}
+		now.Prompts = append(now.Prompts, a.ID)
+		if !slices.Contains(before.Prompts, a.ID) {
+			events = append(events, WatchEvent{TaskID: taskID, Kind: WatchWaiting, PromptID: a.ID, At: at, To: WatchWaiting, Asks: clipRunes(oneLine(RedactReeveText(a.Title)), 180) + " /agents?approval=" + a.ID})
+		}
+	}
 	if e := workNews(w.workBefore(ctx, taskID, before.Work, now.Work), now.Work, now.item, at); e != nil {
 		events = append(events, *e)
 	}
@@ -575,7 +603,7 @@ func (w *ReeveWatcher) news(ctx context.Context, taskID string, before watchSeen
 	if now.Told || now.State == WatchIdle && at.Sub(now.StateSince) < settle {
 		return events, false, now
 	}
-	if now.Cause == glanceItem {
+	if now.Cause == glanceItem || now.State == WatchWaiting && now.Cause == glanceAsks && len(now.Prompts) > 0 {
 		// The item it posted is told of itself.
 		now.Told = true
 		return events, false, now
@@ -691,6 +719,18 @@ func (w *ReeveWatcher) deliver(ctx context.Context, settings ReeveWatchSettings)
 	for _, q := range queued {
 		var e WatchEvent
 		if json.Unmarshal([]byte(q.Body), &e) == nil && toldWatchKind(e.Kind) {
+			if e.PromptID != "" {
+				a, err := w.opts.Store.GetApproval(ctx, e.PromptID)
+				if errors.Is(err, store.ErrNotFound) {
+					continue
+				}
+				if err != nil {
+					return 0
+				}
+				if a.Status != store.ApprovalPending {
+					continue
+				}
+			}
 			events = append(events, e)
 		}
 	}
@@ -726,7 +766,7 @@ func (w *ReeveWatcher) deliver(ctx context.Context, settings ReeveWatchSettings)
 // toldWatchKind says the Reeve is told of events of this kind; an older
 // Legato may have queued others.
 func toldWatchKind(kind string) bool {
-	return slices.Contains(ReeveWatchEvents, kind) || kind == WatchAgentMessage || kind == WatchOperatorItem || kind == formerWatchPR
+	return kind == watchWorkflow || slices.Contains(ReeveWatchEvents, kind) || kind == WatchAgentMessage || kind == WatchOperatorItem || kind == formerWatchPR
 }
 
 // markTold records that the Reeve was told the questions in events: the
@@ -841,6 +881,9 @@ func (e WatchEvent) asksOperator() bool { return e.To == WatchWaiting && e.Asks 
 // a question) is quoted or kept to one line, so it never starts a line of its
 // own and passes for Legato's words.
 func (e WatchEvent) text() string {
+	if e.Kind == watchWorkflow {
+		return "- " + oneLine(e.Detail) + "\n"
+	}
 	name := e.TaskID
 	if e.Title != "" {
 		name += " (" + oneLine(e.Title) + ")"

@@ -74,3 +74,5 @@ legato usage report --group-by role --task LEG-731 --from 2026-11-01 --json
 ## How long it is kept
 
 Each request is kept for 90 days, then only each day's sums, for a year. There, a range must be whole days. Change both in Settings › Usage.
+
+Ask the Reeve to compare local coding and review for a repository and pull request. It counts recorded requests once and leaves ambiguous PR links out of that PR’s total. Only providers identified as local count towards known local tokens. API-equivalent amounts are estimates.

@@ -148,3 +148,5 @@ Not yet: Codex agents get no [managed hooks](/legato/agent-tools/managed-hooks/)
 - Chimera-style modes are not available for Codex.
 
 For how the bridge works inside, see [Codex native integration](https://github.com/cpave3/legato/blob/main/docs/ai/codex-native.md).
+
+A command going through automatic review can keep working. The Reeve looks for an open question or permission in the native session when checking what needs your answer.

@@ -129,6 +129,8 @@ type TaskRow struct {
 
 // Task is one Task with its text.
 type Task struct {
+	Revision    *int
+	MilestoneID string
 	ID          string
 	Key         string
 	URL         string
@@ -377,6 +379,8 @@ func (c *Client) GetMilestone(ctx context.Context, key string) (*Milestone, erro
 func (c *Client) GetTask(ctx context.Context, key string) (*Task, error) {
 	var out struct {
 		Task struct {
+			Revision          *int       `json:"revision"`
+			MilestoneID       string     `json:"milestoneId"`
 			ID                string     `json:"id"`
 			Key               string     `json:"key"`
 			URL               string     `json:"url"`
@@ -411,7 +415,7 @@ func (c *Client) GetTask(ctx context.Context, key string) (*Task, error) {
 		return nil, err
 	}
 	w := out.Task
-	task := &Task{ID: w.ID, CreatedAt: parseTime(w.CreatedAt), Key: w.Key, URL: w.URL, Name: w.TaskName, Kind: w.Kind, Size: deref(w.Size), Uncertainty: deref(w.UncertaintyLevel),
+	task := &Task{Revision: w.Revision, MilestoneID: w.MilestoneID, ID: w.ID, CreatedAt: parseTime(w.CreatedAt), Key: w.Key, URL: w.URL, Name: w.TaskName, Kind: w.Kind, Size: deref(w.Size), Uncertainty: deref(w.UncertaintyLevel),
 		State: w.State, Stage: w.Stage, CloseReason: deref(w.CloseReason), ResolutionSummary: deref(w.ResolutionSummary),
 		Description: deref(w.Description), Plan: deref(w.Plan), Labels: w.Labels, Blocked: w.Blocked, UpdatedAt: parseTime(w.UpdatedAt)}
 	if w.Claim != nil {
@@ -563,6 +567,8 @@ func parseTime(s string) time.Time {
 // Size and an Uncertainty and a Meta task takes neither, which Burnlite
 // checks. Empty fields are not sent.
 type TaskDraft struct {
+	Plan        string
+	Blockers    []string
 	Project     string
 	Name        string
 	Description string
@@ -591,6 +597,12 @@ func (c *Client) CreateTask(ctx context.Context, draft TaskDraft) (CreatedTask, 
 		if value != "" {
 			args[name] = value
 		}
+	}
+	if draft.Plan != "" {
+		args["plan"] = draft.Plan
+	}
+	if len(draft.Blockers) > 0 {
+		args["blockers"] = draft.Blockers
 	}
 	if len(draft.Labels) > 0 {
 		args["labels"] = draft.Labels
@@ -628,4 +640,34 @@ func (c *Client) AddNote(ctx context.Context, key, content, holder string) (stri
 		return "", err
 	}
 	return out.Note.ID, nil
+}
+
+// TaskEdit is the refinement subset of update_task. The provider checks
+// the revision again when it commits a text change.
+type TaskEdit struct {
+	Key, Holder, Name, Milestone, Size, Uncertainty      string
+	Description, Plan                                    *string
+	Revision                                             int
+	AddLabels, RemoveLabels, AddBlockers, RemoveBlockers []string
+}
+
+func (c *Client) UpdateTask(ctx context.Context, e TaskEdit) error {
+	args := map[string]any{"taskId": e.Key, "holder": e.Holder, "expected_revision": e.Revision}
+	for k, v := range map[string]string{"taskName": e.Name, "milestoneId": e.Milestone, "size": e.Size, "uncertaintyLevel": e.Uncertainty} {
+		if v != "" {
+			args[k] = v
+		}
+	}
+	for k, v := range map[string]*string{"description": e.Description, "plan": e.Plan} {
+		if v != nil {
+			args[k] = *v
+		}
+	}
+	for k, v := range map[string][]string{"add_labels": e.AddLabels, "remove_labels": e.RemoveLabels, "add_blockers": e.AddBlockers, "remove_blockers": e.RemoveBlockers} {
+		if len(v) > 0 {
+			args[k] = v
+		}
+	}
+	var out map[string]any
+	return c.call(ctx, "update_task", args, &out)
 }

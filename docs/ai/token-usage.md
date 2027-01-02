@@ -88,3 +88,7 @@ An execution from before this (or whose spawn could not record one) gets a span 
 - A query that comes to at most 400 spans (a run, a loop, an agent) reads their events by span, any other by time. Without `from`, the last 7 days, or all that is kept when named runs, loops, executions, agents or tasks are asked for. A day in `to` is included. Where only daily sums are left, a range must begin and end at midnight: part of such a day is refused (`400`), since the sum cannot say what is in it.
 
 Surfaces: `GET /api/report/usage` (class read, so the Reeve may call it); `legato usage report` (Reeve class read, forwarded from the sandbox); the web Usage page at `/reports/usage` (`UsagePage`, its whole view in the address); `UsageLine` on the workflow run page; Agent info (`AgentUsage`); Shipping (`useLoopUsage`, one request for every row).
+
+## Reeve queries
+
+`TokenUsageReports.Supervision` reads the same sums, shares and call chains as Report. A PR filter prefers a loop link over the task link. It excludes ambiguous associations and counts them separately. A page contains 30 span/model rows and reads whole-attempt timing from up to four run traces. Never add timing across models. A repeat pass or retry indicates possible rework. The sums include child runs once. Only explicit local model prefixes count towards known local tokens. Actual spend has no source and stays null.

@@ -83,6 +83,8 @@ A swarm worker's own identity is its sub-task, which has no description or notes
 
 ### The Reeve's tools
 
+The authenticated broker lists workflow_run, workflow_manage, workflow_watch, agent_inspect, agent_message, ticket_manage and usage_report for the Reeve. Each handler checks the current execution and running Reeve session again. The launch and resume guidance in reeve_prompt.go names each tool. See [The Reeve](reeve.md) for paging, subscriptions and change sets.
+
 A session of the Reeve (a task of kind `reeve`) also gets `docs`, `instance_status`, `read_logs`, `legato_api`, `settings`, `propose_changes`, `restart_legato`, `propose_config_edit`, `request_secret`, `legato`, `watch_agent`, `unwatch_agent` and `list_watches` (see [The Reeve](reeve.md) § Watching agents), and `work_items` (`lane?`, `task?`: the JSON of `GET /api/work-items` or of one item, from the same engine; with `MCPOptions.Work`) (`internal/cli/mcp_reeve.go`, `MCPOptions.Reeve`, wired by `reeveTools` in `cmd/legato/reeve_runtime.go`). It is not offered `declare_block` and `clear_block`: it has no card. Every other session is offered none of them, and each call checks the session again. `MCPToolNames` names them, so an agent tool can be told to run them without asking. See [The Reeve](reeve.md) § What it knows.
 
 ## How each agent gets the server

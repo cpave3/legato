@@ -91,6 +91,11 @@ func TestTheReevesTokenPassesOnlyReadRoutes(t *testing.T) {
 	if rec := callAs(srv, token, http.MethodGet, "/api/columns", ""); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "reference/api") {
 		t.Fatalf("a route Legato does not serve: %d %s", rec.Code, rec.Body)
 	}
+	for _, path := range []string{"/api/agents/demo/message-exact", "/api/reeve/tickets/write", "/api/workflows/demo/runs"} {
+		if rec := callAs(srv, token, http.MethodPost, path, "{}"); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "needs_approval") {
+			t.Fatalf("unguarded %s: %d %s", path, rec.Code, rec.Body)
+		}
+	}
 	if rec := callAs(srv, token, http.MethodPost, "/api/restart", ""); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "needs_approval") {
 		t.Fatalf("a risky call: %d %s", rec.Code, rec.Body)
 	}

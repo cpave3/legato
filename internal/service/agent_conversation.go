@@ -398,3 +398,32 @@ func cutText(text string) string {
 	}
 	return text
 }
+
+// InspectConversation reads the pinned native session. Active calls can
+// predate the message tail, so collect them independently.
+func InspectConversation(ctx context.Context, endpoint, id string) (*ConversationTail, []ConversationEntry, string, error) {
+	snapshot, err := chimera.NewClient(endpoint).GetSession(ctx, id)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	if snapshot.ID != "" && snapshot.ID != id {
+		return nil, nil, "", ErrAgentReplaced
+	}
+	var model struct {
+		ID string `json:"modelId"`
+	}
+	_ = json.Unmarshal(snapshot.Model, &model)
+	var calls []snapshotToolCall
+	_ = json.Unmarshal(snapshot.ToolCalls, &calls)
+	var active []ConversationEntry
+	for _, call := range calls {
+		if len(call.Result) > 0 && string(call.Result) != "null" {
+			continue
+		}
+		active = append(active, describeToolCall(call))
+		if len(active) == 20 {
+			break
+		}
+	}
+	return conversationTail(snapshot, 12), active, model.ID, nil
+}
