@@ -131,6 +131,10 @@ If the transcript is gone, Codex says so in the terminal. Legato does not start 
 
 After a crash, an agent whose session is gone is kept as **Interrupted** and resumes the same way, from its saved conversation. See [After a crash: interrupted agents](/legato/using/agents/#after-a-crash-interrupted-agents).
 
+## Legato tools
+
+When you start or resume Codex, Legato gives it the [tools](/legato/agent-tools/mcp-tools/) available to that session through the host broker. Only the [Reeve](/legato/using/reeve/) gets tools such as `work_items` and `docs`. If an older session lists some tools but `session_info` says there is no running session, reload the agent after updating Legato. You can keep the saved conversation.
+
 ## Skills
 
 Codex agents do not get the [skills](/legato/agent-tools/skills/) you keep in Legato yet: Codex reads skills only from its own home folder, which Legato does not write into.

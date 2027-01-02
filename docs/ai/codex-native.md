@@ -105,6 +105,10 @@ Codex 0.179 deprecates `-c` for this key (it still applies, with a warning in th
 
 With `agents.mcp.enabled`, `CodexAdapter.LaunchCommand` defines Legato's MCP server for the session through configuration overrides, ahead of the person's `launch_args`: `-c mcp_servers.legato.command="<legato>"`, `-c mcp_servers.legato.args=["mcp","serve"]` and `-c mcp_servers.legato.env_vars=[…]`. Nothing is written to `~/.codex/config.toml`. Because the launcher gives every `-c` to the app server, the server process that starts MCP servers gets them, bridge or no bridge.
 
+On both start and resume, `mcp_servers.legato.env_vars` includes `LEGATO_BROKER_SOCKET`, `LEGATO_BROKER_TOKEN` and `LEGATO_SANDBOXED`. Only the names go on the command line. The host broker identifies the execution by its token and supplies that session's tools. The sandbox flag prevents a fallback to the local store if the broker is unreachable.
+
+Without the broker variables, a sandboxed MCP server can list generic tools from a local store that has no running session. In that case `session_info` fails even though a shell in the same pane can reach the broker. Checked with Codex 0.179.0 in isolation on new and resumed threads. The app server's `mcpServerStatus/list` and the provider request both contained the same partial list. Restoring the variables brought back the Reeve's tools only for the Reeve, including on the same saved thread.
+
 Checked against Codex 0.157.1:
 
 - Codex starts an MCP server with a short list of variables. `env_vars` names the ones to pass on; a name that is not set is skipped. Legato passes the session IDs and what locates the same Legato (`LEGATO_CONFIG`, `LEGATO_HOME`, the XDG directories, tmux).

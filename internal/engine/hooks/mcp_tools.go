@@ -13,6 +13,10 @@ const mcpServerName = "legato"
 // that start an MCP server with a reduced environment are told to pass these.
 var mcpServerEnv = []string{
 	"LEGATO_TASK_ID", "LEGATO_EXECUTION_ID",
+	// The broker authenticates the execution and supplies its tools. Keep
+	// the sandbox marker too, so an unreachable broker cannot fall back to
+	// a local store. Codex takes only the variable names on its command line.
+	"LEGATO_BROKER_SOCKET", "LEGATO_BROKER_TOKEN", "LEGATO_SANDBOXED",
 	"LEGATO_CONFIG", "LEGATO_HOME",
 	"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR",
 	"TMUX", "TMUX_TMPDIR",
