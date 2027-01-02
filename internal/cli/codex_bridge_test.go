@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +20,7 @@ import (
 	"github.com/cpave3/legato/internal/cli"
 	"github.com/cpave3/legato/internal/engine/codexbridge"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/service"
 )
 
 // codexAppServer stands in for `codex app-server`: it answers every call with
@@ -31,14 +33,19 @@ type codexAppServer struct {
 	joined  chan struct{}
 	stops   int
 	history map[string]any
-	starts  chan string
+	turns   []codexTurn
+	resumes int
+}
+
+type codexTurn struct {
+	Method, Thread, Expected, Text string
 }
 
 const codexToken = "codex-token"
 
 func newCodexAppServer(t *testing.T) *codexAppServer {
 	t.Helper()
-	s := &codexAppServer{t: t, joined: make(chan struct{}), starts: make(chan string, 4)}
+	s := &codexAppServer{t: t, joined: make(chan struct{})}
 	s.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+codexToken {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -61,22 +68,31 @@ func newCodexAppServer(t *testing.T) *codexAppServer {
 				ID     json.RawMessage `json:"id"`
 				Method string          `json:"method"`
 				Params struct {
-					ThreadID string `json:"threadId"`
+					ThreadID string                  `json:"threadId"`
+					Expected string                  `json:"expectedTurnId"`
+					Input    []struct{ Text string } `json:"input"`
 				} `json:"params"`
 			}
 			if json.Unmarshal(data, &call) != nil || len(call.ID) == 0 {
 				continue
 			}
 			reply := map[string]any{"id": call.ID, "result": map[string]any{}}
-			if call.Method == "turn/start" {
-				s.starts <- call.Params.ThreadID
+			s.mu.Lock()
+			if call.Method == "turn/start" || call.Method == "turn/steer" {
+				for _, input := range call.Params.Input {
+					s.turns = append(s.turns, codexTurn{call.Method, call.Params.ThreadID, call.Params.Expected, input.Text})
+				}
+				// The turn ID can arrive in the response before turn/started.
+				reply["result"] = map[string]any{"turn": map[string]any{"id": "active", "status": "inProgress"}}
 			}
 			if call.Method == "thread/resume" {
+				s.resumes++
 				reply = map[string]any{"id": call.ID, "error": map[string]any{"code": -32600, "message": "no rollout found"}}
 				if thread := s.history[call.Params.ThreadID]; thread != nil {
 					reply = map[string]any{"id": call.ID, "result": map[string]any{"thread": thread}}
 				}
 			}
+			s.mu.Unlock()
 			encoded, _ := json.Marshal(reply)
 			_ = conn.Write(context.Background(), websocket.MessageText, encoded)
 		}
@@ -130,6 +146,11 @@ func (s *codexAppServer) hangUp() {
 func seedRunningCodexAgent(t *testing.T, s *store.Store, taskID string) {
 	t.Helper()
 	seedTask(t, s, taskID, "Doing")
+	startCodexExecution(t, s, taskID)
+}
+
+func startCodexExecution(t *testing.T, s *store.Store, taskID string) {
+	t.Helper()
 	if err := s.InsertAgentSession(context.Background(), store.AgentSession{
 		TaskID: taskID, TmuxSession: "legato-" + taskID, Command: "shell", AgentKind: "codex", Status: "running",
 	}); err != nil {
@@ -495,13 +516,11 @@ func TestCodexBridgeReloadWithoutThreadStarted(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	select {
-	case id := <-codex.starts:
-		if id != "saved" {
-			t.Fatalf("started turn on %q", id)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatalf("message returned %s but no turn started", resp.Status)
+	codex.mu.Lock()
+	turns := slices.Clone(codex.turns)
+	codex.mu.Unlock()
+	if resp.StatusCode != http.StatusAccepted || !slices.Equal(turns, []codexTurn{{"turn/start", "saved", "", "continue"}}) {
+		t.Fatalf("message returned %s and started %v", resp.Status, turns)
 	}
 	snap, err := http.Get(url)
 	if err != nil {
@@ -516,4 +535,46 @@ func TestCodexBridgeReloadWithoutThreadStarted(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertNativeIdentity(t, s, "codex", "saved", "/work/repo")
+}
+
+func TestCodexBridgeReeveResumeSteersFirstUserInputIntoSnapshotTurn(t *testing.T) {
+	t.Setenv("LEGATO_SESSION_POLICY", "resume")
+	t.Setenv("LEGATO_RESUME_SESSION_ID", "thr-1")
+	t.Setenv("LEGATO_TASK_EPHEMERAL", "1")
+	ctx := t.Context()
+	s := newTestStore(t)
+	task, err := s.CreateReeveTask(ctx, "Reeve")
+	if err != nil {
+		t.Fatal(err)
+	}
+	startCodexExecution(t, s, task)
+	codex := newCodexAppServer(t)
+	codex.history = map[string]any{"thr-1": map[string]any{"id": "thr-1", "cwd": "/work/reeve"}}
+	_, _, stop := runningCodexBridge(t, s, cli.CodexBridgeOptions{TaskID: task, RuntimeDir: t.TempDir(), StartServer: codex.start})
+	adapter := service.NewChimeraInteractionAdapter(s, nil)
+	snapshot := service.ReeveResumeMessage("current tasks")
+	if err := adapter.QueueMessage(ctx, task, snapshot); err != nil {
+		t.Fatal(err)
+	}
+	codex.terminalOpensThread()
+	if err := adapter.SendMessage(ctx, task, "next question"); err != nil {
+		t.Fatal(err)
+	}
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	codex.mu.Lock()
+	defer codex.mu.Unlock()
+	want := []codexTurn{{"turn/start", "thr-1", "", snapshot}, {"turn/steer", "thr-1", "active", "next question"}}
+	if codex.resumes != 1 || !slices.Equal(codex.turns, want) {
+		t.Fatalf("resumes = %d, turns = %+v", codex.resumes, codex.turns)
+	}
+	history, err := s.ListTaskConversations(ctx, task)
+	if err != nil || len(history) != 1 || !history[0].Reeve || history[0].ProviderSessionID != "thr-1" || history[0].CWD != "/work/reeve" {
+		t.Fatalf("history = %+v, %v", history, err)
+	}
+	runs, err := s.ListConversationRuns(ctx, history[0].ID)
+	if err != nil || len(runs) != 1 || runs[0].ExecutionID != "native-"+task {
+		t.Fatalf("runs = %+v, %v", runs, err)
+	}
 }

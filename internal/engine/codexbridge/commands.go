@@ -105,7 +105,7 @@ func (b *Bridge) deliver(ctx context.Context, text string) error {
 func (b *Bridge) send(ctx context.Context, messages []string, shownAs int) error {
 	b.mu.Lock()
 	threadID, turnID, joined := b.session.threadID, b.session.turnID, b.session.joined
-	busy := b.session.busy
+	busy, completions := b.session.busy, b.session.completions
 	input := make([]any, 0, len(b.session.appended)+len(messages))
 	// Codex reports a turn's input back as one message: everything sent,
 	// run together. That is recognised, so the person is shown their own
@@ -136,12 +136,15 @@ func (b *Bridge) send(ctx context.Context, messages []string, shownAs int) error
 		// A refusal means the turn ended meanwhile: the message opens the next.
 		steered = b.client.call(ctx, "turn/steer", steer, nil) == nil
 	}
+	var started struct {
+		Turn turnInfo `json:"turn"`
+	}
 	if !steered {
 		start := map[string]any{"threadId": threadID, "input": input}
 		for name, value := range overrides {
 			start[name] = value
 		}
-		if err := b.client.call(ctx, "turn/start", start, nil); err != nil {
+		if err := b.client.call(ctx, "turn/start", start, &started); err != nil {
 			b.mu.Lock()
 			delete(b.session.echoes, reported.String())
 			b.mu.Unlock()
@@ -152,6 +155,12 @@ func (b *Bridge) send(ctx context.Context, messages []string, shownAs int) error
 	// What was attached has been sent, unless the conversation changed.
 	if b.session.threadID == threadID {
 		b.session.appended = nil
+		// The reply can precede turn/started. Let the next queued message
+		// steer that turn, unless a newer notification has overtaken us.
+		if joined && started.Turn.ID != "" && started.Turn.Status == "inProgress" &&
+			b.session.turnID == "" && b.session.completions == completions {
+			b.publish(b.session.startTurn(started.Turn.ID))
+		}
 	}
 	b.mu.Unlock()
 	if !joined {

@@ -66,7 +66,7 @@ The storage root is the captured `CODEX_HOME`, or the launching user's `~/.codex
 
 ## Behaviour
 
-**Messages.** To an idle thread a message is `turn/start`; during a turn it is `turn/steer` with the turn's ID, which folds it into the turn. A steer the server refuses (the turn ended meanwhile) becomes a `turn/start`. `turn/start` works on a thread the bridge has not joined, which is how a message can open a thread's first turn; the bridge joins right after. The bridge never answers "busy".
+**Messages.** To an idle thread a message is `turn/start`; during a turn it is `turn/steer` with the turn's ID, which folds it into the turn. On a joined thread the bridge also reads the active turn ID from the `turn/start` reply, so an immediate follow-up can steer the turn before `turn/started` arrives. A steer the server refuses (the turn ended meanwhile) becomes a `turn/start`. `turn/start` works on a thread the bridge has not joined, which is how a message can open a thread's first turn; the bridge joins right after. The bridge never answers "busy".
 
 **Messages before the terminal is ready.** The agent is bound before the terminal is even started, so the panel is native from the first moment and can show what the terminal asks on its way up. A message sent before the terminal has opened a thread is held, shown in the conversation at once, and delivered as one turn when the thread appears. The bridge reports the directory it was launched in as the session's working directory until the thread says where it works; without one, Legato's message path refuses a message before it reaches the bridge.
 
