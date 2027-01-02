@@ -102,7 +102,9 @@ The agent gets `JIRA_BASE_URL`, `JIRA_EMAIL` and `JIRA_API_TOKEN`, after the cre
 | `comment` | Adding a comment to an issue | `request` |
 | `create` | Creating issues. The agent must name the project by key, so a rule can name `example.atlassian.net/project/AG`, after your site's host. | `request` |
 | `transition` | Moving an issue to another status | `request` |
-| `write` | Anything else that changes Jira | `request` |
+| `write` | Anything else that changes Jira. A write to an issue (an edit, a delete, a worklog) is named as a read of it is, `example.atlassian.net/issue/AG-12`, so one rule can name `example.atlassian.net/issue/**` for both. | `request` |
+
+A rule you wrote against the path of an issue write (`example.atlassian.net/rest/api/3/issue/**`) no longer matches it: name `example.atlassian.net/issue/**` instead.
 
 To let agents read and never write, replace the default rules:
 
@@ -200,6 +202,32 @@ The same goes for what such an agent asks of Legato itself: a Legato command or 
 When you allow a use, you choose how far it goes. The approval offers the rule's mode and every stricter one: a `session` rule offers **For this session**, **For 30 minutes** and **Once**.
 
 A grant covers what you approved, for that one agent session. It ends when its time runs out, after its one use, when the agent ends, or when you revoke it. The **Standing grants** list on the web UI's Audit page shows what agents may still do without asking, with **Revoke** on each.
+
+### The scope of a grant
+
+For a credential an agent uses through the proxy (`jira`, `confluence`, `api-key`, `elevenlabs`), you also choose what the grant covers:
+
+- **This request** (the default): the resource the agent asked for, such as one Jira issue. The next issue asks again.
+- **Any write** (it names the operation asked for): every resource the rule covers. That is the rule's `resource` pattern, such as `example.atlassian.net/issue/**`, or any resource of the credential when the rule names none. The agent's later writes go through without asking until the grant ends, and each is in the audit log as a use under that approval.
+
+In the web UI the scope is a choice above the buttons. Elsewhere (the terminal, the desktop app, the phone) the wider grants are options of their own: **For this session, any write** and **For 30 minutes, any write**. **Once** has no wider form.
+
+The wider scope never reaches past the rule you approved under:
+
+- It covers the operation asked for only. A wide `write` grant still asks for the first `comment`.
+- A rule that says `deny` still refuses.
+- A more specific rule that asks more often (`request` under a `session` grant), or that needs a signed approval the grant did not have, still asks.
+- A rule that asks each time (`approve: request`) offers no wider scope, since its grants last one use. The shipped `jira` and `confluence` rules ask each time for writes, so set `session` or `window` on the rule to be offered it:
+
+  ```yaml
+      policy:
+        - { operation: [search, read], approve: auto }
+        - { operation: [comment, create, transition, write], approve: window, window: 30m }
+  ```
+
+When you allow the wider scope, the same agent's other waiting requests that it covers are settled with it: they leave your list and go through. **Standing grants** shows such a grant as "any resource" or "any resource within" its pattern, and the audit log's grant row records the pattern, that the scope was wide, and what the agent had asked for.
+
+GitHub grants have no wider scope: a push is approved branch by branch.
 
 ### Handed-off tasks
 

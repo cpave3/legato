@@ -11,6 +11,7 @@ import { signWithPasskey } from "../../lib/passkeys"
 import type { Device } from "../../lib/devices"
 import type { ApprovalDecisionState } from "./useApprovalCard"
 import { choiceSize, choiceTone, primaryChoice } from "./choiceStyles"
+import { cn } from "../../lib/utils"
 
 // The kind of approval and whether the agent waits, or the head given, then
 // the title, and who asks.
@@ -130,6 +131,23 @@ export function SignedChoices({ approval, allows, baseUrl, passkey, decision }: 
         </button>
       ))}
     </>
+  )
+}
+
+// The scope a credential grant covers, chosen apart from its time: what the
+// request asked for, or every resource the rule covers. Under the wider
+// choice, the option's own words say what that is.
+export function ScopeChoice({ approval, wide, covers, busy, onChange }: { approval: Approval; wide: boolean; covers: string | undefined; busy: boolean; onChange: (wide: boolean) => void }) {
+  const any = `Any ${(approval.details.operations ?? []).join(", ")}`.trim()
+  const segment = (pressed: boolean) => cn("min-h-11 flex-1 rounded-md px-3 text-sm transition-colors disabled:opacity-60 md:h-8 md:min-h-0 md:flex-none md:text-xs", pressed ? "bg-lw-selected font-medium text-lw-text shadow-[var(--shadow-lw-control)]" : "text-lw-text-2 hover:text-lw-text")
+  return (
+    <div className="mt-3 md:mt-2">
+      <div role="group" aria-label="What the grant covers" className="flex rounded-lg border border-lw-line bg-lw-ground p-0.5 md:inline-flex">
+        <button type="button" aria-pressed={!wide} disabled={busy} onClick={() => onChange(false)} className={segment(!wide)}>This request</button>
+        <button type="button" aria-pressed={wide} disabled={busy} onClick={() => onChange(true)} className={segment(wide)}>{any}</button>
+      </div>
+      {wide && covers && <p className="mt-1.5 break-words text-sm text-lw-text-2 md:text-xs">{covers}</p>}
+    </div>
   )
 }
 

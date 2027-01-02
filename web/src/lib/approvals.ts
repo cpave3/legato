@@ -32,6 +32,10 @@ export type ApprovalDetails = {
   resources?: string[]
   broader?: boolean
   signed?: boolean
+  // The scope a credential approval's wide options grant instead of
+  // resources (the rule's resource pattern, "**" for any); absent when
+  // it offers none.
+  wide_resource?: string
   // A Reeve change set (source reeve_change_set): its ID, the instance, its
   // level and every call it will run.
   id?: string

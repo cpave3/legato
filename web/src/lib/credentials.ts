@@ -15,6 +15,8 @@ export type CredentialGrant = {
   expires_at?: string
   approval_id?: string
   created_at: string
+  // A resource is a pattern: the grant covers every resource within it.
+  broader?: boolean
 }
 export type CredentialAuditEntry = {
   seq: number
@@ -46,6 +48,15 @@ export async function endCredentialGrant(baseUrl: string, id: string): Promise<v
 }
 
 /** How long a grant lasts, in words. */
+// What a grant covers, to follow its operations: nothing for the whole
+// credential, " on <resource>" for the resources named, and for a grant on
+// a pattern (a wide approval) the pattern in words.
+export function grantCovers(grant: CredentialGrant): string {
+  if (grant.resources.length === 0) return ""
+  if (!grant.broader) return ` on ${grant.resources.join(", ")}`
+  return ` on ${grant.resources.map((resource) => (resource === "**" ? "any resource" : `any resource within ${resource}`)).join(", ")}`
+}
+
 export function grantLasts(grant: CredentialGrant): string {
   if (grant.mode === "session") return "this session"
   if (grant.uses_left !== undefined) return grant.uses_left === 1 ? "one use" : `${grant.uses_left} uses`

@@ -10,7 +10,8 @@ import { usePasskeyDevice } from "../../hooks/usePasskeyDevice"
 import { QuestionFocus } from "./QuestionFocus"
 import { approvalQuestions } from "../../lib/questionDrafts"
 import { setFocusMode, useFocusMode, useFocusStart } from "../../lib/focusMode"
-import { ApprovalDetails, ApprovalHeader, QuestionsBody, SignedChoices, SourceBody } from "./ApprovalCardParts"
+import { ApprovalDetails, ApprovalHeader, QuestionsBody, ScopeChoice, SignedChoices, SourceBody } from "./ApprovalCardParts"
+import { allowsByScope } from "../../lib/approvalCard"
 import { choiceSize, choiceTone } from "./choiceStyles"
 import { useApprovalDecision, useDenyNote, useScrollIntoViewWhen } from "./useApprovalCard"
 
@@ -124,7 +125,12 @@ export function ApprovalCard({ approval, focused, head, onDone }: { approval: Ap
   // Outside the app, a passkey made on this page can sign.
   const passkey = usePasskeyDevice()
   const { busy, error, decide } = decision
-  const allows = approval.options.filter((option) => option.kind === "allow")
+  // A credential approval with a wider scope: the scope is chosen first,
+  // narrow unless the operator widens it, then the time.
+  const scopes = allowsByScope(approval.options.filter((option) => option.kind === "allow"))
+  const [wide, setWide] = useState(false)
+  const scoped = scopes.wide.length > 0
+  const allows = scoped && wide ? scopes.wide : scopes.narrow
   const questions = approvalQuestions(approval)
 
   return (
@@ -163,24 +169,27 @@ export function ApprovalCard({ approval, focused, head, onDone }: { approval: Ap
               </div>
             </div>
           ) : (
-            <div className="mt-4 flex flex-col gap-2 md:mt-2 md:flex-row md:flex-wrap">
-              {approval.signed && <SignedChoices approval={approval} allows={allows} baseUrl={baseUrl} passkey={passkey} decision={decision} />}
-              {/* An unsigned approval's allow options, the first the one to take. */}
-              {!approval.signed && approval.source !== "reeve_secret" && allows.map((option, index) => (
-                <button
-                  key={option.id}
-                  disabled={busy}
-                  title={option.description}
-                  onClick={() => decide({ decision: "allow", option: option.id })}
-                  className={`${choiceSize} ${choiceTone(index)}`}
-                >
-                  {option.label}
+            <>
+              {scoped && <ScopeChoice approval={approval} wide={wide} covers={scopes.wide[0]?.description} busy={busy} onChange={setWide} />}
+              <div className="mt-4 flex flex-col gap-2 md:mt-2 md:flex-row md:flex-wrap">
+                {approval.signed && <SignedChoices approval={approval} allows={allows} baseUrl={baseUrl} passkey={passkey} decision={decision} />}
+                {/* An unsigned approval's allow options, the first the one to take. */}
+                {!approval.signed && approval.source !== "reeve_secret" && allows.map((option, index) => (
+                  <button
+                    key={option.id}
+                    disabled={busy}
+                    title={option.description}
+                    onClick={() => decide({ decision: "allow", option: option.id })}
+                    className={`${choiceSize} ${choiceTone(index)}`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+                <button ref={denyRef} disabled={busy} onClick={() => setDenying(true)} className={`${choiceSize} border border-lw-line text-lw-text-2 hover:bg-lw-selected disabled:opacity-50 md:border-transparent`}>
+                  Deny…
                 </button>
-              ))}
-              <button ref={denyRef} disabled={busy} onClick={() => setDenying(true)} className={`${choiceSize} border border-lw-line text-lw-text-2 hover:bg-lw-selected disabled:opacity-50 md:border-transparent`}>
-                Deny…
-              </button>
-            </div>
+              </div>
+            </>
           )}
         </>
       )}
