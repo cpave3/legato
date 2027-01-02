@@ -118,16 +118,29 @@ type ticketReceipt struct {
 
 var errUncertainTicket = errors.New("write uncertain, read Burnlite before any further change")
 
-func ticketError(err error, write bool) error {
+// Only positive evidence that Burnlite refused the write lets us
+// release its request ID. A new provider error may arrive after commit.
+func ticketWriteRefused(err error) bool {
+	if errors.Is(err, burnlite.ErrUnauthorized) {
+		return true
+	}
+	var provider *burnlite.Error
+	if errors.As(err, &provider) {
+		switch provider.Code {
+		case "validation", "stale_write", "already_claimed", "cycle", "not_found":
+			return true
+		}
+	}
+	return false
+}
+
+func ticketError(err error) error {
 	var provider *burnlite.Error
 	if errors.Is(err, burnlite.ErrUnauthorized) {
 		return errors.New("Burnlite refused access, check the connection and granted scopes")
 	}
 	if errors.As(err, &provider) && provider.Code != "unknown" {
 		return fmt.Errorf("Burnlite %s: %s", provider.Code, clipRunes(RedactReeveText(provider.Message), 300))
-	}
-	if write {
-		return errUncertainTicket
 	}
 	return errors.New("Burnlite read failed, check the connection and key")
 }
@@ -159,7 +172,7 @@ func (q TicketRequest) apply(ctx context.Context, db *store.Store, c ticketProvi
 	if q.Action != "create" {
 		t, err := c.GetTask(ctx, q.Key)
 		if err != nil {
-			return result, ticketError(err, false)
+			return result, ticketError(err)
 		}
 		if t.Key != q.Key || t.State == "closed" {
 			return result, errors.New("wrong key or closed task")
@@ -201,7 +214,14 @@ func (q TicketRequest) apply(ctx context.Context, db *store.Store, c ticketProvi
 		err = c.UpdateTask(ctx, burnlite.TaskEdit{Key: target, Holder: q.Holder, Name: q.Name, Description: q.Description, Plan: q.Plan, Revision: *q.Revision, Milestone: q.Milestone, Size: q.Size, Uncertainty: q.Uncertainty, AddLabels: q.AddLabels, RemoveLabels: q.RemoveLabels, AddBlockers: q.AddBlockers, RemoveBlockers: q.RemoveBlockers})
 	}
 	if err != nil {
-		return result, ticketError(err, true)
+		if !ticketWriteRefused(err) {
+			return result, errUncertainTicket
+		}
+		refusal := ticketError(err)
+		if releaseErr := db.DeleteInstanceValue(context.WithoutCancel(ctx), key); releaseErr != nil {
+			return result, fmt.Errorf("%w (could not release request_id: %w)", refusal, releaseErr)
+		}
+		return result, refusal
 	}
 	if !q.validKey(target) {
 		return result, errUncertainTicket
@@ -245,7 +265,7 @@ func (b *BurnliteSettings) ManageTicket(ctx context.Context, q TicketRequest, re
 	if q.Action == "read" {
 		t, err := client.GetTask(ctx, q.Key)
 		if err != nil {
-			return nil, ticketError(err, false)
+			return nil, ticketError(err)
 		}
 		if t.Key != q.Key {
 			return nil, errors.New("provider returned a different task")
@@ -260,7 +280,7 @@ func (b *BurnliteSettings) ManageTicket(ctx context.Context, q TicketRequest, re
 	}
 	rows, err := client.ListTasks(ctx, q.Project, "any")
 	if err != nil {
-		return nil, ticketError(err, false)
+		return nil, ticketError(err)
 	}
 	matches := []any{}
 	for _, r := range rows {
