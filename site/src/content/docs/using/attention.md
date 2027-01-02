@@ -76,14 +76,9 @@ The list of every item shows **Updated** with the time of its last successful re
 
 Settings › Attention › **Attention rail** has a switch for each kind of item, under **From agents** (actions, questions) and **From Legato** (approvals, agents, workflows, plans, ready for review, merge blockers, Legato's own). All are on at first. A decision of a kind that is off is off the rail only: Mission Control still has it. The settings are kept by Legato, so every browser shows the same rail. The same section holds how you are notified: in this browser, on this computer's desktop, and on your phone by ntfy, and **What notifies** (approvals, handoffs, usage profile switches). See [Web UI](/legato/using/web-ui/#getting-around).
 
-On a phone, the rail is the **Attention** sheet above the tab bar. When something waits, the sheet opens by itself. When you close it, it stays closed for 30 minutes on that device, also after a reload. The bell on [Mission Control](/legato/using/mission-control/) opens it at any time. A new approval, question, plan, workflow gate or review that stopped opens it again sooner. A pull request to merge or to review, or an alert, does not. The sheet does not open by itself while you type in a text box, in focus mode, on the list of every Attention item, or over another sheet. On Mission Control, which lists what needs you itself, only an approval opens it. For the agent whose page you have open, only an approval, question, plan, gate or stopped review opens it; the agent's page still shows its own card for the request, and answering in either place clears both. Change the 30 minutes in Settings › Attention › Attention rail › **On a phone** (`web.rail.snooze`).
+On a phone, the number on **More** tells you how many items are waiting in Attention. New items leave the sheet closed. Tap **More › Attention** on any page to open it, even when the list is empty. Tap **Close** to return to the same page.
 
-Two more switches there apply to this device only; each phone or browser keeps its own, and both are on by default:
-
-- **For the agent in view**: an approval, question, plan, gate or stopped review from the agent whose page you have open opens the sheet. Turn it off to leave that agent to its page.
-- **For items that don't hold work**: a pull request to merge or to review, an alert and the like open the sheet. Turn it off and only approvals, questions, plans, gates and stopped reviews do.
-
-If the browser will not store them, they stay on.
+The bell on [Mission Control](/legato/using/mission-control/) opens the same sheet. Tap a link or notification for an approval to open the sheet at that request. If the request also appears on the agent’s page, answering in either place clears it in both.
 
 ### Acting on an item
 

@@ -1,11 +1,10 @@
 import { useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { Bot, Eye, BellRing, CircleHelp, GitMerge, GitPullRequest, Hand, ListChecks, Settings2, ShieldCheck, Workflow, type LucideIcon } from "lucide-react"
+import { Bot, CircleHelp, GitMerge, GitPullRequest, Hand, ListChecks, Settings2, ShieldCheck, Workflow, type LucideIcon } from "lucide-react"
 import { setConfigSetting, type ConfigSetting } from "../../lib/configSettings"
 import { queryKeys } from "../../lib/query"
 import { SettingsRow, SettingsRows, Toggle } from "./SettingsUI"
-import { RegistrySettingRow, SourceChip } from "./RegistrySettings"
-import { useAutoOpen, writeAutoOpen, type AutoOpen } from "../../lib/railAutoOpen"
+import { SourceChip } from "./RegistrySettings"
 import { SectionLabel } from "../ui/SectionLabel"
 
 type RailSwitch = { group: string; title: string; description: string; icon: LucideIcon }
@@ -32,9 +31,6 @@ export function RailSettings({ baseUrl, settings }: { baseUrl: string; settings:
   const queryClient = useQueryClient()
   const [error, setError] = useState("")
   const [busy, setBusy] = useState("")
-  // When the phone's sheet opens by itself: kept in this browser.
-  const autoOpen = useAutoOpen(baseUrl)
-  const flipDevice = (key: keyof AutoOpen) => writeAutoOpen(baseUrl, { ...autoOpen, [key]: !autoOpen[key] })
   const setting = (group: string) => settings.find((s) => s.key === `web.rail.${group}`)
   const flip = async (key: string, on: boolean) => {
     setBusy(key)
@@ -68,8 +64,6 @@ export function RailSettings({ baseUrl, settings }: { baseUrl: string; settings:
     </section>
   )
   if (!settings.some((s) => s.key.startsWith("web.rail."))) return null
-  // How long the phone's sheet, which opens by itself, stays closed.
-  const snooze = settings.find((s) => s.key === "web.rail.snooze")
   return (
     <div id="needs-you-rail" className="flex flex-col gap-3">
       <p className="text-body-dense text-lw-text-2">What Attention, the rail on the right of every page, shows: what agents ask now first, then the decisions of your work as Mission Control ranks them, then alerts. A kind switched off here is off the rail only: Mission Control and the list of every item still have it.</p>
@@ -77,20 +71,6 @@ export function RailSettings({ baseUrl, settings }: { baseUrl: string; settings:
         {switches("From agents", fromAgents)}
         {switches("From Legato", fromLegato)}
       </div>
-      <section role="group" aria-label="On a phone" className="flex flex-col gap-2">
-        <SectionLabel as="h4">On a phone</SectionLabel>
-        <p className="text-body-dense text-lw-text-2">The rail is a sheet that opens by itself when something waits. It never opens while you type, in focus mode or on the list of every item.</p>
-        {snooze && <SettingsRows><RegistrySettingRow setting={snooze} baseUrl={baseUrl} /></SettingsRows>}
-        <p className="text-body-dense text-lw-text-2">These two apply to this device only, and each phone or browser keeps its own:</p>
-        <SettingsRows>
-          <SettingsRow icon={Eye} title="For the agent in view" browser
-            description="An approval, question, plan, gate or stopped review from the agent whose page you have open opens the sheet too."
-            control={<Toggle label="For the agent in view" on={autoOpen.agentInView} onChange={() => flipDevice("agentInView")} />} />
-          <SettingsRow icon={BellRing} title="For items that don't hold work" browser
-            description="A pull request to merge or to review, an alert and the like open the sheet. Off, only approvals, questions, plans, gates and stopped reviews do."
-            control={<Toggle label="For items that don't hold work" on={autoOpen.everything} onChange={() => flipDevice("everything")} />} />
-        </SettingsRows>
-      </section>
       {error && <p role="alert" className="text-xs text-lw-error">{error}</p>}
     </div>
   )

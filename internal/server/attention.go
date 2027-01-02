@@ -68,9 +68,7 @@ func (s *Server) attentionHandler() http.HandlerFunc {
 				HiddenNames []string                `json:"hidden_names"`
 				// Attention's items the rail leaves to the Attention page.
 				FYI int `json:"fyi"`
-				// How long the phone's sheet stays closed once closed.
-				Snooze int `json:"snooze_seconds"`
-			}{Items: items, Total: len(items), Hidden: len(hidden), FYI: fyi, HiddenNames: hidden, Snooze: int(rail.SnoozeDuration().Seconds())})
+			}{Items: items, Total: len(items), Hidden: len(hidden), FYI: fyi, HiddenNames: hidden})
 			return
 		}
 		s.writeJSON(w, http.StatusOK, struct {

@@ -110,11 +110,6 @@ test("on a phone the design shows one frame at a time", async ({ page }) => {
   await signIn(page)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${webOrigin}/designs/${designs.sidebar}`)
-  // A phone opens with the Attention sheet over the page while anything
-  // needs the operator (the proposed designs do): close it first.
-  const sheet = page.getByRole("dialog", { name: "Attention" })
-  await sheet.getByRole("button", { name: "Close" }).click()
-  await expect(sheet).toBeHidden()
   await expect(page.frameLocator('iframe[title="Design frame: Desktop"]').locator(".sidebar")).toBeVisible()
   expect(await page.locator("iframe").count()).toBe(1)
   await page.getByRole("tab", { name: "Phone" }).click()
@@ -195,9 +190,6 @@ test("on a phone the frame picker is grouped by section and a note shows under i
   await signIn(page)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${webOrigin}/designs/${designs.checkout}`)
-  const sheet = page.getByRole("dialog", { name: "Attention" })
-  await sheet.getByRole("button", { name: "Close" }).click()
-  await expect(sheet).toBeHidden()
   const lists = page.getByRole("tablist")
   await expect(lists).toHaveCount(4)
   expect(await lists.evaluateAll(items => items.map(item => item.getAttribute("aria-label")))).toEqual(["Cart", "Payment", "Confirmation", "Other frames"])

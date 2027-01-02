@@ -11,7 +11,7 @@ import type { WorkItem, WorkView } from "../../lib/workItems"
 import { getRailStateForTests, resetRailState } from "../../lib/railState"
 import { queryKeys } from "../../lib/query"
 
-const { apiFetch, summary } = vi.hoisted(() => ({ apiFetch: vi.fn(), summary: { data: { rail: 1, peer_approvals: 0 } } }))
+const { apiFetch, summary } = vi.hoisted(() => ({ apiFetch: vi.fn(), summary: { data: { rail: 4, peer_approvals: 1 } } }))
 vi.mock("../../lib/api", () => ({ apiFetch }))
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
 vi.mock("../../hooks/useNavigationSummary", () => ({ useNavigationSummary: () => summary }))
@@ -297,7 +297,9 @@ describe("Direction C focus tabs and dense rows", () => {
 
   it("opens the Needs you sheet from the bell", async () => {
     open(main)
-    fireEvent.click(await screen.findByRole("button", { name: "Attention: 1" }))
+    const bell = await screen.findByRole("button", { name: "Attention: 5" })
+    expect(bell).toHaveTextContent("5")
+    fireEvent.click(bell)
     expect(getRailStateForTests().opens).toBe(1)
   })
 })

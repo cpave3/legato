@@ -8,6 +8,7 @@ import { MobileTabBar, MoreSheet } from "../MobileNav"
 import { navSections } from "../../lib/navSections"
 
 const props = {
+  attentionCount: 0,
   sections: navSections({ plans: 123, learning: 2, workflow_attention: 3 }),
   connected: true, servers: [{ name: "Worker", url: "https://worker.test" }],
   activeServerName: "Local", baseUrl: "", onSwitchServer: vi.fn(), onClose: vi.fn(),
@@ -22,18 +23,18 @@ it("names More destinations with their full counts and marks the current page", 
   expect(screen.getByRole("link", { name: "Shipping" })).toHaveAttribute("href", "/shipping")
 })
 
-it("lists Designs in More with its waiting count, which the More tab adds up", () => {
+it("lists Designs in More with its own count when Attention is empty", () => {
   const sections = navSections({ plans: 1, designs: 2 })
-  render(<MemoryRouter initialEntries={["/designs"]}><MoreSheet {...props} sections={sections} /><MobileTabBar sections={sections} connected moreOpen={false} onMore={() => {}} /></MemoryRouter>)
+  render(<MemoryRouter initialEntries={["/designs"]}><MoreSheet {...props} sections={sections} /><MobileTabBar attentionCount={0} sections={sections} connected moreOpen={false} onMore={() => {}} /></MemoryRouter>)
   const designs = screen.getByRole("link", { name: "Designs: 2 to decide" })
   expect(designs).toHaveAttribute("href", "/designs")
   expect(designs).toHaveAttribute("aria-current", "page")
-  expect(screen.getByRole("button", { name: "More: 3 waiting" })).toBeInTheDocument()
+  expect(screen.getByRole("button", { name: "More" })).toBeInTheDocument()
 })
 
 it("keeps connection status separate from the Mission count", () => {
   const sections = navSections({ mission: { min: 4, max: 4 } })
-  const view = (connected: boolean) => <MemoryRouter><MobileTabBar sections={sections} connected={connected} moreOpen={false} onMore={() => {}} /></MemoryRouter>
+  const view = (connected: boolean) => <MemoryRouter><MobileTabBar attentionCount={0} sections={sections} connected={connected} moreOpen={false} onMore={() => {}} /></MemoryRouter>
   const { rerender } = render(view(false))
   const mission = screen.getByRole("link", { name: "Mission: 4 need you" })
   const status = screen.getByRole("status", { name: "Connection" })
@@ -69,10 +70,10 @@ it("contains keyboard focus in More and restores its opener after Escape", async
   const user = userEvent.setup()
   function Shell() {
     const [open, setOpen] = useState(false)
-    return <><MobileTabBar sections={props.sections} connected moreOpen={open} onMore={() => setOpen(!open)} />{open && <MoreSheet {...props} onClose={() => setOpen(false)} />}</>
+    return <><MobileTabBar attentionCount={0} sections={props.sections} connected moreOpen={open} onMore={() => setOpen(!open)} />{open && <MoreSheet {...props} onClose={() => setOpen(false)} />}</>
   }
   render(<MemoryRouter><Shell /></MemoryRouter>)
-  const trigger = screen.getByRole("button", { name: "More: 128 waiting" })
+  const trigger = screen.getByRole("button", { name: "More" })
   await user.click(trigger)
   const dialog = screen.getByRole("dialog", { name: "More" })
   expect(dialog).toHaveAttribute("aria-modal", "true")

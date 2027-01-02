@@ -1,11 +1,13 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import { MemoryRouter, Route, Routes, useNavigate, type NavigateFunction } from "react-router-dom"
+import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from "react-router-dom"
+import userEvent from "@testing-library/user-event"
 import { useEffect } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { Layout } from "../shell/Layout"
 import { ToastProvider } from "../ToastProvider"
 import { useToast } from "../../hooks/useToast"
+import { queryKeys } from "../../lib/query"
 import { openNeedsYou, resetRailState, showApproval } from "../../lib/railState"
 
 const { state } = vi.hoisted(() => ({
@@ -143,19 +145,32 @@ describe("the rail", () => {
 })
 
 describe("the phone's tab bar", () => {
-  it("keeps five tabs, Mission first with its count, and what More holds counted on it", () => {
+  it("keeps five tabs, Mission first with its count, and the Attention count on More", () => {
     state.summary = { agents: 2, attention: 10, review: 1, plans: 8, workflow_attention: 0, learning: 3, rail: 4, peer_approvals: 1, mission: { min: 1, max: 3 } }
     renderAt("/mission")
 
     const names = within(tabs()).getAllByRole("link").map((link) => link.getAttribute("aria-label"))
     expect(names).toEqual(["Mission: 1+ need you", "Board", "Agents: 2 non-idle", "Review: 1 to review"])
     expect(within(tabs()).getByRole("link", { name: /Mission/ }).getAttribute("aria-current")).toBe("page")
-    expect(within(tabs()).getByRole("button", { name: "More: 11 waiting" })).toBeTruthy()
+    const more = within(tabs()).getByRole("button", { name: "More, Attention: 5" })
+    expect(within(more).getByText("5")).toBeTruthy()
     expect(within(tabs()).queryByRole("button", { name: /Needs you/ })).toBeNull()
   })
 })
 
 describe("the More sheet", () => {
+  it.each([
+    [{ rail: 4, peer_approvals: 1 }, 5],
+    [{ peer_approvals: 103 }, 103],
+    [{}, 0],
+  ] as const)("shows the bell count in More for %o", (counts, expected) => {
+    state.summary = { ...state.summary, attention: 24, ...counts }
+    renderAt("/board")
+    fireEvent.click(within(tabs()).getByRole("button", { name: /^More/ }))
+    const button = screen.getByRole("button", { name: `Attention: ${expected}` })
+    expect(button.textContent).toBe(`Attention${expected || ""}`)
+  })
+
   it("groups the other sections as the design does", () => {
     state.summary.plans = 8
     state.summary.learning = 2
@@ -200,18 +215,18 @@ describe("the More sheet", () => {
 })
 
 
-describe("the Attention sheet by itself", () => {
+describe("the Attention sheet", () => {
   const waiting = { id: "a1", producer: "agents", signal_kind: "agent_waiting", source_key: "ex-1", source_revision: "1", title: "Waiting", reason: "", category: "agent", urgency: "normal", task_id: "task-9" }
-  function at(width: number, page = <h1>Page</h1>) {
+  function at(width: number, { page = <h1>Page</h1>, entry = "/board", items = [waiting] } = {}) {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query === "(max-width: 767px)" && width < 768, media: query,
       addEventListener: () => {}, removeEventListener: () => {},
     }))
-    railView.current = { items: [waiting], hidden: 0, hiddenNames: [] }
-    state.summary = { ...state.summary, rail: 1 }
+    railView.current = { items, hidden: 0, hiddenNames: [] }
+    state.summary = { ...state.summary, rail: items.length }
     return render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter initialEntries={["/board"]}>
+        <MemoryRouter initialEntries={[entry]}>
           <Routes><Route element={<Layout />}><Route path="*" element={page} /></Route></Routes>
         </MemoryRouter>
       </QueryClientProvider>,
@@ -219,13 +234,41 @@ describe("the Attention sheet by itself", () => {
   }
   afterEach(() => vi.unstubAllGlobals())
 
-  it("opens on a phone when something waits, and a close keeps it away", async () => {
-    at(390)
-    fireEvent.click(within(await screen.findByRole("dialog", { name: "Attention" })).getByRole("button", { name: "Close" }))
-    cleanup()
-    at(390)
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(screen.queryByRole("dialog", { name: "Attention" })).toBeNull()
+  it("opens Attention even when nothing waits and shows no zero badge", async () => {
+    const user = userEvent.setup()
+    at(390, { items: [] })
+    await user.click(within(tabs()).getByRole("button", { name: "More" }))
+    const button = screen.getByRole("button", { name: "Attention: 0" })
+    expect(button.textContent).toBe("Attention")
+    await user.click(button)
+    expect(await screen.findByRole("dialog", { name: "Attention" })).toBeTruthy()
+  })
+
+  it("opens and reopens Attention from More without leaving the current page", async () => {
+    function Page() {
+      const { key, pathname, search, hash } = useLocation()
+      return <h1>{key}{pathname}{search}{hash}</h1>
+    }
+    const user = userEvent.setup()
+    at(390, { page: <Page />, entry: "/board?filter=x#here" })
+    const location = screen.getByRole("heading").textContent
+    const attention = () => screen.findByRole("dialog", { name: "Attention" })
+    const close = async () => user.click(within(await attention()).getByRole("button", { name: "Close" }))
+    expect(screen.queryByRole("dialog")).toBeNull()
+
+    const more = within(tabs()).getByRole("button", { name: "More, Attention: 1" })
+    for (let i = 0; i < 2; i++) {
+      await user.click(more)
+      const menu = screen.getByRole("dialog", { name: "More" })
+      await user.click(within(menu).getByRole("button", { name: "Attention: 1" }))
+      await attention()
+      expect(menu.isConnected).toBe(false)
+      expect(more.getAttribute("aria-expanded")).toBe("false")
+      expect(screen.getByRole("heading").textContent).toBe(location)
+      await close()
+      expect(screen.queryByRole("dialog")).toBeNull()
+      expect(screen.getByRole("heading").textContent).toBe(location)
+    }
   })
 
   it("closes on any navigation, the same page with another search included, but not on one a page makes of its own", async () => {
@@ -236,10 +279,10 @@ describe("the Attention sheet by itself", () => {
       return <h1>Page</h1>
     }
     const go: NavigateFunction = ((to: string, options?: object) => taken.mock.lastCall![0](to, options)) as NavigateFunction
-    at(390, <Page />)
+    at(390, { page: <Page /> })
     const open = () => screen.queryByRole("dialog", { name: "Attention" })
     const reopen = async () => { act(() => openNeedsYou()); await waitFor(() => expect(open()).not.toBeNull()) }
-    await waitFor(() => expect(open()).not.toBeNull())
+    await reopen()
     // A page that keeps its filter in the address.
     await act(async () => { await go("/board?filter=x", { replace: true }) })
     expect(open()).not.toBeNull()
@@ -279,16 +322,18 @@ describe("toasts and the Attention sheet", () => {
       addEventListener: () => {}, removeEventListener: () => {},
     }))
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    render(
+    const view = () => (
       <QueryClientProvider client={client}>
         <ToastProvider>
           <MemoryRouter initialEntries={[entry]}>
             <Routes><Route element={<Layout />}><Route path="*" element={<Page />} /></Route></Routes>
           </MemoryRouter>
         </ToastProvider>
-      </QueryClientProvider>,
+      </QueryClientProvider>
     )
+    const { rerender } = render(view())
     await settle()
+    return () => rerender(view())
   }
   const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
   const sheet = () => screen.queryByRole("dialog", { name: "Attention" })
@@ -320,12 +365,21 @@ describe("toasts and the Attention sheet", () => {
     expect(sheet()).toBeNull()
   })
 
-  it("on a phone a new item opens the sheet", async () => {
-    await at(390)
+  it.each([
+    ["approval", "/mission"],
+    ["operator_question", "/board"],
+    ["plan_decision", "/plans"],
+    ["workflow_manual_gate", "/agents"],
+  ])("a new %s leaves the phone sheet closed on %s", async (signal_kind, path) => {
+    const refresh = await at(390, path)
     expect(sheet()).toBeNull()
-    railView.current = { ...railView.current, items: [waiting] }
-    await act(async () => { await client.invalidateQueries() })
-    await waitFor(() => expect(sheet()).not.toBeNull())
+    railView.current = { ...railView.current, items: [{ ...waiting, signal_kind }] }
+    act(() => client.setQueryData(queryKeys.railAttention(""), railView.current))
+    state.summary.rail = 1
+    refresh()
+    expect(within(tabs()).getByRole("button", { name: "More, Attention: 1" })).toBeTruthy()
+    await settle()
+    expect(sheet()).toBeNull()
   })
 
   it("on a phone a card's Answer opens the sheet", async () => {

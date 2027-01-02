@@ -22,6 +22,10 @@ export interface NavigationSummary {
   mission?: { min: number; max: number }
 }
 
+export function attentionWaiting(summary?: NavigationSummary): number {
+  return (summary?.rail ?? 0) + (summary?.peer_approvals ?? 0)
+}
+
 export async function fetchNavigationSummary(baseUrl: string): Promise<NavigationSummary> {
   const response = await apiFetch(baseUrl, "/api/navigation-summary")
   if (!response.ok) throw new Error(await response.text())

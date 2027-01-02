@@ -10,7 +10,6 @@ vi.mock("../../lib/configSettings", async (importOriginal) => ({
 }))
 
 import { RailSettings } from "../settings/RailSettings"
-import { readAutoOpen, resetAutoOpenMemory } from "../../lib/railAutoOpen"
 
 const groups = ["actions", "questions", "approvals", "agents", "workflows", "plans", "review", "merge", "legato"]
 function settings(overrides: Record<string, Partial<ConfigSetting>> = {}): ConfigSetting[] {
@@ -29,7 +28,6 @@ describe("RailSettings", () => {
   afterEach(() => cleanup())
   beforeEach(() => {
     window.localStorage.clear()
-    resetAutoOpenMemory()
     mockSet.mockReset()
     mockSet.mockResolvedValue({})
   })
@@ -68,36 +66,8 @@ describe("RailSettings", () => {
     expect(screen.queryByText(/edit the file/)).toBeNull()
   })
 
-  it("sets how long the sheet stays away on a phone once closed", async () => {
-    const snooze: ConfigSetting = {
-      key: "web.rail.snooze", title: "After you close it on a phone", kind: "duration", class: "change", mode: "live",
-      value: "", default_label: "30m", source: "default", pinned: false,
-      help: "How long the needs-you sheet stays closed before it opens by itself again.",
-    }
-    wrap(<RailSettings baseUrl="http://legato" settings={[...settings(), snooze]} />)
-
-    const phone = screen.getByRole("group", { name: "On a phone" })
-    const field = within(phone).getByRole("textbox", { name: "After you close it on a phone" }) as HTMLInputElement
-    expect(field.placeholder).toBe("30m")
-    fireEvent.change(field, { target: { value: "1h" } })
-    fireEvent.click(within(phone).getByRole("button", { name: "Save" }))
-    await waitFor(() => expect(mockSet).toHaveBeenCalledWith("http://legato", "web.rail.snooze", "1h"))
-  })
-
-  it("keeps when the phone's sheet opens by itself in this browser, not on the server", () => {
+  it("offers no controls for opening the phone sheet automatically", () => {
     wrap(<RailSettings baseUrl="http://legato" settings={settings()} />)
-
-    const phone = screen.getByRole("group", { name: "On a phone" })
-    expect(within(phone).getByText(/this device only/i)).toBeTruthy()
-    const inView = within(phone).getByRole("button", { name: "For the agent in view" })
-    const rest = within(phone).getByRole("button", { name: "For items that don't hold work" })
-    expect(inView.getAttribute("aria-pressed")).toBe("true")
-    expect(rest.getAttribute("aria-pressed")).toBe("true")
-
-    fireEvent.click(inView)
-    expect(inView.getAttribute("aria-pressed")).toBe("false")
-    fireEvent.click(rest)
-    expect(readAutoOpen("http://legato")).toEqual({ agentInView: false, everything: false })
-    expect(mockSet).not.toHaveBeenCalled()
+    expect(screen.queryByRole("group", { name: "On a phone" })).toBeNull()
   })
 })

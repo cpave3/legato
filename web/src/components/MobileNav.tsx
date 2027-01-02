@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { Link, useLocation } from "react-router-dom"
-import { ChevronRight, Search, X } from "lucide-react"
+import { Bell, ChevronRight, Search, X } from "lucide-react"
+import { openNeedsYou } from "../lib/railState"
 import { cn } from "../lib/utils"
 import { useCommandPalette } from "../hooks/useCommandPalette"
 import { SectionLabel } from "./ui/SectionLabel"
@@ -24,7 +25,8 @@ const tabClass = (active: boolean) => cn(
 
 // MobileTabBar is the bar along the foot of a phone: the four sections used
 // most, Mission first, and More for the rest.
-export function MobileTabBar({ sections, connected, moreOpen, onMore }: {
+export function MobileTabBar({ attentionCount, sections, connected, moreOpen, onMore }: {
+  attentionCount: number
   sections: Record<string, NavSection>
   connected: boolean
   moreOpen: boolean
@@ -36,7 +38,6 @@ export function MobileTabBar({ sections, connected, moreOpen, onMore }: {
   const agents: NavSection = { ...sections.agents, icon: navIcons.ensemble, count: sections.ensemble.count, tone: "live", noun: sections.ensemble.noun }
   const tabs = [sections.mission, sections.board, agents, sections.review]
   const rest = [sections.plans, sections.designs, sections.learning, sections.workflows]
-  const restCount = rest.reduce((sum, section) => sum + (section.count ?? 0), 0)
   const restActive = moreOpen || [...rest, sections.shipping, sections.macros, sections.knowledge, sections.reports, sections.remote, sections.audit, sections.settings].some((section) => sectionActive(section, pathname, search))
 
   return (
@@ -54,10 +55,10 @@ export function MobileTabBar({ sections, connected, moreOpen, onMore }: {
           </Link>
         )
       })}
-      <button type="button" onClick={onMore} aria-label={restCount ? `More: ${restCount} waiting` : "More"} aria-expanded={moreOpen} className={tabClass(restActive)}>
+      <button type="button" onClick={onMore} aria-label={attentionCount ? `More, Attention: ${attentionCount}` : "More"} aria-expanded={moreOpen} className={tabClass(restActive)}>
         <NavIcon d={navIcons.more} size={22} />
         <span>More</span>
-        {restCount > 0 && <Badge section={{ count: restCount, tone: "neutral" }} className="absolute left-1/2 top-0 ml-1.5" />}
+        {attentionCount > 0 && <Badge section={{ count: attentionCount, tone: "needs" }} className="absolute left-1/2 top-0 ml-1.5" />}
       </button>
     </nav>
   )
@@ -106,13 +107,36 @@ function Toggle({ label, on, onChange }: { label: string; on: boolean; onChange:
   )
 }
 
+function MoreAction({ icon, label, count, onClick }: {
+  icon: ReactNode
+  label: string
+  count?: number
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={count === undefined ? undefined : `${label}: ${count}`}
+      onClick={onClick}
+      className="flex min-h-13 w-full shrink-0 items-center justify-between gap-3 rounded-xl border border-lw-line-strong bg-lw-surface px-3.5 text-left text-sm font-medium text-lw-text"
+    >
+      <span className="flex items-center gap-2.5">{icon}{label}</span>
+      <span className="flex items-center gap-2">
+        {!!count && <Badge section={{ badge: String(count), tone: "needs" }} />}
+        <ChevronRight size={16} aria-hidden="true" className="text-lw-faint" />
+      </span>
+    </button>
+  )
+}
+
 const PROMPT_DETECTION_KEY = "legato:prompt-detection"
 
 // MoreSheet holds what the tab bar has no room for: the server in use, the
 // other queues and tools, and the settings reached for most on a phone.
-export function MoreSheet({ sections, connected, servers, activeServerName, baseUrl, onSwitchServer, onClose }: {
+export function MoreSheet({ attentionCount, sections, connected, servers, activeServerName, baseUrl, onSwitchServer, onClose }: {
   sections: Record<string, NavSection>
   connected: boolean
+  attentionCount: number
   servers: { name: string; url: string }[]
   activeServerName: string
   baseUrl: string
@@ -163,6 +187,9 @@ export function MoreSheet({ sections, connected, servers, activeServerName, base
           </button>
         </div>
         <div className="flex flex-col gap-5 overflow-y-auto px-4 pb-4">
+          <MoreAction label="Attention" count={attentionCount}
+            icon={<Bell size={16} aria-hidden="true" className="text-lw-text-2" />}
+            onClick={() => { onClose(); openNeedsYou() }} />
           <div className="rounded-xl border border-lw-line bg-lw-surface" onKeyDown={(event) => {
             if (switching && event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeServers() }
           }}>
@@ -187,17 +214,9 @@ export function MoreSheet({ sections, connected, servers, activeServerName, base
             )}
           </div>
           {palette && (
-            <button
-              type="button"
-              onClick={() => { onClose(); palette.openPalette() }}
-              className="flex min-h-13 w-full items-center justify-between gap-3 rounded-xl border border-lw-line-strong bg-lw-surface px-3.5 text-left text-sm font-medium text-lw-text"
-            >
-              <span className="flex items-center gap-2.5">
-                <Search size={16} aria-hidden="true" className="text-lw-text-2" />
-                <span>Search agents</span>
-              </span>
-              <ChevronRight size={16} aria-hidden="true" className="text-lw-faint" />
-            </button>
+            <MoreAction label="Search agents"
+              icon={<Search size={16} aria-hidden="true" className="text-lw-text-2" />}
+              onClick={() => { onClose(); palette.openPalette() }} />
           )}
           <Group label="Queues">
             <SectionRow section={sections.shipping} onClick={onClose} />
