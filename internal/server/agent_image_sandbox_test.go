@@ -394,3 +394,31 @@ func TestAgentImageRefusesAnUncapturedCallAfterSwitchToUnsandboxed(t *testing.T)
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
 }
+
+// On macOS, Seatbelt has no bind: /tmp is the host's read-only folder,
+// so the file a sandboxed agent read is the host file. A sandboxed
+// /tmp path on darwin is a host open, not the Linux scratch folder
+// and not a 404.
+func TestAgentImageOpensDarwinTmpAsAHostFile(t *testing.T) {
+	t.Parallel()
+	server := New(nil, &imageAgents{sessions: map[string]*store.AgentSession{"task-1": sandboxSession(1, "task-1", "ex-1")}}, nil, ":0")
+	server.SetSandboxScratchRoot(t.TempDir())
+	request := httptest.NewRequest(http.MethodGet, "/api/agents/task-1/image?path=/tmp/shot.png", nil)
+
+	if _, decided := server.openSandboxTmp(request, "task-1", "", "shot.png", true); decided {
+		t.Fatal("darwin /tmp decided by the sandbox branch; want a host open")
+	}
+}
+
+// A stale uncaptured call stays unavailable on darwin too: the host
+// open for /tmp must not stand in for a previous execution's row.
+func TestAgentImageRefusesAStaleCallOnDarwin(t *testing.T) {
+	t.Parallel()
+	server := New(nil, &imageAgents{sessions: map[string]*store.AgentSession{"task-1": sandboxSession(1, "task-1", "ex-1")}}, nil, ":0")
+	server.SetSandboxScratchRoot(t.TempDir())
+	request := httptest.NewRequest(http.MethodGet, "/api/agents/task-1/image?path=/tmp/shot.png&call=c-uncaptured", nil)
+
+	if _, decided := server.openSandboxTmp(request, "task-1", "c-uncaptured", "shot.png", true); !decided {
+		t.Fatal("stale call on darwin fell through to a host open; want decided unavailable")
+	}
+}

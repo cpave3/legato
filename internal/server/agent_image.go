@@ -265,13 +265,15 @@ func (s *Server) openAgentImage(r *http.Request, taskID, rawPath, callID string)
 }
 
 // openSandboxTmp decides a sandbox /tmp path. decided false means the
-// path is not bound to a sandboxed execution, so the caller opens it as
-// a host path; decided true carries the file, or nil when the execution's
-// own file is unavailable (missing, gone with its execution, or a macOS
-// /tmp, which is the host's) and the host must not stand in for it. A
-// stale binding (an uncaptured call the live session cannot prove its
-// own) is decided unavailable too: the current session must not stand
-// in for a previous execution.
+// caller opens it as a host path: either the path is not bound to a
+// sandboxed execution, or it is on macOS, where Seatbelt has no bind
+// and /tmp is the host's read-only folder, so the file the agent read
+// is the host file. decided true carries the file, or nil when the
+// execution's own file is unavailable (missing, gone with its
+// execution) and the host must not stand in for it. A stale binding
+// (an uncaptured call the live session cannot prove its own) is
+// decided unavailable too, on darwin as well: the host open for /tmp
+// must not stand in for a previous execution's row.
 func (s *Server) openSandboxTmp(r *http.Request, taskID, callID, remainder string, darwin bool) (*openedImage, bool) {
 	executionID, sandboxed, bound, stale := s.imageBinding(r, taskID, callID)
 	if stale {
@@ -280,7 +282,10 @@ func (s *Server) openSandboxTmp(r *http.Request, taskID, callID, remainder strin
 	if !bound || !sandboxed {
 		return nil, false
 	}
-	if darwin || !validExecutionFolder(executionID) || s.sandboxScratchRoot == "" {
+	if darwin {
+		return nil, false
+	}
+	if !validExecutionFolder(executionID) || s.sandboxScratchRoot == "" {
 		return nil, true
 	}
 	root, err := os.OpenRoot(filepath.Join(s.sandboxScratchRoot, executionID, "tmp"))
