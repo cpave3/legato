@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -34,6 +35,10 @@ const (
 	// memory without one, and never in the host path. It needs a bwrap with
 	// overlays (SupportsOverlay).
 	Overlay
+	// RenderNode gives access to exactly one DRM render node.
+	RenderNode
+	// PrivateTmpfs creates an owner-only, per-launch runtime directory.
+	PrivateTmpfs
 )
 
 // Mount is one path of the plan. A bind's host path and its path inside are
@@ -195,6 +200,12 @@ func (b Bwrap) Wrap(plan Plan, command []string) ([]string, error) {
 			dest = m.Path
 		}
 		switch m.Kind {
+		case RenderNode:
+			minor, err := strconv.Atoi(strings.TrimPrefix(m.Path, "/dev/dri/renderD"))
+			if err != nil || minor < 128 || minor > 191 || m.Path != "/dev/dri/renderD"+strconv.Itoa(minor) || m.Dest != "" || m.Optional {
+				return nil, fmt.Errorf("invalid render node %q", m.Path)
+			}
+			args = append(args, "--dev-bind", m.Path, m.Path)
 		case ReadOnly:
 			args = append(args, bindFlag("--ro-bind", m.Optional), m.Path, dest)
 		case ReadWrite:
@@ -206,6 +217,8 @@ func (b Bwrap) Wrap(plan Plan, command []string) ([]string, error) {
 			args = append(args, "--symlink", m.Target, dest)
 		case Hide:
 			args = append(args, "--ro-bind", "/dev/null", dest)
+		case PrivateTmpfs:
+			args = append(args, "--perms", "0700", "--tmpfs", dest)
 		case HideDir:
 			args = append(args, "--tmpfs", dest)
 		case Overlay:

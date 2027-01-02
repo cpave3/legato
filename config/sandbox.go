@@ -12,6 +12,7 @@ import (
 // agent tool, which then sees no credential of the person's. See
 // docs/ai/sandbox.md.
 type AgentSandboxConfig struct {
+	Workloads []SandboxWorkload `yaml:"workloads"`
 	// Enabled sandboxes every agent unless its spawn opts out. Default false.
 	Enabled bool `yaml:"enabled"`
 	// Backend builds the sandbox: "auto" (the default: bwrap on Linux,
@@ -124,6 +125,9 @@ func (c AgentSandboxConfig) DefaultMountsOn() bool { return c.DefaultMounts == n
 
 func normalizeAgentSandbox(cfg *Config) error {
 	sb := &cfg.Agents.Sandbox
+	if err := normalizeWorkloads(sb.Workloads); err != nil {
+		return err
+	}
 	if err := normalizeSandboxDocker(&sb.Docker); err != nil {
 		return err
 	}

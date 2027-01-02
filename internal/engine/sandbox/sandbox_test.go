@@ -97,3 +97,24 @@ func TestAHomeWithASourceIsBoundFromDisk(t *testing.T) {
 		t.Fatalf("the home is bound after the mounts inside it: %s", got)
 	}
 }
+
+func TestOnlyRenderNodesGetDeviceBinds(t *testing.T) {
+	for _, path := range []string{"/dev", "/dev/input/event0", "/dev/dri/card1", "/dev/dri/renderD128/../../tty", "/dev/dri/renderD0"} {
+		if _, err := (Bwrap{Path: "bwrap"}).Wrap(Plan{Mounts: []Mount{{Kind: RenderNode, Path: path}}}, []string{"true"}); err == nil {
+			t.Errorf("allowed %s", path)
+		}
+	}
+	if got := argsOf(t, Plan{Mounts: []Mount{{Kind: RenderNode, Path: "/dev/dri/renderD129"}}}, "true"); !strings.Contains(got, "--dev-bind /dev/dri/renderD129 /dev/dri/renderD129") {
+		t.Fatal(got)
+	}
+	if strings.Contains(argsOf(t, Plan{}, "true"), "--dev-bind") {
+		t.Fatal("device on by default")
+	}
+}
+
+func TestPrivateRuntimeIsOwnerOnly(t *testing.T) {
+	args := argsOf(t, Plan{Mounts: []Mount{{Kind: PrivateTmpfs, Path: "/run/private"}}}, "true")
+	if !strings.Contains(args, "--perms 0700 --tmpfs /run/private") {
+		t.Fatal(args)
+	}
+}

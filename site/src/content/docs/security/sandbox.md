@@ -131,6 +131,41 @@ agents:
     default_mounts: false
 ```
 
+## Linux workloads
+
+You can give one repository access to selected Flatpak deployments, one AMD render node, or a shared workload gate. All three are off by default. Each applies to new sandboxed sessions, including their clone setup commands. The operator sets them in `config.yaml`. No repository file can request them.
+
+:::caution
+These grants trust the code run in the checkout. A render node lets any process there use the GPU and compete for memory. Coordination is cooperative. Keep this off for untrusted projects. Verify the application versions, hardware and play detection before relying on the gate.
+:::
+
+For example, this is the shape of a Realmfall setup. Replace the PCI address, deployment sources and branches with the ones on your machine. Follow the [workstation checklist](https://github.com/cpave3/legato/blob/main/docs/agents/linux-workloads.md) before enabling it.
+
+```yaml
+agents:
+  sandbox:
+    enabled: true
+    workloads:
+      - repo: cpave3/realmfall
+        checkout: /home/cameron/Projects/realmfall
+        gate: realmfall
+        amd_pci: "0000:03:00.0"
+        flatpaks:
+          - user/app/org.godotengine.Godot/x86_64/stable
+          - system/app/org.blender.Blender/x86_64/stable
+          - user/runtime/org.freedesktop.Sdk/x86_64/26.08
+          - system/runtime/org.freedesktop.Platform/x86_64/26.08
+          - system/runtime/org.freedesktop.Platform.GL.default/x86_64/26.08
+```
+
+The repository selects job clones recorded by Legato. The optional `checkout` also authorizes an existing folder for manual sessions. Start the agent in that exact directory. Legato resolves links and uses the operator's path binding independently of Git remotes. Keep the path and its parents under your control. Read-only, blind and evaluation agents get no grants.
+
+- **Flatpak** uses the active versions of the listed deployments read-only. Include the runtime and extensions. Run `flatpak run APP [arguments]` inside the agent. Its working directory and absolute test paths are available to the app. Its default state lives in the execution's private temporary folder. The launcher requests an isolated network and no desktop bus. A host command service is never involved.
+- **GPU** gives the agent `LEGATO_RENDER_NODE` and `LEGATO_GPU_SYSFS`. Start a private compositor inside the sandbox. Legato clears the inherited display and supplies no desktop, input or audio sockets.
+- **Gate** requires the operator's status service. Use `"$LEGATO_GATE" status` and wrap foreground jobs with commands such as `"$LEGATO_GATE" run --engine --suite shared -- ./run-test`. Connect all host and agent runners to the same gate. Treat a failed status check as a stop signal. Direct Flatpak launches check play state but do not reserve slots.
+
+If a required mount is missing the agent cannot start. A stricter inner sandbox may also block namespace creation or the status socket. Keep the outer Legato sandbox in place. See the [configuration reference](/legato/reference/configuration/) for the fields.
+
 ## Scratch space
 
 Each agent's `/tmp`, its home folder and a reviewer's throwaway layer are folders on disk, not in memory: `<data_dir>/sandbox/<execution>/`, readable only by you. A build cache an agent puts in `/tmp` uses disk space, not the memory the build needs. Legato removes the folder when the agent ends, however it ends, and sweeps the folders of agents that ended while it was not running. Folders of agents that are still running are never touched, and no agent sees another's.
