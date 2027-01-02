@@ -1,10 +1,13 @@
 package service
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/cpave3/legato/internal/engine/store"
 )
 
 const concurrentOver = `schema_version: 2
@@ -244,5 +247,155 @@ func TestConcurrentOverScratchRounds(t *testing.T) {
 	}
 	if view.Run.Status != "succeeded" || len(agents.spawns) != 8 {
 		t.Fatal("rounds did not settle")
+	}
+}
+
+func TestConcurrentOverRecordedResultAndCancel(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	f := newLaunchStepFixture(t)
+	executor := NewAgentRunExecutor(f.runner)
+	executor.SetScratchRoot(t.TempDir())
+	host := func() *WorkflowService { return NewWorkflowService(f.store, []WorkflowExecutor{executor}) }
+	source := strings.ReplaceAll(scratchRounds, "agent: pi, ", "")
+	view, err := host().Start(ctx, loopDefinition(t, source), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.launches() != 2 {
+		t.Fatalf("expected two launches, got %d: %+v", f.launches(), view.Attempts)
+	}
+	cli := host()
+	cli.SetRecordOnly()
+	for _, a := range view.Attempts {
+		if a.Path == "round/0/reviews/1/ask" {
+			if _, err := cli.Complete(ctx, a.RunID, a.Path, a.ID, map[string]string{"questions": "[]"}, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	restored := host()
+	restored.ReconcileLoops(ctx)
+	if f.launches() != 2 {
+		t.Fatal("refilled before the previous agent finished")
+	}
+	if _, err := restored.AdvanceDue(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if f.launches() != 3 {
+		t.Fatal("missing refill after recorded completion")
+	}
+	view, err = restored.Cancel(ctx, view.Run.ID, "cancelled")
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored.ReconcileLoops(ctx)
+	if f.launches() != 3 || view.Run.Status != "cancelled" {
+		t.Fatal("launch after cancel")
+	}
+	for _, a := range view.Attempts {
+		if a.ExecutorType != "agent.run" {
+			continue
+		}
+		if _, err := f.store.GetAgentSessionInSlot(ctx, a.TaskID, a.ID); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("orphan %s: %v", a.Path, err)
+		}
+		if _, err := restored.Complete(ctx, a.RunID, a.Path, a.ID, nil, nil); !errors.Is(err, store.ErrWorkflowStateConflict) {
+			t.Fatalf("late completion of %s: %v", a.Path, err)
+		}
+	}
+}
+
+func TestConcurrentOverLimits(t *testing.T) {
+	for _, tc := range []struct {
+		over  string
+		count int
+		end   string
+	}{
+		{"[]", 0, "items"}, {"[a]", 1, "items"}, {"[a, a, b, c]", 2, "max"},
+	} {
+		t.Run(tc.over, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			source := strings.Replace(concurrentOver, "[a, b, c]", tc.over+", max: 2, key: \"${{ loop.item }}\"", 1)
+			checks := waitingChecks()
+			svc, _ := controlService(t, checks)
+			view, err := svc.Start(ctx, loopDefinition(t, source), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			asks := checks.startsOf("ask")
+			if len(asks) != tc.count {
+				t.Fatalf("checks = %d", len(asks))
+			}
+			for i, a := range asks {
+				if a.With["item"] != string("ab"[i]) {
+					t.Fatal("duplicate item")
+				}
+				view, err = svc.CompleteWaiting(ctx, a.RunID, a.StepID, a.AttemptID, map[string]any{"answer": "ok"})
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if view.Run.Status != "succeeded" || loopOutputs(t, view, "each")["ended_by"] != tc.end || len(checks.startsOf("join")) != 1 {
+				t.Fatalf("end: %+v", view.Run)
+			}
+		})
+	}
+}
+
+// Two hosts hear completions together. Both have authority to refill,
+// but only one may start the last reviewer or the author.
+func TestConcurrentOverTwoHosts(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	_, db := controlService(t)
+	agents := newFakeRefineAgents(t, db)
+	agents.executions = true
+	executor := NewAgentRunExecutor(agents)
+	executor.SetScratchRoot(t.TempDir())
+	host := func() *WorkflowService { return NewWorkflowService(db, []WorkflowExecutor{executor}) }
+	view, err := host().Start(ctx, loopDefinition(t, scratchRounds), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := append([]refineSpawn(nil), agents.spawns...)
+	if len(first) != 2 {
+		t.Fatal("missing reviews")
+	}
+	start := make(chan struct{})
+	errs := make(chan error, 2)
+	for _, spawn := range first {
+		go func() {
+			<-start
+			_, err := host().Complete(ctx, view.Run.ID, spawn.opts.ExtraEnv["LEGATO_WORKFLOW_STEP_ID"], spawn.opts.WorkflowAttemptID, map[string]string{"questions": "[]"}, nil)
+			errs <- err
+		}()
+	}
+	close(start)
+	for range first {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
+	}
+	if len(agents.spawns) != 3 {
+		t.Fatalf("refilled %d times", len(agents.spawns)-2)
+	}
+	cli := host()
+	cli.SetRecordOnly()
+	last := agents.spawns[2].opts
+	if _, err := cli.Complete(ctx, view.Run.ID, last.ExtraEnv["LEGATO_WORKFLOW_STEP_ID"], last.WorkflowAttemptID, map[string]string{"questions": "[]"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		go func() { _, err := host().AdvanceDue(ctx); errs <- err }()
+	}
+	for range 2 {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
+	}
+	if len(agents.spawns) != 4 || agents.spawns[3].opts.ExtraEnv["LEGATO_WORKFLOW_STEP_ID"] != "round/0/author" {
+		t.Fatal("expected one author")
 	}
 }
