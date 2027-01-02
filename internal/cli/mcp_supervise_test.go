@@ -207,3 +207,17 @@ func TestReeveUsageBroker(t *testing.T) {
 		}
 	}
 }
+
+func TestReeveSupervisionGuidanceMatchesShippedTools(t *testing.T) {
+	t.Parallel()
+	db := newTestStore(t)
+	task, ex := seedReeve(t, db)
+	client := connectMCP(t, cli.MCPOptions{Store: db, TaskID: task, ExecutionID: ex, Reeve: &cli.MCPReeve{ChangeSets: &fakeChangeSets{}}})
+	names := reeveToolNames(t, client)
+	manual := mcpText(callMCP(t, client, "docs", map[string]any{"action": "read", "path": "using/reeve"}))
+	for _, name := range []string{"workflow_run", "agent_inspect", "agent_message", "workflow_manage", "ticket_manage", "usage_report", "workflow_watch"} {
+		if !names[name] || !strings.Contains(service.ReeveRolePrompt, name) || !strings.Contains(service.ReeveResumeMessage("snapshot"), name) || !strings.Contains(manual, name) {
+			t.Errorf("missing %s", name)
+		}
+	}
+}
