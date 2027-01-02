@@ -34,6 +34,23 @@ func (b *Bridge) handleMessage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "content required", http.StatusBadRequest)
 		return
 	}
+	if b.resumeDelivery != nil {
+		select {
+		case <-b.resumeDelivery:
+			defer func() { b.resumeDelivery <- struct{}{} }()
+		case <-r.Context().Done():
+			return
+		case <-b.closed:
+			http.Error(w, "Codex disconnected", http.StatusBadGateway)
+			return
+		}
+		select {
+		case <-b.attached:
+		default:
+			http.Error(w, "Codex could not resume the saved conversation. Reload the agent and resend your message.", http.StatusPreconditionFailed)
+			return
+		}
+	}
 	if r.URL.Query().Get("append") == "true" {
 		b.mu.Lock()
 		b.session.appended = append(b.session.appended, body.Content)

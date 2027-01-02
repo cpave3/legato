@@ -119,6 +119,8 @@ Type `/compact` in the panel. Legato starts Codex's own compaction (`thread/comp
 
 Legato saves the Codex conversation ID and folder of each task's agent. When you start an agent on a task that has a saved conversation, the web dialog and the TUI offer to resume it or start a new one. Resume starts `codex resume <id>` in the saved folder, and does not send the launch prompt again.
 
+On resume, the native panel reconnects to the saved conversation and restores its history. Messages wait for that connection before Codex starts a turn.
+
 A resumed conversation keeps the permissions it was saved with. From version 0.179, Codex refuses to resume a conversation in the panel when its command line changes permissions, and ends with `Permission overrides are not supported when resuming a remote task`. So when Legato resumes, it leaves out permission arguments from `launch_args`, a tier, or its own settings for an unattended agent: `--dangerously-bypass-approvals-and-sandbox`, `--sandbox`, `--ask-for-approval`, `--approve-for-me`, and `-c` for `approval_policy`, `sandbox_mode` and the other permission settings. The terminal says which it left out. To change the permissions of a saved conversation, use `/permissions` in its terminal, or start a new conversation. Permissions set in a `config.toml` of Codex do not stop a resume.
 
 If a resume still ends with that message on a newer Codex, start a new conversation.

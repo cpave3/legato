@@ -31,13 +31,14 @@ type codexAppServer struct {
 	joined  chan struct{}
 	stops   int
 	history map[string]any
+	starts  chan string
 }
 
 const codexToken = "codex-token"
 
 func newCodexAppServer(t *testing.T) *codexAppServer {
 	t.Helper()
-	s := &codexAppServer{t: t, joined: make(chan struct{})}
+	s := &codexAppServer{t: t, joined: make(chan struct{}), starts: make(chan string, 4)}
 	s.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+codexToken {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -67,6 +68,9 @@ func newCodexAppServer(t *testing.T) *codexAppServer {
 				continue
 			}
 			reply := map[string]any{"id": call.ID, "result": map[string]any{}}
+			if call.Method == "turn/start" {
+				s.starts <- call.Params.ThreadID
+			}
 			if call.Method == "thread/resume" {
 				reply = map[string]any{"id": call.ID, "error": map[string]any{"code": -32600, "message": "no rollout found"}}
 				if thread := s.history[call.Params.ThreadID]; thread != nil {
@@ -471,4 +475,45 @@ func TestCodexBridgeEndsAnInterruptedTurn(t *testing.T) {
 		session, err := s.GetAgentSessionByTaskID(context.Background(), "task1")
 		return err == nil && session.Activity == ""
 	})
+}
+
+func TestCodexBridgeReloadWithoutThreadStarted(t *testing.T) {
+	t.Setenv("LEGATO_SESSION_POLICY", "resume")
+	t.Setenv("LEGATO_RESUME_SESSION_ID", "saved")
+	s := newTestStore(t)
+	seedRunningCodexAgent(t, s, "task1")
+	codex := newCodexAppServer(t)
+	codex.history = map[string]any{"saved": map[string]any{
+		"id": "saved", "cwd": "/work/repo", "turns": []any{
+			map[string]any{"id": "old", "status": "completed", "items": []any{map[string]any{"id": "a", "type": "agentMessage", "text": "prior response"}}},
+		},
+	}}
+	_, _, stop := runningCodexBridge(t, s, cli.CodexBridgeOptions{TaskID: "task1", RuntimeDir: t.TempDir(), StartServer: codex.start})
+	url := boundEndpoint(t, s, "task1") + "/v1/sessions/task1"
+	resp, err := http.Post(url+"/messages", "application/json", strings.NewReader(`{"content":"continue"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	select {
+	case id := <-codex.starts:
+		if id != "saved" {
+			t.Fatalf("started turn on %q", id)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("message returned %s but no turn started", resp.Status)
+	}
+	snap, err := http.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer snap.Body.Close()
+	body, _ := io.ReadAll(snap.Body)
+	if strings.Count(string(body), "prior response") != 1 {
+		t.Fatalf("history = %s", body)
+	}
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	assertNativeIdentity(t, s, "codex", "saved", "/work/repo")
 }
