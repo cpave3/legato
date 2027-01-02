@@ -68,6 +68,9 @@ func (q ExactMessage) Resolve(ctx context.Context, db *store.Store) (*store.Agen
 	return s, nil
 }
 
+// ReeveMessageTag keeps an automated follow-up from closing operator items.
+const ReeveMessageTag = "[legato reeve]"
+
 // DispatchExact posts plain text to the verified native binding. Even a
 // busy response never switches to the terminal or another session.
 func (a *agentService) DispatchExact(ctx context.Context, q ExactMessage) error {
@@ -76,19 +79,20 @@ func (a *agentService) DispatchExact(ctx context.Context, q ExactMessage) error 
 		return fmt.Errorf("refused: %w", err)
 	}
 	client := chimera.NewClient(*s.ChimeraEndpoint)
-	err = client.PostMessage(ctx, *s.ChimeraSessionID, q.Content)
+	text := ReeveMessageTag + " " + q.Content
+	err = client.PostMessage(ctx, *s.ChimeraSessionID, text)
 	if errors.Is(err, chimera.ErrBusy) {
 		current, check := q.Resolve(ctx, a.store)
 		if check != nil || current.ID != s.ID || *current.ChimeraEndpoint != *s.ChimeraEndpoint || *current.ChimeraSessionID != *s.ChimeraSessionID {
 			return errors.New("refused: target changed")
 		}
-		err = client.PostMessageAppend(ctx, *s.ChimeraSessionID, q.Content)
+		err = client.PostMessageAppend(ctx, *s.ChimeraSessionID, text)
 	}
 	if errors.Is(err, chimera.ErrBusy) {
 		return errors.New("refused: agent busy")
 	}
 	if err != nil {
-		return errors.New("delivery failed, inspect before retrying")
+		return fmt.Errorf("delivery failed (%s), inspect before retrying", clipRunes(oneLine(RedactReeveText(err.Error())), 240))
 	}
 	return nil
 }

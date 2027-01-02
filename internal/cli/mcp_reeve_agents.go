@@ -58,6 +58,7 @@ func (m *mcpTools) inspectAgent(ctx context.Context, q inspectQuery) (any, error
 	link := "/agents?task=" + url.QueryEscape(service.AgentSlotKey(q.Task, q.Slot))
 	out := map[string]any{"task_id": q.Task, "slot": s.Slot, "execution_id": s.ExecutionID, "run_id": s.WorkflowRunID, "attempt_id": s.WorkflowAttemptID, "tool": s.AgentKind, "model": nil, "tier": nil, "work": nil, "link": link, "activity": s.Activity, "activity_at": s.ActivityAt, "last_tool_at": s.LastToolAt, "observed_at": time.Now().UTC(), "messages": nil, "active_commands": nil, "operator_requests": nil}
 	exited := s.Status != "running"
+	// codeeval-ignore lost-errors/fallback: the session still has its status, but the launch tier stays unknown
 	if e, err := db.GetExecution(ctx, s.ExecutionID); err == nil {
 		out["tier"] = e.LaunchTier
 		exited = exited || e.Status != store.ExecutionRunning
@@ -68,6 +69,7 @@ func (m *mcpTools) inspectAgent(ctx context.Context, q inspectQuery) (any, error
 		if card == "" {
 			card = q.Task
 		}
+		// codeeval-ignore lost-errors/ignored-error: a missing work view leaves work unknown and cannot establish a stall
 		item, _ := m.opts.Work.ReadItem(ctx, service.WorkCaller{Kind: service.WorkFromReeve, Name: m.opts.TaskID}, card)
 		if v, ok := item.(*service.WorkItemView); ok && v != nil {
 			out["work"] = map[string]any{"task_id": card, "state": v.State, "lane": v.Lane, "as_of": v.AsOf, "behind": v.Behind, "reason": clipLine(safeText(v.Reason), 300)}
@@ -84,6 +86,7 @@ func (m *mcpTools) inspectAgent(ctx context.Context, q inspectQuery) (any, error
 			requests = append(requests, map[string]string{"kind": kind, "summary": clipLine(safeText(summary), 300), "target": target})
 		}
 	}
+	// codeeval-ignore lost-errors/fallback: native requests remain independently observable when the operator list is unavailable
 	if items, err := db.ListTaskOperatorItems(ctx, q.Task); err == nil {
 		for _, i := range items {
 			if i.ExecutionID == s.ExecutionID && i.Status == "open" && (i.Kind == "question" || i.Kind == "action") {
@@ -96,6 +99,7 @@ func (m *mcpTools) inspectAgent(ctx context.Context, q inspectQuery) (any, error
 		timeout, cancel := context.WithTimeout(ctx, 4*time.Second)
 		defer cancel()
 		tail, active, model, err := service.InspectConversation(timeout, *s.ChimeraEndpoint, *s.ChimeraSessionID)
+		// codeeval-ignore lost-errors/fallback: leave native activity unknown and check stored approvals below
 		if err == nil {
 			if model != "" {
 				out["model"] = model
@@ -137,6 +141,7 @@ func (m *mcpTools) inspectAgent(ctx context.Context, q inspectQuery) (any, error
 		}
 	}
 	if out["native_status"] == nil && s.ExecutionID != "" {
+		// codeeval-ignore lost-errors/ignored-error: without a snapshot or approval list, requests stay unknown unless independently confirmed
 		approvals, _ := db.ListApprovals(ctx, store.ApprovalFilter{Status: store.ApprovalPending, ExecutionID: s.ExecutionID, Limit: 8})
 		for _, a := range approvals {
 			if a.Source == service.ApprovalSourceAgentQuestion || a.Source == service.ApprovalSourceAgentPermission {

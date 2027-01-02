@@ -156,3 +156,30 @@ func TestReeveSelectiveCancellationAfterInterruption(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestReeveSelectiveConcurrentChecksDeliverOnce(t *testing.T) {
+	t.Parallel()
+	f := newWatchFixture(t)
+	ctx := t.Context()
+	const run = "wr-concurrent"
+	if err := f.db.CreateWorkflowRun(ctx, store.WorkflowRun{ID: run, WorkflowName: "demo", Status: "running"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := WatchRun(ctx, f.db, store.RunWatch{RunID: run, Event: "completion"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.CancelWorkflowRun(ctx, run, "operator cancelled"); err != nil {
+		t.Fatal(err)
+	}
+	f.watch.Check(ctx) // queue the event while the batch window is open
+	f.now = f.now.Add(time.Minute)
+	start := make(chan struct{})
+	results := make(chan int, 2)
+	for range 2 {
+		go func() { <-start; results <- f.watch.Check(ctx) }()
+	}
+	close(start)
+	if sent := <-results + <-results; sent != 1 || len(f.told) != 1 || !strings.Contains(f.told[0], "completion cancelled") {
+		t.Fatalf("sent %d batches, got %v", sent, f.told)
+	}
+}

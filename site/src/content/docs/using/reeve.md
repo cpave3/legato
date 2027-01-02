@@ -42,7 +42,7 @@ While it runs, it has tools of its own:
 - **instance_status**: a fresh snapshot of the instance.
 - **read_logs**: the recent lines of Legato's [log file](/legato/running/agent-server/#the-log-file).
 - **workflow_manage** searches and reads definitions, checks YAML, and proposes a save against the digest you read or a start with typed inputs. Keep triggers unchanged. Use the operator form for sensitive inputs. The Reeve withholds sensitive YAML and refuses to save a redacted copy. Use **draft_workflow** for new definitions.
-- **agent_inspect** reads the main or named slot, recent messages, active commands and requests. **agent_message** proposes text for that execution. If the slot changes or loses its native connection before delivery, Legato refuses the message.
+- **agent_inspect** reads the main or named slot, recent messages, active commands and requests. **agent_message** proposes text for that execution. Messages from the Reeve leave your open questions and actions in Attention. If the slot changes or loses its native connection before delivery, Legato refuses the message.
 - **workflow_watch** subscribes to completion, review failure or a full step path finishing. It uses the same wake setting as agent watches. List subscriptions and remove one by its ID. They end with the run.
 - **ticket_manage** reads and searches Burnlite. A create, claim, edit or link is a risky change. Each write needs a holder and a unique request ID. Read the current revision before editing. If delivery is uncertain, check Burnlite before trying again.
 - **usage_report** compares recorded model usage by workflow, run, step, agent, role, provider, model or pull request. It reports API-equivalent estimates and subscription usage separately. Actual spend is unknown.

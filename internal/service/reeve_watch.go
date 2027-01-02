@@ -540,8 +540,10 @@ func (w *ReeveWatcher) news(ctx context.Context, taskID string, before watchSeen
 	// Native prompts are independent of tool activity. Key by approval
 	// so further work cannot hide an unanswered question or re-raise it.
 	prompts, err := w.opts.Store.ListApprovals(ctx, store.ApprovalFilter{TaskID: taskID, Status: store.ApprovalPending})
+	// codeeval-ignore lost-errors/fallback: retain known IDs so the next successful check cannot repeat an open prompt
 	if err != nil {
 		now.Prompts = before.Prompts
+		prompts = nil
 	}
 	for _, a := range prompts {
 		if a.Source != ApprovalSourceAgentQuestion && a.Source != ApprovalSourceAgentPermission {

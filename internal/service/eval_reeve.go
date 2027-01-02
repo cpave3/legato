@@ -20,7 +20,7 @@ import (
 // docs/ai/evals.md § The eval MCP policy layer and docs/ai/reeve.md.
 
 // EvalReeveTag opens every answer the stand-in gives.
-const EvalReeveTag = "[legato reeve]"
+const EvalReeveTag = ReeveMessageTag
 
 // EvalReeveDelivery delivers a message to a running agent by its address
 // (an execution ID): the agent service's QueueMessageTo.
