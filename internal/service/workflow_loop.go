@@ -402,6 +402,9 @@ func (s *WorkflowService) loopTick(ctx context.Context, at *runAt) (bool, error)
 		}
 		return true, nil
 	}
+	if loop.Width() > 1 {
+		return s.concurrentTick(ctx, at, scope, state)
+	}
 	if open := state.Open(); open != nil {
 		query := at.rows[workflowengine.StepPath(workflowengine.PassPath(path, open.Index), workflowengine.NextStepID)]
 		if !open.Body && query.Status == "succeeded" {
@@ -435,22 +438,9 @@ func (s *WorkflowService) loopTick(ctx context.Context, at *runAt) (bool, error)
 	pass := workflowengine.LoopPass{Index: index, Open: true, Body: loop.Next == nil}
 	switch {
 	case loop.Over != nil:
-		found := false
-		for state.Cursor < len(state.Items) && !found {
-			item := state.Items[state.Cursor]
-			state.Cursor++
-			key, err := s.itemKey(at, scope, state, index, item)
-			if err != nil {
-				// An item the loop cannot tell apart fails it.
-				return s.failLoop(ctx, runID, path, attemptID, err, state.Outputs(), nil)
-			}
-			if loop.Key != "" && state.HasSeen(key) {
-				continue
-			}
-			found, pass.Item, pass.Key = true, item, key
-			if loop.Key != "" {
-				state.Seen = append(state.Seen, key)
-			}
+		found, err := s.takeItem(at, scope, &state, &pass)
+		if err != nil {
+			return s.failLoop(ctx, runID, path, attemptID, err, state.Outputs(), nil)
 		}
 		if !found {
 			return s.endLoop(ctx, at, old, state, workflowengine.LoopEndedItems)
@@ -635,4 +625,26 @@ func conflictIsNotMoved(err error) error {
 		return nil
 	}
 	return err
+}
+
+// takeItem consumes the next distinct item in input order.
+func (s *WorkflowService) takeItem(at *runAt, scope workflowengine.Scope, state *workflowengine.LoopState, pass *workflowengine.LoopPass) (bool, error) {
+	loop := at.step.Loop
+	for state.Cursor < len(state.Items) {
+		item := state.Items[state.Cursor]
+		state.Cursor++
+		key, err := s.itemKey(at, scope, *state, pass.Index, item)
+		if err != nil {
+			return false, err
+		}
+		if loop.Key != "" {
+			if state.HasSeen(key) {
+				continue
+			}
+			state.Seen = append(state.Seen, key)
+		}
+		pass.Item, pass.Key = item, key
+		return true, nil
+	}
+	return false, nil
 }

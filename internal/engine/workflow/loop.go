@@ -32,6 +32,8 @@ type Loop struct {
 	Key string `yaml:"key,omitempty" json:"key,omitempty"`
 	// Max is the most passes: DefaultLoopMax when 0, at most MaxLoopMax.
 	Max int `yaml:"max,omitempty" json:"max,omitempty"`
+	// Concurrency bounds independent over passes. An omitted value means one.
+	Concurrency *int `yaml:"concurrency,omitempty" json:"concurrency,omitempty"`
 	// Until is checked after each pass, with loop.last the pass that just
 	// ended: true ends the loop.
 	Until *Condition `yaml:"until,omitempty" json:"until,omitempty"`
@@ -102,6 +104,14 @@ func (l Loop) Limit() int {
 	return l.Max
 }
 
+// Width is the number of passes that may be open at once.
+func (l Loop) Width() int {
+	if l.Concurrency == nil {
+		return 1
+	}
+	return *l.Concurrency
+}
+
 // Failure is what a failed pass does, pause when the loop says nothing.
 func (l Loop) Failure() string {
 	if l.OnFailure == "" {
@@ -156,6 +166,10 @@ func (scope stepScope) checkLoop(step *Step, at string, seen map[string]bool) []
 	switch {
 	case forms != 1:
 		return problem("loop", fmt.Errorf("a loop takes one of over, next or repeat"))
+	case loop.Width() < 1:
+		return problem("loop.concurrency", fmt.Errorf("loop concurrency must be a positive integer"))
+	case loop.Width() > 1 && (loop.Over == nil || loop.Until != nil):
+		return problem("loop.concurrency", fmt.Errorf("concurrency above one requires over without until"))
 	case loop.Max < 0 || loop.Max > MaxLoopMax:
 		return problem("loop.max", fmt.Errorf("loop max must be between 1 and %d", MaxLoopMax))
 	case loop.Next != nil && strings.TrimSpace(loop.Key) == "":
@@ -187,6 +201,14 @@ func (scope stepScope) checkLoop(step *Step, at string, seen map[string]bool) []
 		return out
 	}
 	inPass := refs("index", "item", "previous", "results")
+	if loop.Width() > 1 {
+		inPass = refs("index", "item")
+		for i, child := range step.Steps {
+			if child.Type != "task.context" || child.WaitsForPerson() {
+				return problem(fmt.Sprintf("steps[%d]", i), fmt.Errorf("step %q does not support concurrent passes", child.ID))
+			}
+		}
+	}
 	if loop.Over != nil {
 		if err := checkOver(loop.Over, scope.inputs, scope.outputs); err != nil {
 			return problem("loop.over", err)
@@ -299,6 +321,8 @@ func loopPathType(path []PathPart, previous map[string]map[string]string) (strin
 	field := path[1].Name
 	fieldType, ok := context[field]
 	switch {
+	case !ok && (field == "previous" || field == "results"):
+		return "", fmt.Errorf("%s requires serial passes", pathString(path))
 	case !ok && field == "last":
 		return "", fmt.Errorf("%s: loop.last is read only in a loop's until", pathString(path))
 	case !ok && field == "item":

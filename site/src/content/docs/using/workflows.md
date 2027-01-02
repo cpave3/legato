@@ -1432,6 +1432,10 @@ The rest of `loop:`:
 - `until:` is a condition checked after each pass; when it is true the loop ends. It reads `loop.last`, the result of the pass that just ended.
 - `on_failure:` is what a pass does when one of its steps fails (a step with its own `on_failure: continue` goes on in its pass instead). `pause`, the default, holds the run at that step with **Retry**, **Skip** and **Stop**, so you can retry it and the pass goes on. `continue` ends the pass as failed and starts the next. `fail` ends the pass and fails the loop step, whose own `on_failure` then applies; **Retry** on the loop goes on with the next pass.
 
+For independent items in a version 2 `over` loop, set `concurrency` to the number of passes that may run at once. Omit it or use 1 for serial passes. Each pass runs its steps in order. As soon as a pass finishes, another can start. The next step after the loop receives all results in input order. The total number of passes still respects `max`.
+
+Concurrent passes cannot use `until`, `loop.previous` or `loop.results`. Keep `next` and `repeat` loops serial. A serial loop can contain a concurrent loop.
+
 Inside a pass:
 
 - `steps.<id>` reads the nearest step of that ID: one earlier in the pass, else one before the loop, such as `${{ steps.open.outputs.loop_id }}`. So does `agent: {from: <id>}`. A pass's step may have the ID of a step outside the loop; the pass's own is the one it reads. A step after the loop cannot read the steps of its passes: read the loop's outputs.

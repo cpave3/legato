@@ -152,6 +152,12 @@
         ]
       },
       "properties": {
+        "concurrency": {
+          "default": 1,
+          "description": "Maximum simultaneous independent over passes",
+          "minimum": 1,
+          "type": "integer"
+        },
         "key": {
           "description": "What tells items apart, such as ${{ loop.item.key }}: required with next",
           "type": "string"

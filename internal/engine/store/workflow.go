@@ -642,6 +642,21 @@ func (s *Store) completeWorkflowStep(ctx context.Context, runID, path, attemptID
 	})
 }
 
+// concurrentParent returns the scheduler that owns a pass step. Its
+// cursor stays on the loop while each pass moves through its own rows.
+func concurrentParent(ctx context.Context, tx *sqlx.Tx, runID, path string) (string, error) {
+	loop := passLoopPath(passLoopPath(path))
+	if loop == "" {
+		return "", nil
+	}
+	var concurrent bool
+	err := tx.GetContext(ctx, &concurrent, `SELECT COALESCE(json_extract(definition_json,'$.loop.concurrency'),1)>1 FROM workflow_steps WHERE run_id=? AND path=?`, runID, loop)
+	if err != nil || !concurrent {
+		return "", err
+	}
+	return loop, nil
+}
+
 func completeWorkflowStepTx(ctx context.Context, tx *sqlx.Tx, runID, path, attemptID, outputsJSON, nextPath string, advanceDue bool) error {
 	{
 		result, err := tx.ExecContext(ctx, `UPDATE workflow_step_attempts SET status = 'succeeded', ended_at = datetime('now'), outputs_json = ?
@@ -671,6 +686,9 @@ func completeWorkflowStepTx(ctx context.Context, tx *sqlx.Tx, runID, path, attem
 		}
 		if rows != 1 {
 			return ErrWorkflowStateConflict
+		}
+		if loop, err := concurrentParent(ctx, tx, runID, path); err != nil || loop != "" {
+			return err
 		}
 		if nextPath == "" {
 			result, err = tx.ExecContext(ctx, `UPDATE workflow_runs SET status = 'succeeded', current_step_id = '', completed_at = datetime('now'), error = '' WHERE id = ? AND current_step_id = ? AND status = 'running'`, runID, path)
