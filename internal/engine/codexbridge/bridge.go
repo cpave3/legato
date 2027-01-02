@@ -46,6 +46,8 @@ type Options struct {
 	// ResumeThreadID selects the saved conversation. Nil lets the terminal
 	// open a new one.
 	ResumeThreadID *string
+	// ResumeTimeout bounds the initial join. Zero means ten seconds.
+	ResumeTimeout time.Duration
 	// OnIdentity records the selected top-level provider conversation in event
 	// order, off the RPC reader. A failure is returned by Run as IdentityError.
 	OnIdentity func(sessionID, cwd string) error
@@ -103,7 +105,8 @@ type Bridge struct {
 
 	closeOnce      sync.Once
 	closed         chan struct{}
-	resumeThreadID *string
+	resumeThreadID string
+	resumeTimeout  time.Duration
 	// On resume, the first delivery waits for the explicit join. Each
 	// subsequent request waits for its predecessor to finish sending.
 	resumeDelivery chan struct{}
@@ -157,17 +160,16 @@ func New(opts Options) *Bridge {
 	session := newSession()
 	session.cwd = opts.CWD
 	b := &Bridge{
-		taskID:         opts.TaskID,
-		resumeThreadID: opts.ResumeThreadID,
-		token:          opts.Token,
-		appURL:         opts.AppServerURL,
-		appToken:       opts.AppServerToken,
-		rejoinEvery:    rejoinEvery,
-		now:            now,
-		onIdentity:     opts.OnIdentity,
-		onTurnEnded:    opts.OnTurnEnded,
-		tools:          toolclock.New(toolclock.Every, opts.OnTools),
-		onUserMessage:  opts.OnUserMessage,
+		taskID:        opts.TaskID,
+		token:         opts.Token,
+		appURL:        opts.AppServerURL,
+		appToken:      opts.AppServerToken,
+		rejoinEvery:   rejoinEvery,
+		now:           now,
+		onIdentity:    opts.OnIdentity,
+		onTurnEnded:   opts.OnTurnEnded,
+		tools:         toolclock.New(toolclock.Every, opts.OnTools),
+		onUserMessage: opts.OnUserMessage,
 		turnEndedDelay: func() time.Duration {
 			if opts.TurnEndedDelay > 0 {
 				return opts.TurnEndedDelay
@@ -184,6 +186,11 @@ func New(opts Options) *Bridge {
 		stream:       replaystream.New(randomHex(4), replayLimit, subscriberBuffer),
 	}
 	if opts.ResumeThreadID != nil {
+		b.resumeThreadID = *opts.ResumeThreadID
+		b.resumeTimeout = opts.ResumeTimeout
+		if b.resumeTimeout <= 0 {
+			b.resumeTimeout = 10 * time.Second
+		}
 		b.resumeDelivery = make(chan struct{}, 1)
 	}
 	return b
@@ -214,8 +221,8 @@ func (b *Bridge) Connect(ctx context.Context) error {
 		client.close()
 		return err
 	}
-	if b.resumeThreadID != nil {
-		go b.resume(*b.resumeThreadID)
+	if b.resumeDelivery != nil {
+		go b.resume(b.resumeThreadID)
 	}
 	go func() {
 		listCtx, stop := context.WithTimeout(context.Background(), callTimeout)
@@ -345,7 +352,7 @@ func (b *Bridge) handle(incoming frame) {
 		b.mu.Lock()
 		// On reload only the resume reply can select the initial thread.
 		// A duplicate announcement must not load or save it a second time.
-		if b.resumeDelivery != nil && (b.session.threadID == "" || params.Thread.ID == *b.resumeThreadID) {
+		if b.resumeDelivery != nil && (b.session.threadID == "" || params.Thread.ID == b.resumeThreadID) {
 			b.mu.Unlock()
 			return
 		}
@@ -544,7 +551,7 @@ func (b *Bridge) resume(id string) {
 	if id == "" {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), b.resumeTimeout)
 	defer cancel()
 	thread, err := b.resumeThread(ctx, id)
 	if err != nil || thread.ID != id || !thread.isOwnConversation() {
