@@ -1,4 +1,5 @@
 import { useCallback } from "react"
+import type { MentionAgent } from "../lib/agentMention"
 import type { SlashItem, SlashMatch } from "../lib/slashMenu"
 
 // What the keys of the message box move in the slash menu while it is open.
@@ -52,15 +53,64 @@ function handleSlashKey(e: React.KeyboardEvent, menu: SlashKeys) {
   if (isPlainEnter(e)) e.preventDefault()
 }
 
+// What the keys of the message box move in the @ picker while it is open.
+export interface MentionKeys {
+  open: boolean
+  matches: MentionAgent[]
+  index: number
+  setIndex: (index: number) => void
+  select: (row: MentionAgent) => void
+  escape: () => void
+}
+
+// While the @ picker is open the box's keys are its own: Escape closes
+// it, and with a match, Enter never sends. Arrow keys move the highlight,
+// wrapping at the ends, and Tab or Enter chooses the highlighted agent.
+// With no match there is nothing to choose, so keys fall through to the
+// ordinary handling: plain Enter sends. Returns whether the key was used.
+function handleMentionKey(e: React.KeyboardEvent, menu: MentionKeys): boolean {
+  const count = menu.matches.length
+  const vertical = e.key === "ArrowDown" || e.key === "ArrowUp"
+  if (vertical && count > 0) {
+    e.preventDefault()
+    e.stopPropagation()
+    menu.setIndex((menu.index + (e.key === "ArrowDown" ? 1 : count - 1)) % count)
+    return true
+  }
+  if ((e.key === "Tab" || e.key === "Enter") && !e.shiftKey && count > 0) {
+    e.preventDefault()
+    e.stopPropagation()
+    menu.select(menu.matches[menu.index])
+    return true
+  }
+  if (e.key === "Escape") {
+    e.preventDefault()
+    e.stopPropagation()
+    menu.escape()
+    return true
+  }
+  return false
+}
+
 // useComposerKeys is the message box's keys: the slash menu's while it is
-// open, else Enter sends and Escape interrupts a working agent.
-export function useComposerKeys(menu: SlashKeys, busy: boolean, onSend: () => void, onInterrupt: () => void) {
+// open, then the @ picker's while it is open, else Enter sends and Escape
+// interrupts a working agent.
+export function useComposerKeys(menu: SlashKeys, mention: MentionKeys, busy: boolean, onSend: () => void, onInterrupt: () => void) {
   const { open, matches, index, setIndex, select, escape } = menu
+  const mentionOpen = mention.open
+  const mentionMatches = mention.matches
+  const mentionIndex = mention.index
+  const mentionSetIndex = mention.setIndex
+  const mentionSelect = mention.select
+  const mentionEscape = mention.escape
   return useCallback((e: React.KeyboardEvent) => {
     if (isComposing(e)) return
     if (open) {
       handleSlashKey(e, { open, matches, index, setIndex, select, escape })
       return
+    }
+    if (mentionOpen) {
+      if (handleMentionKey(e, { open: mentionOpen, matches: mentionMatches, index: mentionIndex, setIndex: mentionSetIndex, select: mentionSelect, escape: mentionEscape })) return
     }
     if (isPlainEnter(e)) {
       e.preventDefault()
@@ -71,5 +121,5 @@ export function useComposerKeys(menu: SlashKeys, busy: boolean, onSend: () => vo
       e.preventDefault()
       onInterrupt()
     }
-  }, [open, matches, index, setIndex, select, escape, busy, onSend, onInterrupt])
+  }, [open, matches, index, setIndex, select, escape, mentionOpen, mentionMatches, mentionIndex, mentionSetIndex, mentionSelect, mentionEscape, busy, onSend, onInterrupt])
 }

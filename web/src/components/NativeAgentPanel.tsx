@@ -56,6 +56,7 @@ import { useConversationScroll } from "./useConversationScroll"
 import { useDraft } from "./useDraft"
 import { useAgentCatalog } from "./useAgentCatalog"
 import { useSlashMenu } from "./useSlashMenu"
+import { useMentionMenu } from "./useMentionMenu"
 import { useComposerKeys } from "./useComposerKeys"
 import { useDropdown } from "./useDropdown"
 import { useSessionSettings } from "./useSessionSettings"
@@ -284,6 +285,7 @@ export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, 
   })
   const pasted = usePastedImages(agentId, draft, insertImage)
   const slash = useSlashMenu(draft, setDraft, textareaRef, slashItems, catalogKey)
+  const mention = useMentionMenu({ draft, setDraft, textareaRef, agentId, isReeve: Boolean(reeve), baseUrl })
   const { handleModeChange, handleModelChange, handleEffortChange, efforts, effort } = useSessionSettings({
     agentId, baseUrl, syncState, syncStateRef, replaceSyncState, modelRequestRef, setMode, closeModes,
   })
@@ -320,7 +322,7 @@ export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, 
   })
 
   const { handlePermission, handleQuestion } = useRequestAnswers(agentId, send, { syncStateRef, replaceSyncState })
-  const handleKeyDown = useComposerKeys(slash, busy, handleSend, handleInterrupt)
+  const handleKeyDown = useComposerKeys(slash, mention, busy, handleSend, handleInterrupt)
 
   const handleMacro = useCallback((keys: string) => {
     dispatchAgentInput(macroMessage(keys), {
@@ -426,6 +428,7 @@ export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, 
         pasted={pasted}
         voice={voice}
         slash={slash}
+        mention={mention}
         catalog={{ loading: catalog.loading, errors: catalog.errors, empty: slashItems.length === 0, onRetry: retryCatalog }}
         onKeyDown={handleKeyDown}
         onSend={handleSend}
