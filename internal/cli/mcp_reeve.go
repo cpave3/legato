@@ -99,8 +99,15 @@ func (m *mcpTools) reeveSession() bool {
 	return m.opts.Reeve != nil && m.opts.Store != nil && service.IsReeveTask(context.Background(), m.opts.Store, m.opts.TaskID)
 }
 
+func (m *mcpTools) supervisionTools() []mcpserver.Tool {
+	return []mcpserver.Tool{
+		m.workflowRun(), m.workflowManage(), m.workflowWatch(),
+		m.agentInspect(), m.agentMessage(), m.ticketManage(), m.usageReport(),
+	}
+}
+
 func (m *mcpTools) reeveTools() []mcpserver.Tool {
-	tools := []mcpserver.Tool{m.usageReport(), m.ticketManage(), m.workflowWatch(), m.agentInspect(), m.agentMessage(), m.workflowManage(), m.workflowRun(), m.reeveDocs(), m.reeveStatus(), m.reeveLogs(), m.reeveAPI(), m.reeveSettings(), m.watchAgent(), m.unwatchAgent(), m.listWatches()}
+	tools := append(m.supervisionTools(), m.reeveDocs(), m.reeveStatus(), m.reeveLogs(), m.reeveAPI(), m.reeveSettings(), m.watchAgent(), m.unwatchAgent(), m.listWatches())
 	tools = append(tools, m.workTools()...)
 	if m.opts.Reeve.ChangeSets != nil {
 		tools = append(tools, m.proposeChanges(), m.restartLegato(), m.proposeConfigEdit(), m.draftWorkflow())
@@ -281,6 +288,7 @@ func (m *mcpTools) reeveAPI() mcpserver.Tool {
 func (m *mcpTools) callAPI(ctx context.Context, method, path string, raw json.RawMessage) (int, []byte, error) {
 	return m.apiBytes(ctx, method, path, raw, 256<<10)
 }
+
 func (m *mcpTools) apiBytes(ctx context.Context, method, path string, raw json.RawMessage, limit int64) (int, []byte, error) {
 	if m.opts.Reeve.APIBase == "" {
 		return 0, nil, fmt.Errorf("this Legato runs no web server, so its API cannot be called")
