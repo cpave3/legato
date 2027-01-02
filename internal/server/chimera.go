@@ -640,3 +640,29 @@ type chimeraError struct {
 
 func (e *chimeraError) Error() string { return e.msg }
 func (e *chimeraError) HTTPCode() int { return e.code }
+
+func (s *Server) exactMessageHandler(w http.ResponseWriter, r *http.Request) {
+	sender, ok := s.agents.(interface {
+		DispatchExact(context.Context, service.ExactMessage) error
+	})
+	if !ok {
+		http.Error(w, "native delivery unavailable", 503)
+		return
+	}
+	var msg service.ExactMessage
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if r.Method != "POST" || dec.Decode(&msg) != nil || msg.TaskID != r.PathValue("task_id") {
+		http.Error(w, "invalid target", 400)
+		return
+	}
+	if err := sender.DispatchExact(r.Context(), msg); err != nil {
+		code := http.StatusConflict
+		if !strings.HasPrefix(err.Error(), "refused") {
+			code = http.StatusBadGateway
+		}
+		http.Error(w, err.Error(), code)
+		return
+	}
+	s.writeJSON(w, http.StatusAccepted, map[string]string{"delivery": "accepted", "execution_id": msg.ExecutionID})
+}

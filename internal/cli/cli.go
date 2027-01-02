@@ -414,6 +414,11 @@ func AgentState(s *store.Store, report AgentStateReport, pushNotifier, osNotifie
 	if report.ExecutionID != "" && session.ExecutionID != report.ExecutionID {
 		return fmt.Errorf("execution %q does not own running task session %s", report.ExecutionID, report.TaskID)
 	}
+	// Codex runs PermissionRequest before its own automatic reviewer.
+	// With a bridge only actual pending RPC requests reach ApprovalWatcher.
+	if session.AgentKind == "codex" && session.ChimeraEndpoint != nil && !session.NativeOff && report.Activity == "waiting" {
+		return nil
+	}
 	// The plugin or mod owns this session, including child events. Stale
 	// installed scripts must not undo its reports or send duplicate notices.
 	if session.HookSource == store.HookSourcePlugin || session.HookSource == store.HookSourceMod {

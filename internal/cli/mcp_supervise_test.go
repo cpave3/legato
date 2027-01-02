@@ -74,3 +74,57 @@ func TestReeveManageWorkflow(t *testing.T) {
 		t.Fatal(mcpText(got))
 	}
 }
+
+func TestReeveInspectsAndAddressesAgent(t *testing.T) {
+	t.Parallel()
+	db := newTestStore(t)
+	task, ex := seedReeve(t, db)
+	target := seedMCPAgent(t, db, "review")
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"id":"demo","status":"running","model":{"modelId":"demo-model"},"messages":[{"role":"assistant","content":"token=secret123"}],"toolCalls":[{"name":"Bash","args":{"command":"go test"}}],"pendingQuestions":[{"requestId":"q","questions":[{"question":"Which ticket?"}]}]}`)
+	}))
+	defer api.Close()
+	if err := db.UpdateChimeraDiscovery(t.Context(), "review", "demo", api.URL); err != nil {
+		t.Fatal(err)
+	}
+	sets := &fakeChangeSets{}
+	client := connectMCP(t, cli.MCPOptions{Store: db, TaskID: task, ExecutionID: ex, Reeve: &cli.MCPReeve{ChangeSets: sets}})
+	got := mcpText(callMCP(t, client, "agent_inspect", map[string]any{"task_id": "review"}))
+	for _, want := range []string{"Which ticket?", "go test", "demo-model", target, "operator_decision"} {
+		if !strings.Contains(got, want) || strings.Contains(got, "secret123") {
+			t.Fatal(got)
+		}
+	}
+	args := map[string]any{"task_id": "review", "execution_id": target, "content": "continue", "reason": "retry"}
+	args["slot"] = "missing"
+	if !callMCP(t, client, "agent_message", args).IsError || len(sets.calls) != 0 {
+		t.Fatal("fell back to main")
+	}
+	args["slot"] = "main"
+	if res := callMCP(t, client, "agent_message", args); res.IsError || len(sets.calls) != 1 || !strings.Contains(string(sets.calls[0].Body), target) {
+		t.Fatal(mcpText(res))
+	}
+}
+
+func TestNativeCodexAutomaticReviewDoesNotAskOperator(t *testing.T) {
+	t.Parallel()
+	db := newTestStore(t)
+	seedTask(t, db, "auto", "Doing")
+	ctx := t.Context()
+	if err := db.InsertAgentSession(ctx, store.AgentSession{TaskID: "auto", TmuxSession: "auto", AgentKind: "codex", Status: "running"}); err != nil {
+		t.Fatal(err)
+	}
+	ex := linkTestExecution(t, db, "auto")
+	if err := db.UpdateChimeraDiscovery(ctx, "auto", "demo", "http://localhost"); err != nil {
+		t.Fatal(err)
+	}
+	for _, activity := range []string{"working", "waiting", "working", "waiting"} {
+		if err := cli.AgentState(db, cli.AgentStateReport{ExecutionID: ex, TaskID: "auto", Activity: activity}, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		s, _ := db.GetAgentSessionByTaskID(ctx, "auto")
+		if s.Activity != "working" {
+			t.Fatalf("automatic review promoted to %q", s.Activity)
+		}
+	}
+}

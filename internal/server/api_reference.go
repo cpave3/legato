@@ -92,6 +92,7 @@ var routeBodies = map[string]string{
 	"PUT /api/agents/{task_id}/stage":              `{"stage": "finished", "reason": "…"}`,
 	"PUT /api/agent-groups/{name}":                 `{"name": "…"}`,
 	"POST /api/agents/{task_id}/chimera/send":      `{"content": "…"}`,
+	"POST /api/agents/{task_id}/message-exact":     `{"task_id":"...","slot":"main","execution_id":"ex-...","attempt_id":"wa-...","content":"..."}`,
 	"PUT /api/config/settings/{key}":               `{"value": …}`,
 	"POST /api/attention/{id}/actions/{action_id}": `{"expected_revision": "<source_revision>", "text": "…", "confirmed": false}`,
 	"POST /api/attention/{id}/dismiss":             `{"expected_revision": "<source_revision>"}`,

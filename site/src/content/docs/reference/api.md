@@ -161,6 +161,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/agents/{task_id}/chimera/snapshot` | read | Read an agent's conversation |  |
 | `GET` | `/api/agents/{task_id}/chimera/tool-calls/{call_id}` | read | Read one tool call of an agent's conversation in full |  |
 | `POST` | `/api/agents/{task_id}/chimera/send` | change | Send a message to an agent | `{"content": "…"}` |
+| `POST` | `/api/agents/{task_id}/message-exact` | change | Queue plain text only if this execution still owns the active native slot and attempt | `{"task_id":"...","slot":"main","execution_id":"ex-...","attempt_id":"wa-...","content":"..."}` |
 | `POST` | `/api/agents/{task_id}/chimera/interrupt` | risky | Interrupt an agent |  |
 | `POST` | `/api/agents/{task_id}/chimera/permission` | never | Answer an agent's permission request |  |
 | `GET` | `/api/agents/{task_id}/chimera/modes` | read | List an agent's modes |  |

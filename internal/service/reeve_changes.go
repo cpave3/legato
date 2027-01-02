@@ -838,6 +838,8 @@ func agentStartedBy(call ChangeCall, body string) string {
 		return parts[2]
 	case len(parts) == 4 && parts[0] == "api" && parts[1] == "agents" && (parts[3] == "restart" || parts[3] == "resume"):
 		return parts[2]
+	case len(parts) == 4 && parts[0] == "api" && parts[1] == "agents" && parts[3] == "message-exact":
+		return parts[2]
 	case len(parts) == 5 && parts[0] == "api" && parts[1] == "agents" && parts[3] == "chimera" && parts[4] == "send":
 		return parts[2]
 	}

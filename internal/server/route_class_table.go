@@ -428,6 +428,7 @@ var routeClassTable = []routeClassEntry{
 	{"GET", "/api/agents/{task_id}/chimera/snapshot", ClassRead, "Read an agent's conversation"},
 	{"GET", "/api/agents/{task_id}/chimera/tool-calls/{call_id}", ClassRead, "Read one tool call of an agent's conversation in full"},
 	{"POST", "/api/agents/{task_id}/chimera/send", ClassChange, "Send a message to an agent"},
+	{"POST", "/api/agents/{task_id}/message-exact", ClassChange, "Queue plain text only if this execution still owns the active native slot and attempt"},
 	{"POST", "/api/agents/{task_id}/chimera/interrupt", ClassRisky, "Interrupt an agent"},
 	{"POST", "/api/agents/{task_id}/chimera/permission", ClassNever, "Answer an agent's permission request"},
 	{"GET", "/api/agents/{task_id}/chimera/modes", ClassRead, "List an agent's modes"},
