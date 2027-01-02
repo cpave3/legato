@@ -39,8 +39,8 @@ function MentionOption({ row, index, selected, optionId, onHover, onPick }: {
       <AgentToolLogo kind={row.kind} />
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-baseline gap-2">
-          <span className="shrink-0 font-lw-mono text-[13px] text-lw-text">@{row.id}</span>
-          <span className="min-w-0 truncate text-[13px] text-lw-text-2" title={row.name}>{row.name}</span>
+          <span className="shrink-0 font-lw-mono text-sm text-lw-text">@{row.id}</span>
+          <span className="min-w-0 truncate text-sm text-lw-text-2" title={row.name}>{row.name}</span>
         </span>
         {row.repo && <span className="block truncate font-lw-mono text-xs text-lw-faint">{row.repo}</span>}
       </span>
@@ -49,10 +49,11 @@ function MentionOption({ row, index, selected, optionId, onHover, onPick }: {
 }
 
 export function NativeMentionMenu({
-  anchorRef, onClose,
+  isReeve, anchorRef, onClose,
   loading, error, onRetry,
   listId, optionId, matches, eligibleCount, active, onHover, onPick,
 }: {
+  isReeve: boolean
   anchorRef: RefObject<HTMLTextAreaElement | null>
   onClose: () => void
   loading: boolean
@@ -98,7 +99,7 @@ export function NativeMentionMenu({
         </div>}
         {!loading && !error && matches.length === 0 && (
           <div className="px-2.5 py-3 text-sm text-lw-text-2">
-            {eligibleCount === 0 ? "No agents in this worktree" : "No agents match"}
+            {eligibleCount === 0 ? (isReeve ? "No active agents" : "No agents in this worktree") : "No agents match"}
           </div>
         )}
         {!loading && !error && matches.map((row, i) => (

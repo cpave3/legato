@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { AgentInfo } from "../agentWire"
-import type { AgentGraphPlace } from "../agentGraph"
+import type { AgentPlace } from "../agentGraph"
 import {
   applyMention,
   eligibleMentionAgents,
@@ -12,7 +12,6 @@ import {
 function agent(overrides: Partial<AgentInfo> & { task_id: string }): AgentInfo {
   return {
     id: 1,
-    task_id: overrides.task_id,
     task_title: overrides.task_title ?? overrides.task_id,
     tmux_session: `legato-${overrides.task_id}`,
     command: "shell",
@@ -27,7 +26,7 @@ function agent(overrides: Partial<AgentInfo> & { task_id: string }): AgentInfo {
   }
 }
 
-const places: Record<string, AgentGraphPlace> = {
+const places: Record<string, AgentPlace> = {
   "LEG-1": { repo: "cpave3/legato", worktree: "/repo" },
   "LEG-2": { repo: "cpave3/legato", worktree: "/repo" },
   "LEG-3": { repo: "cpave3/legato", worktree: "/other-checkout" },
@@ -123,6 +122,11 @@ describe("applyMention", () => {
   it("replaces only the current mention and keeps the surrounding draft", () => {
     expect(applyMention("ping @LE please", { start: 5, caret: 8, query: "LE" }, "LEG-2"))
       .toEqual({ draft: "ping @LEG-2 please", caret: 11 })
+  })
+
+  it("replaces through the end of the word when the caret is inside a mention", () => {
+    expect(applyMention("@LEG-2 ping", { start: 0, caret: 3, query: "LE" }, "LEG-3"))
+      .toEqual({ draft: "@LEG-3 ping", caret: 6 })
   })
 
   it("replaces a bare @ at the end of the draft", () => {

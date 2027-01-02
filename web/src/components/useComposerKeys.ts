@@ -63,29 +63,33 @@ export interface MentionKeys {
   escape: () => void
 }
 
-// While the @ picker is open the box's keys are its own: Escape closes it,
-// and Enter never sends. Arrow keys move the highlight, wrapping at the
-// ends, and Tab or Enter chooses the highlighted agent.
-function handleMentionKey(e: React.KeyboardEvent, menu: MentionKeys) {
-  e.stopPropagation()
+// While the @ picker is open the box's keys are its own: Escape closes
+// it, and with a match, Enter never sends. Arrow keys move the highlight,
+// wrapping at the ends, and Tab or Enter chooses the highlighted agent.
+// With no match there is nothing to choose, so keys fall through to the
+// ordinary handling: plain Enter sends. Returns whether the key was used.
+function handleMentionKey(e: React.KeyboardEvent, menu: MentionKeys): boolean {
   const count = menu.matches.length
   const vertical = e.key === "ArrowDown" || e.key === "ArrowUp"
   if (vertical && count > 0) {
     e.preventDefault()
+    e.stopPropagation()
     menu.setIndex((menu.index + (e.key === "ArrowDown" ? 1 : count - 1)) % count)
-    return
+    return true
   }
   if ((e.key === "Tab" || e.key === "Enter") && !e.shiftKey && count > 0) {
     e.preventDefault()
+    e.stopPropagation()
     menu.select(menu.matches[menu.index])
-    return
+    return true
   }
   if (e.key === "Escape") {
     e.preventDefault()
+    e.stopPropagation()
     menu.escape()
-    return
+    return true
   }
-  if (isPlainEnter(e)) e.preventDefault()
+  return false
 }
 
 // useComposerKeys is the message box's keys: the slash menu's while it is
@@ -106,8 +110,7 @@ export function useComposerKeys(menu: SlashKeys, mention: MentionKeys, busy: boo
       return
     }
     if (mentionOpen) {
-      handleMentionKey(e, { open: mentionOpen, matches: mentionMatches, index: mentionIndex, setIndex: mentionSetIndex, select: mentionSelect, escape: mentionEscape })
-      return
+      if (handleMentionKey(e, { open: mentionOpen, matches: mentionMatches, index: mentionIndex, setIndex: mentionSetIndex, select: mentionSelect, escape: mentionEscape })) return
     }
     if (isPlainEnter(e)) {
       e.preventDefault()

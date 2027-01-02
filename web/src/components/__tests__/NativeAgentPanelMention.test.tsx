@@ -75,6 +75,10 @@ function serve(agents = baseAgents, places = basePlaces) {
 
 function type(box: HTMLTextAreaElement, value: string) {
   fireEvent.change(box, { target: { value } })
+  // jsdom does not move the caret on change; place it and report the
+  // keyup a real keystroke would fire, so the caret is noted.
+  box.setSelectionRange(value.length, value.length)
+  fireEvent.keyUp(box)
 }
 
 async function openPanel(value: string, props: Record<string, unknown> = {}) {
@@ -94,7 +98,10 @@ function sentMessages(): string[] {
 }
 
 describe("NativeAgentPanel @ mention picker", () => {
-  beforeEach(() => { send.mockReset() })
+  beforeEach(() => {
+    send.mockReset()
+    localStorage.clear()
+  })
   afterEach(() => {
     cleanup()
     vi.restoreAllMocks()
@@ -187,7 +194,7 @@ describe("NativeAgentPanel @ mention picker", () => {
     expect(screen.queryByRole("listbox")).toBeNull()
   })
 
-  it("says when no eligible agent matches", async () => {
+  it("says when no eligible agent matches, and Enter sends since there is nothing to choose", async () => {
     serve()
     render(<NativeAgentPanel agentId="agent-1" />)
     const box = await screen.findByRole("textbox", { name: "Message" }) as HTMLTextAreaElement
@@ -195,7 +202,34 @@ describe("NativeAgentPanel @ mention picker", () => {
     await screen.findByRole("listbox")
     expect(within(screen.getByRole("listbox")).getByText("No agents match")).not.toBeNull()
     fireEvent.keyDown(box, { key: "Enter" })
-    expect(sentMessages()).toEqual([])
+    expect(sentMessages()).toEqual(["@zzz"])
+  })
+
+  it("does not open on a restored draft until the user places a caret", async () => {
+    serve()
+    localStorage.setItem("legato:chimera-draft:agent-1", "@agent-2 ping")
+    try {
+      render(<NativeAgentPanel agentId="agent-1" />)
+      const box = await screen.findByRole("textbox", { name: "Message" }) as HTMLTextAreaElement
+      await vi.waitFor(() => expect(box.value).toBe("@agent-2 ping"))
+      expect(screen.queryByRole("listbox")).toBeNull()
+      fireEvent.change(box, { target: { value: "@agent-2 ping" } })
+      box.setSelectionRange(4, 4)
+      fireEvent.keyUp(box)
+      await screen.findAllByRole("option")
+      expect(optionIds()).toEqual(["agent-2"])
+    } finally {
+      localStorage.removeItem("legato:chimera-draft:agent-1")
+    }
+  })
+
+  it("says when the Reeve conversation has no other active agents", async () => {
+    serve([agent("reeve-1", "The Reeve", { reeve: true })], { "reeve-1": { repo: "cpave3/legato", worktree: "/repo" } })
+    render(<NativeAgentPanel agentId="reeve-1" reeve />)
+    const box = await screen.findByRole("textbox", { name: "Message" }) as HTMLTextAreaElement
+    type(box, "@")
+    await screen.findByRole("listbox")
+    expect(within(screen.getByRole("listbox")).getByText("No active agents")).not.toBeNull()
   })
 
   it("says when the worktree has no other agents", async () => {

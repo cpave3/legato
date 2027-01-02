@@ -29,8 +29,17 @@ function useMentionData(baseUrl: string, enabled: boolean) {
   const fetchingFor = useRef("")
   const dataKey = JSON.stringify([baseUrl])
 
+  const wasEnabled = useRef(false)
   useEffect(() => {
-    if (!enabled || (data && data.key === dataKey) || fetchingFor.current === dataKey) return
+    if (!enabled) {
+      wasEnabled.current = false
+      return
+    }
+    // A reopen after a close re-reads the fleet, so agents that ended or
+    // started since the first @ do not keep a stale list.
+    const reopening = !wasEnabled.current && data !== null && data.key === dataKey
+    wasEnabled.current = true
+    if ((!reopening && data && data.key === dataKey) || fetchingFor.current === dataKey) return
     const gen = ++generation.current
     fetchingFor.current = dataKey
     setLoading(true)
@@ -80,14 +89,18 @@ export function useMentionMenu({
   isReeve: boolean
   baseUrl: string
 }) {
-  const [caret, setCaret] = useState(draft.length)
+  const [caret, setCaret] = useState(0)
+  // The draft the caret was last read from. A programmatic draft change
+  // (restored draft, queued-message edit-back) leaves it behind, so the
+  // picker does not open on a caret the user never placed.
+  const [caretDraft, setCaretDraft] = useState<string | null>(null)
   const [dismissedOn, setDismissedOn] = useState<string | null>(null)
   const [active, setActiveState] = useState({ list: "", index: 0 })
   const pendingCaret = useRef<number | null>(null)
   const listId = useId()
 
   const token = mentionTokenAt(draft, caret)
-  const open = token !== null && dismissedOn !== draft
+  const open = token !== null && caretDraft === draft && dismissedOn !== draft
   const { data, loading, error, retry } = useMentionData(baseUrl, open)
 
   const eligible = useMemo(
@@ -114,8 +127,9 @@ export function useMentionMenu({
     pendingCaret.current = null
   }, [draft, textareaRef])
 
-  const noteCaret = useCallback((position: number) => {
+  const noteCaret = useCallback((position: number, value: string) => {
     setCaret((current) => (current === position ? current : position))
+    setCaretDraft((current) => (current === value ? current : value))
   }, [])
 
   const select = useCallback((row: MentionAgent) => {
@@ -137,7 +151,7 @@ export function useMentionMenu({
   }, [dismiss, textareaRef])
 
   return {
-    open, matches, eligibleCount: eligible.length, loading, error, retry,
+    open, matches, isReeve, eligibleCount: eligible.length, loading, error, retry,
     index, setIndex, listId, optionId, select, dismiss, escape, noteCaret,
   }
 }

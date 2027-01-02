@@ -109,6 +109,7 @@ export function NativeComposer(props: NativeComposerProps) {
           )}
           {mention.open && (
             <NativeMentionMenu
+              isReeve={mention.isReeve}
               anchorRef={props.textareaRef}
               onClose={mention.dismiss}
               loading={mention.loading}
@@ -175,11 +176,11 @@ function MessageBox({ agentId, busy, queuedEntries, draft, setDraft, textareaRef
                 ref={textareaRef}
                 aria-label="Message"
                 value={draft}
-                onChange={(e) => { setDraft(e.target.value); mention.noteCaret(e.target.selectionStart) }}
+                onChange={(e) => { setDraft(e.target.value); mention.noteCaret(e.target.selectionStart, e.target.value) }}
                 onKeyDown={onKeyDown}
-                onKeyUp={(e) => mention.noteCaret(e.currentTarget.selectionStart)}
-                onClick={(e) => mention.noteCaret(e.currentTarget.selectionStart)}
-                onSelect={(e) => mention.noteCaret(e.currentTarget.selectionStart)}
+                onKeyUp={(e) => mention.noteCaret(e.currentTarget.selectionStart, e.currentTarget.value)}
+                onClick={(e) => mention.noteCaret(e.currentTarget.selectionStart, e.currentTarget.value)}
+                onSelect={(e) => mention.noteCaret(e.currentTarget.selectionStart, e.currentTarget.value)}
                 onPaste={pasted.onPaste}
                 aria-autocomplete="list"
                 aria-controls={slash.open ? slash.listId : mention.open ? mention.listId : undefined}

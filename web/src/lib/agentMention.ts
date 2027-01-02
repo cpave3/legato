@@ -1,4 +1,4 @@
-import type { AgentGraphPlace } from "./agentGraph"
+import type { AgentPlace } from "./agentGraph"
 import type { AgentInfo } from "./agentWire"
 
 // The native composer's @ mention picker: which agents a conversation may
@@ -60,7 +60,7 @@ export function eligibleMentionAgents({
   isReeve,
 }: {
   agents: AgentInfo[]
-  places: Record<string, AgentGraphPlace>
+  places: Record<string, AgentPlace>
   currentId: string
   isReeve: boolean
 }): MentionAgent[] {
@@ -90,18 +90,23 @@ export function filterMentionAgents(rows: MentionAgent[], query: string): Mentio
   return rows.filter((row) => row.id.toLowerCase().includes(needle) || row.name.toLowerCase().includes(needle))
 }
 
-// applyMention replaces the mention token with @<agent-id> and leaves the
-// rest of the draft untouched; the caret lands just after the inserted
-// reference. Nothing is added around it: what followed the token was
-// already there, and what comes next is the person's to type.
+// applyMention replaces the current mention with @<agent-id> and leaves
+// the rest of the draft untouched; the caret lands just after the inserted
+// reference. Nothing is added around it: what followed the mention was
+// already there, and what comes next is the person's to type. When the
+// caret sits inside the mention word, the replacement runs through the
+// end of that word, so picking does not glue the remaining tail of the
+// old mention onto the new reference.
 export function applyMention(
   draft: string,
   token: MentionToken,
   agentId: string,
 ): { draft: string; caret: number } {
+  let end = token.caret
+  while (end < draft.length && !/\s/.test(draft[end])) end++
   const inserted = `@${agentId}`
   return {
-    draft: draft.slice(0, token.start) + inserted + draft.slice(token.caret),
+    draft: draft.slice(0, token.start) + inserted + draft.slice(end),
     caret: token.start + inserted.length,
   }
 }
