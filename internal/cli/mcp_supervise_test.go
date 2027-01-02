@@ -3,14 +3,15 @@ package cli_test
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/cpave3/legato/internal/cli"
-	"github.com/cpave3/legato/internal/engine/store"
-	"github.com/cpave3/legato/internal/service"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cpave3/legato/internal/cli"
+	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/service"
 )
 
 func TestReeveLargeRound(t *testing.T) {
@@ -22,6 +23,7 @@ func TestReeveLargeRound(t *testing.T) {
 	for i := 1; i <= 25; i++ {
 		steps = append(steps, store.WorkflowStep{RunID: "wr-demo", Path: fmt.Sprintf("round/2/tickets/%d/review", i), StepID: "review", StepOrder: i, Status: "completed", OutputsJSON: fmt.Sprintf(`{"findings":"result-%d","private":"%s"}`, i, strings.Repeat("hidden", 2000))})
 	}
+	steps[0].OutputsJSON = `{"findings":"` + strings.Repeat("字", 16000) + `remaining","password":"hidden"}`
 	steps[24].Status = "pending"
 	ctx := t.Context()
 	if err := db.CreateWorkflowRun(ctx, store.WorkflowRun{ID: "wr-demo", WorkflowName: "refine", Status: "running", CurrentStepID: steps[24].Path, DefinitionJSON: `{"prompt":"hidden"}`}, steps); err != nil {
@@ -39,6 +41,16 @@ func TestReeveLargeRound(t *testing.T) {
 	got := mcpText(callMCP(t, client, "workflow_run", args))
 	if !json.Valid([]byte(got)) || len(got) > 32000 || strings.Contains(got, "hidden") || strings.Contains(got, "result-") || !strings.Contains(got, "wa-last") {
 		t.Fatal(got)
+	}
+	page := map[string]any{"run_id": "wr-demo", "path": steps[0].Path, "output": "findings"}
+	got = mcpText(callMCP(t, client, "workflow_run", page))
+	if !strings.Contains(got, `"next_offset":16000`) || strings.Contains(got, "remaining") {
+		t.Fatal("missing text continuation")
+	}
+	page["offset"] = 16000
+	got = mcpText(callMCP(t, client, "workflow_run", page))
+	if !strings.Contains(got, `"output":"remaining"`) || strings.Contains(got, "hidden") {
+		t.Fatal("wrong final page")
 	}
 	args["path"] = steps[22].Path
 	args["output"] = "findings"
@@ -311,6 +323,7 @@ func TestReeveOfflineSupervision(t *testing.T) {
 	do("workflow_run", map[string]any{"run_id": run, "path": path}, "reviewer")
 	do("workflow_watch", map[string]any{"action": "watch", "event": "completion", "run_id": run}, run)
 	do("agent_inspect", map[string]any{"task_id": "job", "slot": "reviewer", "attempt_id": attempt}, "idle_expected_continuation")
+	do("agent_inspect", map[string]any{"task_id": "job", "slot": "reviewer", "attempt_id": attempt}, "/agents?task=job_reviewer")
 	msg := map[string]any{"task_id": "job", "slot": "reviewer", "attempt_id": attempt, "execution_id": "ex-review", "content": "continue", "reason": "resume review"}
 	do("agent_message", msg, "cs-1")
 	do("ticket_manage", map[string]any{"action": "read", "provider": "burnlite", "project": "DEM", "key": "DEM-8"}, "revision")

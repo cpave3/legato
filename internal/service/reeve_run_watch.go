@@ -4,12 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/cpave3/legato/internal/engine/store"
 	"log"
 	"net/url"
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/cpave3/legato/internal/engine/store"
 )
 
 const watchWorkflow = "workflow"

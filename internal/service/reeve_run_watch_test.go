@@ -2,10 +2,11 @@ package service
 
 import (
 	"fmt"
-	"github.com/cpave3/legato/internal/engine/store"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cpave3/legato/internal/engine/store"
 )
 
 func TestReeveSelectiveWatchSurvivesRestart(t *testing.T) {

@@ -1,11 +1,12 @@
 package service
 
 import (
-	"github.com/cpave3/legato/internal/engine/store"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+
+	"github.com/cpave3/legato/internal/engine/store"
 )
 
 func TestReeveDispatchPinsSlotAndExecution(t *testing.T) {

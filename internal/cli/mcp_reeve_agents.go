@@ -55,7 +55,7 @@ func (m *mcpTools) inspectAgent(ctx context.Context, q inspectQuery) (any, error
 	if q.Attempt != "" && q.Attempt != s.WorkflowAttemptID {
 		return nil, fmt.Errorf("attempt no longer owns this slot")
 	}
-	link := "/agents?task=" + url.QueryEscape(q.Task) + "&slot=" + q.Slot
+	link := "/agents?task=" + url.QueryEscape(service.AgentSlotKey(q.Task, q.Slot))
 	out := map[string]any{"task_id": q.Task, "slot": s.Slot, "execution_id": s.ExecutionID, "run_id": s.WorkflowRunID, "attempt_id": s.WorkflowAttemptID, "tool": s.AgentKind, "model": nil, "tier": nil, "work": nil, "link": link, "activity": s.Activity, "activity_at": s.ActivityAt, "last_tool_at": s.LastToolAt, "observed_at": time.Now().UTC(), "messages": nil, "active_commands": nil, "operator_requests": nil}
 	exited := s.Status != "running"
 	if e, err := db.GetExecution(ctx, s.ExecutionID); err == nil {
@@ -71,7 +71,7 @@ func (m *mcpTools) inspectAgent(ctx context.Context, q inspectQuery) (any, error
 		item, _ := m.opts.Work.ReadItem(ctx, service.WorkCaller{Kind: service.WorkFromReeve, Name: m.opts.TaskID}, card)
 		if v, ok := item.(*service.WorkItemView); ok && v != nil {
 			out["work"] = map[string]any{"task_id": card, "state": v.State, "lane": v.Lane, "as_of": v.AsOf, "behind": v.Behind, "reason": clipLine(safeText(v.Reason), 300)}
-			stalled = v.Stall != nil && len(v.Behind) == 0 && strings.Contains(v.Stall.Key, s.ExecutionID) && s.ExecutionID != ""
+			stalled = v.Stall != nil && len(v.Behind) == 0 && strings.Contains(v.Stall.Key, "|"+s.ExecutionID+"|") && s.ExecutionID != ""
 		}
 	}
 	if exited {
