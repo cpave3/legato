@@ -93,6 +93,8 @@ var routeBodies = map[string]string{
 	"PUT /api/agent-groups/{name}":                 `{"name": "…"}`,
 	"POST /api/agents/{task_id}/chimera/send":      `{"content": "…"}`,
 	"POST /api/agents/{task_id}/message-exact":     `{"task_id":"...","slot":"main","execution_id":"ex-...","attempt_id":"wa-...","content":"..."}`,
+	"POST /api/reeve/tickets/read":                 `{"provider":"burnlite","project":"DEM","key":"DEM-1","action":"read"}`,
+	"POST /api/reeve/tickets/write":                `{"provider":"burnlite","project":"DEM","key":"DEM-1","action":"update","expected_revision":0,"holder":"review","description":"…","request_id":"edit-1","reason":"Refine scope"}`,
 	"PUT /api/config/settings/{key}":               `{"value": …}`,
 	"POST /api/attention/{id}/actions/{action_id}": `{"expected_revision": "<source_revision>", "text": "…", "confirmed": false}`,
 	"POST /api/attention/{id}/dismiss":             `{"expected_revision": "<source_revision>"}`,

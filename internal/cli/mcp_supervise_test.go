@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/cpave3/legato/internal/cli"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/service"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -126,5 +127,22 @@ func TestNativeCodexAutomaticReviewDoesNotAskOperator(t *testing.T) {
 		if s.Activity != "working" {
 			t.Fatalf("automatic review promoted to %q", s.Activity)
 		}
+	}
+}
+
+func TestReeveRefinementOnlyProposesTicketWrite(t *testing.T) {
+	t.Parallel()
+	db := newTestStore(t)
+	task, ex := seedReeve(t, db)
+	sets := &fakeChangeSets{out: &service.ChangeSetOutcome{ID: "cs-denied", State: "denied"}}
+	client := connectMCP(t, cli.MCPOptions{Store: db, TaskID: task, ExecutionID: ex, Reeve: &cli.MCPReeve{ChangeSets: sets}})
+	args := map[string]any{"provider": "burnlite", "project": "DEM", "key": "DEM-2", "action": "update", "description": "refined", "holder": "review", "reason": "refine", "request_id": "r1"}
+	if !callMCP(t, client, "ticket_manage", args).IsError || len(sets.calls) != 0 {
+		t.Fatal("unguarded edit")
+	}
+	args["expected_revision"] = 0
+	res := callMCP(t, client, "ticket_manage", args)
+	if res.IsError || !strings.Contains(mcpText(res), "denied") || len(sets.calls) != 1 || sets.calls[0].Path != "/api/reeve/tickets/write" {
+		t.Fatal(mcpText(res))
 	}
 }

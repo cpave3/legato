@@ -213,6 +213,8 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `POST` | `/api/reeve/sessions/{task_id}/resume` | change | Resume a Reeve session |  |
 | `DELETE` | `/api/reeve/sessions/{task_id}` | risky | Delete a Reeve session |  |
 | `POST` | `/api/reeve/message` | change | Send the Reeve a message | `{"text": "…"}` |
+| `POST` | `/api/reeve/tickets/read` | read | Search or read a task in a configured Burnlite project | `{"provider":"burnlite","project":"DEM","key":"DEM-1","action":"read"}` |
+| `POST` | `/api/reeve/tickets/write` | risky | Create, claim, refine or link a Burnlite task, with a unique request ID and revision for edits | `{"provider":"burnlite","project":"DEM","key":"DEM-1","action":"update","expected_revision":0,"holder":"review","description":"…","request_id":"edit-1","reason":"Refine scope"}` |
 | `GET` | `/api/reeve/sessions/{task_id}/change-sets` | read | List a Reeve session's change sets |  |
 | `GET` | `/api/reeve/auto` | read | Show what the Reeve runs without asking, and the sets that ran so |  |
 | `POST` | `/api/reeve/auto/off` | change | Turn off everything the Reeve runs without asking (only makes it ask more) |  |

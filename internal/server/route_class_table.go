@@ -495,6 +495,8 @@ var routeClassTable = []routeClassEntry{
 	{"POST", "/api/reeve/sessions/{task_id}/resume", ClassChange, "Resume a Reeve session"},
 	{"DELETE", "/api/reeve/sessions/{task_id}", ClassRisky, "Delete a Reeve session"},
 	{"POST", "/api/reeve/message", ClassChange, "Send the Reeve a message"},
+	{"POST", "/api/reeve/tickets/read", ClassRead, "Search or read a task in a configured Burnlite project"},
+	{"POST", "/api/reeve/tickets/write", ClassRisky, "Create, claim, refine or link a Burnlite task, with a unique request ID and revision for edits"},
 	{"GET", "/api/reeve/sessions/{task_id}/change-sets", ClassRead, "List a Reeve session's change sets"},
 	{"GET", "/api/reeve/auto", ClassRead, "Show what the Reeve runs without asking, and the sets that ran so"},
 	{"POST", "/api/reeve/auto/off", ClassChange, "Turn off everything the Reeve runs without asking (only makes it ask more)"},

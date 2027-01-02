@@ -161,3 +161,19 @@ func (m *mcpTools) manageWorkflow(ctx context.Context, q manageQuery) (any, erro
 	}
 	return m.change(ctx, q.Reason, "POST", path+"/runs", map[string]any{"inputs": inputs})
 }
+
+func (m *mcpTools) ticketManage() mcpserver.Tool {
+	return supervisionTool(m, "ticket_manage", "Use the configured Burnlite project. Search by query or read a key. For create, claim, update or link supply holder, reason and a unique request_id. Read first for expected_revision. Reuse the same ID for the same request. Check uncertain writes before proceeding.", false, func(ctx context.Context, q service.TicketRequest) (any, error) {
+		if err := q.Validate(); err != nil {
+			return nil, err
+		}
+		if !q.ReadOnly() {
+			return m.change(ctx, q.Reason, "POST", "/api/reeve/tickets/write", q)
+		}
+		var out map[string]any
+		if err := m.readJSON(ctx, "POST", "/api/reeve/tickets/read", q, &out); err != nil {
+			return nil, err
+		}
+		return out, nil
+	})
+}
