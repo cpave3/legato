@@ -64,9 +64,9 @@ function mockSession(toolCalls: unknown[], images: Record<string, Blob | { statu
         toolCalls,
       }), { status: 200 })
     }
-    const image = /\/api\/agents\/task-1\/image\?path=(.+)$/.exec(url)
-    if (image) {
-      const found = images[decodeURIComponent(image[1])]
+    const imageUrl = new URL(url, "http://legato.test")
+    if (imageUrl.pathname === "/api/agents/task-1/image" && imageUrl.searchParams.has("path")) {
+      const found = images[imageUrl.searchParams.get("path")!]
       if (found instanceof Blob) return new Response(found, { status: 200 })
       return new Response(JSON.stringify({ error: found?.error ?? "no such file" }), { status: found?.status ?? 404 })
     }
@@ -89,7 +89,7 @@ describe("NativeAgentPanel and images an agent read", () => {
 
     const image = await screen.findByRole("img", { name: "panel wide.png" })
     expect(image.getAttribute("src")).toBe("blob:image-1")
-    expect(fetchMock.mock.calls.some(([input]) => String(input) === "/api/agents/task-1/image?path=%2Ftmp%2Fshots%2Fpanel%20wide.png")).toBe(true)
+    expect(fetchMock.mock.calls.some(([input]) => String(input) === "/api/agents/task-1/image?path=%2Ftmp%2Fshots%2Fpanel%20wide.png&call=c1")).toBe(true)
   })
 
   it("leaves a read of any other file as the plain line it was", async () => {
@@ -118,7 +118,7 @@ describe("NativeAgentPanel and images an agent read", () => {
     fireEvent.click(await screen.findByRole("button", { name: /shot\.png/ }))
 
     await screen.findByRole("img", { name: "shot.png" })
-    expect(fetchMock.mock.calls.some(([input]) => String(input) === "/api/agents/task-1/image?path=docs%2Fshot.png")).toBe(true)
+    expect(fetchMock.mock.calls.some(([input]) => String(input) === "/api/agents/task-1/image?path=docs%2Fshot.png&call=c1")).toBe(true)
   })
 
   it("shows the image full size on a click, until Escape", async () => {

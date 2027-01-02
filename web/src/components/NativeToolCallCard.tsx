@@ -181,7 +181,7 @@ function BashToolCard({ tool, grouped, expanded, onToggle }: ToolCardProps) {
 function ReadToolCard({ agentId, tool, grouped }: ToolCardProps) {
   const { path, filename } = readView(tool)
   // The agent saw an image; the person can open it from the row.
-  if (isImagePath(path)) return <ReadImageRow agentId={agentId} path={path} grouped={grouped} />
+  if (isImagePath(path)) return <ReadImageRow agentId={agentId} path={path} callId={tool.key} grouped={grouped} />
   return (
     <div className={`text-xs text-lw-text-2 ${grouped ? "px-3 py-1" : "px-1 py-0.5"}`}>
       <div className="flex items-center gap-2">

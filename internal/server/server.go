@@ -169,6 +169,7 @@ type Server struct {
 	pairingAddresses         func() []string
 	sandboxEnabled           bool
 	sandboxDockerEnabled     bool
+	sandboxScratchRoot       string
 	freshClonesEnabled       bool
 	integrationAuth          IntegrationAuthenticator
 	owners                   OwnerLookup
@@ -658,6 +659,11 @@ func (s *Server) SetReflectionWorkflowService(workflows ReflectionWorkflowServic
 // SetSandboxEnabled says that agents run in Legato's sandbox unless their
 // spawn opts out, for the spawn dialog and the agent list.
 func (s *Server) SetSandboxEnabled(enabled bool) { s.sandboxEnabled = enabled }
+
+// SetSandboxScratchRoot says where sandboxes keep each execution's
+// private /tmp (`<root>/<execution>/tmp`): the image preview reads a
+// sandboxed agent's /tmp from there, not from the host's.
+func (s *Server) SetSandboxScratchRoot(root string) { s.sandboxScratchRoot = root }
 
 // SetSandboxDockerEnabled says that sandboxed agents get a filtered Docker
 // socket, so a spawn may ask for the host network for its containers.

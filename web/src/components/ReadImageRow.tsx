@@ -12,6 +12,9 @@ interface ReadImageRowProps {
   agentId: string
   // The path the agent read, as it wrote it.
   path: string
+  // The tool call's key, when the row knows it: the preview is bound to
+  // the execution that made the read.
+  callId?: string
   // Whether the row is one of several inside a bordered group.
   grouped: boolean
 }
@@ -21,7 +24,7 @@ type Shown = { address: string } | { error: string }
 // ReadImageRow is the conversation's row for an image file the agent read.
 // The agent saw the image; the person sees only its name until they open the
 // row, which asks Legato's server for the file. Nothing is fetched before.
-export function ReadImageRow({ agentId, path, grouped }: ReadImageRowProps) {
+export function ReadImageRow({ agentId, path, callId, grouped }: ReadImageRowProps) {
   const { baseUrl } = useServer()
   const [open, setOpen] = useState(false)
   const [large, setLarge] = useState(false)
@@ -34,7 +37,7 @@ export function ReadImageRow({ agentId, path, grouped }: ReadImageRowProps) {
     if (!open) return
     let current = true
     let address = ""
-    fetchAgentImage(baseUrl, agentId, path).then(
+    fetchAgentImage(baseUrl, agentId, path, callId).then(
       (blob) => {
         if (!current) return
         address = URL.createObjectURL(blob)
@@ -50,7 +53,7 @@ export function ReadImageRow({ agentId, path, grouped }: ReadImageRowProps) {
       setShown(null)
       setLarge(false)
     }
-  }, [open, baseUrl, agentId, path])
+  }, [open, baseUrl, agentId, path, callId])
 
   const dialogRef = useRef<HTMLDivElement>(null)
   useModalLayer({ open: large && !!shown && "address" in shown, onClose: () => setLarge(false), containerRef: dialogRef })
